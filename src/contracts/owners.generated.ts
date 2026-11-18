@@ -26014,6 +26014,41 @@ export const ownerContracts: OwnerContractSnapshot = {
                   {
                     "additionalProperties": false,
                     "properties": {
+                      "access": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "list": {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "maxItems": 2,
+                            "type": "array"
+                          },
+                          "read": {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "maxItems": 2,
+                            "type": "array"
+                          },
+                          "write": {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "maxItems": 2,
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "list",
+                          "read",
+                          "write"
+                        ],
+                        "type": "object"
+                      },
                       "body": {
                         "type": "string"
                       },
@@ -26024,12 +26059,25 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "description": {
                         "type": "string"
                       },
+                      "kind": {
+                        "const": "project"
+                      },
                       "modifiedAt": {
                         "minLength": 1,
                         "type": "string"
                       },
+                      "mutable": {
+                        "const": true
+                      },
                       "name": {
                         "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+                        "type": "string"
+                      },
+                      "owner": {
+                        "const": "project"
+                      },
+                      "source": {
+                        "minLength": 1,
                         "type": "string"
                       },
                       "version": {
@@ -26038,6 +26086,11 @@ export const ownerContracts: OwnerContractSnapshot = {
                       }
                     },
                     "required": [
+                      "kind",
+                      "owner",
+                      "mutable",
+                      "source",
+                      "access",
                       "name",
                       "description",
                       "body",
@@ -26097,6 +26150,41 @@ export const ownerContracts: OwnerContractSnapshot = {
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "access": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "list": {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 2,
+                          "type": "array"
+                        },
+                        "read": {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 2,
+                          "type": "array"
+                        },
+                        "write": {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 2,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "list",
+                        "read",
+                        "write"
+                      ],
+                      "type": "object"
+                    },
                     "bytes": {
                       "minimum": 0,
                       "type": "integer"
@@ -26107,6 +26195,9 @@ export const ownerContracts: OwnerContractSnapshot = {
                     },
                     "description": {
                       "type": "string"
+                    },
+                    "kind": {
+                      "const": "project"
                     },
                     "last": {
                       "anyOf": [
@@ -26270,12 +26361,18 @@ export const ownerContracts: OwnerContractSnapshot = {
                         }
                       ]
                     },
+                    "mutable": {
+                      "const": true
+                    },
                     "name": {
                       "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
                       "type": "string"
                     },
                     "outside": {
                       "type": "boolean"
+                    },
+                    "owner": {
+                      "const": "project"
                     },
                     "problem": {
                       "anyOf": [
@@ -26286,6 +26383,10 @@ export const ownerContracts: OwnerContractSnapshot = {
                           "type": "null"
                         }
                       ]
+                    },
+                    "source": {
+                      "minLength": 1,
+                      "type": "string"
                     },
                     "version": {
                       "anyOf": [
@@ -26300,6 +26401,11 @@ export const ownerContracts: OwnerContractSnapshot = {
                     }
                   },
                   "required": [
+                    "kind",
+                    "owner",
+                    "mutable",
+                    "source",
+                    "access",
                     "name",
                     "description",
                     "version",
@@ -26318,6 +26424,41 @@ export const ownerContracts: OwnerContractSnapshot = {
                 "items": {
                   "additionalProperties": false,
                   "properties": {
+                    "access": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "list": {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 2,
+                          "type": "array"
+                        },
+                        "read": {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 2,
+                          "type": "array"
+                        },
+                        "write": {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 2,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "list",
+                        "read",
+                        "write"
+                      ],
+                      "type": "object"
+                    },
                     "bytes": {
                       "minimum": 0,
                       "type": "integer"
@@ -26328,6 +26469,9 @@ export const ownerContracts: OwnerContractSnapshot = {
                     },
                     "description": {
                       "type": "string"
+                    },
+                    "kind": {
+                      "const": "project"
                     },
                     "last": {
                       "anyOf": [
@@ -26491,12 +26635,18 @@ export const ownerContracts: OwnerContractSnapshot = {
                         }
                       ]
                     },
+                    "mutable": {
+                      "const": true
+                    },
                     "name": {
                       "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
                       "type": "string"
                     },
                     "outside": {
                       "type": "boolean"
+                    },
+                    "owner": {
+                      "const": "project"
                     },
                     "problem": {
                       "anyOf": [
@@ -26507,6 +26657,10 @@ export const ownerContracts: OwnerContractSnapshot = {
                           "type": "null"
                         }
                       ]
+                    },
+                    "source": {
+                      "minLength": 1,
+                      "type": "string"
                     },
                     "version": {
                       "anyOf": [
@@ -26521,6 +26675,11 @@ export const ownerContracts: OwnerContractSnapshot = {
                     }
                   },
                   "required": [
+                    "kind",
+                    "owner",
+                    "mutable",
+                    "source",
+                    "access",
                     "name",
                     "description",
                     "version",
@@ -26838,6 +26997,41 @@ export const ownerContracts: OwnerContractSnapshot = {
                   {
                     "additionalProperties": false,
                     "properties": {
+                      "access": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "list": {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "maxItems": 2,
+                            "type": "array"
+                          },
+                          "read": {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "maxItems": 2,
+                            "type": "array"
+                          },
+                          "write": {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "maxItems": 2,
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "list",
+                          "read",
+                          "write"
+                        ],
+                        "type": "object"
+                      },
                       "body": {
                         "type": "string"
                       },
@@ -26848,12 +27042,25 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "description": {
                         "type": "string"
                       },
+                      "kind": {
+                        "const": "project"
+                      },
                       "modifiedAt": {
                         "minLength": 1,
                         "type": "string"
                       },
+                      "mutable": {
+                        "const": true
+                      },
                       "name": {
                         "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+                        "type": "string"
+                      },
+                      "owner": {
+                        "const": "project"
+                      },
+                      "source": {
+                        "minLength": 1,
                         "type": "string"
                       },
                       "version": {
@@ -26862,6 +27069,11 @@ export const ownerContracts: OwnerContractSnapshot = {
                       }
                     },
                     "required": [
+                      "kind",
+                      "owner",
+                      "mutable",
+                      "source",
+                      "access",
                       "name",
                       "description",
                       "body",
@@ -27102,6 +27314,41 @@ export const ownerContracts: OwnerContractSnapshot = {
                   {
                     "additionalProperties": false,
                     "properties": {
+                      "access": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "list": {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "maxItems": 2,
+                            "type": "array"
+                          },
+                          "read": {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "maxItems": 2,
+                            "type": "array"
+                          },
+                          "write": {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "maxItems": 2,
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "list",
+                          "read",
+                          "write"
+                        ],
+                        "type": "object"
+                      },
                       "body": {
                         "type": "string"
                       },
@@ -27112,12 +27359,25 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "description": {
                         "type": "string"
                       },
+                      "kind": {
+                        "const": "project"
+                      },
                       "modifiedAt": {
                         "minLength": 1,
                         "type": "string"
                       },
+                      "mutable": {
+                        "const": true
+                      },
                       "name": {
                         "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+                        "type": "string"
+                      },
+                      "owner": {
+                        "const": "project"
+                      },
+                      "source": {
+                        "minLength": 1,
                         "type": "string"
                       },
                       "version": {
@@ -27126,6 +27386,11 @@ export const ownerContracts: OwnerContractSnapshot = {
                       }
                     },
                     "required": [
+                      "kind",
+                      "owner",
+                      "mutable",
+                      "source",
+                      "access",
                       "name",
                       "description",
                       "body",
@@ -28113,7 +28378,7 @@ export const ownerContracts: OwnerContractSnapshot = {
       "entryPath": "@rho-workspace/plugin-skills/dist/operations.js",
       "entrySha256": "41d00e4e2d8f7f220a06d51c013e809b9baba82df657ea3b34f05d28c2969bed",
       "exports": {
-        "operationContracts": "48ae548b3e15d141a04d1cedc7165f3f14fe538c8ab096ac24cf467e90bd1796"
+        "operationContracts": "d11f11b32277e418e883f4965a6440ed34d0b0cbc9a482f71310dacb7bd54632"
       }
     },
     "entry-files": {

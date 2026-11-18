@@ -378,8 +378,18 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   'protocol.describe': response({ apiVersion: { const: '2.0' }, schemaVersion: { const: 2 }, revision: digest, entries: array(response({ method: text, summary: text })), next: { type: ['string', 'null'] }, complete: { type: 'boolean' }, contract: response({ method: text, inputSchema: { type: 'object' }, outputSchema: { type: 'object' }, definitions: { type: 'object' }, description: text }) }, ['apiVersion', 'schemaVersion', 'revision', 'entries', 'next', 'complete']),
   'capability.list': { ...catalog, properties: { ...catalog.properties, host: contract.cliSchema }, required: [...(catalog.required ?? []), 'host'] },
   'capability.configure': response({ version: positive, enabled: array(text), receipt: response({ changeId: text, author: text, version: positive, enabled: array(text), at: text }) }),
-  'skill.list': array(response({ id: text, version: text, digest, content: text })),
-  'skill.read': response({ id: text, version: text, digest, content: text }),
+  // Immutable application/provider Skills carry their namespace and both
+  // discovery routes, so a caller does not have to infer them from the id.
+  'skill.list': array(response({
+    id: text, version: text, digest, content: text, owner: text, name: text,
+    kind: { const: 'operation' }, mutable: { const: false }, source: text,
+    access: obj({ list: { ...array(text), maxItems: 2 }, read: { ...array(text), maxItems: 2 } }, ['list', 'read']),
+  }, ['id', 'version', 'digest', 'content', 'owner', 'name', 'kind', 'mutable', 'source', 'access'])),
+  'skill.read': response({
+    id: text, version: text, digest, content: text, owner: text, name: text,
+    kind: { const: 'operation' }, mutable: { const: false }, source: text,
+    access: obj({ list: { ...array(text), maxItems: 2 }, read: { ...array(text), maxItems: 2 } }, ['list', 'read']),
+  }, ['id', 'version', 'digest', 'content', 'owner', 'name', 'kind', 'mutable', 'source', 'access']),
   // The application's resource view accepts every registered kind and keeps the
   // owner's provenance/coverage as open, bounded payloads.
   'resource.register': resourceSchema, 'resource.list': artifactFacts, 'artifact.check': artifactFacts,

@@ -1,17 +1,30 @@
 # Skills map
 
-Rho's Skill guidance is now organized as actual Agent Skill packages. A Skill is an on-demand workflow file with a name, a one-line description, an H1 title and instructions that an Agent can follow in a fresh session. The file is versioned with the owner that implements the workflow and is included in the package that serves it.
+Rho's Skill guidance is organized by owner, lifecycle and delivery path. A
+Skill is an on-demand workflow file with a name, a one-line description, an H1
+title and instructions that an Agent can follow in a fresh session. The file is
+versioned with the owner that implements the workflow and is included in the
+package that serves it.
 
 ## Source layout
 
 | Owner | Source | What it teaches | Lifecycle |
 | --- | --- | --- | --- |
-| Rho | [`skills/rho/SKILL.md`](../skills/rho/SKILL.md) | Install Rho, connect an Agent and use the shared workspace | Installed integration Skill |
-| Rho | [`skills/rho/operations/`](../skills/rho/operations/) | Workspace discovery, person file access, interruption-safe analysis, task maps and browser checks | Immutable operation Skills served by `skill.list` and `skill.read` |
-| Rho-plugins | `../Rho-plugins/plugins/<plugin>/skills/*/SKILL.md` | The workflow for each selected functional plugin, such as documents, tables, R/Python sessions, figures and feedback | Immutable plugin Skills loaded from the selected package |
-| Project | `.claude/skills/<name>/SKILL.md` in the project | The person's methods, conventions, decisions and lessons for this project | Mutable project Skill with recorded changes and undo |
+| Integration | [`skills/rho/SKILL.md`](../skills/rho/SKILL.md) | Install Rho, connect an Agent and choose the right entry point | Rho package, installed before a project connection |
+| Rho operation | [`skills/rho/operations/`](../skills/rho/operations/) | Application-wide workflows such as discovery, layout, person files, analyses, task maps and browser checks | Immutable, served by `skill.list`/`skill.read` or layered resolution |
+| Plugin operation | `../Rho-plugins/plugins/<plugin>/skills/*/SKILL.md` | The workflow for each selected functional plugin, such as documents, tables, R/Python sessions, figures and feedback | Immutable, served with the selected plugin |
+| Project | `.claude/skills/<name>/SKILL.md` in the project | The person's methods, conventions, decisions and lessons for this project | Mutable, journaled through `skills.*` |
+| Server | A configured server's Skill files | Server-specific compute and data-use rules | Read-only observation through `kernel.server.skill` |
+| Agent-local | The Agent's own Skill folders | That Agent's personal or installed guidance | Loaded by the Agent itself, outside Rho's registry |
+| Extension | A third-party `rho-plugin.json` package | Independent package workflows | Digest-bound, read through `extension.content` |
 
-The package source is the canonical body. TypeScript declarations supply the operation id, version, required operations, examples, failure recipes, verification command and presentation metadata. At build time the module reads its neighboring `SKILL.md`, validates its frontmatter and computes the digest from the body. A missing, malformed or unshipped file is a build or package defect.
+The package source is the canonical body. TypeScript declarations supply the
+operation id, version, required operations, examples, failure recipes,
+verification command and presentation metadata. At build time the module reads
+its neighboring `SKILL.md`, validates its frontmatter and computes the digest
+from the body. A missing, malformed or unshipped file is a build or package
+defect. Served operation Skills also carry `kind`, `owner`, `name`, `mutable`,
+`source` and `access`, so a caller does not infer a layer from an id or a path.
 
 ## Rho operation catalog
 
@@ -22,11 +35,40 @@ The package source is the canonical body. TypeScript declarations supply the ope
 | `rho.analysis-run` | `skills/rho/operations/rho-analysis-run/SKILL.md` | An analysis must survive a stopped turn and leave outputs and uncertainty readable |
 | `rho.task-map` | `skills/rho/operations/rho-task-map/SKILL.md` | An Agent needs to show the whole task, evidence and next step to a person |
 | `rho.screen-check` | `skills/rho/operations/rho-screen-check/SKILL.md` | A real browser check must inspect visible states, input, failure and recovery |
+| `rho.studio-layout` | `skills/rho/operations/rho-studio-layout/SKILL.md` | An Agent must open, arrange, close or recover person-visible Studio views |
 
-Plugin Skills follow the same id-to-file convention: `documents.workspace`, `files.workspace`, `r.workspace`, `requirements.workspace`, `tables.workspace`, `media.workspace`, `charts.workspace`, `agent.workspace`, `agent.feedback`, `agent.presentation`, `annotations.workspace`, `console.workspace`, `kernel.session`, `figures.read` and `skills.project` each have a package-local `SKILL.md` under `Rho-plugins/plugins/<owner>/skills/`.
+Plugin Skills follow the same id-to-file convention. `documents.workspace`,
+`files.workspace`, `r.workspace`, `requirements.workspace`,
+`tables.workspace`, `media.workspace`, `charts.workspace`,
+`agent.workspace`, `agent.feedback`, `agent.presentation`,
+`annotations.workspace`, `console.workspace`, `kernel.session`,
+`figures.read` and `skills.project` each have a package-local `SKILL.md` under
+`Rho-plugins/plugins/<owner>/skills/`.
 
 ## How the layers work together
 
-`skill.list` and `skill.read` expose immutable operation Skills that are available in the selected application and plugin composition. They guide discovery and execution; they do not grant authorization. `skills.list`, `skills.read`, `skills.change` and `skills.undo` operate on the project's mutable `.claude/skills` files and their change journal. A layered connection receives the exact operation Skill references needed by `rho_resolve`; a browser or operator can read the same Skill explicitly.
+`skill.list` and `skill.read` expose immutable operation Skills that are
+available in the selected application and plugin composition. They guide
+discovery and execution; they do not grant authorization. A layered connection
+receives the exact operation Skill references needed by `rho_resolve`, and the
+same metadata identifies `rho_index` and `rho_resolve` as its list/read route.
+`skills.list`, `skills.read`, `skills.change` and `skills.undo` operate on the
+project's mutable `.claude/skills` files and their change journal.
 
-The ownership boundary stays explicit. Rho owns application workflows and their package files. Rho-plugins owns plugin workflows and their package files. The project owns project Skills. The source module, the served declaration, the packaged file and the verification run must agree before a Skill is considered ready.
+The public ids and file names have one rule. `owner.topic` is the id,
+`owner-topic` is the package-local directory and frontmatter `name`. The
+served `name` and `source` fields make the rule inspectable. Project Skills use
+their directory name as `name` because they are not operation declarations.
+
+Studio layout now has a dedicated `rho.studio-layout` Skill. Graph does not have
+an Agent operation or a Skill in this version. It is a read-only browser
+projection built from recorded work, so the registry does not pretend that an
+Agent can generate or query Graph nodes. A future Graph capability can add its
+own operation Skill when that public boundary exists.
+
+The ownership boundary stays explicit. Rho owns application workflows and
+their package files. Rho-plugins owns plugin workflows and project Skill
+storage. Independent extensions own their package Skills. Server owners and
+Agent users retain their own folders. The source module, served declaration,
+packaged file and verification run must agree before an operation Skill is
+considered ready.

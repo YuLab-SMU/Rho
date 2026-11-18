@@ -1,14 +1,47 @@
-# Rho skills
+# Rho Skills
 
-Rho ships two kinds of Agent Skills.
+Rho has several Skill namespaces. A namespace is determined by its owner and
+lifecycle, never by the fact that its file happens to be named `SKILL.md`.
 
-- `rho/SKILL.md` is the integration Skill an Agent installs to learn how to connect to a Rho service.
-- `rho/operations/*/SKILL.md` are the immutable operation Skills that describe how to use Rho's shared workspace, person file access, long analyses, task maps and browser checks.
+| Kind | Canonical source | Owner | Mutable | Read path |
+| --- | --- | --- | --- | --- |
+| Integration | `skills/rho/SKILL.md` | Rho | Released with the package | `rho --install-skill` copies it to an Agent's own Skill folder |
+| Operation | `skills/rho/operations/*/SKILL.md` and selected plugin packages | Rho or Rho-plugins | No | `skill.list` + `skill.read`, or `rho_index` + `rho_resolve` |
+| Project | `<project>/.claude/skills/<name>/SKILL.md` | The project and person | Yes | `skills.list` + `skills.read`, with `skills.change` and `skills.undo` for writes |
+| Server | A configured server's Skill files | The server owner | Server-defined | `kernel.server.skill` |
+| Agent-local | `~/.claude/skills`, `~/.codex` and the selected Agent's own folders | The Agent user | Agent-defined | The Agent's native loader |
+| Extension | A third-party `rho-plugin.json` package | The package owner | Digest-bound package | `extension.describe` + `extension.content` |
 
-Every operation Skill has YAML frontmatter with a lowercase hyphenated `name` and one-line `description`, an H1 title, and the instructions an Agent follows. The file is the source of truth. The TypeScript declaration keeps only the public id, version, operation metadata, examples, failure recipes and verification command, and loads the body from this file. The served digest is computed from that body.
+`skill.*` names immutable application and provider guidance. `skills.*` names
+the mutable project Skill store. They are different operation families with
+different owners, write rules and evidence. The installed integration Skill is
+not returned by `skill.list` because it is read before a project connection
+exists.
 
-The selected Rho-plugins packages use the same layout under each package's `skills/` directory. Their `SKILL.md` files are included in the npm package and loaded at runtime; a build or package check therefore fails when a declared Skill is not shipped.
+Every immutable operation Skill has YAML frontmatter with a lowercase
+hyphenated `name`, a one-line `description`, an H1 title and instructions an
+Agent can follow in a fresh session. Its public id uses the dot form such as
+`rho.studio-layout`; its file stem and frontmatter name use the hyphen form
+`rho-studio-layout`. The declaration keeps machine-readable intent, required
+operations, examples, failure recipes and verification. The body is loaded
+from the neighboring file and its digest is served with the metadata.
 
-Project Skills have a different owner and lifecycle. They live in a user's `.claude/skills/<name>/SKILL.md`, are changed through the `skills.*` operations, and record the person's methods and the evidence for each change. Shipped operation Skills are immutable package guidance. An Agent reads both when the task needs both kinds of context.
+The selected Rho-plugins packages use the same layout under each package's
+`skills/` directory. Their `SKILL.md` files are included in the npm package and
+loaded at runtime. A build or package check fails when a declared Skill is not
+shipped or its body and digest disagree.
 
-To add an operation Skill, create its `SKILL.md` beside the owning module, bind that module to `readSkillFile(new URL('../skills/<name>/SKILL.md', import.meta.url))`, keep the machine-readable metadata beside the declaration, then run the owner build, Skill source tests and package check.
+Operation responses expose `kind: operation`, `mutable: false`, the owner,
+canonical source path and both discovery routes. Layered connections receive
+only the references required by the selected operation, so an Agent should
+resolve the operation and read its returned Skill instead of assuming that
+`skill.list` is available.
+
+Project Skill responses expose `kind: project`, `mutable: true` and their
+`.claude/skills/<name>/SKILL.md` source. They record the person's methods and
+evidence. A project Skill grants no operation authority.
+
+To add an operation Skill, create its `SKILL.md` beside the owning module, bind
+that module to `readSkillFile(new URL('../skills/<name>/SKILL.md', import.meta.url))`,
+add the declaration and operation routing, then run the owner build, Skill source
+tests, layered discovery checks and package check.

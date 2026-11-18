@@ -3523,6 +3523,21 @@ export interface CapabilityListOutput {
         id: string;
         version: string;
         digest: string;
+        owner?: string;
+        name?: string;
+        kind?: 'operation';
+        mutable?: false;
+        source?: string;
+        access?: {
+          /**
+           * @maxItems 2
+           */
+          list: string[];
+          /**
+           * @maxItems 2
+           */
+          read: string[];
+        };
         presentation?: {
           displayName?: string;
           description?: string;
@@ -3786,6 +3801,21 @@ export interface CapabilityListOutput {
     id: string;
     version: string;
     digest: string;
+    owner?: string;
+    name?: string;
+    kind?: 'operation';
+    mutable?: false;
+    source?: string;
+    access?: {
+      /**
+       * @maxItems 2
+       */
+      list: string[];
+      /**
+       * @maxItems 2
+       */
+      read: string[];
+    };
     presentation?: {
       displayName?: string;
       description?: string;
@@ -3814,7 +3844,6 @@ export interface CapabilityListOutput {
       command: string;
       description: string;
     };
-    owner?: string;
     content?: string;
   }[];
   agent?: {};
@@ -10499,6 +10528,21 @@ export interface ObservationSnapshotOutput {
           id: string;
           version: string;
           digest: string;
+          owner?: string;
+          name?: string;
+          kind?: 'operation';
+          mutable?: false;
+          source?: string;
+          access?: {
+            /**
+             * @maxItems 2
+             */
+            list: string[];
+            /**
+             * @maxItems 2
+             */
+            read: string[];
+          };
           presentation?: {
             displayName?: string;
             description?: string;
@@ -10762,6 +10806,21 @@ export interface ObservationSnapshotOutput {
       id: string;
       version: string;
       digest: string;
+      owner?: string;
+      name?: string;
+      kind?: 'operation';
+      mutable?: false;
+      source?: string;
+      access?: {
+        /**
+         * @maxItems 2
+         */
+        list: string[];
+        /**
+         * @maxItems 2
+         */
+        read: string[];
+      };
       presentation?: {
         displayName?: string;
         description?: string;
@@ -10790,7 +10849,6 @@ export interface ObservationSnapshotOutput {
         command: string;
         description: string;
       };
-      owner?: string;
       content?: string;
     }[];
     agent?: {};
@@ -13376,6 +13434,21 @@ export type SkillListOutput = {
   version: string;
   digest: string;
   content: string;
+  owner: string;
+  name: string;
+  kind: 'operation';
+  mutable: false;
+  source: string;
+  access: {
+    /**
+     * @maxItems 2
+     */
+    list: string[];
+    /**
+     * @maxItems 2
+     */
+    read: string[];
+  };
 }[];
 
 export interface SkillReadInput {
@@ -13389,6 +13462,21 @@ export interface SkillReadOutput {
   version: string;
   digest: string;
   content: string;
+  owner: string;
+  name: string;
+  kind: 'operation';
+  mutable: false;
+  source: string;
+  access: {
+    /**
+     * @maxItems 2
+     */
+    list: string[];
+    /**
+     * @maxItems 2
+     */
+    read: string[];
+  };
 }
 
 export interface SkillsChangeInput {
@@ -13439,11 +13527,29 @@ export interface SkillsChangeOutput {
     undoneBy: string | null;
   };
   skill: {
+    access: {
+      /**
+       * @maxItems 2
+       */
+      list: string[];
+      /**
+       * @maxItems 2
+       */
+      read: string[];
+      /**
+       * @maxItems 2
+       */
+      write: string[];
+    };
     body: string;
     bytes: number;
     description: string;
+    kind: 'project';
     modifiedAt: string;
+    mutable: true;
     name: string;
+    owner: 'project';
+    source: string;
     version: string;
   } | null;
 }
@@ -13459,9 +13565,24 @@ export interface SkillsListOutput {
     maxSkills: number;
   };
   removed: {
+    access: {
+      /**
+       * @maxItems 2
+       */
+      list: string[];
+      /**
+       * @maxItems 2
+       */
+      read: string[];
+      /**
+       * @maxItems 2
+       */
+      write: string[];
+    };
     bytes: number;
     changes: number;
     description: string;
+    kind: 'project';
     last: {
       added: number;
       after: string | null;
@@ -13483,15 +13604,33 @@ export interface SkillsListOutput {
       undoneBy: string | null;
     } | null;
     modifiedAt: string | null;
+    mutable: true;
     name: string;
     outside: boolean;
+    owner: 'project';
     problem: string | null;
+    source: string;
     version: string | null;
   }[];
   skills: {
+    access: {
+      /**
+       * @maxItems 2
+       */
+      list: string[];
+      /**
+       * @maxItems 2
+       */
+      read: string[];
+      /**
+       * @maxItems 2
+       */
+      write: string[];
+    };
     bytes: number;
     changes: number;
     description: string;
+    kind: 'project';
     last: {
       added: number;
       after: string | null;
@@ -13513,9 +13652,12 @@ export interface SkillsListOutput {
       undoneBy: string | null;
     } | null;
     modifiedAt: string | null;
+    mutable: true;
     name: string;
     outside: boolean;
+    owner: 'project';
     problem: string | null;
+    source: string;
     version: string | null;
   }[];
 }
@@ -13568,11 +13710,29 @@ export interface SkillsReadOutput {
     since: string | null;
   } | null;
   skill: {
+    access: {
+      /**
+       * @maxItems 2
+       */
+      list: string[];
+      /**
+       * @maxItems 2
+       */
+      read: string[];
+      /**
+       * @maxItems 2
+       */
+      write: string[];
+    };
     body: string;
     bytes: number;
     description: string;
+    kind: 'project';
     modifiedAt: string;
+    mutable: true;
     name: string;
+    owner: 'project';
+    source: string;
     version: string;
   } | null;
 }
@@ -13613,11 +13773,29 @@ export interface SkillsUndoOutput {
     undoneBy: string | null;
   };
   skill: {
+    access: {
+      /**
+       * @maxItems 2
+       */
+      list: string[];
+      /**
+       * @maxItems 2
+       */
+      read: string[];
+      /**
+       * @maxItems 2
+       */
+      write: string[];
+    };
     body: string;
     bytes: number;
     description: string;
+    kind: 'project';
     modifiedAt: string;
+    mutable: true;
     name: string;
+    owner: 'project';
+    source: string;
     version: string;
   } | null;
 }

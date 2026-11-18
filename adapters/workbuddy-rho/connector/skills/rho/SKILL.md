@@ -52,6 +52,11 @@ with real replies.
 - **Run R and Python as cells in the project's Notebook** (`kernel.run`), not with a separate
   `Rscript` or `python`, so the person sees each step, value and figure on the page and can
   select points in a figure ([analysis](references/analysis.md)).
+- After connecting, resolve and read the immutable operation Skill that matches the work.
+  `rho.workspace` covers discovery and identity. `rho.studio-layout` covers Studio views,
+  `rho.person-files` covers the person's folder, `rho.task-map` covers task-map state and
+  `rho.analysis-run` covers live-session work. Project Skills use the separate mutable
+  `skills.*` namespace.
 - **Say where to look** when you report: the project's page in their browser, with its address
   (`rho open "<folder>" --no-browser` prints it). "The notebook" alone can read as some other
   notebook.

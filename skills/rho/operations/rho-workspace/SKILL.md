@@ -8,6 +8,11 @@ description: Use the Rho workspace safely: discover capabilities, preserve reque
 Start with rho_index: select an owner or search, then rho_resolve only the operations
 needed now. Use rho_call with the complete contractRef. The private connection supplies
 the project; discovery never grants additional authority or starts a runtime.
+Use the operation Skill that matches the work. `rho.studio-layout` governs
+`composition.*` and `view.close`, `rho.person-files` governs the person's folder,
+`rho.task-map` governs task-map state, and `rho.analysis-run` governs live-session
+work. This Skill stays the application-wide rule for discovery, identity and
+observable results.
 Independent third-party plugins: extension.list shows installed packages, extension.describe
 gives their digest, operations and Skill entries. Read extension.content (kind skill)
 before extension.call. Keep expectedDigest and the original changeId for a native call;

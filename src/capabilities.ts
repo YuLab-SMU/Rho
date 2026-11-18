@@ -4,6 +4,8 @@ import * as path from 'node:path';
 import { SkillDeclaration, atomicJson, canonical, digest, now, readJson, requireThat, stateDirectory, type PluginDescriptor } from '@rho-workspace/plugin-contracts';
 import { operations } from './protocol.js';
 import { screenCheckSkill } from './screen-check-skill.js';
+import { studioLayoutSkill } from './studio-layout-skill.js';
+import { servedOperationSkill } from './skill-registry.js';
 import type { PluginId, Plugins } from './plugins.js';
 import type { Principal, Project } from './state.js';
 const readSkillFile = (url: URL) => parseSkillFile(url.href, readFileSync(url, 'utf8'));
@@ -31,7 +33,7 @@ export interface CapabilityState {
 // repeating every owner's contract.
 const applicationContent = readSkillFile(new URL('../skills/rho/operations/rho-workspace/SKILL.md', import.meta.url)).body;
 const applicationSkill = {
-  id: 'rho.workspace', version: '1.7', content: applicationContent,
+  id: 'rho.workspace', version: '1.8', content: applicationContent,
   intent: 'Work in this project through versioned operations, in a safe order.',
   requires: ['capability.list', 'observation.snapshot', 'action.submit', 'composition.apply', 'context.read'],
   example: { method: 'observation.snapshot', input: { projectId: 'the-open-project' } },
@@ -122,6 +124,19 @@ const taskMap = {
   verify: { command: 'npm run test:task-map', description: 'Declares items with an Agent vocabulary, presents a form, and checks that an Agent change inside the interval becomes one revertible suggestion.' }
 };
 export const taskMapSkill = taskMap;
+
+/**
+ * Guidance that belongs to Rho's application layer rather than to one provider
+ * plugin. Discovery attaches these Skills to the operation family that needs
+ * them, so a layered Agent receives the relevant workflow at the point of use.
+ */
+export function rhoSkillsForOperation(method: string): SkillDeclaration[] {
+  if (method === 'project.entries' || method === 'project.openFile') return [personFilesSkill];
+  if (method.startsWith('composition.') || method === 'view.close' || method === 'view.protection.set') return [studioLayoutSkill];
+  if (method.startsWith('task.map.')) return [taskMapSkill];
+  if (['kernel.run', 'kernel.read', 'kernel.inspect', 'kernel.events', 'kernel.complete', 'kernel.plot', 'kernel.interrupt'].includes(method)) return [analysisRunSkill];
+  return [];
+}
 
 export class Capabilities {
   limits: typeof capabilityLimits;
@@ -232,11 +247,11 @@ export class Capabilities {
 
   async skills(principal: Principal) {
     const state = await this.state();
-    const result: Array<SkillDeclaration & { owner: string }> = [rhoWorkspaceSkill, personFilesSkill, taskMapSkill, analysisRunSkill, screenCheckSkill].map(skill => ({ ...skill, owner: 'rho' }));
+    const result = [rhoWorkspaceSkill, personFilesSkill, taskMapSkill, analysisRunSkill, screenCheckSkill, studioLayoutSkill].map(skill => servedOperationSkill(skill, 'rho'));
     for (const descriptor of this.plugins.descriptors()) {
       const status = this.pluginStatus(descriptor.id as PluginId, state);
       for (const skill of descriptor.skills ?? []) {
-        if (status.packagePresent && status.projectEnabled && status.dependenciesSatisfied && descriptor.operations.some(operation => this.authorized(principal, operation.method))) result.push({ ...skill, owner: descriptor.id });
+        if (status.packagePresent && status.projectEnabled && status.dependenciesSatisfied && descriptor.operations.some(operation => this.authorized(principal, operation.method))) result.push(servedOperationSkill(skill, descriptor.id));
       }
     }
     return result;

@@ -295,6 +295,41 @@
           {
             "additionalProperties": false,
             "properties": {
+              "access": {
+                "additionalProperties": false,
+                "properties": {
+                  "list": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 2,
+                    "type": "array"
+                  },
+                  "read": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 2,
+                    "type": "array"
+                  },
+                  "write": {
+                    "items": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "maxItems": 2,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "list",
+                  "read",
+                  "write"
+                ],
+                "type": "object"
+              },
               "body": {
                 "type": "string"
               },
@@ -305,12 +340,25 @@
               "description": {
                 "type": "string"
               },
+              "kind": {
+                "const": "project"
+              },
               "modifiedAt": {
                 "minLength": 1,
                 "type": "string"
               },
+              "mutable": {
+                "const": true
+              },
               "name": {
                 "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+                "type": "string"
+              },
+              "owner": {
+                "const": "project"
+              },
+              "source": {
+                "minLength": 1,
                 "type": "string"
               },
               "version": {
@@ -319,6 +367,11 @@
               }
             },
             "required": [
+              "kind",
+              "owner",
+              "mutable",
+              "source",
+              "access",
               "name",
               "description",
               "body",

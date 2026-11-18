@@ -1,5 +1,6 @@
 import { canonical, digest, requireThat } from '@rho-workspace/plugin-contracts';
-import { Capabilities, rhoWorkspaceSkill } from './capabilities.js';
+import { Capabilities, rhoSkillsForOperation, rhoWorkspaceSkill } from './capabilities.js';
+import { servedOperationSkill } from './skill-registry.js';
 import { protocol } from './protocol.js';
 import { schemaClosure } from './protocol-discovery.js';
 import type { Principal, Project } from './state.js';
@@ -32,11 +33,19 @@ export class Discovery {
       if (role === 'presentation' && !['workspace.observe', 'workspace.enhance'].includes(operation.method)) continue;
       if (role !== 'presentation' && ['workspace.observe', 'workspace.enhance'].includes(operation.method)) continue;
       const owner = operation.owner ?? 'rho', descriptor = this.plugins.descriptor(owner);
-      let skills = descriptor?.skills ?? [rhoWorkspaceSkill];
+      let skills = descriptor?.skills ?? [];
       if (role === 'presentation') skills = this.plugins.descriptor('agent')?.skills.filter(s => s.id === 'agent.presentation') ?? [];
       else if (owner === 'agent') skills = skills.filter(s => s.id === (operation.method.startsWith('feedback.') ? 'agent.feedback' : 'agent.workspace'));
-      if (role !== 'presentation' && !skills.some(s => s.id === rhoWorkspaceSkill.id)) skills = [rhoWorkspaceSkill, ...skills];
-      const skillRefs = skills.slice(0, 8).map(s => make('skill', { id: s.id, version: s.version, digest: s.digest, content: s.content, requires: s.requires, example: s.example, failureRecipes: s.failureRecipes }));
+      const applicationSkillIds = new Set<string>();
+      if (role !== 'presentation') {
+        const applicationSkills = [rhoWorkspaceSkill, ...rhoSkillsForOperation(operation.method)];
+        for (const skill of applicationSkills) applicationSkillIds.add(skill.id);
+        skills = [...applicationSkills, ...skills].filter((skill, index, all) => all.findIndex(candidate => candidate.id === skill.id) === index);
+      }
+      const skillRefs = skills.slice(0, 8).map(s => {
+        const served = servedOperationSkill(s, applicationSkillIds.has(s.id) || owner === 'rho' || !descriptor ? 'rho' : owner);
+        return make('skill', { id: served.id, version: served.version, digest: served.digest, content: served.content, requires: served.requires, example: served.example, failureRecipes: served.failureRecipes, owner: served.owner, name: served.name, kind: served.kind, mutable: served.mutable, source: served.source, access: served.access });
+      });
       const inputSchema = structuredClone(protocol.operations[operation.method]);
       delete inputSchema.properties.projectId; inputSchema.required = inputSchema.required.filter((k: string) => k !== 'projectId');
       if (operation.method === 'resource.read') inputSchema.properties.maxBytes = { ...inputSchema.properties.maxBytes, maximum: this.plugins.config.resources?.maxReadBytes ?? this.plugins.need('files').fileLimits.maxReadBytes };

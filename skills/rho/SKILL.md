@@ -47,6 +47,12 @@ Without `rho`, or when `rho open` is unknown (versions up to 0.5.7), see
 - Run R and Python as cells in the project's Notebook (`kernel.run`), not with a separate
   `Rscript` or `python`, so the person sees each step, value and figure on the page and can
   select points in a figure ([analysis](references/analysis.md)).
+- Once the connection is available, read the immutable operation Skill that matches the work
+  before calling its methods. `rho.workspace` gives the application-wide discovery and
+  identity rules. `rho.studio-layout` governs `composition.*` and `view.close`.
+  `rho.person-files` governs the person's folder, `rho.task-map` governs task-map state,
+  and `rho.analysis-run` governs live-session work. Project Skills are a separate mutable
+  `skills.*` namespace for the project's `.claude/skills` files.
 - When you report, say where to look: the project's page in their browser, with its address
   (`rho open --no-browser` prints it; without the flag it also opens the page). "The notebook"
   alone can read as some other notebook.

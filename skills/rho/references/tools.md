@@ -3,6 +3,12 @@
 Four MCP tools reach the project you were granted. The pattern is always the same: index,
 resolve, call, read. The shapes below are real replies from Rho 0.5.3.
 
+There are two Skill operation families. `skill.list` and `skill.read` expose
+immutable application and provider Skills. `skills.list`, `skills.read`,
+`skills.change` and `skills.undo` expose the mutable project Skill store. A
+layered connection removes the first pair from its grant and delivers the
+needed immutable Skill references through `rho_index` and `rho_resolve`.
+
 ## 1. `rho_index`: what may be done
 
 ```json

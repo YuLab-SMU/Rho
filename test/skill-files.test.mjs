@@ -6,9 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { digest, parseSkillFile } from '@rho-workspace/plugin-contracts';
 import { rhoWorkspaceSkill, personFilesSkill, analysisRunSkillDeclaration, taskMapSkill } from '../dist/capabilities.js';
 import { screenCheckSkill } from '../dist/screen-check-skill.js';
+import { studioLayoutSkill } from '../dist/studio-layout-skill.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const declared = [rhoWorkspaceSkill, personFilesSkill, analysisRunSkillDeclaration, taskMapSkill, screenCheckSkill];
+const declared = [rhoWorkspaceSkill, personFilesSkill, analysisRunSkillDeclaration, taskMapSkill, screenCheckSkill, studioLayoutSkill];
 
 test('Rho operation declarations load their canonical SKILL.md files', async () => {
   for (const skill of declared) {
@@ -29,4 +30,16 @@ test('the installed integration Skill is a standard package Skill', async () => 
   const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8'));
   assert.ok(manifest.files.includes('skills/README.md'));
   assert.ok(manifest.files.includes('skills/rho'));
+});
+
+test('served operation Skills expose a canonical identity and both discovery routes', async () => {
+  const { servedOperationSkill } = await import('../dist/skill-registry.js');
+  for (const skill of declared) {
+    const served = servedOperationSkill(skill, 'rho');
+    assert.equal(served.kind, 'operation');
+    assert.equal(served.mutable, false);
+    assert.equal(served.name, skill.id.replaceAll('.', '-'));
+    assert.equal(served.source, `skills/rho/operations/${served.name}/SKILL.md`);
+    assert.deepEqual(served.access, { list: ['skill.list', 'rho_index'], read: ['skill.read', 'rho_resolve'] });
+  }
 });

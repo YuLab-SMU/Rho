@@ -167,8 +167,8 @@
     "capability.list": {
       "summary": "Read registered actions and components. Does not start R or a Core Host.",
       "path": "operations/capability.list.json",
-      "bytes": 35886,
-      "sha256": "a31c52e26ef96c4bcb730fcaf194043129f9f9f57dcecd0be3f54e2f83ebd051"
+      "bytes": 38549,
+      "sha256": "3449b6bb0efead8ce73f19aff936f49d2cfd4c80a4ae60727399cd6640e0fbf3"
     },
     "capability.resolve": {
       "summary": "Fetch selected relevant Skills with complete owner contracts, whole objects only. Pages pin catalog/bundle/caller; knownRefs only reuse currently available immutable bodies.",
@@ -689,8 +689,8 @@
     "observation.snapshot": {
       "summary": "observation.snapshot",
       "path": "operations/observation.snapshot.json",
-      "bytes": 180932,
-      "sha256": "0772088169eaa4421be046b0bc783ceb2e1996e7fe9d9109bd6667c25f7c4bca"
+      "bytes": 183931,
+      "sha256": "9a5cf8115875f3807fc3b5ea65c1ea6cd8ddbdc799cec7c269fa35d6d8416e0f"
     },
     "project.create": {
       "summary": "project.create",
@@ -863,38 +863,38 @@
     "skill.list": {
       "summary": "List the application and enabled provider Skills shipped in the selected package. Skills guide discovery but do not grant authorization.",
       "path": "operations/skill.list.json",
-      "bytes": 1039,
-      "sha256": "57e0c7c6f673067be760711fe98eb473d7816ce3ee0c37eb7b405b3bbe80ed34"
+      "bytes": 2128,
+      "sha256": "9ff2a16f597b5dbdbffc42e8cda1f53429ee57f63ad0e7f50ba787d9fdfc39e3"
     },
     "skill.read": {
       "summary": "Read one versioned shipped Skill after checking its digest. A stale digest requires rereading instead of applying cached instructions.",
       "path": "operations/skill.read.json",
-      "bytes": 1247,
-      "sha256": "bb85ee1e645ebbf5a77f1b00574c4f780fd902f5822763ffc9c79c36d2a29d4b"
+      "bytes": 2236,
+      "sha256": "c0e968a23e17ed7cc4bbc648ddeba3ac177feb582fc6d9684f147ed91d183bcd"
     },
     "skills.change": {
       "summary": "Record in a project skill when the person corrects a method or says how they work, or a failure's cause and fix are found: a new skill, a new text with a one-sentence reason and evidence, or its removal. Record how to work, never results. Made on the version read; the same changeId never writes twice.",
       "path": "operations/skills.change.json",
-      "bytes": 7788,
-      "sha256": "6282af78ccc119766f567ae1e19fd53b8a5d80f071696c662cbe375c3cf091ce"
+      "bytes": 9295,
+      "sha256": "8ec590e328748de43d288bcaf15743d5965be2ebb13337ca2bf6dd253e7ac9aa"
     },
     "skills.list": {
       "summary": "The project's skills: how work is done here (the methods the person chose, the conventions they keep, the traps its work ran into), each a SKILL.md in .claude/skills that every Agent here reads, with what it is for and its newest change. Read before analysing.",
       "path": "operations/skills.list.json",
-      "bytes": 14343,
-      "sha256": "990f3dc97eeba55f58c22324b815dcf40ea0204d868dcaaa1a2fe1ba0f01899a"
+      "bytes": 17145,
+      "sha256": "3d21ee889e3cf997b1460343df678960c349ea362b2acf43a4487e41ea08a456"
     },
     "skills.read": {
       "summary": "One project skill's text and its changes, newest first: who made each, why, from what (cells, conversations, files) and the lines it added and removed, and what changed outside Rho since.",
       "path": "operations/skills.read.json",
-      "bytes": 8808,
-      "sha256": "e1dd781c1af4e864e346d5a4e703e19366241aa7d8b4dc00d8b75c6c4f7df448"
+      "bytes": 10315,
+      "sha256": "b498289c5018cb3085db99fb063d960d5a6313d59f5853c6922d6cc6e443c0d9"
     },
     "skills.undo": {
       "summary": "Put a project skill back as it was before its newest change, while the file is still as that change left it. The undo is a change of its own.",
       "path": "operations/skills.undo.json",
-      "bytes": 6351,
-      "sha256": "9c35556dee0c40fb3dffe6a9cc78dde24215c16a959bd1d8a322c28bc50eb07b"
+      "bytes": 7858,
+      "sha256": "625b3d3f9d49a663e1dc9c1ecb22012ba3b7afdb1227afecc28f52653fb053ba"
     },
     "task.map.declare": {
       "summary": "Agent only: conditionally declare task items, your own kind/state vocabulary (label, tone, optional role) and the next steps you will take. Rho shows next only from this declaration and never infers it.",

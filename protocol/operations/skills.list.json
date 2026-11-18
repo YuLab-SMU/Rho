@@ -41,6 +41,41 @@
         "items": {
           "additionalProperties": false,
           "properties": {
+            "access": {
+              "additionalProperties": false,
+              "properties": {
+                "list": {
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 2,
+                  "type": "array"
+                },
+                "read": {
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 2,
+                  "type": "array"
+                },
+                "write": {
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 2,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "list",
+                "read",
+                "write"
+              ],
+              "type": "object"
+            },
             "bytes": {
               "minimum": 0,
               "type": "integer"
@@ -51,6 +86,9 @@
             },
             "description": {
               "type": "string"
+            },
+            "kind": {
+              "const": "project"
             },
             "last": {
               "anyOf": [
@@ -214,12 +252,18 @@
                 }
               ]
             },
+            "mutable": {
+              "const": true
+            },
             "name": {
               "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
               "type": "string"
             },
             "outside": {
               "type": "boolean"
+            },
+            "owner": {
+              "const": "project"
             },
             "problem": {
               "anyOf": [
@@ -230,6 +274,10 @@
                   "type": "null"
                 }
               ]
+            },
+            "source": {
+              "minLength": 1,
+              "type": "string"
             },
             "version": {
               "anyOf": [
@@ -244,6 +292,11 @@
             }
           },
           "required": [
+            "kind",
+            "owner",
+            "mutable",
+            "source",
+            "access",
             "name",
             "description",
             "version",
@@ -262,6 +315,41 @@
         "items": {
           "additionalProperties": false,
           "properties": {
+            "access": {
+              "additionalProperties": false,
+              "properties": {
+                "list": {
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 2,
+                  "type": "array"
+                },
+                "read": {
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 2,
+                  "type": "array"
+                },
+                "write": {
+                  "items": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "maxItems": 2,
+                  "type": "array"
+                }
+              },
+              "required": [
+                "list",
+                "read",
+                "write"
+              ],
+              "type": "object"
+            },
             "bytes": {
               "minimum": 0,
               "type": "integer"
@@ -272,6 +360,9 @@
             },
             "description": {
               "type": "string"
+            },
+            "kind": {
+              "const": "project"
             },
             "last": {
               "anyOf": [
@@ -435,12 +526,18 @@
                 }
               ]
             },
+            "mutable": {
+              "const": true
+            },
             "name": {
               "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
               "type": "string"
             },
             "outside": {
               "type": "boolean"
+            },
+            "owner": {
+              "const": "project"
             },
             "problem": {
               "anyOf": [
@@ -451,6 +548,10 @@
                   "type": "null"
                 }
               ]
+            },
+            "source": {
+              "minLength": 1,
+              "type": "string"
             },
             "version": {
               "anyOf": [
@@ -465,6 +566,11 @@
             }
           },
           "required": [
+            "kind",
+            "owner",
+            "mutable",
+            "source",
+            "access",
             "name",
             "description",
             "version",

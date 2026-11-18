@@ -175,7 +175,9 @@ export const pluginPresentationSchema = { ...entryPresentationSchema, properties
   links: { type: 'array', maxItems: 16, items: obj({ label: text, url: text }, ['label', 'url']) },
   dependencies: { type: 'array', maxItems: 16, items: obj({ pluginId: text, purpose: text }, ['pluginId', 'purpose']) }, uses: text } };
 const skillListingSchema = { ...obj({
-  id: text, version: text, digest, presentation: entryPresentationSchema, intent: text,
+  id: text, version: text, digest, owner: text, name: text, kind: { const: 'operation' }, mutable: { const: false }, source: text,
+  access: obj({ list: { type: 'array', items: text, maxItems: 2 }, read: { type: 'array', items: text, maxItems: 2 } }, ['list', 'read']),
+  presentation: entryPresentationSchema, intent: text,
   requires: { type: 'array', items: text, maxItems: 64 },
   example: obj({ method: text, input: { type: 'object' } }),
   failureRecipes: { type: 'array', maxItems: 32, items: obj({ kind: text, message: text, next: text }) },

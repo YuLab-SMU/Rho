@@ -33,13 +33,63 @@
         "content": {
           "type": "string",
           "minLength": 1
+        },
+        "owner": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "const": "operation"
+        },
+        "mutable": {
+          "const": false
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "access": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "list": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "maxItems": 2
+            },
+            "read": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              },
+              "maxItems": 2
+            }
+          },
+          "required": [
+            "list",
+            "read"
+          ]
         }
       },
       "required": [
         "id",
         "version",
         "digest",
-        "content"
+        "content",
+        "owner",
+        "name",
+        "kind",
+        "mutable",
+        "source",
+        "access"
       ],
       "additionalProperties": true
     }

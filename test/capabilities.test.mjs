@@ -27,9 +27,13 @@ test('project configuration, operation authorization and shipped Skills are inde
     assert.equal((await c.call('capability.list', { projectId: b.id })).plugins.find(p => p.id === 'tables').projectEnabled, true);
     await assert.rejects(call('data.page', { resource: { id: 'x', version: '0'.repeat(64) }, offset: 0, limit: 1 }), e => e.error.kind === 'unavailable');
     const skills = await call('skill.list');
-    assert.ok(skills.some(x => x.id === 'rho.workspace')); assert.ok(skills.some(x => x.id === 'documents.workspace'));
+    assert.ok(skills.some(x => x.id === 'rho.workspace')); assert.ok(skills.some(x => x.id === 'rho.studio-layout')); assert.ok(skills.some(x => x.id === 'documents.workspace'));
     const docSkill = skills.find(x => x.id === 'documents.workspace');
+    assert.deepEqual({ kind: docSkill.kind, owner: docSkill.owner, name: docSkill.name, mutable: docSkill.mutable, source: docSkill.source }, { kind: 'operation', owner: 'documents', name: 'documents-workspace', mutable: false, source: 'plugin:documents/skills/documents-workspace/SKILL.md' });
     assert.equal((await call('skill.read', { skillId: docSkill.id, expectedDigest: docSkill.digest })).digest, docSkill.digest);
+    const layout = skills.find(x => x.id === 'rho.studio-layout');
+    assert.deepEqual({ kind: layout.kind, owner: layout.owner, name: layout.name, mutable: layout.mutable, source: layout.source }, { kind: 'operation', owner: 'rho', name: 'rho-studio-layout', mutable: false, source: 'skills/rho/operations/rho-studio-layout/SKILL.md' });
+    assert.deepEqual(layout.access, { list: ['skill.list', 'rho_index'], read: ['skill.read', 'rho_resolve'] });
     await assert.rejects(call('skill.read', { skillId: docSkill.id, expectedDigest: '0'.repeat(64) }), e => e.error.kind === 'stale');
     const file = path.join(root, 'limited.json');
     await s.agentConnection(a.id, 'limited', file, ['capability.list', 'document.read']);

@@ -93,6 +93,7 @@
     "test:ui:plugins": "npm run build && node scripts/plugin-ui-acceptance.mjs",
     "acceptance:ui:u2": "node scripts/u2-ui-acceptance.mjs",
     "test:task-map": "node --test test/task-map.test.mjs",
+    "test:studio-layout": "node --test test/layout-commands.test.mjs test/studio-context.test.mjs",
     "check:replay": "tsc && node --test test/expression.test.mjs test/trace.test.mjs",
     "test:documents": "node --test test/document-authors.test.mjs test/document-u2.test.mjs",
     "test:tables": "node --test ../Rho-plugins/test/resources.test.mjs",

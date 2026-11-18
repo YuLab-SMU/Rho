@@ -234,6 +234,50 @@
                             "type": "string",
                             "pattern": "^[a-f0-9]{64}$"
                           },
+                          "owner": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "name": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "kind": {
+                            "const": "operation"
+                          },
+                          "mutable": {
+                            "const": false
+                          },
+                          "source": {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          "access": {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                              "list": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "maxItems": 2
+                              },
+                              "read": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "minLength": 1
+                                },
+                                "maxItems": 2
+                              }
+                            },
+                            "required": [
+                              "list",
+                              "read"
+                            ]
+                          },
                           "presentation": {
                             "type": "object",
                             "additionalProperties": true,
@@ -1154,6 +1198,50 @@
                   "type": "string",
                   "pattern": "^[a-f0-9]{64}$"
                 },
+                "owner": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "kind": {
+                  "const": "operation"
+                },
+                "mutable": {
+                  "const": false
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "access": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "list": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "maxItems": 2
+                    },
+                    "read": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "maxItems": 2
+                    }
+                  },
+                  "required": [
+                    "list",
+                    "read"
+                  ]
+                },
                 "presentation": {
                   "type": "object",
                   "additionalProperties": true,
@@ -1251,10 +1339,6 @@
                     "command",
                     "description"
                   ]
-                },
-                "owner": {
-                  "type": "string",
-                  "minLength": 1
                 },
                 "content": {
                   "type": "string"

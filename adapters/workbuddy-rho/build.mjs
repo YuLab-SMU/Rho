@@ -39,6 +39,7 @@ const target = path.join(out, meta.source);
 await fs.rm(target, { recursive: true, force: true });
 await fs.cp(path.join(here, 'connector'), target, { recursive: true });
 await fs.cp(path.join(repo, 'skills/rho/references'), path.join(target, 'skills/rho/references'), { recursive: true, filter: s => !path.basename(s).startsWith('.') });
+await fs.cp(path.join(repo, 'skills/rho/operations'), path.join(target, 'skills/rho/operations'), { recursive: true, filter: s => !path.basename(s).startsWith('.') });
 
 const files = (await fs.readdir(target, { recursive: true })).map(f => String(f).split(path.sep).join('/')).filter(f => !f.endsWith('/') && !f.split('/').some(part => part.startsWith('.')));
 const regular = [];
