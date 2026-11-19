@@ -115,6 +115,7 @@ button.skills-chip:hover { border-color: var(--color-hairline-strong); backgroun
 
 /* The Skills page presents every source in one inventory, then keeps each owner's read and write path visible in the detail. */
 .skills-page-heading { align-items: flex-start; }
+.rho-skills-note { margin-top: 5px; color: var(--color-meta); font-size: 12.5px; line-height: 1.45; }
 .skills-index-total { color: var(--color-meta); font-size: 12px; font-variant-numeric: tabular-nums; }
 .skills-overview { display: flex; flex-direction: column; gap: 16px; padding: 18px 20px; border: 1px solid var(--color-hairline); border-radius: 12px; background: var(--color-canvas); }
 .skills-overview-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }

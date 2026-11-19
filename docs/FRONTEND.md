@@ -382,11 +382,11 @@ inspect what happened. The application gives those actions direct places:
   runs, or after the value or its session is gone, the last reading stays, dimmed, with
   what it is and when it was read
   ([episode](SIMULATED-PROJECT-EPISODE.md#looking-at-values)).
-- **Skills** (listed while the Skills plugin is selected) holds how work is done in the
-  project: the methods the person chose, the conventions they keep and the traps its work
-  ran into, as `SKILL.md` files in `.claude/skills/` that Claude Code loads by itself and
-  other Agents read through Rho. The subtitle counts them and names the newest change. The
-  list gives each skill's name, what it is for and who changed it last, or that it was
+- **Skills** (listed as a project place while the Skills plugin is selected) holds how work is
+  done in the project: the methods the person chose, the conventions they keep and the traps
+  its work ran into, as `SKILL.md` files in `.claude/skills/` that Claude Code loads by itself
+  and other Agents read through Rho. The subtitle counts them and names the newest change.
+  The list gives each skill's name, what it is for and who changed it last, or that it was
   written or changed outside Rho, or why Agents could not load it; removed skills fold under
   Removed. A skill opens on its newest change: its reason as the headline, who made it (an
   Agent's name opens its conversation) and when, its evidence (a Notebook cell opens the
@@ -396,12 +396,18 @@ inspect what happened. The application gives those actions direct places:
   Rho comes first, amber, with what changed since the last recorded version: Agents read it
   as it is, the next recorded change starts from it, and it is undone where it was made. Then
   the text as Agents read it (a first heading that repeats the name is left out), Edit the
-  file, and the earlier changes, each opening to its evidence and lines. The skills serverctl
-  binds to the project's servers are listed read only under From your servers. With no skills
-  the page says what will appear and how, with two things to tell the Agent. Below 760 px of
-  page one region shows at a time: the list, then a skill with All skills to go back. The
-  Overview's side column shows the three newest changes, each opening its skill
+  file, and the earlier changes, each opening to its evidence and lines. With no skills the
+  page says what will appear and how, with two things to tell the Agent. Below 760 px of page
+  one region shows at a time: the list, then a skill with All skills to go back. The Overview's
+  side column shows the three newest changes, each opening its skill
   ([episode](SKILLS-EPISODE.md)).
+- **Rho Skills** is the application-level catalog in the navigation footer beside Plugins.
+  It lists Rho-owned operation Skills and the observed Server, Extension and Agent-local
+  sources. Search and layer filters narrow the inventory. A detail keeps the owner, source,
+  digest or version, mutability and read/write routes visible, then reads the body through
+  `skill.read`, `kernel.server.skill` or `extension.content` where that source permits it.
+  Agent-local guidance shows the native install contract because its folders belong to the
+  Agent. Plugin-owned Skills remain with their plugin in Plugins.
 - **The Agent page** has two lists, each with its own way in: Conversations from "All N" under
   the sidebar's Agent row and from the panel's title, Agents from that row itself; its tabs switch between them.
   The bar above the work names the list on show.
@@ -720,7 +726,10 @@ cursor's line, `graphNodeAt`) and marks the lines behind and in front of it (`gr
 The HTML page view is `html.reader` from Rho-plugins (HTML 0.1.0); Rho gives it `pageFrame`, the
 service's `/frame.html` (sandboxed, with its own policy and no network; the page's policy adds
 only `frame-src 'self'`), and `fileBytes`, a file snapshot's bytes (`readFile` in `web/previews.ts`).
-`web/skills.tsx` draws the Skills page from `skills.list` and `skills.read`; `web/skills-work.tsx` holds the list read, the authors and the Overview's Skills section, and hands a chosen skill to the page.
+`web/project-skills.tsx` draws the project Skills page from `skills.list` and `skills.read`;
+`web/skills.tsx` draws the Rho Skills catalog from the operation, Server, Extension and
+Agent-local sources. `web/skills-work.tsx` holds the project list read, the authors and the
+Overview's Skills section, and hands a chosen project skill to the project page.
 The Notebook's views share one `kernel.read`; inside a conversation's Studio the Notebook is
 scoped to the conversation's principal, its start and the moment shown. `web/explore.ts` places the Notebook
 (`addBeside` in `src/shell-layout.ts`), values (`addWithRoom`) and Variables and Plots

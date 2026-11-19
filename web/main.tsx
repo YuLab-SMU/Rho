@@ -39,7 +39,8 @@ const FilePreview = lazy(() => import('./preview.js').then(module => ({ default:
 const WorkGraph = lazy(() => import('./graph.js').then(module => ({ default: module.WorkGraph })));
 const ConsolePage = lazy(() => import('./console.js').then(module => ({ default: module.ConsolePage })));
 const NotebookPage = lazy(() => import('@rho-workspace/plugin-kernel/ui').then(module => ({ default: module.NotebookPage })));
-const SkillsPage = lazy(() => import('./skills.js').then(module => ({ default: module.SkillsPage })));
+const ProjectSkillsPage = lazy(() => import('./project-skills.js').then(module => ({ default: module.SkillsPage })));
+const RhoSkillsPage = lazy(() => import('./skills.js').then(module => ({ default: module.RhoSkillsPage })));
 const ProcessStudio = lazy(() => import('./studio-process.js').then(module => ({ default: module.ProcessStudio })));
 
 const sessionKey = 'rho.browser.session.v1', projectKey = 'rho.browser.project.v1';
@@ -591,6 +592,7 @@ function App() {
       ...(project ? [
         { id: 'overview', label: 'Overview', icon: 'overview', meta: name(project), run: showOverview },
         { id: 'plugins', label: 'Plugins', icon: 'plugins', run: plugins },
+        { id: 'rho-skills', label: 'Rho Skills', icon: 'tool', run: () => showSection('rho-skills') },
       ] satisfies Command[] : []),
       { id: 'open', label: project ? 'Open another project…' : 'Open a project…', icon: 'folder', run: () => { afterCommands.current = () => setHomeFocus(true); setScreen('home'); } },
     ] },
@@ -721,6 +723,7 @@ function App() {
     </div>
     <div className="navigation-footer">
       {inProject && <button className="nav-row" aria-current={screen === 'plugins' ? 'page' : undefined} onClick={pick(plugins)}><Icon name="plugins" size={17} /><span className="nav-row-name">Plugins</span></button>}
+      {inProject && <button className="nav-row" aria-current={screen === 'project' && section === 'rho-skills' ? 'page' : undefined} onClick={pick(() => showSection('rho-skills'))}><Icon name="tool" size={17} /><span className="nav-row-name">Rho Skills</span></button>}
       {inProject && <button className="nav-row" aria-current={screen === 'project' && overview && section === 'settings' ? 'page' : undefined} onClick={pick(() => showSection('settings'))}><Icon name="context" size={17} /><span className="nav-row-name">Project settings</span></button>}
       <div className="nav-status">{connectionState}<button ref={contextTrigger} className="icon-button" aria-label="Connection & access" title="Connection & access" aria-expanded={context && !feedbackContext} onClick={pick(() => { setFeedbackContext(false); setContext(v => feedbackContext || !v); setAgentOpen(false); })}><Icon name="signal" size={16} /></button></div>
     </div>
@@ -748,7 +751,7 @@ function App() {
   const notesContents = snapshot && !link ? <NotesPanel notes={notes} snapshot={snapshot} client={client!} principalId={connection.principalId} section={shownProcess ? notes.titles.get(shownProcess) ?? null : null} onClose={() => { showNotes(false); notesTrigger.current?.focus(); }} onAbout={about} /> : null;
   // Below 768 px, and on the projects list, the bar names only where this tab is.
   const placeName = !project || !inProject ? 'Projects' : elsewhere && (screen === 'plugins' || section === 'file') ? elsewhere.label
-    : studioOpen ? (shownProcess ? 'Studio' : compositionName(composition?.compositionId ?? compositionId)) : name(project);
+    : section === 'rho-skills' ? 'Rho Skills' : studioOpen ? (shownProcess ? 'Studio' : compositionName(composition?.compositionId ?? compositionId)) : name(project);
   const followingHere = following && shownId === followTarget.current;
   return <ExternalConversationsContext.Provider value={snapshot && !link ? { projectId: snapshot.project.id, value: externalConversations } : null}><ShellContext.Provider value={shell}><StudioToolsContext.Provider value={studioTools}><div className="application">
     <a className="skip-link" href="#main">Skip to workspace</a>
@@ -812,7 +815,8 @@ function App() {
                   <Suspense fallback={<Loading text="Opening the Console…" />}><ConsolePage client={client!} snapshot={snapshot} files={files} focusTurn={consoleTurn} onPath={showPath} onConversation={id => { setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense></section>
               : section === 'notebook' ? <section className="project-page notebook-section" aria-labelledby="notebook-title"><header className="page-heading"><div><h1 id="notebook-title">Notebook</h1><p>Live R and Python sessions you share with the Agent</p></div><FormSwitch form={notebookForm} onForm={form => { setNotebookForm(form); saveForm(form); }} /></header>
                   <Suspense fallback={<Loading text="Opening the Notebook…" />}><NotebookPage client={client!} snapshot={snapshot} onConversation={openConversation} onObject={openObject} form={notebookForm} shell={shell} /></Suspense></section>
-              : section === 'skills' ? <Suspense fallback={<Loading text="Opening the skills…" />}><SkillsPage client={client!} snapshot={snapshot} onPath={showPath} onConversation={openConversation} onNotebook={showNotebook} /></Suspense>
+              : section === 'skills' ? <Suspense fallback={<Loading text="Opening the project skills…" />}><ProjectSkillsPage client={client!} snapshot={snapshot} onPath={showPath} onConversation={openConversation} onNotebook={showNotebook} /></Suspense>
+              : section === 'rho-skills' ? <Suspense fallback={<Loading text="Opening Rho Skills…" />}><RhoSkillsPage client={client!} snapshot={snapshot} /></Suspense>
               : section === 'graph' ? <Suspense fallback={<Loading text="Opening the graph…" />}><WorkGraph initialResource={graphResource} client={client!} snapshot={snapshot} files={files} agentNow={agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
                   onFollow={() => follow()} onStopFollowing={() => setFollowing(false)} onStudio={layout} workspace={sharedWorkspace} onAbout={about} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense>
               : <Suspense fallback={<Loading text="Opening project…" />}><ProjectOverview key={project.id} section={section} notesText={notes.text} workspace={sharedWorkspace} onExplore={exploreFile} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}

@@ -119,6 +119,17 @@ try {
   await page.getByRole('button', { name: 'Undo this change', exact: true }).click();
   await page.locator('.skills-change.newest .skills-change-reason').getByText(/^Undid: /).waitFor();
   assert.doesNotMatch(await fs.readFile(path.join(project.root, '.claude/skills/score-reporting/SKILL.md'), 'utf8'), /row count/, 'Undo puts the skill back as it was');
+
+  // Rho's own system guidance has its application-level page. The project page above stays
+  // focused on the mutable journal and does not repeat this inventory.
+  await page.locator('.navigation-footer').getByRole('button', { name: 'Rho Skills', exact: true }).click();
+  await page.getByRole('heading', { name: 'Rho Skills', exact: true }).waitFor();
+  assert.equal(await page.getByRole('heading', { name: 'Skills', exact: true }).count(), 0);
+  assert.equal(await page.locator('.skills-layer-card.layer-project').count(), 0);
+  await page.locator('.skills-row').first().click();
+  await page.locator('.skills-identity').waitFor();
+  assert.match(await page.locator('.skills-identity').innerText(), /skills\/rho\/operations\/rho-/);
+  failing.push(...await measure('rho-skills'));
   await page.locator('.place-tabs').getByRole('button', { name: 'Overview', exact: true }).click();
 
   await page.locator('.project-nav').getByRole('button', { name: 'Project settings', exact: true }).click();

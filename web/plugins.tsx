@@ -176,7 +176,6 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
   }
   const visible = catalog.plugins.filter(p => pluginMatches(catalog, p, query));
   const absent = visible.filter(p => problem(p, catalog.plugins, project)?.installed === false);
-  const workspaceSkills = (catalog.skills ?? []).filter(s => s.owner === 'rho' && JSON.stringify(s).toLowerCase().includes(query.trim().toLowerCase()));
   return <section className="page-section plugin-page">
     <header className="plugin-page-heading"><h1>Plugins</h1><p>Discover the views, Skills and operations your plugins provide.</p></header>
     <div className="plugin-search"><label htmlFor="plugin-search">Find a plugin or capability</label><input id="plugin-search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Try data flow, Markdown, a Skill or an operation name" maxLength={256} /></div>
@@ -203,11 +202,5 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
     {catalog.operations.some(o => o.method === 'extension.list' && o.state === 'available' && o.authorized)
       ? <ThirdPartyPlugins client={client} projectId={projectId} canManage={canManage} query={query} onOpenInStudio={live?.onOpenInStudio} />
       : <p className="plugin-empty">Third-party plugin information is not granted to this tab.</p>}
-    {workspaceSkills.length > 0 && <section className="plugin-entry-section plugin-skills plugin-workspace-skills" aria-labelledby="workspace-skills-title">
-      <h2 id="workspace-skills-title">Rho workspace Skills <span className="plugin-count">{workspaceSkills.length}</span></h2>
-      <p className="plugin-section-note">Provided by the application for working across plugins. Project Skills are kept separately in your project’s Skills page.</p>
-      <ul>{workspaceSkills.map(skill => <PluginSkill key={projectId + ':' + skill.id + ':' + skill.digest} skill={skill} client={client} projectId={projectId}
-        available={catalog.operations.some(o => o.method === 'skill.read' && o.state === 'available' && o.authorized)} />)}</ul>
-    </section>}
   </section>;
 }
