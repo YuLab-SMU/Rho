@@ -158,5 +158,10 @@ export async function installSkill(directory: string, version: string) {
     await fs.mkdir(path.dirname(path.join(target, file)), { recursive: true });
     await fs.copyFile(path.join(source, file), path.join(target, file));
   }
-  return { skill: { name: await named(path.join(target, 'SKILL.md')), version, dir: target, files } };
+  return { skill: {
+    kind: 'agent-local', owner: 'agent', name: await named(path.join(target, 'SKILL.md')), version,
+    mutable: true, source: 'skills/rho/SKILL.md',
+    access: { list: ['agent.native'], read: ['agent.native'], write: ['rho --install-skill'] },
+    dir: target, files,
+  } };
 }

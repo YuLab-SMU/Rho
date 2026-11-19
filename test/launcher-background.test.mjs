@@ -89,7 +89,12 @@ test('--install-skill copies the Skill this version ships, and leaves another sk
     assert.equal(done.code, 0, done.stderr);
     const { skill } = JSON.parse(done.stdout);
     const version = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
-    assert.deepEqual(skill, { name: 'rho', version, dir: target, files: shipped });
+    assert.deepEqual(skill, {
+      kind: 'agent-local', owner: 'agent', name: 'rho', version, mutable: true,
+      source: 'skills/rho/SKILL.md',
+      access: { list: ['agent.native'], read: ['agent.native'], write: ['rho --install-skill'] },
+      dir: target, files: shipped,
+    });
     for (const file of shipped) assert.equal(await fs.readFile(path.join(target, file), 'utf8'), await fs.readFile(new URL('../skills/rho/' + file, import.meta.url), 'utf8'));
     // Again over an earlier copy: replaced.
     await fs.writeFile(path.join(target, 'references', 'install.md'), 'old');

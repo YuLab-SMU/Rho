@@ -8,8 +8,8 @@ lifecycle, never by the fact that its file happens to be named `SKILL.md`.
 | Integration | `skills/rho/SKILL.md` | Rho | Released with the package | `rho --install-skill` copies it to an Agent's own Skill folder |
 | Operation | `skills/rho/operations/*/SKILL.md` and selected plugin packages | Rho or Rho-plugins | No | `skill.list` + `skill.read`, or `rho_index` + `rho_resolve` |
 | Project | `<project>/.claude/skills/<name>/SKILL.md` | The project and person | Yes | `skills.list` + `skills.read`, with `skills.change` and `skills.undo` for writes |
-| Server | A configured server's Skill files | The server owner | Server-defined | `kernel.server.skill` |
-| Agent-local | `~/.claude/skills`, `~/.codex` and the selected Agent's own folders | The Agent user | Agent-defined | The Agent's native loader |
+| Server | A configured server's Skill files | The server alias | Yes, outside Rho | `kernel.servers` + `kernel.server.skill` |
+| Agent-local | `~/.claude/skills`, `~/.codex` and the selected Agent's own folders | The Agent user | Yes, outside Rho | The Agent's native loader; `rho --install-skill` writes the Rho copy |
 | Extension | A third-party `rho-plugin.json` package | The package owner | Digest-bound package | `extension.describe` + `extension.content` |
 
 `skill.*` names immutable application and provider guidance. `skills.*` names
@@ -40,6 +40,18 @@ resolve the operation and read its returned Skill instead of assuming that
 Project Skill responses expose `kind: project`, `mutable: true` and their
 `.claude/skills/<name>/SKILL.md` source. They record the person's methods and
 evidence. A project Skill grants no operation authority.
+
+Server Skill responses expose `kind: server`, the server alias as `owner`,
+`mutable: true`, the actual `source` and `path`, and `access.list`/`access.read`
+for `kernel.servers` and `kernel.server.skill`. `kernel.server.skill` returns
+the same identity with the bounded file text. Rho does not write the server
+file.
+
+The `rho --install-skill` result exposes an Agent-local record with
+`kind: agent-local`, `owner: agent`, `mutable: true`, the package `source`, the
+native loader routes and the target `dir` plus copied `files`. The Agent reads
+that directory through its own loader. Rho writes it only through the explicit
+install command.
 
 To add an operation Skill, create its `SKILL.md` beside the owning module, bind
 that module to `readSkillFile(new URL('../skills/<name>/SKILL.md', import.meta.url))`,

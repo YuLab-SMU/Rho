@@ -653,14 +653,14 @@
     "kernel.server.skill": {
       "summary": "One skill bound to a server, as its file reads now: how that server is used. Read it before naming a place there or running work on it.",
       "path": "operations/kernel.server.skill.json",
-      "bytes": 1438,
-      "sha256": "66ab767f0a3b8bcc3fc59f6332b3529c0fe8509b4f0a5c4c14f49b47d7362a6d"
+      "bytes": 2335,
+      "sha256": "5884c8c21c9a69ed024d2860e9e6a88c5974418a54c81eebbb36e6a6087a06b6"
     },
     "kernel.servers": {
       "summary": "The remote servers the person manages with serverctl, read from its registry now (no server is connected to), and the skills bound to each: how that server is used, its modules, data and limits.",
       "path": "operations/kernel.servers.json",
-      "bytes": 3302,
-      "sha256": "1101a46d0d02626c721b6f2a645a82774736d1aeef6c79aace71816c5a8315e4"
+      "bytes": 4739,
+      "sha256": "ffcd5584f89b1ed9d7488343b3c2047d31d50c632880fb3bfff91df492719ab7"
     },
     "kernel.start": {
       "summary": "Person at this machine only: start an R or Python session without a cell (the project's own unless notebook names a notebook), where the place names, else where the project runs that language. A live session is returned as it is; one that is stopping is waited for first. An Agent's first cell starts its session.",

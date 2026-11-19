@@ -27,6 +27,32 @@
   "outputSchema": {
     "additionalProperties": false,
     "properties": {
+      "access": {
+        "additionalProperties": false,
+        "properties": {
+          "list": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 1,
+            "type": "array"
+          },
+          "read": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "list",
+          "read"
+        ],
+        "type": "object"
+      },
       "bytes": {
         "minimum": 0,
         "type": "integer"
@@ -34,7 +60,17 @@
       "description": {
         "type": "string"
       },
+      "kind": {
+        "const": "server"
+      },
+      "mutable": {
+        "const": true
+      },
       "name": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "owner": {
         "minLength": 1,
         "type": "string"
       },
@@ -50,11 +86,20 @@
         "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,62}$",
         "type": "string"
       },
+      "source": {
+        "minLength": 1,
+        "type": "string"
+      },
       "text": {
         "type": "string"
       }
     },
     "required": [
+      "kind",
+      "owner",
+      "mutable",
+      "source",
+      "access",
       "server",
       "name",
       "description",

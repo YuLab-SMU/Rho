@@ -123,8 +123,10 @@ prints one JSON line: whether a service holds that state, its address, process a
 the address answers, the log, a note on how the last service ended (in order, with its
 `by` and `at`, or without a shutdown line), and the other services that announced
 themselves on this machine. `rho --install-skill DIR` copies the Agent Skill the package
-ships into DIR, refusing a folder that holds another skill, and `rho --version` prints the
-version.
+ships into DIR, refusing a folder that holds another skill, and returns an Agent-local
+record with `kind`, `owner`, `mutable`, `source`, native `access` routes, the target
+`dir` and copied `files`. The Agent's own loader reads that directory. `rho --version`
+prints the version.
 
 `rho open [FOLDER]` (the current folder without it) uses the running Rho that already has the
 folder as a project, else the one for `--state-dir` (the platform state directory), which it starts with

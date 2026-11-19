@@ -14,8 +14,8 @@ package that serves it.
 | Rho operation | [`skills/rho/operations/`](../skills/rho/operations/) | Application-wide workflows such as discovery, layout, person files, analyses, task maps and browser checks | Immutable, served by `skill.list`/`skill.read` or layered resolution |
 | Plugin operation | `../Rho-plugins/plugins/<plugin>/skills/*/SKILL.md` | The workflow for each selected functional plugin, such as documents, tables, R/Python sessions, figures and feedback | Immutable, served with the selected plugin |
 | Project | `.claude/skills/<name>/SKILL.md` in the project | The person's methods, conventions, decisions and lessons for this project | Mutable, journaled through `skills.*` |
-| Server | A configured server's Skill files | Server-specific compute and data-use rules | Read-only observation through `kernel.server.skill` |
-| Agent-local | The Agent's own Skill folders | That Agent's personal or installed guidance | Loaded by the Agent itself, outside Rho's registry |
+| Server | A configured server's Skill files | Server-specific compute and data-use rules | Externally mutable, observed through `kernel.servers` and `kernel.server.skill` |
+| Agent-local | The Agent's own Skill folders | That Agent's personal or installed guidance | User-managed, loaded by the Agent's native loader; Rho reports the install target |
 | Extension | A third-party `rho-plugin.json` package | Independent package workflows | Digest-bound, read through `extension.content` |
 
 The package source is the canonical body. TypeScript declarations supply the
@@ -25,6 +25,11 @@ its neighboring `SKILL.md`, validates its frontmatter and computes the digest
 from the body. A missing, malformed or unshipped file is a build or package
 defect. Served operation Skills also carry `kind`, `owner`, `name`, `mutable`,
 `source` and `access`, so a caller does not infer a layer from an id or a path.
+Server Skills use the same identity fields with `kind: server`, the server alias
+as `owner`, `source`/`path` for the bound file and `access` routes for listing
+and reading. Agent-local installation results use `kind: agent-local`,
+`owner: agent`, `source` for the packaged Rho Skill, `dir` for the native
+loader's target and explicit native/install routes.
 
 ## Rho operation catalog
 

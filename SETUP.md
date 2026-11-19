@@ -143,8 +143,9 @@ Codex: `rho --install-skill "${CODEX_HOME:-$HOME/.codex}/skills/rho"`.
   `npx -y @rho-workspace/rho@latest --install-skill "<folder>"`, which installs the skill of the
   latest version without changing the installed Rho.
 
-Check: the command prints one JSON line with `"name":"rho"` and the files it wrote. New sessions
-load the skill.
+Check: the command prints one JSON line with `"kind":"agent-local"`, `"owner":"agent"`,
+`"name":"rho"`, the native loader routes and the files it wrote. New sessions load the skill
+through the Agent's own Skill loader.
 
 ## 6. Connect yourself to the example project
 

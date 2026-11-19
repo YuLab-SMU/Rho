@@ -32,10 +32,46 @@
               "items": {
                 "additionalProperties": false,
                 "properties": {
+                  "access": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "list": {
+                        "items": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 1,
+                        "type": "array"
+                      },
+                      "read": {
+                        "items": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 1,
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "list",
+                      "read"
+                    ],
+                    "type": "object"
+                  },
                   "description": {
                     "type": "string"
                   },
+                  "kind": {
+                    "const": "server"
+                  },
+                  "mutable": {
+                    "const": true
+                  },
                   "name": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "owner": {
                     "minLength": 1,
                     "type": "string"
                   },
@@ -53,12 +89,21 @@
                       }
                     ]
                   },
+                  "source": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
                   "status": {
                     "minLength": 1,
                     "type": "string"
                   }
                 },
                 "required": [
+                  "kind",
+                  "owner",
+                  "mutable",
+                  "source",
+                  "access",
                   "name",
                   "description",
                   "path",

@@ -10258,12 +10258,26 @@ export interface KernelServerSkillInput {
 }
 
 export interface KernelServerSkillOutput {
+  access: {
+    /**
+     * @maxItems 1
+     */
+    list: string[];
+    /**
+     * @maxItems 1
+     */
+    read: string[];
+  };
   bytes: number;
   description: string;
+  kind: 'server';
+  mutable: true;
   name: string;
+  owner: string;
   path: string;
   readAt: string;
   server: string;
+  source: string;
   text: string;
 }
 
@@ -10276,10 +10290,24 @@ export interface KernelServersOutput {
   servers: {
     server: string;
     skills: {
+      access: {
+        /**
+         * @maxItems 1
+         */
+        list: string[];
+        /**
+         * @maxItems 1
+         */
+        read: string[];
+      };
       description: string;
+      kind: 'server';
+      mutable: true;
       name: string;
+      owner: string;
       path: string;
       problem: string | null;
+      source: string;
       status: string;
     }[];
     system: string | null;
