@@ -1,7 +1,9 @@
-# Builds the four Cores from the Core commit Rho selects (components.json), tests Rho on macOS,
-# Linux and Windows, checks the selected Plugins' figure describers there with the R and Python
-# packages they describe, packs one candidate for every platform and installs it offline on each.
-# A v* tag publishes that candidate without building it again (release.yml).
+# Tests Rho on macOS, Linux and Windows using the prebuilt rho-core binaries published by
+# YuLab-SMU/Rho-core (release tag core-<commit> from components.json).
+# Routine pushes run docs, foundation and test, and only run the plugins' figure describers when
+# components.json changes. Full runs (workflow_dispatch with full=true, or workflow_call from
+# release.yml) also run figure describers, pack one candidate for all four platforms and install
+# it offline on each; a v* tag publishes that candidate without building it again (release.yml).
 name: CI
 
 # Documentation alone does not run CI, except the pages the package ships and the Status and
@@ -45,7 +47,19 @@ on:
       - '!SETUP.md'
       - '!skills/**'
   workflow_dispatch:
+    inputs:
+      full:
+        description: 'Run full release matrix (figure describers, pack, and 6-platform offline install)'
+        required: false
+        default: true
+        type: boolean
   workflow_call:
+    inputs:
+      full:
+        description: 'Run full release matrix (figure describers, pack, and 6-platform offline install)'
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -62,62 +76,61 @@ env:
   NODE_VERSION: '22'
 
 jobs:
-  core:
-    name: Core ${{ matrix.platform }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { platform: darwin-arm64, os: macos-15, target: aarch64-apple-darwin, exe: rho-core }
-          - { platform: linux-x64, os: ubuntu-24.04, target: x86_64-unknown-linux-musl, exe: rho-core }
-          - { platform: linux-arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, exe: rho-core }
-          - { platform: win32-x64, os: windows-2022, target: x86_64-pc-windows-msvc, exe: rho-core.exe }
-    env:
-      # The dev profile without debug info, as the Cores were built and tested for 0.5.1 and 0.5.2.
-      CARGO_PROFILE_DEV_DEBUG: '0'
-      CC_x86_64_unknown_linux_musl: musl-gcc
-      CC_aarch64_unknown_linux_musl: musl-gcc
+  scope:
+    name: Resolve pins and scope
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      core: ${{ steps.pins.outputs.core }}
+      plugins: ${{ steps.pins.outputs.plugins }}
+      describers: ${{ steps.scope.outputs.describers }}
+      pack: ${{ steps.scope.outputs.pack }}
     steps:
-      - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: Rho, sparse-checkout: components.json, sparse-checkout-cone-mode: false, persist-credentials: false }
       - id: pins
-        run: node -e 'const c=require("./Rho/components.json");console.log("core="+c.core.commit)' >> "$GITHUB_OUTPUT"
-      # A Core commit is built once and reused while Rho selects it. The key names the commit and
-      # the build settings; the composition records each Core's digest either way.
-      - id: built
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with: { path: core-bin, key: 'core-${{ matrix.target }}-${{ steps.pins.outputs.core }}-dev-nodebug' }
-      - if: steps.built.outputs.cache-hit != 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: YuLab-SMU/Rho-core, ref: '${{ steps.pins.outputs.core }}', path: Rho-core, persist-credentials: false }
-      - if: steps.built.outputs.cache-hit != 'true' && runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -y -q musl-tools
-      - name: Build
-        if: steps.built.outputs.cache-hit != 'true'
-        working-directory: Rho-core
         run: |
-          rustup toolchain install
-          rustup target add ${{ matrix.target }}
-          rustc --version && cargo --version
-          cargo build --locked --target ${{ matrix.target }}
-          mkdir -p ../core-bin && cp target/${{ matrix.target }}/debug/${{ matrix.exe }} ../core-bin/
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: 'core-${{ matrix.platform }}', path: 'core-bin/${{ matrix.exe }}', if-no-files-found: error }
+          node -e '
+            const c = require("./Rho/components.json");
+            console.log("core=" + c.core.commit);
+            console.log("plugins=" + c.plugins.commit);
+          ' >> "$GITHUB_OUTPUT"
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FULL: ${{ inputs.full == true }}
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PUSH_BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$FULL" = "true" ]; then
+            echo "describers=true" >> "$GITHUB_OUTPUT"
+            echo "pack=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "pack=false" >> "$GITHUB_OUTPUT"
+          changed=""
+          if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_NUMBER" ]; then
+            changed="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename' || true)"
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/$PUSH_BEFORE...$GITHUB_SHA" --jq '.files[].filename' || true)"
+          fi
+          if [ -z "$changed" ] || printf '%s\n' "$changed" | grep -qx 'components.json'; then
+            echo "describers=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "describers=false" >> "$GITHUB_OUTPUT"
+          fi
 
   docs:
     name: Documentation site
+    needs: scope
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: Rho, persist-credentials: false }
-      - id: pins
-        run: node -e 'const c=require("./Rho/components.json");console.log("plugins="+c.plugins.commit)' >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ steps.pins.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
+        with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ needs.scope.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: '${{ env.NODE_VERSION }}', package-manager-cache: false }
       # The site is assembled from docs/ and fails when a document is neither
@@ -131,6 +144,7 @@ jobs:
 
   foundation:
     name: Foundation ${{ matrix.platform }}
+    needs: scope
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -144,10 +158,8 @@ jobs:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: Rho, persist-credentials: false }
-      - id: pins
-        run: node -e 'const c=require("./Rho/components.json");console.log("plugins="+c.plugins.commit)' >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ steps.pins.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
+        with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ needs.scope.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: '${{ env.NODE_VERSION }}', package-manager-cache: false }
       - name: Build the Plugins
@@ -196,24 +208,22 @@ jobs:
 
   test:
     name: Test ${{ matrix.platform }}
-    needs: core
+    needs: scope
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { platform: darwin-arm64, os: macos-15, exe: rho-core }
-          - { platform: linux-x64, os: ubuntu-24.04, exe: rho-core }
-          - { platform: win32-x64, os: windows-2022, exe: rho-core.exe }
+          - { platform: darwin-arm64, os: macos-15, exe: rho-core, asset: rho-core-darwin-arm64 }
+          - { platform: linux-x64, os: ubuntu-24.04, exe: rho-core, asset: rho-core-linux-x64 }
+          - { platform: win32-x64, os: windows-2022, exe: rho-core.exe, asset: rho-core-win32-x64.exe }
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: Rho, persist-credentials: false }
-      - id: pins
-        run: node -e 'const c=require("./Rho/components.json");console.log("plugins="+c.plugins.commit)' >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ steps.pins.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
+        with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ needs.scope.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: '${{ env.NODE_VERSION }}', package-manager-cache: false }
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -222,9 +232,28 @@ jobs:
       # Rho compiles no R packages. Rtools on PATH would also make its MSYS bash every step's shell.
       - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
         with: { r-version: release, windows-path-include-rtools: false }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { name: 'core-${{ matrix.platform }}', path: '${{ runner.temp }}/core' }
-      - run: chmod +x "$RUNNER_TEMP/core/${{ matrix.exe }}"
+      - name: Download Rho-core
+        run: |
+          core_commit="${{ needs.scope.outputs.core }}"
+          base="https://github.com/YuLab-SMU/Rho-core/releases/download/core-$core_commit"
+          mkdir -p "$RUNNER_TEMP/core"
+          if ! curl -fsSL "$base/SHA256SUMS" -o "$RUNNER_TEMP/core/SHA256SUMS" \
+            || ! curl -fsSL "$base/${{ matrix.asset }}" -o "$RUNNER_TEMP/core/${{ matrix.asset }}"; then
+            echo "::error::Prebuilt rho-core release core-$core_commit not found in YuLab-SMU/Rho-core. Run Rho-core's Build binaries workflow for $core_commit first."
+            exit 1
+          fi
+          node -e '
+            const fs = require("fs"), crypto = require("crypto"), path = require("path");
+            const dir = process.argv[1], asset = process.argv[2];
+            const line = fs.readFileSync(path.join(dir, "SHA256SUMS"), "utf8").trim().split(/\r?\n/).find(l => l.endsWith(" " + asset));
+            if (!line) throw new Error("Missing checksum for " + asset);
+            const expected = line.split(/\s+/)[0];
+            const actual = crypto.createHash("sha256").update(fs.readFileSync(path.join(dir, asset))).digest("hex");
+            if (actual !== expected) throw new Error(`Checksum mismatch for ${asset}: expected ${expected}, got ${actual}`);
+            console.log("Verified", asset, actual);
+          ' "$RUNNER_TEMP/core" "${{ matrix.asset }}"
+          mv "$RUNNER_TEMP/core/${{ matrix.asset }}" "$RUNNER_TEMP/core/${{ matrix.exe }}"
+          chmod +x "$RUNNER_TEMP/core/${{ matrix.exe }}"
       - name: Build the Plugins
         working-directory: Rho-plugins
         run: npm ci --no-audit --no-fund && npm run build
@@ -272,9 +301,11 @@ jobs:
           if [ "$RUNNER_OS" = Windows ] && [ -d /c/rtools45/usr/bin ]; then echo '--- with Rtools first on PATH'; PATH="/c/rtools45/usr/bin:$PATH" probe; fi
 
   # The figure describers of the selected Plugins, in live R and Python sessions with the packages
-  # whose plots they describe. A check skipped for a missing package has not passed.
+  # whose plots they describe. Runs when components.json changes or on full/release runs.
   describers:
     name: Figure describers ${{ matrix.platform }}
+    needs: scope
+    if: needs.scope.outputs.describers == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -287,11 +318,7 @@ jobs:
     steps:
       - run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { path: Rho, persist-credentials: false }
-      - id: pins
-        run: node -e 'const c=require("./Rho/components.json");console.log("plugins="+c.plugins.commit)' >> "$GITHUB_OUTPUT"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ steps.pins.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
+        with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ needs.scope.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: '${{ env.NODE_VERSION }}', package-manager-cache: false }
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -328,22 +355,32 @@ jobs:
 
   pack:
     name: Pack the candidate
-    needs: core
+    needs: scope
+    if: needs.scope.outputs.pack == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: Rho, persist-credentials: false }
-      - id: pins
-        run: node -e 'const c=require("./Rho/components.json");console.log("core="+c.core.commit);console.log("plugins="+c.plugins.commit)' >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ steps.pins.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
+        with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ needs.scope.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: YuLab-SMU/Rho-core, ref: '${{ steps.pins.outputs.core }}', path: Rho-core, persist-credentials: false }
+        with: { repository: YuLab-SMU/Rho-core, ref: '${{ needs.scope.outputs.core }}', path: Rho-core, persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: '${{ env.NODE_VERSION }}', package-manager-cache: false }
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with: { pattern: 'core-*', path: '${{ runner.temp }}/cores' }
+      - name: Download Rho-core binaries
+        run: |
+          core_commit="${{ needs.scope.outputs.core }}"
+          base="https://github.com/YuLab-SMU/Rho-core/releases/download/core-$core_commit"
+          mkdir -p "$RUNNER_TEMP/cores"
+          for f in SHA256SUMS rho-core-darwin-arm64 rho-core-linux-arm64 rho-core-linux-x64 rho-core-win32-x64.exe; do
+            if ! curl -fsSL "$base/$f" -o "$RUNNER_TEMP/cores/$f"; then
+              echo "::error::Prebuilt rho-core release core-$core_commit ($f) not found in YuLab-SMU/Rho-core. Run Rho-core's Build binaries workflow for $core_commit first."
+              exit 1
+            fi
+          done
+          (cd "$RUNNER_TEMP/cores" && sha256sum -c SHA256SUMS)
+          chmod +x "$RUNNER_TEMP/cores"/rho-core-darwin-arm64 "$RUNNER_TEMP/cores"/rho-core-linux-arm64 "$RUNNER_TEMP/cores"/rho-core-linux-x64
       - name: Build the Plugins
         working-directory: Rho-plugins
         run: npm ci --no-audit --no-fund && npm run build
@@ -353,8 +390,8 @@ jobs:
           npm ci --no-audit --no-fund
           C="$RUNNER_TEMP/cores"
           node scripts/pack-local.mjs \
-            --core darwin-arm64="$C/core-darwin-arm64/rho-core" --core linux-arm64="$C/core-linux-arm64/rho-core" \
-            --core linux-x64="$C/core-linux-x64/rho-core" --core win32-x64="$C/core-win32-x64/rho-core.exe" \
+            --core darwin-arm64="$C/rho-core-darwin-arm64" --core linux-arm64="$C/rho-core-linux-arm64" \
+            --core linux-x64="$C/rho-core-linux-x64" --core win32-x64="$C/rho-core-win32-x64.exe" \
             --core-source ../Rho-core --plugins ../Rho-plugins --destination "$RUNNER_TEMP/candidate"
       - name: Check the composition
         run: |
@@ -379,7 +416,8 @@ jobs:
   # admits, so a person whose Node is 24 or 26 installs a candidate that was installed there.
   install:
     name: Install ${{ matrix.report }}
-    needs: pack
+    needs: [scope, pack]
+    if: needs.scope.outputs.pack == 'true'
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
@@ -395,10 +433,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { path: Rho, sparse-checkout: "components.json\nscripts/ci-install-check.mjs", sparse-checkout-cone-mode: false, persist-credentials: false }
-      - id: pins
-        run: node -e 'const c=require("./Rho/components.json");console.log("plugins="+c.plugins.commit)' >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ steps.pins.outputs.plugins }}', path: Rho-plugins, sparse-checkout: examples/ordinary-r-project, persist-credentials: false }
+        with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ needs.scope.outputs.plugins }}', path: Rho-plugins, sparse-checkout: examples/ordinary-r-project, persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with: { node-version: '${{ matrix.node || env.NODE_VERSION }}', package-manager-cache: false }
       - if: runner.os == 'Linux'

@@ -45,6 +45,8 @@ jobs:
     needs: find
     if: needs.find.outputs.run == ''
     uses: ./.github/workflows/ci.yml
+    with:
+      full: true
     permissions:
       contents: read
 
