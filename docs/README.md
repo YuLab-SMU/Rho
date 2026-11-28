@@ -15,6 +15,18 @@ nor explicitly withheld, so the two cannot drift apart. The
 [documentation site episode](DOCS-SITE-EPISODE.md) records what was built and what was
 observed.
 
+## Code-derived guide
+
+The following pages were organized from the current TypeScript, Rust, manifest, CLI and browser code in `Rho`, `Rho-core` and `Rho-plugins`. They are the entry point for understanding the running components, plugin connections, human and Agent usage paths, and plugin generation.
+
+| Document | Purpose |
+| --- | --- |
+| [Code guide](CODE-GUIDE.md) | Reading order, vocabulary and the shared runtime model |
+| [Code architecture](CODE-ARCHITECTURE.md) | Service startup, HTTP operations, state, authorization and Core boundary |
+| [Plugin connections](CODE-PLUGIN-CONNECTIONS.md) | Built-in owners, independent extensions, UI entries and composition bindings |
+| [Agent and person](CODE-AGENT-PERSON.md) | Browser, Rho-started conversations, external Agent connections and permissions |
+| [Plugin authoring](CODE-PLUGIN-AUTHORING.md) | Independent plugin generation, UI extensions, built-in owners and checks |
+
 | Document | Purpose |
 | --- | --- |
 | [From-scratch design requirements · v2](design/2026-10-26/index.html) / [PDF](../output/pdf/rho-design-handoff-2026-10-26.pdf) | Designer commission: separate application/project navigation, Studio, panoramic Graph, dynamic Agent experience, dedicated conversation component, plugin standards and cross-mode scenarios; current implementation is not the design target |
