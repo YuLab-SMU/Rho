@@ -17,10 +17,10 @@ type Summary = NonNullable<WorkspaceSnapshot['conversations']>[number];
 // An open conversation shows this many of its latest messages.
 export const workLimits = { turns: 4 };
 
-const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 export function day(iso: string) {
   const at = new Date(iso), today = new Date(), yesterday = new Date(); yesterday.setDate(today.getDate() - 1);
-  return at.toDateString() === today.toDateString() ? 'Today ' + clock(iso) : at.toDateString() === yesterday.toDateString() ? 'Yesterday ' + clock(iso) : at.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + clock(iso);
+  return at.toDateString() === today.toDateString() ? 'Today ' + clock(iso) : at.toDateString() === yesterday.toDateString() ? 'Yesterday ' + clock(iso) : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + clock(iso);
 }
 export const took = (from?: string | null, to?: string | null) => {
   if (!from || !to) return '';

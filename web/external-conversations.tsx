@@ -63,7 +63,7 @@ function ago(iso: string) {
   if (ms < 60000) return 'just now';
   if (ms < 3600000) return Math.round(ms / 60000) + ' min ago';
   if (ms < 86400000) return Math.round(ms / 3600000) + ' h ago';
-  return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
+  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
 // A session not yet continued in Rho, listed with the project's conversations. Opening it shows
 // the whole session in the Agent panel, where the next message continues it.

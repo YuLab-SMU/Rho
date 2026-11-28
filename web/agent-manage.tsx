@@ -40,7 +40,7 @@ function ago(iso: string) {
 }
 function dayGroup(iso: string) {
   const at = new Date(iso), today = new Date(), yesterday = new Date(); yesterday.setDate(today.getDate() - 1);
-  return at.toDateString() === today.toDateString() ? 'Today' : at.toDateString() === yesterday.toDateString() ? 'Yesterday' : at.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+  return at.toDateString() === today.toDateString() ? 'Today' : at.toDateString() === yesterday.toDateString() ? 'Yesterday' : at.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 }
 const stateNames: Record<string, string> = { running: 'Working', failed: 'Failed', stopped: 'Stopped', unknown: 'Outcome unknown', idle: 'Not started' };
 const cost = (summary: Pick<Summary, 'usage' | 'costUsd'>) => summary.usage?.cost ? money(summary.usage.cost.amount, summary.usage.cost.currency) : typeof summary.costUsd === 'number' ? money(summary.costUsd) : null;
@@ -199,7 +199,7 @@ function Facts({ summary, modelFull, settings }: { summary: Summary | Listed; mo
   const chosen = Object.entries(summary.config ?? {}).map(([id, value]) => { const option = options.find(o => o.id === id); return option && option.category !== 'model' ? (option.category === 'thought_level' ? 'Effort' : option.name) + ' ' + valueName(option, value) : null; }).filter(Boolean);
   const usage = summary.usage, spent = cost(summary);
   const first = new Date(summary.createdAt), last = new Date(summary.lastAt);
-  const span = day(summary.createdAt) + (Math.abs(last.getTime() - first.getTime()) > 60000 ? ' – ' + (first.toDateString() === last.toDateString() ? last.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : day(summary.lastAt)) : '');
+  const span = day(summary.createdAt) + (Math.abs(last.getTime() - first.getTime()) > 60000 ? ' – ' + (first.toDateString() === last.toDateString() ? last.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : day(summary.lastAt)) : '');
   return <dl className="conv-facts">
     {summary.agentTitle && summary.agentTitle !== summary.title && <><dt>Asked</dt><dd>{summary.title}</dd></>}
     <dt>Time</dt><dd>{span}</dd>
@@ -245,7 +245,7 @@ async function exportMarkdown(client: BrowserClient, snapshot: WorkspaceSnapshot
   const read = await client.call('conversation.read', { projectId: snapshot.project.id, conversationId: summary.conversationId, limit: 200 });
   const agent = agentOf(summary), root = snapshot.project.root.replace(/\/+$/, '') + '/';
   const local = (text: string) => text.split(root).join('');
-  const stamp = (iso: string) => new Date(iso).toLocaleString([], { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const stamp = (iso: string) => new Date(iso).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const out = ['# ' + (summary.agentTitle || summary.title), '', [agent, model, read.turns.length + (read.turns.length === 1 ? ' message' : ' messages'), stamp(summary.createdAt)].filter(Boolean).join(' · '), ''];
   if (read.first > 0) out.push(`_${read.first} earlier ${read.first === 1 ? 'message is' : 'messages are'} not included._`, '');
   for (const turn of read.turns) {

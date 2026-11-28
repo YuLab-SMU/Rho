@@ -191,7 +191,10 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
   const stage = useRef<HTMLDivElement>(null), [form, setForm] = useState<'columns' | 'rows'>('columns');
   useLayoutEffect(() => {
     const element = stage.current; if (!element) return;
-    const fit = () => { const width = element.clientWidth; if (width) setForm(width < studioWidths.columnsPx ? 'rows' : 'columns'); };
+    const fit = () => {
+      const width = element.clientWidth, height = element.clientHeight;
+      if (width) setForm(width < 1260 || (height > 0 && height < 760) ? 'rows' : 'columns');
+    };
     const observer = new ResizeObserver(fit); observer.observe(element); fit();
     return () => observer.disconnect();
   }, []);

@@ -22,7 +22,7 @@ type Diff = Change['diff'];
 export const skillsPageLimits = { changes: 20 };
 const subtitleVerb = { recorded: 'changed', removed: 'removed', undone: 'undid a change to', outside: 'changed' } as const;
 
-export function SkillsPage({ client, snapshot, onPath, onConversation, onNotebook }: { client: BrowserClient; snapshot: WorkspaceSnapshot; onPath: (path: string) => void; onConversation: (id: string) => void; onNotebook: () => void }) {
+export function SkillsPage({ client, snapshot, onPath, onConversation, onNotebook, onRhoSkills, onAskAgent }: { client: BrowserClient; snapshot: WorkspaceSnapshot; onPath: (path: string) => void; onConversation: (id: string) => void; onNotebook: () => void; onRhoSkills?: () => void; onAskAgent?: () => void }) {
   const projectId = snapshot.project.id;
   const { list, problem, again } = useSkillList(client, projectId, snapshot.cursor);
   const author = useAuthor(snapshot);
@@ -40,7 +40,9 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
     <header className="page-heading"><div><h1 id="skills-title">Skills</h1>
       {list && skills.length === 0 && <p>How work is done in this project, read by every Agent here</p>}
       {list && skills.length > 0 && <p>{skills.length} {skills.length === 1 ? 'skill' : 'skills'} every Agent here reads{latest ? ` · ${latest.kind === 'outside' ? skillTitle(newest!.name) + ' was changed outside Rho' : author(latest.by).name + ' ' + subtitleVerb[latest.kind] + ' ' + skillTitle(newest!.name)} ${when(latest.at).text.toLowerCase()}` : ''}</p>}
-    </div></header>
+    </div>
+    {onRhoSkills && <div className="skills-head-links"><button className="small-button" onClick={onRhoSkills}><Icon name="tool" size={14} />Built-in Rho Skills</button></div>}
+    </header>
     {problem && <div className="inline-error" role="alert"><p>The skills could not be read. {problem}</p><button onClick={() => void again()}>Try again</button></div>}
     {!list && !problem ? <p className="quiet-empty" role="status">Reading the skills…</p>
       : list && <div className={'skills-layout' + (showing && name ? ' showing' : '') + (name ? '' : ' none-yet')}>
@@ -50,6 +52,7 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
               <h2>No project skills yet</h2>
               <p>When you correct how your Agent works, or it finds why something failed, it records that here, and the next conversation starts from it. You can also tell it directly:</p>
               <ul>{['For this project we report proportions as percentages.', 'Remember how we filter the cells, so the next analysis does the same.'].map(t => <li key={t}>“{t}”</li>)}</ul>
+              {onAskAgent && <div className="skills-empty-actions"><button className="primary small-button" onClick={onAskAgent}><Icon name="chat" size={14} />Tell the Agent a convention</button>{onRhoSkills && <button className="small-button" onClick={onRhoSkills}><Icon name="tool" size={14} />Browse built-in Rho Skills</button>}</div>}
               <small>Skills are kept as SKILL.md files in .claude/skills in the project folder. Claude Code reads them by itself; other Agents read them through Rho.</small>
             </div>}
           {removed.length > 0 && <details className="skills-removed" open={removed.some(s => s.name === name)}>

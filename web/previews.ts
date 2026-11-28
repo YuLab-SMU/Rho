@@ -9,14 +9,14 @@ export interface PreviewFile { path: string; bytes?: number | null; modifiedAt?:
 // Graph cards and the Overview preview a table's first rows and a figure's pixels. The protected resource is the
 // service and the browser: at most this many previews per page, read one or two at a time,
 // each figure within this many bytes; past a limit the card simply has no preview.
-export const previewLimits = { files: 16, concurrent: 2, figureBytes: 2 * 1024 * 1024, rows: 3, columns: 4 };
+export const previewLimits = { files: 64, concurrent: 6, figureBytes: 4 * 1024 * 1024, rows: 3, columns: 4 };
 
 // A table's first rows or a figure's pixels for a card, read once per file version.
 // An image names the SHA-256 of its bytes (a Files version is that digest), so a page can ask
 // whether a cell saved it as a figure.
 export type Preview = { kind: 'table'; columns: string[]; rows: Array<Record<string, unknown>>; total: number; width: number } | { kind: 'image'; url: string; sha256?: string } | { kind: 'none'; note: string };
 const previews = new Map<string, Promise<Preview>>();
-let started = 0, active = 0;
+let active = 0;
 const waiting: Array<() => void> = [];
 async function slot<T>(run: () => Promise<T>) {
   if (active >= previewLimits.concurrent) await new Promise<void>(resolve => waiting.push(resolve));
@@ -28,12 +28,17 @@ const unreadable = (): Preview => ({ kind: 'none', note: 'Preview could not be r
 export function readPreview(client: BrowserClient, snapshot: WorkspaceSnapshot, node: PreviewFile): Promise<Preview> {
   const key = snapshot.project.id + ':' + node.path + ':' + (node.resource ? node.resource.id + '@' + node.resource.version : node.bytes + ':' + node.modifiedAt);
   const known = previews.get(key);
-  if (known) return known;
+  if (known) { previews.delete(key); previews.set(key, known); return known; }
   if (!node.resource && !canCapture(snapshot)) return Promise.resolve({ kind: 'none', note: 'No preview in this build' });
   // Activity capture opens only the kinds `capturable` names; asking for any other file is a request the server refuses.
   if (!node.resource && !capturable(node.path)) return Promise.resolve(unreadable());
-  if (started >= previewLimits.files) return Promise.resolve({ kind: 'none', note: 'Select it to see it' });
-  started++;
+  while (previews.size >= previewLimits.files) {
+    const oldest = previews.keys().next().value;
+    if (!oldest) break;
+    const dropped = previews.get(oldest);
+    previews.delete(oldest);
+    void dropped?.then(v => { if (v.kind === 'image') URL.revokeObjectURL(v.url); });
+  }
   const made = slot(async (): Promise<Preview> => {
     const projectId = snapshot.project.id;
     const resource = node.resource ?? await client.call('agent.activity.capture', { projectId, path: node.path });

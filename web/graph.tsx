@@ -53,7 +53,7 @@ const atEnd = (element: HTMLElement | null) => { if (element) element.scrollTop 
 // The Agent's answer in a sentence or two, as plain text.
 const gist = (markdown?: string) => markdown ? markdown.replace(/```[\s\S]*?```/g, ' ').replace(/[#>*_`|]+/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 220) : '';
 const took = (node: WorkNode) => node.end > node.start ? span(node.end - node.start) : '';
-const dayOf = (at: number) => new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric' });
+const dayOf = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 const daysOf = (start: number, end: number) => !start ? '' : dayOf(start) === dayOf(end) ? dayOf(start) : dayOf(start) + ' – ' + (new Date(start).getMonth() === new Date(end).getMonth() && new Date(start).getFullYear() === new Date(end).getFullYear() ? new Date(end).getDate() : dayOf(end));
 // A line of work by name. One the notes do not name, held in several conversations, is named
 // after the first of them and says how many more there are.
@@ -800,7 +800,7 @@ function FileSaid({ path, line, layers, process, node, holds, client, snapshot, 
   const lineOf = (work: string) => ancestors(layers, work).find(id => layers.nodes.get(id)!.level === 'line');
   return <>
     {holds?.text && <p className="meaning-statement">{holds.text}</p>}
-    <p className="graph-facts">{shown?.resource ? (shown.versions ? `Newest of ${shown.versions.length} versions kept, ` : 'Version kept ') + new Date(shown.capturedAt!).toLocaleString() + (shown.bytes !== undefined ? ' · ' + size(shown.bytes) : '') : node ? node.gap ?? 'No version of this file was kept.' : 'No recorded step touched this file; the notes name it.'}</p>
+    <p className="graph-facts">{shown?.resource ? (shown.versions ? `Newest of ${shown.versions.length} versions kept, ` : 'Version kept ') + new Date(shown.capturedAt!).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) + (shown.bytes !== undefined ? ' · ' + size(shown.bytes) : '') : node ? node.gap ?? 'No version of this file was kept.' : 'No recorded step touched this file; the notes name it.'}</p>
     {shown?.resource && <Snapshot client={client} projectId={snapshot.project.id} resource={shown.resource} path={path} />}
     <div className="graph-actions">{node?.exists && <button className="primary" disabled={placing} onClick={onOpen}><Icon name="layout" size={15} />{placing ? 'Opening…' : 'Open current file in workspace'}</button>}</div>
     {related.map((t: any) => <button key={t.annotationId} onClick={() => onReview(t.annotationId)}>Review: {t.messages[0].draft.text.slice(0, 70)}</button>)}
@@ -841,7 +841,7 @@ export function WorkStrip({ client, snapshot, files, onOpen, onConversations }: 
   if (loading || notebook.loading || (!graph.events.length && !marks.length)) return null;
   const files_ = graph.nodes.filter(n => n.kind === 'file' && n.events.some(e => e.action === 'edit' || e.action === 'write' || e.action === 'changed')).length;
   const last = Math.max(graph.events.at(-1)?.at ?? 0, marks.at(-1)?.at ?? 0), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(last).setHours(0, 0, 0, 0)) / 864e5);
-  const lastWords = (days === 0 ? 'today' : days === 1 ? 'yesterday' : new Date(last).toLocaleDateString()) + ' at ' + clock(last);
+  const lastWords = (days === 0 ? 'today' : days === 1 ? 'yesterday' : new Date(last).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(new Date(last).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })) + ' at ' + clock(last);
   const conversations = new Set(turns.filter(t => !t.terminal && !t.person).map(t => t.conversationId)).size, yours = marks.some(m => m.who === 'person') || turns.some(t => t.person || (t.terminal && t.turn.by === personPrincipal));
   const title = !graph.events.length ? 'What you did' : yours ? 'What you and the Agent did' : 'What the Agent did';
   return <section className="project-section work-strip" aria-labelledby="work-strip-title">

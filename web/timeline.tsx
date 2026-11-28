@@ -18,8 +18,8 @@ import { Icon } from './icons.js';
 
 const outcomes: Record<string, string> = { returned: 'Returned', requested: 'Running', failed: 'Failed', rejected: 'Refused', unknown: 'Outcome unknown' };
 const markEnds: Partial<Record<EventMark['outcome'], string>> = { failed: 'Failed', stopped: 'Stopped', unknown: 'Outcome unknown' };
-const plural = (n: number, one: string, many = one + 's') => n.toLocaleString() + ' ' + (n === 1 ? one : many);
-const day = (at: number, year = false) => new Date(at).toLocaleDateString([], { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) });
+const plural = (n: number, one: string, many = one + 's') => n.toLocaleString('en-US') + ' ' + (n === 1 ? one : many);
+const day = (at: number, year = false) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) });
 // A title as a person would say it: the markup a pasted passage arrives in is not part of it.
 export const plainTitle = (text: string) => plainAsk(text).replace(/\s+/g, ' ').trim() || 'A conversation';
 

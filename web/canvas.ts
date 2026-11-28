@@ -11,8 +11,53 @@ import { capturable } from './sources.js';
 // person has open, in the same saved layout either of them can arrange.
 export const defaultWorkspace = 'workspace';
 const names: Record<string, string> = { workspace: 'Workspace', 'agent-canvas': 'Agent canvas', 'observed-outputs': 'Observed outputs', 'external-results': 'External results' };
-// The person's own pages after the first are numbered (see createWorkspace).
-export function compositionName(id: string) { return names[id] ?? (/^workspace-(\d+)$/.exec(id) ? 'Workspace ' + id.slice('workspace-'.length) : id); }
+const namesEvent = 'rho:names-changed';
+function readNameMap(key: string): Record<string, string> {
+  if (typeof localStorage === 'undefined') return {};
+  try { const parsed = JSON.parse(localStorage.getItem(key) ?? '{}'); return parsed && typeof parsed === 'object' ? parsed : {}; }
+  catch { return {}; }
+}
+function writeNameMap(key: string, map: Record<string, string>) {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    if (Object.keys(map).length) localStorage.setItem(key, JSON.stringify(map));
+    else localStorage.removeItem(key);
+    if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(namesEvent));
+  } catch {}
+}
+export function subscribeCustomNames(onChange: () => void) {
+  if (typeof window === 'undefined') return () => {};
+  const handler = () => onChange();
+  window.addEventListener(namesEvent, handler);
+  window.addEventListener('storage', handler);
+  return () => { window.removeEventListener(namesEvent, handler); window.removeEventListener('storage', handler); };
+}
+export function defaultCompositionName(id: string) {
+  return names[id] ?? (/^workspace-(\d+)$/.exec(id) ? 'Workspace ' + id.slice('workspace-'.length) : id);
+}
+// The person's own pages after the first are numbered (see createWorkspace), unless renamed in place.
+export function compositionName(id: string, projectId?: string | null) {
+  const custom = projectId ? readNameMap('rho.workspace.names.v1:' + projectId)[id] : undefined;
+  return custom || defaultCompositionName(id);
+}
+export function renameComposition(projectId: string, id: string, nextTitle: string) {
+  const trimmed = nextTitle.trim().slice(0, 60);
+  if (!trimmed) return;
+  const key = 'rho.workspace.names.v1:' + projectId, map = { ...readNameMap(key) };
+  if (trimmed === defaultCompositionName(id)) delete map[id];
+  else map[id] = trimmed;
+  writeNameMap(key, map);
+}
+export function customConversationTitle(projectId: string | null | undefined, conversationId: string): string | null {
+  if (!projectId) return null;
+  return readNameMap('rho.conversation.names.v1:' + projectId)[conversationId] ?? null;
+}
+export function renameConversationTitle(projectId: string, conversationId: string, nextTitle: string) {
+  const trimmed = nextTitle.trim().slice(0, 80);
+  if (!trimmed) return;
+  const key = 'rho.conversation.names.v1:' + projectId, map = { ...readNameMap(key), [conversationId]: trimmed };
+  writeNameMap(key, map);
+}
 // Each conversation started in Rho has its own Studio layout, derived from its work until the
 // person arranges it; it is saved under this name only then.
 export const processComposition = (conversationId: string) => 'conversation-' + conversationId;

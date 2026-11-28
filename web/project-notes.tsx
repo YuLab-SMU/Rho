@@ -14,7 +14,7 @@ export interface ProjectNotes {
   documentId: string | null; text: string; sections: NotesSection[]; titles: Map<string, string>;
   save: NotesSave; problem: string;
 }
-const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 // The project's notes, kept open in their one shared buffer for as long as the project is: the
 // text, its sections and the session titles they give. The buffer follows the file when an Agent

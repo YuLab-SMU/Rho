@@ -80,6 +80,33 @@ function leaves(nodes: LayoutNode[], id: string): string[] {
   const node = nodes.find(n => n.id === id);
   return !node ? [] : node.kind === 'view' ? [id] : (node.children ?? []).flatMap(child => leaves(nodes, child));
 }
+function isBrowserSubtree(nodes: LayoutNode[], id: string): boolean {
+  const vs = leaves(nodes, id);
+  return vs.length > 0 && vs.every(v => { const c = nodes.find(n => n.id === v)?.component; return c === 'rho.files' || c === 'rho.sources'; });
+}
+function dropSplitChild(nodes: LayoutNode[], split: LayoutNode, index: number) {
+  const oldChildren = split.children ?? [];
+  const oldWeights = split.presentation?.weights?.length === oldChildren.length ? split.presentation.weights : oldChildren.map(() => 1);
+  const removed = oldWeights[index] ?? 1;
+  const children = oldChildren.filter((_, i) => i !== index);
+  let weights = oldWeights.filter((_, i) => i !== index);
+  if (children.length > 1) {
+    const nonBrowser = split.presentation?.axis === 'horizontal'
+      ? children.map((cid, i) => isBrowserSubtree(nodes, cid) ? -1 : i).filter(i => i >= 0)
+      : [];
+    if (nonBrowser.length > 0 && nonBrowser.length < children.length && removed > 0) {
+      const targetSum = nonBrowser.reduce((s, i) => s + (weights[i] ?? 0), 0);
+      weights = weights.map((w, i) => nonBrowser.includes(i)
+        ? Math.round((w + (targetSum > 0 ? removed * (w / targetSum) : removed / nonBrowser.length)) * 1000) / 1000
+        : w);
+    } else {
+      const sum = weights.reduce((a, b) => a + b, 0);
+      if (sum > 0 && sum < 1) weights = weights.map(w => Math.round((w / sum) * 1000) / 1000);
+    }
+  }
+  split.children = children;
+  split.presentation = { ...split.presentation, weights };
+}
 // Groups left empty disappear, and a split left with one pane becomes that pane.
 function tidy(tree: LayoutTree): LayoutTree {
   let nodes = tree.nodes, rootId = tree.rootId;
@@ -90,8 +117,8 @@ function tidy(tree: LayoutTree): LayoutTree {
       const parent = parentOf(nodes, node.id)!;
       if (!node.children?.length) {
         const index = parent.children!.indexOf(node.id);
-        parent.children = parent.children!.filter(id => id !== node.id);
-        if (isSplit(parent)) parent.presentation = { ...parent.presentation, weights: (parent.presentation!.weights ?? []).filter((_, i) => i !== index) };
+        if (isSplit(parent)) dropSplitChild(nodes, parent, index);
+        else parent.children = parent.children!.filter(id => id !== node.id);
         nodes = nodes.filter(n => n.id !== node.id); changed = true; break;
       }
       if (isSplit(node) && node.children.length === 1) {
@@ -111,8 +138,8 @@ function tidy(tree: LayoutTree): LayoutTree {
 const copy = (tree: LayoutTree): LayoutTree => ({ rootId: tree.rootId, nodes: structuredClone(tree.nodes) });
 function detach(tree: LayoutTree, viewId: string) {
   const parent = parentOf(tree.nodes, viewId)!, index = parent.children!.indexOf(viewId);
-  parent.children = parent.children!.filter(id => id !== viewId);
-  if (isSplit(parent)) parent.presentation = { ...parent.presentation, weights: (parent.presentation!.weights ?? []).filter((_, i) => i !== index) };
+  if (isSplit(parent)) dropSplitChild(tree.nodes, parent, index);
+  else parent.children = parent.children!.filter(id => id !== viewId);
 }
 // Takes a view out of the tabs it shares and shows it beside them along the axis.
 export function splitView(tree: LayoutTree, viewId: string, axis: Axis, newId: (kind: string) => string): LayoutTree | null {

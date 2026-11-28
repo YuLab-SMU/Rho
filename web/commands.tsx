@@ -7,7 +7,7 @@ export interface CommandGroup { label: string; commands: Command[] }
 export function CommandPalette({ groups, onRun }: { groups: CommandGroup[]; onRun: (command: Command) => void }) {
   const [query, setQuery] = useState(''), [active, setActive] = useState(0);
   const words = query.trim().toLowerCase();
-  const shown = groups.map(g => ({ ...g, commands: g.commands.filter(c => !words || c.label.toLowerCase().includes(words)) })).filter(g => g.commands.length);
+  const shown = groups.map(g => ({ ...g, commands: g.commands.filter(c => !words || (c.label + ' ' + (c.meta ?? '')).toLowerCase().includes(words)) })).filter(g => g.commands.length);
   const flat = shown.flatMap(g => g.commands), current = Math.min(active, flat.length - 1), selected = flat[current];
   useEffect(() => { if (selected) document.getElementById('command-' + selected.id)?.scrollIntoView({ block: 'nearest' }); }, [selected?.id]);
   function key(event: KeyboardEvent<HTMLInputElement>) {
@@ -18,9 +18,9 @@ export function CommandPalette({ groups, onRun }: { groups: CommandGroup[]; onRu
   }
   return <>
     <div className="command-filter">
-      <Icon name="prompt" size={16} stroke={1.6} />
+      <Icon name="search" size={16} stroke={1.6} />
       <input role="combobox" aria-label="Command" aria-expanded="true" aria-controls="command-list" aria-autocomplete="list" aria-activedescendant={selected ? 'command-' + selected.id : undefined}
-        placeholder="Type a command" value={query} onChange={e => { setQuery(e.target.value); setActive(0); }} onKeyDown={key} autoComplete="off" spellCheck={false} />
+        placeholder="Jump to a file, view, conversation or command…" value={query} onChange={e => { setQuery(e.target.value); setActive(0); }} onKeyDown={key} autoComplete="off" spellCheck={false} />
       <kbd>Esc</kbd>
     </div>
     <div id="command-list" className="command-list" role="listbox" aria-label="Commands">
@@ -40,8 +40,8 @@ export function CommandPalette({ groups, onRun }: { groups: CommandGroup[]; onRu
       {!flat.length && <p className="command-none">No command matches “{query.trim()}”.</p>}
     </div>
     <div className="command-footer">
-      <p>Commands only. To ask about your work, use Claude Code.</p>
-      <span className="command-keys" aria-hidden="true"><kbd>↑↓</kbd><span>move</span><kbd>↵</kbd><span>run</span></span>
+      <p>Open views, files, conversations and commands.</p>
+      <span className="command-keys" aria-hidden="true"><kbd>↑↓</kbd><span>move</span><kbd>↵</kbd><span>open</span></span>
     </div>
   </>;
 }

@@ -25,7 +25,7 @@ import { WorkspaceViewsContext, type WorkspaceViews } from './workspace-views.js
 import type { ShellServices } from '../../src/ui-contract.js';
 import { boundResource } from '../executions.js';
 import { AddButton, Slot, Split, TabGroup, place, unplace, useTabOverflow, type Dragged, type DropTarget, type TabDrag, type TabRender, type TabTools } from './regions.js';
-import type { MenuItem } from './menu.js';
+import { FloatingMenu, MenuItems, under, type MenuItem, type MenuPoint } from './menu.js';
 import './shell.css';
 
 type Tabs = Extract<Region, { kind: 'tabs' }>;
@@ -320,18 +320,19 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     setClosed(null);
     if (was && latest.current.version === was.version) await undoLayout();
   }
-  function renameNotebook(id: string) {
+  const canRenameTab = (id: string) => {
     const view = byId.get(id);
-    if (!view || view.component !== notebookComponent) return;
-    const name = window.prompt('Name this notebook', title(view))?.trim().slice(0, 60);
-    if (name && name !== title(view)) saveProps(id, { title: name });
+    return !!view && allowed('composition.apply') && !Object.keys(view.bindings ?? {}).length && !!tree?.nodes.some(n => n.id === id);
+  };
+  function commitTabRename(id: string, nextTitle: string) {
+    const view = byId.get(id), name = nextTitle.trim().slice(0, 60);
+    if (view && name && name !== title(view)) saveProps(id, { title: name });
   }
   // A tab's own menu: the commands of the Arrange menu for the tab it was opened on.
   function tabMenu(id: string): MenuItem[] {
     const view = byId.get(id), now = treeNow(), group = groupOf(root, id);
     if (!view || !now || !group) return [];
     const ready = placeView(now, view, newId), items: MenuItem[] = [{ id: 'close', label: 'Close', icon: 'close', keys: 'Del', run: () => closeTab(id) }];
-    if (view.component === notebookComponent && allowed('composition.apply')) items.unshift({ id: 'rename', label: 'Rename notebook', icon: 'pencil', run: () => renameNotebook(id) });
     const others = group.views.filter(other => other !== id);
     if (others.length) items.push({ id: 'close-others', label: others.length === 1 ? 'Close the other tab' : `Close the ${others.length} other tabs`, icon: 'close', run: () => void closeViews(others, others.length === 1 ? title(byId.get(others[0])!) : `${others.length} views`) });
     const split = (axis: 'horizontal' | 'vertical') => { const t = treeNow(), r = t && placeView(t, view, newId), next = r && splitView(r, id, axis, newId); if (next) { onPersonMoved?.(); show(id); void writeLayout(next); } };
@@ -340,7 +341,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     return items;
   }
   const toolsFor = (region: Tabs): TabTools | undefined => canArrange ? {
-    close: closeTab, rename: renameNotebook, canRename: id => byId.get(id)?.component === notebookComponent, menu: tabMenu, add: addView ? () => addView(groupNode(region.id)) : undefined,
+    close: closeTab, rename: commitTabRename, canRename: canRenameTab, menu: tabMenu, add: addView ? () => addView(groupNode(region.id)) : undefined,
     movable: !alone && groups.length > 1, maximized: alone?.id === region.id, onMaximize: () => setMaximized(m => m === region.id ? null : region.id),
   } : undefined;
   // Eight mounted heavy entries is a rendering budget, never a buffer eviction: the views on
@@ -431,6 +432,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   };
   const render: TabRender = {
     label: id => title(byId.get(id)!), container,
+    icon: id => <Icon name={viewIcon(byId.get(id)!, snapshot)} size={14} stroke={2} />,
     name: id => title(byId.get(id)!) + (presence?.viewId === id ? ', ' + presence.verb : ''),
     title: id => { const v = byId.get(id)!; return <><Icon name={viewIcon(v, snapshot)} size={14} stroke={2} /><TabName name={title(v)} />{presence?.viewId === id && <span className={'agent-presence' + (presence.live ? ' live' : '')} title={presence.label}><span className="pulse-dot" aria-hidden="true" />{presence.verb}</span>}</>; },
   };
@@ -466,9 +468,26 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     onCommands(commands.length ? { label: 'Layout', commands } : null);
   }, [focused, recorded, snapshot.catalog, layout.views]);
   useEffect(() => () => onCommands?.(null), []);
-  const tabId = useId(), narrowList = useRef<HTMLDivElement>(null);
-  useTabOverflow(narrowList, focused, narrow);
+  const tabId = useId(), narrowList = useRef<HTMLDivElement>(null), narrowMoreBtn = useRef<HTMLButtonElement>(null), narrowEditInput = useRef<HTMLInputElement | null>(null), narrowCancelled = useRef(false);
+  const [narrowMoreAt, setNarrowMoreAt] = useState<MenuPoint | null>(null);
+  const [narrowEditingId, setNarrowEditingId] = useState<string | null>(null);
+  const [narrowDraft, setNarrowDraft] = useState('');
+  const narrowOverflow = useTabOverflow(narrowList, focused, narrow);
+  function startNarrowRename(id: string) {
+    if (!canArrange || !canRenameTab(id)) return;
+    narrowCancelled.current = false;
+    narrowEditInput.current = null;
+    setNarrowDraft(title(byId.get(id)!));
+    setNarrowEditingId(id);
+  }
+  function commitNarrowRename(id: string) {
+    const value = narrowDraft.trim();
+    setNarrowEditingId(null);
+    narrowEditInput.current = null;
+    if (value) commitTabRename(id, value);
+  }
   function moveNarrow(event: KeyboardEvent<HTMLDivElement>) {
+    if (narrowEditingId) return;
     const index = order.indexOf(focused), count = order.length;
     const next = { ArrowRight: (index + 1) % count, ArrowLeft: (index - 1 + count) % count, Home: 0, End: count - 1 }[event.key];
     if (next === undefined) return;
@@ -486,13 +505,34 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       {!root ? empty ?? <div className="empty"><h2>No views in this layout</h2><p>The saved layout is empty. No view is created automatically.</p></div>
         : narrow ? <section className="shell-group">
           <div className="shell-tabbar"><div ref={narrowList} className="shell-tabs" role="tablist" aria-label="Views" onKeyDown={moveNarrow}>
-            {order.map((id, i) => <div key={id} className="shell-tab" data-closable={canArrange ? '' : undefined} data-renamable={canArrange && byId.get(id)?.component === notebookComponent ? '' : undefined}>
-              <button aria-label={title(byId.get(id)!)} id={tabId + i} role="tab" aria-selected={id === focused} aria-controls={tabId + 'panel'} tabIndex={id === focused ? 0 : -1} aria-keyshortcuts={canArrange ? 'Delete' : undefined} onClick={() => { if (id !== focused) onPersonMoved?.(); show(id); }}
-                onKeyDown={event => { if (event.key === 'Delete' && canArrange) { event.preventDefault(); closeTab(id); } }}><TabName name={title(byId.get(id)!)} /></button>
-              {canArrange && id === focused && byId.get(id)?.component === notebookComponent && <button className="shell-tab-rename" title={'Rename ' + title(byId.get(id)!)} aria-label={'Rename ' + title(byId.get(id)!)} onClick={() => renameNotebook(id)}><Icon name="pencil" size={12} stroke={2} /></button>}
-              {canArrange && id === focused && <button className="shell-tab-close" tabIndex={-1} aria-hidden="true" title={'Close ' + title(byId.get(id)!)} onClick={() => closeTab(id)}><Icon name="close" size={12} stroke={2} /></button>}
-            </div>)}
-          </div>{canArrange && addView && <AddButton name="Views" content={() => addView(groupNode(groupOf(root, focused)?.id ?? root.id))} />}</div>
+            {order.map((id, i) => {
+              const renamable = canArrange && canRenameTab(id), editing = narrowEditingId === id;
+              return <div key={id} className="shell-tab" data-closable={canArrange && !editing ? '' : undefined}>
+                {editing ? <div className="shell-tab-editing" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+                  <input ref={el => { if (el && narrowEditInput.current !== el) { narrowEditInput.current = el; el.focus(); el.select(); } }} className="shell-tab-input" style={{ width: Math.min(176, Math.max(76, narrowDraft.length * 8 + 18)) }}
+                    value={narrowDraft} maxLength={60} aria-label={'Rename ' + title(byId.get(id)!)}
+                    onChange={e => setNarrowDraft(e.target.value)}
+                    onBlur={() => { if (!narrowCancelled.current) commitNarrowRename(id); else narrowCancelled.current = false; }}
+                    onKeyDown={e => {
+                      e.stopPropagation();
+                      if (e.key === 'Enter') { e.preventDefault(); commitNarrowRename(id); }
+                      else if (e.key === 'Escape') { e.preventDefault(); narrowCancelled.current = true; setNarrowEditingId(null); narrowEditInput.current = null; requestAnimationFrame(() => narrowList.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()); }
+                    }} />
+                </div> : <>
+                  <button aria-label={title(byId.get(id)!)} title={title(byId.get(id)!) + (renamable ? ' · Double-click to rename' : '')} id={tabId + i} role="tab" aria-selected={id === focused} aria-controls={tabId + 'panel'} tabIndex={id === focused ? 0 : -1} aria-keyshortcuts={canArrange ? 'Delete' : undefined} onClick={() => { if (id !== focused) onPersonMoved?.(); show(id); }}
+                    onDoubleClick={renamable ? event => { event.preventDefault(); event.stopPropagation(); show(id); startNarrowRename(id); } : undefined}
+                    onKeyDown={event => { if (event.key === 'F2' && renamable) { event.preventDefault(); startNarrowRename(id); } else if (event.key === 'Delete' && canArrange) { event.preventDefault(); closeTab(id); } }}><TabName name={title(byId.get(id)!)} /></button>
+                  {canArrange && id === focused && <button className="shell-tab-close" tabIndex={-1} aria-hidden="true" title={'Close ' + title(byId.get(id)!)} onClick={() => closeTab(id)}><Icon name="close" size={12} stroke={2} /></button>}
+                </>}
+              </div>;
+            })}
+          </div>
+          {order.length > 1 && (narrowOverflow || order.length > 4) && <button ref={narrowMoreBtn} className="shell-tab-more" aria-label={'All ' + order.length + ' tabs'} title={'Switch tab (' + order.length + ')'} aria-haspopup="menu" aria-expanded={!!narrowMoreAt}
+            onClick={event => setNarrowMoreAt(narrowMoreAt ? null : under(event.currentTarget))}><span>{order.length}</span><Icon name="chevron" size={11} /></button>}
+          {canArrange && addView && <AddButton name="Views" content={() => addView(groupNode(groupOf(root, focused)?.id ?? root.id))} />}</div>
+          {narrowMoreAt && <FloatingMenu at={narrowMoreAt} anchor={narrowMoreBtn.current} label="All tabs" onClose={refocus => { setNarrowMoreAt(null); if (refocus) narrowMoreBtn.current?.focus(); }}>
+            <MenuItems items={order.map(id => ({ id: 'ntab-' + id, label: title(byId.get(id)!), icon: id === focused ? 'check' : 'file', run: () => { if (id !== focused) onPersonMoved?.(); show(id); } }))} />
+          </FloatingMenu>}
           <div className="shell-header-slot shell-header-narrow" ref={headerRef('narrow')} />
           {focused && <Slot key={focused} container={container(focused)} id={tabId + 'panel'} labelledBy={tabId + order.indexOf(focused)} />}
         </section>

@@ -18,6 +18,7 @@ import { turnAt } from '../src/replay.js';
 import { externalTurnAt } from '../src/external-work.js';
 import { clock as clockAt } from './timeline-kinds.js';
 import { sessionAgent, sessionWhere, type ExternalSummary, type SessionTurn } from './external-conversations.js';
+import { customConversationTitle } from './canvas.js';
 
 // A conversation with an Agent in this project: the person's messages, the Agent's words as they
 // arrive, the actions it takes and how each message ended. A session started in a terminal, an
@@ -29,7 +30,7 @@ type Observation = Read['observation'];
 type Pending = { kind: 'start' | 'send'; changeId: string; text: string; uiContext?: UiLocation; conversationId?: string; continuationOf?: string; backend?: Backend; continue?: { session: string; copy: boolean } };
 const stored = (key: string) => { try { return sessionStorage.getItem(key); } catch { return null; } };
 const store = (key: string, value: string | null) => { try { if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value); return true; } catch { return false; } };
-const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const seconds = (ms: number) => ms < 60000 ? Math.max(1, Math.round(ms / 1000)) + ' s' : Math.round(ms / 60000) + ' min';
 const liveTime = (s: number) => s < 60 ? s + ' s' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 const clientName = (client?: string | null) => client === 'codex' ? 'Codex' : client === 'claude-code' ? 'Claude Code' : '';
@@ -183,7 +184,7 @@ function TurnView({ turn, running, observation, projectRoot, choose, choosing, a
     </div>)}
     <div className="turn-foot">
       <p className={'turn-ending ' + turn.state} role={turn.state === 'running' ? 'status' : undefined}>{running && <span className="turn-spinner" aria-hidden="true" />}{ending(turn)}{running && elapsed !== null && <span className="turn-elapsed" aria-hidden="true"> · {liveTime(elapsed)}</span>}</p>
-      <span className="turn-meta">{model && <span className="turn-model" title={model}>{split(model).name}</span>}<span title={new Date(turn.sentAt).toLocaleString()}>{clock(turn.sentAt)}</span></span>
+      <span className="turn-meta">{model && <span className="turn-model" title={model}>{split(model).name}</span>}<span title={new Date(turn.sentAt).toLocaleString('en-US')}>{clock(turn.sentAt)}</span></span>
       {!running && answerText && <CopyButton text={answerText} label="Copy answer" />}
       {continueWork && <button className="text-button" onClick={continueWork}>Continue unfinished work</button>}
       {turn.state === 'failed' && !running && !agentTurnLimit(turn) && <button className="text-button" onClick={() => askAgain(turn.text)}>Ask again</button>}
@@ -216,7 +217,7 @@ function OutsideTurn({ turn, where, onPath }: { turn: SessionTurn; where: string
     {turn.reply ? <div className="turn-text-block"><AgentMarkdown text={turn.reply} streaming={false} /></div> : null}
     <div className="turn-foot">
       <p className={'turn-ending ' + turn.state}>{turn.state === 'running' && <span className="turn-spinner" aria-hidden="true" />}{ending}</p>
-      <span className="turn-meta"><span className="turn-where">In {turn.where ?? where}</span><span title={new Date(turn.at).toLocaleString()}>{clock(turn.at)}</span></span>
+      <span className="turn-meta"><span className="turn-where">In {turn.where ?? where}</span><span title={new Date(turn.at).toLocaleString('en-US')}>{clock(turn.at)}</span></span>
       {turn.reply && <CopyButton text={turn.reply} label="Copy answer" />}
     </div>
   </li>;
@@ -351,7 +352,7 @@ export function AgentConversation({ snapshot, client, uiContext, attachment, onD
   attachment?: { label: string; count: number } | null; onDetach?: () => void;
 }) {
   const projectId = snapshot.project.id, openKey = 'rho.conversation.open.v1:' + projectId;
-  const [openId, setOpenId] = useState<string | null>(() => stored(openKey));
+  const [openId, setOpenId] = useState<string | null>(() => selectedId ? (selectedId === 'new' ? null : selectedId) : stored(openKey));
   const draftKey = 'rho.conversation.draft.v1:' + projectId + ':' + (openId ?? 'new'), pendingKey = 'rho.conversation.pending.v1:' + projectId;
   const [draft, setDraft] = useState(() => stored(draftKey) ?? '');
   const [pending, setPending] = useState<Pending | null>(() => { try { return JSON.parse(stored(pendingKey) ?? 'null'); } catch { return null; } });
@@ -365,8 +366,8 @@ export function AgentConversation({ snapshot, client, uiContext, attachment, onD
   // of the project folder that no conversation here continues yet.
   const when = (state: string, lastAt: string) => state === 'running' ? 'Answering now' : state === 'unknown' ? 'Outcome unknown' : day(lastAt);
   const listed: Listed[] = [
-    ...list.filter(c => !c.trashedAt).map(c => ({ id: c.conversationId, title: c.agentTitle || c.title, mark: c.client === 'acp' ? c.adapter?.name || 'ACP Agent' : clientName(c.client), lastAt: c.lastAt, meta: when(c.state, c.lastAt) + ' · ' + c.turns + ' ' + (c.turns === 1 ? 'message' : 'messages') })),
-    ...(sessions ?? []).filter(s => !s.conversationId).map(s => ({ id: s.id, title: s.title, mark: sessionAgent(s), lastAt: s.lastAt, meta: when(s.state, s.lastAt) })),
+    ...list.filter(c => !c.trashedAt).map(c => ({ id: c.conversationId, title: customConversationTitle(projectId, c.conversationId) || c.agentTitle || c.title, mark: c.client === 'acp' ? c.adapter?.name || 'ACP Agent' : clientName(c.client), lastAt: c.lastAt, meta: when(c.state, c.lastAt) + ' · ' + c.turns + ' ' + (c.turns === 1 ? 'message' : 'messages') })),
+    ...(sessions ?? []).filter(s => !s.conversationId).map(s => ({ id: s.id, title: customConversationTitle(projectId, s.id) || s.title, mark: sessionAgent(s), lastAt: s.lastAt, meta: when(s.state, s.lastAt) })),
   ];
   const summary = list.find(c => c.conversationId === openId);
   const openClient = summary?.client ?? read?.conversation.client;
@@ -489,7 +490,7 @@ export function AgentConversation({ snapshot, client, uiContext, attachment, onD
     box.style.height = 'auto';
     box.style.height = Math.min(box.scrollHeight + 2, 240) + 'px';
   }, [text, openId]);
-  const title = sessionOpen ? session?.title ?? 'Agent session' : summary?.agentTitle || summary?.title || read?.conversation.title || 'Conversation';
+  const title = (openId && customConversationTitle(projectId, openId)) || (sessionOpen ? session?.title ?? 'Agent session' : summary?.agentTitle || summary?.title || read?.conversation.title || 'Conversation');
   const turns = replayAt === null ? read?.turns : read?.turns.flatMap(turn => { const then = turnAt(turn, replayAt); return then ? [then] : []; });
   // Messages of the session that Rho did not send: before Rho continued it, or from another window
   // between and after Rho's own, in the order they were sent.

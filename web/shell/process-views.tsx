@@ -21,7 +21,7 @@ export function ProcessFrame({ view, process, client, snapshot, children }: { vi
   // One line above the file: what it holds, then which kept version shows when the work kept more
   // than one. A file with one kept version says nothing about it; when it was kept is in the title.
   const kept = version ? `Version ${shown} of ${all.length}, kept ${clock(version.at)}` : '';
-  const note = !all.length ? (process.at === null ? 'Shown as it is now; no version was kept' : 'No version was kept') : !version ? 'Not kept yet' : all.length > 1 ? `Version ${shown} of ${all.length}` : '';
+  const note = !all.length ? (process.at === null ? (holds ? 'Current on disk' : '') : 'No version was kept') : !version ? 'Not kept yet' : all.length > 1 ? `Version ${shown} of ${all.length}` : '';
   return <div className="process-frame">
     {(holds || note) && <div className="process-line" data-fact="observed" title={kept || undefined}>
       {/* What the file holds, marked by where that comes from: the notes, a model or the facts read. */}

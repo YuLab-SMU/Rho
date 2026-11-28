@@ -34,6 +34,34 @@ test('close removes only the view; a split left with one pane becomes it', () =>
   assert.deepEqual(drawn(closeView(split, 'b')), { kind: 'tabs', id: 'root', views: ['a'] });
   assert.deepEqual(drawn(closeView(tabs('a', 'b'), 'a')), { kind: 'tabs', id: 'root', views: ['b'] });
   assert.equal(closeView(tabs('a'), 'missing'), null);
+  // Closing a middle content pane in a fractional split normalizes weights >= 1 and keeps a browser column's share.
+  const threeWithBrowser = {
+    rootId: 'split',
+    nodes: [
+      { id: 'split', kind: 'group', children: ['g-data', 'g-table', 'g-nb'], presentation: { mode: 'split', axis: 'horizontal', weights: [0.24, 0.38, 0.38] } },
+      { id: 'g-data', kind: 'group', children: ['kind-data'] },
+      { id: 'kind-data', kind: 'view', component: 'rho.sources', version: '1', props: { title: 'Data', kind: 'data' }, bindings: {} },
+      { id: 'g-table', kind: 'group', children: ['tbl'] },
+      { ...view('tbl'), component: 'rho.table' },
+      { id: 'g-nb', kind: 'group', children: ['nb'] },
+      { ...view('nb'), component: 'rho.notebook' },
+    ],
+  };
+  const afterClose = drawn(closeView(threeWithBrowser, 'tbl'));
+  assert.deepEqual(afterClose.children.map(c => c.views), [['kind-data'], ['nb']]);
+  assert.deepEqual(afterClose.weights, [0.24, 0.76]);
+  // Closing one of three fractional non-browser panes normalizes weights so their sum is never < 1.
+  const threePlain = {
+    rootId: 'split',
+    nodes: [
+      { id: 'split', kind: 'group', children: ['ga', 'gb', 'gc'], presentation: { mode: 'split', axis: 'horizontal', weights: [0.24, 0.38, 0.38] } },
+      { id: 'ga', kind: 'group', children: ['a'] }, view('a'),
+      { id: 'gb', kind: 'group', children: ['b'] }, view('b'),
+      { id: 'gc', kind: 'group', children: ['c'] }, view('c'),
+    ],
+  };
+  const plainClosed = drawn(closeView(threePlain, 'b'));
+  assert.ok(plainClosed.weights.reduce((s, w) => s + w, 0) >= 0.999);
 });
 
 test('resize keeps a divider where the person left it', () => {

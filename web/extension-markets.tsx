@@ -39,7 +39,7 @@ export function ExtensionMarkets({ client, markets, installed, canManage, query,
       {markets.map(market => <article className="market-source" key={market.id} data-market-id={market.id}>
         <div className="market-heading"><strong>{market.title}</strong><span>{market.plugins.length} {market.plugins.length === 1 ? 'plugin' : 'plugins'}</span></div>
         <a href={market.url} target="_blank" rel="noreferrer">{market.url}</a>
-        <p>Last successful refresh: {new Date(market.fetchedAt).toLocaleString()}</p>
+        <p>Last successful refresh: {new Date(market.fetchedAt).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}</p>
         {market.error && <p className="market-cached" role="status">Refresh failed: {market.error} Showing the saved index.</p>}
         {canManage && <div className="market-actions"><button disabled={!!busy} onClick={() => void configure({ action: 'refresh', id: market.id, expectedRevision: market.revision }, 'Refreshing market…')}>Refresh {market.title}</button><button disabled={!!busy} onClick={() => void configure({ action: 'remove', id: market.id, expectedRevision: market.revision }, 'Removing market…')}>Remove {market.title}</button></div>}
       </article>)}

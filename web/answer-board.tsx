@@ -42,23 +42,24 @@ function Figure({ client, snapshot, node }: { client: BrowserClient; snapshot: W
   const shell = useContext(ShellContext);
   const [preview, setPreview] = useState<Preview | null>(null);
   const key = node.path + '@' + (node.resource?.version ?? node.modifiedAt);
-  useEffect(() => { let live = true; readPreview(client, snapshot, fileOf(node)).then(p => { if (live) setPreview(p); }); return () => { live = false; }; }, [key]);
+  useEffect(() => { setPreview(null); let live = true; readPreview(client, snapshot, fileOf(node)).then(p => { if (live) setPreview(p); }); return () => { live = false; }; }, [key]);
   if (!preview) return <span className="board-figure loading" aria-hidden="true" />;
   if (preview.kind !== 'image') return <span className="board-figure none">{preview.kind === 'none' ? preview.note : ''}</span>;
   const picture = <img className="board-figure" src={preview.url} alt={node.title} />;
   return preview.sha256 && shell?.figure ? <>{shell.figure({ client, projectId: snapshot.project.id, file: { path: node.path!, sha256: preview.sha256 }, label: node.title, name: node.title, cursor: snapshot.cursor, fallback: picture })}</> : picture;
 }
-function Table({ client, snapshot, node, rows }: { client: BrowserClient; snapshot: WorkspaceSnapshot; node: GraphNode; rows: number }) {
+function Table({ client, snapshot, node, rows, onOpen }: { client: BrowserClient; snapshot: WorkspaceSnapshot; node: GraphNode; rows: number; onOpen?: () => void }) {
   const [page, setPage] = useState<TablePage | null | undefined>(undefined);
   const key = node.path + '@' + (node.resource?.version ?? node.modifiedAt);
-  useEffect(() => { let live = true; readTable(client, snapshot, fileOf(node), rows).then(p => { if (live) setPage(p); }); return () => { live = false; }; }, [key, rows]);
+  useEffect(() => { setPage(undefined); let live = true; readTable(client, snapshot, fileOf(node), rows).then(p => { if (live) setPage(p); }); return () => { live = false; }; }, [key, rows]);
   if (page === undefined) return <span className="board-table loading" aria-hidden="true" />;
   if (!page) return <p className="board-note">This table could not be read.</p>;
-  const shown = page.rows.slice(0, rows);
+  const shown = page.rows.slice(0, rows), clipped = page.total > shown.length || page.width > page.columns.length;
   return <div className="board-table-wrap">
-    <table className="board-table"><thead><tr>{page.columns.map(c => <th key={c} title={c}>{c}</th>)}</tr></thead>
-      <tbody>{shown.map((row, i) => <tr key={i}>{page.columns.map(c => <td key={c} title={row[c] === null || row[c] === undefined ? '' : String(row[c])}>{cellText(row[c])}</td>)}</tr>)}</tbody></table>
-    <small>{page.total > shown.length ? `First ${shown.length} of ${page.total.toLocaleString()} rows` : `${page.total.toLocaleString()} ${page.total === 1 ? 'row' : 'rows'}`}{page.width > page.columns.length ? ` · ${page.columns.length} of ${page.width} columns` : ''}</small>
+    <div className="board-table-scroll"><table className="board-table"><thead><tr>{page.columns.map(c => <th key={c} title={c}>{c}</th>)}</tr></thead>
+      <tbody>{shown.map((row, i) => <tr key={i}>{page.columns.map(c => <td key={c} title={row[c] === null || row[c] === undefined ? '' : String(row[c])}>{cellText(row[c])}</td>)}</tr>)}</tbody></table></div>
+    <div className="board-table-foot"><small>{page.total > shown.length ? `First ${shown.length} of ${page.total.toLocaleString('en-US')} rows` : `${page.total.toLocaleString('en-US')} ${page.total === 1 ? 'row' : 'rows'}`}{page.width > page.columns.length ? ` · ${page.columns.length} of ${page.width} columns shown` : ` · ${page.width} ${page.width === 1 ? 'column' : 'columns'}`}</small>
+      {clipped && onOpen && <button className="text-button board-table-open" onClick={onOpen}>Open full table <Icon name="chevron" size={11} /></button>}</div>
   </div>;
 }
 // A script as the places a reader would look: its functions and the comments that head its sections.
@@ -82,7 +83,7 @@ function Method({ client, snapshot, node }: { client: BrowserClient; snapshot: W
   const { lines, marks } = outline(text.text, node.path!);
   return <div className="board-outline">
     {marks.length > 0 && <ol>{marks.slice(0, 12).map(m => <li key={m.line}><span>{m.line}</span><code>{m.text}</code></li>)}</ol>}
-    <small>{lines.toLocaleString()} lines{text.cut ? ' (more than Rho read)' : ''}{marks.length > 12 ? ` · ${marks.length - 12} more sections` : ''}</small>
+    <small>{lines.toLocaleString('en-US')} lines{text.cut ? ' (more than Rho read)' : ''}{marks.length > 12 ? ` · ${marks.length - 12} more sections` : ''}</small>
   </div>;
 }
 // A result written as text (JSON, plain text, a note) opens at its first lines; JSON on one line
@@ -97,7 +98,7 @@ function Text({ client, snapshot, node, lines }: { client: BrowserClient; snapsh
   if (/\.json$/i.test(node.path!) && !text.cut) try { shown = JSON.stringify(JSON.parse(shown), null, 2); } catch { /* shown as written */ }
   const all = shown.replace(/\n$/, '').split('\n');
   return <div className="board-text"><pre>{all.slice(0, lines).join('\n')}</pre>
-    {(all.length > lines || text.cut) && <small>First {Math.min(lines, all.length)} of {text.cut ? 'more than ' + all.length : all.length.toLocaleString()} lines</small>}</div>;
+    {(all.length > lines || text.cut) && <small>First {Math.min(lines, all.length)} of {text.cut ? 'more than ' + all.length : all.length.toLocaleString('en-US')} lines</small>}</div>;
 }
 function Run({ node }: { node: GraphNode }) {
   const clean = node.outcome === 'returned' && (!node.end || /^exit 0\b/i.test(node.end));
@@ -145,7 +146,7 @@ function Item({ client, snapshot, item, onPath, onExplore, said, span, ask, hold
   const { node, role } = item;
   const figure = node.category === 'figures', table = /\.(csv|tsv)$/i.test(node.path ?? '');
   const body = role === 'run' ? null : figure ? <Figure client={client} snapshot={snapshot} node={node} />
-    : table && (role === 'primary' || role === 'supporting') ? <Table client={client} snapshot={snapshot} node={node} rows={role === 'primary' ? 12 : 5} />
+    : table && (role === 'primary' || role === 'supporting') ? <Table client={client} snapshot={snapshot} node={node} rows={role === 'primary' ? 12 : 5} onOpen={node.path ? () => onPath(node.path!) : undefined} />
     : role === 'method' ? <Method client={client} snapshot={snapshot} node={node} />
     : (role === 'primary' || role === 'supporting') && /\.(json|txt|md|ya?ml|log)$/i.test(node.path ?? '') ? <Text client={client} snapshot={snapshot} node={node} lines={role === 'primary' ? 16 : 8} /> : null;
   if (role === 'run') return <div className="board-item role-run"><Run node={node} /><small className="board-why"><Said text={item.why} /></small></div>;
@@ -204,10 +205,55 @@ function FollowUp({ id, node, running, at, onOpen }: { id: string; node?: GraphN
     <div className="board-follow-ask">
       {(about || quote) && <span className="board-follow-about" title={quote ?? about ?? ''}>{about ? 'About ' + (about.split('/').at(-1) ?? about) : '“' + clip(quote!, 60) + '”'}</span>}
       <p>{question}</p>
-      <button className="text-button" onClick={onOpen}>{running ? 'Answering…' : new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} <Icon name="chevron" size={12} /></button>
+      <button className="text-button" onClick={onOpen}>{running ? 'Answering…' : new Date(at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} <Icon name="chevron" size={12} /></button>
     </div>
     {node.answer ? <Answer text={node.answer} streaming={running} /> : running ? <p className="board-note" role="status">The Agent is working on this.</p> : null}
   </li>;
+}
+
+function TurnSwitcher({ threads, shownId, graph, onChoose }: { threads: ReturnType<typeof boardThreads>; shownId: string; graph: WorkGraph; onChoose: (id: string) => void }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function outside(event: MouseEvent) { if (ref.current?.open && !ref.current.contains(event.target as Node)) ref.current.open = false; }
+    document.addEventListener('pointerdown', outside);
+    return () => document.removeEventListener('pointerdown', outside);
+  }, []);
+  const index = Math.max(0, threads.findIndex(t => t.turn.id === shownId));
+  const total = threads.length, number = total - index;
+  const shownTurn = threads[index]?.turn;
+  const timeOf = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const dateOf = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return <div className="board-turn-bar">
+    <select className="visually-hidden" tabIndex={-1} aria-label="Answer to show" value={shownId} onChange={event => onChoose(event.target.value)}>
+      {threads.map(({ turn: t }) => <option key={t.id} value={t.id}>{timeOf(t.start)} · {graph.nodes.find(n => n.id === 'q:' + t.id)?.title ?? 'A message'}</option>)}
+    </select>
+    <button type="button" className="icon-button board-turn-step" aria-label="Earlier answer" title="Earlier answer" disabled={index >= total - 1} onClick={() => onChoose(threads[index + 1]!.turn.id)}><span className="flip"><Icon name="chevron" size={13} /></span></button>
+    <details ref={ref} className="board-turn-picker" onKeyDown={e => { if (e.key === 'Escape' && ref.current?.open) { e.preventDefault(); e.stopPropagation(); ref.current.open = false; } }}>
+      <summary aria-label="Choose answer turn" title="Switch between answers">
+        <span className="board-turn-count">Answer {number} of {total}</span>
+        {shownTurn && <span className="board-turn-time">{timeOf(shownTurn.start)}</span>}
+        <span className="board-turn-caret"><Icon name="chevron" size={11} /></span>
+      </summary>
+      <div className="board-turn-pop" role="listbox" aria-label="Recorded answers">
+        <div className="board-turn-pop-head"><span>Recorded answers</span><span>{total}</span></div>
+        {threads.map(({ turn: t }, i) => {
+          const q = graph.nodes.find(n => n.id === 'q:' + t.id);
+          const current = t.id === shownId;
+          const stateLabel = ended[q?.state ?? ''] ?? q?.state ?? 'Answered';
+          return <button type="button" role="option" aria-selected={current} key={t.id} className={'board-turn-option' + (current ? ' current' : '')}
+            onClick={() => { onChoose(t.id); if (ref.current) ref.current.open = false; }}>
+            <span className="board-turn-num">#{total - i}</span>
+            <span className="board-turn-body">
+              <strong>{q?.title ?? 'A message'}</strong>
+              <small>{dateOf(t.start)} · {timeOf(t.start)} · {stateLabel}</small>
+            </span>
+            {current && <span className="board-turn-check"><Icon name="check" size={14} /></span>}
+          </button>;
+        })}
+      </div>
+    </details>
+    <button type="button" className="icon-button board-turn-step" aria-label="Newer answer" title="Newer answer" disabled={index <= 0} onClick={() => onChoose(threads[index - 1]!.turn.id)}><Icon name="chevron" size={13} /></button>
+  </div>;
 }
 
 export function AnswerBoard({ client, snapshot, files, notesText = '', onConversation, onPath, onExplore, onConsole, onGraph, onAsked }: {
@@ -300,9 +346,8 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
           {askingNow && <> · <button className="text-button board-live" onClick={() => document.getElementById('board-follow-' + askingNow.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}>Answering “{askingNow.title}”</button></>}</p>
       </div>
       <div className="board-actions">
-        {threads.length > 1 && <select aria-label="Answer to show" value={shown.id} onChange={event => setChosen(event.target.value)}>
-          {threads.map(({ turn: t }) => <option key={t.id} value={t.id}>{new Date(t.start).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} · {graph.nodes.find(n => n.id === 'q:' + t.id)?.title ?? 'A message'}</option>)}</select>}
-        <button className="text-button" onClick={() => onConversation(shown.conversationId)}>Conversation <Icon name="chevron" size={12} /></button>
+        {threads.length > 1 && <TurnSwitcher threads={threads} shownId={shown.id} graph={graph} onChoose={setChosen} />}
+        <button className="small-button board-conv-btn" onClick={() => onConversation(shown.conversationId)}><Icon name="chat" size={13} /><span>Conversation</span></button>
       </div>
     </header>
     {question.answer ? <div className="board-answer" ref={answerRef} onMouseUp={select} onKeyUp={select}>

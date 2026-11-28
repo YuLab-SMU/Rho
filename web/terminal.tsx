@@ -39,7 +39,8 @@ const ending = (facts: TerminalFacts) => facts.problem ?? (facts.exit?.signal ? 
 // A shell's name from its path, a Windows path too.
 const shellName = (shell: string) => shell.split(/[\\/]/).at(-1) ?? '';
 
-const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const shortCwd = (cwd?: string) => cwd ? cwd.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~') : '';
 export function TerminalPane({ client, projectId, terminalId, onTerminal, onCommands, cursor, who }: {
   client: BrowserClient; projectId: string;
   // The project's record position, read again when it moves (an Agent typed or opened a terminal),
@@ -53,6 +54,7 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
   const box = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<State>({ kind: 'starting' });
   const [shell, setShell] = useState('');
+  const [cwd, setCwd] = useState('');
   // Each start counts, so an older terminal's reads stop when a new shell is asked for.
   const [round, setRound] = useState(0);
   // The project's terminals as last listed, for who typed here and the Agents' own terminals.
@@ -105,7 +107,7 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
         id = facts.terminalId; live = !facts.endedAt; setCurrent(id);
         // On Windows the console host draws the screen and repaints it when the size changes.
         if (facts.windowsPty) term.options.windowsPty = facts.windowsPty;
-        setShell(shellName(facts.shell)); setState(live ? { kind: 'live' } : { kind: 'ended', how: ending(facts) });
+        setShell(shellName(facts.shell)); setCwd(facts.cwd ?? ''); setState(live ? { kind: 'live' } : { kind: 'ended', how: ending(facts) });
         term.focus();
         // Everything it printed that is still kept, then what it prints from now on.
         for (let after = 0; !stop.signal.aborted;) {
@@ -140,6 +142,16 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
   const attach = (other: string) => { fresh.current = false; wanted.current = other; saved.current(other); setState({ kind: 'starting' }); setRound(n => n + 1); };
   const close = (other: string) => void client.call('console.terminal.close' as never, { projectId, terminalId: other } as never).then(again, again);
   return <div className="terminal-pane" data-state={state.kind}>
+    {state.kind !== 'refused' && <div className="terminal-bar">
+      <span className="terminal-status">
+        <span className={'status-dot' + (state.kind === 'live' ? ' live' : '')} aria-hidden="true" />
+        <strong>{state.kind === 'starting' ? 'Starting shell…' : shell || 'Shell'}</strong>
+        {(here?.cwd || cwd) && <code title={here?.cwd || cwd}>{shortCwd(here?.cwd || cwd)}</code>}
+      </span>
+      <span className="terminal-bar-actions">
+        <button className="text-button" onClick={again} title="Start a fresh shell session">New shell</button>
+      </span>
+    </div>}
     {(agentTyped || agentOwn.length > 0 || here?.by.startsWith('agent:')) && <p className="terminal-who" role="status">
       {agentTyped && <span>{who?.(agentTyped.by) ?? 'An Agent'} typed here at {clock(agentTyped.at)}</span>}
       {here?.by.startsWith('agent:') && <span>{who?.(here.by) ?? 'An Agent'}'s terminal</span>}

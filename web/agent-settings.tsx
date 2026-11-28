@@ -135,10 +135,10 @@ export function valueName(option: SettingOption | null | undefined, value: Setti
   // The whole name: the same model is often offered through several providers.
   return option?.values?.find(v => v.value === value)?.name ?? value;
 }
-const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 export function when(iso: string) {
   const at = new Date(iso), today = new Date();
-  return at.toDateString() === today.toDateString() ? 'today ' + clock(iso) : at.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + clock(iso);
+  return at.toDateString() === today.toDateString() ? 'today ' + clock(iso) : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + clock(iso);
 }
 
 // Every model the Agent offers, grouped by where it comes from, searchable by name or value.

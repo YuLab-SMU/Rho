@@ -43,7 +43,7 @@ export function shortWhen(iso: string, now = new Date()) {
   return minutes < 1 ? 'now' : minutes < 60 ? minutes + 'm' : minutes < 24 * 60 ? Math.round(minutes / 60) + 'h' : minutes < 7 * 24 * 60 ? Math.round(minutes / 1440) + 'd'
     : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: '2-digit' }) });
 }
-export function ProjectNavigation({ project, snapshot, current, talking = null, agentState = '', onAgents, sources, partial, sessions, places, values, onLayout, onNewLayout, onCloseLayout, onNewTask, onSection, onSources, onFile, onValue, onVariables, onAddSource, adding }: {
+export function ProjectNavigation({ project, snapshot, current, talking = null, agentState = '', onAgents, sources, partial, sessions, places, values, onLayout, onNewLayout, onCloseLayout, onRenameLayout, onRenameSession, onNewTask, onSection, onSources, onFile, onValue, onVariables, onAddSource, adding }: {
   project: ProjectSummary; snapshot: WorkspaceSnapshot | null; current: string; sessions: SessionRow[];
   // The task whose conversation the Agent panel shows beside the page, by its row's id.
   talking?: string | null;
@@ -55,14 +55,31 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
   // The live sessions' values, or null where this tab cannot read the sessions.
   values: LiveValues | null;
   // A workspace of the person's is closed from its row: its views go with it, and Undo brings it back.
-  onLayout: (id: string) => void; onNewLayout?: () => void; onCloseLayout?: (id: string) => void; onNewTask: () => void; onSection: (section: Section) => void;
+  onLayout: (id: string) => void; onNewLayout?: () => void; onCloseLayout?: (id: string) => void; onRenameLayout?: (id: string, title: string) => void; onRenameSession?: (conversationId: string, title: string) => void; onNewTask: () => void; onSection: (section: Section) => void;
   onSources: (row: SourceRow) => void; onFile: (row: SourceRow, item: SourceItem) => void; onValue: (language: ValueLanguage, name: string, notebook?: string) => void; onVariables: () => void; onAddSource: () => void;
 }) {
   // Which kinds are unfolded is remembered per project for this tab; the kind of the file on
   // screen is always unfolded, so the person sees where they are.
   const openKey = 'rho.sources.open.v1:' + project.id;
   const [unfolded, setUnfolded] = useState<string[]>(() => { try { return JSON.parse(sessionStorage.getItem(openKey) ?? '[]'); } catch { return []; } });
+  const [editing, setEditing] = useState<{ kind: 'workspace' | 'session'; id: string; draft: string } | null>(null);
+  const editRef = useRef<HTMLInputElement | null>(null), editCancelled = useRef(false);
   useEffect(() => { try { setUnfolded(JSON.parse(sessionStorage.getItem(openKey) ?? '[]')); } catch { setUnfolded([]); } }, [openKey]);
+  function startEdit(kind: 'workspace' | 'session', id: string, currentTitle: string) {
+    editCancelled.current = false;
+    editRef.current = null;
+    setEditing({ kind, id, draft: currentTitle });
+  }
+  function commitEdit() {
+    if (!editing) return;
+    const { kind, id, draft } = editing;
+    setEditing(null);
+    editRef.current = null;
+    const trimmed = draft.trim();
+    if (!trimmed) return;
+    if (kind === 'workspace') onRenameLayout?.(id, trimmed);
+    else onRenameSession?.(id, trimmed);
+  }
   const shownRow = current.startsWith('file:') ? current.split(':')[1] as SourceRow : null;
   function fold(row: string) {
     const next = unfolded.includes(row) ? unfolded.filter(r => r !== row) : [...unfolded, row];
@@ -90,17 +107,48 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
         <button className="icon-button nav-add" aria-label="New conversation" title="Ask the Agent in a new conversation" onClick={onNewTask}><Icon name="plus" size={15} /></button>
       </div>
       {sessions.length > 0 ? <div role="group" aria-label="Conversations" className="nav-group nav-children">
-        {shownSessions.map(s => { const at = when(s.when); return <button key={s.id} className={'nav-row nav-session' + (talking === s.id ? ' talking' : '')} title={s.title + '\n' + s.agent + (at.full ? ' · ' + at.full : '') + (talking === s.id ? '\nIn the Agent panel' : '')} aria-current={current === 'studio:' + s.id ? 'page' : talking === s.id ? 'true' : undefined} onClick={() => onLayout(s.id)}>
-          <ProviderMark name={s.agent} size={16} /><span className="nav-row-name">{s.title}</span>
-          {s.waiting ? <span className="nav-badge waiting">Needs you</span> : s.running ? <span className="pulse-dot" aria-label="Working" /> : <span className="nav-when" aria-hidden="true">{shortWhen(s.when)}</span>}
-        </button>; })}
+        {shownSessions.map(s => {
+          const at = when(s.when), cid = processConversation(s.id) ?? s.id, isEditing = editing?.kind === 'session' && editing.id === cid;
+          if (isEditing) return <div key={s.id} className={'nav-row nav-session nav-editing' + (talking === s.id ? ' talking' : '')} aria-current={current === 'studio:' + s.id ? 'page' : talking === s.id ? 'true' : undefined}>
+            <ProviderMark name={s.agent} size={16} />
+            <input ref={el => { if (el && editRef.current !== el) { editRef.current = el; el.focus(); el.select(); } }} className="nav-rename-input" value={editing.draft} maxLength={80} aria-label={'Rename ' + s.title}
+              onChange={e => setEditing(now => now && { ...now, draft: e.target.value })}
+              onBlur={() => { if (!editCancelled.current) commitEdit(); else editCancelled.current = false; }}
+              onKeyDown={e => {
+                e.stopPropagation();
+                if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
+                else if (e.key === 'Escape') { e.preventDefault(); editCancelled.current = true; setEditing(null); editRef.current = null; }
+              }} />
+          </div>;
+          return <button key={s.id} className={'nav-row nav-session' + (talking === s.id ? ' talking' : '')} title={s.title + '\n' + s.agent + (at.full ? ' · ' + at.full : '') + (talking === s.id ? '\nIn the Agent panel' : '') + (onRenameSession ? '\nDouble-click to rename' : '')} aria-current={current === 'studio:' + s.id ? 'page' : talking === s.id ? 'true' : undefined} onClick={() => onLayout(s.id)}
+            onDoubleClick={onRenameSession ? e => { e.preventDefault(); e.stopPropagation(); startEdit('session', cid, s.title); } : undefined}
+            onKeyDown={onRenameSession ? e => { if (e.key === 'F2') { e.preventDefault(); startEdit('session', cid, s.title); } } : undefined}>
+            <ProviderMark name={s.agent} size={16} /><span className="nav-row-name">{s.title}</span>
+            {s.waiting ? <span className="nav-badge waiting">Needs you</span> : s.running ? <span className="pulse-dot" aria-label="Working" /> : <span className="nav-when" aria-hidden="true">{shortWhen(s.when)}</span>}
+          </button>;
+        })}
         {sessions.length > shownSessions.length && <button className="nav-more" aria-label={'All ' + sessions.length + ' conversations'} title="Every conversation: search, usage and the trash" onClick={() => onSection('agent')}>All {sessions.length}<Icon name="chevron" size={11} stroke={2} /></button>}
       </div> : <p className="nav-files-note nav-none">No conversations yet</p>}
       {(layouts.length > 0 || onNewLayout) && <div role="group" aria-label="Workspaces" className="nav-group nav-workspaces">
-        {layouts.map(c => <div key={c.compositionId} className={'nav-closing' + (onCloseLayout ? ' closable' : '')}>
-          <button className="nav-row nav-workspace" title={compositionName(c.compositionId) + ' · ' + views(c)} aria-current={current === 'studio:' + c.compositionId ? 'page' : undefined} onClick={() => onLayout(c.compositionId)}><Icon name="layout" size={16} /><span className="nav-row-name">{compositionName(c.compositionId)}</span><span className="nav-row-count" aria-hidden="true">{c.views.length}</span></button>
-          {onCloseLayout && <button className="icon-button nav-close" aria-label={'Close ' + compositionName(c.compositionId)} title={'Close ' + compositionName(c.compositionId) + '. Its files, sessions and conversations stay.'} onClick={() => onCloseLayout(c.compositionId)}><Icon name="close" size={13} stroke={2} /></button>}
-        </div>)}
+        {layouts.map(c => {
+          const wsName = compositionName(c.compositionId, project.id), isEditing = editing?.kind === 'workspace' && editing.id === c.compositionId;
+          return <div key={c.compositionId} className={'nav-closing' + (onCloseLayout && !isEditing ? ' closable' : '')}>
+            {isEditing ? <div className="nav-row nav-workspace nav-editing" aria-current={current === 'studio:' + c.compositionId ? 'page' : undefined}>
+              <Icon name="layout" size={16} />
+              <input ref={el => { if (el && editRef.current !== el) { editRef.current = el; el.focus(); el.select(); } }} className="nav-rename-input" value={editing.draft} maxLength={60} aria-label={'Rename ' + wsName}
+                onChange={e => setEditing(now => now && { ...now, draft: e.target.value })}
+                onBlur={() => { if (!editCancelled.current) commitEdit(); else editCancelled.current = false; }}
+                onKeyDown={e => {
+                  e.stopPropagation();
+                  if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
+                  else if (e.key === 'Escape') { e.preventDefault(); editCancelled.current = true; setEditing(null); editRef.current = null; }
+                }} />
+            </div> : <button className="nav-row nav-workspace" title={wsName + ' · ' + views(c) + (onRenameLayout ? ' · Double-click to rename' : '')} aria-current={current === 'studio:' + c.compositionId ? 'page' : undefined} onClick={() => onLayout(c.compositionId)}
+              onDoubleClick={onRenameLayout ? e => { e.preventDefault(); e.stopPropagation(); startEdit('workspace', c.compositionId, wsName); } : undefined}
+              onKeyDown={onRenameLayout ? e => { if (e.key === 'F2') { e.preventDefault(); startEdit('workspace', c.compositionId, wsName); } } : undefined}><Icon name="layout" size={16} /><span className="nav-row-name">{wsName}</span><span className="nav-row-count" aria-hidden="true">{c.views.length}</span></button>}
+            {onCloseLayout && !isEditing && <button className="icon-button nav-close" aria-label={'Close ' + wsName} title={'Close ' + wsName + '. Its files, sessions and conversations stay.'} onClick={() => onCloseLayout(c.compositionId)}><Icon name="close" size={13} stroke={2} /></button>}
+          </div>;
+        })}
         {onNewLayout && <button className="nav-row nav-new" onClick={onNewLayout}><Icon name="plus" size={14} stroke={1.8} /><span className="nav-row-name">New workspace</span></button>}
       </div>}
     </section>

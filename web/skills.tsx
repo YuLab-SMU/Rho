@@ -81,7 +81,7 @@ function useExtensionInventory(client: BrowserClient, snapshot: WorkspaceSnapsho
   return { ...state, again: () => setRetry(value => value + 1) };
 }
 
-export function RhoSkillsPage({ client, snapshot }: { client: BrowserClient; snapshot: WorkspaceSnapshot }) {
+export function RhoSkillsPage({ client, snapshot, onProjectSkills, onPlugins }: { client: BrowserClient; snapshot: WorkspaceSnapshot; onProjectSkills?: () => void; onPlugins?: () => void }) {
   const servers = useServerInventory(client, snapshot);
   const extensions = useExtensionInventory(client, snapshot);
   const [query, setQuery] = useState('');
@@ -97,14 +97,22 @@ export function RhoSkillsPage({ client, snapshot }: { client: BrowserClient; sna
   const choose = (key: string) => { setSelectedKey(key); setShowing(true); };
   const loading = servers.loading || extensions.loading;
   return <section className="project-page skills-page rho-skills-page" aria-labelledby="rho-skills-title">
-    <header className="page-heading skills-page-heading"><div><h1 id="rho-skills-title">Rho Skills</h1>
-      <p>{loading ? 'Indexing Rho’s system guidance…' : `${items.length} ${items.length === 1 ? 'entry' : 'entries'} across four system layers`}</p>
-      <p className="rho-skills-note">Project Skills are managed in Skills. Plugin-owned Skills stay with their plugin in Plugins.</p>
-    </div><span className="skills-index-total">{visible.length} shown</span></header>
-    <SkillOverview items={items} selected={layer} onSelect={setLayer} visibleLayers={['operation', 'server', 'extension', 'agent-local']} title="Where Rho guidance lives" description="Rho-owned operations, server bindings, installed extensions and native Agent loading paths." />
-    <div className="skills-toolbar">
-      <label className="skills-search"><Icon name="search" size={15} /><span className="visually-hidden">Search Rho Skills</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by name, owner, source or status" /></label>
-      <span className="skills-result-count">{visible.length} {visible.length === 1 ? 'match' : 'matches'}</span>
+    <header className="page-heading skills-page-heading">
+      <div>
+        <h1 id="rho-skills-title">Rho Skills</h1>
+        <p>{loading ? 'Indexing built-in and connected guidance…' : `Built-in operations, server skills and Agent integration (${items.length} ${items.length === 1 ? 'entry' : 'entries'})`}</p>
+      </div>
+      <div className="skills-head-links">
+        {onProjectSkills && <button className="small-button" onClick={onProjectSkills}><Icon name="book" size={14} />Project Skills</button>}
+        {onPlugins && <button className="small-button" onClick={onPlugins}><Icon name="plugins" size={14} />Plugin Skills</button>}
+      </div>
+    </header>
+    <div className="skills-controls-bar">
+      <SkillOverview items={items} selected={layer} onSelect={setLayer} visibleLayers={['operation', 'server', 'extension', 'agent-local']} />
+      <div className="skills-toolbar">
+        <label className="skills-search"><Icon name="search" size={15} /><span className="visually-hidden">Search Rho Skills</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by name, description or source…" /></label>
+        <span className="skills-result-count">{visible.length} of {items.length}</span>
+      </div>
     </div>
     {(servers.problem || extensions.problem) && <div className="skills-source-note" role="status"><Icon name="info" size={14} /><span>{[servers.problem && `Server inventory: ${servers.problem}`, extensions.problem && `Extension inventory: ${extensions.problem}`].filter(Boolean).join(' ')}</span><button onClick={() => { if (servers.problem) servers.again(); if (extensions.problem) extensions.again(); }}>Retry sources</button></div>}
     {loading && <p className="skills-index-loading" role="status">Reading Server and Extension sources…</p>}
@@ -137,23 +145,22 @@ function buildSkillItems(snapshot: WorkspaceSnapshot, serverInventory: RhoOutput
 }
 
 function ownerLabel(snapshot: WorkspaceSnapshot, owner: string) {
+  if (owner === 'rho') return 'Rho';
   return snapshot.catalog.plugins.find(plugin => plugin.id === owner)?.presentation?.displayName || owner;
 }
 
-function SkillOverview({ items, selected, onSelect, visibleLayers = Object.keys(layerLabels) as SkillLayer[], title = 'Where guidance lives', description = 'One inventory for runtime operations, servers, extensions and native Agent instructions.' }: { items: UnifiedSkill[]; selected: SkillLayer | 'all'; onSelect: (layer: SkillLayer | 'all') => void; visibleLayers?: SkillLayer[]; title?: string; description?: string }) {
+function SkillOverview({ items, selected, onSelect, visibleLayers = Object.keys(layerLabels) as SkillLayer[] }: { items: UnifiedSkill[]; selected: SkillLayer | 'all'; onSelect: (layer: SkillLayer | 'all') => void; visibleLayers?: SkillLayer[] }) {
   const count = (layer: SkillLayer | 'all') => layer === 'all' ? items.length : items.filter(item => item.layer === layer).length;
-  return <section className="skills-overview" aria-labelledby="skills-overview-title">
-    <div className="skills-overview-head"><div><span className="skills-eyebrow">Skill system</span><h2 id="skills-overview-title">{title}</h2><p>{description}</p></div></div>
-    <div className="skills-layer-cards">
-      <LayerCard layer="all" label="All layers" description="Every visible source" count={count('all')} selected={selected === 'all'} onSelect={onSelect} />
-      {visibleLayers.map(layer => <LayerCard key={layer} layer={layer} label={layerLabels[layer]} description={layerDescriptions[layer]} count={count(layer)} selected={selected === layer} onSelect={onSelect} />)}
-    </div>
-  </section>;
+  return <div className="skills-layer-cards" role="group" aria-label="Filter by source layer">
+    <LayerCard layer="all" label="All sources" description="Every system skill" count={count('all')} selected={selected === 'all'} onSelect={onSelect} />
+    {visibleLayers.map(layer => <LayerCard key={layer} layer={layer} label={layerLabels[layer]} description={layerDescriptions[layer]} count={count(layer)} selected={selected === layer} onSelect={onSelect} />)}
+  </div>;
 }
 
 function LayerCard({ layer, label, description, count, selected, onSelect }: { layer: SkillLayer | 'all'; label: string; description: string; count: number; selected: boolean; onSelect: (layer: SkillLayer | 'all') => void }) {
   return <button className={'skills-layer-card' + (layer !== 'all' ? ' layer-' + layer : '') + (selected ? ' selected' : '')} aria-pressed={selected} onClick={() => onSelect(layer)}>
-    <span className="skills-layer-card-icon"><Icon name={layer === 'all' ? 'grid' : layerIcons[layer]} size={16} /></span><span><strong>{label}<em>{count}</em></strong><small>{description}</small></span>
+    <span className="skills-layer-card-icon"><Icon name={layer === 'all' ? 'grid' : layerIcons[layer]} size={15} /></span>
+    <span className="skills-layer-card-text"><strong><span>{label}</span><em>{count}</em></strong><small>{description}</small></span>
   </button>;
 }
 
@@ -161,16 +168,37 @@ function SkillRow({ item, current, onChoose }: { item: UnifiedSkill; current: bo
   return <button className={'skills-row layer-' + item.layer} aria-current={current ? 'true' : undefined} onClick={onChoose} title={item.source}>
     <span className="skills-row-head"><Icon name={layerIcons[item.layer]} size={14} /><strong>{item.title}</strong><span className="skills-row-layer">{layerLabels[item.layer]}</span></span>
     {item.description && <span className="skills-row-desc">{item.description}</span>}
-    <small>{item.ownerLabel} · {item.status}</small>
+    <small className="skills-row-meta">{item.ownerLabel} · {item.status}</small>
   </button>;
 }
 
 function SkillIdentity({ item }: { item: UnifiedSkill }) {
   const version = item.operation?.version ?? item.extension?.plugin.version;
   const digest = item.operation?.digest ?? item.extension?.plugin.digest;
+  const mutability = item.mutable ? 'Mutable' : 'Versioned';
+  const sameOwner = item.ownerLabel.toLowerCase() === item.owner.toLowerCase();
+  const hasTech = !!(digest || item.access.list.length || item.access.read.length || item.access.write?.length);
   return <section className="skills-identity" aria-label="Skill identity">
-    <div className="skills-identity-badges"><span className={'skills-layer-badge layer-' + item.layer}><Icon name={layerIcons[item.layer]} size={12} />{layerLabels[item.layer]}</span><span className="skills-identity-state">{item.mutable ? 'Mutable' : 'Versioned'}</span><span className="skills-identity-state">{item.status}</span></div>
-    <dl className="skills-metadata"><dt>Owner</dt><dd>{item.ownerLabel} <code>{item.owner}</code></dd>{version && <><dt>Version</dt><dd><code>{version}</code></dd></>}{digest && <><dt>Digest</dt><dd><code>{digest}</code></dd></>}<dt>Source</dt><dd><code>{item.source}</code></dd><dt>List through</dt><dd>{item.access.list.map(method => <code key={method}>{method}</code>)}</dd><dt>Read through</dt><dd>{item.access.read.map(method => <code key={method}>{method}</code>)}</dd>{item.access.write && item.access.write.length > 0 && <><dt>Write through</dt><dd>{item.access.write.map(method => <code key={method}>{method}</code>)}</dd></>}{item.server?.path && <><dt>Server file</dt><dd><code>{item.server.path}</code></dd></>}</dl>
+    <div className="skills-identity-badges">
+      <span className={'skills-layer-badge layer-' + item.layer}><Icon name={layerIcons[item.layer]} size={12} />{layerLabels[item.layer]}</span>
+      <span className="skills-identity-state">{mutability}</span>
+      {item.status && item.status !== mutability && <span className="skills-identity-state">{item.status}</span>}
+      {version && <span className="skills-identity-state">v{version}</span>}
+    </div>
+    <dl className="skills-metadata">
+      <dt>Owner</dt><dd>{item.ownerLabel}{!sameOwner && <> <code>{item.owner}</code></>}</dd>
+      <dt>Source</dt><dd><code>{item.source}</code></dd>
+      {item.server?.path && <><dt>Server file</dt><dd><code>{item.server.path}</code></dd></>}
+    </dl>
+    {hasTech && <details className="skills-tech-details">
+      <summary><Icon name="chevron" size={11} />Technical metadata &amp; access routes</summary>
+      <dl className="skills-metadata">
+        {digest && <><dt>Digest</dt><dd><code>{digest}</code></dd></>}
+        <dt>List route</dt><dd>{item.access.list.map(method => <code key={method}>{method}</code>)}</dd>
+        <dt>Read route</dt><dd>{item.access.read.map(method => <code key={method}>{method}</code>)}</dd>
+        {item.access.write && item.access.write.length > 0 && <><dt>Write route</dt><dd>{item.access.write.map(method => <code key={method}>{method}</code>)}</dd></>}
+      </dl>
+    </details>}
   </section>;
 }
 

@@ -1,5 +1,11 @@
 /* The terminal in a pane: the screen takes the view, with a quiet line under it when the shell has ended. */
 .terminal-pane { display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--color-surface); }
+.terminal-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 30px; padding: 3px 12px; border-bottom: 1px solid var(--color-divider); background: var(--color-canvas); font-size: 12px; color: var(--color-meta); }
+.terminal-status { display: inline-flex; align-items: center; gap: 7px; min-width: 0; }
+.terminal-status strong { color: var(--color-ink); font-weight: 600; white-space: nowrap; }
+.terminal-status code { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-meta); font-size: 11.5px; }
+.terminal-bar-actions { display: inline-flex; align-items: center; gap: 8px; flex: none; }
+.terminal-bar-actions .text-button { min-height: 0; padding: 2px 6px; font-size: 11.5px; }
 .terminal-screen { flex: 1; min-height: 0; padding: 8px 4px 4px 12px; overflow: hidden; }
 .terminal-screen .xterm { height: 100%; }
 .terminal-screen .xterm-viewport { background: transparent !important; }

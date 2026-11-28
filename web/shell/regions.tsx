@@ -5,10 +5,10 @@ import { FloatingMenu, MenuItems, under, type MenuItem, type MenuPoint } from '.
 
 type Tabs = Extract<Region, { kind: 'tabs' }>;
 // `name` is the tab's accessible name where its drawn title is laid out in parts.
-export interface TabRender { title: (id: string) => ReactNode; label: (id: string) => string; name?: (id: string) => string; container: (id: string) => HTMLElement }
+export interface TabRender { title: (id: string) => ReactNode; icon?: (id: string) => ReactNode; label: (id: string) => string; name?: (id: string) => string; container: (id: string) => HTMLElement }
 // What the person can do with a group's tabs besides choosing one: close a tab, open its menu,
-// add a view into the group, maximize the group, and move the whole group by its empty strip.
-export interface TabTools { close?: (id: string) => void; rename?: (id: string) => void; canRename?: (id: string) => boolean; menu?: (id: string) => MenuItem[]; add?: () => ReactNode; movable?: boolean; maximized?: boolean; onMaximize?: () => void }
+// rename a tab in place, add a view into the group, maximize the group, and move the whole group by its empty strip.
+export interface TabTools { close?: (id: string) => void; rename?: (id: string, nextTitle: string) => void; canRename?: (id: string) => boolean; menu?: (id: string) => MenuItem[]; add?: () => ReactNode; movable?: boolean; maximized?: boolean; onMaximize?: () => void }
 // Where a dragged tab or group would go: among a group's tabs (before one, or last), into the
 // group, into a pane of its own on one side of it, or along one side of the whole page.
 export type DropTarget = { group: string; zone: 'tab'; before: string | null } | { group: string; zone: 'center' | Side } | { edge: Side };
@@ -53,11 +53,13 @@ export function Slot({ container, id, labelledBy }: { container: HTMLElement; id
 
 // A tab list that scrolls says which side has more and keeps the selected tab in sight.
 export function useTabOverflow(ref: RefObject<HTMLElement | null>, selected: string, shown = true) {
+  const [overflowing, setOverflowing] = useState(false);
   useLayoutEffect(() => {
     const list = ref.current; if (!list) return;
     const update = () => {
       const start = list.scrollLeft > 1, end = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
       if (start || end) list.dataset.overflow = start && end ? 'both' : start ? 'start' : 'end'; else delete list.dataset.overflow;
+      setOverflowing(start || end);
     };
     update();
     const resized = new ResizeObserver(update), changed = new MutationObserver(update);
@@ -66,6 +68,7 @@ export function useTabOverflow(ref: RefObject<HTMLElement | null>, selected: str
     return () => { resized.disconnect(); changed.disconnect(); list.removeEventListener('scroll', update); };
   }, [ref, shown]);
   useEffect(() => { ref.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [ref, selected]);
+  return overflowing;
 }
 
 // A tab group: arrows, Home and End move the selection and focus together (WAI-ARIA tabs);
@@ -73,12 +76,30 @@ export function useTabOverflow(ref: RefObject<HTMLElement | null>, selected: str
 // tab shown has a close button; any tab closes from its menu or with a middle click, so a click
 // meant to show a tab never lands on a close button.
 export function TabGroup({ group, name, selected, onSelect, onHeader, render, drag, tools }: { group: Tabs; name: string; selected: string; onSelect: (id: string) => void; onHeader: (element: HTMLDivElement | null) => void; render: TabRender; drag?: TabDrag; tools?: TabTools }) {
-  const list = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null), moreButton = useRef<HTMLButtonElement>(null), editInput = useRef<HTMLInputElement | null>(null), cancelled = useRef(false);
   const [menu, setMenu] = useState<{ id: string; at: MenuPoint; from: HTMLElement } | null>(null);
-  useTabOverflow(list, selected);
+  const [moreAt, setMoreAt] = useState<MenuPoint | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const overflowing = useTabOverflow(list, selected);
   const base = 'shell-' + group.id.replace(/[^A-Za-z0-9_-]/g, '_'), index = Math.max(0, group.views.indexOf(selected));
   const tabElements = () => [...(list.current?.querySelectorAll<HTMLElement>('[role=tab]') ?? [])];
+  const isRenamable = (id: string) => !!tools?.rename && (tools.canRename?.(id) ?? true);
+  function startRename(id: string) {
+    if (!isRenamable(id)) return;
+    cancelled.current = false;
+    editInput.current = null;
+    setDraft(render.label(id));
+    setEditingId(id);
+  }
+  function commitRename(id: string) {
+    const value = draft.trim();
+    setEditingId(null);
+    editInput.current = null;
+    if (value && value !== render.label(id)) tools?.rename?.(id, value);
+  }
   function move(event: KeyboardEvent<HTMLDivElement>) {
+    if (editingId) return;
     const count = group.views.length;
     const next = { ArrowRight: (index + 1) % count, ArrowLeft: (index - 1 + count) % count, Home: 0, End: count - 1 }[event.key];
     if (next === undefined) return;
@@ -86,7 +107,8 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
     tabElements()[next]?.focus();
   }
   function tabKey(event: KeyboardEvent<HTMLButtonElement>, id: string) {
-    if (event.key === 'Delete' && tools?.close) { event.preventDefault(); tools.close(id); }
+    if (event.key === 'F2' && isRenamable(id)) { event.preventDefault(); startRename(id); }
+    else if (event.key === 'Delete' && tools?.close) { event.preventDefault(); tools.close(id); }
     else if ((event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) && tools?.menu) { event.preventDefault(); setMenu({ id, at: under(event.currentTarget), from: event.currentTarget }); }
   }
   function tabMenu(event: MouseEvent<HTMLButtonElement>, id: string) {
@@ -121,15 +143,33 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
     <div className="shell-tabbar">
       <div className="shell-tabstrip" style={{ '--tabs': group.views.length } as CSSProperties} onDragOver={overTabs} onDrop={drop} data-drop={here?.zone === 'tab' && here.before === null ? 'end' : undefined}>
         <div ref={list} className="shell-tabs" role="tablist" aria-label={name} onKeyDown={move}>
-          {group.views.map((id, i) => <div key={id} className="shell-tab" data-dragging={draggingView === id ? '' : undefined} data-drop={here?.zone === 'tab' && here.before === id ? 'before' : undefined} data-closable={tools?.close ? '' : undefined} data-renamable={tools?.rename && (tools.canRename?.(id) ?? true) ? '' : undefined}>
-            <button id={base + '-tab-' + i} role="tab" aria-selected={id === selected} aria-controls={base + '-panel'} tabIndex={id === selected ? 0 : -1} title={render.label(id)} aria-label={render.name?.(id)} onClick={() => onSelect(id)}
-              onKeyDown={event => tabKey(event, id)} onContextMenu={event => tabMenu(event, id)} aria-keyshortcuts={tools?.close ? 'Delete' : undefined}
-              onMouseDown={event => { if (event.button === 1 && tools?.close) event.preventDefault(); }} onAuxClick={event => { if (event.button === 1 && tools?.close) { event.preventDefault(); tools.close(id); } }}
-              draggable={!!drag} onDragStart={event => { if (!drag) return; event.stopPropagation(); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData(dragType, id); drag.start({ kind: 'view', id }); }} onDragEnd={() => drag?.end()}>{render.title(id)}</button>
-            {tools?.rename && id === selected && (tools.canRename?.(id) ?? true) && <button className="shell-tab-rename" title={'Rename ' + render.label(id)} aria-label={'Rename ' + render.label(id)} draggable={false} onClick={() => tools.rename!(id)}><Icon name="pencil" size={12} stroke={2} /></button>}
-            {tools?.close && id === selected && <button className="shell-tab-close" tabIndex={-1} aria-hidden="true" title={'Close ' + render.label(id)} draggable={false} onClick={() => tools.close!(id)}><Icon name="close" size={12} stroke={2} /></button>}
-          </div>)}
+          {group.views.map((id, i) => {
+            const renamable = isRenamable(id), editing = editingId === id;
+            return <div key={id} className="shell-tab" data-dragging={draggingView === id ? '' : undefined} data-drop={here?.zone === 'tab' && here.before === id ? 'before' : undefined} data-closable={tools?.close && !editing ? '' : undefined}>
+              {editing ? <div className="shell-tab-editing" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+                {render.icon?.(id)}
+                <input ref={el => { if (el && editInput.current !== el) { editInput.current = el; el.focus(); el.select(); } }} className="shell-tab-input" style={{ '--chars': Math.max(6, draft.length) } as CSSProperties}
+                  value={draft} maxLength={60} aria-label={'Rename ' + render.label(id)}
+                  onChange={e => setDraft(e.target.value)}
+                  onBlur={() => { if (!cancelled.current) commitRename(id); else cancelled.current = false; }}
+                  onKeyDown={e => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter') { e.preventDefault(); commitRename(id); }
+                    else if (e.key === 'Escape') { e.preventDefault(); cancelled.current = true; setEditingId(null); editInput.current = null; requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()); }
+                  }} />
+              </div> : <>
+                <button id={base + '-tab-' + i} role="tab" aria-selected={id === selected} aria-controls={base + '-panel'} tabIndex={id === selected ? 0 : -1} title={render.label(id) + (renamable ? ' · Double-click to rename' : '')} aria-label={render.name?.(id)} onClick={() => onSelect(id)}
+                  onDoubleClick={renamable ? event => { event.preventDefault(); event.stopPropagation(); onSelect(id); startRename(id); } : undefined}
+                  onKeyDown={event => tabKey(event, id)} onContextMenu={event => tabMenu(event, id)} aria-keyshortcuts={tools?.close ? 'Delete' : undefined}
+                  onMouseDown={event => { if (event.button === 1 && tools?.close) event.preventDefault(); }} onAuxClick={event => { if (event.button === 1 && tools?.close) { event.preventDefault(); tools.close(id); } }}
+                  draggable={!!drag} onDragStart={event => { if (!drag) return; event.stopPropagation(); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData(dragType, id); drag.start({ kind: 'view', id }); }} onDragEnd={() => drag?.end()}>{render.title(id)}</button>
+                {tools?.close && id === selected && <button className="shell-tab-close" tabIndex={-1} aria-hidden="true" title={'Close ' + render.label(id)} draggable={false} onClick={() => tools.close!(id)}><Icon name="close" size={12} stroke={2} /></button>}
+              </>}
+            </div>;
+          })}
         </div>
+        {group.views.length > 1 && (overflowing || group.views.length > 4) && <button ref={moreButton} className="shell-tab-more" aria-label={'All ' + group.views.length + ' tabs in ' + name} title={'Switch tab (' + group.views.length + ')'} aria-haspopup="menu" aria-expanded={!!moreAt}
+          onClick={event => setMoreAt(moreAt ? null : under(event.currentTarget))}><span>{group.views.length}</span><Icon name="chevron" size={11} /></button>}
         {tools?.add && <AddButton name={name} content={tools.add} />}
         <div className="shell-tabs-fill" aria-hidden="true" data-movable={movable ? '' : undefined} title={movable ? 'Drag to move these views together. Double-click to maximize.' : tools?.maximized ? 'Double-click to show every group' : undefined}
           draggable={movable} onDoubleClick={() => (movable || tools?.maximized) && tools?.onMaximize?.()}
@@ -143,7 +183,10 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
       {drag?.dragging && !self && <div className="shell-drop" data-zone={here && here.zone !== 'tab' ? here.zone : undefined} onDragOver={overPanel} onDrop={drop} aria-hidden="true"
         onDragLeave={event => { if (here && !event.currentTarget.contains(event.relatedTarget as Node | null)) drag.over(null); }}><div className="shell-drop-preview" /></div>}
     </div>
-    {menu && tools?.menu && <FloatingMenu at={menu.at} anchor={menu.from} label={render.label(menu.id)} onClose={closeMenu}><MenuItems items={tools.menu(menu.id)} /></FloatingMenu>}
+    {menu && tools?.menu && <FloatingMenu at={menu.at} anchor={menu.from} label={render.label(menu.id)} onClose={closeMenu}><MenuItems items={[...(isRenamable(menu.id) ? [{ id: 'rename', label: 'Rename', icon: 'pencil' as const, keys: 'F2', run: () => { onSelect(menu.id); startRename(menu.id); } }] : []), ...tools.menu(menu.id)]} /></FloatingMenu>}
+    {moreAt && <FloatingMenu at={moreAt} anchor={moreButton.current} label={'Tabs in ' + name} onClose={refocus => { setMoreAt(null); if (refocus) moreButton.current?.focus(); }}>
+      <MenuItems items={group.views.map(id => ({ id: 'tab-' + id, label: render.label(id), icon: id === selected ? 'check' : 'file', run: () => onSelect(id) }))} />
+    </FloatingMenu>}
   </section>;
 }
 
@@ -159,17 +202,20 @@ export function AddButton({ name, content }: { name: string; content: () => Reac
 
 // A split: children share the axis by weight; each divider is a focusable window splitter.
 export function Split({ region, weights, onResize, label, children }: { region: Extract<Region, { kind: 'split' }>; weights: number[]; onResize: (weights: number[]) => void; label: (index: number) => string; children: ReactNode[] }) {
-  const box = useRef<HTMLDivElement>(null), row = region.axis === 'horizontal', total = weights.reduce((a, b) => a + b, 0);
+  const box = useRef<HTMLDivElement>(null), row = region.axis === 'horizontal';
+  const raw = children.map((_, i) => { const w = weights[i]; return typeof w === 'number' && Number.isFinite(w) && w > 0 ? w : 1; });
+  const sum = raw.reduce((a, b) => a + b, 0) || children.length || 1;
+  const normalized = raw.map(w => w / sum);
   const keys = row ? { less: 'ArrowLeft', more: 'ArrowRight' } : { less: 'ArrowUp', more: 'ArrowDown' };
   function key(i: number, event: KeyboardEvent<HTMLDivElement>) {
     const step = event.key === keys.less ? -0.05 : event.key === keys.more ? 0.05 : event.key === 'Home' ? -1 : event.key === 'End' ? 1 : 0;
     if (!step) return;
-    event.preventDefault(); onResize(resize(weights, i, step));
+    event.preventDefault(); onResize(resize(normalized, i, step));
   }
   function drag(i: number, event: PointerEvent<HTMLDivElement>) {
     const element = box.current; if (!element) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    const size = row ? element.clientWidth : element.clientHeight, start = row ? event.clientX : event.clientY, from = weights;
+    const size = row ? element.clientWidth : element.clientHeight, start = row ? event.clientX : event.clientY, from = normalized;
     const moveTo = (e: globalThis.PointerEvent) => onResize(resize(from, i, ((row ? e.clientX : e.clientY) - start) / size));
     const target = event.currentTarget, stop = () => { target.removeEventListener('pointermove', moveTo); target.removeEventListener('pointerup', stop); target.removeEventListener('pointercancel', stop); };
     target.addEventListener('pointermove', moveTo); target.addEventListener('pointerup', stop); target.addEventListener('pointercancel', stop);
@@ -177,11 +223,11 @@ export function Split({ region, weights, onResize, label, children }: { region: 
   const parts: ReactNode[] = [];
   children.forEach((child, i) => {
     if (i) {
-      const before = weights.slice(0, i).reduce((a, b) => a + b, 0);
+      const before = normalized.slice(0, i).reduce((a, b) => a + b, 0);
       parts.push(<div key={'divider-' + i} className="shell-divider" role="separator" tabIndex={0} aria-orientation={row ? 'vertical' : 'horizontal'} aria-label={label(i)}
-        aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(before / total * 100)} onKeyDown={e => key(i - 1, e)} onPointerDown={e => drag(i - 1, e)} />);
+        aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(before * 100)} onKeyDown={e => key(i - 1, e)} onPointerDown={e => drag(i - 1, e)} />);
     }
-    parts.push(<div key={'pane-' + i} className="shell-pane" style={{ flex: `${weights[i]} 1 0` }}>{child}</div>);
+    parts.push(<div key={'pane-' + i} className="shell-pane" style={{ flex: `${normalized[i] * children.length} 1 0` }}>{child}</div>);
   });
   return <div ref={box} className="shell-split" data-axis={region.axis} data-split={region.id}>{parts}</div>;
 }
