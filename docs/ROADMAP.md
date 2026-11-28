@@ -34,6 +34,15 @@ expected to change. [Development](DEVELOPMENT.md#stages) describes how results a
 produced, analyzed and acted on. The roadmap does not specify screens, interaction
 vocabularies or visual values ahead of those results.
 
+### Research evaluation track
+
+The current research track is the [M5 research evaluation pilot](M5-RESEARCH-PLAN.md),
+organized within the [Rho bioscience research roadmap](BIOSCI-RESEARCH-ROADMAP.md).
+It begins with an internal capability comparison on two task families and uses the
+pilot review to decide whether the native workflow comparison is ready. The three
+evidence layers remain separate while this work moves from system observations toward
+researcher-use and scientific-quality evidence.
+
 ### Now: can a person read the answer?
 
 The [2026-10-25 base-R run](BASE-R-EPISODE.md#review-of-the-2026-10-25-run) showed

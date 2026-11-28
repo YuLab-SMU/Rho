@@ -20,6 +20,7 @@ observed.
 | [From-scratch design requirements · v2](design/2026-10-26/index.html) / [PDF](../output/pdf/rho-design-handoff-2026-10-26.pdf) | Designer commission: separate application/project navigation, Studio, panoramic Graph, dynamic Agent experience, dedicated conversation component, plugin standards and cross-mode scenarios; current implementation is not the design target |
 | [Notebook follow-up and 0.5.10](NOTEBOOK-FOLLOWUP-EPISODE.md) | Python arguments and imports, session-correct reruns, local/SSH/Studio checks, real Claude and Codex removal, repaired page and shell acceptances, and the selected npm version |
 | [Rho 0.5.10 人类教程](RHO-0.5.10-TUTORIAL.md) | 从 Projects、Data、Code 和 Notebook，到 Results、Studio、Notes 和 Graph 的浏览器操作路径 |
+| [Rho 0.5.11 教程笔记](RHO-0.5.11-TUTORIAL.md) | 一句提示词让 Agent 装好并配置 Rho，再到 Agent 的四步工具调用、共享 Notebook 与插件创作循环 |
 | [Frontend](FRONTEND.md) | Project navigation, workspaces, Agent conversations and handoff, browser checks |
 | [Seeing what a plugin looks like](PLUGIN-PICTURES-EPISODE.md) | Plugin kinds from declarations and linked commands, captured pictures of real views, live views on project files and the restyled third-party section; observations, checks and limits |
 | [Layout checks in a real browser](SCREEN-CHECK-EPISODE.md) | `rho-screen-check`: a page at four widths, what the browser measures and the screenshots to read; the 404 found on the workspace's first load; checks and limits |
@@ -87,6 +88,8 @@ observed.
 | [Packing 0.5.2](PACKAGE-0.5.2-EPISODE.md) | The 12 MB candidate without bundled Agent clients: what 0.5.1 carried, owner changes, a missing client named, offline installation, real Claude/Codex runs and open items |
 | [Release](RELEASE.md) | Source publication and distribution |
 | [Research positioning](https://github.com/YuLab-SMU/Rho-paper) | Shared work-state organization for long-running human–Agent work: plugin capabilities, material and view composition, continuity and evidence; the paper and its annotated positioning record live in the Rho-paper project (written in Chinese) |
+| [M5 research evaluation pilot](M5-RESEARCH-PLAN.md) | 以内部 capability comparison 为起点，规划共享工作状态机制的 pilot、证据记录和进入 native workflow 对照的转段条件 |
+| [Rho 面向生信科研的研究路线图](BIOSCI-RESEARCH-ROADMAP.md) | 按近期、中期、远期组织生信科研方向、组件职责、验证任务和 episode-level benchmark 调整 |
 
 The following records retain their historical backend or component scope. They do
 not impose layouts, colors or frontend process requirements:
