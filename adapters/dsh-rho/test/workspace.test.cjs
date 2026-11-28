@@ -177,3 +177,10 @@ test('the exported Config declares the bundle settings page and keeps the bridge
   assert.throws(() => host.Config({ toolCallTimeoutMs: 10 }), />= 1000/);
   assert.throws(() => host.Config({ connectionFiles: 'not-an-array' }));
 });
+
+test('the manifest declares open-ended DSH and Node LTS compatibility ranges rather than pinned RC versions', async () => {
+  const manifest = JSON.parse(await fs.readFile(path.join(__dirname, '../package.json'), 'utf8'));
+  assert.equal(manifest.engines.dsh, '>=0.2.1-rc.5');
+  assert.equal(manifest.engines.node, '>=22.22.0 <27');
+  assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-mcp-client'], '>=0.2.1-rc.5');
+});

@@ -1,6 +1,6 @@
 {
   "name": "dsh-rho",
-  "version": "0.1.8",
+  "version": "0.1.9",
   "description": "Connect DeepSeek Harness to an existing Rho project and its full WebUI",
   "license": "AGPL-3.0-only",
   "author": "YuLab-SMU",
@@ -40,8 +40,8 @@
     "icon.svg"
   ],
   "engines": {
-    "node": ">=22.22.0 <23",
-    "dsh": "0.2.1-rc.5 || 0.2.2-rc.1"
+    "node": ">=22.22.0 <27",
+    "dsh": ">=0.2.1-rc.5"
   },
   "dsh": {
     "bundle": {
@@ -71,6 +71,6 @@
     "@deepseek-ai/schemastery": "3.19.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/dsh-mcp-client": "0.2.1-rc.5 || 0.2.2-rc.1"
+    "@deepseek-ai/dsh-mcp-client": ">=0.2.1-rc.5"
   }
 }

@@ -6,7 +6,7 @@ follow the shared Notebook, inspect files, tables and figures, and ask about a
 selected result. Copy that question back to the original Harness conversation;
 the Agent reads its frozen context and writes its reply into Rho.
 
-Version **0.1.8** ships the **Rho conversation tab** and **Rho sidebar entry** with
+Version **0.1.9** ships the **Rho conversation tab** and **Rho sidebar entry** with
 its prebuilt launcher, display metadata and original Rho icon. Both entries
 show **Open Rho workspace**, which opens the existing application in Harness's
 Browser beside the conversation. **Open in system browser** is also available;
@@ -18,13 +18,14 @@ Credentials and the rest of Rho’s snapshot stay on the Host. No Rho views or r
 bundled, and opening the interface starts no service or analysis.
 
 The [episode](../../docs/DSH-RHO-EPISODE.md) records the observed integration and
-its limits. Version 0.1.8 declares Harness 0.2.1-rc.5 and 0.2.2-rc.1
-compatibility; the previous installation was checked in Desktop 0.2.2-rc.1.
+its limits. Version 0.1.9 declares Harness `>=0.2.1-rc.5` and Node `>=22.22.0 <27`
+compatibility so Harness updates and release candidates continue loading the bundle;
+installations were checked in Harness 0.2.1-rc.5, Desktop 0.2.2-rc.1 and CLI/profile 0.2.2-rc.5.
 It reads cold sessions through the public session-query lease. The
 [external work episode](../../docs/EXTERNAL-WORK-EPISODE.md) records the latter
 Desktop installation and the shared Graph, Console and Studio presentation. The
 [market index](https://yulab-smu.top/Rho/market/index.json) selects
-the prebuilt 0.1.7 package from an immutable public Git commit, with its icon and
+the prebuilt 0.1.9 package from an immutable public Git commit, with its icon and
 checked Harness compatibility. This is Rho's own index; add it to Harness's
 Discover sources to search for Rho. It is not in Harness's official default
 source.
@@ -254,7 +255,7 @@ it does not resume cold Agents. A committed event schedules an observation after
 500 ms; unfinished sessions refresh every 3 seconds. **Open Rho workspace** retries
 observation, including a cold session. A failure leaves earlier records in place.
 
-The adapter bundles Agent 0.4.33's public `dsh-session` entry, its input digests and
+The adapter bundles Agent 0.4.35's public `dsh-session` entry, its input digests and
 licenses. It adds no execution journal or managed guarantees. System/injected
 messages and reasoning are excluded. Tool returns, exit codes and turn outcomes
 are separate; a missing result stays unknown. Native result paths open current
