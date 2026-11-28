@@ -6,7 +6,7 @@ Rho interface in Harness Desktop's Browser pane beside your conversation. Harnes
 keeps its model and permissions; Rho keeps the shared Notebook, files, tables,
 figures and selected-result questions.
 
-The 0.1.7 adapter observes existing and new Harness conversations in the matching
+The 0.1.9 adapter observes existing and new Harness conversations in the matching
 project. Rho source after 0.5.6 reads that native record in **Agent → Conversations**,
 **Graph**, **Console**, the answer board and the session's **Studio**, including its
 original Notebook cells. The [external work episode](EXTERNAL-WORK-EPISODE.md)
@@ -16,11 +16,15 @@ changes; installing the adapter alone does not replace that application build.
 Only exact matching project folders are observed. Missing or ambiguous matches
 show **Connect this project**, with the open button disabled and no Rho tool access.
 
-The last Desktop check used **Harness 0.2.2-rc.1** and its version-4 session log
-on macOS with the 0.1.6 source. The 0.1.7 settings page has been built, packed and
-loaded in a disposable profile, but its rendered card has not yet been observed in
-a running Desktop. The earlier [external conversation episode](EXTERNAL-CONVERSATIONS-EPISODE.md)
-checked 0.1.5 with **Harness 0.2.1-rc.5**, retaining its own failures and scope. The earlier
+Version **0.1.9** declares `engines.dsh: ">=0.2.1-rc.5"` and `engines.node: ">=22.22.0 <27"`
+after `0.1.8`'s exact `0.2.1-rc.5 || 0.2.2-rc.1` list caused newer Harness builds
+(`0.2.2-rc.3`, `0.2.2-rc.5`) to mark the bundle incompatible; fresh installations from
+tarball, Git and npm pass on **Harness 0.2.2-rc.5**. The last full Desktop UI check used
+**Harness 0.2.2-rc.1** and its version-4 session log on macOS with the 0.1.6 source. The
+0.1.7+ settings page has been built, packed and loaded in a disposable profile, while its
+rendered card has not yet been observed in a running Desktop. The earlier
+[external conversation episode](EXTERNAL-CONVERSATIONS-EPISODE.md) checked 0.1.5 with
+**Harness 0.2.1-rc.5**, retaining its own failures and scope. The earlier
 [project matching check](DSH-RHO-EPISODE.md#conversation-project-matching) and
 [real model loop](DSH-RHO-EPISODE.md#reuse-the-whole-rho-application) retain their
 own scope. TUI and other systems remain unverified for this adapter.
@@ -35,25 +39,25 @@ dsh-rho
 ```
 
 Harness records a bundle installed this way as a registry spec under its own name
-(`"dsh-rho": "^0.1.7"` in a fresh profile's `package.json`), the condition for its
+(`"dsh-rho": "^0.1.9"` in a fresh profile's `package.json`), the condition for its
 **Versions** section and update control. Its twelve distribution files include the
 prebuilt launcher and observation bundle, Host, connection resolver, licenses,
 original icon and display locale. Installation needs no build allowance or local
 source checkout.
 
-The same 0.1.7 files are available from source commit
-[`a2ceabc0`](https://github.com/YuLab-SMU/Rho/commit/a2ceabc0f4c481178cd843936357a9b6b413c6ef),
+The same 0.1.9 files are available from source commit
+[`751277cf`](https://github.com/YuLab-SMU/Rho/commit/751277cfdc847e0cc33172aa787c733ae56c98b1),
 package directory `adapters/dsh-rho`. The exact Git target is:
 
 ```text
-git+https://github.com/YuLab-SMU/Rho.git#a2ceabc0f4c481178cd843936357a9b6b413c6ef&path:/adapters/dsh-rho
+git+https://github.com/YuLab-SMU/Rho.git#751277cfdc847e0cc33172aa787c733ae56c98b1&path:/adapters/dsh-rho
 ```
 
-The [public index](https://yulab-smu.top/Rho/market/index.json) selects
-**0.1.7** from the same immutable commit, compatible with **Harness 0.2.1-rc.5 or
-0.2.2-rc.1**. The checked `site/market/index.json` in this source is the file to
-publish; publishing it to the site is a separate step from this source commit.
-Use the exact Git target above until that publication is live. Enable **Plugins → More → Custom plugin markets** if
+The checked `site/market/index.json` in this source selects **0.1.9** from the same
+immutable commit, compatible with **Harness `>=0.2.1-rc.5`**; publishing it to the
+[public index](https://yulab-smu.top/Rho/market/index.json) on `gh-pages` is a separate
+step from this source commit. Use `dsh-rho` from npm or the exact Git target above until
+that site publication is live. Enable **Plugins → More → Custom plugin markets** if
 Discover is absent. In **Discover**, add this address to the index sources, then
 search for `Rho`:
 
@@ -168,8 +172,13 @@ provenance ([sigstore 3764946031](https://search.sigstore.dev/?logIndex=37649460
 The registry served it as `latest` about 90 seconds later; its SHA-1 `1e3be047…`
 matches the tested tarball, and a fresh registry installation loads its `Config`
 schema. 0.1.8 has the same files under a new version, to validate the trusted
-publisher and give an installed 0.1.7 a newer version. The new-version control has
-not yet been observed in Desktop.
+publisher and give an installed 0.1.7 a newer version. Version **0.1.9** widens
+`engines.dsh` and `@deepseek-ai/dsh-mcp-client` to `>=0.2.1-rc.5` and `engines.node`
+to `>=22.22.0 <27`, published on 2026-11-28 through Trusted Publishing by
+[run 46180980099](https://github.com/YuLab-SMU/Rho/actions/runs/46180980099) from
+commit `751277cf` (shasum `80a2752c…`,
+[sigstore 4165278205](https://search.sigstore.dev/?logIndex=4165278205)). The
+new-version control has not yet been observed in Desktop.
 
 ## Use Web Harness
 
@@ -180,9 +189,7 @@ export DSH_HOME="$HOME/.dsh-rho"
 export RHO_DSH_CONNECTION="/absolute/path/to/agent-connection.json"
 # Only if rho is outside PATH:
 # export RHO_DSH_COMMAND="/absolute/path/to/node_modules/.bin/rho"
-dsh plugin --profile web add \
-  'git+https://github.com/YuLab-SMU/Rho.git#a2ceabc0f4c481178cd843936357a9b6b413c6ef&path:/adapters/dsh-rho' \
-  --ignore-scripts
+dsh plugin --profile web add dsh-rho --ignore-scripts
 dsh --profile web --no-open
 ```
 
@@ -205,7 +212,7 @@ fresh directory; these builds do not replace your running Rho service:
 ```sh
 git clone https://github.com/YuLab-SMU/Rho.git rho-harness
 cd rho-harness
-git checkout a2ceabc0f4c481178cd843936357a9b6b413c6ef
+git checkout 751277cfdc847e0cc33172aa787c733ae56c98b1
 git clone https://github.com/YuLab-SMU/Rho-plugins.git ../Rho-plugins
 git -C ../Rho-plugins checkout "$(node -p 'JSON.parse(require("node:fs").readFileSync("components.json")).plugins.commit')"
 npm --prefix ../Rho-plugins ci
@@ -219,7 +226,7 @@ npm pack ./adapters/dsh-rho --ignore-scripts \
   --pack-destination "$PWD/work/dsh-rho/package"
 ```
 
-The resulting file is `work/dsh-rho/package/dsh-rho-0.1.7.tgz`. Use it in
+The resulting file is `work/dsh-rho/package/dsh-rho-0.1.9.tgz`. Use it in
 **Plugins → Add plugin** in place of the Git target.
 
 ## Analyse, inspect and ask about a selection
@@ -245,7 +252,8 @@ does not start, rerun or cancel analysis.
 
 | What you see | What to check |
 | --- | --- |
-| No Rho tab or sidebar entry | Install and enable **dsh-rho** 0.1.7 or later. Check that its single Rho component is Running. |
+| Harness marks **dsh-rho** incompatible after a Harness update (`0.2.1-rc.5 \|\| 0.2.2-rc.1`) | Upgrade **dsh-rho** to **0.1.9** or later (`dsh-rho` on npm), which declares `engines.dsh: ">=0.2.1-rc.5"`. |
+| No Rho tab or sidebar entry | Install and enable **dsh-rho** 0.1.9 or later. Check that its single Rho component is Running. |
 | Tools work but Conversations or process views stay empty | A tools-only MCP entry does not observe native conversations. Configure the exact project grant under `dsh-rho`, reload it, and use the WebUI build containing the external-work changes. |
 | **Connect this project**, with a disabled open button | Compare the displayed conversation folder with the configured projects. Add its existing grant, or remove duplicate matches, then reload the bundle. |
 | **Try again** after a connection failure | Check the agent file and that its Rho service is running. Retry an initially unavailable connection for a live conversation. A dormant conversation connects when Harness resumes it. |
@@ -259,7 +267,7 @@ the profile. It does not limit a Notebook cell's lifetime. Use shorter Notebook
 waits and observe the original cell while it runs. Long jobs were not exercised.
 Reconnect Harness without restarting another person's Rho or Notebook.
 
-See the [package README](https://github.com/YuLab-SMU/Rho/blob/a2ceabc0f4c481178cd843936357a9b6b413c6ef/adapters/dsh-rho/README.md)
+See the [package README](https://github.com/YuLab-SMU/Rho/blob/751277cfdc847e0cc33172aa787c733ae56c98b1/adapters/dsh-rho/README.md)
 for the connection and resource bounds, and the
 [public distribution record](EXTERNAL-CONVERSATIONS-EPISODE.md#verification-and-delivery) for the
 fixed source and installation evidence.

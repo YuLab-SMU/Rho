@@ -59,8 +59,18 @@ signed application distribution below.
 
 The **0.1.6 source candidate** is separately checked in Harness Desktop 0.2.2-rc.1.
 Its [guide](DEEPSEEK-HARNESS.md#public-package-and-index) gives a fixed Git target;
-the public index still selects 0.1.5. The [external work episode](EXTERNAL-WORK-EPISODE.md)
-records the local WebUI update, without a new npm application delivery.
+the [external work episode](EXTERNAL-WORK-EPISODE.md) records the local WebUI update,
+without a new npm application delivery. From **0.1.7** the adapter also publishes to npm as
+`dsh-rho` via [`publish-dsh-rho.yml`](../.github/workflows/publish-dsh-rho.yml) (Trusted
+Publishing from 0.1.8 onward). Version **0.1.9** (commit `751277cf`, tag `dsh-rho-v0.1.9`,
+[run 46180980099](https://github.com/YuLab-SMU/Rho/actions/runs/46180980099), shasum
+`80a2752c44cc047d544dfb9eff6bd8b4096af3ba`, SHA-256
+`267548ca97685c72053fbd5bd28577bc0397b22cbc69d9f9460faf1c23c0fd6b`,
+[provenance log entry 4165278205](https://search.sigstore.dev/?logIndex=4165278205)) widens
+`engines.dsh` and `@deepseek-ai/dsh-mcp-client` to `>=0.2.1-rc.5` and `engines.node` to
+`>=22.22.0 <27`; npm served it as `latest` at `19:26:05 UTC` on 2026-11-28, verified on
+Harness `0.2.2-rc.5` from both the registry (`^0.1.9`) and the regenerated
+`site/market/index.json` Git target.
 
 ## Official distribution
 
