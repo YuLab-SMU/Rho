@@ -307,3 +307,32 @@ verified that retained candidate without rebuilding and published
 [log entry 3903028196](https://search.sigstore.dev/?logIndex=3903028196). The registry served
 version `0.5.11` and `latest` at 13:29:42 UTC. A fresh registry installation was not rerun in
 this episode; the four offline installation reports above are the accepted installation evidence.
+
+## Version 0.5.12 publication
+
+This release selects Core `8bed8ef5dbb841c61845317b330e2e7f755d8f50`, Plugins
+`d478f99322da3065ef7b3e9312acc524fe948ed8` and Rho `d36cfa1271eb26710e8b27995d117d0e5a4bfb94`.
+It carries the cross-platform foundation repair, lifecycle, migration, native user service and
+doctor controls; the canonical Skill source layout, unified Skills management panel and normalized
+Skill metadata across Rho and Plugins; the shipped City bike-share demand example; prebuilt
+`rho-core` release binary verification in CI; the 0.5.11 tutorial, M5 evaluation plan and
+bioscience research roadmap; and Studio split-weight normalization, in-place tab/workspace/session
+renaming and WebUI refinements. Before its tag the local Rho suite passed 390/393 (three
+Windows-only skips) and the selected Plugins' terminal and Agent-start checks passed 22/26 (four
+Windows-only skips).
+
+[CI 46177984821](https://github.com/YuLab-SMU/Rho/actions/runs/46177984821) passed all 18 jobs on
+release commit `d36cfa12`, including docs, three-platform foundation checks, three-platform test
+jobs, three-platform figure describers, the four-platform candidate pack (3,199 files, 20,742,486
+bytes) and all six offline installations. The candidate artifact digest was
+`sha256:c8e7f2c9fc2b7611bedbd75edf1338621682d75021cc9dc1e745843bfe83209c`, and its tarball
+SHA-256 was `6d4e3d2564c1587a84d587dee46eae9e2e51be56e5df592b1f77e566a0be58fb`.
+
+Tag `v0.5.12` and [release 46178638160](https://github.com/YuLab-SMU/Rho/actions/runs/46178638160)
+verified that retained candidate without rebuilding and published
+`@rho-workspace/rho@0.5.12` to `latest` at 18:59:11 UTC on 2026-11-28. npm recorded package shasum
+`e63182a086ccd3faaa34877dbde99d982c349d52`, package size 20.7 MB, and Sigstore provenance
+[log entry 4165202076](https://search.sigstore.dev/?logIndex=4165202076). The registry served
+version `0.5.12` as `latest` (timestamped `19:12:28 UTC`, verified at `19:16:15 UTC`) with the
+exact `20,742,486` bytes and SHA-256 above; a fresh registry installation into a disposable prefix
+completed in 2 s and `rho --version` reported `0.5.12`.
