@@ -5,7 +5,7 @@
 // value an accepted response carries. The service, the Node client and the browser
 // client are all written against these types; runtime validation stays with Ajv.
 //
-// Contract identity: apiVersion 2.0, schemaVersion 2, 162 operations.
+// Contract identity: apiVersion 2.0, schemaVersion 2, 163 operations.
 export interface RhoOperationError {
   kind:
     | 'invalid'
@@ -9639,6 +9639,56 @@ export interface InteractionSelectionSetOutput {
   };
 }
 
+export interface KernelCheckpointInput {
+  projectId: string;
+  changeId?: string;
+  discard?: boolean;
+  language: 'r' | 'python';
+  notebook?: string;
+  purpose?: string;
+}
+
+export interface KernelCheckpointOutput {
+  checkpoint: {
+    afterCellId: string | null;
+    afterCellNumber: number;
+    autoRestore: boolean;
+    by: string;
+    bytes: number;
+    changeId: string | null;
+    checkpointId: string;
+    createdAt: string;
+    language: 'r' | 'python';
+    notebook?: string;
+    packages: string[];
+    place: {
+      destination: string;
+      folder: string;
+      label: string;
+      placeId: string;
+    } | null;
+    purpose: string | null;
+    sessionId: string;
+    skipped: {
+      bytes: number;
+      name: string;
+      problem: string;
+      reason: 'exceeds-budget' | 'external-handle' | 'unserializable';
+      size: string;
+      summary: string;
+      type: string;
+    }[];
+    variables: {
+      bytes: number;
+      name: string;
+      size: string;
+      summary: string;
+      type: string;
+    }[];
+    variablesOmitted: number;
+  } | null;
+}
+
 export interface KernelCompleteInput {
   projectId: string;
   language: 'r' | 'python';
@@ -10096,9 +10146,48 @@ export interface KernelReadOutput {
     used?: string[];
     version?: string | null;
   }[];
+  checkpoints?: {
+    afterCellId: string | null;
+    afterCellNumber: number;
+    autoRestore: boolean;
+    by: string;
+    bytes: number;
+    changeId: string | null;
+    checkpointId: string;
+    createdAt: string;
+    language: 'r' | 'python';
+    notebook?: string;
+    packages: string[];
+    place: {
+      destination: string;
+      folder: string;
+      label: string;
+      placeId: string;
+    } | null;
+    purpose: string | null;
+    sessionId: string;
+    skipped: {
+      bytes: number;
+      name: string;
+      problem: string;
+      reason: 'exceeds-budget' | 'external-handle' | 'unserializable';
+      size: string;
+      summary: string;
+      type: string;
+    }[];
+    variables: {
+      bytes: number;
+      name: string;
+      size: string;
+      summary: string;
+      type: string;
+    }[];
+    variablesOmitted: number;
+  }[];
   omitted: number;
   sessions: {
     cells: number;
+    checkpointId?: string | null;
     endedAt: string | null;
     ending: ('stopped' | 'exited' | 'disconnected' | 'rho-closed' | 'not-started') | null;
     host?: string | null;
@@ -10113,6 +10202,16 @@ export interface KernelReadOutput {
     } | null;
     problem: string | null;
     program?: string | null;
+    restoredFrom?: {
+      afterCellId: string | null;
+      afterCellNumber: number;
+      checkpointId: string;
+      count: number;
+      missingPackages?: string[];
+      restoredAt: string;
+      sessionId: string;
+      skippedCount: number;
+    } | null;
     sessionId: string;
     startedAt: string;
     startedBy: string;
@@ -10144,6 +10243,7 @@ export interface KernelRunInput {
   place?: string;
   purpose?: string;
   replaces?: string;
+  restore?: boolean;
   waitMs?: number;
 }
 
@@ -10216,6 +10316,7 @@ export interface KernelRunOutput {
   };
   session: {
     cells: number;
+    checkpointId?: string | null;
     endedAt: string | null;
     ending: ('stopped' | 'exited' | 'disconnected' | 'rho-closed' | 'not-started') | null;
     host?: string | null;
@@ -10230,6 +10331,16 @@ export interface KernelRunOutput {
     } | null;
     problem: string | null;
     program?: string | null;
+    restoredFrom?: {
+      afterCellId: string | null;
+      afterCellNumber: number;
+      checkpointId: string;
+      count: number;
+      missingPackages?: string[];
+      restoredAt: string;
+      sessionId: string;
+      skippedCount: number;
+    } | null;
     sessionId: string;
     startedAt: string;
     startedBy: string;
@@ -10325,11 +10436,13 @@ export interface KernelStartInput {
   language: 'r' | 'python';
   notebook?: string;
   place?: string;
+  restore?: boolean;
 }
 
 export interface KernelStartOutput {
   session: {
     cells: number;
+    checkpointId?: string | null;
     endedAt: string | null;
     ending: ('stopped' | 'exited' | 'disconnected' | 'rho-closed' | 'not-started') | null;
     host?: string | null;
@@ -10344,6 +10457,16 @@ export interface KernelStartOutput {
     } | null;
     problem: string | null;
     program?: string | null;
+    restoredFrom?: {
+      afterCellId: string | null;
+      afterCellNumber: number;
+      checkpointId: string;
+      count: number;
+      missingPackages?: string[];
+      restoredAt: string;
+      sessionId: string;
+      skippedCount: number;
+    } | null;
     sessionId: string;
     startedAt: string;
     startedBy: string;
@@ -10367,12 +10490,14 @@ export interface KernelStartOutput {
 
 export interface KernelStopInput {
   projectId: string;
+  save?: boolean;
   sessionId: string;
 }
 
 export interface KernelStopOutput {
   session: {
     cells: number;
+    checkpointId?: string | null;
     endedAt: string | null;
     ending: ('stopped' | 'exited' | 'disconnected' | 'rho-closed' | 'not-started') | null;
     host?: string | null;
@@ -10387,6 +10512,16 @@ export interface KernelStopOutput {
     } | null;
     problem: string | null;
     program?: string | null;
+    restoredFrom?: {
+      afterCellId: string | null;
+      afterCellNumber: number;
+      checkpointId: string;
+      count: number;
+      missingPackages?: string[];
+      restoredAt: string;
+      sessionId: string;
+      skippedCount: number;
+    } | null;
     sessionId: string;
     startedAt: string;
     startedBy: string;
@@ -13381,6 +13516,7 @@ export interface SessionGrantInput {
     | 'figure.select'
     | 'interaction.selection.read'
     | 'interaction.selection.set'
+    | 'kernel.checkpoint'
     | 'kernel.complete'
     | 'kernel.events'
     | 'kernel.inspect'
@@ -15604,6 +15740,7 @@ export interface RhoOperations {
   "figure.select": { input: FigureSelectInput; output: FigureSelectOutput };
   "interaction.selection.read": { input: InteractionSelectionReadInput; output: InteractionSelectionReadOutput };
   "interaction.selection.set": { input: InteractionSelectionSetInput; output: InteractionSelectionSetOutput };
+  "kernel.checkpoint": { input: KernelCheckpointInput; output: KernelCheckpointOutput };
   "kernel.complete": { input: KernelCompleteInput; output: KernelCompleteOutput };
   "kernel.events": { input: KernelEventsInput; output: KernelEventsOutput };
   "kernel.inspect": { input: KernelInspectInput; output: KernelInspectOutput };
@@ -15678,5 +15815,5 @@ export type RhoInput<M extends RhoMethod> = RhoOperations[M]['input'];
 export type RhoOutput<M extends RhoMethod> = RhoOperations[M]['output'];
 
 /** The names a caller may pass to protocol.describe / protocol.validate. */
-export const rhoMethods = ["action.cancel","action.export","action.list","action.lookup","action.observe","action.output","action.retry","action.submit","agent.activity.capture","agent.activity.outputs","agent.activity.read","agent.sessions.list","agent.sessions.read","annotation.create","annotation.decide","annotation.list","annotation.read","annotation.reply","artifact.check","binding.activity","binding.activity.append","binding.close","binding.list","binding.open","capability.configure","capability.index","capability.list","capability.resolve","composition.apply","composition.delete","composition.put","composition.read","composition.undo","console.events","console.list","console.output","console.run","console.stop","console.terminal.close","console.terminal.commands","console.terminal.list","console.terminal.open","console.terminal.output","console.terminal.read","console.terminal.resize","console.terminal.screen","console.terminal.write","context.create","context.read","conversation.agents.add","conversation.agents.remove","conversation.configure","conversation.decide","conversation.delete","conversation.list","conversation.permission","conversation.read","conversation.restore","conversation.send","conversation.settings.check","conversation.settings.read","conversation.settings.update","conversation.start","conversation.stop","conversation.trash","data.compare","data.page","data.plot","document.abandonSave","document.change.read","document.edit","document.history","document.open","document.read","document.revert","document.save","document.undo","document.undoOwn","evidence.export","evidence.preview","extension.call","extension.content","extension.describe","extension.install","extension.list","extension.manage","extension.market.change","extension.read","feedback.read","feedback.status","feedback.submit","figure.read","figure.select","interaction.selection.read","interaction.selection.set","kernel.complete","kernel.events","kernel.inspect","kernel.interrupt","kernel.place.check","kernel.place.copy","kernel.place.list","kernel.place.set","kernel.places","kernel.plot","kernel.read","kernel.run","kernel.server.skill","kernel.servers","kernel.start","kernel.stop","media.describe","object.read","observation.snapshot","project.create","project.createWorkspace","project.doctor","project.entries","project.list","project.open","project.openFile","project.pick","project.remove","project.restore","project.runs","project.source.add","project.source.pick","project.work.read","protocol.describe","protocol.validate","requirements.check","requirements.prepare","resource.capture","resource.list","resource.read","resource.register","selection.set","session.browser.pair","session.browser.revoke","session.connect","session.grant","session.instructions","skill.list","skill.read","skills.change","skills.list","skills.read","skills.undo","task.map.declare","task.map.present","task.map.read","task.map.respond","task.routing.put","view.close","view.observations.read","view.observe","view.protection.set","workspace.enhance","workspace.export","workspace.observe","workspace.restore","workspace.save"] as const satisfies readonly RhoMethod[];
+export const rhoMethods = ["action.cancel","action.export","action.list","action.lookup","action.observe","action.output","action.retry","action.submit","agent.activity.capture","agent.activity.outputs","agent.activity.read","agent.sessions.list","agent.sessions.read","annotation.create","annotation.decide","annotation.list","annotation.read","annotation.reply","artifact.check","binding.activity","binding.activity.append","binding.close","binding.list","binding.open","capability.configure","capability.index","capability.list","capability.resolve","composition.apply","composition.delete","composition.put","composition.read","composition.undo","console.events","console.list","console.output","console.run","console.stop","console.terminal.close","console.terminal.commands","console.terminal.list","console.terminal.open","console.terminal.output","console.terminal.read","console.terminal.resize","console.terminal.screen","console.terminal.write","context.create","context.read","conversation.agents.add","conversation.agents.remove","conversation.configure","conversation.decide","conversation.delete","conversation.list","conversation.permission","conversation.read","conversation.restore","conversation.send","conversation.settings.check","conversation.settings.read","conversation.settings.update","conversation.start","conversation.stop","conversation.trash","data.compare","data.page","data.plot","document.abandonSave","document.change.read","document.edit","document.history","document.open","document.read","document.revert","document.save","document.undo","document.undoOwn","evidence.export","evidence.preview","extension.call","extension.content","extension.describe","extension.install","extension.list","extension.manage","extension.market.change","extension.read","feedback.read","feedback.status","feedback.submit","figure.read","figure.select","interaction.selection.read","interaction.selection.set","kernel.checkpoint","kernel.complete","kernel.events","kernel.inspect","kernel.interrupt","kernel.place.check","kernel.place.copy","kernel.place.list","kernel.place.set","kernel.places","kernel.plot","kernel.read","kernel.run","kernel.server.skill","kernel.servers","kernel.start","kernel.stop","media.describe","object.read","observation.snapshot","project.create","project.createWorkspace","project.doctor","project.entries","project.list","project.open","project.openFile","project.pick","project.remove","project.restore","project.runs","project.source.add","project.source.pick","project.work.read","protocol.describe","protocol.validate","requirements.check","requirements.prepare","resource.capture","resource.list","resource.read","resource.register","selection.set","session.browser.pair","session.browser.revoke","session.connect","session.grant","session.instructions","skill.list","skill.read","skills.change","skills.list","skills.read","skills.undo","task.map.declare","task.map.present","task.map.read","task.map.respond","task.routing.put","view.close","view.observations.read","view.observe","view.protection.set","workspace.enhance","workspace.export","workspace.observe","workspace.restore","workspace.save"] as const satisfies readonly RhoMethod[];
 export type RhoInputFor<M extends RhoMethod> = RhoOperations[M]['input'];

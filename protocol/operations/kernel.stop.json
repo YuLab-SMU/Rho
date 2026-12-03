@@ -7,6 +7,9 @@
         "type": "string",
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
       },
+      "save": {
+        "type": "boolean"
+      },
       "sessionId": {
         "pattern": "^s-[a-f0-9]{16}$",
         "type": "string"
@@ -27,6 +30,17 @@
           "cells": {
             "minimum": 0,
             "type": "integer"
+          },
+          "checkpointId": {
+            "anyOf": [
+              {
+                "pattern": "^ckpt-[a-f0-9]{16}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "endedAt": {
             "anyOf": [
@@ -134,6 +148,69 @@
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "restoredFrom": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "afterCellId": {
+                    "anyOf": [
+                      {
+                        "pattern": "^k-[a-f0-9]{16}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "afterCellNumber": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "checkpointId": {
+                    "pattern": "^ckpt-[a-f0-9]{16}$",
+                    "type": "string"
+                  },
+                  "count": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "missingPackages": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "restoredAt": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "sessionId": {
+                    "pattern": "^s-[a-f0-9]{16}$",
+                    "type": "string"
+                  },
+                  "skippedCount": {
+                    "minimum": 0,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "checkpointId",
+                  "sessionId",
+                  "afterCellId",
+                  "afterCellNumber",
+                  "restoredAt",
+                  "count",
+                  "skippedCount"
+                ],
+                "type": "object"
               },
               {
                 "type": "null"
@@ -269,5 +346,5 @@
     ],
     "type": "object"
   },
-  "description": "Person at this machine only: end one live session. Its values are gone, the running cell ends with an error and waiting cells are not run. A session that has ended is returned unchanged."
+  "description": "Person at this machine only: end one live session. When idle on this machine, its serializable values are saved to a scoped checkpoint unless save: false; a running cell ends with an error and waiting cells are not run. A session that has ended is returned unchanged."
 }

@@ -96,8 +96,8 @@ the state that named the old address is rewritten to the new one, keeping its to
 port named, never replaced. A second start on a state that is already running is
 refused with the running service's address.
 
-`rho --stop [--state-dir DIR]` (the platform state directory without the flag) stops the service that
-holds that state as Ctrl+C does, from any program. On Windows no signal reaches a
+`rho --stop [--stop-sessions] [--state-dir DIR]` (the platform state directory without the flag) stops the service that
+holds that state as Ctrl+C does, from any program; local supervised R and Python sessions keep running across a normal stop or restart unless `--stop-sessions` (or `rho uninstall`) asks to checkpoint idle sessions and end them. On Windows no signal reaches a
 console program from another process, so an Agent that started Rho in the background
 had no orderly way to stop it ([episode](WINDOWS-SETUP-EPISODE.md)). The command leaves
 `service.stop` in the state folder, which the running launcher takes within half a
@@ -1217,10 +1217,17 @@ that stays open for the session, as the console's does: a later cell can draw ov
 earlier cell's plot and reports the plot it changed, and each page a cell starts is kept
 (a sourced script with two plots has both). Python closes its figures after each cell.
 State lives in `.rho/plugins/kernel/` in the
-project. Variables live only in their process: when Rho closes, its sessions end,
-and the next start records each as `rho-closed`, a running cell as `unknown` and a
-waiting one as `not-run`. Nothing runs again. Rho-started sessions are told to run
-exploratory code there and to keep the code results rest on in scripts.
+project. Under `keepSessions: true` (the CLI default), local R and Python sessions run
+under a detached wrapper (`supervisor.mjs`, authenticated over a local socket under
+`.rho/plugins/kernel/leases/`) so a normal service restart reattaches to the running
+processes and keeps their values and in-flight cells; an unattached session whose
+process ended is recorded as `rho-closed`, a running cell as `unknown` and a waiting
+one as `not-run`, and nothing reruns. Stopping an idle local session (`kernel.stop`
+with default `save: true`) or calling `kernel.checkpoint` saves serializable values
+within the checkpoint budget to `.rho/plugins/kernel/checkpoints/` and restores them
+into the next session of that notebook and language unless `restore: false` or
+`discard: true` (person at this machine only) clears it. Rho-started sessions are told
+to run exploratory code there and to keep the code results rest on in scripts.
 
 | Protected resource | `kernel` in `--limits`, default | Exhaustion |
 | --- | --- | --- |
@@ -1238,6 +1245,7 @@ exploratory code there and to keep the code results rest on in scripts.
 | Start | `startTimeoutMs` 30 s | Kill the process; waiting cells are not run, with what it printed. |
 | Stop | `stopGraceMs` 3000 | SIGKILL the process group. |
 | Ended sessions kept | `maxEndedSessions` 20 | The oldest ended session record goes. |
+| Local checkpoints & supervision | `checkpointAutoBytes` 512 MiB (`checkpointAutoObjectBytes` 256 MiB, `checkpointAutoTimeoutMs` 10 s); `checkpointManualBytes` 4 GiB (`checkpointManualObjectBytes` 2 GiB, `checkpointManualTimeoutMs` 60 s); `checkpointRestoreTimeoutMs` 30 s; `idleDetachMs` 7 days | Skip oversized or external-handle values with reason in `skipped`; interrupt slow save/restore; end detached local wrapper after 7 days unattached. |
 | Places | `maxPlaces` 16 | Refuse another (`limit`, named). |
 | Start on a server | `remoteStartTimeoutMs` 90 s | End its ssh or serverctl; waiting cells are not run, with what they and the login printed. |
 | A place's check, listing, signal | `remoteCheckTimeoutMs` 60 s, `remoteListTimeoutMs` 30 s, `remoteSignalTimeoutMs` 15 s | End that ssh or serverctl; say it took too long. |

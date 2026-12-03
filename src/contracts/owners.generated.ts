@@ -21178,6 +21178,272 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "kernel": {
       "operationContracts": {
+        "kernel.checkpoint": {
+          "effect": "native",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "changeId": {
+                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
+              },
+              "discard": {
+                "type": "boolean"
+              },
+              "language": {
+                "enum": [
+                  "r",
+                  "python"
+                ]
+              },
+              "notebook": {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$",
+                "type": "string"
+              },
+              "purpose": {
+                "maxLength": 200,
+                "type": "string"
+              }
+            },
+            "required": [
+              "language"
+            ],
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "checkpoint": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "afterCellId": {
+                        "anyOf": [
+                          {
+                            "pattern": "^k-[a-f0-9]{16}$",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "afterCellNumber": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "autoRestore": {
+                        "type": "boolean"
+                      },
+                      "by": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "bytes": {
+                        "minimum": 0,
+                        "type": "number"
+                      },
+                      "changeId": {
+                        "anyOf": [
+                          {
+                            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "checkpointId": {
+                        "pattern": "^ckpt-[a-f0-9]{16}$",
+                        "type": "string"
+                      },
+                      "createdAt": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "language": {
+                        "enum": [
+                          "r",
+                          "python"
+                        ]
+                      },
+                      "notebook": {
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$",
+                        "type": "string"
+                      },
+                      "packages": {
+                        "items": {
+                          "type": "string"
+                        },
+                        "type": "array"
+                      },
+                      "place": {
+                        "anyOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "destination": {
+                                "pattern": "^[A-Za-z0-9_.%+@:\\[\\]/][A-Za-z0-9_.%+@:\\[\\]/-]{0,254}$",
+                                "type": "string"
+                              },
+                              "folder": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "label": {
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "placeId": {
+                                "pattern": "^(?!local$)[a-z][a-z0-9-]{0,31}$",
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "placeId",
+                              "label",
+                              "destination",
+                              "folder"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "purpose": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "sessionId": {
+                        "pattern": "^s-[a-f0-9]{16}$",
+                        "type": "string"
+                      },
+                      "skipped": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "bytes": {
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            "name": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "problem": {
+                              "type": "string"
+                            },
+                            "reason": {
+                              "enum": [
+                                "exceeds-budget",
+                                "external-handle",
+                                "unserializable"
+                              ]
+                            },
+                            "size": {
+                              "type": "string"
+                            },
+                            "summary": {
+                              "type": "string"
+                            },
+                            "type": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "type",
+                            "size",
+                            "bytes",
+                            "summary",
+                            "reason",
+                            "problem"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "variables": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "bytes": {
+                              "minimum": 0,
+                              "type": "number"
+                            },
+                            "name": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "size": {
+                              "type": "string"
+                            },
+                            "summary": {
+                              "type": "string"
+                            },
+                            "type": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "name",
+                            "type",
+                            "size",
+                            "bytes",
+                            "summary"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
+                      "variablesOmitted": {
+                        "minimum": 0,
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "checkpointId",
+                      "sessionId",
+                      "language",
+                      "place",
+                      "createdAt",
+                      "by",
+                      "purpose",
+                      "changeId",
+                      "autoRestore",
+                      "afterCellId",
+                      "afterCellNumber",
+                      "bytes",
+                      "packages",
+                      "variables",
+                      "variablesOmitted",
+                      "skipped"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "checkpoint"
+            ],
+            "type": "object"
+          },
+          "requires": []
+        },
         "kernel.complete": {
           "effect": "read",
           "inputSchema": {
@@ -23642,6 +23908,225 @@ export const ownerContracts: OwnerContractSnapshot = {
                 },
                 "type": "array"
               },
+              "checkpoints": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "afterCellId": {
+                      "anyOf": [
+                        {
+                          "pattern": "^k-[a-f0-9]{16}$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "afterCellNumber": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "autoRestore": {
+                      "type": "boolean"
+                    },
+                    "by": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "bytes": {
+                      "minimum": 0,
+                      "type": "number"
+                    },
+                    "changeId": {
+                      "anyOf": [
+                        {
+                          "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "checkpointId": {
+                      "pattern": "^ckpt-[a-f0-9]{16}$",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "language": {
+                      "enum": [
+                        "r",
+                        "python"
+                      ]
+                    },
+                    "notebook": {
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$",
+                      "type": "string"
+                    },
+                    "packages": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "place": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "destination": {
+                              "pattern": "^[A-Za-z0-9_.%+@:\\[\\]/][A-Za-z0-9_.%+@:\\[\\]/-]{0,254}$",
+                              "type": "string"
+                            },
+                            "folder": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "label": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "placeId": {
+                              "pattern": "^(?!local$)[a-z][a-z0-9-]{0,31}$",
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "placeId",
+                            "label",
+                            "destination",
+                            "folder"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "purpose": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "sessionId": {
+                      "pattern": "^s-[a-f0-9]{16}$",
+                      "type": "string"
+                    },
+                    "skipped": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "bytes": {
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "name": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "problem": {
+                            "type": "string"
+                          },
+                          "reason": {
+                            "enum": [
+                              "exceeds-budget",
+                              "external-handle",
+                              "unserializable"
+                            ]
+                          },
+                          "size": {
+                            "type": "string"
+                          },
+                          "summary": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "type",
+                          "size",
+                          "bytes",
+                          "summary",
+                          "reason",
+                          "problem"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "variables": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "bytes": {
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "name": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "size": {
+                            "type": "string"
+                          },
+                          "summary": {
+                            "type": "string"
+                          },
+                          "type": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "type",
+                          "size",
+                          "bytes",
+                          "summary"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "variablesOmitted": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "checkpointId",
+                    "sessionId",
+                    "language",
+                    "place",
+                    "createdAt",
+                    "by",
+                    "purpose",
+                    "changeId",
+                    "autoRestore",
+                    "afterCellId",
+                    "afterCellNumber",
+                    "bytes",
+                    "packages",
+                    "variables",
+                    "variablesOmitted",
+                    "skipped"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
               "omitted": {
                 "minimum": 0,
                 "type": "integer"
@@ -23653,6 +24138,17 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "cells": {
                       "minimum": 0,
                       "type": "integer"
+                    },
+                    "checkpointId": {
+                      "anyOf": [
+                        {
+                          "pattern": "^ckpt-[a-f0-9]{16}$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
                     },
                     "endedAt": {
                       "anyOf": [
@@ -23760,6 +24256,69 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "anyOf": [
                         {
                           "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "restoredFrom": {
+                      "anyOf": [
+                        {
+                          "additionalProperties": false,
+                          "properties": {
+                            "afterCellId": {
+                              "anyOf": [
+                                {
+                                  "pattern": "^k-[a-f0-9]{16}$",
+                                  "type": "string"
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "afterCellNumber": {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "checkpointId": {
+                              "pattern": "^ckpt-[a-f0-9]{16}$",
+                              "type": "string"
+                            },
+                            "count": {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "missingPackages": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "type": "array"
+                            },
+                            "restoredAt": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "sessionId": {
+                              "pattern": "^s-[a-f0-9]{16}$",
+                              "type": "string"
+                            },
+                            "skippedCount": {
+                              "minimum": 0,
+                              "type": "integer"
+                            }
+                          },
+                          "required": [
+                            "checkpointId",
+                            "sessionId",
+                            "afterCellId",
+                            "afterCellNumber",
+                            "restoredAt",
+                            "count",
+                            "skippedCount"
+                          ],
+                          "type": "object"
                         },
                         {
                           "type": "null"
@@ -23941,6 +24500,9 @@ export const ownerContracts: OwnerContractSnapshot = {
               "replaces": {
                 "pattern": "^k-[a-f0-9]{16}$",
                 "type": "string"
+              },
+              "restore": {
+                "type": "boolean"
               },
               "waitMs": {
                 "maximum": 600000,
@@ -24338,6 +24900,17 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "minimum": 0,
                     "type": "integer"
                   },
+                  "checkpointId": {
+                    "anyOf": [
+                      {
+                        "pattern": "^ckpt-[a-f0-9]{16}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "endedAt": {
                     "anyOf": [
                       {
@@ -24444,6 +25017,69 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "anyOf": [
                       {
                         "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "restoredFrom": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "afterCellId": {
+                            "anyOf": [
+                              {
+                                "pattern": "^k-[a-f0-9]{16}$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "afterCellNumber": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "checkpointId": {
+                            "pattern": "^ckpt-[a-f0-9]{16}$",
+                            "type": "string"
+                          },
+                          "count": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "missingPackages": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "restoredAt": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "sessionId": {
+                            "pattern": "^s-[a-f0-9]{16}$",
+                            "type": "string"
+                          },
+                          "skippedCount": {
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "checkpointId",
+                          "sessionId",
+                          "afterCellId",
+                          "afterCellNumber",
+                          "restoredAt",
+                          "count",
+                          "skippedCount"
+                        ],
+                        "type": "object"
                       },
                       {
                         "type": "null"
@@ -24883,6 +25519,9 @@ export const ownerContracts: OwnerContractSnapshot = {
               "place": {
                 "pattern": "^[a-z][a-z0-9-]{0,31}$",
                 "type": "string"
+              },
+              "restore": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -24899,6 +25538,17 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "cells": {
                     "minimum": 0,
                     "type": "integer"
+                  },
+                  "checkpointId": {
+                    "anyOf": [
+                      {
+                        "pattern": "^ckpt-[a-f0-9]{16}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "endedAt": {
                     "anyOf": [
@@ -25006,6 +25656,69 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "anyOf": [
                       {
                         "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "restoredFrom": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "afterCellId": {
+                            "anyOf": [
+                              {
+                                "pattern": "^k-[a-f0-9]{16}$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "afterCellNumber": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "checkpointId": {
+                            "pattern": "^ckpt-[a-f0-9]{16}$",
+                            "type": "string"
+                          },
+                          "count": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "missingPackages": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "restoredAt": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "sessionId": {
+                            "pattern": "^s-[a-f0-9]{16}$",
+                            "type": "string"
+                          },
+                          "skippedCount": {
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "checkpointId",
+                          "sessionId",
+                          "afterCellId",
+                          "afterCellNumber",
+                          "restoredAt",
+                          "count",
+                          "skippedCount"
+                        ],
+                        "type": "object"
                       },
                       {
                         "type": "null"
@@ -25148,6 +25861,9 @@ export const ownerContracts: OwnerContractSnapshot = {
           "inputSchema": {
             "additionalProperties": false,
             "properties": {
+              "save": {
+                "type": "boolean"
+              },
               "sessionId": {
                 "pattern": "^s-[a-f0-9]{16}$",
                 "type": "string"
@@ -25167,6 +25883,17 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "cells": {
                     "minimum": 0,
                     "type": "integer"
+                  },
+                  "checkpointId": {
+                    "anyOf": [
+                      {
+                        "pattern": "^ckpt-[a-f0-9]{16}$",
+                        "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
                   },
                   "endedAt": {
                     "anyOf": [
@@ -25274,6 +26001,69 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "anyOf": [
                       {
                         "type": "string"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "restoredFrom": {
+                    "anyOf": [
+                      {
+                        "additionalProperties": false,
+                        "properties": {
+                          "afterCellId": {
+                            "anyOf": [
+                              {
+                                "pattern": "^k-[a-f0-9]{16}$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "afterCellNumber": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "checkpointId": {
+                            "pattern": "^ckpt-[a-f0-9]{16}$",
+                            "type": "string"
+                          },
+                          "count": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "missingPackages": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "type": "array"
+                          },
+                          "restoredAt": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "sessionId": {
+                            "pattern": "^s-[a-f0-9]{16}$",
+                            "type": "string"
+                          },
+                          "skippedCount": {
+                            "minimum": 0,
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "checkpointId",
+                          "sessionId",
+                          "afterCellId",
+                          "afterCellNumber",
+                          "restoredAt",
+                          "count",
+                          "skippedCount"
+                        ],
+                        "type": "object"
                       },
                       {
                         "type": "null"
@@ -28443,12 +29233,12 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "kernel": {
       "package": "@rho-workspace/plugin-kernel",
-      "packageVersion": "0.5.23",
+      "packageVersion": "0.5.24",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-kernel/dist/operations.js",
-      "entrySha256": "5f842dd560f6cb202c5e900b534e0e837722afd376d85aa8b92127edc7c5eeb3",
+      "entrySha256": "98188fb566f3aa17d812655b45b3a442c38c8bbba0fb546de30cd8db82913643",
       "exports": {
-        "operationContracts": "ef5187065b1d11edcd9ad1a879eb4c7b9f11c23dbd1a99284ba64732cb2ecf05"
+        "operationContracts": "6fd8b841a71dac34ca937fafd0a4f5202552afd5601091f351d2ae7cfda3654b"
       }
     },
     "figures": {

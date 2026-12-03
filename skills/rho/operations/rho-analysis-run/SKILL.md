@@ -23,9 +23,12 @@ client, so write results as you go instead of holding them until the end.
    normalisation over 90,000 nuclei can take many minutes), or read the cell with
    kernel.read in your own next call.
 4. Load once, build on it. A session keeps what a cell defines, so read the data in one
-   cell and derive in the next. A service restart does not keep those objects: the code
-   and its outputs stay, the values in memory do not, so keep a script that rebuilds
-   what matters.
+   cell and derive in the next. Local sessions stay alive across a normal Rho service
+   restart, and stopping an idle local session (or calling kernel.checkpoint after an
+   expensive preprocessing or modeling step) saves serializable objects within the
+   checkpoint budget so the next session restores them; oversized values, external
+   handles and remote sessions are not checkpointed, so still keep a script that
+   rebuilds what matters.
 5. Prefer a few large cells to many small ones, and keep each short enough to finish. A
    cell that hangs costs time: interrupt it with kernel.interrupt and continue with the
    part that is cheap to redo.

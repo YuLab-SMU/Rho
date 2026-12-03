@@ -45,8 +45,8 @@ Take a folder off Rho's list of projects; the folder and its files stay as they 
 Say whether Rho runs for the platform state folder (without --state-dir), at which address, how
 the last one ended, and which others run on this machine:
   rho --status [--state-dir SERVICE_STATE]
-Stop it in order, as Ctrl+C in its window does:
-  rho --stop [--state-dir SERVICE_STATE]
+Stop it in order, as Ctrl+C in its window does (local R/Python sessions keep running unless --stop-sessions):
+  rho --stop [--stop-sessions] [--state-dir SERVICE_STATE]
 Print this version:
   rho --version
 
@@ -108,7 +108,7 @@ async function harnessAcp() {
   return undefined;
 }
 const options = { example: { type: 'string' }, profile: { type: 'string' }, 'verify-evidence': { type: 'string' }, acp: { type: 'string' }, 'acp-agent': { type: 'string' }, root: { type: 'string' }, 'state-dir': { type: 'string' }, core: { type: 'string' }, rscript: { type: 'string' }, python: { type: 'string' }, 'terminal-shell': { type: 'string' }, ssh: { type: 'string' }, serverctl: { type: 'string' }, claude: { type: 'string' }, codex: { type: 'string' }, 'agent-backend': { type: 'string' }, 'acp-command': { type: 'string' }, port: { type: 'string' }, limits: { type: 'string' }, plugins: { type: 'string' }, pair: { type: 'string' }, open: { type: 'boolean' }, background: { type: 'boolean' }, status: { type: 'boolean' }, 'install-skill': { type: 'string' }, version: { type: 'boolean' },
-  grant: { type: 'string' }, project: { type: 'string' }, 'project-id': { type: 'string' }, session: { type: 'string' }, agent: { type: 'string' }, mcp: { type: 'string' }, stop: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } as const;
+  grant: { type: 'string' }, project: { type: 'string' }, 'project-id': { type: 'string' }, session: { type: 'string' }, agent: { type: 'string' }, mcp: { type: 'string' }, stop: { type: 'boolean' }, 'stop-sessions': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } as const;
 async function configuredState(values: { ['state-dir']?: string; profile?: string }) {
   if (values['state-dir']) return path.resolve(values['state-dir']);
   if (values.profile) {
@@ -180,7 +180,7 @@ if (values.stop) {
   const asked = () => fs.access(stopRequest(directory)).then(() => true, () => false);
   const connection = await fs.readFile(path.join(directory, 'connection.json'), 'utf8').then(text => JSON.parse(text) as { pid?: unknown }).catch(() => null);
   if (!connection || !await running()) { process.stderr.write(`Rho is not running for ${directory}.\n`); process.exit(1); }
-  await fs.writeFile(stopRequest(directory), '');
+  await fs.writeFile(stopRequest(directory), values['stop-sessions'] ? 'rho --stop --stop-sessions\n' : '');
   // The launcher takes the request within a second and then stops as on Ctrl+C: its output ends
   // with the {"shutdown":…} line, and the lock is free once its state is written.
   const since = Date.now();
@@ -278,7 +278,7 @@ if (values.acp) {
     process.exit(await startInBackground(process.argv.slice(2).filter(arg => arg !== '--background'), stateDirectory));
   }
   const limits = values.limits ? JSON.parse(await fs.readFile(values.limits, 'utf8')) : profile?.limits ?? {};
-  const allowed = new Set(['maxRequestBytes', 'maxEventBytes', 'eventRetention', 'maxSubscriptions', 'maxQueue', 'maxContexts', 'maxBindings', 'maxActivities', 'maxContextBytes', 'maxRetainedMetadataBytes', 'maxConcurrentActions', 'maxOperations', 'maxLogPageBytes', 'maxCodeBytes', 'maxReconciled', 'documents', 'resources', 'workspace', 'r', 'annotations', 'interactions', 'capabilityLimits', 'browser', 'nativeFolders', 'projectRemoval', 'conversations', 'evidence', 'console']);
+  const allowed = new Set(['maxRequestBytes', 'maxEventBytes', 'eventRetention', 'maxSubscriptions', 'maxQueue', 'maxContexts', 'maxBindings', 'maxActivities', 'maxContextBytes', 'maxRetainedMetadataBytes', 'maxConcurrentActions', 'maxOperations', 'maxLogPageBytes', 'maxCodeBytes', 'maxReconciled', 'documents', 'resources', 'workspace', 'r', 'annotations', 'interactions', 'capabilityLimits', 'browser', 'nativeFolders', 'projectRemoval', 'conversations', 'evidence', 'console', 'kernel']);
   if (Object.keys(limits).some(k => !allowed.has(k))) throw new Error('Unknown service budget in --limits file.');
   const { RhoService } = await import('./server.js'), { runtime } = await import('./runtime.js');
   const agentBackend = values['agent-backend'] ?? process.env.RHO_AGENT_BACKEND ?? 'claude-acp';
@@ -296,7 +296,7 @@ if (values.acp) {
   if (values.example !== undefined && !['on', 'off'].includes(values.example)) throw new Error('Choose --example on or off.');
   const example = values.example !== 'off';
   const selectedPlugins = values.plugins !== undefined ? (values.plugins ? values.plugins.split(',') as PluginId[] : []) : profile?.plugins as PluginId[] | undefined;
-  const service = await new RhoService({ example, ...limits, root: path.resolve(projectsRoot), stateDir: path.resolve(stateDirectory), ...native, agentBackend: agentBackend as 'claude-acp' | 'codex-acp' | 'claude-cli' | 'acp', acpCommand, codex: values.codex ?? process.env.RHO_CODEX ?? 'codex', claude: values.claude ?? process.env.RHO_CLAUDE ?? 'claude', python: values.python ?? process.env.RHO_PYTHON, terminalShell: values['terminal-shell'] ?? process.env.RHO_TERMINAL_SHELL, ssh: values.ssh ?? process.env.RHO_SSH, serverctl: values.serverctl ?? process.env.RHO_SERVERCTL, port: selectedPort, ...(selectedPlugins !== undefined ? { plugins: selectedPlugins } : {}) }).start().catch(async error => {
+  const service = await new RhoService({ keepSessions: true, example, ...limits, root: path.resolve(projectsRoot), stateDir: path.resolve(stateDirectory), ...native, agentBackend: agentBackend as 'claude-acp' | 'codex-acp' | 'claude-cli' | 'acp', acpCommand, codex: values.codex ?? process.env.RHO_CODEX ?? 'codex', claude: values.claude ?? process.env.RHO_CLAUDE ?? 'claude', python: values.python ?? process.env.RHO_PYTHON, terminalShell: values['terminal-shell'] ?? process.env.RHO_TERMINAL_SHELL, ssh: values.ssh ?? process.env.RHO_SSH, serverctl: values.serverctl ?? process.env.RHO_SERVERCTL, port: selectedPort, ...(selectedPlugins !== undefined ? { plugins: selectedPlugins } : {}) }).start().catch(async error => {
     // Starting Rho again on a state it already runs on is the common refusal: say where it runs.
     const held = (error as { details?: { stateDirectory?: unknown } })?.details?.stateDirectory;
     const running = typeof held === 'string' ? await fs.readFile(path.join(held, 'connection.json'), 'utf8').then(text => String(JSON.parse(text).url), () => '') : '';
@@ -367,13 +367,20 @@ if (values.acp) {
   let closing = false, asked: NodeJS.Timeout | undefined;
   // The last line says what stopped Rho and when, so a log read later tells a stop in order from
   // one ended from outside, which writes nothing.
-  const stop = async (by: string) => { if (closing) return; closing = true; clearInterval(asked); await withdraw(service.state.directory).catch(() => {}); await unregisterFoundationProcess(foundation, process.pid).catch(() => {}); const reports = await service.close(); process.stdout.write(JSON.stringify({ shutdown: reports, by, at: new Date().toISOString() }) + '\n'); };
+  const stop = async (by: string, stopSessions = false) => { if (closing) return; closing = true; clearInterval(asked); await withdraw(service.state.directory).catch(() => {}); await unregisterFoundationProcess(foundation, process.pid).catch(() => {}); const reports = await service.close({ stopSessions }); process.stdout.write(JSON.stringify({ shutdown: reports, by, at: new Date().toISOString() }) + '\n'); };
   // Windows has no SIGTERM another process can send, and a console may pass on Ctrl+C turned off;
   // there Ctrl+Break on Rho's console (SIGBREAK) stops it in order too.
   for (const signal of ['SIGTERM', 'SIGINT', ...(process.platform === 'win32' ? ['SIGBREAK'] as const : [])] as const) process.on(signal, () => stop(signal));
   // A program with no console to share, such as an Agent that started Rho in the background on
   // Windows, asks with rho --stop. Removing the request is what takes it.
-  asked = setInterval(() => { fs.rm(stopRequest(service.state.directory)).then(() => stop('rho --stop'), () => {}); }, 500);
+  asked = setInterval(() => {
+    const file = stopRequest(service.state.directory);
+    fs.readFile(file, 'utf8').then(async text => {
+      await fs.rm(file, { force: true });
+      const clean = text.trim() || 'rho --stop';
+      void stop(clean, clean.includes('uninstall') || clean.includes('stop-sessions'));
+    }, () => {});
+  }, 500);
   asked.unref();
 }
 

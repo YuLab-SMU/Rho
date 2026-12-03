@@ -401,6 +401,225 @@
         },
         "type": "array"
       },
+      "checkpoints": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "afterCellId": {
+              "anyOf": [
+                {
+                  "pattern": "^k-[a-f0-9]{16}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "afterCellNumber": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "autoRestore": {
+              "type": "boolean"
+            },
+            "by": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "bytes": {
+              "minimum": 0,
+              "type": "number"
+            },
+            "changeId": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "checkpointId": {
+              "pattern": "^ckpt-[a-f0-9]{16}$",
+              "type": "string"
+            },
+            "createdAt": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "language": {
+              "enum": [
+                "r",
+                "python"
+              ]
+            },
+            "notebook": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$",
+              "type": "string"
+            },
+            "packages": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "place": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "destination": {
+                      "pattern": "^[A-Za-z0-9_.%+@:\\[\\]/][A-Za-z0-9_.%+@:\\[\\]/-]{0,254}$",
+                      "type": "string"
+                    },
+                    "folder": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "label": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "placeId": {
+                      "pattern": "^(?!local$)[a-z][a-z0-9-]{0,31}$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "placeId",
+                    "label",
+                    "destination",
+                    "folder"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "purpose": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sessionId": {
+              "pattern": "^s-[a-f0-9]{16}$",
+              "type": "string"
+            },
+            "skipped": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "bytes": {
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "name": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "problem": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "enum": [
+                      "exceeds-budget",
+                      "external-handle",
+                      "unserializable"
+                    ]
+                  },
+                  "size": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "type",
+                  "size",
+                  "bytes",
+                  "summary",
+                  "reason",
+                  "problem"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "variables": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "bytes": {
+                    "minimum": 0,
+                    "type": "number"
+                  },
+                  "name": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "size": {
+                    "type": "string"
+                  },
+                  "summary": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "name",
+                  "type",
+                  "size",
+                  "bytes",
+                  "summary"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "variablesOmitted": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "checkpointId",
+            "sessionId",
+            "language",
+            "place",
+            "createdAt",
+            "by",
+            "purpose",
+            "changeId",
+            "autoRestore",
+            "afterCellId",
+            "afterCellNumber",
+            "bytes",
+            "packages",
+            "variables",
+            "variablesOmitted",
+            "skipped"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
       "omitted": {
         "minimum": 0,
         "type": "integer"
@@ -412,6 +631,17 @@
             "cells": {
               "minimum": 0,
               "type": "integer"
+            },
+            "checkpointId": {
+              "anyOf": [
+                {
+                  "pattern": "^ckpt-[a-f0-9]{16}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "endedAt": {
               "anyOf": [
@@ -519,6 +749,69 @@
               "anyOf": [
                 {
                   "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "restoredFrom": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "afterCellId": {
+                      "anyOf": [
+                        {
+                          "pattern": "^k-[a-f0-9]{16}$",
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "afterCellNumber": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "checkpointId": {
+                      "pattern": "^ckpt-[a-f0-9]{16}$",
+                      "type": "string"
+                    },
+                    "count": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "missingPackages": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "restoredAt": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "sessionId": {
+                      "pattern": "^s-[a-f0-9]{16}$",
+                      "type": "string"
+                    },
+                    "skippedCount": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "checkpointId",
+                    "sessionId",
+                    "afterCellId",
+                    "afterCellNumber",
+                    "restoredAt",
+                    "count",
+                    "skippedCount"
+                  ],
+                  "type": "object"
                 },
                 {
                   "type": "null"
@@ -658,5 +951,5 @@
     ],
     "type": "object"
   },
-  "description": "The live sessions and their cells, oldest cell first: code, purpose, who ran it, what it printed, its plots and how it ended, and each session's variables. Reading never starts a session."
+  "description": "The live and ended sessions, their cells (oldest first: code, purpose, who ran it, what it printed, its plots and how it ended), each session's variables and any checkpoint it restored from, and the saved checkpoints waiting to restore. Reading never starts a session."
 }

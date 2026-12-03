@@ -51,7 +51,7 @@ export const serviceLimits = { maxRequestBytes: 1024 * 1024, maxEventBytes: 6553
 // again as they were, the oldest forgotten first (kept), and how many of the person's newest
 // commands are read to find the running ones (commandsRead).
 export const projectRemovalLimits = { stopWaitMs: 15000, kept: 64, commandsRead: 200 };
-export interface ServiceConfig extends Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
+export interface ServiceConfig extends Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { keepSessions?: boolean; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
 const ajv = new Ajv({ allErrors: true, strict: false, allowUnionTypes: true });
 // The same timestamp check every published contract uses; an unknown format would be skipped silently.
 ajv.addFormat('date-time', { type: 'string', validate: isNativeTime });
@@ -759,6 +759,10 @@ export class RhoService {
   // it: the messages being answered, the live sessions, the open terminals and the person's
   // running commands. Looking starts no host. Managed runs are Core's and are not counted.
   private async runningIn(p: Project, commandsRead = projectRemovalLimits.commandsRead) {
+    if (this.config.keepSessions && !this.kernels.has(p.id) && this.plugins.optional('kernel')) {
+      const leases = await fs.readdir(path.join(p.root, '.rho/plugins/kernel/leases')).catch(() => [] as string[]);
+      if (leases.some(name => name.endsWith('.json'))) this.kernelFor(p);
+    }
     return {
       conversations: this.conversations.answering(p.id),
       sessions: (await this.kernels.get(p.id)?.read(1))?.sessions.filter(s => s.state !== 'ended') ?? [],
@@ -811,7 +815,7 @@ export class RhoService {
       };
       // With the figures plugin, each local R and Python session describes the plots it draws.
       const figures = this.plugins.optional('figures');
-      host = new KernelHost(p.root, { limits: this.config.kernel, rscript: this.bridge.rscript, python: this.config.python, ssh: this.config.ssh, serverctl: this.config.serverctl, onChange: changed,
+      host = new KernelHost(p.root, { limits: this.config.kernel, rscript: this.bridge.rscript, python: this.config.python, ssh: this.config.ssh, serverctl: this.config.serverctl, keepSessions: this.config.keepSessions, onChange: changed,
         ...(figures ? { extensions: { r: [figures.rExtension], python: [figures.pythonExtension] } } : {}) });
       this.kernels.set(p.id, host);
     }
@@ -1295,17 +1299,20 @@ export class RhoService {
     if (method.startsWith('kernel.')) {
       if (method === 'kernel.stop') requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine ends a live session. Open Rho in a browser on this machine.');
       if (method === 'kernel.start') requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine starts a session without a cell. Run a cell to start one.');
+      if (method === 'kernel.checkpoint' && b.discard) requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine discards a saved checkpoint.');
+      if (method === 'kernel.run' && b.restore === false) requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine starts a clean session.');
       await capabilities.assertAvailable(method, principal);
       const host = this.kernelFor(p);
-      if (method === 'kernel.run') return host.run({ language: b.language, code: b.code, purpose: b.purpose, notebook: b.notebook, replaces: b.replaces, changeId: b.changeId, by: principal.id, waitMs: b.waitMs, place: b.place, interpreter: b.interpreter });
+      if (method === 'kernel.run') return host.run({ language: b.language, code: b.code, purpose: b.purpose, notebook: b.notebook, replaces: b.replaces, changeId: b.changeId, by: principal.id, waitMs: b.waitMs, place: b.place, interpreter: b.interpreter, restore: b.restore });
       if (method === 'kernel.read') return host.read(b.limit, b.cellId);
       if (method === 'kernel.events') return host.events(b.limit);
       if (method === 'kernel.inspect') return host.inspect({ language: b.language, notebook: b.notebook, name: b.name, path: b.path, offset: b.offset, limit: b.limit, sort: b.sort, picture: b.picture });
       if (method === 'kernel.complete') return host.complete({ language: b.language, notebook: b.notebook, line: b.line });
       if (method === 'kernel.plot') return host.plot(b.cellId, b.plot);
       if (method === 'kernel.interrupt') return host.interrupt(b.cellId, principal.id);
-      if (method === 'kernel.start') return host.start({ language: b.language, place: b.place, notebook: b.notebook }, principal.id);
-      if (method === 'kernel.stop') return host.stop(b.sessionId, principal.id);
+      if (method === 'kernel.checkpoint') return host.checkpoint({ language: b.language, notebook: b.notebook, purpose: b.purpose, changeId: b.changeId, discard: b.discard }, principal.id);
+      if (method === 'kernel.start') return host.start({ language: b.language, place: b.place, notebook: b.notebook, restore: b.restore }, principal.id);
+      if (method === 'kernel.stop') return host.stop(b.sessionId, principal.id, { save: b.save });
       // Places on servers: the person and their Agent name, check and choose them, and list and
       // copy their files, each through serverctl or with the person's own ssh setup. The servers
       // serverctl manages, and the skills bound to each, are read from its registry.
@@ -1645,7 +1652,7 @@ export class RhoService {
   private observationAuthorized(id: string, tokenHash: string) {
     return this.state.principals.some(p => p.id === id && p.tokenHash === tokenHash && p.methods.includes('observation.snapshot') && (!p.expiresAt || Date.parse(p.expiresAt) > Date.now()));
   }
-  async close() {
+  async close(options: { stopSessions?: boolean } = {}) {
     this.extensions.close();
     this.closing = true;
     this.folderPicker.close();
@@ -1661,8 +1668,16 @@ export class RhoService {
     // Commands the person started keep running; the next start records how each is found.
     for (const runner of this.consoles.values()) await runner.close();
     for (const host of this.terminals.values()) await host.shutdown();
-    // Live sessions end with Rho: their values live only in their processes.
-    for (const host of this.kernels.values()) await host.close();
+    // With keepSessions, local supervised sessions keep running across a service restart unless
+    // stopSessions asks to save idle checkpoints and end them (for example on uninstall).
+    const stopSessions = options.stopSessions ?? !this.config.keepSessions;
+    if (stopSessions && this.config.keepSessions && this.plugins.optional('kernel')) {
+      for (const p of this.state.projects) {
+        const leases = await fs.readdir(path.join(p.root, '.rho/plugins/kernel/leases')).catch(() => [] as string[]);
+        if (leases.some(name => name.endsWith('.json'))) this.kernelFor(p);
+      }
+    }
+    for (const host of this.kernels.values()) await host.close({ detach: !stopSessions, save: stopSessions && !!this.config.keepSessions });
     for (const host of this.skillHosts.values()) await host.close();
     // What the projects' queues already hold is written before their state is released.
     while (this.queues.size) await Promise.allSettled([...this.queues.values()]);

@@ -60,8 +60,12 @@ rho_call {"operation":"kernel.run","contractRef":"…","input":{
 - **Keep the code that results rest on in a script** (`scripts/analysis.R`). Write it whole,
   then run it in the session with `source("scripts/analysis.R")` so the person sees it run. One
   complete write costs less than many partial edits, and only a file on disk outlives a stop.
-- **Live values do not survive a Rho restart.** Cells and outputs stay. The objects in memory
-  are gone, and the session reads `rho-closed`. The script is how anyone rebuilds them.
+- **Checkpoints save local serializable values; scripts rebuild everything.** Local supervised
+  sessions stay alive across a normal Rho restart, and stopping an idle local session (or
+  calling `kernel.checkpoint` after an expensive step) saves serializable objects within the
+  checkpoint budget and restores them on the next session start. Oversized values, external
+  handles and remote sessions are skipped and recorded in `restoredFrom` / `checkpoints`, so
+  the script on disk remains how anyone rebuilds the full analysis cleanly.
 - **Write each result as soon as it exists** (`results/*.csv`, `figures/*.png`), and add it to
   the notes' Files list right away. Do not leave this to the end. A stopped turn keeps only what
   was written.

@@ -301,13 +301,18 @@ inspect what happened. The application gives those actions direct places:
   each one's version, state, where it runs (this machine and its name, or a place), the
   program, its process ID, who started it and when, its cells and waiting cells, what its
   values take as the session measures them, and the cell running now (which opens in the
-  Notebook), with Interrupt, Restart and Stop (both ask first); one not running says how it
-  ended and where the next starts, with Start. Sessions that ended earlier are listed under
-  them. **Variables** is an environment pane of the session the newest cell ran in (or the
-  one chosen): its state (opening Sessions), Find, and a table of Data (two-dimensional
-  values: a data frame's observations and variables, a matrix's dimensions), Values (the
-  value at a glance as the session prints it, with its length) and Functions, with type and
-  size, sorted by name, type or size. A name opens the value; its arrow unfolds a table's
+  Notebook), with Interrupt, Save, Restart and Stop (Restart and Stop ask first; stopping an idle
+  local session saves its serializable values to a notebook-scoped checkpoint); when a checkpoint
+  is waiting with no live process, it shows Saved checkpoint with Restore, Start clean and Discard,
+  and otherwise says how the session ended and where the next starts, with Start. Sessions that
+  ended earlier are listed under them. **Variables** is an environment pane of the session the
+  newest cell ran in (or the one chosen): its state (opening Sessions), Save checkpoint when idle,
+  Find, and a table of Data (two-dimensional values: a data frame's observations and variables, a
+  matrix's dimensions), Values (the value at a glance as the session prints it, with its length)
+  and Functions, with type and size, sorted by name, type or size, plus any values skipped from a
+  checkpoint (oversized, external handle or unserializable) with their reason and cell link; when
+  no session is running, it lists the saved checkpoint's values read-only without starting R or
+  Python, with Restore and Start clean. A name opens the value; its arrow unfolds a table's
   columns with their first values, or a list's parts, and the cell that made it and those
   that read it, each opening in the Notebook. Under 440 px the type is left to the value's
   words. Plots shows the newest plot of the live sessions at the size of the view with the

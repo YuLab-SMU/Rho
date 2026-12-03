@@ -24,7 +24,7 @@ test('the person and their Agent share a live session; only the person ends it',
   const grant = path.join(root, 'agent.json');
   const connection = await service.agentConnection(p.id, 'notebook', grant, undefined, undefined, 'layered-business');
   assert.ok(connection.methods.length <= layeredGrantLimits.maxMethods);
-  for (const method of ['kernel.run', 'kernel.read', 'kernel.inspect', 'kernel.plot', 'kernel.interrupt']) assert.ok(connection.methods.includes(method), method);
+  for (const method of ['kernel.run', 'kernel.read', 'kernel.inspect', 'kernel.plot', 'kernel.interrupt', 'kernel.checkpoint']) assert.ok(connection.methods.includes(method), method);
   assert.ok(!connection.methods.includes('kernel.stop') && !connection.methods.includes('kernel.start'));
   await assert.rejects(service.agentConnection(p.id, 'notebook-stop', path.join(root, 'stop.json'), ['kernel.stop']), /operator-only|Unknown/);
   await assert.rejects(service.agentConnection(p.id, 'notebook-start', path.join(root, 'start.json'), ['kernel.start']), /operator-only|Unknown/);
@@ -82,6 +82,9 @@ test('the person and their Agent share a live session; only the person ends it',
   assert.equal(started.session.startedBy, 'browser:local'); assert.equal(started.session.cells, 0);
   assert.notEqual(started.session.sessionId, made.session.sessionId);
   assert.equal((await call('kernel.start', { language: 'python' })).session.sessionId, started.session.sessionId);
+  for (let i = 0; i < 100 && (await call('kernel.read')).sessions.find(s => s.sessionId === started.session.sessionId)?.state === 'starting'; i++) await new Promise(r => setTimeout(r, 30));
+  const resumed = (await call('kernel.read')).sessions.find(s => s.sessionId === started.session.sessionId);
+  assert.equal(resumed.restoredFrom?.count, 1, 'stopping an idle session saved shared = 41 and starting restored it');
 });
 
 test('a cell run in a named notebook keeps that notebook and runs in that notebook\'s own session', async t => {
@@ -99,4 +102,54 @@ test('a cell run in a named notebook keeps that notebook and runs in that notebo
   assert.equal((await call('kernel.start', { language: 'python', notebook: 'nb-1a2b3c4d' })).session.sessionId, second.cell.sessionId);
   // The identity is a short token, not a name: the contract refuses anything else.
   await assert.rejects(call('kernel.run', { language: 'python', code: '1', notebook: 'my notebook', changeId: 'n3' }), error => error.error.kind === 'invalid');
+});
+
+test('Agent saves stage checkpoints while discarding or clean-restarting stays person-only, and keepSessions survives service restart', async t => {
+  const root = await fs.mkdtemp(path.join(shortTemp, 'rho-notebook-keep-'));
+  await fs.mkdir(path.join(root, 'project'));
+  let service = await new RhoService({ keepSessions: true, root, stateDir: path.join(root, '.service'), rscript: '/missing', python: process.env.RHO_PYTHON }).start();
+  t.after(async () => { await service.close({ stopSessions: true }); await fs.rm(root, { recursive: true, force: true }); });
+
+  let admin = new RhoClient({ url: service.url, token: service.adminToken });
+  const p = await admin.call('project.open', { path: 'project' });
+  let person = new BrowserClient({ url: service.url });
+  const call = (m, b = {}) => person.call(m, { projectId: p.id, ...b });
+  const grant = path.join(root, 'agent.json');
+  await service.agentConnection(p.id, 'continuity', grant, undefined, undefined, 'layered-business');
+  let agent = new RhoClient(JSON.parse(await fs.readFile(grant, 'utf8')));
+
+  const seeded = await agent.call('kernel.run', { projectId: p.id, language: 'python', code: 'stage_val = [10, 20, 30]', purpose: 'Preprocess cohort', changeId: 'seed-1', waitMs: 30000 });
+  const pidBefore = seeded.session.pid;
+  const saved = await agent.call('kernel.checkpoint', { projectId: p.id, language: 'python', purpose: 'After cohort preprocessing', changeId: 'stage-cp-1' });
+  assert.ok(saved.checkpoint);
+  assert.equal((await agent.call('kernel.checkpoint', { projectId: p.id, language: 'python', purpose: 'After cohort preprocessing', changeId: 'stage-cp-1' })).checkpoint.checkpointId, saved.checkpoint.checkpointId);
+
+  // Destructive resets stay with the person at this machine.
+  await assert.rejects(agent.call('kernel.checkpoint', { projectId: p.id, language: 'python', discard: true }), e => e.error?.kind === 'unauthorized');
+  await assert.rejects(agent.call('kernel.run', { projectId: p.id, language: 'python', code: '1', changeId: 'no-clean', restore: false }), e => e.error?.kind === 'unauthorized');
+
+  // Restart RhoService with keepSessions: the supervised Python session stays alive with the same pid and values.
+  await service.close();
+  service = await new RhoService({ keepSessions: true, root, stateDir: path.join(root, '.service'), rscript: '/missing', python: process.env.RHO_PYTHON }).start();
+  admin = new RhoClient({ url: service.url, token: service.adminToken });
+  person = new BrowserClient({ url: service.url });
+  agent = new RhoClient(JSON.parse(await fs.readFile(grant, 'utf8')));
+
+  const afterRestart = await call('kernel.read');
+  const live = afterRestart.sessions.find(s => s.sessionId === seeded.session.sessionId);
+  assert.equal(live.state, 'idle');
+  assert.equal(live.pid, pidBefore, 'live session survived RhoService restart with the same pid');
+  const check = await agent.call('kernel.run', { projectId: p.id, language: 'python', code: 'sum(stage_val)', changeId: 'sum-1', waitMs: 30000 });
+  assert.equal(check.cell.outputs[0].text, '60\n');
+
+  // Removing the project with stop: true stops the supervised session and keeps its checkpoint for reopen.
+  await call('project.remove', { stop: true });
+  await call('project.restore');
+  const reopened = await call('kernel.read');
+  assert.ok(reopened.sessions.every(s => s.state === 'ended'));
+  assert.equal(reopened.checkpoints.filter(c => c.autoRestore).length, 1);
+
+  // Person can start clean without restoring, or discard.
+  const clean = await call('kernel.run', { language: 'python', code: "'stage_val' in globals()", changeId: 'clean-1', restore: false, waitMs: 30000 });
+  assert.equal(clean.cell.outputs[0].text, 'False\n');
 });

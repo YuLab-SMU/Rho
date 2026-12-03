@@ -217,15 +217,15 @@ function SourceFiles({ id, kind, label, items, partial, current, onFile, onAll }
   </ul>;
 }
 
-// The live sessions' values as one more place in Sources: each session (by its notebook's name
-// when more than one notebook has one), then its values by name with their type. A value opens in Studio beside the Notebook. Nothing is listed for a
-// session that ended; its values are gone with it.
+// The live sessions' values — or saved checkpoint values ready to restore — as one more place in Sources: each session (by its notebook's name
+// when more than one notebook has one), then its values by name with their type. A value opens in Studio beside the Notebook.
 const sessionName = (s: LiveSession) => s.version?.replace(/^R version (\S+).*$/, 'R $1').replace(/^Python (\S+).*$/, 'Python $1') ?? (s.language === 'r' ? 'R' : 'Python');
 function ValuesRow({ values, names, open, onFold, onValue, onOpen, onNotebook }: { values: LiveValues; names: Readonly<Record<string, string>>; open: boolean; onFold: () => void; onValue: (language: ValueLanguage, name: string, notebook?: string) => void; onOpen: () => void; onNotebook: () => void }) {
   const several = new Set(values.sessions.map(s => s.notebook ?? '')).size > 1;
   const total = values.sessions.reduce((n, s) => n + s.variables.length + (s.variablesOmitted ?? 0), 0);
   const busy = values.sessions.some(s => s.state === 'busy');
-  const title = !values.read ? undefined : values.sessions.length ? `${total} value${total === 1 ? '' : 's'} in the live ${values.sessions.map(s => s.language === 'r' ? 'R' : 'Python').join(' and ')} session${values.sessions.length === 1 ? '' : 's'}` : 'No live session';
+  const allSaved = values.sessions.length > 0 && values.sessions.every(s => s.state === 'ended');
+  const title = !values.read ? undefined : values.sessions.length ? `${total} value${total === 1 ? '' : 's'} ${allSaved ? 'saved for' : 'in'} the ${values.sessions.map(s => s.language === 'r' ? 'R' : 'Python').join(' and ')} session${values.sessions.length === 1 ? '' : 's'}` : 'No live session';
   return <div className={'nav-source' + (open ? ' open' : '')}>
     <div className="nav-folding">
       <button className="nav-row" title={(title ? title + ' · ' : '') + 'Show them in the workspace'} onClick={onOpen}>
@@ -240,7 +240,7 @@ function ValuesRow({ values, names, open, onFold, onValue, onOpen, onNotebook }:
       : !values.sessions.length ? <div id="nav-values" className="nav-files-note">No live session. Values show here once R or Python runs a cell.<button className="nav-more" onClick={onNotebook}>Open the Notebook</button></div>
       : <ul id="nav-values" className="nav-files nav-values" aria-label="Variables">
         {values.sessions.map(s => <Fragment key={(s.notebook ?? '') + '|' + s.language}>
-          <li><span className="nav-folder">{sessionName(s)}{several ? ' · ' + notebookName(s.notebook, names) : ''}{s.state === 'busy' ? ' · running' : ''}</span></li>
+          <li><span className="nav-folder">{sessionName(s)}{several ? ' · ' + notebookName(s.notebook, names) : ''}{s.state === 'busy' ? ' · running' : s.state === 'ended' ? ' · saved' : ''}</span></li>
           {s.variables.length ? s.variables.slice(0, sidebarFiles).map(v => <li key={(s.notebook ?? '') + '|' + s.language + ':' + v.name}>
             <button className="nav-file nav-value" title={`${v.name} · ${v.type}${v.size ? ' · ' + v.size : ''}${v.summary ? '\n' + v.summary : ''}`} onClick={() => onValue(s.language, v.name, s.notebook)}>
               <span>{v.name}</span><small>{v.type}</small>

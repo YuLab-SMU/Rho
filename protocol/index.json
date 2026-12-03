@@ -578,6 +578,12 @@
       "bytes": 8788,
       "sha256": "eb10497e17d14eca90237d20bde0eaad9296a7c50a39f285b899c06878d73ebc"
     },
+    "kernel.checkpoint": {
+      "summary": "Save a bounded checkpoint of an idle local R or Python session's serializable values, attached packages or module aliases, and what was skipped with its reason (oversized, external handle or unserializable), scoped to its notebook so later sessions restore it. The same changeId from the same caller returns the same checkpoint without writing twice. Only the person at this machine discards a saved checkpoint (discard: true).",
+      "path": "operations/kernel.checkpoint.json",
+      "bytes": 7811,
+      "sha256": "19c7a71cf79a297b22785e39d0ff2b8e9b8ba72b528691adacfc2d5f640c46f6"
+    },
     "kernel.complete": {
       "summary": "The names a live session offers after a line being typed (the project's own session unless notebook names a notebook): its values and the names of its packages, the parts of a value after $ or a dot, a table's columns in quotes, a call's arguments, files. line is the line up to the cursor; from is where the name being completed starts in it. A value named before $ or a dot is read; a call is never run. Never starts a session or waits for a cell: while a cell runs or waits the answer is busy. One that takes too long is interrupted.",
       "path": "operations/kernel.complete.json",
@@ -639,16 +645,16 @@
       "sha256": "61471baff849ddb88fd04c673369869b49a24f7b4391fd137e38e501cb865d05"
     },
     "kernel.read": {
-      "summary": "The live sessions and their cells, oldest cell first: code, purpose, who ran it, what it printed, its plots and how it ended, and each session's variables. Reading never starts a session.",
+      "summary": "The live and ended sessions, their cells (oldest first: code, purpose, who ran it, what it printed, its plots and how it ended), each session's variables and any checkpoint it restored from, and the saved checkpoints waiting to restore. Reading never starts a session.",
       "path": "operations/kernel.read.json",
-      "bytes": 17522,
-      "sha256": "f6e73348eeffa68448c2483d0ff942792bef34050874c3999bd26e93436af41a"
+      "bytes": 25910,
+      "sha256": "2392da5993424a72dedfff93b17f38edf918bbf299d7952748792e45df973fbf"
     },
     "kernel.run": {
-      "summary": "Run a cell of R or Python in a live session of that language: the project's own, where an Agent's cells run, unless notebook names a notebook, whose sessions are its own (each Notebook on a person's workspace has one). What one cell defines stays for the next in that session. Starts the session when none is live, on this machine or at a place on one of the person's servers (place, or where kernel.places says that language runs next). interpreter names the program a session on this machine starts with, in a folder of the project such as .venv/bin/python; the project keeps it for that language's later sessions, and each cell records the program and version that ran it. replaces names an ended cell of the same notebook and language: within the same session a notebook shows the new cell in its place, with the earlier runs under it. If the session has ended, the new run stands in its new session at its actual time and the old session keeps its cells. The same changeId from the same caller returns the same cell and never runs it twice. waitMs waits for the cell to end.",
+      "summary": "Run a cell of R or Python in a live session of that language: the project's own, where an Agent's cells run, unless notebook names a notebook, whose sessions are its own (each Notebook on a person's workspace has one). What one cell defines stays for the next in that session. Starts the session when none is live, on this machine or at a place on one of the person's servers (place, or where kernel.places says that language runs next); when a saved local checkpoint is waiting for that language and notebook, its values and attached packages or module aliases are restored before the cell runs unless the person passes restore: false. interpreter names the program a session on this machine starts with, in a folder of the project such as .venv/bin/python; the project keeps it for that language's later sessions, and each cell records the program and version that ran it. replaces names an ended cell of the same notebook and language: within the same session a notebook shows the new cell in its place, with the earlier runs under it. If the session has ended, the new run stands in its new session at its actual time and the old session keeps its cells. The same changeId from the same caller returns the same cell and never runs it twice. waitMs waits for the cell to end.",
       "path": "operations/kernel.run.json",
-      "bytes": 17731,
-      "sha256": "aa19421bb252fbb6d8c93411b81cb1da91ddb8bc652229395b245a78d26ce9a1"
+      "bytes": 20152,
+      "sha256": "678488526090f1198c4646df65bebcce6e5460c41c5abec5e27635e07f0d5b8e"
     },
     "kernel.server.skill": {
       "summary": "One skill bound to a server, as its file reads now: how that server is used. Read it before naming a place there or running work on it.",
@@ -663,16 +669,16 @@
       "sha256": "ffcd5584f89b1ed9d7488343b3c2047d31d50c632880fb3bfff91df492719ab7"
     },
     "kernel.start": {
-      "summary": "Person at this machine only: start an R or Python session without a cell (the project's own unless notebook names a notebook), where the place names, else where the project runs that language. A live session is returned as it is; one that is stopping is waited for first. An Agent's first cell starts its session.",
+      "summary": "Person at this machine only: start an R or Python session without a cell (the project's own unless notebook names a notebook), where the place names, else where the project runs that language, restoring any saved local checkpoint unless restore: false asks for a clean session. A live session is returned as it is; one that is stopping is waited for first. An Agent's first cell starts its session.",
       "path": "operations/kernel.start.json",
-      "bytes": 6849,
-      "sha256": "4dbc5c543cb716f86ea646586e5b7b9a7e8ff47f49024cdcb3e2c5027f801358"
+      "bytes": 9156,
+      "sha256": "5019d2e6f422409de04d20b7e5a6630b5349642f9a1b2dc69a3e6678cd06bb1f"
     },
     "kernel.stop": {
-      "summary": "Person at this machine only: end one live session. Its values are gone, the running cell ends with an error and waiting cells are not run. A session that has ended is returned unchanged.",
+      "summary": "Person at this machine only: end one live session. When idle on this machine, its serializable values are saved to a scoped checkpoint unless save: false; a running cell ends with an error and waiting cells are not run. A session that has ended is returned unchanged.",
       "path": "operations/kernel.stop.json",
-      "bytes": 6518,
-      "sha256": "0102b3eaef4b91be1d9644ecfbad78bf55fdfcdc2365950cb31162711f54aff5"
+      "bytes": 8818,
+      "sha256": "6887fff76f143c846791611e6086ad64844430d65c716c4b9ff50b4d30f2fb50"
     },
     "media.describe": {
       "summary": "media.describe",
@@ -851,8 +857,8 @@
     "session.grant": {
       "summary": "session.grant",
       "path": "operations/session.grant.json",
-      "bytes": 5592,
-      "sha256": "93b1126376fdd178a5488a5ac9a85c8b71bf38721fbc1dd3fd0258e2f10101fd"
+      "bytes": 5625,
+      "sha256": "57fca82b275d15eb7e39a405e44360642ada918844c44f9959beb75f86c80241"
     },
     "session.instructions": {
       "summary": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.",

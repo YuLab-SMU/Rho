@@ -51,7 +51,7 @@ printed: refusals name their rule and usually what to do next.
 | A cell still `running` after the call returned | It outlived `waitMs` | `kernel.read {"cellId":…}` later, or resend the same `changeId`. Do not start a duplicate |
 | A cell does not end | Long or hung code | `kernel.interrupt {"cellId":…}`; the session and values stay |
 | `limit`: too many cells waiting | `maxQueued` (16) | Wait for or interrupt the running cell |
-| The session reads `rho-closed`, values are gone | Rho was restarted | Rebuild from the scripts. A running cell then reads `unknown` and a waiting one `not-run`; nothing reruns by itself |
+| The session reads `rho-closed`, or a value was skipped in `restoredFrom` | The session was closed without keepalive, or a value exceeded the checkpoint budget or held an external handle | Check `checkpoints` / `restoredFrom` in `kernel.read`, or rebuild from the scripts. A cell interrupted by an unexpected close reads `unknown` and a waiting one `not-run`; nothing reruns by itself |
 | R session does not start | `Rscript` not found, or `jsonlite` missing | `startup.rscript` in the log shows which R; install `jsonlite`, or start Rho with `--rscript` |
 | A figure save stalls | Seen once with `ggsave` in a long session | Interrupt; use `png()`, `print(p)` and `dev.off()` |
 | `interpreter` refused | The session was started with another program, or the person ran cells in it | Ask the person to stop that session first |

@@ -134,7 +134,7 @@ export function rhoSkillsForOperation(method: string): SkillDeclaration[] {
   if (method === 'project.entries' || method === 'project.openFile') return [personFilesSkill];
   if (method.startsWith('composition.') || method === 'view.close' || method === 'view.protection.set') return [studioLayoutSkill];
   if (method.startsWith('task.map.')) return [taskMapSkill];
-  if (['kernel.run', 'kernel.read', 'kernel.inspect', 'kernel.events', 'kernel.complete', 'kernel.plot', 'kernel.interrupt'].includes(method)) return [analysisRunSkill];
+  if (['kernel.run', 'kernel.read', 'kernel.inspect', 'kernel.events', 'kernel.complete', 'kernel.plot', 'kernel.interrupt', 'kernel.checkpoint'].includes(method)) return [analysisRunSkill];
   return [];
 }
 
