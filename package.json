@@ -1,6 +1,6 @@
 {
   "name": "@rho-workspace/rho",
-  "version": "0.5.12",
+  "version": "0.5.13",
   "type": "module",
   "description": "Rho local workspace service, scoped browser shell and headless client",
   "license": "AGPL-3.0-only",
@@ -109,6 +109,8 @@
     "trial:agent": "node scripts/agent-trials.mjs",
     "test:screen-check": "npm run build && node --test test/screen-check.test.mjs test/screen-check-skill.test.mjs",
     "test:skills": "node --test ../Rho-plugins/test/skills.test.mjs",
+    "test:capture": "node --test test/capture.test.mjs",
+    "test:work-graph": "node --test test/work-graph-v2.test.mjs",
     "test:requirements": "node --test --test-name-pattern='base-R requirements' ../Rho-plugins/test/resources.test.mjs",
     "test:native": "node --test test/native-artifacts.test.mjs",
     "test:feedback": "node --test test/feedback-delivery.test.mjs",

@@ -32,11 +32,11 @@ terminals, running commands) is counted first, and then nothing is stopped or re
 stops each as the person's and removes the project once all have ended. This is the person's
 command: an Agent runs it only when the person asked for that project to be removed.
 `;
-export const toolUsage = `Call Rho's four Agent tools from a shell, for an Agent whose client cannot load Rho's MCP server
+export const toolUsage = `Call Rho's Agent tools from a shell, for an Agent whose client cannot load Rho's MCP server
 in this session (most load MCP servers only when a session starts):
-  rho tool index|resolve|call|read [INPUT_JSON | -] --as NAME [--project FOLDER] [--state-dir SERVICE_STATE]
+  rho tool index|resolve|call|read|graph_read [INPUT_JSON | -] --as NAME [--project FOLDER] [--state-dir SERVICE_STATE]
   rho tool list --as NAME                    each tool's description and input schema
-INPUT_JSON is the tool's input, exactly as the MCP tool rho_index, rho_resolve, rho_call or rho_read
+INPUT_JSON is the tool's input, exactly as the MCP tool rho_index, rho_resolve, rho_call, rho_read or rho_graph_read
 takes it ("-" reads it from standard input; none is {}). The reply is that tool's JSON reply, and
 the exit code is 1 when it is an error. NAME and FOLDER are those of rho connect: the same NAME
 keeps the same grant, so a client that also loaded the MCP server keeps working. The usual round:
@@ -187,7 +187,7 @@ export async function toolCli(args: string[]): Promise<number> {
   const { values, positionals } = parsed;
   if (values.help || !positionals.length) { process.stdout.write(toolUsage); return values.help ? 0 : 2; }
   const tool = positionals[0]!.replace(/^rho_/, '');
-  if (!['index', 'resolve', 'call', 'read', 'list'].includes(tool)) return fail(2, `There is no tool ${positionals[0]}: choose index, resolve, call, read or list.\n\n${toolUsage}`);
+  if (!['index', 'resolve', 'call', 'read', 'graph_read', 'list'].includes(tool)) return fail(2, `There is no tool ${positionals[0]}: choose index, resolve, call, read, graph_read or list.\n\n${toolUsage}`);
   if (positionals.length > 2) return fail(2, 'Give the input as one JSON argument, quoted, or "-" to read it from standard input.');
   const session = values.as;
   if (!session || session === 'NAME' || !/^[A-Za-z0-9._:@-]{1,128}$/.test(session)) return fail(2, 'Add --as and a short, stable name for yourself (1–128 characters from A–Z, a–z, 0–9, dot, underscore, colon, @ or hyphen), the same each time.');
@@ -226,7 +226,9 @@ export async function toolCli(args: string[]): Promise<number> {
         } else if (message.id === 2) {
           if (message.error) return resolve({ code: 1, text: `rho_${tool} failed: ${message.error.message}` });
           if (tool === 'list') return resolve({ code: 0, text: JSON.stringify({ tools: (message.result?.tools ?? []).map((t: { name: string; description?: string; inputSchema?: unknown }) => ({ tool: t.name.replace(/^rho_/, ''), description: t.description, input: t.inputSchema })) }, null, 1) });
-          const text = (message.result?.content ?? []).map((part: { text?: string }) => part.text ?? '').join('');
+          const text = message.result?.structuredContent && typeof message.result.structuredContent === 'object'
+            ? JSON.stringify({ apiVersion: '2.0', ok: !message.result?.isError, value: message.result.structuredContent })
+            : (message.result?.content ?? []).map((part: { text?: string }) => part.text ?? '').join('');
           return resolve({ code: message.result?.isError ? 1 : 0, text });
         }
       }

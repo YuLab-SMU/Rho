@@ -136,7 +136,7 @@ export const workGraphSkill = {
     { kind: 'invalid', message: 'Request does not match the versioned schema.', next: 'Pass flat fields from { mode, nodeId, claimId, path, query, before, limit, cursor } without projectId in MCP tool calls.' },
     { kind: 'unauthorized', message: 'Session does not authorize this operation.', next: 'Use a layered-business Agent grant or browser session that includes graph.read.' },
   ],
-  verify: { command: 'node --test test/work-graph-v2.test.mjs', description: 'Checks overview, node pagination, claim support lineage, staleness attribution and CJK/code search.' }
+  verify: { command: 'npm run test:work-graph', description: 'Checks overview, node pagination, claim support lineage, staleness attribution and CJK/code search.' }
 };
 
 /**

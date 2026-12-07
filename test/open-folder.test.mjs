@@ -62,7 +62,10 @@ test('rho open starts Rho, opens a folder outside its projects folder for the pe
     assert.equal(read.code, 0, read.stdout + read.stderr);
     assert.ok(JSON.stringify(JSON.parse(read.stdout).value).includes('notes.md'));
     const schemas = JSON.parse((await tool(['list'])).stdout);
-    assert.deepEqual(schemas.tools.map(t => t.tool), ['index', 'resolve', 'call', 'read']);
+    assert.deepEqual(schemas.tools.map(t => t.tool), ['index', 'resolve', 'call', 'read', 'graph_read']);
+    const graphOverview = await tool(['graph_read']);
+    assert.equal(graphOverview.code, 0, graphOverview.stderr);
+    assert.equal(JSON.parse(graphOverview.stdout).value.mode, 'overview');
     const wrong = await tool(['resolve', '{"operation":"project.entries"}']);
     assert.equal(wrong.code, 1);
     assert.match(wrong.stderr, /rho tool list --as shell-agent shows it/);

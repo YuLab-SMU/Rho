@@ -19,7 +19,7 @@ export const captureSkill: SkillDeclaration = {
     { kind: 'limit', message: 'Capture exceeded a declared viewport, step, frame, duration or output byte budget.', next: 'Reduce viewport, width, fps, maxDurationMs or step count and capture again.' },
   ],
   verify: {
-    command: 'node --test test/capture.test.mjs',
+    command: 'npm run test:capture',
     description: 'Verifies URL addressing, ffmpeg even-dimension encoding, manifest redaction, paint-settled storyboard capture, read-only replay, CDP motion capture and browser:local export authorization.',
   },
 };

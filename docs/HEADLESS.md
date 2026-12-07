@@ -140,11 +140,11 @@ alone (`selectedProjects`, as a folder chosen in the system dialog), kept across
 or an Agent still names folders inside its root. An earlier Rho refuses the full path, and the
 command says how to proceed ([episode](OUTSIDE-AGENT-EPISODE.md)).
 
-`rho tool index|resolve|call|read [INPUT | -] --as NAME [--project FOLDER]` serves an Agent whose
+`rho tool index|resolve|call|read|graph_read [INPUT | -] --as NAME [--project FOLDER]` serves an Agent whose
 client cannot load the MCP server in the current session. It grants the project to session NAME
 as `rho connect` does (the same NAME keeps the same credential), starts `rho --mcp` on that grant
 for one call, and prints the tool's JSON reply, exiting 1 on an error reply. `rho tool list`
-prints the four tools' input schemas. Work done this way is the Agent session's, as over MCP.
+prints the granted tools' input schemas. Work done this way is the Agent session's, as over MCP.
 
 `--port`, `--rscript`, `--core`, `--plugins` and `--limits` are explicit
 operator selections; `RHO_RSCRIPT`, `RHO_CORE_BINARY` and `RHO_PYTHON` select

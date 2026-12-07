@@ -46,7 +46,7 @@ async function specifiers(file) {
 const nodeConditions = new Set(['node', 'import', 'require', 'module-sync', 'default']);
 function entries(root, manifest) {
   const targets = [];
-  const add = target => { if (typeof target === 'string' && !target.includes('*')) targets.push(path.join(root, target), path.join(root, target + '.js')); };
+  const add = target => { if (typeof target === 'string' && !target.includes('*') && !declaration.test(target)) targets.push(path.join(root, target), path.join(root, target + '.js')); };
   const exportsOf = value => {
     if (typeof value === 'string') add(value);
     else if (Array.isArray(value)) value.forEach(exportsOf);
