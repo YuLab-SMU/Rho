@@ -27,6 +27,7 @@
     "./ui-contract": "./dist/ui-contract.js"
   },
   "files": [
+    "assets",
     "dist",
     "example",
     "skills/README.md",
@@ -169,7 +170,15 @@
     "@rho-workspace/plugin-skills": "file:../Rho-plugins/plugins/skills",
     "@rho-workspace/plugin-tables": "file:../Rho-plugins/plugins/tables",
     "ajv": "8.20.0",
-    "playwright-core": "1.64.1"
+    "better-sqlite3": "^13.2.0",
+    "graphology": "^0.26.0",
+    "graphology-types": "^0.24.8",
+    "minisearch": "^7.2.0",
+    "playwright-core": "1.64.1",
+    "remark-gfm": "^4.0.1",
+    "remark-parse": "^11.0.0",
+    "unified": "^11.0.5",
+    "web-tree-sitter": "^0.27.2"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "6.20.3",
@@ -187,6 +196,8 @@
     "@rho-workspace/plugin-agent-icons": "file:../Rho-plugins/plugins/agent-icons",
     "@rho-workspace/plugin-html": "file:../Rho-plugins/plugins/html",
     "@rho-workspace/plugin-markdown": "file:../Rho-plugins/plugins/markdown",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/mdast": "^4.0.4",
     "@types/node": "22.20.0",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
@@ -203,6 +214,10 @@
   },
   "bundleDependencies": [
     "ajv",
+    "better-sqlite3",
+    "graphology",
+    "graphology-types",
+    "minisearch",
     "@rho-workspace/plugin-contracts",
     "@rho-workspace/plugin-documents",
     "@rho-workspace/plugin-files",
@@ -217,7 +232,11 @@
     "@rho-workspace/plugin-kernel",
     "@rho-workspace/plugin-figures",
     "@rho-workspace/plugin-skills",
-    "playwright-core"
+    "playwright-core",
+    "remark-gfm",
+    "remark-parse",
+    "unified",
+    "web-tree-sitter"
   ],
   "private": true
 }

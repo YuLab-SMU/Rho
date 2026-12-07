@@ -10,7 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const declaration = /\.d\.[cm]?ts$/;
-const removable = [/\.(js|cjs|mjs|ts|mts|cts|css)\.map$/, /(?<!\.d)\.(ts|mts|cts|tsx)$/, /\.tsbuildinfo$/, /^tsconfig.*\.json$/, /^\./, /\.(md|markdown)$/i];
+const removable = [/\.(js|cjs|mjs|ts|mts|cts|css)\.map$/, /(?<!\.d)\.(ts|mts|cts|tsx)$/, /\.(c|cc|cpp|h|hpp|gyp|gypi|patch)$/, /^download\.sh$/, /\.tsbuildinfo$/, /^tsconfig.*\.json$/, /^\./, /\.(md|markdown)$/i];
 const removableDirectories = new Set(['test', 'tests', '__tests__', 'spec', 'benchmark', 'benchmarks', 'example', 'examples', '.github']);
 const license = /^(licen[cs]e|copying|notice)/i;
 const packageName = specifier => specifier.match(/^(@[^/]+\/[^/]+|[^@./][^/]*)/)?.[1];
