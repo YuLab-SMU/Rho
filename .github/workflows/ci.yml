@@ -1,6 +1,8 @@
 # Tests Rho on macOS, Linux and Windows using the prebuilt rho-core binaries published by
 # YuLab-SMU/Rho-core (release tag core-<commit> from components.json).
-# Routine pushes run docs, foundation and test, and only run the plugins' figure describers when
+# Routine pushes run docs and one unified Test+Foundation job per OS (Linux runs full contract,
+# browser/Chrome and unit suites + platform matrix; macOS and Windows run platform-sensitive suites
+# and native OS service registration), and only run the plugins' figure describers when
 # components.json changes. Full runs (workflow_dispatch with full=true, or workflow_call from
 # release.yml) also run figure describers, pack one candidate for all four platforms and install
 # it offline on each; a v* tag publishes that candidate without building it again (release.yml).
@@ -142,70 +144,6 @@ jobs:
           npm run docs:build
           npm run docs:check
 
-  foundation:
-    name: Foundation ${{ matrix.platform }}
-    needs: scope
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { platform: darwin-arm64, os: macos-15 }
-          - { platform: linux-x64, os: ubuntu-24.04 }
-          - { platform: win32-x64, os: windows-2022 }
-    steps:
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { path: Rho, persist-credentials: false }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ needs.scope.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with: { node-version: '${{ env.NODE_VERSION }}', package-manager-cache: false }
-      - name: Build the Plugins
-        working-directory: Rho-plugins
-        run: npm ci --no-audit --no-fund && npm run build
-      - name: Build Rho service
-        working-directory: Rho
-        run: npm ci --no-audit --no-fund && npm run build:service
-      - name: Run foundation episode
-        working-directory: Rho
-        env:
-          RHO_SERVICE_NO_APPLY: '1'
-          RHO_FOUNDATION_SERVICE_APPLY: '1'
-        run: |
-          run_episode() {
-            npm run acceptance:foundation:matrix
-            npm run acceptance:foundation
-          }
-          if [ "$RUNNER_OS" = Linux ]; then
-            # The hosted VM has a system manager but no lingering user manager.
-            # Start the real user@UID.service and point systemctl at its private
-            # runtime; the service command links the fixture unit by absolute
-            # path, so the manager never reads the operator's home.
-            uid="$(id -u)"
-            sudo loginctl enable-linger "$uid"
-            sudo systemctl start "user@$uid.service"
-            export XDG_RUNTIME_DIR="/run/user/$uid"
-            export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
-            for attempt in $(seq 1 30); do
-              if systemctl --user show-environment >/dev/null 2>&1; then break; fi
-              sleep 1
-            done
-            systemctl --user show-environment >/dev/null
-            run_episode
-            systemctl --user disable --now rho-foundation.service >/dev/null 2>&1 || true
-          else
-            run_episode
-          fi
-      - name: Upload foundation reports
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: foundation-${{ matrix.platform }}-reports
-          path: Rho/work/foundation-episode/*.json
-          if-no-files-found: ignore
-
   test:
     name: Test ${{ matrix.platform }}
     needs: scope
@@ -257,16 +195,22 @@ jobs:
       - name: Build the Plugins
         working-directory: Rho-plugins
         run: npm ci --no-audit --no-fund && npm run build
-      - name: Test Rho
+      - name: Build and test Rho
         working-directory: Rho
         env:
           RHO_CORE_BINARY: '${{ runner.temp }}/core/${{ matrix.exe }}'
         run: |
           node --version && Rscript --version && python --version
           npm ci --no-audit --no-fund
-          # Generated contracts and type checks are the same on every system; Linux runs them.
-          if [ "$RUNNER_OS" = Linux ]; then npm run check:contracts; fi
-          npm test
+          npm run build
+          # Linux runs contract checks and the full 97-file suite (including platform-neutral contract,
+          # fold and headless-Chrome checks); macOS and Windows run the platform-sensitive subset.
+          if [ "$RUNNER_OS" = Linux ]; then
+            npm run check:contracts
+            node --test test/*.test.mjs
+          else
+            npm run test:platform
+          fi
       # The selected Plugins' terminals and the Agent clients they start, on each system: the
       # pseudo-terminal and its shells (on Windows the console host, PowerShell and Git Bash), and
       # npm's batch-file shims.
@@ -274,6 +218,43 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: Rho-plugins
         run: node --test --test-timeout=300000 test/console.test.mjs test/agent-describe.test.mjs
+      # Reuses the built Plugins and Rho checkout to verify npm pack/install/upgrade/uninstall and
+      # native user service registration (launchctl, systemd --user, schtasks) without spinning up
+      # three duplicate OS jobs.
+      - name: Run foundation episode
+        working-directory: Rho
+        env:
+          RHO_SERVICE_NO_APPLY: '1'
+          RHO_FOUNDATION_SERVICE_APPLY: '1'
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            npm run acceptance:foundation:matrix
+            # The hosted VM has a system manager but no lingering user manager.
+            # Start the real user@UID.service and point systemctl at its private
+            # runtime; the service command links the fixture unit by absolute
+            # path, so the manager never reads the operator's home.
+            uid="$(id -u)"
+            sudo loginctl enable-linger "$uid"
+            sudo systemctl start "user@$uid.service"
+            export XDG_RUNTIME_DIR="/run/user/$uid"
+            export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+            for attempt in $(seq 1 30); do
+              if systemctl --user show-environment >/dev/null 2>&1; then break; fi
+              sleep 1
+            done
+            systemctl --user show-environment >/dev/null
+            npm run acceptance:foundation
+            systemctl --user disable --now rho-foundation.service >/dev/null 2>&1 || true
+          else
+            npm run acceptance:foundation
+          fi
+      - name: Upload foundation reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: foundation-${{ matrix.platform }}-reports
+          path: Rho/work/foundation-episode/*.json
+          if-no-files-found: ignore
       # What Rho's R dependency probe sees when the suite fails, and on Windows again with Rtools' MSYS
       # tools first on PATH, where every R run was once refused.
       - name: Show the R dependency probe

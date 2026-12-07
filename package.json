@@ -57,6 +57,7 @@
   "scripts": {
     "build": "npm run build:service && npm run build:web",
     "test": "npm run build && node --test test/*.test.mjs",
+    "test:platform": "node scripts/test-platform.mjs",
     "acceptance": "node scripts/acceptance.mjs",
     "prepack": "npm run build && node scripts/check-pack.mjs",
     "pack:local": "node scripts/pack-local.mjs",
