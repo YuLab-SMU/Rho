@@ -7,9 +7,12 @@ without it.
 
 ## Before the first cell
 
-1. **Read what the project already says.** Read `README.md`, `project-notes.md` and the
-   project's skills (`skills.list`, then `skills.read` for those that apply). Follow the
-   skills. They record how this person works.
+1. **Orient via the work graph and read what the project already says.** On an existing project,
+   check `<rho_work_state_digest>` or call `rho_graph_read {}` (or `rho graph digest`) first to
+   see work lines, recent outputs, and whether any claims in `project-notes.md` are stale
+   (`changedByStep`). Then read `README.md`, `project-notes.md` and the project's skills
+   (`skills.list`, then `skills.read` for those that apply). Follow the skills. They record how
+   this person works.
 2. **Write the notes section first.** If Rho started you, its instructions give the section's
    exact shape. Otherwise, add a level-2 section to `project-notes.md` that names the task, with
    level-3 subsections in this order: Question, Data & method, Key results, Choices, Files,

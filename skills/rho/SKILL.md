@@ -1,6 +1,6 @@
 ---
 name: rho
-description: Install, start, connect to and work in Rho, the local workspace (npm package @rho-workspace/rho) where a person and an Agent share R/Python projects, a live Notebook, files, figures and notes in one browser window. Use when the user asks to install, start, open, restart, upgrade or stop Rho; to connect Claude Code or Codex to a Rho project; to run, reproduce or review an analysis in Rho so they can watch and follow it; when tools named rho_index, rho_resolve, rho_call or rho_read are available; or when Rho reports an error. 触发：安装/启动/打开/停止/升级 Rho，把 Agent 接到 Rho 项目，在 Rho 里做分析、复现文献、让人看着分析过程，Rho 报错。
+description: Install, start, connect to and work in Rho, the local workspace (npm package @rho-workspace/rho) where a person and an Agent share R/Python projects, a live Notebook, files, figures, layered work graph and notes in one browser window. Use when the user asks to install, start, open, restart, upgrade, diagnose or stop Rho; to connect Claude Code, Codex, OpenCode or Harness to a Rho project; to orient on project history or check claim staleness via the work graph; to capture WebUI screenshots, storyboards, motion videos or conversation replays; to run, reproduce or review an analysis in Rho so they can watch and follow it; when tools named rho_index, rho_resolve, rho_call, rho_read or rho_graph_read are available; or when Rho reports an error. 触发：安装/启动/打开/停止/升级/诊断 Rho，把 Agent 接到 Rho 项目，查看工作图谱/结论时效性，截图/录屏/回放 Rho 界面，在 Rho 里做分析、复现文献、让人看着分析过程，Rho 报错。
 ---
 
 # Rho
@@ -11,9 +11,7 @@ is no Rho server and no account. A project is an ordinary folder; Rho adds a pla
 person watches and steers the work: live R and Python sessions with every cell, plot and
 variable, files with kept versions, shared notes, and a layout of views.
 
-You keep your own tools and permissions. Rho adds four MCP tools (`rho_index`, `rho_resolve`,
-`rho_call`, `rho_read`) scoped to one project. It grants nothing beyond that project and adds
-no approval of its own.
+You keep your own tools and permissions. Rho adds five project-scoped MCP tools (`rho_graph_read` for zero-round-trip orientation on work lines, stale claims and provenance, plus `rho_index`, `rho_resolve`, `rho_call`, `rho_read`) and SEP-2640 `skills/list` & `skills/get` over canonical operation Skills. It grants nothing beyond that project and adds no approval of its own.
 
 ## The person asks you to start or open Rho
 
@@ -39,20 +37,24 @@ Without `rho`, or when `rho open` is unknown (versions up to 0.5.7), see
 
 ## The person asks you to work in the project
 
-- **Rho's tools are loaded** (`rho_index` or `mcp__rho-<folder>__rho_index`): use them.
+- **Rho's tools are loaded** (`rho_graph_read`, `rho_index`, or `mcp__rho-<folder>__rho_index`): start with `rho_graph_read {}` on an existing project to orient on work lines, stale notes claims and file lineage before scanning directories, then use `rho_index` / `rho_resolve` / `rho_call` / `rho_read`.
 - **They are not loaded in this session**, as in clients that load MCP servers only when a session
-  starts: call the same four tools from your shell, now, with `rho tool index|resolve|call|read`
-  `--as NAME` (`rho tool --help`; `rho tool list` gives their inputs). Do not read Rho's source
-  or call its HTTP API yourself. `rho connect` adds the tools to your client for later sessions.
+  starts: call the same tools and Skills from your shell, now, with `rho tool index|resolve|call|read|graph_read|skills`
+  `--as NAME` (`rho tool --help`; `rho tool list --as NAME` gives their inputs), or inspect the work graph cold with `rho graph digest|read [PROJECT_FOLDER]` (never wakes a service or kernel). Do not read Rho's source or call its HTTP API yourself. `rho connect` adds the tools to your client for later sessions.
+- **Capture WebUI screens, storyboards, motion or replays**: run `rho capture doctor` then `rho capture shot|script|motion|replay` ([capture](references/capture.md), canonical Skill `rho.capture`).
 - Run R and Python as cells in the project's Notebook (`kernel.run`), not with a separate
   `Rscript` or `python`, so the person sees each step, value and figure on the page and can
   select points in a figure ([analysis](references/analysis.md)).
-- Once the connection is available, read the immutable operation Skill that matches the work
-  before calling its methods. `rho.workspace` gives the application-wide discovery and
-  identity rules. `rho.studio-layout` governs `composition.*` and `view.close`.
-  `rho.person-files` governs the person's folder, `rho.task-map` governs task-map state,
-  and `rho.analysis-run` governs live-session work. Project Skills are a separate mutable
-  `skills.*` namespace for the project's `.claude/skills` files.
+- Once connected, read the immutable operation Skill matching the work (via `rho_resolve`, `skills/list` & `skills/get`, `skill.list` / `skill.read`, or `rho tool skills [ID] --as NAME`):
+  - `rho.work-graph`: orient on work lines, multi-session history, stale claims and file provenance (`rho_graph_read` / `graph.read` / `rho graph`).
+  - `rho.workspace`: application-wide discovery, schemas and request identity rules.
+  - `rho.analysis-run`: live Notebook R/Python session practice and checkpoints.
+  - `rho.studio-layout`: `composition.*` and `view.close` layout rules.
+  - `rho.capture`: Paint-Settled screenshots, storyboards, CDP motion and read-only replays (`rho capture`).
+  - `rho.person-files`: listing and opening files from the person's project folder.
+  - `rho.task-map`: declaring and updating task-map progress.
+  - `rho.screen-check`: multi-width browser layout checks (`rho-screen-check`).
+  Project Skills remain a separate mutable `skills.*` namespace for `.claude/skills/`.
 - When you report, say where to look: the project's page in their browser, with its address
   (`rho open --no-browser` prints it; without the flag it also opens the page). "The notebook"
   alone can read as some other notebook.
@@ -65,7 +67,7 @@ Before installing, or when `rho open` is unavailable or fails.
 | --- | --- | --- |
 | Is Node in range? | `node -v`: Rho is tested on `>=22.22.0 <27` | A Node 22 below 22.22 is untested: say so and go on. Below 22 or from 27: say how to get Node 22, 24 or 26, and stop. |
 | Is Rho installed, which version? | `rho --version`, or `npm ls -g @rho-workspace/rho` (`npm ls --prefix <folder> @rho-workspace/rho` for an install into a folder). Versions before `--version` exit 2 on it; `rho --help` lists what this install accepts | Not installed: [install](references/install.md) |
-| Is a service already running? | `rho --status [--state-dir <state>]` prints one JSON line: whether Rho runs for that state folder (`~/Rho/state` without the flag), its `url`, whether it `answers` (`200`), how it last ended, and the `others` running on this machine. On a version without `--status`, `node -p "require('<state>/connection.json').url"` reads only the address (the file also holds a token), and `curl -s -o /dev/null -w '%{http_code}' <url>` answers `200` when it runs and `000` when nothing listens. The usual state folders are `~/Rho/state` (the setup page, and a start without flags) and `~/.rho-service` (earlier prompts on Rho's site) | Running: use that address. Not running: [start](references/install.md#start) |
+| Is a service already running? | `rho --status [--state-dir <state>]` prints one JSON line: whether Rho runs for the platform state folder (`rho paths` shows active config/state/log/projects paths), its `url`, whether it `answers` (`200`), how it last ended, and the `others` running on this machine. Run `rho doctor [--json]` (and `rho doctor --repair`) to diagnose stale locks, stale installed Agent skills, or missing-folder projects (`rho remove`). Legacy installs used `~/Rho/state` or `~/.rho-service`. | Running: use that address. Not running: [start](references/install.md#start) |
 | Are you connected to a project? | You can call `rho_index` (it may be listed as `mcp__rho-<folder>__rho_index`) | Not connected: [connect](references/connect.md) |
 | Were you started from Rho's Agent panel? | Your instructions say "This session was started in Rho as session …" | Yes: you are connected; follow those instructions |
 
@@ -81,6 +83,7 @@ published 0.5.3. When it and `rho --help` disagree, `rho --help` wins.
 5. Choose what Rho offers for a need: [references/needs.md](references/needs.md)
 6. Something failed: [references/troubleshooting.md](references/troubleshooting.md)
 7. Check how a page lays out in a real browser: [references/screen-check.md](references/screen-check.md)
+8. Capture verified screenshots, storyboards, motion videos or conversation replays: [references/capture.md](references/capture.md)
 
 Read only the reference the task needs.
 
@@ -135,10 +138,7 @@ reason; read `extension.describe` and explicitly reopen it at the new digest.
 
 ## Rules that hold in every version
 
-- **Ask before ending anything someone else is using.** Restarting or upgrading Rho ends every
-  live R and Python session, and the values held in memory are gone (the cells and outputs
-  stay). Do not restart a person's Rho, stop a session or delete a state folder without their
-  word. Stop only a service you started yourself.
+- **Ask before ending anything someone else is using.** A normal `rho --stop` or restart keeps local supervised R and Python sessions alive (`keepSessions`); passing `--stop-sessions` (or `rho uninstall`) checkpoints idle sessions and stops them, and values not captured in checkpoints or scripts are lost. Do not stop or restart a person's Rho, stop a session, or remove a project/state folder (`rho remove`) without their word. Stop only a service you started yourself.
 - **Connection files are credentials.** `connection.json`, the `agent-*.json` files a grant
   makes, and `--pair` links: name their paths, never print their contents, paste them into
   chat or commit them.

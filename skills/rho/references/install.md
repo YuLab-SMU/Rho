@@ -118,15 +118,17 @@ must be limited to one folder.
 
 ## Stop
 
-Stop only a service you started, or one the person asks you to stop. Stopping ends the live R
-and Python sessions; their in-memory values are lost.
+Stop only a service you started, or one the person asks you to stop. A normal `rho --stop` (or
+restart) keeps local supervised R and Python sessions alive (`keepSessions`); pass `--stop-sessions`
+to checkpoint idle sessions and stop them (values outside checkpoints or scripts are lost).
 
-- From anywhere, when `rho --help` lists `--stop`: `rho --stop --state-dir "$HOME/Rho/state"` (no
-  `--state-dir` means `~/Rho/state`; `rho.cmd` on Windows). It stops the service in order, as
-  Ctrl+C does, and prints `{"stopped":…}` once it has ended. It says so when nothing runs there.
-  The log's last line is then `{"shutdown":…,"by":"rho --stop","at":…}`; `rho --status` reads it.
-  A log that ends without that line belongs to a Rho that crashed (its error is in the log) or
-  was ended from outside, which no process can record.
+- From anywhere, when `rho --help` lists `--stop`: `rho --stop` (or `rho --stop --stop-sessions`;
+  without `--state-dir` it targets the platform state directory shown by `rho paths`; `rho.cmd` on
+  Windows). It stops the service in order, as Ctrl+C does, and prints `{"stopped":…}` once it has
+  ended. It says so when nothing runs there. The log's last line is then
+  `{"shutdown":…,"by":"rho --stop","at":…}`; `rho --status` reads it. A log that ends without that
+  line belongs to a Rho that crashed (its error is in the log) or was ended from outside, which no
+  process can record.
 - In its own terminal: Ctrl+C (Ctrl+Break on Windows).
 - Started in the background by a version without `--stop`, on Windows: `Stop-Process -Id <pid>`
   ends it at once, without the `{"shutdown":…}` line; a managed Host it started keeps running.
@@ -151,20 +153,25 @@ and Python sessions; their in-memory values are lost.
 
 ```sh
 npm install -g @rho-workspace/rho@latest
+rho doctor --repair     # refreshes installed Agent-local Rho skills and cleans stale locks
 ```
 
-Then stop and start the service with the same `--root` and `--state-dir`, after the person
-agrees (see Stop). Projects, conversations, notes and kept versions stay in their folders. On
+Then stop and start the service with the same `--root` and `--state-dir` (or default platform state),
+after the person agrees (see Stop). Local supervised R/Python sessions stay alive across normal
+restarts, and default `layered-business` Agent grants inherit newly added operations while keeping
+their existing tokens. Projects, conversations, notes and kept versions stay in their folders. On
 0.5.3 and earlier, a restart can change the port, so connected Agents need a new grant (see
 [connect](connect.md#after-a-restart)).
 
 ## Where things live
 
+Run `rho paths` for the exact active platform locations (macOS uses `~/Library/Application Support/Rho`, Linux uses XDG `~/.local/state/rho`, Windows uses `%LOCALAPPDATA%\Rho`; legacy installs used `~/Rho/state`).
+
 | Path | Holds |
 | --- | --- |
-| `<root>/<project>/` | The project: ordinary files the person and Agents edit |
+| `<root>/<project>/` | The project: ordinary files the person and Agents edit (default root `~/.rho`) |
 | `<root>/<project>/project-notes.md` | Shared notes, one section per session Rho started |
 | `<root>/<project>/.claude/skills/<name>/SKILL.md` | The project's own skills (how work is done here) |
-| `<root>/<project>/.rho/` | Plugin state for the project, such as Notebook cells and plots in `.rho/plugins/kernel/`. Do not edit it by hand |
+| `<root>/<project>/.rho/` | Plugin state for the project, such as Notebook cells and plots in `.rho/plugins/kernel/` and disposable work-graph cache in `.rho/cache/work-graph.sqlite`. Do not edit it by hand |
 | `<state>/` | Service state and credentials (`connection.json`, `agent-*.json`). Never inside a project |
-| `<state>/rho.log`, `<state>/rho.previous.log` | The output of a `--background` start and of the one before it |
+| `<logs>/rho.log`, `<logs>/rho.previous.log` | The output of a `--background` start and of the one before it (`<state>/rho.log` for an explicit `--state-dir`) |

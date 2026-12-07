@@ -170,6 +170,19 @@ export async function installSkill(directory: string, version: string) {
     await fs.mkdir(path.dirname(path.join(target, file)), { recursive: true });
     await fs.copyFile(path.join(source, file), path.join(target, file));
   }
+  // Best-effort: record installed Agent-local Skill directories in an existing manifest so
+  // `rho doctor [--repair]` can check and refresh them after future upgrades.
+  try {
+    const paths = foundationPaths();
+    const manifestText = await fs.readFile(paths.manifest, 'utf8').catch(() => null);
+    if (manifestText) {
+      const { updateManifest } = await import('./foundation.js');
+      await updateManifest(paths, manifest => {
+        const list = Array.isArray(manifest.skills) ? manifest.skills : [];
+        if (!list.includes(target)) manifest.skills = [...list, target];
+      });
+    }
+  } catch { /* never fail skill installation over optional manifest tracking */ }
   return { skill: {
     kind: 'agent-local', owner: 'agent', name: await named(path.join(target, 'SKILL.md')), version,
     mutable: true, source: 'skills/rho/SKILL.md',

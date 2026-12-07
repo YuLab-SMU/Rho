@@ -29,6 +29,7 @@ export function notesInstructions(conversationId: string, options: { notebook?: 
     '- Leave a subsection empty until you have something for it; do not write placeholders such as "to be filled".',
     `- Create ${projectNotesPath} if it does not exist. Change only your own section, and keep other sections and the person's edits as they are.`,
     '- Add each finding and choice when you have it, and update the section as results, files or to-dos change.',
+    '- When orienting on prior work in this project, checking whether a claim in the notes is stale, or tracing which script or step produced a file, call rho_graph_read ({} for overview, { claimId } or { path } for provenance, { query } for search) before scanning folders or reading raw transcripts. Canonical Rho workflow guidance (including rho.work-graph, rho.studio-layout, rho.capture and rho.analysis-run) is available via skill.list / skill.read or MCP skills/list.',
     ...(options.notebook ? [
       'Rho keeps live R and Python sessions for this project, where your cells run unless you name a notebook, and each notebook the person opens in a Studio workspace has R and Python sessions of its own. The person watches and runs cells in both.',
       '- When the person asks for something in the notebook, or in the R or Python session, they mean these sessions on Rho\'s Notebook page, not a Jupyter, Quarto or R Markdown notebook, unless they name such a file.',

@@ -28,15 +28,18 @@ Notebook, notes, and an Agent panel); and that Rho keeps running until `rho --st
 
 ## Work in the project: Rho's tools from your shell
 
-In WorkBuddy, call Rho's four tools with `rho tool`. They are the same tools as Rho's MCP server
-(`rho_index`, `rho_resolve`, `rho_call`, `rho_read`), under one grant for the project, and they
-work in this conversation:
+In WorkBuddy, call Rho's tools and Skills with `rho tool` (plus cold `rho graph digest` and `rho capture`). They use the same MCP server (`rho_graph_read`, `rho_index`, `rho_resolve`, `rho_call`, `rho_read`, and SEP-2640 `skills/list` & `skills/get`), under one grant for the project, and they work in this conversation:
 
 ```sh
-rho tool index --as workbuddy --project "<folder>"          # what may be done, and a catalogRef
+rho graph digest "<folder>"                                   # cold <=350-token work-graph overview
+rho tool graph_read '{}' --as workbuddy --project "<folder>"  # work lines, stale claims and file lineage
+rho tool skills --as workbuddy --project "<folder>"           # list canonical Rho & plugin Skills
+rho tool skills rho.capture --as workbuddy --project "<folder>"
+rho tool index --as workbuddy --project "<folder>"            # what may be done, and a catalogRef
 rho tool resolve '{"catalogRef":"…","selected":["kernel.run"]}' --as workbuddy --project "<folder>"
 rho tool call - --as workbuddy --project "<folder>" < input.json
-rho tool list --as workbuddy                                 # each tool's input schema
+rho tool read '{"ref":"…","path":"…"}' --as workbuddy --project "<folder>"
+rho tool list --as workbuddy                                  # each tool's input schema
 ```
 
 The input is the tool's JSON input; `-` reads it from standard input, which avoids shell quoting
@@ -52,11 +55,14 @@ with real replies.
 - **Run R and Python as cells in the project's Notebook** (`kernel.run`), not with a separate
   `Rscript` or `python`, so the person sees each step, value and figure on the page and can
   select points in a figure ([analysis](references/analysis.md)).
-- After connecting, resolve and read the immutable operation Skill that matches the work.
+- After connecting, read the immutable operation Skill that matches the work (`rho tool skills [ID] --as workbuddy`, or via `rho_resolve`).
+  `rho.work-graph` covers orienting on work lines, stale claims and file lineage.
   `rho.workspace` covers discovery and identity. `rho.studio-layout` covers Studio views,
-  `rho.person-files` covers the person's folder, `rho.task-map` covers task-map state and
-  `rho.analysis-run` covers live-session work. Project Skills use the separate mutable
-  `skills.*` namespace.
+  `rho.capture` covers `rho capture` screenshots/storyboards/motion/replays ([capture](references/capture.md)),
+  `rho.person-files` covers the person's folder, `rho.task-map` covers task-map state,
+  `rho.analysis-run` covers live-session work and `rho.screen-check` covers multi-width layout checks.
+  Project Skills use the separate mutable `skills.*` namespace.
+- For lifecycle diagnostics, paths or cleanup, use `rho doctor [--repair]`, `rho paths`, `rho remove`, or `rho plugin --help` (`rho --help`).
 - **Say where to look** when you report: the project's page in their browser, with its address
   (`rho open "<folder>" --no-browser` prints it). "The notebook" alone can read as some other
   notebook.
@@ -74,9 +80,10 @@ What Rho offers for a need (tables, figures, notes, packages): [needs](reference
 
 ## Rules
 
-- **Ask before ending anything someone else is using.** Stopping or restarting Rho ends every
-  live R and Python session; values held in memory are gone (cells and outputs stay). Do not
-  stop the person's Rho or delete its folders without their word.
+- **Ask before ending anything someone else is using.** Normal `rho --stop` or restarting keeps
+  local supervised R and Python sessions alive (`keepSessions`); passing `--stop-sessions`
+  checkpoints idle sessions and stops them. Do not stop the person's Rho or remove/delete its
+  folders without their word.
 - **Connection files are credentials.** `connection.json` and `agent-*.json` in Rho's state
   folder: never print their contents, paste them into chat or copy them into the project.
 - **Spend calls on the work, not on rediscovery.** Index and resolve an operation once and reuse

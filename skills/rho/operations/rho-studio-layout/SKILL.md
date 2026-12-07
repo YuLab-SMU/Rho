@@ -32,6 +32,7 @@ second copy of a document buffer.
    component as conditions to report. Preserve the retained layout reference and
    its uncertainty while the person decides what to do.
 
-The Graph is a derived browser view of recorded work. It has no Agent operation
-or Skill in this version, so do not claim that a graph node was read or changed
-through Studio layout operations.
+The Graph is a derived read-only projection of recorded work. To inspect work
+lines, multi-session history, stale claims or file provenance, use `rho_graph_read`
+or `graph.read` (governed by `rho.work-graph`), not Studio layout operations;
+Studio layout operations never mutate graph history.

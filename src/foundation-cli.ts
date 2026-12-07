@@ -215,8 +215,17 @@ async function upgradeCommand(args: string[]) {
   let journal = await addFoundationStage(foundationPaths(), operation, 'discover', 'completed', plan);
   const packageResult = await runNpm(['install', '--global', '--prefix', prefix, '--ignore-scripts', '--no-audit', '--no-fund', String(parsed.values.package ?? identity?.name ?? '@rho-workspace/rho')], path.dirname(identity?.root ?? process.cwd()));
   journal = await addFoundationStage(foundationPaths(), journal, 'package', packageResult.code === 0 ? 'completed' : 'failed', { package: packageResult });
+  let skillsRefresh: { code: number; stdout: string; stderr: string } | null = null;
+  if (packageResult.code === 0 && identity?.root) {
+    // Run the newly installed Rho binary's `doctor --repair` so installed Agent-local Skills refresh to the new version.
+    const nextCli = path.join(identity.root, 'dist', 'cli.js');
+    if (await pathExists(nextCli)) {
+      skillsRefresh = await runProgram(process.execPath, [nextCli, 'doctor', '--repair', '--json']);
+      journal = await addFoundationStage(foundationPaths(), journal, 'refresh-skills', skillsRefresh.code === 0 ? 'completed' : 'failed', { code: skillsRefresh.code });
+    }
+  }
   await updateFoundationOperation(foundationPaths(), journal, { state: packageResult.code === 0 ? 'completed' : 'failed' });
-  const value = { upgrade: { operationId: operation.operationId, package: packageResult, plan } };
+  const value = { upgrade: { operationId: operation.operationId, package: packageResult, ...(skillsRefresh ? { skillsRefresh: { code: skillsRefresh.code } } : {}), plan } };
   if (parsed.values.json) json(value); else process.stdout.write(JSON.stringify(value, null, 2) + '\n');
   return packageResult.code === 0 ? 0 : 1;
 }

@@ -35,11 +35,16 @@ command: an Agent runs it only when the person asked for that project to be remo
 export const toolUsage = `Call Rho's Agent tools from a shell, for an Agent whose client cannot load Rho's MCP server
 in this session (most load MCP servers only when a session starts):
   rho tool index|resolve|call|read|graph_read [INPUT_JSON | -] --as NAME [--project FOLDER] [--state-dir SERVICE_STATE]
+  rho tool skills [SKILL_ID] --as NAME [--project FOLDER] [--state-dir SERVICE_STATE]
+                                             list or read canonical Rho & plugin operation Skills
   rho tool list --as NAME                    each tool's description and input schema
 INPUT_JSON is the tool's input, exactly as the MCP tool rho_index, rho_resolve, rho_call, rho_read or rho_graph_read
-takes it ("-" reads it from standard input; none is {}). The reply is that tool's JSON reply, and
-the exit code is 1 when it is an error. NAME and FOLDER are those of rho connect: the same NAME
-keeps the same grant, so a client that also loaded the MCP server keeps working. The usual round:
+takes it ("-" reads it from standard input; none is {}). For "skills", pass an optional skill id, name or URI (e.g.
+rho.capture or rho.work-graph). The reply is JSON, and the exit code is 1 when it is an error. NAME and FOLDER are
+those of rho connect: the same NAME keeps the same grant, so a client that also loaded the MCP server keeps working.
+The usual round:
+  rho tool graph_read --as NAME                              orient on work lines, stale claims and lineage
+  rho tool skills --as NAME                                  list canonical operation Skills (rho.capture, etc.)
   rho tool index --as NAME                                   the operations, and a catalogRef
   rho tool resolve '{"catalogRef":"…","selected":["kernel.run"]}' --as NAME
                                                              each one's contract (its ref) and rules
@@ -124,8 +129,10 @@ export async function openCli(args: string[]): Promise<number> {
     `- Rho keeps running in the background until it is stopped: ${rhoCommand} --stop --state-dir ${quoted(state)}.`,
     '',
     'To work in this project yourself, as an Agent:',
-    `- ${rhoCommand} tool index --as NAME --project ${quoted(project.root)}: Rho's tools from your shell, now. NAME is a short, stable name for you.`,
+    `- ${rhoCommand} graph digest ${quoted(project.root)}: bounded work-graph overview (work lines, stale claims, files) without waking any runtime.`,
+    `- ${rhoCommand} tool index --as NAME --project ${quoted(project.root)} (or \`${rhoCommand} tool skills --as NAME\`): Rho's tools and canonical Skills from your shell, now.`,
     `- ${rhoCommand} connect ${quoted(project.root)} --as NAME: adds them to your client as an MCP server, which a new session loads.`,
+    `- ${rhoCommand} capture --help: capture Paint-Settled screenshots, storyboards, motion videos or read-only replays.`,
     'Do the analysis in Rho\'s Notebook (the tools\' kernel.run) rather than a separate Rscript or python, so the person sees each step, figure and value on the page.',
   ].join('\n') + '\n');
   return 0;
@@ -187,14 +194,17 @@ export async function toolCli(args: string[]): Promise<number> {
   const { values, positionals } = parsed;
   if (values.help || !positionals.length) { process.stdout.write(toolUsage); return values.help ? 0 : 2; }
   const tool = positionals[0]!.replace(/^rho_/, '');
-  if (!['index', 'resolve', 'call', 'read', 'graph_read', 'list'].includes(tool)) return fail(2, `There is no tool ${positionals[0]}: choose index, resolve, call, read, graph_read or list.\n\n${toolUsage}`);
+  if (!['index', 'resolve', 'call', 'read', 'graph_read', 'skills', 'list'].includes(tool)) return fail(2, `There is no tool ${positionals[0]}: choose index, resolve, call, read, graph_read, skills or list.\n\n${toolUsage}`);
   if (positionals.length > 2) return fail(2, 'Give the input as one JSON argument, quoted, or "-" to read it from standard input.');
   const session = values.as;
   if (!session || session === 'NAME' || !/^[A-Za-z0-9._:@-]{1,128}$/.test(session)) return fail(2, 'Add --as and a short, stable name for yourself (1–128 characters from A–Z, a–z, 0–9, dot, underscore, colon, @ or hyphen), the same each time.');
   let input: unknown = {};
-  const raw = positionals[1] === '-' ? await new Promise<string>(resolve => { let text = ''; process.stdin.setEncoding('utf8').on('data', c => { text += c; }).on('end', () => resolve(text)); }) : positionals[1];
-  if (raw !== undefined && raw.trim()) {
-    try { input = JSON.parse(raw); } catch { return fail(2, 'The input is not JSON. Quote it for your shell, or pass "-" and write it to standard input.'); }
+  const skillTarget = tool === 'skills' ? positionals[1]?.trim() : undefined;
+  if (tool !== 'skills') {
+    const raw = positionals[1] === '-' ? await new Promise<string>(resolve => { let text = ''; process.stdin.setEncoding('utf8').on('data', c => { text += c; }).on('end', () => resolve(text)); }) : positionals[1];
+    if (raw !== undefined && raw.trim()) {
+      try { input = JSON.parse(raw); } catch { return fail(2, 'The input is not JSON. Quote it for your shell, or pass "-" and write it to standard input.'); }
+    }
   }
   const asked = path.resolve(values.project ?? process.cwd());
   const folder = await fs.realpath(asked).catch(() => null);
@@ -222,10 +232,13 @@ export async function toolCli(args: string[]): Promise<number> {
         if (message.id === 1) {
           if (message.error) return resolve({ code: 1, text: `Rho's MCP server refused to start: ${message.error.message}` });
           send({ method: 'notifications/initialized' });
-          send(tool === 'list' ? { id: 2, method: 'tools/list' } : { id: 2, method: 'tools/call', params: { name: 'rho_' + tool, arguments: input } });
+          send(tool === 'list' ? { id: 2, method: 'tools/list' }
+            : tool === 'skills' ? (skillTarget ? { id: 2, method: 'skills/get', params: { id: skillTarget, uri: skillTarget } } : { id: 2, method: 'skills/list', params: {} })
+            : { id: 2, method: 'tools/call', params: { name: 'rho_' + tool, arguments: input } });
         } else if (message.id === 2) {
           if (message.error) return resolve({ code: 1, text: `rho_${tool} failed: ${message.error.message}` });
           if (tool === 'list') return resolve({ code: 0, text: JSON.stringify({ tools: (message.result?.tools ?? []).map((t: { name: string; description?: string; inputSchema?: unknown }) => ({ tool: t.name.replace(/^rho_/, ''), description: t.description, input: t.inputSchema })) }, null, 1) });
+          if (tool === 'skills') return resolve({ code: 0, text: JSON.stringify(message.result ?? {}, null, 2) });
           const text = message.result?.structuredContent && typeof message.result.structuredContent === 'object'
             ? JSON.stringify({ apiVersion: '2.0', ok: !message.result?.isError, value: message.result.structuredContent })
             : (message.result?.content ?? []).map((part: { text?: string }) => part.text ?? '').join('');

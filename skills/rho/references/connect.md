@@ -39,15 +39,21 @@ project, the name is missing or Rho is not running, the command says so and exit
 ## Call the tools from your shell (0.5.8 and later)
 
 Most clients load MCP servers only when a session starts, so the session that added Rho cannot
-call it. `rho tool` calls the same four tools from your shell, with the grant `rho connect`
+call it. `rho tool` calls the same MCP tools and Skills from your shell, with the grant `rho connect`
 gives the same NAME:
 
 ```sh
-rho tool index --as my-agent                                   # operations and a catalogRef
+rho graph digest [PROJECT_FOLDER]                               # cold <=350-token work-graph digest
+rho tool graph_read '{}' --as my-agent                          # layered work graph overview / lineage
+rho tool skills --as my-agent                                   # list canonical Rho & plugin Skills
+rho tool skills rho.capture --as my-agent                       # read one canonical Skill
+rho tool index --as my-agent                                    # operations and a catalogRef
 rho tool resolve '{"catalogRef":"…","selected":["kernel.run"]}' --as my-agent
-rho tool call - --as my-agent < cell.json                      # {"operation":"kernel.run","contractRef":"…","input":{…}}
+rho tool call - --as my-agent < cell.json                       # {"operation":"kernel.run","contractRef":"…","input":{…}}
 rho tool read '{"ref":"…","path":"…"}' --as my-agent
 ```
+
+Optional local SessionStart hook for Claude Code (untracked in `.claude/settings.local.json`): run `rho graph digest --hook-json` so each new session receives the bounded `<rho_work_state_digest>` automatically.
 
 Run it in the project folder or add `--project FOLDER`. The input is the MCP tool's input as JSON
 (`-` reads it from standard input, which avoids quoting); `rho tool list --as NAME` prints each
@@ -145,7 +151,9 @@ differs from the configured one, and start a new session. To avoid this, start w
 
 In versions after 0.5.3, a start keeps the port of the last start when it can. When the port
 does change, Rho rewrites the Agent connection files in that state, so existing entries keep
-working.
+working. On upgrade, Rho also reconciles default `layered-business` grants in place (keeping the
+same token) so existing connections automatically gain new operations such as `graph.read` and
+canonical MCP Skills without re-running `rho connect`.
 
 The MCP entry stores absolute paths to `node` and to Rho's `cli.js`. After a Node upgrade or a
 reinstall to another place, grant and add the entry again.

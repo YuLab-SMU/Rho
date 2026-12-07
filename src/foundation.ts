@@ -47,6 +47,7 @@ export interface FoundationManifest {
   bins: { name: string; path: string; target?: string; owner: 'rho'; digest?: string; deletion: 'remove-if-matches'; restore?: string }[];
   profiles: Record<string, { root: string; state: string; port?: number; logs?: string; plugins?: string[]; limits?: Record<string, unknown>; pid?: number; endpoint?: string; createdAt: string; updatedAt: string }>;
   hosts: { host: string; file: string; digest: string; entries: number; owner: 'rho'; pending?: boolean; updatedAt: string }[];
+  skills?: string[];
   operations: string[];
   createdAt: string;
   updatedAt: string;
@@ -461,6 +462,59 @@ function check(id: string, state: FoundationCheck['state'], detail: string, reme
   return { id, state, detail, ...(remedy ? { remedy } : {}), ...(evidence === undefined ? {} : { evidence }) };
 }
 
+async function shippedRhoSkillFiles(): Promise<{ root: string; files: Map<string, string> } | null> {
+  const root = path.join(packageRootFromModule(), 'skills', 'rho');
+  if (!await pathExists(path.join(root, 'SKILL.md'))) return null;
+  const names = (await fs.readdir(root, { recursive: true }).catch(() => [] as string[]))
+    .map(f => String(f).split(path.sep).join('/'))
+    .filter(f => f.endsWith('.md'))
+    .sort();
+  const files = new Map<string, string>();
+  for (const rel of names) {
+    const bytes = await fs.readFile(path.join(root, rel)).catch(() => null);
+    if (bytes) files.set(rel, digest(bytes));
+  }
+  return { root, files };
+}
+
+async function inspectInstalledRhoSkills(paths: FoundationPaths, manifest: FoundationManifest | null) {
+  const shipped = await shippedRhoSkillFiles();
+  if (!shipped) return { checked: [] as { dir: string; state: 'current' | 'stale'; missingFiles: string[]; changedFiles: string[] }[], stale: [] as string[] };
+  const candidates = new Set<string>([
+    path.join(paths.home, '.claude', 'skills', 'rho'),
+    path.join(paths.home, '.codex', 'skills', 'rho'),
+    path.join(paths.home, '.agents', 'skills', 'rho'),
+    ...(manifest?.skills ?? []).map(dir => path.resolve(dir)),
+  ]);
+  const checked: { dir: string; state: 'current' | 'stale'; missingFiles: string[]; changedFiles: string[] }[] = [];
+  for (const dir of candidates) {
+    const skillText = await fs.readFile(path.join(dir, 'SKILL.md'), 'utf8').catch(() => null);
+    if (!skillText) continue;
+    const named = skillText.match(/^name:\s*(\S+)\s*$/m)?.[1];
+    if (named !== 'rho') continue;
+    const missingFiles: string[] = [], changedFiles: string[] = [];
+    for (const [rel, expectedDigest] of shipped.files) {
+      const actual = await fs.readFile(path.join(dir, rel)).catch(() => null);
+      if (!actual) missingFiles.push(rel);
+      else if (digest(actual) !== expectedDigest) changedFiles.push(rel);
+    }
+    checked.push({ dir, state: missingFiles.length || changedFiles.length ? 'stale' : 'current', missingFiles, changedFiles });
+  }
+  return { checked, stale: checked.filter(item => item.state === 'stale').map(item => item.dir) };
+}
+
+async function inspectRegisteredProjects(paths: FoundationPaths) {
+  const file = path.join(paths.state, 'projects.json');
+  const projects = await readFoundationJson<Array<{ id?: string; root?: string; name?: string }>>(file, []);
+  const missing: Array<{ id: string; root: string; name?: string }> = [];
+  for (const item of projects) {
+    if (typeof item?.root !== 'string' || !item.root) continue;
+    const exists = await fs.stat(item.root).then(stat => stat.isDirectory(), () => false);
+    if (!exists) missing.push({ id: String(item.id ?? ''), root: item.root, ...(item.name ? { name: item.name } : {}) });
+  }
+  return { total: projects.length, missing };
+}
+
 export async function doctorFoundation(paths = foundationPaths(), options: { scan?: boolean; repair?: boolean } = {}) {
   const checks: FoundationCheck[] = [];
   const report = await reportFoundationPaths(paths);
@@ -514,6 +568,18 @@ export async function doctorFoundation(paths = foundationPaths(), options: { sca
   const pluginRoot = process.env.RHO_PLUGINS_ROOT;
   const plugins = pluginRoot ? await readFoundationJson<{ name?: string; version?: string } | null>(path.join(pluginRoot, 'package.json'), null) : null;
   checks.push(check('components', identity || plugins || process.env.RHO_CORE_BINARY ? 'ok' : 'unknown', `Rho${identity ? ` ${identity.version}` : ''}${plugins ? `, Plugins ${plugins.version ?? 'unknown'}` : ''}${process.env.RHO_CORE_BINARY ? `, Core ${path.resolve(process.env.RHO_CORE_BINARY)}` : ''}.`, identity || plugins || process.env.RHO_CORE_BINARY ? undefined : 'Set RHO_CORE_BINARY/RHO_PLUGINS_ROOT or run from the selected component composition.', { rho: identity, plugins, core: process.env.RHO_CORE_BINARY ?? null }));
+  const registeredProjects = await inspectRegisteredProjects(paths);
+  if (registeredProjects.missing.length) {
+    checks.push(check('projects', 'warn', `${registeredProjects.missing.length} of ${registeredProjects.total} registered project(s) point to folders no longer on disk.`, `Run rho remove "${registeredProjects.missing[0]!.root}" to clean stale project entries.`, registeredProjects));
+  } else if (registeredProjects.total > 0) {
+    checks.push(check('projects', 'ok', `All ${registeredProjects.total} registered project folder(s) exist on disk.`, undefined, { total: registeredProjects.total }));
+  }
+  const agentSkills = await inspectInstalledRhoSkills(paths, manifest);
+  if (agentSkills.stale.length) {
+    checks.push(check('agent-skills', 'warn', `${agentSkills.stale.length} installed Agent-local Rho Skill folder(s) lag behind Rho ${identity?.version ?? 'current'}: ${agentSkills.stale.join(', ')}.`, 'Run rho doctor --repair (or rho --install-skill <dir>) to refresh installed Rho Agent skills.', agentSkills));
+  } else if (agentSkills.checked.length) {
+    checks.push(check('agent-skills', 'ok', `${agentSkills.checked.length} installed Agent-local Rho Skill folder(s) match Rho ${identity?.version ?? 'current'}.`, undefined, agentSkills));
+  }
   const result = { ok: checks.every(item => !['fail', 'unknown'].includes(item.state)), checks, paths: report, manifest, generatedAt: iso() };
   if (options.repair) await repairFoundation(paths, result);
   return result;
@@ -558,6 +624,14 @@ export async function repairFoundation(paths: FoundationPaths, diagnosis?: Await
   // operator to reconstruct the original cleanup command.
   const host = await hostCleanup(paths);
   if (host.removed || host.skipped) repaired.push(host.skipped ? 'hosts-pending' : 'hosts');
+  const installedSkills = await inspectInstalledRhoSkills(paths, manifest);
+  if (installedSkills.stale.length) {
+    const activeVersion = (await packageIdentity())?.version ?? '0.0.0';
+    const { installSkill } = await import('./background.js');
+    for (const dir of installedSkills.stale) {
+      await installSkill(dir, activeVersion).then(() => repaired.push('skill:' + dir), () => {});
+    }
+  }
   return { repaired, report: await doctorFoundation(paths) };
 }
 

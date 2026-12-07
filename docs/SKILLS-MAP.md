@@ -41,6 +41,8 @@ loader's target and explicit native/install routes.
 | `rho.task-map` | `skills/rho/operations/rho-task-map/SKILL.md` | An Agent needs to show the whole task, evidence and next step to a person |
 | `rho.screen-check` | `skills/rho/operations/rho-screen-check/SKILL.md` | A real browser check must inspect visible states, input, failure and recovery |
 | `rho.studio-layout` | `skills/rho/operations/rho-studio-layout/SKILL.md` | An Agent must open, arrange, close or recover person-visible Studio views |
+| `rho.capture` | `skills/rho/operations/rho-capture/SKILL.md` | Capturing verified WebUI screenshots, motion recordings or read-only ProcessStudio replays |
+| `rho.work-graph` | `skills/rho/operations/rho-work-graph/SKILL.md` | Orienting on a project's work lines, talks, claims and file provenance via `graph.read` / `rho graph` |
 
 Plugin Skills follow the same id-to-file convention. `documents.workspace`,
 `files.workspace`, `r.workspace`, `requirements.workspace`,
@@ -65,11 +67,7 @@ The public ids and file names have one rule. `owner.topic` is the id,
 served `name` and `source` fields make the rule inspectable. Project Skills use
 their directory name as `name` because they are not operation declarations.
 
-Studio layout now has a dedicated `rho.studio-layout` Skill. Graph does not have
-an Agent operation or a Skill in this version. It is a read-only browser
-projection built from recorded work, so the registry does not pretend that an
-Agent can generate or query Graph nodes. A future Graph capability can add its
-own operation Skill when that public boundary exists.
+Studio layout, UI capture and the Layered Work Graph each carry their own operation Skill (`rho.studio-layout`, `rho.capture`, `rho.work-graph`). `graph.read` is strictly read-only and never wakes a Core Host, kernel or Agent process; Agents authorizing `graph.read` also receive direct `rho_graph_read` and SEP-2640 `skills/list` / `skills/get` discovery.
 
 The ownership boundary stays explicit. Rho owns application workflows and
 their package files. Rho-plugins owns plugin workflows and project Skill

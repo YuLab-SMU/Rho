@@ -1,13 +1,25 @@
 # Calling Rho's tools without guessing
 
-Four MCP tools reach the project you were granted. The pattern is always the same: index,
-resolve, call, read. The shapes below are real replies from Rho 0.5.3.
+Five MCP tools reach a default-granted project: `rho_graph_read` for zero-round-trip orientation on the project's layered work graph, plus the progressive-disclosure loop `rho_index`, `rho_resolve`, `rho_call`, `rho_read`.
 
-There are two Skill operation families. `skill.list` and `skill.read` expose
-immutable application and provider Skills. `skills.list`, `skills.read`,
-`skills.change` and `skills.undo` expose the mutable project Skill store. A
-layered connection removes the first pair from its grant and delivers the
-needed immutable Skill references through `rho_index` and `rho_resolve`.
+There are two Skill operation families. `skill.list` and `skill.read` expose immutable application and provider Skills (`rho.work-graph`, `rho.capture`, `rho.studio-layout`, `rho.analysis-run`, `kernel.session`, etc.). `skills.list`, `skills.read`, `skills.change` and `skills.undo` expose the mutable project Skill store (`.claude/skills/`). On a default layered connection, immutable operation Skills are reachable three ways from the same canonical source:
+- automatically bundled with resolved contracts via `rho_resolve`;
+- directly via SEP-2640 `skills/list` & `skills/get` (or `rho tool skills [SKILL_ID] --as NAME` from a shell);
+- via `skill.list` / `skill.read` through `rho_call`.
+
+## 0. `rho_graph_read`: orient first without indexing
+
+Call `rho_graph_read` first when entering an existing project, resuming across sessions, checking whether a claim in `project-notes.md` is stale, or tracing which script or step produced a file. It is strictly read-only and never wakes a Host, kernel or Agent process:
+
+```json
+rho_graph_read {}                                 # overview: topology, work lines, staleClaims, openTodos
+rho_graph_read {"nodeId":"l:..."}                 # drill down line -> talk -> ask -> activity -> step
+rho_graph_read {"claimId":"c:..."}                # upstream support & changedByStep staleness attribution
+rho_graph_read {"path":"results/de_genes.csv"}    # upstream provenance for any project file
+rho_graph_read {"query":"padj"}                   # bilingual / code / file search across sessions
+```
+
+From a shell without MCP loaded, run `rho graph digest [PROJECT_FOLDER]` (cold ≤ 350-token digest) or `rho tool graph_read '{}' --as NAME`.
 
 ## 1. `rho_index`: what may be done
 
@@ -112,18 +124,19 @@ the same caller returns the original result and never runs twice. When a reply i
 back unknown, resend the same request with the same `changeId` to find out what happened. Give
 new work a new `changeId`.
 
-## What is in the default grant (0.5.3, 82 operations)
+## What is in the default grant
 
-`rho_index {}` is the authority, because grants and versions differ. As a map:
+`rho_index {}` is the authority, because grants and versions differ. Default `layered-business` grants automatically inherit newly added default operations when Rho upgrades (keeping the existing token). As a map:
 
 | Owner | For | Main operations |
 | --- | --- | --- |
-| `kernel` (Notebook) | Live R and Python sessions shared with the person | `kernel.run`, `kernel.read`, `kernel.inspect`, `kernel.interrupt`, `kernel.plot`; servers: `kernel.places`, `kernel.place.set`, `kernel.place.check`, `kernel.servers`, `kernel.server.skill` |
+| `rho` | Layered work graph, canonical Skills, folder entries, Studio layout, task map, managed runs, extensions | `graph.read` (also direct `rho_graph_read`), `skill.list`, `skill.read`, `project.entries`, `composition.read`, `composition.apply`, `composition.undo`, `composition.delete`, `view.close`, `interaction.selection.read`, `task.map.declare`, `task.map.read`, `observation.snapshot`, `extension.list`, `extension.describe`, `extension.call`, `action.lookup`, `action.output` |
+| `kernel` (Notebook) | Live R and Python sessions shared with the person, plus checkpoints and remote places | `kernel.run`, `kernel.read`, `kernel.inspect`, `kernel.complete`, `kernel.interrupt`, `kernel.checkpoint`, `kernel.plot`; servers: `kernel.places`, `kernel.place.set`, `kernel.place.check`, `kernel.servers`, `kernel.server.skill` |
+| `figures` | Row-bound interactive figures drawn or saved from R/Python Notebook cells | `figure.read`, `figure.select`, `figure.clear` |
 | `documents` | Editing a file the person also has open, with shared undo and conditional save | `document.open`, `document.read`, `document.edit`, `document.save`, `document.undoOwn` |
 | `files` | Registering and checking outputs and their bytes | `resource.list`, `resource.read`, `resource.register`, `artifact.check` |
 | `tables`, `charts`, `media` | Typed tables with stable row keys, scatter charts, images and PDFs | `data.page`, `data.compare`, `selection.set`; `data.plot`; `media.describe` |
-| `skills` | The project's own skills in `.claude/skills/` | `skills.list`, `skills.read`, `skills.change`, `skills.undo` |
-| `rho` | Folder entries, the person's layout and selection, the task map, managed runs | `project.entries`, `composition.apply`, `interaction.selection.read`, `task.map.declare`, `task.map.read`, `observation.snapshot`, `action.lookup`, `action.output` |
+| `skills` | The project's own mutable skills in `.claude/skills/` | `skills.list`, `skills.read`, `skills.change`, `skills.undo` |
 | `agent`, `annotations` | Requests and comments the person sent you from Rho | `context.read`, `feedback.read`, `annotation.list`, `annotation.read`, `annotation.reply` |
 | `r`, `requirements` | Managed R runs of a saved script with declared inputs and outputs (needs Core, bundled in the npm package) | `action.submit`, `object.read`, `requirements.check` |
 | `console` | Commands the person ran from Rho's Console | `console.list`, `console.output` |

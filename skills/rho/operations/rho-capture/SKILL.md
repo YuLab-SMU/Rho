@@ -21,6 +21,7 @@ Run `rho capture doctor [--json]` before recording video or GIF. It checks for a
    `rho capture script STORYBOARD.json [--project FOLDER] --out out.gif [--also out.mp4,final.png] [--width N] [--fps N] [--keep-frames DIR]`
    Each step runs its action (`goto`, `composition`, `api`, `click`, `press`, `hover`, `type`, `drag`, `scroll`, `wait`), waits for Rho's Paint-Settled barrier (`data-rho-phase="live"`, fonts, images, `data-rho-view-state="ready|empty"`, and 2× `requestAnimationFrame` geometry stability), and captures one lossless PNG before encoding all requested outputs from the same frames.
    In `composition` actions, portable `{ "documentPath": "path/to/file.R" }` bindings resolve through `document.open`, and `"restoreComposition": true` restores or cleans up temporary layouts when finished.
+   For `rho.variables`, `rho.plots`, `rho.flow`, `rho.notebook` and `rho.object` views, `props.notebook` controls which notebook session the pane shows: omit `notebook` to follow whichever notebook was last active, pass `"notebook": null` to explicitly lock the Project shared notebook, or pass `"notebook": "<id>"` to lock a named notebook.
 
 3. **Live browser motion (`motion`, Mode B)**:
    `rho capture motion STORYBOARD.json [--project FOLDER] --out demo.mp4 [--also demo.gif] [--max-duration MS] [--fps 15]`
@@ -36,11 +37,12 @@ Run `rho capture doctor [--json]` before recording video or GIF. It checks for a
 - Capture is a bounded read-only observation (except explicit storyboard `composition`/`api` actions on an authorized client). It never starts live kernels or Core Hosts.
 - The `capture.export` API operation (used by the WebUI Export menu) belongs exclusively to the person at this machine (`browser:local`), writes into a new folder under `exports/captures/<exportId>/`, and never overwrites an existing folder. Agents and narrowed `--pair` links cannot call `capture.export`.
 - Every run writes a redacted `capture-manifest.json` (`<home>` / `<path>` substitution, secret guard) unless `--no-manifest` is passed.
-- Always read the manifest (`partial`, `partialReason`, `stages[].settled`, `diagnostics`) and visually inspect exported PNG frames before claiming a capture succeeded.
+- Always read the manifest (`partial`, `partialReason`, `stages[].settled`, `stages[].visibleViews`, `stages[].identicalToPreviousStage`, `diagnostics`) and visually inspect exported PNG frames before claiming a capture succeeded. `diagnostics.emptyViews` flags settled panes with no rendered text/SVG/image content, and `diagnostics.unchangedStages` flags consecutive stages whose PNG bytes are identical.
 
 ## Pitfalls observed in real runs
 
 - Opening `#project=...&page=studio` without `--workspace` can land on an active conversation's Studio layout instead of the shared workspace. Pass `--workspace workspace` explicitly when capturing a multi-pane workspace.
-- Do not wrap a single `split` group inside a 1-child tab group in a `composition` storyboard; use the `split` node directly as `rootId` so panes stay side-by-side instead of collapsing into tabs.
+- Do not wrap a single `split` group inside a 1-child tab group in a `composition` storyboard; use the `split` node directly as `rootId` so panes stay side-by-side instead of collapsing into tabs. A `presentation.mode: "split"` group always requires at least 2 child nodes and 2 weights; for a single-child group omit `presentation`.
+- `rho capture` verifies that the target project folder exists on disk before launching the browser. If a registered project's folder was deleted, remove the stale entry with `rho remove "<folder>"` (or inspect with `rho doctor`).
 - Do not point capture at a running user project with mutating storyboards unless `"restoreComposition": true` is set; prefer a disposable copy when testing layouts.
 - When `rho open` or `rho capture` reports a stale lock from an exited PID, run `rho doctor --repair` rather than killing an active Rho service.
