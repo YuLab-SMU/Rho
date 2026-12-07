@@ -10,7 +10,7 @@ interface ProbeSnapshot {
   compositionId: string | null;
   compositionVersion: number | null;
   replayAt: number | null;
-  visibleViews: Array<{ id: string; component: string; state: string; rect: string }>;
+  visibleViews: Array<{ id: string; component: string; state: string; rect: string; width: number; height: number; empty: boolean; hasText: boolean; hasSvgOrCanvas: boolean; hasImg: boolean }>;
   unsettledViews: string[];
   pendingImages: number;
   loadingNodes: number;
@@ -64,11 +64,21 @@ async function probePage(page: Page, expect: SettleExpectation): Promise<ProbeSn
       const nestedLoading = [...el.querySelectorAll('[data-rho-view-state="loading"], [data-rho-figure-state="loading"], .nb-plot-wait, .loading-state')].some(isVisible);
       const outerState = el.dataset.rhoViewState ?? 'ready';
       const state = outerState === 'loading' || nestedLoading ? 'loading' : outerState;
+      const textChars = (el.innerText ?? '').replace(/\s+/g, ' ').trim().length;
+      const hasSvgOrCanvas = [...el.querySelectorAll('svg, canvas')].some(isVisible);
+      const hasImg = [...el.querySelectorAll<HTMLImageElement>('img')].some(img => isVisible(img) && img.naturalWidth > 0);
+      const empty = state === 'empty' || (textChars === 0 && !hasSvgOrCanvas && !hasImg);
       return {
         id: el.dataset.rhoViewId ?? '',
         component: el.dataset.rhoComponent ?? '',
         state,
         rect: `${Math.round(r.left)},${Math.round(r.top)},${Math.round(r.width)},${Math.round(r.height)}`,
+        width: Math.round(r.width),
+        height: Math.round(r.height),
+        empty,
+        hasText: textChars > 0,
+        hasSvgOrCanvas,
+        hasImg,
       };
     });
 
@@ -163,7 +173,7 @@ export async function waitForRhoSettled(
           compositionId: after.compositionId,
           compositionVersion: after.compositionVersion,
           replayAt: after.replayAt,
-          visibleViews: after.visibleViews.map(({ id, component, state }) => ({ id, component, state })),
+          visibleViews: after.visibleViews.map(({ id, component, state, width, height, empty, hasText, hasSvgOrCanvas, hasImg }) => ({ id, component, state, width, height, empty, hasText, hasSvgOrCanvas, hasImg })),
           unsettledViews: [],
           pendingImages: 0,
           loadingNodes: 0,
@@ -185,7 +195,7 @@ export async function waitForRhoSettled(
     compositionId: final.compositionId,
     compositionVersion: final.compositionVersion,
     replayAt: final.replayAt,
-    visibleViews: final.visibleViews.map(({ id, component, state }) => ({ id, component, state })),
+    visibleViews: final.visibleViews.map(({ id, component, state, width, height, empty, hasText, hasSvgOrCanvas, hasImg }) => ({ id, component, state, width, height, empty, hasText, hasSvgOrCanvas, hasImg })),
     unsettledViews: final.unsettledViews,
     pendingImages: final.pendingImages,
     loadingNodes: final.loadingNodes,

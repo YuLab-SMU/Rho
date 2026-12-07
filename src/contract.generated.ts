@@ -12086,6 +12086,7 @@ export interface ProjectCreateOutput {
   }[];
   workspace?: boolean;
   nativeSelected?: boolean;
+  missingRoot?: boolean;
 }
 
 export interface ProjectCreateWorkspaceInput {
@@ -12113,6 +12114,7 @@ export interface ProjectCreateWorkspaceOutput {
   }[];
   workspace?: boolean;
   nativeSelected?: boolean;
+  missingRoot?: boolean;
 }
 
 export interface ProjectDoctorInput {
@@ -12188,6 +12190,7 @@ export type ProjectListOutput = {
   }[];
   workspace?: boolean;
   nativeSelected?: boolean;
+  missingRoot?: boolean;
 }[];
 
 export interface ProjectOpenInput {
@@ -12535,6 +12538,7 @@ export interface ProjectPickOutput {
     }[];
     workspace?: boolean;
     nativeSelected?: boolean;
+    missingRoot?: boolean;
   } | null;
 }
 
@@ -12559,6 +12563,7 @@ export interface ProjectRemoveOutput {
     }[];
     workspace?: boolean;
     nativeSelected?: boolean;
+    missingRoot?: boolean;
   };
   stopped: {
     conversations: number;
@@ -12587,6 +12592,7 @@ export interface ProjectRestoreOutput {
   }[];
   workspace?: boolean;
   nativeSelected?: boolean;
+  missingRoot?: boolean;
 }
 
 export interface ProjectRunsInput {
@@ -12649,6 +12655,7 @@ export interface ProjectSourceAddOutput {
     }[];
     workspace?: boolean;
     nativeSelected?: boolean;
+    missingRoot?: boolean;
   } | null;
 }
 

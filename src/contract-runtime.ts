@@ -26,9 +26,17 @@ function compilers<M extends RhoMethod>(method: M): Compiled<M> {
 
 export type ContractProblem = { path: string; keyword: string; message: string; fix: string };
 
+export type SchemaError = {
+  instancePath?: string;
+  schemaPath?: string;
+  keyword?: string;
+  params?: Record<string, unknown>;
+  message?: string;
+};
+
 // A schema path is not advice. Turn the common shapes of refusal into the edit the
 // caller should make, so fixing a request does not require reading the JSON Schema.
-export function fixFor(error: { instancePath?: string; keyword?: string; params?: Record<string, unknown>; message?: string }): string {
+export function fixFor(error: SchemaError): string {
   const field = String(error.instancePath ?? '').replace(/^\//, '').split('/').filter(Boolean).join('.') || 'the request';
   const at = (error.params ?? {}) as Record<string, unknown>;
   switch (error.keyword) {
@@ -39,13 +47,81 @@ export function fixFor(error: { instancePath?: string; keyword?: string; params?
     case 'additionalProperties': return `Remove "${at.additionalProperty}"; it is not part of this body.`;
     case 'pattern': return `"${field}" must match ${String(at.pattern)}.`;
     case 'type': return `"${field}" must be ${String(at.type)}.`;
+    case 'minItems':
+      if (field === 'weights' || field.endsWith('.weights')) {
+        return `"${field}" needs at least ${String(at.limit)} item(s). A split presentation requires at least 2 child nodes and 2 weights; for a single-child group, omit "presentation" or place the split node directly as rootId.`;
+      }
+      return `"${field}" must contain at least ${String(at.limit)} item(s).`;
+    case 'maxItems': return `"${field}" must contain at most ${String(at.limit)} item(s).`;
+    case 'minLength': return `"${field}" must be at least ${String(at.limit)} character(s) long.`;
+    case 'maxLength': return `"${field}" must be at most ${String(at.limit)} character(s) long.`;
+    case 'minimum': return `"${field}" must be >= ${String(at.limit)}.`;
+    case 'exclusiveMinimum': return `"${field}" must be > ${String(at.limit)}.`;
+    case 'maximum': return `"${field}" must be <= ${String(at.limit)}.`;
     case 'oneOf': return `"${field}" must match exactly one accepted shape; each variant may need different fields.`;
     default: return error.message ?? 'The request does not match the schema.';
   }
 }
 
-export function explainSchema(errors: readonly { instancePath?: string; keyword?: string; params?: Record<string, unknown>; message?: string }[] | null | undefined): ContractProblem[] {
-  return (errors ?? []).slice(0, 8).map(error => ({ path: error.instancePath || '/', keyword: error.keyword ?? 'schema', message: error.message ?? '', fix: fixFor(error) }));
+const unionBranchPattern = /^(.*\/(?:oneOf|anyOf))\/(\d+)(\/.*)?$/;
+const directDiscriminatorPattern = /^\/properties\/[^/]+\/(?:const|enum)$/;
+
+// In discriminated `oneOf` / `anyOf` schemas (e.g. GroupPresentation `tabs` vs `split`,
+// CompositionNode `group` vs `view`, CompositionOperation `op`), Ajv evaluates every branch
+// in declaration order and emits `additionalProperties` / `required` noise from branches whose
+// discriminator (`mode`, `kind`, `op`) did not even match. Drop those non-matching sibling
+// branches whenever another branch matched its discriminator and produced a real constraint error.
+function filterDiscriminatedUnionErrors(errors: readonly SchemaError[]): SchemaError[] {
+  if (errors.length <= 1) return [...errors];
+  const rejected = new Map<string, { unionPrefix: string; basePath: string; branches: Set<string> }>();
+  for (const error of errors) {
+    if (error.keyword !== 'const') continue;
+    const match = unionBranchPattern.exec(error.schemaPath ?? '');
+    if (!match || !directDiscriminatorPattern.test(match[3] ?? '')) continue;
+    const unionPrefix = match[1]!, branch = match[2]!;
+    const instancePath = error.instancePath ?? '';
+    const lastSlash = instancePath.lastIndexOf('/');
+    if (lastSlash < 0) continue;
+    const basePath = instancePath.slice(0, lastSlash);
+    const key = `${basePath}\0${unionPrefix}`;
+    let entry = rejected.get(key);
+    if (!entry) { entry = { unionPrefix, basePath, branches: new Set() }; rejected.set(key, entry); }
+    entry.branches.add(branch);
+  }
+  if (!rejected.size) return [...errors];
+
+  const drop = new Set<SchemaError>();
+  const withinBase = (candidatePath: string, basePath: string) =>
+    basePath === '' ? true : candidatePath === basePath || candidatePath.startsWith(basePath + '/');
+
+  for (const { unionPrefix, basePath, branches } of rejected.values()) {
+    const branchError = (e: SchemaError) => {
+      if (!withinBase(e.instancePath ?? '', basePath)) return false;
+      const m = unionBranchPattern.exec(e.schemaPath ?? '');
+      return !!m && m[1] === unionPrefix && branches.has(m[2]!);
+    };
+    const wrapperError = (e: SchemaError) =>
+      (e.keyword === 'oneOf' || e.keyword === 'anyOf') && (e.instancePath ?? '') === basePath && (e.schemaPath ?? '') === unionPrefix;
+    const hasMatchingBranchError = errors.some(e =>
+      withinBase(e.instancePath ?? '', basePath) && !branchError(e) && !wrapperError(e));
+    if (!hasMatchingBranchError) continue;
+    for (const e of errors) {
+      if (branchError(e) || wrapperError(e)) drop.add(e);
+    }
+  }
+  const kept = errors.filter(e => !drop.has(e));
+  return kept.length ? kept : [...errors];
+}
+
+export function explainSchema(errors: readonly SchemaError[] | null | undefined): ContractProblem[] {
+  const filtered = filterDiscriminatedUnionErrors(errors ?? []);
+  // Concrete leaf constraints ahead of generic union wrappers so problems[0] names the real fix.
+  const ranked = [...filtered].sort((a, b) => {
+    const aWrap = a.keyword === 'oneOf' || a.keyword === 'anyOf' ? 1 : 0;
+    const bWrap = b.keyword === 'oneOf' || b.keyword === 'anyOf' ? 1 : 0;
+    return aWrap - bWrap;
+  });
+  return ranked.slice(0, 8).map(error => ({ path: error.instancePath || '/', keyword: error.keyword ?? 'schema', message: error.message ?? '', fix: fixFor(error) }));
 }
 
 export type Validation<M extends RhoMethod> = { ok: true; value: RhoInput<M> } | { ok: false; problems: ContractProblem[] };

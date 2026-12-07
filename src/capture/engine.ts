@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -138,6 +139,66 @@ async function screenshotTarget(page: Page, dest: string, viewId?: string): Prom
   await page.screenshot({ path: dest });
 }
 
+// Preflights split group invariants before calling `composition.apply` so storyboards get an
+// immediate actionable usage error instead of waiting for a server round-trip.
+function validateStoryboardCompositionNodes(stepName: string, nodes: Record<string, unknown>[]): void {
+  for (const node of nodes) {
+    if (node?.kind !== 'group') continue;
+    const pres = node.presentation as { mode?: unknown; weights?: unknown } | undefined;
+    if (!pres || typeof pres !== 'object' || pres.mode !== 'split') continue;
+    const id = typeof node.id === 'string' ? node.id : '<group>';
+    const children = Array.isArray(node.children) ? node.children : [];
+    const weights = Array.isArray(pres.weights) ? pres.weights : [];
+    if (children.length < 2) {
+      throw new CaptureError(
+        'usage',
+        `Step "${stepName}" group "${id}" uses presentation.mode="split" with only ${children.length} child(ren).`,
+        'A split presentation requires at least 2 child nodes and 2 weights. For a single-child group, omit "presentation" or place the 2+ child split group directly as rootId.',
+      );
+    }
+    if (weights.length < 2 || weights.length !== children.length) {
+      throw new CaptureError(
+        'usage',
+        `Step "${stepName}" group "${id}" provides ${weights.length} split weight(s) for ${children.length} child(ren).`,
+        'Provide one positive weight per child (at least 2) when presentation.mode is "split".',
+      );
+    }
+  }
+}
+
+async function summarizeCapturedStages(frames: FrameEntry[]) {
+  const stages: CaptureManifest['stages'] = [];
+  const emptyViews: Array<{ stage: string; viewId: string; component: string }> = [];
+  const unchangedStages: string[] = [];
+  let prevHash = '';
+  for (const f of frames) {
+    const bytes = await fs.readFile(f.file).catch(() => null);
+    const frameSha256 = bytes ? createHash('sha256').update(bytes).digest('hex') : undefined;
+    const identicalToPreviousStage = Boolean(f.index > 0 && frameSha256 && frameSha256 === prevHash);
+    if (frameSha256) prevHash = frameSha256;
+    if (identicalToPreviousStage) unchangedStages.push(f.name);
+    for (const v of f.settle.visibleViews) {
+      if (v.empty) emptyViews.push({ stage: f.name, viewId: v.id, component: v.component });
+    }
+    stages.push({
+      index: f.index,
+      name: f.name,
+      holdMs: f.holdMs,
+      settled: f.settle.settled,
+      settledMs: f.settle.settledMs,
+      page: f.settle.page,
+      compositionId: f.settle.compositionId,
+      compositionVersion: f.settle.compositionVersion,
+      replayAt: f.settle.replayAt,
+      unsettledViews: f.settle.unsettledViews,
+      visibleViews: f.settle.visibleViews,
+      ...(frameSha256 ? { frameSha256 } : {}),
+      ...(f.index > 0 ? { identicalToPreviousStage } : {}),
+    });
+  }
+  return { stages, emptyViews, unchangedStages };
+}
+
 // Replaces portable `{ documentPath: "path/to/file.R" }` bindings in storyboard view nodes with
 // live document references resolved through `document.open`.
 async function resolveCompositionNodes(
@@ -235,8 +296,14 @@ async function executeStoryboardAction(
     let expectedViewIds: string[] | undefined;
     let expectedMinViews: number | undefined;
     if (action.operations) {
+      for (const op of action.operations) {
+        if (Array.isArray((op as { nodes?: unknown }).nodes)) {
+          validateStoryboardCompositionNodes(stepName, (op as { nodes: Record<string, unknown>[] }).nodes);
+        }
+      }
       operations = action.operations;
     } else if (action.rootId && Array.isArray(action.nodes)) {
+      validateStoryboardCompositionNodes(stepName, action.nodes);
       const resolvedNodes = await resolveCompositionNodes(client, projectId, action.nodes, docCache);
       operations = [{ op: 'replace', rootId: action.rootId, nodes: resolvedNodes }];
       const views = resolvedNodes.filter(n => n.kind === 'view' && typeof n.id === 'string');
@@ -403,6 +470,8 @@ export async function captureShot(options: ShotOptions): Promise<CaptureOutcome>
 
         const frame: FrameEntry = { index: 0, name: options.view ? `view:${options.view}` : address.page ?? 'shot', file: frameFile, holdMs: 1000, settle };
         const outputs = await encodeMedia([frame], [{ path: options.out, format: 'png' }]);
+        const stageSummary = await summarizeCapturedStages([frame]);
+        const baseDiag = getDiagnostics();
         const manifest: CaptureManifest = {
           tool: 'rho-capture',
           schemaVersion: 1,
@@ -414,20 +483,12 @@ export async function captureShot(options: ShotOptions): Promise<CaptureOutcome>
           project: { id: options.projectId, ...(options.projectName ? { name: options.projectName } : {}) },
           partial: !settle.settled,
           ...(!settle.settled && settle.reason ? { partialReason: settle.reason } : {}),
-          stages: [{
-            index: 0,
-            name: frame.name,
-            holdMs: frame.holdMs,
-            settled: settle.settled,
-            settledMs: settle.settledMs,
-            page: settle.page,
-            compositionId: settle.compositionId,
-            compositionVersion: settle.compositionVersion,
-            replayAt: settle.replayAt,
-            unsettledViews: settle.unsettledViews,
-          }],
+          stages: stageSummary.stages,
           outputs,
-          diagnostics: getDiagnostics(),
+          diagnostics: {
+            ...baseDiag,
+            ...(stageSummary.emptyViews.length ? { emptyViews: stageSummary.emptyViews } : {}),
+          },
         };
         const manifestPath = options.manifestPath ? await writeManifest(options.manifestPath, manifest, options.extraRedactPrefixes) : undefined;
         return { manifest, manifestPath };
@@ -549,6 +610,8 @@ export async function captureStoryboard(options: ScriptOptions): Promise<Capture
           optimizeGif: options.optimizeGif,
         });
 
+        const stageSummary = await summarizeCapturedStages(frames);
+        const baseDiag = getDiagnostics();
         const manifest: CaptureManifest = {
           tool: 'rho-capture',
           schemaVersion: 1,
@@ -560,20 +623,13 @@ export async function captureStoryboard(options: ScriptOptions): Promise<Capture
           project: { id: options.projectId, ...(options.projectName ? { name: options.projectName } : {}) },
           partial,
           ...(partialReason ? { partialReason } : {}),
-          stages: frames.map(f => ({
-            index: f.index,
-            name: f.name,
-            holdMs: f.holdMs,
-            settled: f.settle.settled,
-            settledMs: f.settle.settledMs,
-            page: f.settle.page,
-            compositionId: f.settle.compositionId,
-            compositionVersion: f.settle.compositionVersion,
-            replayAt: f.settle.replayAt,
-            unsettledViews: f.settle.unsettledViews,
-          })),
+          stages: stageSummary.stages,
           outputs,
-          diagnostics: getDiagnostics(),
+          diagnostics: {
+            ...baseDiag,
+            ...(stageSummary.emptyViews.length ? { emptyViews: stageSummary.emptyViews } : {}),
+            ...(stageSummary.unchangedStages.length ? { unchangedStages: stageSummary.unchangedStages } : {}),
+          },
         };
 
         const manifestPath = options.manifestPath ? await writeManifest(options.manifestPath, manifest, options.extraRedactPrefixes) : undefined;
@@ -981,6 +1037,8 @@ export async function captureReplay(options: ReplayOptions): Promise<CaptureOutc
           optimizeGif: options.optimizeGif,
         });
 
+        const stageSummary = await summarizeCapturedStages(frames);
+        const baseDiag = getDiagnostics();
         const manifest: CaptureManifest = {
           tool: 'rho-capture',
           schemaVersion: 1,
@@ -998,20 +1056,13 @@ export async function captureReplay(options: ReplayOptions): Promise<CaptureOutc
           },
           partial,
           ...(partialReason ? { partialReason } : {}),
-          stages: frames.map(f => ({
-            index: f.index,
-            name: f.name,
-            holdMs: f.holdMs,
-            settled: f.settle.settled,
-            settledMs: f.settle.settledMs,
-            page: f.settle.page,
-            compositionId: f.settle.compositionId,
-            compositionVersion: f.settle.compositionVersion,
-            replayAt: f.settle.replayAt,
-            unsettledViews: f.settle.unsettledViews,
-          })),
+          stages: stageSummary.stages,
           outputs,
-          diagnostics: getDiagnostics(),
+          diagnostics: {
+            ...baseDiag,
+            ...(stageSummary.emptyViews.length ? { emptyViews: stageSummary.emptyViews } : {}),
+            ...(stageSummary.unchangedStages.length ? { unchangedStages: stageSummary.unchangedStages } : {}),
+          },
         };
 
         const manifestPath = options.manifestPath ? await writeManifest(options.manifestPath, manifest, options.extraRedactPrefixes) : undefined;

@@ -18,7 +18,10 @@ import { Requests, publicOperation, requestLimits, type Operation } from './requ
 import { Workspace, workspaceLimits } from './workspace.js';
 import { Interactions, interactionLimits } from './interactions.js';
 import { TaskMap, taskMapLimits } from './task-map.js';
-import { Capabilities } from './capabilities.js';
+import { analysisRunSkillDeclaration, Capabilities, workGraphSkill } from './capabilities.js';
+import { captureSkill } from './capture-skill.js';
+import { studioLayoutSkill } from './studio-layout-skill.js';
+import { skillFileName } from './skill-registry.js';
 import { BrowserAccess, browserLimits, localBrowserId, localBrowserPrincipal } from './browser-access.js';
 import { addToAgent, connectionInstructions, connectLimits, mcpCommand, mcpName, outsideLabel, type OutsideAgent } from './agent-connect.js';
 import { NativeFolderPicker, nativeFolderLimits } from './native-folders.js';
@@ -28,7 +31,7 @@ import { Presentation, presentationWitnessLimits, visibilityLimits } from './pre
 import { presentationSchemas } from './presentation-contracts.js';
 import { isNativeTime } from './native-time.js';
 import { readOperation, type OperationRequest } from './operation-request.js';
-import { isRhoMethod } from './contract-runtime.js';
+import { explainSchema, isRhoMethod } from './contract-runtime.js';
 import type { RhoMethod, RhoOutput } from './contract.generated.js';
 import { TaskRouting } from './task-routing.js';
 import { seedExampleProject, type ExampleSeed } from './example-project.js';
@@ -155,26 +158,6 @@ async function runContext(project: Project, requests: Requests, principal: Princ
   };
 }
 const validators = Object.fromEntries(Object.entries(operations).map(([k, v]) => [k, ajv.compile<any>(v)]));
-// A schema path is not advice. Turn the common shapes of refusal into the edit the
-// caller should make, so fixing a request does not require reading the JSON Schema.
-function fixFor(error: any): string {
-  const field = String(error.instancePath ?? '').replace(/^\//, '').split('/').filter(Boolean).join('.') || 'the request';
-  const at = error.params ?? {};
-  switch (error.keyword) {
-    case 'required': return `Add "${at.missingProperty}"; ${field === 'the request' ? 'the request' : field} requires it.`;
-    case 'dependencies': return `Adding "${at.property}" also requires "${at.missingProperty}".`;
-    case 'enum': return `Use one of: ${(at.allowedValues ?? []).join(', ')}.`;
-    case 'const': return `This value must be ${JSON.stringify(at.allowedValue)}.`;
-    case 'additionalProperties': return `Remove "${at.additionalProperty}"; it is not part of this body.`;
-    case 'pattern': return `"${field}" must match ${at.pattern}.`;
-    case 'type': return `"${field}" must be ${at.type}.`;
-    case 'oneOf': return `"${field}" must match exactly one accepted shape; each variant may need different fields.`;
-    default: return error.message ?? 'The request does not match the schema.';
-  }
-}
-function explainSchema(errors: any[] | null | undefined) {
-  return (errors ?? []).slice(0, 8).map(error => ({ path: error.instancePath || '/', keyword: error.keyword, message: error.message, fix: fixFor(error) }));
-}
 // Filesystem and platform refusals say what to change; anything else keeps the
 // conservative "inspect its state" wording, because the effect is genuinely unknown.
 function explainFailure(e: any): [string, string, Record<string, unknown>] {
@@ -440,6 +423,13 @@ export class RhoService {
       // started a conversation is not held up by its own notification.
       claudePlugins: async (project) => {
         const declared = this.plugins.claudeCode();
+        const rhoClaudeSkills = [workGraphSkill, captureSkill, studioLayoutSkill, analysisRunSkillDeclaration].map(s => ({
+          name: skillFileName(s.id),
+          description: (s.intent ?? s.id).replace(/\s+/g, ' ').trim(),
+          content: s.content,
+        }));
+        const seenNames = new Set(declared.skills.map(s => s.name));
+        const skills = [...declared.skills, ...rhoClaudeSkills.filter(s => !seenNames.has(s.name))];
         const hooks = [...declared.hooks];
         if (process.env.RHO_DISABLE_WORK_DIGEST !== '1') {
           const cliScript = fileURLToPath(new URL('./cli.js', import.meta.url));
@@ -449,9 +439,9 @@ export class RhoService {
             timeoutSeconds: 10,
           });
         }
-        if (!declared.skills.length && !hooks.length) return [];
+        if (!skills.length && !hooks.length) return [];
         const { writeClaudePlugin } = await import('@rho-workspace/plugin-agent/conversation');
-        return [await writeClaudePlugin(path.join(this.state.directory, 'claude-plugins', project.id), { name: 'rho', version: selectedPluginVersions.agent, description: 'Skills and hooks of the plugins selected in Rho.', skills: declared.skills, hooks })];
+        return [await writeClaudePlugin(path.join(this.state.directory, 'claude-plugins', project.id), { name: 'rho', version: selectedPluginVersions.agent, description: 'Skills and hooks of Rho and its selected plugins.', skills, hooks })];
       },
       workDigest: async (project) => {
         const res = await this.workGraph.digest(project, 350, this.graphPorts(project));
@@ -531,8 +521,10 @@ export class RhoService {
     await atomicJson(connectionFile, { url: this.url, token: this.adminToken, apiVersion: '2.0', pid: process.pid });
     // An Agent's connection holds the address it was given. When the address changed, each one
     // that named the earlier address follows, so the Agent's next session reaches this service
-    // with the grant it already has. Its token and methods are unchanged.
+    // with the grant it already has. Default layered-business grants also inherit newly added
+    // capabilities (such as graph.read and read-only skill.list/skill.read) without rotating tokens.
     if (earlierUrl && earlierUrl !== this.url) await this.followAddress(earlierUrl);
+    await this.reconcileAgentGrants();
     return this;
     } catch (e) {
       if (this.server.listening) await new Promise<void>(resolve => this.server.close(() => resolve()));
@@ -551,6 +543,44 @@ export class RhoService {
       } catch { /* left as it was */ }
     }
   }
+  private availableAgentMethods() {
+    return Object.keys(operations).filter(m => !extensionManagement.includes(m) && !m.startsWith('agent.activity.') && !m.startsWith('agent.sessions.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries') && !m.startsWith('requirements.prepare') && !m.startsWith('workspace.restore') && !['task.routing.put', 'binding.activity.append', 'feedback.submit', 'view.observe', 'view.observations.read', 'task.map.respond', 'annotation.decide', 'evidence.export', 'evidence.preview', 'capture.export', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m));
+  }
+  private async defaultLayeredBusinessMethods(project: Project) {
+    const capabilities = new Capabilities(this.plugins, project);
+    const state = await capabilities.state();
+    // Immutable read-only operation Skills (`skill.list`/`skill.read`) guide discovery without
+    // granting authority and power SEP-2640 `skills/list` & `rho tool skills` from one source of truth.
+    const profileMethods = this.availableAgentMethods().filter(m => !['workspace.observe', 'workspace.enhance', 'protocol.describe'].includes(m));
+    const selected = (await Promise.all(profileMethods.map(async method => [method, await capabilities.isAvailable(method, state)] as const))).filter(([, enabled]) => enabled).map(([method]) => method);
+    return [...new Set(['capability.index', 'capability.resolve', ...selected])];
+  }
+  // Existing default layered-business grants created by an earlier Rho version inherit newly
+  // added default operations on upgrade without rotating tokens or widening narrow grants.
+  private async reconcileAgentGrants() {
+    if (!this.plugins.optional('agent')) return;
+    const names = await fs.readdir(this.state.directory).catch(() => [] as string[]);
+    for (const name of names.filter(n => /^agent-[0-9a-f]+\.json$/.test(n))) {
+      const file = path.join(this.state.directory, name);
+      try {
+        const connection = JSON.parse(await fs.readFile(file, 'utf8'));
+        if (typeof connection?.token !== 'string' || typeof connection?.projectId !== 'string') continue;
+        const hash = digest(connection.token);
+        const principal = this.state.principals.find(p => p.tokenHash === hash && p.projectId === connection.projectId && p.profile === 'layered-business' && !p.pluginFilter && !(p.expiresAt && Date.parse(p.expiresAt) <= Date.now()));
+        if (!principal) continue;
+        // Identify default grants explicitly marked or pre-0.5.14 full grants (narrow custom grants stay untouched).
+        const isDefault = principal.defaultGrant === true || (principal.methods.length >= 40 && principal.methods.includes('observation.snapshot') && principal.methods.includes('project.entries'));
+        if (!isDefault) continue;
+        const project = this.state.projects.find(p => p.id === principal.projectId);
+        if (!project || !await fs.stat(project.root).then(s => s.isDirectory(), () => false)) continue;
+        const desired = await this.defaultLayeredBusinessMethods(project);
+        const samePrincipal = canonical([...principal.methods].sort()) === canonical([...desired].sort()) && principal.defaultGrant === true;
+        const sameFile = Array.isArray(connection.methods) && canonical([...connection.methods].sort()) === canonical([...desired].sort());
+        if (!samePrincipal) await this.state.updatePrincipal(principal.id, { methods: desired, defaultGrant: true });
+        if (!sameFile) await atomicJson(file, { ...connection, methods: desired });
+      } catch { /* leave unrecognized or unreadable files untouched */ }
+    }
+  }
   async agentConnection(projectId: string, externalSessionId: string, file: string, methods?: string[], pluginFilter?: string[], profile: 'layered-business' | 'layered-presentation' = 'layered-business', who: { label?: string; conversationId?: string } = {}) {
     requireThat(profile === undefined || ['layered-business', 'layered-presentation'].includes(profile), 'invalid', 'Choose an explicitly supported layered profile.');
     const project = await this.state.project(projectId, this.state.principals.find(p => p.id === 'operator')!);
@@ -558,29 +588,39 @@ export class RhoService {
     const capabilities = new Capabilities(this.plugins, project);
     const state = await capabilities.state();
     // The shared project listing remains available alongside an Agent's native tools.
-    const available = Object.keys(operations).filter(m => !extensionManagement.includes(m) && !m.startsWith('agent.activity.') && !m.startsWith('agent.sessions.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries') && !m.startsWith('requirements.prepare') && !m.startsWith('workspace.restore') && !['task.routing.put', 'binding.activity.append', 'feedback.submit', 'view.observe', 'view.observations.read', 'task.map.respond', 'annotation.decide', 'evidence.export', 'evidence.preview', 'capture.export', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m));
-    const profileMethods = profile === 'layered-presentation' ? ['binding.open', 'capability.index', 'capability.resolve', 'workspace.observe', 'workspace.enhance'] : available.filter(m => !['workspace.observe', 'workspace.enhance', ...(profile ? ['skill.list','skill.read','protocol.describe'] : [])].includes(m));
+    const available = this.availableAgentMethods();
+    const profileMethods = profile === 'layered-presentation' ? ['binding.open', 'capability.index', 'capability.resolve', 'workspace.observe', 'workspace.enhance'] : available.filter(m => !['workspace.observe', 'workspace.enhance', ...(profile ? ['protocol.describe'] : [])].includes(m));
     const selected = methods ?? (profile === 'layered-presentation' ? profileMethods : (await Promise.all(profileMethods.map(async method => [method, await capabilities.isAvailable(method, state)] as const))).filter(([, enabled]) => enabled).map(([method]) => method));
     requireThat(profile !== 'layered-presentation' || selected.every(m => profileMethods.includes(m)), 'scope', 'The selected role cannot receive broader methods.');
     requireThat(selected.every(m => !extensionManagement.includes(m) && !!operations[m] && !m.startsWith('agent.sessions.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries') && !['task.routing.put', 'capture.export', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m)), 'invalid', 'Unknown or operator-only Agent capability.');
     requireThat(await Promise.all(selected.map(method => capabilities.isAvailable(method, state))).then(values => values.every(Boolean)), 'unavailable', 'A requested Agent operation has no selected provider.');
     requireThat(!profile || new Set(['capability.index', 'capability.resolve', ...selected]).size <= layeredGrantLimits.maxMethods, 'limit', `Layered connection methods exceed the ${layeredGrantLimits.maxMethods}-method profile; choose an explicit narrower grant.`, { limit: 'maxMethods', maximum: layeredGrantLimits.maxMethods });
     const id = 'agent:' + digest(projectId + ':' + externalSessionId).slice(0, 32);
+    const isDefaultGrant = methods === undefined && profile === 'layered-business' && !pluginFilter;
     const grantedMethods = [...new Set([...(profile ? ['capability.index', 'capability.resolve'] : ['protocol.describe', 'capability.list']), ...selected])];
+    const connectionMethods = [...new Set([...(profile ? ['capability.index', 'capability.resolve'] : []), ...selected])];
     const existing = this.state.principals.find(p => p.id === id);
     const kept = await fs.readFile(file, 'utf8').then(text => JSON.parse(text), () => null);
     // Repeating the same setup must not disconnect a client already using its grant.
-    // Changed scope, expired access or a stale address still requires a fresh credential.
-    if (existing && !(existing.expiresAt && Date.parse(existing.expiresAt) <= Date.now())
-      && kept?.url === this.url && kept.projectId === projectId && kept.externalSessionId === externalSessionId
+    // Changed scope, expired access or a stale address still requires a fresh credential;
+    // when a default layered-business grant gains new Rho capabilities after an upgrade,
+    // preserve the existing token and refresh its method list in place.
+    const sameIdentity = !!existing && !(existing.expiresAt && Date.parse(existing.expiresAt) <= Date.now())
+      && kept?.projectId === projectId && kept.externalSessionId === externalSessionId
       && typeof kept.token === 'string' && digest(kept.token) === existing.tokenHash
-      && canonical([...existing.methods].sort()) === canonical([...grantedMethods].sort())
-      && kept.profile === profile && canonical(existing.pluginFilter ?? []) === canonical(pluginFilter ?? [])) return kept;
+      && kept.profile === profile && canonical(existing.pluginFilter ?? []) === canonical(pluginFilter ?? []);
+    if (sameIdentity && kept.url === this.url && canonical([...existing.methods].sort()) === canonical([...grantedMethods].sort())) return kept;
+    if (sameIdentity && isDefaultGrant) {
+      const upgraded = { ...kept, url: this.url, methods: connectionMethods };
+      await this.state.updatePrincipal(id, { methods: grantedMethods, defaultGrant: true });
+      await atomicJson(file, upgraded);
+      return upgraded;
+    }
     const token = randomBytes(32).toString('hex');
     this.state.principals = this.state.principals.filter(p => p.id !== id);
     requireThat(!pluginFilter || pluginFilter.every(id => this.plugins.isKnown(id)), 'invalid', 'Unknown MCP plugin filter.');
-    await this.state.addPrincipal({ id, tokenHash: digest(token), projectId, label: who.label ?? externalSessionId, ...(who.conversationId ? { conversationId: who.conversationId } : {}), methods: grantedMethods, ...(profile ? { profile } : {}), ...(pluginFilter ? { pluginFilter } : {}) });
-    const connection = { url: this.url, token, projectId, externalSessionId, methods: [...new Set([...(profile ? ['capability.index', 'capability.resolve'] : []), ...selected])], ...(profile ? { profile } : {}), ...(pluginFilter ? { pluginFilter } : {}), apiVersion: '2.0' as const };
+    await this.state.addPrincipal({ id, tokenHash: digest(token), projectId, label: who.label ?? externalSessionId, ...(who.conversationId ? { conversationId: who.conversationId } : {}), methods: grantedMethods, ...(profile ? { profile } : {}), ...(isDefaultGrant ? { defaultGrant: true } : {}), ...(pluginFilter ? { pluginFilter } : {}) });
+    const connection = { url: this.url, token, projectId, externalSessionId, methods: connectionMethods, ...(profile ? { profile } : {}), ...(pluginFilter ? { pluginFilter } : {}), apiVersion: '2.0' as const };
     await atomicJson(file, connection); return connection;
   }
   private authenticate(req: http.IncomingMessage, method: string) {
@@ -966,7 +1006,10 @@ export class RhoService {
       for (const s of this.subscribers) if (s.principal === b.sessionId) s.response.end('event: session.invalid\ndata: {}\n\n');
       return result;
     }
-    if (method === 'project.list') return this.state.projects.filter(p => this.state.visible(p, principal));
+    if (method === 'project.list') {
+      const visible = this.state.projects.filter(p => this.state.visible(p, principal));
+      return Promise.all(visible.map(async p => (await fs.stat(p.root).then(s => s.isDirectory(), () => false)) ? p : { ...p, missingRoot: true }));
+    }
     if (method === 'project.createWorkspace') return this.serial('projects', async () => {
       const project = await this.state.createWorkspace(b.name, b.selectionIds, b.changeId, principal, this.config.nativeFolders?.maxProjects ?? nativeFolderLimits.maxProjects, this.config.nativeFolders?.maxSources ?? nativeFolderLimits.maxSources);
       this.plugins.sourceFolders.set(project.id, project.sources!); return project;
@@ -1264,7 +1307,9 @@ export class RhoService {
       // it is replaced, and a replacement the Agent then refuses is removed again.
       const connection = await fs.readFile(file, 'utf8').then(text => JSON.parse(text), () => null);
       const kept = !!existing && !(existing.expiresAt && Date.parse(existing.expiresAt) <= Date.now()) && connection?.url === this.url && typeof connection?.token === 'string' && digest(connection.token) === existing.tokenHash;
-      const methods = kept ? existing!.methods.length : (await this.agentConnection(p.id, agent, file, undefined, undefined, 'layered-business', { label: outsideLabel[agent] })).methods.length;
+      // Refresh default methods in place (preserving the existing token when valid) so reconnecting
+      // after a Rho upgrade immediately surfaces new capabilities such as graph.read and skill.list.
+      const methods = (await this.agentConnection(p.id, agent, file, undefined, undefined, 'layered-business', { label: outsideLabel[agent] })).methods.length;
       const binary = agent === 'codex' ? this.config.codex ?? process.env.RHO_CODEX ?? 'codex' : this.config.claude ?? process.env.RHO_CLAUDE ?? 'claude';
       const added = await addToAgent(agent, binary, p.root, mcpName(p.root), mcpCommand(file), { ...connectLimits, ...this.config.connect }).catch(async error => {
         if (!kept) { await this.state.removePrincipal(id); await fs.rm(file, { force: true }); await this.emit(p, 'activity.changed', method); }

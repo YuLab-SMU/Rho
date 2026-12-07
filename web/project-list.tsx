@@ -36,22 +36,28 @@ export function listedProjects(projects: ProjectSummary[]) {
 // cannot be read (a narrower link, an owner that is absent) shows no state rather than a guess.
 export function useProjectStates(client: BrowserClient, projects: ProjectSummary[], enabled: boolean) {
   const [states, setStates] = useState<Record<string, ProjectState>>({});
-  const ids = projects.map(p => p.id).join(',');
+  const pollableIds = projects.filter(p => !p.missingRoot).map(p => p.id).join(',');
   useEffect(() => {
-    if (!enabled || !ids) { setStates({}); return; }
+    if (!enabled || !pollableIds) { setStates({}); return; }
     let live = true;
     const controller = new AbortController();
+    // Remember projects whose folder is gone or outside this tab's scope so we stop
+    // polling them every 5 s instead of emitting repeated 404/403 console noise.
+    const unreachable = new Set<string>();
     const read = async () => {
       if (document.hidden) return;
       const next: Record<string, ProjectState> = {};
-      await Promise.all(ids.split(',').map(projectId => client.call('conversation.list', { projectId }, controller.signal)
-        .then(list => { if (list.conversations.some(c => c.state === 'running')) next[projectId] = 'working'; }, () => undefined)));
+      await Promise.all(pollableIds.split(',').filter(id => !unreachable.has(id)).map(projectId => client.call('conversation.list', { projectId }, controller.signal)
+        .then(list => { if (list.conversations.some(c => c.state === 'running')) next[projectId] = 'working'; }, (err: unknown) => {
+          const kind = (err as { error?: { kind?: string }; kind?: string })?.error?.kind ?? (err as { kind?: string })?.kind;
+          if (kind === 'not_found' || kind === 'scope' || kind === 'unauthorized') unreachable.add(projectId);
+        })));
       if (live) setStates(next);
     };
     void read();
     const timer = setInterval(() => void read(), listLimits.readEveryMs);
     return () => { live = false; controller.abort(); clearInterval(timer); };
-  }, [client, ids, enabled]);
+  }, [client, pollableIds, enabled]);
   return states;
 }
 

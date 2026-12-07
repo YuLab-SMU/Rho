@@ -876,7 +876,8 @@ function App() {
     : section === 'settings' ? { label: 'Project settings', icon: 'context' }
     : null;
   // Each listed project's Agent state; the open project's comes from its own live record.
-  const projectList = listedProjects(projects), projectStates = { ...useProjectStates(client, projectList, !link) };
+  // Skip background polling when the sidebar is hidden (including clean `--chrome stage` captures).
+  const projectList = listedProjects(projects), projectStates = { ...useProjectStates(client, projectList, !link && chrome !== 'stage' && (navigation || screen === 'home')) };
   if (project && agentNow) { if (agentNow.running) projectStates[project.id] = agentNow.waiting ? 'waiting' : 'working'; else delete projectStates[project.id]; }
   const connectionState = <span className={'connection ' + phase} role="status" title={connectionNote}><span className="status-dot" /><span className="connection-label">{phase === 'live' ? 'Connected' : phase === 'offline' ? 'Offline' : 'Connecting'}</span></span>;
   // The sidebar says where the person is and what is going on there: the projects, then the open

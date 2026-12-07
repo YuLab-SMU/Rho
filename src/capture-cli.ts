@@ -115,6 +115,22 @@ function parseOptionalInt(value: string | undefined, flag: string): number | und
   return Number(value.trim());
 }
 
+async function verifyProjectRootOnDisk(client: RhoClient, projectId: string): Promise<string | undefined> {
+  const projects = await client.call('project.list', {}).catch(() => null);
+  if (!Array.isArray(projects)) return undefined;
+  const matched = projects.find(p => p.id === projectId);
+  if (!matched) return undefined;
+  const exists = !matched.missingRoot && await fs.stat(matched.root).then(s => s.isDirectory(), () => false);
+  if (!exists) {
+    throw new CaptureError(
+      'unreachable',
+      `Registered project "${path.basename(matched.root)}" (${projectId}) points to a missing folder on disk: ${matched.root}.`,
+      `Recreate the folder or remove the stale registration with "rho remove ${JSON.stringify(matched.root)}".`,
+    );
+  }
+  return path.basename(matched.root);
+}
+
 async function resolveConnection(opts: {
   folder?: string;
   stateDir?: string;
@@ -123,17 +139,28 @@ async function resolveConnection(opts: {
 }): Promise<{ baseUrl: string; projectId: string; projectName?: string; client?: RhoClient }> {
   if (opts.url && opts.projectId) {
     let client: RhoClient | undefined;
+    let projectName: string | undefined;
     if (opts.stateDir) {
       client = await RhoClient.fromFile(path.join(path.resolve(opts.stateDir), 'connection.json')).catch(() => undefined);
+      if (client) projectName = await verifyProjectRootOnDisk(client, opts.projectId);
     }
-    return { baseUrl: opts.url, projectId: opts.projectId, client };
+    return { baseUrl: opts.url, projectId: opts.projectId, projectName, client };
   }
   if (opts.projectId && opts.stateDir) {
     const client = await RhoClient.fromFile(path.join(path.resolve(opts.stateDir), 'connection.json'));
-    return { baseUrl: client.connection.url, projectId: opts.projectId, client };
+    const projectName = await verifyProjectRootOnDisk(client, opts.projectId);
+    return { baseUrl: client.connection.url, projectId: opts.projectId, projectName, client };
   }
   const asked = path.resolve(opts.folder ?? process.cwd());
-  const folder = await fs.realpath(asked).catch(() => asked);
+  const folder = await fs.realpath(asked).catch(() => null);
+  const isDir = folder ? await fs.stat(folder).then(s => s.isDirectory(), () => false) : false;
+  if (!folder || !isDir) {
+    throw new CaptureError(
+      'unreachable',
+      `Project folder does not exist on disk: ${asked}.`,
+      `Recreate the folder and run "rho open", or remove a stale registration with "rho remove ${JSON.stringify(asked)}".`,
+    );
+  }
   const found = await findProject(folder, opts.stateDir ? path.resolve(opts.stateDir) : null);
   if (!found.found) {
     throw new CaptureError('unreachable', found.message, 'Start Rho and open the project with "rho open <folder>", or pass --url and --project-id.');

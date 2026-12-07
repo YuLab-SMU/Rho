@@ -93,6 +93,18 @@ export interface SettleExpectation {
   minViews?: number;
 }
 
+export interface VisibleViewSummary {
+  id: string;
+  component: string;
+  state: string;
+  width?: number;
+  height?: number;
+  empty?: boolean;
+  hasText?: boolean;
+  hasSvgOrCanvas?: boolean;
+  hasImg?: boolean;
+}
+
 export interface SettleResult {
   settled: boolean;
   settledMs: number;
@@ -101,7 +113,7 @@ export interface SettleResult {
   compositionId: string | null;
   compositionVersion: number | null;
   replayAt: number | null;
-  visibleViews: Array<{ id: string; component: string; state: string }>;
+  visibleViews: VisibleViewSummary[];
   unsettledViews: string[];
   pendingImages: number;
   loadingNodes: number;
@@ -219,6 +231,8 @@ export interface BrowserDiagnostics {
   consoleErrors: string[];
   httpErrors: Array<{ status: number; url: string }>;
   httpErrorsTotal: number;
+  emptyViews?: Array<{ stage: string; viewId: string; component: string }>;
+  unchangedStages?: string[];
 }
 
 export interface CaptureManifest {
@@ -245,6 +259,9 @@ export interface CaptureManifest {
     compositionVersion: number | null;
     replayAt: number | null;
     unsettledViews: string[];
+    visibleViews?: VisibleViewSummary[];
+    frameSha256?: string;
+    identicalToPreviousStage?: boolean;
   }>;
   outputs: OutputArtifact[];
   diagnostics: BrowserDiagnostics;

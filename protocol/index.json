@@ -713,14 +713,14 @@
     "project.create": {
       "summary": "project.create",
       "path": "operations/project.create.json",
-      "bytes": 1709,
-      "sha256": "53b8c9527540f93bcdd8162610bdc70f4820c38928815dfe94b6a25f00cee075"
+      "bytes": 1767,
+      "sha256": "b0cd547bb93a7ac7aaee41e36845ec4e547e370fc871b4704fe9b2d8d7af265e"
     },
     "project.createWorkspace": {
       "summary": "project.createWorkspace",
       "path": "operations/project.createWorkspace.json",
-      "bytes": 1910,
-      "sha256": "8a7fdf424e16cb16b6b1c110ce7c97c7b74153eb50309835feaed037990543c2"
+      "bytes": 1968,
+      "sha256": "77f80be83395db28c5f5eb43829e2f18ab814e1729dae4148bba996d4a3afdfb"
     },
     "project.doctor": {
       "summary": "Report whether this project can actually do work right now: Core binary, Rscript, write access to the project and state folders, plugin selection, Host socket and unfinished runs. Each check carries the next action when it does not pass. It starts no Host and changes nothing.",
@@ -743,8 +743,8 @@
     "project.list": {
       "summary": "project.list",
       "path": "operations/project.list.json",
-      "bytes": 1576,
-      "sha256": "52f3e3180a4799cbe720c82891c54f674cd01fa63d119264e9615f91aa5ffb09"
+      "bytes": 1640,
+      "sha256": "deb0083bf057246c02d5c50d07654167e5bd1f1687be3b238838c8e89577ee05"
     },
     "project.open": {
       "summary": "project.open",
@@ -761,20 +761,20 @@
     "project.pick": {
       "summary": "project.pick",
       "path": "operations/project.pick.json",
-      "bytes": 2212,
-      "sha256": "116b87b79819c1212d674b2c403b2ac870da23c1995438e6c4a134a2d0f4f0ea"
+      "bytes": 2294,
+      "sha256": "e5573c16bd529cb1c899ff918aa0feffb9f94949daec377e81e3b968f9a2892a"
     },
     "project.remove": {
       "summary": "Person at this machine or operator only: take a project off Rho's list. Its folder, its files and the records Rho keeps in it are not touched, and opening the folder again lists it as it was. Rho leaves nothing of its own running in a folder it no longer lists: while an Agent answers there, or a live session, terminal or command of the person runs there, the request is refused with their counts, and with stop: true each is stopped by its owner's own stop, as the person's, before the project is removed; an Agent's idle connection to the project ends with it. No file of the project is read, so one whose folder is gone from disk is removed too. Managed runs belong to Core and are not stopped.",
       "path": "operations/project.remove.json",
-      "bytes": 3325,
-      "sha256": "93ffe44338fa5be0cb2564964fb9eab19fbdb0c27ebabd870072068d8b33900d"
+      "bytes": 3395,
+      "sha256": "bc5dc13f99acc9692f10c6d7595d59869ea20db98b67f6d690e99f9194b6fed1"
     },
     "project.restore": {
       "summary": "Person at this machine or operator only: list a project removed during this run of the service again, as it was, with the access each tab had to it. It starts nothing; what was stopped stays stopped.",
       "path": "operations/project.restore.json",
-      "bytes": 1748,
-      "sha256": "c8db4106e466ac7878fafdc2b5168955b0795251d2aa80bce63addc4c22c55eb"
+      "bytes": 1806,
+      "sha256": "8fbda5b90281492ec7fd5c53a536b72f133a9a9f3066f7f8fabae7085005db04"
     },
     "project.runs": {
       "summary": "Report what this project has run and what it is running: one bounded summary per operation with its execution state, accepted time, author kind, the artifact paths its plan declared, whether each of those files is on disk now, whether the producer wrote a completion inventory, and the recorded integrity and domain states. A declaration, a file on disk and a verified artifact are separate facts. It carries no request body, no code and no output text, and starts nothing.",
@@ -785,8 +785,8 @@
     "project.source.add": {
       "summary": "project.source.add",
       "path": "operations/project.source.add.json",
-      "bytes": 2348,
-      "sha256": "11dd79fc39533aab21fc71ded5f4f152c51abd7635157d71fb9dc3b07af94bd1"
+      "bytes": 2430,
+      "sha256": "425ceb2eba46fca088181d42b8d32ffbe29ca66d56f5b2d90c9cdc723a7e199b"
     },
     "project.source.pick": {
       "summary": "project.source.pick",

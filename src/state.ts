@@ -8,7 +8,7 @@ import type { AddedTo } from './agent-connect.js';
 export interface SourceFolder { id: string; root: string; name: string }
 export interface FolderSelection extends SourceFolder { principalId: string; expiresAt: number }
 export interface Project { id: string; root: string; openedAt: string; nativeSelected?: true; name?: string; sources?: SourceFolder[]; workspace?: true; visibilityRoot?: string; creation?: { id: string; digest: string; author: string }; example?: { version: string } }
-export interface Principal { id: string; tokenHash: string; projectId?: string; methods: string[]; kind?: 'browser'; profile?: 'layered-business' | 'layered-presentation'; pluginFilter?: string[]; projectRoot?: string; selectedProjects?: string[]; expiresAt?: string; label?: string; conversationId?: string; added?: AddedTo; client?: { name: string; version?: string } }
+export interface Principal { id: string; tokenHash: string; projectId?: string; methods: string[]; kind?: 'browser'; profile?: 'layered-business' | 'layered-presentation'; defaultGrant?: boolean; pluginFilter?: string[]; projectRoot?: string; selectedProjects?: string[]; expiresAt?: string; label?: string; conversationId?: string; added?: AddedTo; client?: { name: string; version?: string } }
 export const rhoFolderNote = `# .rho
 
 Rho keeps this project's own state here: Notebook sessions, cells and figures, kept versions of
@@ -19,12 +19,12 @@ The person sees this folder in Rho, a workspace in their web browser. To open it
 
     rho open
 
-To work in it as an Agent, use Rho's tools rather than these files: from your shell now with
-\`rho tool index --as NAME\` (\`rho tool --help\`), or as an MCP server that
-\`rho connect . --as NAME\` adds to your client. Run R and Python in the project's Notebook
-(\`kernel.run\`), so the person sees each step and figure on the page. When you tell them what
-you did, tell them where to look: this project's page in their browser, whose address
-\`rho open --no-browser\` prints (without \`--no-browser\` it also opens the page).
+To work in it as an Agent, use Rho's tools rather than these files:
+- \`rho graph digest\` / \`rho tool graph_read --as NAME\`: orient on work lines, multi-session history, stale notes claims and file lineage before scanning folders.
+- \`rho tool index --as NAME\` and \`rho tool skills --as NAME\` (\`rho tool --help\`): call Rho's tools and read canonical operation Skills from your shell now.
+- \`rho connect . --as NAME\`: add Rho as an MCP server to your client for new sessions.
+- \`rho capture --help\`: capture Paint-Settled WebUI screenshots, multi-pane storyboards, motion videos or read-only conversation replays.
+Run R and Python in the project's Notebook (\`kernel.run\`), so the person sees each step and figure on the page. When you tell them what you did, tell them where to look: this project's page in their browser, whose address \`rho open --no-browser\` prints (without \`--no-browser\` it also opens the page).
 
 When the person asks for a Rho plugin, use Rho's independent package path. Run
 \`rho plugin create <directory> --id <id>\`, then \`rho plugin check <directory>\` and
@@ -101,6 +101,13 @@ export class State {
     this.principalWrites = write; return write;
   }
   async addPrincipal(principal: Principal) { this.principals.push(principal); await this.persistPrincipals(); }
+  async updatePrincipal(id: string, patch: Partial<Principal>) {
+    const principal = this.principals.find(p => p.id === id);
+    if (!principal) return false;
+    Object.assign(principal, patch);
+    await this.persistPrincipals();
+    return true;
+  }
   async removePrincipal(id: string) { this.principals = this.principals.filter(p => p.id !== id); await this.persistPrincipals(); }
   // Which Agent outside Rho a grant was added to, kept with the grant it serves.
   // The MCP client that last used a grant, as it named itself; kept with the grant it used.

@@ -60,6 +60,9 @@
         },
         "nativeSelected": {
           "type": "boolean"
+        },
+        "missingRoot": {
+          "type": "boolean"
         }
       },
       "required": [
