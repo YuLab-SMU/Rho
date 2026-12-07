@@ -25,6 +25,8 @@ import { useEventMarks } from './timeline-events.js';
 import { useMeaning } from './meaning.js';
 import { ChoiceOptions } from './choices.js';
 import type { Holds } from '../src/file-describer.js';
+import { resolveQuoteLine } from '../src/graph/hash.js';
+import { useGraphProjection } from './use-graph-projection.js';
 import './graph.css';
 
 // The project's work as one graph read at several levels (src/work-layers.ts). It opens on the
@@ -35,11 +37,11 @@ import './graph.css';
 // them. Every session's whole record is read; what is drawn is what is open.
 
 const plural = (n: number, one: string, many = one + 's') => n.toLocaleString() + ' ' + (n === 1 ? one : many);
-const levelLabel: Record<WorkNode['level'], string> = { workspace: 'Workspace', line: 'Line of work', ask: 'Message', activity: 'Activity', step: 'Step' };
+const levelLabel: Record<WorkNode['level'], string> = { workspace: 'Workspace', line: 'Line of work', talk: 'Conversation', ask: 'Message', activity: 'Activity', step: 'Step' };
 const activityIcon: Record<string, IconName> = { look: 'search', cells: 'braces', build: 'code', notes: 'document', answer: 'chat' };
 const stepIcon = (node: WorkNode): IconName => node.action === 'say' ? 'chat' : node.action === 'error' ? 'info' : node.action === 'read' ? 'eye' : node.action === 'edit' || node.action === 'write' ? 'pencil'
   : node.action === 'execute' ? 'run' : node.action === 'search' ? 'search' : node.record?.operation === 'kernel.run' ? 'braces' : 'tool';
-const workIcon = (node: WorkNode): IconName => node.level === 'line' ? 'workflow' : node.level === 'ask' ? (node.person ? 'code' : node.terminal ? 'monitor' : 'question') : node.level === 'activity' ? activityIcon[node.kind ?? ''] ?? 'tool' : stepIcon(node);
+const workIcon = (node: WorkNode): IconName => node.level === 'line' ? 'workflow' : node.level === 'talk' ? (node.person ? 'code' : node.terminal ? 'monitor' : 'chat') : node.level === 'ask' ? (node.person ? 'code' : node.terminal ? 'monitor' : 'question') : node.level === 'activity' ? activityIcon[node.kind ?? ''] ?? 'tool' : stepIcon(node);
 const fileIcon = (category: FileKind): IconName => category === 'figures' ? 'image' : category === 'code' ? 'code' : category === 'notes' ? 'document' : category ? 'table' : 'file';
 const fileLabel = (category: FileKind) => ({ data: 'Data', code: 'Script', results: 'Result', figures: 'Figure', notes: 'Note' } as Record<string, string>)[category ?? ''] ?? 'File';
 const isPicture = (path: string) => /\.(png|jpe?g|svg)$/i.test(path);
@@ -66,8 +68,14 @@ const talkId = (conversationId: string) => 't:' + conversationId;
 function targetOf(layers: WorkLayers, id: string | null): Target | null {
   if (!id) return null;
   const node = layers.nodes.get(id);
-  if (node) return { kind: 'work', node };
-  if (id.startsWith('t:')) { for (const line of layers.nodes.get(layers.root)!.children) { const talk = talksOf(layers, line).find(t => talkId(t.id) === id); if (talk) return { kind: 'talk', talk }; } return null; }
+  if (node && node.level !== 'talk') return { kind: 'work', node };
+  if (id.startsWith('t:')) {
+    for (const line of layers.nodes.get(layers.root)!.children) {
+      const talk = talksOf(layers, line).find(t => (t.nodeId ?? talkId(t.id)) === id || talkId(t.id) === id);
+      if (talk) return { kind: 'talk', talk };
+    }
+    return node ? { kind: 'work', node } : null;
+  }
   const claim = layers.claims.find(c => c.id === id);
   if (claim) return { kind: 'claim', claim };
   const cut = id.indexOf('|');
@@ -106,22 +114,62 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
   onFollow: () => void; onStopFollowing: () => void; onStudio: (compositionId: string, viewId?: string) => void; workspace: () => string;
   onAbout: (pluginId: string) => void; onAgent: (conversationId?: string) => void;
 }) {
-  const { turns: messages, sessions, read, problem, loading, omitted } = useTurns(client, snapshot, undefined, true);
-  // With what was typed in the project's terminals.
-  const terminalTurns = useTerminalTurns(client, snapshot, messages);
-  const notebook = useNotebookTurns(client, snapshot, terminalTurns);
-  const turns = notebook.turns;
+  const serverProj = useGraphProjection(client, snapshot, !!agentNow?.running);
+  const useFallback = !serverProj.supported;
+  const fallbackSnapshot = useMemo(() => (useFallback ? snapshot : { ...snapshot, conversations: [] }), [useFallback, snapshot]);
+  const { turns: messages, sessions, read, problem, loading: fallbackLoading, omitted } = useTurns(client, fallbackSnapshot, undefined, useFallback);
+  // With what was typed in the project's terminals (fallback path for narrowed paired links without project.graph.read).
+  const terminalTurns = useTerminalTurns(client, fallbackSnapshot, messages);
+  const notebook = useNotebookTurns(client, fallbackSnapshot, terminalTurns);
+  const turns = serverProj.supported ? serverProj.turns : notebook.turns;
+  const loading = serverProj.supported ? serverProj.loading : fallbackLoading;
+  const nbLoading = serverProj.supported ? false : notebook.loading;
   const { marks: allMarks } = useEventMarks(client, snapshot, turns);
   const marks = useMemo(() => withoutGraphNotebookMarks(allMarks, turns), [allMarks, turns]);
-  const graphProblem = problem || notebook.problem;
+  const graphProblem = serverProj.supported ? serverProj.problem : (problem || notebook.problem);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { if (!agentNow?.running) return; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [agentNow?.running]);
-  const graphFiles = useMemo(() => files.files.map(f => ({ path: f.path, bytes: f.bytes, modifiedAt: f.modifiedAt, category: f.category })), [files.files]);
+  const graphFiles = useMemo(() => (serverProj.supported && serverProj.files.length ? serverProj.files : files.files.map(f => ({ path: f.path, bytes: f.bytes, modifiedAt: f.modifiedAt, category: f.category }))), [serverProj.supported, serverProj.files, files.files]);
+  const effectiveNotes = notesText || serverProj.notesText;
   // The behaviour graph: every recorded action and file version. The levels are built on it.
-  const process = useMemo(() => foldVersions(buildWorkGraph({ turns, files: graphFiles, project: snapshot.project, kindOf, now: agentNow?.running ? now : Date.now() })),
-    [turns, graphFiles, snapshot.project, agentNow?.running ? now : 0]);
-  const meaning = useMeaning(client, snapshot, process, graphFiles, notesText, turns);
-  const layers = useMemo(() => buildWorkLayers({ turns, graph: process, project: snapshot.project, meanings: meaning.meanings, traces: meaning.traces, now: agentNow?.running ? now : Date.now() }), [turns, process, meaning.meanings, meaning.traces]);
+  const process = useMemo(() => foldVersions(buildWorkGraph({
+    turns,
+    files: graphFiles,
+    project: snapshot.project,
+    kindOf,
+    ...(serverProj.supported ? { cells: serverProj.cells, scriptAst: serverProj.scriptAst } : {}),
+    now: agentNow?.running ? now : Date.now(),
+  })), [turns, graphFiles, snapshot.project, serverProj.supported, serverProj.revision, agentNow?.running ? now : 0]);
+  const meaning = useMeaning(client, snapshot, process, graphFiles, effectiveNotes, turns);
+  const layers = useMemo(() => {
+    const built = buildWorkLayers({
+      turns,
+      graph: process,
+      project: snapshot.project,
+      meanings: meaning.meanings,
+      traces: meaning.traces,
+      ...(serverProj.supported ? { scriptAst: serverProj.scriptAst } : {}),
+      now: agentNow?.running ? now : Date.now(),
+    });
+    // Overlay persistent server claim_birth_ledger staleness & changedByStep attribution when available
+    if (serverProj.supported && serverProj.claimsById.size > 0) {
+      for (const c of built.claims) {
+        const srv = serverProj.claimsById.get(c.id);
+        if (!srv) continue;
+        if (srv.substantiveAt) c.substantiveAt = Date.parse(srv.substantiveAt);
+        if (Array.isArray(srv.staleFiles) && srv.staleFiles.length > 0 && c.trace) {
+          for (const sf of srv.staleFiles) {
+            const tf = c.trace.files.find(x => x.path === sf.path);
+            if (tf) {
+              tf.later = sf.reason;
+              if (sf.changedByStep) tf.changedByStep = sf.changedByStep;
+            }
+          }
+        }
+      }
+    }
+    return built;
+  }, [turns, process, meaning.meanings, meaning.traces, serverProj.supported, serverProj.revision]);
   const lines = layers.nodes.get(layers.root)!.children.map(id => layers.nodes.get(id)!);
 
   // What is open. A project with one line of work opens on it; otherwise on the lines.
@@ -130,7 +178,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
   const [open, setOpen] = useState<Set<string>>(() => { try { const kept = sessionStorage.getItem(storeKey); if (kept) { stored.current = true; return new Set(JSON.parse(kept) as string[]); } } catch { /* this page only */ } return new Set(); });
   useEffect(() => { if (stored.current) try { sessionStorage.setItem(storeKey, JSON.stringify([...open])); } catch { /* this page only */ } }, [open]);
   const only = lines.filter(l => !l.quiet).length === 1 && lines.length <= 3 ? lines.find(l => !l.quiet)!.id : lines.length === 1 ? lines[0]!.id : null;
-  useEffect(() => { if (only && !stored.current && !loading && !notebook.loading) setOpen(new Set([only])); }, [only, loading, notebook.loading]);
+  useEffect(() => { if (only && !stored.current && !loading && !nbLoading) setOpen(new Set([only, ...(layers.nodes.get(only)?.children.filter(cid => layers.nodes.get(cid)?.level === 'talk') ?? [])])); }, [only, loading, nbLoading]);
 
   const newest = useCallback((path: string) => [...(layers.artifacts.get(path)?.nodes ?? [])].reverse().find(n => n.resource) ?? layers.artifacts.get(path)?.nodes.at(-1), [layers]);
   const scene = useMemo(() => layoutLayers(layers, open, { figure: path => isPicture(path) && !!newest(path)?.resource }), [layers, open, newest]);
@@ -149,6 +197,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
       if (target.claim.written) work.add(target.claim.written);
     } else if (target.kind === 'talk') {
       on.add(target.talk.line);
+      if (target.talk.nodeId) on.add(target.talk.nodeId);
       for (const ask of target.talk.asks) { work.add(ask.id); for (const t of layers.touches) if (ancestors(layers, t.work).includes(ask.id)) paths.add(t.path); }
     } else if (target.kind === 'file') {
       paths.add(target.path);
@@ -174,7 +223,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
     if (target.kind === 'talk') for (const ask of target.talk.asks) add(ask.id);
     else if (target.kind === 'file') { for (const t of layers.touches) if (t.path === target.path) add(t.work); }
     else if (target.kind === 'claim') { for (const w of support(layers, target.claim.paths).work) add(w); if (target.claim.written) add(target.claim.written); }
-    else if (target.node.level === 'line') for (const id of target.node.children) add(id);
+    else if (target.node.level === 'line') for (const t of talksOf(layers, target.node.id)) for (const a of t.asks) add(a.id);
     else if (target.node.level !== 'workspace') add(target.node.id);
     const node = target.kind === 'work' ? target.node : null;
     return { turns, span: node && (node.level === 'activity' || node.level === 'step') ? { start: node.start, end: node.end } : null };
@@ -288,13 +337,26 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
     const p = items.get(id), v = viewNow.current, opening = wanted ?? !open.has(id);
     if (opening === open.has(id)) return;
     stored.current = true; touched.current = true;
-    if (p) anchor.current = { id, x: p.x * v.k + v.x, y: p.y * v.k + v.y, bring: opening && layers.nodes.get(id)?.level === 'line' };
-    setOpen(prev => { const next = new Set(prev); if (opening) next.add(id); else next.delete(id); return next; });
+    const node = layers.nodes.get(id);
+    if (p) anchor.current = { id, x: p.x * v.k + v.x, y: p.y * v.k + v.y, bring: opening && node?.level === 'line' };
+    setOpen(prev => {
+      const next = new Set(prev);
+      if (opening) {
+        next.add(id);
+        // Opening a multi-conversation line with up to 4 talks expands its talk headers immediately so messages are visible in one click.
+        if (node?.level === 'line' && node.children.length <= 4) {
+          for (const cid of node.children) if (layers.nodes.get(cid)?.level === 'talk') next.add(cid);
+        }
+      } else {
+        next.delete(id);
+      }
+      return next;
+    });
   }
   // Shows a node however deep it is: everything above it opens, and it is chosen and brought into view.
   const [seeking, setSeeking] = useState<string | null>(null);
   function reveal(id: string) {
-    if (id.startsWith('t:')) { touched.current = true; setSelected(id); return; }
+    if (id.startsWith('t:') && !layers.nodes.has(id)) { touched.current = true; setSelected(id); return; }
     const claim = layers.claims.find(c => c.id === id), cut = id.indexOf('|');
     const above = claim ? [claim.line] : layers.nodes.has(id) ? ancestors(layers, id).slice(1).filter(a => a !== layers.root) : cut > 0 ? [id.slice(0, cut)] : [];
     stored.current = true; touched.current = true;
@@ -314,7 +376,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
   // Following keeps the Agent in view: its line and message open, and the node it is on stays on screen.
   useEffect(() => {
     if (!following || !live?.work || cursor !== null) return;
-    const above = ancestors(layers, live.work).filter(id => { const level = layers.nodes.get(id)!.level; return level === 'line' || level === 'ask'; });
+    const above = ancestors(layers, live.work).filter(id => { const level = layers.nodes.get(id)!.level; return level === 'line' || level === 'talk' || level === 'ask'; });
     if (above.some(id => !open.has(id))) { setOpen(prev => new Set([...prev, ...above])); return; }
     const p = liveItem && items.get(liveItem), box = canvas.current?.getBoundingClientRect(), v = viewNow.current;
     if (!p || !box) return;
@@ -398,12 +460,12 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
   const chosenTalk = target?.kind === 'talk' ? target.talk.id : target?.kind === 'work' ? target.node.conversationId ?? null : null, liveTalk = talkOf(live?.work);
   const holds = (path: string) => meaning.holds(path);
 
-  if (!loading && !notebook.loading && !scene.items.length && !marks.length) return <section className="graph-page"><GraphHead counts={null} /><div className="studio-empty"><span className="empty-symbol"><Icon name="graph" size={26} stroke={1.5} /></span><h2>{graphProblem ? 'Work could not be read' : 'Nothing to draw yet'}</h2>
+  if (!loading && !nbLoading && !scene.items.length && !marks.length) return <section className="graph-page"><GraphHead counts={null} /><div className="studio-empty"><span className="empty-symbol"><Icon name="graph" size={26} stroke={1.5} /></span><h2>{graphProblem ? 'Work could not be read' : 'Nothing to draw yet'}</h2>
     <p>{graphProblem ? 'Earlier records are kept. This page will retry.' : 'Work recorded in this project appears here, including sessions observed from your Agent’s own window.'}</p>
     {graphProblem && <p className="inline-error" role="alert">{graphProblem}</p>}
     <div className="empty-actions"><button className="primary" onClick={() => onAgent()}><Icon name="prompt" size={17} stroke={1.6} /><span>Ask Agent</span></button></div></div></section>;
   return <section className="graph-page" aria-labelledby="graph-title">
-    <GraphHead counts={counts} omitted={omitted + notebook.omitted} reading={read < sessions.length ? { read, of: sessions.length } : null}>
+    <GraphHead counts={counts} omitted={serverProj.supported ? 0 : omitted + notebook.omitted} reading={!serverProj.supported && read < sessions.length ? { read, of: sessions.length } : null}>
       {open.size > 0 && <button className="small-button" onClick={() => { stored.current = true; touched.current = false; setSelected(null); setOpen(new Set()); }}>Close all</button>}
       <label className="graph-search"><Icon name="search" size={15} /><input type="search" placeholder="Find in all the work" aria-label="Find in all the work" value={query} onChange={e => setQuery(e.target.value)}
         onKeyDown={e => { if (e.key === 'Enter' && found?.raw.length) reveal(found.raw[0]!); }} />{found && <small>{found.raw.length}</small>}</label>
@@ -456,7 +518,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
           </div>}
         </>}
       </div>
-      {target && <Inspector key={selected} target={target} layers={layers} process={process} turns={turns} holds={holds} newest={newest} waiting={waiting && waitingWork === selected ? waiting.waiting! : undefined} client={client} snapshot={snapshot} principalId={principalId} workspace={workspace}
+      {target && <Inspector key={selected} target={target} layers={layers} process={process} turns={turns} notesText={effectiveNotes} holds={holds} newest={newest} waiting={waiting && waitingWork === selected ? waiting.waiting! : undefined} client={client} snapshot={snapshot} principalId={principalId} workspace={workspace}
         cursor={cursor} agentOf={agentOf} onStudio={onStudio} onAgent={onAgent} onSelect={reveal} onOpenAll={openAll} onClose={() => setSelected(null)} />}
     </div>
     {(process.events.length > 0 || marks.length > 0) && <Timeline graph={process} marks={marks} cursor={cursor} playing={playing} running={!!agentNow?.running} speed={speed} onSpeed={setSpeed}
@@ -478,8 +540,9 @@ const Flag = ({ text, waiting }: { text: string; waiting: boolean }) => <span cl
 // What a line of work comes to, in the few words its card and its frame both carry.
 function lineFacts(layers: WorkLayers, node: WorkNode) {
   const claims = layers.claims.filter(c => c.line === node.id), findings = claims.filter(c => c.kind === 'finding').length, choices = claims.length - findings;
-  const made = lineFiles(layers, node.id).made.length, failedAsks = node.children.filter(id => layers.nodes.get(id)!.state === 'failed').length;
-  const asks = node.children.filter(id => { const ask = layers.nodes.get(id)!; return !ask.terminal && !ask.person; }).length;
+  const lineAsks = talksOf(layers, node.id).flatMap(t => t.asks);
+  const made = lineFiles(layers, node.id).made.length, failedAsks = lineAsks.filter(a => a.state === 'failed').length;
+  const asks = lineAsks.filter(ask => !ask.terminal && !ask.person).length;
   return [asks ? plural(asks, 'message') : '', plural(node.steps, 'step'), made ? plural(made, 'file') + ' made' : '', findings ? plural(findings, 'finding') : '', choices ? plural(choices, 'choice') : '', failedAsks ? failedAsks + ' failed' : ''].filter(Boolean);
 }
 
@@ -521,13 +584,14 @@ function Frame({ item, node, layers, selected, dimmed, onSelect, onToggle }: { i
 function WorkRow({ item, node, selected, dimmed, later, current, flag, waiting, onSelect, onToggle }: CardProps & { node: WorkNode; current: boolean; flag: string | null; waiting: boolean; onToggle: () => void }) {
   const can = node.level !== 'step' && node.children.length > 0;
   const bad = node.level === 'step' ? node.failed > 0 : node.level === 'ask' && node.state === 'failed';
-  const meta = node.level === 'ask' ? [node.agent, plural(node.steps, 'step'), took(node), askEnd(node)].filter(Boolean).join(' · ')
+  const meta = node.level === 'talk' ? [node.agent, plural(node.children.length, node.terminal ? 'command' : 'message'), plural(node.steps, 'step')].filter(Boolean).join(' · ')
+    : node.level === 'ask' ? [node.agent, plural(node.steps, 'step'), took(node), askEnd(node)].filter(Boolean).join(' · ')
     : node.level === 'activity' ? [plural(node.steps, 'step'), node.rounds && node.rounds > 1 ? node.rounds + ' rounds' : '', node.failed ? node.failed + ' failed' : ''].filter(Boolean).join(' · ')
     : [node.outcome && node.outcome !== 'returned' && node.outcome !== 'said' ? (outcomes[node.outcome] ?? node.outcome) : '', clock(node.end, true)].filter(Boolean).join(' · ');
   return <div className={'graph-node lg-row level-' + node.level + (item.open ? ' open' : '') + (node.kind ? ' kind-' + node.kind : '') + (node.action ? ' action-' + node.action : '')} data-node={item.id} data-kind={node.level} style={place(item)}
     data-selected={selected || undefined} data-dimmed={dimmed || undefined} data-later={later || undefined} data-current={current || undefined} data-bad={bad || undefined} data-live={flag ? '' : undefined}>
     {flag && <Flag text={flag} waiting={waiting} />}
-    {can && <button className={'lg-toggle' + (item.open ? ' open' : '')} aria-expanded={!!item.open} aria-label={(item.open ? 'Close ' : 'Open ') + node.title} title={item.open ? 'Close' : node.level === 'ask' ? 'Show its activities' : 'Show its steps'} onClick={onToggle}><Icon name="chevron" size={13} /></button>}
+    {can && <button className={'lg-toggle' + (item.open ? ' open' : '')} aria-expanded={!!item.open} aria-label={(item.open ? 'Close ' : 'Open ') + node.title} title={item.open ? 'Close' : node.level === 'talk' ? 'Show its messages' : node.level === 'ask' ? 'Show its activities' : 'Show its steps'} onClick={onToggle}><Icon name="chevron" size={13} /></button>}
     <button className="lg-main" aria-pressed={selected} aria-label={`${node.person ? 'Notebook work' : levelLabel[node.level]}: ${node.title}. ${meta}`} onClick={onSelect} onDoubleClick={can ? onToggle : undefined}>
       <span className="graph-node-icon"><Icon name={workIcon(node)} size={node.level === 'step' ? 12 : 14} stroke={1.8} /></span>
       <span className="lg-text"><strong className="lg-title" title={node.level === 'ask' ? node.text : node.record?.detail ?? node.title}>{node.title}</strong>
@@ -549,8 +613,8 @@ function FileCard({ item, artifact, category, holds, from, client, snapshot, nea
 }
 
 function ClaimCard({ item, claim, selected, dimmed, later, onSelect }: CardProps & { claim: Claim }) {
-  // A file written again on disk since may hold the same bytes; only a newer kept version says it changed.
-  const stale = claim.trace?.files.some(f => f.later === 'kept') ? 'A file it names has a newer version' : '';
+  const staleBy = claim.trace?.files.find(f => f.later)?.changedByStep;
+  const stale = staleBy ? 'Changed since by ' + staleBy.title : claim.trace?.files.some(f => f.later === 'kept') ? 'A file it names has a newer version' : '';
   const note = grounds[claim.ground] || stale;
   return <button className={'graph-node lg-claim kind-' + claim.kind} data-node={item.id} data-kind={claim.kind} style={place(item)} aria-pressed={selected} aria-label={`${claim.kind === 'finding' ? 'Finding' : 'Choice'}: ${claim.text}${note ? '. ' + note : ''}`}
     data-dimmed={dimmed || undefined} data-later={later || undefined} data-ground={claim.ground} onClick={onSelect}>
@@ -635,8 +699,8 @@ function MiniMap({ scene, view, canvas, dim, live, moves, onMove }: { scene: Sce
 
 // The person's own place to read what is chosen: a level of the work with what it holds, a step's
 // record as it was kept, a file with its kept version, or a statement with what it rests on.
-function Inspector({ target, layers, process, turns, holds, newest, waiting, client, snapshot, principalId, workspace, cursor, agentOf, onStudio, onAgent, onSelect, onOpenAll, onClose }: {
-  target: Target; layers: WorkLayers; process: Graph; turns: GraphTurn[]; holds: (path: string) => Holds | undefined; newest: (path: string) => GraphNode | undefined; waiting?: NonNullable<GraphNode['waiting']>;
+function Inspector({ target, layers, process, turns, notesText, holds, newest, waiting, client, snapshot, principalId, workspace, cursor, agentOf, onStudio, onAgent, onSelect, onOpenAll, onClose }: {
+  target: Target; layers: WorkLayers; process: Graph; turns: GraphTurn[]; notesText: string; holds: (path: string) => Holds | undefined; newest: (path: string) => GraphNode | undefined; waiting?: NonNullable<GraphNode['waiting']>;
   client: BrowserClient; snapshot: WorkspaceSnapshot; principalId?: string; workspace: () => string; cursor: number | null; agentOf: (conversationId: string) => string | undefined;
   onStudio: (compositionId: string, viewId?: string) => void; onAgent: (conversationId?: string) => void; onSelect: (id: string) => void; onOpenAll: (id: string) => void; onClose: () => void;
 }) {
@@ -685,7 +749,7 @@ function Inspector({ target, layers, process, turns, holds, newest, waiting, cli
         <Touched layers={layers} under={node.id} fileLink={fileLink} />
         <h3 className="caption">Its steps, as recorded</h3><ol className="lg-steps">{node.children.map(id => { const s = work(id)!; return <li key={id} data-bad={s.failed > 0 || undefined}><time>{clock(s.end, true)}</time><button className="graph-link" onClick={() => onSelect(id)}><Icon name={stepIcon(s)} size={13} /><span>{s.title}</span></button></li>; })}</ol></section>}
       {node?.level === 'step' && <StepSaid node={node} turns={turns} layers={layers} client={client} snapshot={snapshot} cursor={cursor} fileLink={fileLink} />}
-      {claim && <ClaimSaid claim={claim} layers={layers} client={client} snapshot={snapshot} agentOf={agentOf} onAgent={onAgent} onSelect={onSelect} fileLink={fileLink} openPath={path => shell?.openPath?.(path)} />}
+      {claim && <ClaimSaid claim={claim} notesText={notesText} layers={layers} client={client} snapshot={snapshot} agentOf={agentOf} onAgent={onAgent} onSelect={onSelect} fileLink={fileLink} openPath={path => shell?.openPath?.(path)} onOpenNotes={() => void openFile('project-notes.md')} />}
       {target.kind === 'file' && <FileSaid path={target.path} line={line} layers={layers} process={process} node={newest(target.path)} holds={holds(target.path)} client={client} snapshot={snapshot} cursor={cursor} placing={placing} onOpen={() => void openFile(target.path)} onSelect={onSelect} onReview={id => shell?.openReview?.(id)} />}
       {problem && <p className="canvas-note" role="alert">{problem}</p>}
     </div>
@@ -757,18 +821,19 @@ function StepSaid({ node, turns, layers, client, snapshot, cursor, fileLink }: {
 
 // A statement of the notes with the record behind it: the files it names as the versions kept
 // then, the steps that made them, and the step that wrote the statement.
-function ClaimSaid({ claim, layers, client, snapshot, agentOf, onAgent, onSelect, fileLink, openPath }: { claim: Claim; layers: WorkLayers; client: BrowserClient; snapshot: WorkspaceSnapshot; agentOf: (conversationId: string) => string | undefined;
-  onAgent: (conversationId?: string) => void; onSelect: (id: string) => void; fileLink: (path: string, note?: string) => ReactNode; openPath: (path: string) => void }) {
+function ClaimSaid({ claim, notesText, layers, client, snapshot, agentOf, onAgent, onSelect, fileLink, openPath, onOpenNotes }: { claim: Claim; notesText: string; layers: WorkLayers; client: BrowserClient; snapshot: WorkspaceSnapshot; agentOf: (conversationId: string) => string | undefined;
+  onAgent: (conversationId?: string) => void; onSelect: (id: string) => void; fileLink: (path: string, note?: string) => ReactNode; openPath: (path: string) => void; onOpenNotes: () => void }) {
   const behind = useMemo(() => support(layers, claim.paths), [layers, claim]);
   const steps = [...behind.work].map(id => layers.nodes.get(id)).filter((n): n is WorkNode => !!n).sort((a, b) => a.start - b.start);
   const parts = [...new Set(steps.map(s => s.level === 'step' ? s.parent! : s.id))].map(id => layers.nodes.get(id)!);
   const written = claim.trace?.written, line = layers.nodes.get(claim.line);
+  const resolvedLine = useMemo(() => claim.quote && notesText ? resolveQuoteLine(notesText, claim.quote, claim.statement.line) + 1 : claim.statement.line + 1, [claim, notesText]);
   return <section className="graph-said meaning-said">
     {claim.kind === 'choice' ? <ChoiceOptions statement={claim.statement} trace={claim.trace} conversationId={line?.section?.conversationId ?? null} client={client} projectId={snapshot.project.id} onPath={openPath} onSent={id => onAgent(id)} />
       : <p className="meaning-statement">{claim.text}</p>}
     <div className="meaning-trace">
       <h3 className="caption">Rests on</h3>
-      {claim.paths.length ? <ul className="graph-relations">{claim.paths.map(path => { const f = claim.trace?.files.find(x => x.path === path); return fileLink(path, f ? (f.kept ? 'version kept ' + clock(f.kept.at) : 'no version kept') + (f.later === 'kept' ? ' · a newer version was kept since' : f.later === 'written' ? ' · written again since' : '') : undefined); })}</ul>
+      {claim.paths.length ? <ul className="graph-relations">{claim.paths.map(path => { const f = claim.trace?.files.find(x => x.path === path); return fileLink(path, f ? (f.kept ? 'version kept ' + clock(f.kept.at) : 'no version kept') + (f.changedByStep ? ' · changed since by ' + f.changedByStep.title : f.later === 'kept' ? ' · a newer version was kept since' : f.later === 'written' ? ' · written again since' : '') : undefined); })}</ul>
         : <p className="graph-facts">It names no file, so nothing in the record can be tied to it.</p>}
     </div>
     {claim.paths.length > 0 && <div className="meaning-trace">
@@ -780,9 +845,9 @@ function ClaimSaid({ claim, layers, client, snapshot, agentOf, onAgent, onSelect
     </div>}
     <div className="meaning-trace">
       <h3 className="caption">Where the statement comes from</h3>
-      <p className="graph-facts">{written ? <>Written by {agentOf(written.conversationId) ?? 'the Agent'} at {clock(written.at, true)}, first in version {written.version} of {written.of} of the notes that the Agent's record kept.</>
-        : <>No version of the notes that the Agent's record kept holds this. You or another program wrote it, or the record kept no version since.</>}</p>
-      <div className="graph-actions">{claim.written && <button onClick={() => onSelect(claim.written!)}><Icon name="graph" size={15} />Show the step that wrote it</button>}
+      <p className="graph-facts">{written ? <>Written by {agentOf(written.conversationId) ?? 'the Agent'} at {clock(written.at, true)}, first in version {written.version} of {written.of} of the notes that the Agent's record kept (line {resolvedLine}).</>
+        : <>In project-notes.md (line {resolvedLine}). No version of the notes that the Agent's record kept holds this.</>}</p>
+      <div className="graph-actions"><button onClick={onOpenNotes}><Icon name="document" size={15} />Open project notes (line {resolvedLine})</button>{claim.written && <button onClick={() => onSelect(claim.written!)}><Icon name="graph" size={15} />Show the step that wrote it</button>}
         {!claim.written && line?.section?.conversationId && <button onClick={() => onAgent(line.section!.conversationId!)}><Icon name="prompt" size={15} />Show the conversation</button>}</div>
     </div>
   </section>;
@@ -830,15 +895,26 @@ function Choice({ waiting, client, projectId }: { waiting: NonNullable<GraphNode
 // The Overview's glance at the same record: the timeline without its controls, and the way to
 // the Graph. It reads the conversations as the Graph does, and shows nothing until they are read.
 export function WorkStrip({ client, snapshot, files, onOpen, onConversations }: { initialResource?: {id:string;version:string}|null; client: BrowserClient; snapshot: WorkspaceSnapshot; files: ProjectFiles; onOpen: () => void; onConversations: () => void }) {
-  const { turns: messages, loading } = useTurns(client, snapshot);
-  const terminalTurns = useTerminalTurns(client, snapshot, messages);
-  const notebook = useNotebookTurns(client, snapshot, terminalTurns);
-  const turns = notebook.turns;
+  const serverProj = useGraphProjection(client, snapshot, false);
+  const useFallback = !serverProj.supported;
+  const fallbackSnapshot = useMemo(() => (useFallback ? snapshot : { ...snapshot, conversations: [] }), [useFallback, snapshot]);
+  const { turns: messages, loading: fallbackLoading } = useTurns(client, fallbackSnapshot);
+  const terminalTurns = useTerminalTurns(client, fallbackSnapshot, messages);
+  const notebook = useNotebookTurns(client, fallbackSnapshot, terminalTurns);
+  const turns = serverProj.supported ? serverProj.turns : notebook.turns;
+  const loading = serverProj.supported ? serverProj.loading : (fallbackLoading || notebook.loading);
   const { marks: allMarks } = useEventMarks(client, snapshot, turns);
   const marks = useMemo(() => withoutGraphNotebookMarks(allMarks, turns), [allMarks, turns]);
-  const graph = useMemo(() => buildWorkGraph({ turns, files: files.files.map(f => ({ path: f.path, bytes: f.bytes, modifiedAt: f.modifiedAt, category: f.category })), project: snapshot.project, kindOf, now: Date.now() }),
-    [turns, files.files, snapshot.project]);
-  if (loading || notebook.loading || (!graph.events.length && !marks.length)) return null;
+  const stripFiles = useMemo(() => (serverProj.supported && serverProj.files.length ? serverProj.files : files.files.map(f => ({ path: f.path, bytes: f.bytes, modifiedAt: f.modifiedAt, category: f.category }))), [serverProj.supported, serverProj.files, files.files]);
+  const graph = useMemo(() => buildWorkGraph({
+    turns,
+    files: stripFiles,
+    project: snapshot.project,
+    kindOf,
+    ...(serverProj.supported ? { cells: serverProj.cells, scriptAst: serverProj.scriptAst } : {}),
+    now: Date.now(),
+  }), [turns, stripFiles, snapshot.project, serverProj.supported, serverProj.revision]);
+  if (loading || (!graph.events.length && !marks.length)) return null;
   const files_ = graph.nodes.filter(n => n.kind === 'file' && n.events.some(e => e.action === 'edit' || e.action === 'write' || e.action === 'changed')).length;
   const last = Math.max(graph.events.at(-1)?.at ?? 0, marks.at(-1)?.at ?? 0), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(last).setHours(0, 0, 0, 0)) / 864e5);
   const lastWords = (days === 0 ? 'today' : days === 1 ? 'yesterday' : new Date(last).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(new Date(last).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })) + ' at ' + clock(last);

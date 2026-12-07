@@ -356,6 +356,9 @@ button.tl-name:hover, button.tl-name:active { background: transparent; color: va
 .lg-title { overflow: hidden; font-size: 14px; font-weight: 600; line-height: 1.35; text-overflow: ellipsis; white-space: nowrap; }
 .lg-meta { flex: none; max-width: 46%; overflow: hidden; color: var(--color-meta); font-size: 11.5px; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .lg-answer { overflow: hidden; color: var(--color-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.lg-row.level-talk { background: var(--color-well); border-color: var(--color-hairline-strong); }
+.lg-row.level-talk .lg-title { font-size: 13.5px; font-weight: 600; color: var(--color-ink); }
+.lg-row.level-talk.open { background: #f6f8f7; border-style: dashed; box-shadow: none; }
 .lg-row.level-ask { background: var(--color-surface); }
 .lg-row.level-ask .lg-main { flex-wrap: wrap; align-content: center; row-gap: 3px; }
 .lg-row.level-ask .lg-text { flex-basis: calc(100% - 40px); }
@@ -401,7 +404,7 @@ button.tl-name:hover, button.tl-name:active { background: transparent; color: va
 .graph-edge.wire-uses.on path, .graph-edge.wire-makes.on path, .graph-edge.wire-rests.on path { opacity: 1; }
 .graph-edge.wire-uses.on path, .graph-edge.wire-makes.on path, .graph-edge.wire-rests.on path { stroke: var(--color-accent); stroke-width: 2; }
 .graph-map rect.map-frame { fill: #e7ece9; }
-.graph-map rect.map-line, .graph-map rect.map-ask { fill: #d9a9b4; }
+.graph-map rect.map-line, .graph-map rect.map-talk, .graph-map rect.map-ask { fill: #d9a9b4; }
 .graph-map rect.map-activity, .graph-map rect.map-step { fill: #b9c4be; }
 .graph-map rect.map-file { fill: #9cc19f; }
 .graph-map rect.map-claim { fill: #d8b994; }
@@ -428,6 +431,9 @@ button.tl-name:hover, button.tl-name:active { background: transparent; color: va
 .lg-claims .graph-link svg { margin-top: 3px; }
 .lg-claims small { margin-left: 28px; color: var(--color-amber-text); font-size: 11.5px; }
 .graph-relations li > small { flex: none; margin-left: auto; color: var(--color-meta); font-size: 11.5px; white-space: nowrap; }
+.meaning-said .meaning-trace:first-of-type .graph-relations li { flex-direction: column; align-items: flex-start; gap: 0; }
+.meaning-said .meaning-trace:first-of-type .graph-relations .graph-link { max-width: 100%; }
+.meaning-said .meaning-trace:first-of-type .graph-relations li > small { margin: -2px 0 4px 28px; white-space: normal; overflow-wrap: anywhere; line-height: 1.4; }
 .lg-kept { display: flex; flex-direction: column; gap: 6px; }
 /* Beside the details the canvas is narrow; the key to the lines gives way. */
 
