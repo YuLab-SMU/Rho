@@ -576,7 +576,7 @@ export async function doctorFoundation(paths = foundationPaths(), options: { sca
   }
   const agentSkills = await inspectInstalledRhoSkills(paths, manifest);
   if (agentSkills.stale.length) {
-    checks.push(check('agent-skills', 'warn', `${agentSkills.stale.length} installed Agent-local Rho Skill folder(s) lag behind Rho ${identity?.version ?? 'current'}: ${agentSkills.stale.join(', ')}.`, 'Run rho doctor --repair (or rho --install-skill <dir>) to refresh installed Rho Agent skills.', agentSkills));
+    checks.push(check('agent-skills', 'warn', `${agentSkills.stale.length} installed Agent-local Rho Skill folder(s) lag behind Rho ${identity?.version ?? 'current'}: ${agentSkills.stale.join(', ')}.`, 'Run rho doctor --refresh-skills (or rho --install-skill <dir>) to refresh installed Rho Agent skills.', agentSkills));
   } else if (agentSkills.checked.length) {
     checks.push(check('agent-skills', 'ok', `${agentSkills.checked.length} installed Agent-local Rho Skill folder(s) match Rho ${identity?.version ?? 'current'}.`, undefined, agentSkills));
   }
@@ -624,15 +624,23 @@ export async function repairFoundation(paths: FoundationPaths, diagnosis?: Await
   // operator to reconstruct the original cleanup command.
   const host = await hostCleanup(paths);
   if (host.removed || host.skipped) repaired.push(host.skipped ? 'hosts-pending' : 'hosts');
+  const refreshedSkills = await refreshInstalledRhoSkills(paths);
+  for (const dir of refreshedSkills.refreshed) repaired.push('skill:' + dir);
+  return { repaired, report: await doctorFoundation(paths) };
+}
+
+export async function refreshInstalledRhoSkills(paths = foundationPaths()) {
+  const manifest = await readFoundationJson<FoundationManifest | null>(paths.manifest, null);
   const installedSkills = await inspectInstalledRhoSkills(paths, manifest);
+  const refreshed: string[] = [];
   if (installedSkills.stale.length) {
     const activeVersion = (await packageIdentity())?.version ?? '0.0.0';
     const { installSkill } = await import('./background.js');
     for (const dir of installedSkills.stale) {
-      await installSkill(dir, activeVersion).then(() => repaired.push('skill:' + dir), () => {});
+      await installSkill(dir, activeVersion).then(() => refreshed.push(dir), () => {});
     }
   }
-  return { repaired, report: await doctorFoundation(paths) };
+  return { checked: installedSkills.checked, refreshed };
 }
 
 const processAlive = (pid: number) => { try { process.kill(pid, 0); if (process.platform === 'linux') { const stat = readFileSync(`/proc/${pid}/stat`, 'utf8'); if (/\)\s+Z(?:\s|$)/.test(stat)) return false; } return true; } catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM'; } };

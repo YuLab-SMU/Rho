@@ -10,7 +10,7 @@ import { digest, parseSkillFile } from '@rho-workspace/plugin-contracts';
 import { mcpToolsForConnection } from '@rho-workspace/plugin-agent/mcp-entry';
 import { RhoService } from '../dist/server.js';
 import { CheckedClient as RhoClient } from './checked-client.mjs';
-import { doctorFoundation, foundationPaths, repairFoundation } from '../dist/foundation.js';
+import { doctorFoundation, foundationPaths, refreshInstalledRhoSkills, repairFoundation } from '../dist/foundation.js';
 import { installSkill } from '../dist/background.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -182,18 +182,30 @@ test('Runtime regressions: oneOf split error ranking, nullable props.notebook, m
   let docReport = await doctorFoundation(paths);
   assert.equal(docReport.checks.find(c => c.id === 'agent-skills')?.state, 'ok');
 
-  // Corrupt/age one installed file to simulate lagging behind an upgrade.
+  // Corrupt/age one installed file to simulate lagging behind an upgrade, and verify
+  // refreshInstalledRhoSkills refreshes it WITHOUT touching host registrations.
+  await fs.mkdir(path.join(paths.hosts, 'cursor'), { recursive: true });
+  const hostMcpFile = path.join(paths.hosts, 'cursor', 'mcp.json');
+  await fs.writeFile(hostMcpFile, JSON.stringify({ servers: [{ name: 'rho-workspace', owner: 'rho' }] }) + '\n');
   await fs.writeFile(path.join(claudeSkillDir, 'SKILL.md'), '---\nname: rho\ndescription: old copy\n---\n# Old Rho\n');
   docReport = await doctorFoundation(paths);
   assert.equal(docReport.checks.find(c => c.id === 'agent-skills')?.state, 'warn');
 
-  const repaired = await repairFoundation(paths);
-  assert.ok(repaired.repaired.some(item => item.startsWith('skill:')));
-  assert.equal(repaired.report.checks.find(c => c.id === 'agent-skills')?.state, 'ok');
+  const refreshed = await refreshInstalledRhoSkills(paths);
+  assert.deepEqual(refreshed.refreshed, [claudeSkillDir]);
   assert.equal(
     await fs.readFile(path.join(claudeSkillDir, 'SKILL.md'), 'utf8'),
     await fs.readFile(path.join(root, 'skills', 'rho', 'SKILL.md'), 'utf8'),
   );
+  // Host registrations must remain intact after skill-only refresh (used by rho upgrade --apply).
+  const hostAfterRefresh = JSON.parse(await fs.readFile(hostMcpFile, 'utf8'));
+  assert.equal(hostAfterRefresh.servers.length, 1);
+
+  // Full doctor --repair still refreshes stale skills as well.
+  await fs.writeFile(path.join(claudeSkillDir, 'SKILL.md'), '---\nname: rho\ndescription: old copy\n---\n# Old Rho\n');
+  const repaired = await repairFoundation(paths);
+  assert.ok(repaired.repaired.some(item => item.startsWith('skill:')));
+  assert.equal(repaired.report.checks.find(c => c.id === 'agent-skills')?.state, 'ok');
 
   // 2. Service regressions: oneOf error ranking, nullable props.notebook, and missing-root projects.
   const service = await new RhoService({ root: projectsRoot, stateDir: paths.state, coreBinary: '/missing', rscript: '/missing', example: false }).start();

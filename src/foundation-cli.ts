@@ -32,6 +32,7 @@ import {
   pruneTemporary,
   readFoundationJson,
   readFoundationOperation,
+  refreshInstalledRhoSkills,
   reportFoundationPaths,
   temporaryReport,
   updateFoundationOperation,
@@ -217,10 +218,10 @@ async function upgradeCommand(args: string[]) {
   journal = await addFoundationStage(foundationPaths(), journal, 'package', packageResult.code === 0 ? 'completed' : 'failed', { package: packageResult });
   let skillsRefresh: { code: number; stdout: string; stderr: string } | null = null;
   if (packageResult.code === 0 && identity?.root) {
-    // Run the newly installed Rho binary's `doctor --repair` so installed Agent-local Skills refresh to the new version.
+    // Run the newly installed Rho binary's `--refresh-skills` so installed Agent-local Skills refresh without touching host registrations.
     const nextCli = path.join(identity.root, 'dist', 'cli.js');
     if (await pathExists(nextCli)) {
-      skillsRefresh = await runProgram(process.execPath, [nextCli, 'doctor', '--repair', '--json']);
+      skillsRefresh = await runProgram(process.execPath, [nextCli, 'doctor', '--refresh-skills', '--json']);
       journal = await addFoundationStage(foundationPaths(), journal, 'refresh-skills', skillsRefresh.code === 0 ? 'completed' : 'failed', { code: skillsRefresh.code });
     }
   }
@@ -448,8 +449,12 @@ export async function foundationCli(command: string, args: string[]) {
     if (command === 'service') return serviceCommand(args);
     if (command === 'paths') { json(await reportFoundationPaths(foundationPaths())); return 0; }
     if (command === 'doctor') {
-      const parsed = parseArgs({ args, options: { repair: { type: 'boolean' }, scan: { type: 'boolean' }, json: { type: 'boolean' }, bundle: { type: 'string' } } });
-      const result = parsed.values.repair ? await (await import('./foundation.js')).repairFoundation(foundationPaths()) : await doctorFoundation(foundationPaths(), { scan: !!parsed.values.scan });
+      const parsed = parseArgs({ args, options: { repair: { type: 'boolean' }, 'refresh-skills': { type: 'boolean' }, scan: { type: 'boolean' }, json: { type: 'boolean' }, bundle: { type: 'string' } } });
+      const result = parsed.values.repair
+        ? await (await import('./foundation.js')).repairFoundation(foundationPaths())
+        : parsed.values['refresh-skills']
+          ? { refreshed: (await refreshInstalledRhoSkills(foundationPaths())).refreshed, report: await doctorFoundation(foundationPaths(), { scan: !!parsed.values.scan }) }
+          : await doctorFoundation(foundationPaths(), { scan: !!parsed.values.scan });
       const diagnosis = 'report' in result ? result.report : result;
       if (parsed.values.bundle) {
         const redact = (value: unknown, key = ''): unknown => {

@@ -153,7 +153,7 @@ to checkpoint idle sessions and stop them (values outside checkpoints or scripts
 
 ```sh
 npm install -g @rho-workspace/rho@latest
-rho doctor --repair     # refreshes installed Agent-local Rho skills and cleans stale locks
+rho doctor --refresh-skills   # refreshes installed Agent-local Rho skills without touching host registrations
 ```
 
 Then stop and start the service with the same `--root` and `--state-dir` (or default platform state),

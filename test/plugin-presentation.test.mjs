@@ -117,7 +117,7 @@ test('every selected owner retains its complete entry inventory without activati
   assert.ok(pluginMatches(full.catalog, full.catalog.plugins.find(p => p.id === 'kernel'), 'data flow'));
   assert.ok(pluginMatches(full.catalog, full.catalog.plugins.find(p => p.id === 'kernel'), 'kernel.session'));
   assert.ok(pluginMatches(full.catalog, full.catalog.plugins.find(p => p.id === 'documents'), 'PreToolUse'));
-  assert.deepEqual(full.catalog.plugins.find(p => p.id === 'agent').listing.mcp.tools.map(t => t.name), ['rho_index', 'rho_resolve', 'rho_call', 'rho_read']);
+  assert.deepEqual(full.catalog.plugins.find(p => p.id === 'agent').listing.mcp.tools.map(t => t.name), ['rho_index', 'rho_resolve', 'rho_call', 'rho_read', 'rho_graph_read']);
 });
 
 test('live views replace their retained descriptions by exact identity and version', () => {
