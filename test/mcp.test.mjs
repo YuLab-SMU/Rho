@@ -31,12 +31,12 @@ test('real stdio MCP v2 tools share the unsaved buffer, scope and retained nativ
     const tools = await client.listTools();
     assert.deepEqual(tools.tools.map(t => t.name).sort(), [...mcpToolNames].sort());
     assert.equal('projectId' in tools.tools[0].inputSchema.properties, false);
-    async function call(method, args = {}) {
-      const reply = await callOperation(client, method, args);
+    async function call(method, args = {}, pointer = '') {
+      const reply = await callOperation(client, method, args, 65536, pointer);
       assert.equal(reply.ok, true, JSON.stringify(reply));
       assert.equal(reply.apiVersion, '2.0'); return reply.value;
     }
-    assert.deepEqual((await call('capability.list')).actions.map(a => a.id), ['r.execute']);
+    assert.deepEqual((await call('capability.list', {}, '/value/actions')).map(a => a.id), ['r.execute']);
     assert.equal((await human.call('capability.list', { projectId: p.id })).host.exitCode, 3);
     const code = 'args <- commandArgs(TRUE)\ncat("entry\\n",file=paste0(args[[1]],".entries.jsonl"),append=TRUE)\ncat("shared 中文 🧬")\n';
     assert.equal((await callOperation(client, 'document.edit', { projectId: other.id })).error.kind, 'invalid');

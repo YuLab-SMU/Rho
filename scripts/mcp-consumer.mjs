@@ -24,6 +24,13 @@ export async function mcpEnvelope(client, name, input = {}) {
   assert.equal('structuredContent' in reply, false);
   return JSON.parse(reply.content[0].text);
 }
+const contractCache = new WeakMap();
+function cachedContracts(client) {
+  let map = contractCache.get(client);
+  if (!map) { map = new Map(); contractCache.set(client, map); }
+  return map;
+}
+
 export async function resolveOperation(client, operation) {
   const index = await mcpEnvelope(client, 'rho_index', { search: operation, maxBytes: 65536 });
   if (!index.ok) return index;
@@ -36,33 +43,61 @@ export async function resolveOperation(client, operation) {
     cursor = page.value.next;
     assert.ok(page.value.complete || page.value.items.length, 'whole contract page advances');
   } while (cursor);
+  cachedContracts(client).set(operation, entry);
   return { ok: true, entry };
 }
 // Acceptance clients may reconstruct all pages. The product's model receives only
 // the page it requested; no hidden tool fetch expands the model's context.
-async function readResult(client, ref, pointer = '') {
+function createLimiter(max) {
+  let active = 0;
+  const queue = [];
+  return async fn => {
+    if (active >= max) await new Promise(resolve => queue.push(resolve));
+    active += 1;
+    try {
+      return await fn();
+    } finally {
+      active -= 1;
+      queue.shift()?.();
+    }
+  };
+}
+
+async function readResult(client, ref, pointer = '', limit = createLimiter(8)) {
   let offset = 0, value;
   for (;;) {
-    const result = await mcpEnvelope(client, 'rho_read', { ref, path: pointer, offset, maxBytes: 65536 });
+    const result = await limit(() => mcpEnvelope(client, 'rho_read', { ref, path: pointer, offset, maxBytes: 65536 }));
     assert.equal(result.ok, true, JSON.stringify(result));
     const page = result.value;
     if (page.type === 'string') value = (value ?? '') + page.value;
     else if (page.type === 'object' || page.type === 'array') {
       value ??= page.type === 'array' ? [] : Object.create(null);
-      for (const entry of page.entries) value[entry.key] = Object.hasOwn(entry, 'value') ? entry.value : await readResult(client, ref, entry.path);
+      await Promise.all(page.entries.map(async entry => {
+        value[entry.key] = Object.hasOwn(entry, 'value') ? entry.value : await readResult(client, ref, entry.path, limit);
+      }));
     } else return page.value;
     if (page.complete) return value;
     assert.ok(page.next > offset); offset = page.next;
   }
 }
-export async function callOperation(client, operation, input = {}, maxBytes = 65536) {
-  const resolved = await resolveOperation(client, operation);
-  if (!resolved.ok) return resolved;
-  const result = await mcpEnvelope(client, 'rho_call', { operation, contractRef: resolved.entry.contractRef, input, maxBytes });
+export async function callOperation(client, operation, input = {}, maxBytes = 65536, pointer = '') {
+  let entry = cachedContracts(client).get(operation);
+  if (!entry) {
+    const resolved = await resolveOperation(client, operation);
+    if (!resolved.ok) return resolved;
+    entry = resolved.entry;
+  }
+  const result = await mcpEnvelope(client, 'rho_call', { operation, contractRef: entry.contractRef, input, maxBytes });
+  if (!result.ok) cachedContracts(client).delete(operation);
   if (result.result?.ref) {
-    const value = await readResult(client, result.result.ref);
+    const value = await readResult(client, result.result.ref, pointer);
     await mcpEnvelope(client, 'rho_read', { ref: result.result.ref, release: true });
-    return value;
+    return pointer ? { apiVersion: result.apiVersion, ok: result.ok, value } : value;
+  }
+  if (pointer && result.ok) {
+    let cur = result;
+    for (const part of pointer.slice(1).split('/')) cur = cur?.[part.replaceAll('~1', '/').replaceAll('~0', '~')];
+    return { apiVersion: result.apiVersion, ok: true, value: cur };
   }
   return result;
 }

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import type { Page } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 import type { RhoClient } from '../client.js';
 import type { CompositionSummary } from '../browser.js';
 import { regions, tabGroups } from '../shell-layout.js';
@@ -60,6 +60,7 @@ export interface ShotOptions {
   viewport?: [number, number];
   dpr?: number;
   browser?: string;
+  browserInstance?: Browser;
   settleTimeoutMs?: number;
   out: string;
   manifestPath?: string;
@@ -76,6 +77,7 @@ export interface ScriptOptions {
   dpr?: number;
   chrome?: CaptureChrome;
   browser?: string;
+  browserInstance?: Browser;
   settleTimeoutMs?: number;
   outputs: OutputTarget[];
   width?: number;
@@ -106,6 +108,7 @@ export interface ReplayOptions {
   viewport?: [number, number];
   dpr?: number;
   browser?: string;
+  browserInstance?: Browser;
   settleTimeoutMs?: number;
   outputs: OutputTarget[];
   width?: number;
@@ -114,6 +117,17 @@ export interface ReplayOptions {
   keepFramesDir?: string;
   manifestPath?: string;
   extraRedactPrefixes?: string[];
+}
+
+async function acquireCaptureBrowser(
+  choice: string | undefined,
+  shared?: Browser,
+): Promise<{ browser: Browser; name: string; release: () => Promise<void> }> {
+  if (shared) {
+    return { browser: shared, name: choice ?? 'chrome', release: async () => {} };
+  }
+  const launched = await launchCaptureBrowser(choice ?? 'auto');
+  return { ...launched, release: () => launched.browser.close() };
 }
 
 export interface CaptureOutcome {
@@ -452,7 +466,7 @@ export async function captureShot(options: ShotOptions): Promise<CaptureOutcome>
     };
 
     const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-capture-shot-'));
-    const { browser, name: browserName } = await launchCaptureBrowser(options.browser ?? 'auto');
+    const { browser, name: browserName, release: releaseBrowser } = await acquireCaptureBrowser(options.browser, options.browserInstance);
     try {
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, reducedMotion: 'reduce' });
       try {
@@ -496,7 +510,7 @@ export async function captureShot(options: ShotOptions): Promise<CaptureOutcome>
         await context.close();
       }
     } finally {
-      await browser.close();
+      await releaseBrowser();
       await fs.rm(tempDir, { recursive: true, force: true });
     }
   });
@@ -543,7 +557,7 @@ export async function captureStoryboard(options: ScriptOptions): Promise<Capture
     let partial = false;
     let partialReason: string | undefined;
 
-    const { browser, name: browserName } = await launchCaptureBrowser(options.browser ?? 'auto');
+    const { browser, name: browserName, release: releaseBrowser } = await acquireCaptureBrowser(options.browser, options.browserInstance);
     try {
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, reducedMotion: 'reduce' });
       try {
@@ -638,7 +652,7 @@ export async function captureStoryboard(options: ScriptOptions): Promise<Capture
         await context.close();
       }
     } finally {
-      await browser.close();
+      await releaseBrowser();
       if (sb.restoreComposition) {
         await restoreSavedCompositions(options.client, options.projectId, savedCompositions, compositionVersions);
       }
@@ -694,7 +708,7 @@ export async function captureMotion(options: MotionOptions): Promise<CaptureOutc
     let partial = false;
     let partialReason: string | undefined;
 
-    const { browser, name: browserName } = await launchCaptureBrowser(options.browser ?? 'auto');
+    const { browser, name: browserName, release: releaseBrowser } = await acquireCaptureBrowser(options.browser, options.browserInstance);
     try {
       // Allow real transitions/motion for Mode B live capture.
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, reducedMotion: 'no-preference' });
@@ -914,7 +928,7 @@ export async function captureMotion(options: MotionOptions): Promise<CaptureOutc
         await context.close();
       }
     } finally {
-      await browser.close();
+      await releaseBrowser();
       if (sb.restoreComposition) {
         await restoreSavedCompositions(options.client, options.projectId, savedCompositions, compositionVersions);
       }
@@ -940,7 +954,7 @@ export async function captureReplay(options: ReplayOptions): Promise<CaptureOutc
       : await fs.mkdtemp(path.join(os.tmpdir(), 'rho-capture-replay-'));
     await fs.mkdir(framesDir, { recursive: true });
 
-    const { browser, name: browserName } = await launchCaptureBrowser(options.browser ?? 'auto');
+    const { browser, name: browserName, release: releaseBrowser } = await acquireCaptureBrowser(options.browser, options.browserInstance);
     try {
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, reducedMotion: 'reduce' });
       try {
@@ -1071,7 +1085,7 @@ export async function captureReplay(options: ReplayOptions): Promise<CaptureOutc
         await context.close();
       }
     } finally {
-      await browser.close();
+      await releaseBrowser();
       if (!options.keepFramesDir) {
         await fs.rm(framesDir, { recursive: true, force: true });
       }

@@ -72,7 +72,7 @@ async function cli(args) {
   }
 }
 
-describe('pageFindings on fixture pages', () => {
+describe('pageFindings on fixture pages', { concurrency: 4 }, () => {
   let browser;
   before(async () => {
     browser = await openBrowser();
@@ -120,7 +120,7 @@ describe('pageFindings on fixture pages', () => {
   });
 });
 
-describe('rho-screen-check command', () => {
+describe('rho-screen-check command', { concurrency: 4 }, () => {
   let browserAvailable = false;
   let server;
   let serverUrl;

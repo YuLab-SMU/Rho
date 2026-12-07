@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import test from 'node:test';
+import test, { after, before } from 'node:test';
 import { RhoService } from '../dist/server.js';
 import { RhoClient } from '../dist/client.js';
 import {
@@ -15,6 +15,7 @@ import {
   captureShot,
   captureStoryboard,
   inferFormat,
+  launchCaptureBrowser,
   parseDpr,
   parseViewport,
   planReplayFromTurns,
@@ -24,6 +25,17 @@ import {
   scaleFilter,
   serializeManifest,
 } from '../dist/capture/index.js';
+
+let sharedBrowser;
+let sharedBrowserName;
+before(async () => {
+  const launched = await launchCaptureBrowser('auto').catch(() => null);
+  sharedBrowser = launched?.browser;
+  sharedBrowserName = launched?.name;
+});
+after(async () => {
+  await sharedBrowser?.close();
+});
 
 test('URL hash builder and sanitizer preserve explicit addressing without leaking credentials', () => {
   const hash = buildHashFragment({
@@ -123,6 +135,8 @@ test('end-to-end captureShot and captureStoryboard render explicit workspace wit
       chrome: 'full',
       viewport: [1200, 760],
       dpr: 1,
+      browser: sharedBrowserName,
+      browserInstance: sharedBrowser,
       out: shotPath,
       manifestPath: shotManifest,
     });
@@ -210,6 +224,8 @@ test('end-to-end captureShot and captureStoryboard render explicit workspace wit
       outputs,
       width: 901, // Deliberately odd to verify even-dimension rounding (900x...)
       fps: 10,
+      browser: sharedBrowserName,
+      browserInstance: sharedBrowser,
       manifestPath: path.join(outDir, 'demo.manifest.json'),
     });
 
@@ -331,6 +347,8 @@ test('captureReplay and captureMotion run read-only on seeded example without st
       outputs: replayOutputs,
       width: 900,
       fps: 10,
+      browser: sharedBrowserName,
+      browserInstance: sharedBrowser,
       manifestPath: path.join(outDir, 'replay.manifest.json'),
     });
     assert.equal(replay.manifest.mode, 'replay');
@@ -367,6 +385,8 @@ test('captureReplay and captureMotion run read-only on seeded example without st
       outputs: motionOutputs,
       width: 900,
       fps: 12,
+      browser: sharedBrowserName,
+      browserInstance: sharedBrowser,
       manifestPath: path.join(outDir, 'motion.manifest.json'),
     });
     assert.equal(motion.manifest.mode, 'motion');
