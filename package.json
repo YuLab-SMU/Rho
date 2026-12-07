@@ -122,7 +122,7 @@
     "build:contracts": "node scripts/contract-owners.mjs && npm run build:protocol-artifact && node scripts/contract-types.mjs",
     "build:protocol-artifact": "tsc -p tsconfig.protocol.json --noCheck && node scripts/protocol.mjs",
     "check:contracts": "node scripts/contract-owners.mjs --check && tsc -p tsconfig.protocol.json --noCheck && node scripts/protocol.mjs --check && node scripts/contract-types.mjs --check && tsc --noEmit && tsc -p tsconfig.types.json && tsc -p tsconfig.web.json",
-    "test:contracts": "node --test test/entry-contracts.test.mjs test/contract-coverage.test.mjs test/protocol.test.mjs test/validate.test.mjs",
+    "test:contracts": "node --test test/entry-contracts.test.mjs test/contract-coverage.test.mjs test/protocol.test.mjs test/validate.test.mjs test/agent-surface-parity.test.mjs",
     "acceptance:interaction": "node scripts/interaction-acceptance.mjs",
     "acceptance:smoke": "node scripts/install-smoke.mjs",
     "acceptance:foundation": "node scripts/foundation-episode.mjs",
