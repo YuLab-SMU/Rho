@@ -517,30 +517,41 @@ inspect what happened. The application gives those actions direct places:
   previews that record and its retained references before writing a static offline reader
   ([episode](REVIEW-EVIDENCE-EPISODE.md)).
 - **Graph** says what was done in the project and lets a person open it down to each
-  recorded step ([levels](GRAPH-LAYERS-EPISODE.md)). Closed, the project is its lines of
-  work in the order they began: a section of the notes with its conversation, or a
-  conversation the notes do not cover. A card carries the question, the newest figure
+  recorded step ([levels](GRAPH-LAYERS-EPISODE.md)), reading the same server-owned
+  projection that Agents query through `graph.read` and `rho_graph_read`. On the local
+  machine (`browser:local`), both the Graph page and the Overview `WorkStrip` load from
+  one homogeneous `project.graph.read` request refreshed on SSE snapshot cursors (falling
+  back to per-conversation reads only on narrowed `--pair` links that omit
+  `project.graph.read`). Closed, the project is its lines of
+  work in the order they began, joined by 3-gate complete-linkage clustering (concurrent
+  2.5 s write disambiguation, primary-write overlap with utility-file guards, and
+  business-context similarity): a section of the notes with its conversations, or work
+  the notes do not cover. A card carries the question, the newest figure
   and counts, and an arrow says that one line builds on files another made.
   Conversations that changed no file stand below. A line that several conversations
-  worked on lists them on its card, and open it heads each one's messages with its
-  title; a conversation chosen there or in the timeline shows its messages and the
-  files it changed. Past eight lines of work the closed cards are names and counts, so
-  that all of them read at once.
+  worked on lists them on its card, and open it groups each conversation into its own
+  collapsible `Talk` row (`t:<convId>`) above that conversation's messages; a conversation
+  chosen there or in the timeline shows its messages and the files it changed. Past eight
+  lines of work the closed cards are names and counts, so that all of them read at once.
   An open line reads left to right: the files it used, the work, the files the work
-  made, and what the notes conclude from them. The work opens in place, a message into
-  its activities (looking around, cells, a script written and run in rounds, the notes,
-  the answer) and an activity into its steps. A line to a file says whether the Agent
-  reported it, a command named it or a change was seen on disk, and it is drawn on the
-  deepest open node that stands for the step it was recorded on. Nothing is left out
+  made, and what the notes conclude from them. The work opens in place, a multi-session
+  line into its `Talk` rows, a message into its activities (looking around, cells, a
+  script written and run in rounds, the notes, the answer) and an activity into its steps.
+  A line to a file says whether the Agent reported it, a command or Tree-Sitter script AST
+  statically named it, or a runtime I/O hook or disk change was observed, and it is drawn
+  on the deepest open node that stands for the step it was recorded on. Nothing is left out
   for size: what is drawn is what is open, and Close all returns to the lines.
   Commands typed in a terminal are steps too
   ([episode](SIMULATED-PROJECT-EPISODE.md#every-shells-commands-whole-and-in-the-graph)): an
   Agent's within the message it was answering, the rest under Typed in the terminal by whoever
   entered them, which is not a message and is not answered; a file is a command's when it
-  changed while that command ran.
+  changed while that command ran (or marked `concurrent_changed` without causal merge when
+  two sessions run concurrently).
   Choosing a finding or choice lights the files it rests on and the work behind them,
-  names how many recorded steps that is, and offers the step that wrote it, traced by
-  the first kept version of the notes that holds it. Choosing a file shows the version
+  names how many recorded steps that is, and offers the step that wrote it, anchored
+  through a dual-hash `mdast` birth ledger (`anchorHash` + W3C `TextQuoteSelector` line
+  resolution and `substantiveSig`) and naming the exact later step (`changedByStep`) when
+  an underlying file has changed since the statement was written. Choosing a file shows the version
   kept, its reviews, what happened to it step by step and what is concluded from it;
   opening the current file is a separate action. A step shows its command, output,
   ending and the files as kept after it. A choice shows the option in use beside the

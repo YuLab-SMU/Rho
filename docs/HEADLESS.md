@@ -252,7 +252,16 @@ legacy default is `claude-code`.
 
 The JSON reply supplies `mcp.name`, `mcp.command` and `mcp.args` for the Agent to
 register in its own client. `rho --mcp FILE` serves that project grant on stdio with
-`rho_index`, `rho_resolve`, `rho_call` and `rho_read`. Connection files are credentials;
+`rho_index`, `rho_resolve`, `rho_call` and `rho_read`, plus direct read-only
+`rho_graph_read` (flat 8-parameter progressive disclosure over `overview`, `node`,
+`support` and `search`, returning both a tree topology and `structuredContent`, with
+`RHO_WIRE_SCHEMA=strict` nullable-required normalization when needed) and SEP-2640
+`skills/list` & `skills/get` (`rho.work-graph`) whenever the grant authorizes
+`graph.read`. Cold shell callers and `SessionStart` hooks can also run
+`rho graph digest [--project FOLDER] [--hook-json]` (≤ 350-token `<rho_work_state_digest>`)
+or `rho graph read [--project FOLDER] [--mode ...] [--json]`, which read the project's
+derived `.rho/cache/work-graph.sqlite` WAL cache and on-disk records without waking any
+service, Core Host or kernel process. Connection files are credentials;
 keep their contents out of prompts and projects. The reply also holds ready entries
 for the clients whose own mechanism has been used with Rho: `claude` and `codex`
 (their `mcp add` commands), `opencode` (the project's `.opencode/opencode.json` and
@@ -898,7 +907,7 @@ profile retain compatibility behavior. A layered descriptor has at most
 `layeredGrantLimits.maxMethods` methods (128 since terminal command output; 96 since the Notebook; 64 before), and a
 default business grant that would exceed this is refused, never cut. The Agent pages
 through its methods 20 at a time, so the limit bounds the grant rather than the Agent's
-context. In the current composition the default business grant has 68. Its authenticated principal retains the profile and plugin filter;
+context. In the current composition the default business grant includes `graph.read` alongside owner operations, exposing both `rho_call({ operation: 'graph.read', ... })` and direct read-only `rho_graph_read` plus SEP-2640 `io.modelcontextprotocol/skills` (`rho.work-graph`), while Rho-managed sessions inject `<rho_work_state_digest>` on `SessionStart` / ACP bootstrap unless `RHO_DISABLE_WORK_DIGEST=1` is set. Its authenticated principal retains the profile and plugin filter;
 changing a model argument or local tool request cannot widen that grant.
 
 A presentation grant supplies only index/resolve, `workspace.observe/enhance`

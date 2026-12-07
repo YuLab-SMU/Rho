@@ -13,6 +13,7 @@ framework. [Architecture](ARCHITECTURE.md) defines source ownership.
 | Documents | Documents owner with a CodeMirror 6 view; Rho adds Python (lang-python), R (legacy mode) and Markdown (lang-markdown) by file name, each loaded on first use |
 | Markdown | Markdown reader (UI extension over Documents) with markdown-it 14.3.2 and KaTeX 0.16.47, loaded when a Markdown view first shows |
 | Review evidence | Files immutable captures, Annotations append-only human decisions, owner code/table comparison; Rho Graph and static offline export |
+| Layered work graph | Disposable `.rho/cache/work-graph.sqlite` WAL L1 cache (`better-sqlite3` 13.2.0, SQLite ≥ 3.54.0), `graphology` 0.26.0 + `MiniSearch` 7.2.0 L2 hot index, `web-tree-sitter` 0.27.2 WASM R/Python AST lineage, `unified`/`remark-parse`/`remark-gfm` `mdast` notes parser |
 | Tables | Tables owner with AG Grid Community |
 | Figures and charts | Original versioned media; Charts owner with ECharts |
 | External Agent | Project-scoped MCP adapter and selected external Agent client |
