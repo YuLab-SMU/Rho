@@ -1,0 +1,104 @@
+{
+  "method": "graph.read",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "projectId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      },
+      "mode": {
+        "type": "string",
+        "enum": [
+          "overview",
+          "node",
+          "support",
+          "search"
+        ]
+      },
+      "nodeId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "claimId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 256
+      },
+      "path": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1024
+      },
+      "query": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+      },
+      "before": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "limit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 200
+      },
+      "cursor": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512
+      }
+    },
+    "required": [
+      "projectId"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "mode": {
+        "enum": [
+          "overview",
+          "node",
+          "support",
+          "search"
+        ]
+      },
+      "revision": {
+        "type": "string",
+        "minLength": 1
+      },
+      "truncated": {
+        "type": "boolean"
+      },
+      "nextCursor": {
+        "anyOf": [
+          {
+            "type": "string",
+            "minLength": 1
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "topology": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "mode",
+      "revision",
+      "truncated",
+      "nextCursor",
+      "topology"
+    ],
+    "additionalProperties": true
+  },
+  "description": "Read the project's layered work graph across Rho conversations, external Claude Code/Codex/ACP sessions, Notebook cells, terminal commands, static script lineage and project-notes.md claims: overview (lines, flows, stale claims, open to-dos), node (drill-down with cursor pagination), support (backward multi-hop provenance and staleness attribution for a claimId or path), or search (Chinese/English/symbol BM25 + substring index). Starts no runtime."
+}

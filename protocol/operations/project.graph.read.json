@@ -1,0 +1,77 @@
+{
+  "method": "project.graph.read",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "projectId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      }
+    },
+    "required": [
+      "projectId"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "revision": {
+        "type": "string",
+        "minLength": 1
+      },
+      "turns": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "files": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "cells": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      },
+      "scriptAst": {
+        "type": "object"
+      },
+      "notesText": {
+        "type": "string"
+      },
+      "notesModifiedAt": {
+        "anyOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "claims": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      }
+    },
+    "required": [
+      "revision",
+      "turns",
+      "files",
+      "cells",
+      "scriptAst",
+      "notesText",
+      "notesModifiedAt",
+      "claims"
+    ],
+    "additionalProperties": true
+  },
+  "description": "Person at this machine only: read the unified server-computed work graph projection across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host."
+}

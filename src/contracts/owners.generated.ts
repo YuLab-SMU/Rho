@@ -22253,6 +22253,29 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "minimum": 1,
                     "type": "integer"
                   },
+                  "observedFiles": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "how": {
+                          "enum": [
+                            "read",
+                            "wrote"
+                          ]
+                        },
+                        "path": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "how"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
                   "outputs": {
                     "items": {
                       "additionalProperties": false,
@@ -23642,6 +23665,29 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "minimum": 1,
                       "type": "integer"
                     },
+                    "observedFiles": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "how": {
+                            "enum": [
+                              "read",
+                              "wrote"
+                            ]
+                          },
+                          "path": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "how"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "outputs": {
                       "items": {
                         "additionalProperties": false,
@@ -24628,6 +24674,29 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "number": {
                     "minimum": 1,
                     "type": "integer"
+                  },
+                  "observedFiles": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "how": {
+                          "enum": [
+                            "read",
+                            "wrote"
+                          ]
+                        },
+                        "path": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "how"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
                   },
                   "outputs": {
                     "items": {
@@ -29238,7 +29307,7 @@ export const ownerContracts: OwnerContractSnapshot = {
       "entryPath": "@rho-workspace/plugin-kernel/dist/operations.js",
       "entrySha256": "98188fb566f3aa17d812655b45b3a442c38c8bbba0fb546de30cd8db82913643",
       "exports": {
-        "operationContracts": "6fd8b841a71dac34ca937fafd0a4f5202552afd5601091f351d2ae7cfda3654b"
+        "operationContracts": "878268509a78252fbfad03b85fd0a5094cfeffd3f79d07670ec724e0e8e9ff28"
       }
     },
     "figures": {

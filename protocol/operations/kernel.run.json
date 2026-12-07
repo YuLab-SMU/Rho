@@ -172,6 +172,29 @@
             "minimum": 1,
             "type": "integer"
           },
+          "observedFiles": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "how": {
+                  "enum": [
+                    "read",
+                    "wrote"
+                  ]
+                },
+                "path": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "how"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "outputs": {
             "items": {
               "additionalProperties": false,

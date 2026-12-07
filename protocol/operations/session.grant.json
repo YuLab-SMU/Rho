@@ -93,6 +93,7 @@
             "feedback.submit",
             "figure.read",
             "figure.select",
+            "graph.read",
             "interaction.selection.read",
             "interaction.selection.set",
             "kernel.checkpoint",

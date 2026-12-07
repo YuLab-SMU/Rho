@@ -53,6 +53,7 @@ Print this version:
 For an Agent:
   rho connect [PROJECT_FOLDER] --as NAME     add Rho's tools to your MCP client (rho connect --help)
   rho tool index --as NAME                   call the same tools from your shell now (rho tool --help)
+  rho graph digest [PROJECT_FOLDER]          print the bounded work-graph digest or inspect lineage (rho graph --help)
   rho --install-skill SKILL_DIRECTORY        install the Rho Agent Skill this version ships
 
 Start Rho using ~/.rho as the default project root, silently adopting existing ~/Rho/projects entries:
@@ -149,6 +150,8 @@ if (command === 'restart') {
   process.exitCode = await (await import('./open-cli.js')).removeCli(process.argv.slice(3));
 } else if (process.argv[2] === 'tool') {
   process.exitCode = await (await import('./open-cli.js')).toolCli(process.argv.slice(3));
+} else if (process.argv[2] === 'graph') {
+  process.exitCode = await (await import('./graph/cli.js')).graphCli(process.argv.slice(3));
 } else if (process.argv[2] === 'capture') {
   process.exitCode = await (await import('./capture-cli.js')).captureCli(process.argv.slice(3));
 } else {

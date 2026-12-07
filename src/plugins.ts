@@ -129,7 +129,7 @@ export class Plugins {
   // skills made from skills they already declare, and hook commands inside their own packages.
   claudeCode() {
     const skills: Array<{ name: string; description: string; content: string }> = [];
-    const hooks: Array<{ event: 'PreToolUse' | 'PostToolUse'; matcher: string; command: { file: string; args: string[] }; timeoutSeconds?: number }> = [];
+    const hooks: Array<{ event: 'PreToolUse' | 'PostToolUse' | 'SessionStart'; matcher?: string; command: { file: string; args: string[] }; timeoutSeconds?: number }> = [];
     for (const module of Object.values(this.modules)) {
       const plugin = module.plugin as PluginDescriptor & { claudeCode?: { skills?: Array<{ skill: string; name: string; description: string }>; hooks?: Array<{ event: 'PreToolUse' | 'PostToolUse'; matcher: string; entry: string; timeoutSeconds?: number }> } };
       for (const s of plugin.claudeCode?.skills ?? []) {

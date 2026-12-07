@@ -1,0 +1,865 @@
+import graphologyPkg from 'graphology';
+import MiniSearch from 'minisearch';
+import { redactSecrets } from '@rho-workspace/plugin-agent/native-sessions';
+import type { Basis, FileKind, GraphNode } from '../work-graph.js';
+import {
+  ancestors,
+  flows,
+  isNotes,
+  lineFiles,
+  support,
+  talksOf,
+  type Artifact,
+  type Claim,
+  type Level,
+  type Touch,
+  type Verb,
+  type WorkLayers,
+  type WorkNode,
+} from '../work-layers.js';
+import type { StaleChangeAttribution, TextQuoteSelector } from '../notes-meaning.js';
+import { shortHash8 } from './hash.js';
+
+// L2 In-Memory Property Graph (`graphology` MultiDirectedGraph) + CJK/Code BM25 Search (`MiniSearch`)
+// + LocAgent Tree-Topology Renderer + `<rho_work_state_digest>` Token-Budgeted Formatter.
+
+const MultiDirectedGraphCtor: any =
+  (graphologyPkg as any).MultiDirectedGraph
+  ?? (graphologyPkg as any).default?.MultiDirectedGraph
+  ?? graphologyPkg;
+
+const CJK_RE = /\p{Script=Han}/u;
+
+// Custom tokenizer supporting Chinese 1-gram + adjacent 2-gram tokens, camelCase, snake_case,
+// file paths, extensions, and alphanumeric symbols (e.g. "表型", "聚类", "QC", "de_genes.csv").
+export function tokenizeGraphText(text: string): string[] {
+  if (!text) return [];
+  const tokens: string[] = [];
+  const seen = new Set<string>();
+  const push = (tok: string) => {
+    const clean = tok.toLowerCase().trim();
+    if (clean && !seen.has(clean)) {
+      seen.add(clean);
+      tokens.push(clean);
+    }
+  };
+
+  // Emit CJK unigrams and adjacent bigrams
+  const chars = [...text];
+  for (let i = 0; i < chars.length; i++) {
+    const ch = chars[i]!;
+    if (CJK_RE.test(ch)) {
+      push(ch);
+      if (i + 1 < chars.length && CJK_RE.test(chars[i + 1]!)) {
+        push(ch + chars[i + 1]!);
+      }
+    }
+  }
+
+  // Emit path-like chunks and split camelCase / snake_case / dots / slashes
+  for (const rawWord of text.split(/[\s,;:()[\]{}"'<>`]+/)) {
+    if (!rawWord) continue;
+    if (/[./_-]/.test(rawWord) && rawWord.length <= 120) push(rawWord);
+    const expanded = rawWord.replace(/([a-z0-9])([A-Z])/g, '$1 $2');
+    for (const part of expanded.split(/[^A-Za-z0-9@]+/)) {
+      if (part.length >= 1) push(part);
+    }
+  }
+
+  return tokens;
+}
+
+export interface SearchDoc {
+  id: string;
+  docKind: 'line' | 'talk' | 'ask' | 'activity' | 'step' | 'file' | 'claim';
+  title: string;
+  path: string;
+  claim: string;
+  said: string;
+  body: string;
+  lineId: string | null;
+  at: number;
+}
+
+export interface StaleFileReport {
+  path: string;
+  reason: 'kept' | 'written';
+  boundResourceUri: string | null;
+  latestResourceUri: string | null;
+  changedByStep: StaleChangeAttribution | null;
+}
+
+export interface ClaimSummary {
+  id: string;
+  lineId: string;
+  kind: 'finding' | 'choice';
+  text: string;
+  ground: 'made' | 'named' | 'none';
+  paths: string[];
+  writtenStepId: string | null;
+  substantiveAt: string | null;
+  stale: boolean;
+  staleFiles: StaleFileReport[];
+  quote?: TextQuoteSelector;
+}
+
+export interface GraphReadInput {
+  mode?: 'overview' | 'node' | 'support' | 'search';
+  nodeId?: string;
+  claimId?: string;
+  path?: string;
+  query?: string;
+  before?: string;
+  limit?: number;
+  cursor?: string;
+}
+
+export function resourceUri(resource?: { id: string; version: string } | null): string | null {
+  if (!resource?.id || !resource?.version) return null;
+  return `rho://resources/${resource.id}/versions/${resource.version}`;
+}
+
+const isoOrNull = (ms?: number | null) =>
+  typeof ms === 'number' && Number.isFinite(ms) && ms > 0 ? new Date(ms).toISOString() : null;
+
+const clipText = (s: string, max = 220) => {
+  const one = redactSecrets(s).replace(/\s+/g, ' ').trim();
+  return one.length > max ? one.slice(0, max - 1).trimEnd() + '…' : one;
+};
+
+export function estimateTokens(text: string): number {
+  let cjk = 0, asciiChars = 0;
+  for (const ch of text) {
+    if (CJK_RE.test(ch)) cjk++;
+    else asciiChars++;
+  }
+  const byteEst = Buffer.byteLength(text, 'utf8') / 3.2;
+  const charEst = cjk * 1.2 + asciiChars / 3.5;
+  return Math.ceil(Math.max(byteEst, charEst));
+}
+
+export class HotWorkGraph {
+  readonly graph: any;
+  readonly searchIndex: MiniSearch<SearchDoc>;
+  readonly searchDocs = new Map<string, SearchDoc>();
+  readonly revision: string;
+  lastAccessedAt: number;
+
+  constructor(
+    readonly projectId: string,
+    readonly projectName: string,
+    readonly layers: WorkLayers,
+    revisionSeed: string,
+  ) {
+    this.revision = shortHash8(revisionSeed);
+    this.lastAccessedAt = Date.now();
+    this.graph = new MultiDirectedGraphCtor({ multi: true, type: 'directed' });
+    this.searchIndex = new MiniSearch<SearchDoc>({
+      fields: ['title', 'path', 'claim', 'said', 'body'],
+      storeFields: ['id', 'docKind', 'title', 'path', 'lineId', 'at'],
+      tokenize: tokenizeGraphText,
+      searchOptions: {
+        tokenize: tokenizeGraphText,
+        boost: { claim: 3.0, title: 3.0, path: 2.5, said: 2.0, body: 1.0 },
+        prefix: true,
+        combineWith: 'OR',
+      },
+    });
+    this.populate();
+  }
+
+  private lineOfNode(id: string): string | null {
+    for (const anc of ancestors(this.layers, id)) {
+      if (this.layers.nodes.get(anc)?.level === 'line') return anc;
+    }
+    return null;
+  }
+
+  private latestArtifactNode(filePath: string, before = Infinity): GraphNode | null {
+    const art = this.layers.artifacts.get(filePath);
+    if (!art?.nodes.length) return null;
+    const candidates = art.nodes.filter(n => (n.capturedAt ?? n.at) <= before);
+    return candidates.at(-1) ?? art.nodes.at(-1) ?? null;
+  }
+
+  claimSummary(c: Claim): ClaimSummary {
+    const staleFiles: StaleFileReport[] = [];
+    for (const tf of c.trace?.files ?? []) {
+      if (tf.later) {
+        const latestNode = this.latestArtifactNode(tf.path);
+        staleFiles.push({
+          path: tf.path,
+          reason: tf.later,
+          boundResourceUri: resourceUri(tf.kept?.resource),
+          latestResourceUri: resourceUri(latestNode?.resource),
+          changedByStep: tf.changedByStep ?? null,
+        });
+      }
+    }
+    return {
+      id: c.id,
+      lineId: c.line,
+      kind: c.kind,
+      text: redactSecrets(c.text),
+      ground: c.ground,
+      paths: c.paths,
+      writtenStepId: c.written,
+      substantiveAt: isoOrNull(c.substantiveAt ?? c.trace?.written?.at),
+      stale: staleFiles.length > 0,
+      staleFiles,
+      ...(c.quote ? { quote: c.quote } : {}),
+    };
+  }
+
+  private populate(): void {
+    const docs: SearchDoc[] = [];
+
+    for (const node of this.layers.nodes.values()) {
+      const lineId = this.lineOfNode(node.id);
+      this.graph.mergeNode(node.id, { kind: 'work', level: node.level, title: node.title, start: node.start, end: node.end });
+      if (node.parent && this.layers.nodes.has(node.parent)) {
+        const p = this.layers.nodes.get(node.parent)!;
+        this.graph.mergeNode(p.id, { kind: 'work', level: p.level, title: p.title, start: p.start, end: p.end });
+        this.graph.addDirectedEdge(node.parent, node.id, { rel: 'contains' });
+      }
+      if (node.level !== 'workspace') {
+        const bodyParts = [
+          node.text ?? '',
+          node.answer ?? '',
+          node.record?.detail ?? '',
+          node.run?.command ?? '',
+          node.run?.output?.text?.slice(0, 600) ?? '',
+        ].filter(Boolean).join(' ');
+        const doc: SearchDoc = {
+          id: node.id,
+          docKind: node.level as Exclude<Level, 'workspace'>,
+          title: redactSecrets(node.title),
+          path: '',
+          claim: '',
+          said: redactSecrets(node.said ?? ''),
+          body: redactSecrets(bodyParts),
+          lineId,
+          at: Number.isFinite(node.end) ? node.end : 0,
+        };
+        docs.push(doc);
+        this.searchDocs.set(doc.id, doc);
+      }
+    }
+
+    for (const art of this.layers.artifacts.values()) {
+      const fid = 'file:' + art.path;
+      this.graph.mergeNode(fid, { kind: 'artifact', path: art.path, category: art.category, exists: art.exists });
+      const latest = art.nodes.at(-1);
+      const doc: SearchDoc = {
+        id: art.path,
+        docKind: 'file',
+        title: art.title,
+        path: art.path,
+        claim: '',
+        said: art.category ?? '',
+        body: art.path,
+        lineId: null,
+        at: latest?.capturedAt ?? latest?.at ?? 0,
+      };
+      docs.push(doc);
+      this.searchDocs.set('file:' + art.path, doc);
+    }
+
+    for (const t of this.layers.touches) {
+      const fid = 'file:' + t.path;
+      if (!this.graph.hasNode(fid)) {
+        this.graph.addNode(fid, { kind: 'artifact', path: t.path, category: null, exists: false });
+      }
+      if (this.graph.hasNode(t.work)) {
+        if (t.makes) {
+          this.graph.addDirectedEdge(t.work, fid, { rel: 'makes', verb: t.verb, basis: t.basis, at: t.at });
+        } else {
+          this.graph.addDirectedEdge(fid, t.work, { rel: 'uses', verb: t.verb, basis: t.basis, at: t.at });
+        }
+      }
+    }
+
+    for (const fl of flows(this.layers)) {
+      if (this.graph.hasNode(fl.from) && this.graph.hasNode(fl.to)) {
+        this.graph.addDirectedEdge(fl.from, fl.to, { rel: 'flow', paths: fl.paths });
+      }
+    }
+
+    for (const c of this.layers.claims) {
+      this.graph.mergeNode(c.id, { kind: 'claim', claimKind: c.kind, line: c.line, ground: c.ground });
+      if (this.graph.hasNode(c.line)) {
+        this.graph.addDirectedEdge(c.line, c.id, { rel: 'declares' });
+      }
+      if (c.written && this.graph.hasNode(c.written)) {
+        this.graph.addDirectedEdge(c.written, c.id, { rel: 'wrote_claim' });
+      }
+      for (const p of c.paths) {
+        const fid = 'file:' + p;
+        if (!this.graph.hasNode(fid)) this.graph.addNode(fid, { kind: 'artifact', path: p, category: null, exists: false });
+        this.graph.addDirectedEdge(fid, c.id, { rel: 'supports', basis: 'declared' });
+      }
+      const doc: SearchDoc = {
+        id: c.id,
+        docKind: 'claim',
+        title: redactSecrets(c.text),
+        path: c.paths.join(' '),
+        claim: redactSecrets(c.text),
+        said: (c.statement.alternatives ?? []).map(a => redactSecrets(a.text)).join(' '),
+        body: c.paths.join(' '),
+        lineId: c.line,
+        at: c.substantiveAt ?? c.trace?.written?.at ?? 0,
+      };
+      docs.push(doc);
+      this.searchDocs.set(c.id, doc);
+    }
+
+    this.searchIndex.addAll(docs);
+  }
+
+  private decodeCursor(cursor: string | undefined, scopeKey: string): number {
+    if (!cursor) return 0;
+    const [offStr, scopeHash] = cursor.split(':');
+    const offset = Number.parseInt(offStr ?? '', 10);
+    const expected = shortHash8(`${this.revision}:${scopeKey}`);
+    if (!Number.isSafeInteger(offset) || offset < 0 || (scopeHash && scopeHash !== expected)) {
+      return Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
+    }
+    return offset;
+  }
+
+  private encodeCursor(nextOffset: number, total: number, scopeKey: string): string | null {
+    if (nextOffset >= total) return null;
+    return `${nextOffset}:${shortHash8(`${this.revision}:${scopeKey}`)}`;
+  }
+
+  read(rawInput: GraphReadInput = {}, coldFallbackSearch?: (q: string, limit: number) => Array<{ turnPk: string; conversationId: string; conversationTitle: string }>): Record<string, unknown> {
+    this.lastAccessedAt = Date.now();
+    const inferredMode: NonNullable<GraphReadInput['mode']> = rawInput.mode
+      ?? (rawInput.nodeId ? 'node' : rawInput.claimId || rawInput.path ? 'support' : rawInput.query ? 'search' : 'overview');
+    const limit = Math.max(1, Math.min(200, rawInput.limit ?? 50));
+    const beforeMs = rawInput.before ? Date.parse(rawInput.before) : Infinity;
+    const cutoff = Number.isFinite(beforeMs) ? beforeMs : Infinity;
+
+    if (inferredMode === 'node') return this.readNode(rawInput.nodeId ?? 'w', limit, rawInput.cursor, cutoff);
+    if (inferredMode === 'support') return this.readSupport(rawInput.claimId, rawInput.path, limit, rawInput.cursor, cutoff);
+    if (inferredMode === 'search') return this.readSearch(rawInput.query ?? '', limit, rawInput.cursor, coldFallbackSearch);
+    return this.readOverview(limit, rawInput.cursor, cutoff);
+  }
+
+  private readOverview(limit: number, cursor: string | undefined, cutoff: number): Record<string, unknown> {
+    const root = this.layers.nodes.get(this.layers.root)!;
+    const allLines = root.children
+      .map(id => this.layers.nodes.get(id)!)
+      .filter(l => l && (cutoff === Infinity || l.start <= cutoff));
+
+    const claimSummaries = this.layers.claims
+      .filter(c => cutoff === Infinity || (c.substantiveAt ?? c.trace?.written?.at ?? 0) <= cutoff)
+      .map(c => this.claimSummary(c));
+    const staleClaims = claimSummaries.filter(c => c.stale);
+
+    const openTodos: Array<{ lineId: string; lineTitle: string; text: string }> = [];
+    for (const l of allLines) {
+      for (const s of l.section?.statements ?? []) {
+        if (s.kind === 'todo' && !s.done) {
+          openTodos.push({ lineId: l.id, lineTitle: l.title, text: clipText(s.text, 180) });
+        }
+      }
+    }
+
+    const offset = this.decodeCursor(cursor, 'overview');
+    const pagedLines = allLines.slice(offset, offset + limit).map(l => {
+      const lf = lineFiles(this.layers, l.id);
+      const lClaims = claimSummaries.filter(c => c.lineId === l.id);
+      const talks = talksOf(this.layers, l.id);
+      const latestFigure = [...lf.made].reverse().find(f => /\.(png|jpe?g|svg|pdf)$/i.test(f.path))?.path ?? null;
+      return {
+        id: l.id,
+        title: redactSecrets(l.title),
+        ...(l.said ? { said: clipText(l.said, 200) } : {}),
+        quiet: !!l.quiet,
+        running: l.running,
+        ...(l.person ? { person: true } : {}),
+        ...(l.terminal ? { terminal: true } : {}),
+        steps: l.steps,
+        failed: l.failed,
+        startAt: isoOrNull(l.start),
+        endAt: isoOrNull(l.end),
+        conversations: l.conversations ?? [],
+        agents: l.agents ?? [],
+        talks: talks.map(t => ({ id: t.nodeId ?? ('t:' + t.id), conversationId: t.id, title: redactSecrets(t.title), asks: t.asks.length, steps: t.steps })),
+        usedFiles: lf.used.slice(0, 12).map(f => ({ path: f.path, fromLineId: f.from })),
+        madeFiles: lf.made.slice(0, 16).map(f => ({
+          path: f.path,
+          existing: f.existing,
+          fromLineId: f.from,
+          resourceUri: resourceUri(this.latestArtifactNode(f.path, cutoff)?.resource),
+        })),
+        usedCount: lf.used.length,
+        madeCount: lf.made.length,
+        claimCount: lClaims.length,
+        staleClaimCount: lClaims.filter(c => c.stale).length,
+        latestFigure,
+      };
+    });
+
+    const allFlows = flows(this.layers);
+    const counts = {
+      lines: allLines.filter(l => !l.quiet).length,
+      quietLines: allLines.filter(l => l.quiet).length,
+      talks: new Set(allLines.flatMap(l => l.conversations ?? [])).size,
+      asks: [...this.layers.nodes.values()].filter(n => n.level === 'ask').length,
+      activities: [...this.layers.nodes.values()].filter(n => n.level === 'activity').length,
+      steps: root.steps,
+      files: this.layers.artifacts.size,
+      claims: claimSummaries.length,
+      staleClaims: staleClaims.length,
+    };
+
+    const topoLines: string[] = [
+      `[WorkGraph Overview] project=${this.projectName} revision=${this.revision} lines=${counts.lines} (+${counts.quietLines} quiet) steps=${counts.steps} files=${counts.files} claims=${counts.claims} stale=${counts.staleClaims}`,
+    ];
+    for (const l of pagedLines) {
+      const status = l.running ? ' [RUNNING]' : l.staleClaimCount > 0 ? ` [STALE:${l.staleClaimCount}]` : l.quiet ? ' [quiet]' : '';
+      topoLines.push(`├─ ${l.id} "${l.title}"${status} (${l.steps} steps, ${(l.conversations as string[]).length} talks, made:${l.madeCount}, claims:${l.claimCount})`);
+      if (l.madeFiles.length) {
+        topoLines.push(`│  ├─ made: ${l.madeFiles.slice(0, 4).map(f => f.path).join(', ')}${l.madeCount > 4 ? ` (+${l.madeCount - 4} more)` : ''}`);
+      }
+      if ((l.talks as any[]).length > 1) {
+        topoLines.push(`│  └─ talks: ${(l.talks as any[]).map(t => `${t.id}(${t.steps}s)`).join(', ')}`);
+      }
+    }
+    for (const fl of allFlows.slice(0, 8)) {
+      topoLines.push(`⇢ flow: ${fl.from} -> ${fl.to} via [${fl.paths.slice(0, 4).join(', ')}]`);
+    }
+    for (const sc of staleClaims.slice(0, 6)) {
+      const by = sc.staleFiles.map(sf => `${sf.path}${sf.changedByStep ? ` (changed by ${sf.changedByStep.stepId}: ${sf.changedByStep.title})` : ` (${sf.reason})`}`).join('; ');
+      topoLines.push(`⚠ stale claim ${sc.id}: "${clipText(sc.text, 90)}" <= ${by}`);
+    }
+
+    const nextCursor = this.encodeCursor(offset + limit, allLines.length, 'overview');
+    return {
+      mode: 'overview',
+      revision: this.revision,
+      counts,
+      lines: pagedLines,
+      flows: allFlows,
+      staleClaims,
+      openTodos: openTodos.slice(0, 24),
+      totalLines: allLines.length,
+      truncated: nextCursor !== null,
+      nextCursor,
+      topology: topoLines.join('\n'),
+    };
+  }
+
+  private readNode(requestedId: string, limit: number, cursor: string | undefined, cutoff: number): Record<string, unknown> {
+    // Allow addressing a talk by `t:<convId>` even on single-conversation lines!
+    let node = this.layers.nodes.get(requestedId);
+    if (!node && requestedId.startsWith('t:')) {
+      const convId = requestedId.slice(2);
+      const matchingAsks = [...this.layers.nodes.values()].filter(n => n.level === 'ask' && n.conversationId === convId);
+      if (matchingAsks.length) {
+        const parentLine = matchingAsks[0]!.parent ? this.layers.nodes.get(matchingAsks[0]!.parent) : undefined;
+        node = {
+          id: requestedId,
+          level: 'talk',
+          parent: parentLine?.id ?? this.layers.root,
+          children: matchingAsks.map(a => a.id),
+          title: matchingAsks[0]!.said || matchingAsks[0]!.title,
+          start: Math.min(...matchingAsks.map(a => a.start)),
+          end: Math.max(...matchingAsks.map(a => a.end)),
+          running: matchingAsks.some(a => a.running),
+          steps: matchingAsks.reduce((s, a) => s + a.steps, 0),
+          failed: matchingAsks.reduce((s, a) => s + a.failed, 0),
+          conversationId: convId,
+          agent: matchingAsks[0]!.agent,
+        };
+      }
+    }
+    if (!node) {
+      return {
+        mode: 'node',
+        revision: this.revision,
+        found: false,
+        nodeId: requestedId,
+        node: null,
+        breadcrumbs: [],
+        children: [],
+        totalChildren: 0,
+        touches: [],
+        claims: [],
+        truncated: false,
+        nextCursor: null,
+        topology: `[WorkGraph Node] ${requestedId} not found in revision ${this.revision}. Call mode="overview" or mode="search" first.`,
+      };
+    }
+
+    const validChildren = node.children
+      .map(cid => this.layers.nodes.get(cid))
+      .filter((c): c is WorkNode => !!c && (cutoff === Infinity || c.start <= cutoff));
+    const offset = this.decodeCursor(cursor, `node:${node.id}`);
+    const pageChildren = validChildren.slice(offset, offset + limit).map(ch => ({
+      id: ch.id,
+      level: ch.level,
+      title: redactSecrets(ch.title),
+      ...(ch.said ? { said: clipText(ch.said, 180) } : {}),
+      ...(ch.kind ? { activityKind: ch.kind } : {}),
+      ...(ch.action ? { action: ch.action } : {}),
+      ...(ch.outcome ? { outcome: ch.outcome } : {}),
+      steps: ch.steps,
+      failed: ch.failed,
+      running: ch.running,
+      startAt: isoOrNull(ch.start),
+      endAt: isoOrNull(ch.end),
+      childCount: ch.children.length,
+    }));
+
+    const breadcrumbs = ancestors(this.layers, node.id)
+      .reverse()
+      .map(id => {
+        const anc = this.layers.nodes.get(id);
+        return anc ? { id: anc.id, level: anc.level, title: redactSecrets(anc.title) } : { id, level: 'talk', title: id };
+      });
+
+    // Collect direct or rolled-up file touches for this node
+    const subtreeTouches = this.layers.touches.filter(t => {
+      if (cutoff !== Infinity && t.at > cutoff) return false;
+      if (t.work === node!.id) return true;
+      return ancestors(this.layers, t.work).includes(node!.id) || (node!.level === 'talk' && node!.children.some(aid => ancestors(this.layers, t.work).includes(aid)));
+    });
+    const touchSummaryMap = new Map<string, { path: string; verbs: Set<Verb>; bases: Set<Basis>; makes: boolean; count: number; latestAt: number; resourceUri: string | null }>();
+    for (const t of subtreeTouches) {
+      const cur = touchSummaryMap.get(t.path) ?? {
+        path: t.path,
+        verbs: new Set<Verb>(),
+        bases: new Set<Basis>(),
+        makes: false,
+        count: 0,
+        latestAt: t.at,
+        resourceUri: resourceUri(this.latestArtifactNode(t.path, cutoff)?.resource),
+      };
+      cur.verbs.add(t.verb);
+      cur.bases.add(t.basis);
+      if (t.makes) cur.makes = true;
+      cur.count++;
+      cur.latestAt = Math.max(cur.latestAt, t.at);
+      touchSummaryMap.set(t.path, cur);
+    }
+    const touchList = [...touchSummaryMap.values()]
+      .sort((a, b) => Number(b.makes) - Number(a.makes) || b.latestAt - a.latestAt)
+      .slice(0, 64)
+      .map(t => ({
+        path: t.path,
+        makes: t.makes,
+        verbs: [...t.verbs],
+        bases: [...t.bases],
+        count: t.count,
+        latestAt: isoOrNull(t.latestAt),
+        resourceUri: t.resourceUri,
+      }));
+
+    const lineId = node.level === 'line' ? node.id : this.lineOfNode(node.id);
+    const nodeClaims = node.level === 'line'
+      ? this.layers.claims.filter(c => c.line === node!.id).map(c => this.claimSummary(c))
+      : [];
+
+    const stepDetail = node.level === 'step'
+      ? {
+          action: node.action ?? null,
+          outcome: node.outcome ?? null,
+          command: node.run?.command ? redactSecrets(node.run.command) : node.record?.detail ? clipText(node.record.detail, 500) : null,
+          durationMs: node.run?.durationMs ?? null,
+          exit: node.run?.end ?? null,
+          outputExcerpt: node.run?.output?.text ? clipText(node.run.output.text, 1200) : node.record?.output?.text ? clipText(node.record.output.text, 1200) : null,
+        }
+      : undefined;
+
+    const nextCursor = this.encodeCursor(offset + limit, validChildren.length, `node:${node.id}`);
+    const topo: string[] = [
+      `[WorkGraph Node] ${node.id} (${node.level}) "${redactSecrets(node.title)}" steps=${node.steps} failed=${node.failed} children=${validChildren.length} [${offset}..${offset + pageChildren.length}]`,
+      `  path: ${breadcrumbs.map(b => `${b.id}`).join(' > ')}`,
+    ];
+    for (const ch of pageChildren) {
+      topo.push(`  ├─ ${ch.id} (${ch.level}) "${ch.title}"${ch.outcome ? ` [${ch.outcome}]` : ''} (${ch.steps}s)`);
+    }
+    if (nextCursor) topo.push(`  └─ ... ${validChildren.length - (offset + pageChildren.length)} more children (nextCursor="${nextCursor}")`);
+    if (touchList.length) {
+      topo.push(`  files: ${touchList.slice(0, 8).map(t => `${t.path}[${t.verbs.join('/')}:${t.bases.join('/')}]`).join(', ')}`);
+    }
+
+    return {
+      mode: 'node',
+      revision: this.revision,
+      found: true,
+      nodeId: node.id,
+      node: {
+        id: node.id,
+        level: node.level,
+        title: redactSecrets(node.title),
+        ...(node.said ? { said: redactSecrets(node.said) } : {}),
+        ...(node.conversationId ? { conversationId: node.conversationId } : {}),
+        ...(node.agent ? { agent: node.agent } : {}),
+        ...(node.text ? { prompt: clipText(node.text, 1200) } : {}),
+        ...(node.answer ? { answer: clipText(node.answer, 1200) } : {}),
+        steps: node.steps,
+        failed: node.failed,
+        running: node.running,
+        startAt: isoOrNull(node.start),
+        endAt: isoOrNull(node.end),
+        ...(lineId ? { lineId } : {}),
+        ...(stepDetail ? { stepDetail } : {}),
+      },
+      breadcrumbs,
+      children: pageChildren,
+      totalChildren: validChildren.length,
+      touches: touchList,
+      claims: nodeClaims,
+      truncated: nextCursor !== null,
+      nextCursor,
+      topology: topo.join('\n'),
+    };
+  }
+
+  private readSupport(
+    claimId: string | undefined,
+    targetPath: string | undefined,
+    limit: number,
+    cursor: string | undefined,
+    cutoff: number,
+  ): Record<string, unknown> {
+    const claim = claimId ? this.layers.claims.find(c => c.id === claimId) ?? null : null;
+    const seedPaths = [
+      ...(claim ? claim.paths : []),
+      ...(targetPath ? [targetPath.replace(/^\.\//, '')] : []),
+    ];
+    const uniqueSeeds = [...new Set(seedPaths)].filter(p => !isNotes(p));
+    const sup = support(this.layers, uniqueSeeds, cutoff);
+
+    const allWorkIds = [...sup.work].sort((a, b) => {
+      const na = this.layers.nodes.get(a), nb = this.layers.nodes.get(b);
+      return (na?.start ?? 0) - (nb?.start ?? 0);
+    });
+    const offset = this.decodeCursor(cursor, `support:${claimId ?? ''}:${targetPath ?? ''}`);
+    const pagedSteps = allWorkIds.slice(offset, offset + limit).map(wid => {
+      const wn = this.layers.nodes.get(wid);
+      const stepTouches = this.layers.touches
+        .filter(t => t.work === wid && (cutoff === Infinity || t.at <= cutoff))
+        .map(t => ({ path: t.path, verb: t.verb, basis: t.basis, makes: t.makes }));
+      return {
+        id: wid,
+        level: wn?.level ?? 'step',
+        title: redactSecrets(wn?.title ?? wid),
+        lineId: this.lineOfNode(wid),
+        conversationId: wn?.conversationId ?? null,
+        action: wn?.action ?? null,
+        outcome: wn?.outcome ?? null,
+        at: isoOrNull(wn?.end ?? wn?.start),
+        command: wn?.run?.command ? clipText(wn.run.command, 260) : null,
+        files: stepTouches,
+      };
+    });
+
+    const supportingFiles = [...sup.paths].map(p => {
+      const art = this.layers.artifacts.get(p);
+      const latest = this.latestArtifactNode(p, cutoff);
+      const fileTouches = this.layers.touches.filter(t => t.path === p && (cutoff === Infinity || t.at <= cutoff));
+      const makers = fileTouches.filter(t => t.makes).map(t => ({ stepId: t.work, verb: t.verb, basis: t.basis, at: isoOrNull(t.at) }));
+      const readers = fileTouches.filter(t => !t.makes).map(t => ({ stepId: t.work, verb: t.verb, basis: t.basis, at: isoOrNull(t.at) }));
+      return {
+        path: p,
+        category: art?.category ?? null,
+        exists: art?.exists ?? false,
+        resourceUri: resourceUri(latest?.resource),
+        makers: makers.slice(-12),
+        readers: readers.slice(-12),
+      };
+    });
+
+    const relatedClaims = targetPath
+      ? this.layers.claims.filter(c => c.paths.includes(targetPath.replace(/^\.\//, ''))).map(c => this.claimSummary(c))
+      : claim
+        ? [this.claimSummary(claim)]
+        : [];
+
+    const nextCursor = this.encodeCursor(offset + limit, allWorkIds.length, `support:${claimId ?? ''}:${targetPath ?? ''}`);
+    const claimReport = claim ? this.claimSummary(claim) : null;
+
+    const topo: string[] = [
+      `[WorkGraph Support] target=${claimId ?? targetPath ?? '(none)'} seeds=[${uniqueSeeds.join(', ')}] steps=${allWorkIds.length} files=${supportingFiles.length} unrecorded=[${sup.open.join(', ')}]`,
+    ];
+    if (claimReport) {
+      topo.push(`  claim ${claimReport.id} (${claimReport.kind}, ground=${claimReport.ground}, stale=${claimReport.stale}): "${clipText(claimReport.text, 120)}"`);
+      for (const sf of claimReport.staleFiles) {
+        topo.push(`  ⚠ stale file ${sf.path}: ${sf.reason}${sf.changedByStep ? ` by ${sf.changedByStep.stepId} ("${sf.changedByStep.title}")` : ''}`);
+      }
+    }
+    for (const s of pagedSteps) {
+      const made = s.files.filter(f => f.makes).map(f => `${f.path}(${f.verb}:${f.basis})`).join(', ');
+      const used = s.files.filter(f => !f.makes).map(f => `${f.path}(${f.verb}:${f.basis})`).join(', ');
+      topo.push(`  ├─ ${s.id} "${s.title}"${made ? ` => [${made}]` : ''}${used ? ` <= [${used}]` : ''}`);
+    }
+
+    return {
+      mode: 'support',
+      revision: this.revision,
+      found: !!(claim || (targetPath && (this.layers.artifacts.has(targetPath.replace(/^\.\//, '')) || sup.work.size > 0 || relatedClaims.length > 0))),
+      claim: claimReport,
+      relatedClaims,
+      seedPaths: uniqueSeeds,
+      supportingFiles,
+      supportingSteps: pagedSteps,
+      totalSupportingSteps: allWorkIds.length,
+      unrecordedInputs: sup.open,
+      truncated: nextCursor !== null,
+      nextCursor,
+      topology: topo.join('\n'),
+    };
+  }
+
+  private readSearch(
+    query: string,
+    limit: number,
+    cursor: string | undefined,
+    coldFallback?: (q: string, limit: number) => Array<{ turnPk: string; conversationId: string; conversationTitle: string }>,
+  ): Record<string, unknown> {
+    const q = query.trim();
+    if (!q) {
+      return {
+        mode: 'search',
+        revision: this.revision,
+        query: '',
+        hits: [],
+        totalHits: 0,
+        truncated: false,
+        nextCursor: null,
+        topology: '[WorkGraph Search] Empty query.',
+      };
+    }
+
+    const rawHits = this.searchIndex.search(q);
+    // Also perform exact substring scan for 1-2 char CJK or punctuation-exact code symbols if MiniSearch missed any
+    const hitIds = new Set(rawHits.map(h => h.id));
+    const lowerQ = q.toLowerCase();
+    const substringExtras: Array<{ id: string; score: number }> = [];
+    for (const doc of this.searchDocs.values()) {
+      if (hitIds.has(doc.id)) continue;
+      if (
+        doc.title.toLowerCase().includes(lowerQ)
+        || doc.path.toLowerCase().includes(lowerQ)
+        || doc.claim.toLowerCase().includes(lowerQ)
+        || doc.said.toLowerCase().includes(lowerQ)
+        || doc.body.toLowerCase().includes(lowerQ)
+      ) {
+        substringExtras.push({ id: doc.id, score: 1.0 });
+        hitIds.add(doc.id);
+      }
+    }
+
+    if (coldFallback && rawHits.length + substringExtras.length < limit) {
+      for (const cold of coldFallback(q, limit)) {
+        const askId = 'a:' + cold.turnPk;
+        if (!hitIds.has(askId) && this.layers.nodes.has(askId)) {
+          substringExtras.push({ id: askId, score: 0.5 });
+          hitIds.add(askId);
+        }
+      }
+    }
+
+    const combined = [
+      ...rawHits.map(h => ({ id: h.id, score: Number(h.score.toFixed(3)) })),
+      ...substringExtras,
+    ];
+    const offset = this.decodeCursor(cursor, `search:${q}`);
+    const pageHits = combined.slice(offset, offset + limit).map(entry => {
+      const doc = this.searchDocs.get(entry.id) ?? this.searchDocs.get('file:' + entry.id);
+      return {
+        id: entry.id,
+        kind: doc?.docKind ?? 'step',
+        title: doc?.title ?? entry.id,
+        ...(doc?.path ? { path: doc.path } : {}),
+        ...(doc?.lineId ? { lineId: doc.lineId } : {}),
+        snippet: clipText([doc?.claim, doc?.said, doc?.body].filter(Boolean).join(' · ') || doc?.title || '', 200),
+        score: entry.score,
+        at: isoOrNull(doc?.at),
+      };
+    });
+
+    const nextCursor = this.encodeCursor(offset + limit, combined.length, `search:${q}`);
+    const topo: string[] = [
+      `[WorkGraph Search] query="${redactSecrets(q)}" hits=${combined.length} showing=[${offset}..${offset + pageHits.length}]`,
+    ];
+    for (const h of pageHits) {
+      topo.push(`  ├─ [${h.kind}] ${h.id} "${clipText(h.title, 80)}"${h.lineId ? ` (in ${h.lineId})` : ''} score=${h.score}`);
+    }
+
+    return {
+      mode: 'search',
+      revision: this.revision,
+      query: redactSecrets(q),
+      hits: pageHits,
+      totalHits: combined.length,
+      truncated: nextCursor !== null,
+      nextCursor,
+      topology: topo.join('\n'),
+    };
+  }
+
+  formatDigest(maxTokens = 350): string {
+    this.lastAccessedAt = Date.now();
+    const budget = Math.max(80, Math.min(1200, maxTokens));
+    const root = this.layers.nodes.get(this.layers.root)!;
+    const allLines = root.children.map(id => this.layers.nodes.get(id)!).filter(Boolean);
+    const activeLines = allLines.filter(l => !l.quiet);
+    const claimSummaries = this.layers.claims.map(c => this.claimSummary(c));
+    const staleClaims = claimSummaries.filter(c => c.stale);
+
+    const openTag = `<rho_work_state_digest project="${redactSecrets(this.projectName)}" revision="${this.revision}">`;
+    const closeTag = '</rho_work_state_digest>';
+    const pointer = 'Tools: Call `rho_graph_read` (or `graph.read`) with mode="overview"|"node"|"support"|"search" before re-running scripts.';
+    const summaryHeader = `Summary: ${activeLines.length} work lines (${root.steps} steps, ${this.layers.artifacts.size} files, ${claimSummaries.length} claims, ${staleClaims.length} stale).`;
+
+    const selectedLines: string[] = [openTag, summaryHeader];
+    const tryAppend = (line: string): boolean => {
+      const candidate = [...selectedLines, line, pointer, closeTag].join('\n');
+      if (estimateTokens(candidate) <= budget) {
+        selectedLines.push(line);
+        return true;
+      }
+      return false;
+    };
+
+    // Priority 1: Stale claims & failed/running warnings
+    for (const sc of staleClaims.slice(0, 4)) {
+      const causes = sc.staleFiles
+        .map(sf => sf.changedByStep ? `${sf.path}<-${sf.changedByStep.stepId}` : `${sf.path}(${sf.reason})`)
+        .join(', ');
+      if (!tryAppend(`STALE ${sc.id}: "${clipText(sc.text, 72)}" [${causes}]`)) break;
+    }
+
+    // Priority 2: Active work lines (most recent first)
+    const sortedActive = [...activeLines].sort((a, b) => b.end - a.end);
+    for (const l of sortedActive.slice(0, 5)) {
+      const lf = lineFiles(this.layers, l.id);
+      const outputs = lf.made.slice(-3).map(f => f.path).join(', ');
+      const tag = l.running ? '[RUNNING] ' : l.failed > 0 ? `[failed:${l.failed}] ` : '';
+      if (!tryAppend(`Line ${l.id}: ${tag}"${clipText(l.title, 54)}" (${l.steps}s${outputs ? ` -> ${outputs}` : ''})`)) break;
+    }
+
+    // Priority 3: Open To-dos from project-notes.md
+    for (const l of sortedActive) {
+      for (const s of l.section?.statements ?? []) {
+        if (s.kind === 'todo' && !s.done) {
+          tryAppend(`Todo (${l.id}): ${clipText(s.text, 68)}`);
+        }
+      }
+    }
+
+    selectedLines.push(pointer, closeTag);
+    let out = selectedLines.join('\n');
+    // Hard safety cap if header alone approached tiny custom budget
+    if (estimateTokens(out) > budget) {
+      out = [openTag, summaryHeader, pointer, closeTag].join('\n');
+    }
+    return out;
+  }
+}

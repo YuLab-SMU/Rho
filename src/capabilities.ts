@@ -126,12 +126,26 @@ const taskMap = {
 };
 export const taskMapSkill = taskMap;
 
+const workGraphContent = readSkillFile(new URL('../skills/rho/operations/rho-work-graph/SKILL.md', import.meta.url)).body;
+export const workGraphSkill = {
+  id: 'rho.work-graph', version: '2.0', content: workGraphContent, digest: digest(workGraphContent),
+  intent: 'Orient on project work lines, claim staleness, multi-client history and file provenance before reading transcripts or rerunning scripts.',
+  requires: ['graph.read'],
+  example: { method: 'graph.read', input: { mode: 'overview' } },
+  failureRecipes: [
+    { kind: 'invalid', message: 'Request does not match the versioned schema.', next: 'Pass flat fields from { mode, nodeId, claimId, path, query, before, limit, cursor } without projectId in MCP tool calls.' },
+    { kind: 'unauthorized', message: 'Session does not authorize this operation.', next: 'Use a layered-business Agent grant or browser session that includes graph.read.' },
+  ],
+  verify: { command: 'node --test test/work-graph-v2.test.mjs', description: 'Checks overview, node pagination, claim support lineage, staleness attribution and CJK/code search.' }
+};
+
 /**
  * Guidance that belongs to Rho's application layer rather than to one provider
  * plugin. Discovery attaches these Skills to the operation family that needs
  * them, so a layered Agent receives the relevant workflow at the point of use.
  */
 export function rhoSkillsForOperation(method: string): SkillDeclaration[] {
+  if (method === 'graph.read') return [workGraphSkill];
   if (method === 'project.entries' || method === 'project.openFile') return [personFilesSkill];
   if (method.startsWith('composition.') || method === 'view.close' || method === 'view.protection.set') return [studioLayoutSkill];
   if (method.startsWith('task.map.')) return [taskMapSkill];
@@ -249,7 +263,7 @@ export class Capabilities {
 
   async skills(principal: Principal) {
     const state = await this.state();
-    const result = [rhoWorkspaceSkill, personFilesSkill, taskMapSkill, analysisRunSkill, screenCheckSkill, studioLayoutSkill, captureSkill].map(skill => servedOperationSkill(skill, 'rho'));
+    const result = [rhoWorkspaceSkill, personFilesSkill, taskMapSkill, analysisRunSkill, workGraphSkill, screenCheckSkill, studioLayoutSkill, captureSkill].map(skill => servedOperationSkill(skill, 'rho'));
     for (const descriptor of this.plugins.descriptors()) {
       const status = this.pluginStatus(descriptor.id as PluginId, state);
       for (const skill of descriptor.skills ?? []) {

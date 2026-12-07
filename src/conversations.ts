@@ -217,6 +217,8 @@ export interface ConversationPorts {
   changed(project: Project, conversationId: string): Promise<void>;
   // Local Claude Code plugin directories a Claude session loads: skills and hooks of the selected plugins.
   claudePlugins?(project: Project): Promise<string[]>;
+  // Bounded `<rho_work_state_digest>` summary of project work lines and stale claims for session orientation.
+  workDigest?(project: Project): Promise<string>;
   capture?: CapturePort;
   context?(project: Project, contextId: string): Promise<unknown>;
   uiContext?(project: Project, location: UiLocation, limits: typeof conversationLimits): Promise<UiContext>;
@@ -935,7 +937,12 @@ export class Conversations {
         if (learned) void this.offer(c.backend as Backend, { at: config.at, source: 'conversation', adapter: c.adapter ?? null, options: config.options, omitted: config.omitted }).catch(() => {});
       } };
       // Every session started here is told about the project's shared notes and its section.
-      const instructions = notesInstructions(c.id, { notebook: !!this.ports.notebook?.() });
+      // Non-Claude ACP backends also receive the `<rho_work_state_digest>` in their appended system instructions
+      // (Claude Code receives it via its SessionStart hook in `--plugin-dir`, avoiding duplication).
+      const digestBlock = process.env.RHO_DISABLE_WORK_DIGEST === '1' || c.backend === 'claude-acp'
+        ? ''
+        : (await this.ports.workDigest?.(project).catch(() => '') ?? '');
+      const instructions = [notesInstructions(c.id, { notebook: !!this.ports.notebook?.() }), digestBlock].filter(Boolean).join('\n\n');
       const common = { cwd: project.root, mcpServers, limits: this.limits, sessionId: c.acpSessionId, ...(!c.acpSessionId && c.forkFrom ? { forkFrom: c.forkFrom } : {}), config: c.config, instructions, ...observed };
       // A conversation started before Rho kept its ACP command uses the one named at this start.
       const command = generic(c.backend) ? c.acpCommand ?? (c.backend === 'acp' ? this.config.acpCommand : undefined) : undefined;

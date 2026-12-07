@@ -38,8 +38,11 @@ import type { nativeActivityLimits, agentDeliveryLimits, RunContext } from '@rho
 import { ownerContracts } from './contracts/owners.generated.js';
 import { Conversations, conversationLimits, type ConversationConfig } from './conversations.js';
 import { captureUiContext } from './ui-context.js';
+import { fileURLToPath } from 'node:url';
 import { describeLimits } from './file-describer.js';
 import { projectWork } from './project-work.js';
+import { externalWork, workAgent } from './external-work.js';
+import { WorkLayersService, type LiveProjectPorts } from './graph/service.js';
 export interface FeedbackTransport { accept(envelope: any): Promise<any>; lookup(envelope: any): Promise<any> }
 export interface NativeAdapterRegistration {
   projectId: string; taskId: string; registrationId: string; principal: string; adapterPrincipal: string;
@@ -221,6 +224,7 @@ export class RhoService {
   private kernels = new Map<string, import('@rho-workspace/plugin-kernel').KernelHost>();
   private figures = new Map<string, import('@rho-workspace/plugin-figures').Figures>();
   private skillHosts = new Map<string, import('@rho-workspace/plugin-skills').SkillsHost>();
+  workGraph = new WorkLayersService();
   private feedback(project: Project, owners = this.plugins.project(project.root, project.id)) {
     const agent = owners.need('agent');
     return new (this.plugins.need('agent').FeedbackDelivery)(project.root, project.id, { agent, annotations: owners.annotations, binding: async (id: string) => (await readJson<any[]>(path.join(await this.dataDir(project), 'bindings.json'), [])).find(b => b.id === id) }, this.config.agentDelivery);
@@ -434,11 +438,24 @@ export class RhoService {
       }),
       // Queued behind the project's own writes; it never waits for them, so a write that
       // started a conversation is not held up by its own notification.
-      claudePlugins: async () => {
+      claudePlugins: async (project) => {
         const declared = this.plugins.claudeCode();
-        if (!declared.skills.length && !declared.hooks.length) return [];
+        const hooks = [...declared.hooks];
+        if (process.env.RHO_DISABLE_WORK_DIGEST !== '1') {
+          const cliScript = fileURLToPath(new URL('./cli.js', import.meta.url));
+          hooks.push({
+            event: 'SessionStart',
+            command: { file: process.execPath, args: [cliScript, 'graph', 'digest', '--project', project.root, '--hook-json'] },
+            timeoutSeconds: 10,
+          });
+        }
+        if (!declared.skills.length && !hooks.length) return [];
         const { writeClaudePlugin } = await import('@rho-workspace/plugin-agent/conversation');
-        return [await writeClaudePlugin(path.join(this.state.directory, 'claude-plugins'), { name: 'rho', version: selectedPluginVersions.agent, description: 'Skills and hooks of the plugins selected in Rho.', ...declared })];
+        return [await writeClaudePlugin(path.join(this.state.directory, 'claude-plugins', project.id), { name: 'rho', version: selectedPluginVersions.agent, description: 'Skills and hooks of the plugins selected in Rho.', skills: declared.skills, hooks })];
+      },
+      workDigest: async (project) => {
+        const res = await this.workGraph.digest(project, 350, this.graphPorts(project));
+        return res.digest;
       },
       changed: async (project, conversationId) => { void this.serial(project.id, () => this.emit(project, 'conversation.changed', conversationId, localBrowserId)).catch(() => {}); },
       nativeSession: async (project, producer, sessionId) => (await import('@rho-workspace/plugin-agent/native-sessions')).nativeSession(project.root, producer, sessionId),
@@ -832,6 +849,69 @@ export class RhoService {
     }
     return host;
   }
+  private graphPorts(p: Project): LiveProjectPorts {
+    const owners = this.plugins.project(p.root, p.id);
+    return {
+      readConversations: async () => {
+        const [active, trashed] = await Promise.all([
+          this.conversations.list(p, {}),
+          this.conversations.list(p, { trashed: true }),
+        ]);
+        const out = [];
+        for (const s of [...active, ...trashed]) {
+          const full = await this.conversations.read(p, { conversationId: s.conversationId, limit: Math.max(200, s.turns || 200) }).catch(() => null);
+          if (!full) continue;
+          out.push({
+            id: s.conversationId,
+            title: s.agentTitle || s.title,
+            agent: workAgent(s.client),
+            principal: s.principal ?? null,
+            sessionId: s.sessionId ?? null,
+            trashed: !!s.trashedAt,
+            turns: full.turns,
+            observation: full.observation ?? null,
+          });
+        }
+        return out;
+      },
+      readNotesBuffer: async () => {
+        if (!owners.documents) return null;
+        const docs = await owners.documents.summaries().catch(() => []);
+        const notesDoc = docs.find((d: any) => d.path === 'project-notes.md');
+        if (!notesDoc) return null;
+        const read = await owners.documents.read(notesDoc.id).catch(() => null);
+        if (!read || typeof read.content !== 'string') return null;
+        return { text: read.content, modifiedAt: Date.parse(read.acknowledgedAt) || Date.now() };
+      },
+      readKernelCells: async () => {
+        // Never instantiate a KernelHost during a read: only query an already-open host.
+        const existing = this.kernels.get(p.id);
+        if (!existing) return null;
+        return (await existing.read().catch(() => ({ cells: [] }))).cells;
+      },
+      readTerminalCommands: async () => {
+        // Never instantiate a TerminalHost during a read: only query an already-open host.
+        const existing = this.terminals.get(p.id);
+        if (!existing) return null;
+        return (await existing.commandList(200, 0)).commands;
+      },
+      readExternalHarness: async () => {
+        const agent = (await new Capabilities(this.plugins, p).state()).enabled.includes('agent') ? this.plugins.optional('agent') : null;
+        if (!agent) return [];
+        const activeConvs = await this.conversations.list(p, {});
+        const trashedConvs = await this.conversations.list(p, { trashed: true });
+        const ownedSessionIds = new Set([...activeConvs, ...trashedConvs].flatMap(c => c.sessionId ? [c.sessionId] : []));
+        const listed = agent.listExternalSessions(p.root).sessions;
+        const turns = [];
+        for (const s of listed) {
+          if (ownedSessionIds.has(s.sessionId)) continue;
+          const read = agent.readExternalSession(p.root, { session: s.id, limit: 200 });
+          if (read) turns.push(...externalWork(read as any, p));
+        }
+        return turns;
+      },
+    };
+  }
   // The project's skills, written by the person and their Agent. A change reaches open pages
   // once the request that made it has finished.
   private skillsFor(p: Project) {
@@ -1205,6 +1285,13 @@ export class RhoService {
         : this.plugins.need('agent').readExternalSession(p.root, b);
       requireThat(read, 'not_found', 'That Agent session is no longer in this project.');
       return { ...read, session: { ...read.session, ...listed } };
+    }
+    if (method === 'graph.read') {
+      return this.workGraph.read(p, b, this.graphPorts(p));
+    }
+    if (method === 'project.graph.read') {
+      requireThat(principal.id === localBrowserId || principal.id === 'operator', 'scope', 'Project work graph projection is available to the person at this machine.');
+      return this.workGraph.projection(p, this.graphPorts(p));
     }
     if (method === 'project.work.read') {
       requireThat(principal.id === localBrowserId, 'scope', 'Project work is available to the person at this machine.');
@@ -1765,6 +1852,7 @@ export class RhoService {
     }
     for (const host of this.kernels.values()) await host.close({ detach: !stopSessions, save: stopSessions && !!this.config.keepSessions });
     for (const host of this.skillHosts.values()) await host.close();
+    this.workGraph.close();
     // What the projects' queues already hold is written before their state is released.
     while (this.queues.size) await Promise.allSettled([...this.queues.values()]);
     this.closed = true;

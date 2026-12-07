@@ -1,0 +1,634 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import {
+  listNativeSessionFiles,
+  readNativeSessionIncremental,
+  redactSecrets,
+  type NativeSessionFileEntry,
+  type NativeSessionSources,
+} from '@rho-workspace/plugin-agent/native-sessions';
+import { externalWork, workAgent } from '../external-work.js';
+import { notebookWork } from '../kernel-work.js';
+import { terminalWork, type TerminalCommandRecord, type TerminalOwner } from '../terminal-work.js';
+import {
+  buildWorkGraph,
+  foldVersions,
+  type FileKind,
+  type GraphFile,
+  type GraphTurn,
+  type KernelCellFiles,
+  type PathScope,
+  type ScriptAstSummary,
+} from '../work-graph.js';
+import { buildWorkLayers } from '../work-layers.js';
+import { projectNotesPath } from '../project-notes.js';
+import type { KeptVersion, NotesVersion } from '../notes-meaning.js';
+import { detectScriptLanguage, parseProjectScriptFile } from './ast-lineage.js';
+import { HotWorkGraph, type GraphReadInput } from './hot-graph.js';
+import { reconcileNotesLedger, type MakerTouchCandidate } from './notes-ledger.js';
+import { WorkGraphSqliteStore, type NormalizedTurnRow } from './sqlite-store.js';
+
+// WorkLayersService:
+// Read-only, zero-process-wakeup graph service backing `/api/v2/graph.read`,
+// `/api/v2/project.graph.read` (1-request homogeneous browser projection),
+// and `rho graph digest`. Combines L1 SQLite WAL incremental tail-seeking with
+// L2 `graphology` + `MiniSearch` hot caching (5-minute idle TTL eviction).
+
+export const HOT_GRAPH_IDLE_MS = 5 * 60_000;
+const MAX_WALK_FILES = 2000;
+const MAX_WALK_DEPTH = 6;
+const IGNORED_DIRS = new Set(['.rho', '.git', 'node_modules', '.venv', 'venv', '__pycache__', '.Rproj.user', '.pytest_cache']);
+
+export function classifyFileKind(relPath: string): FileKind {
+  const clean = relPath.replace(/^@[^/]+\//, '');
+  const lower = clean.toLowerCase();
+  if (lower === 'project-notes.md' || lower.endsWith('.md')) return 'notes';
+  if (/\.(?:png|jpe?g|svg|gif|webp|pdf|tiff?)$/i.test(lower)) return 'figures';
+  if (/\.(?:r|rmd|qmd|py|sh|sql|jl|js|mjs|ts)$/i.test(lower)) return 'code';
+  if (/^(?:results?|outputs?|tables?|out)\//i.test(lower)) return 'results';
+  if (/\.(?:csv|tsv|parquet|feather|rds|rdata|xlsx?|h5|h5ad|hdf5|mtx|json|jsonl)$/i.test(lower)) return 'data';
+  return null;
+}
+
+export interface LiveProjectPorts {
+  // Optional live in-memory hooks from a running RhoService; when absent (cold CLI),
+  // WorkLayersService reads persisted JSON/files on disk directly without starting any process.
+  readConversations?: () => Promise<Array<{
+    id: string;
+    title: string;
+    agent: string;
+    principal: string | null;
+    sessionId: string | null;
+    trashed: boolean;
+    turns: any[];
+    observation?: any;
+  }>>;
+  readNotesBuffer?: () => Promise<{ text: string; modifiedAt: number | null } | null>;
+  readKernelCells?: () => Promise<any[] | null>;
+  readTerminalCommands?: () => Promise<TerminalCommandRecord[] | null>;
+  readExternalHarness?: () => Promise<GraphTurn[]>;
+  notebookNames?: () => Promise<Record<string, string>>;
+}
+
+export interface ProjectGraphProjection {
+  revision: string;
+  turns: GraphTurn[];
+  files: GraphFile[];
+  cells: KernelCellFiles[];
+  scriptAst: Record<string, ScriptAstSummary>;
+  notesText: string;
+  notesModifiedAt: number | null;
+  claims: ReturnType<HotWorkGraph['claimSummary']>[];
+}
+
+type ColdConvRecord = {
+  id: string;
+  title: string;
+  agent: string;
+  principal: string | null;
+  sessionId: string | null;
+  trashed: boolean;
+  turns: any[];
+  observation?: any;
+};
+
+interface ProjectCacheEntry {
+  store: WorkGraphSqliteStore;
+  hot: HotWorkGraph | null;
+  projection: ProjectGraphProjection | null;
+  fingerprint: string;
+  coldConvStatSig: string;
+  coldConvs: ColdConvRecord[];
+  lastNativeDiscoveryAt: number;
+  knownNativeFiles: NativeSessionFileEntry[];
+  evictTimer?: ReturnType<typeof setTimeout>;
+}
+
+async function readJsonSafe<T>(filePath: string, fallback: T): Promise<T> {
+  try {
+    const raw = await fs.readFile(filePath, 'utf8');
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+async function walkProjectFiles(project: PathScope): Promise<Array<GraphFile & { absPath: string }>> {
+  const results: Array<GraphFile & { absPath: string }> = [];
+  const walkRoot = async (rootDir: string, prefix: string, depth: number) => {
+    if (depth > MAX_WALK_DEPTH || results.length >= MAX_WALK_FILES) return;
+    let entries;
+    try {
+      entries = await fs.readdir(rootDir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name));
+    for (const entry of entries) {
+      if (results.length >= MAX_WALK_FILES) break;
+      if (entry.name === '.DS_Store' || IGNORED_DIRS.has(entry.name)) continue;
+      if (entry.isSymbolicLink()) continue;
+      const absPath = path.join(rootDir, entry.name);
+      const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        await walkRoot(absPath, relPath, depth + 1);
+      } else if (entry.isFile()) {
+        const st = await fs.stat(absPath).catch(() => null);
+        if (!st) continue;
+        results.push({
+          path: relPath,
+          absPath,
+          bytes: st.size,
+          modifiedAt: st.mtime.toISOString(),
+          category: classifyFileKind(relPath),
+        });
+      }
+    }
+  };
+
+  await walkRoot(project.root, '', 0);
+  for (const src of project.sources ?? []) {
+    await walkRoot(src.root, `@${src.id}`, 0);
+  }
+  return results;
+}
+
+async function statColdRhoConversations(projectRoot: string): Promise<{ names: string[]; sig: string }> {
+  const convDir = path.join(projectRoot, '.rho', 'rho', 'conversations');
+  let names: string[];
+  try {
+    names = (await fs.readdir(convDir)).filter(n => n.startsWith('c-') && n.endsWith('.json')).sort();
+  } catch {
+    return { names: [], sig: '' };
+  }
+  const parts: string[] = [];
+  for (const name of names) {
+    const st = await fs.stat(path.join(convDir, name)).catch(() => null);
+    if (st) parts.push(`${name}:${st.size}:${st.mtimeMs}`);
+  }
+  return { names, sig: parts.join('|') };
+}
+
+async function readColdRhoConversations(projectRoot: string, names?: string[]): Promise<ColdConvRecord[]> {
+  const convDir = path.join(projectRoot, '.rho', 'rho', 'conversations');
+  let convNames = names;
+  if (!convNames) {
+    try {
+      convNames = (await fs.readdir(convDir)).filter(n => n.startsWith('c-') && n.endsWith('.json')).sort();
+    } catch {
+      return [];
+    }
+  }
+  const out: ColdConvRecord[] = [];
+  for (const name of convNames) {
+    const c = await readJsonSafe<any>(path.join(convDir, name), null);
+    if (!c || typeof c.id !== 'string' || !Array.isArray(c.turns)) continue;
+    const obsTitle = typeof c.observation?.info?.title === 'string' ? c.observation.info.title.trim() : '';
+    out.push({
+      id: c.id,
+      title: obsTitle || c.title || c.id,
+      agent: workAgent(c.client ?? 'claude-code'),
+      principal: c.principal ?? null,
+      sessionId: c.acpSessionId ?? c.nativeSessionId ?? null,
+      trashed: !!c.trashedAt,
+      turns: c.turns,
+      observation: c.observation ?? null,
+    });
+  }
+  return out;
+}
+
+export class WorkLayersService {
+  private entries = new Map<string, ProjectCacheEntry>();
+  private nativeSources: NativeSessionSources;
+
+  constructor(options: { nativeSources?: NativeSessionSources } = {}) {
+    this.nativeSources = options.nativeSources ?? {};
+  }
+
+  private getEntry(projectId: string, projectRoot: string): ProjectCacheEntry {
+    let entry = this.entries.get(projectId);
+    if (!entry) {
+      entry = {
+        store: new WorkGraphSqliteStore(projectRoot),
+        hot: null,
+        projection: null,
+        fingerprint: '',
+        coldConvStatSig: '',
+        coldConvs: [],
+        lastNativeDiscoveryAt: 0,
+        knownNativeFiles: [],
+      };
+      this.entries.set(projectId, entry);
+    }
+    this.bumpEviction(projectId, entry);
+    return entry;
+  }
+
+  private bumpEviction(projectId: string, entry: ProjectCacheEntry): void {
+    if (entry.evictTimer) clearTimeout(entry.evictTimer);
+    entry.evictTimer = setTimeout(() => {
+      entry.hot = null;
+      entry.projection = null;
+      entry.coldConvs = [];
+      entry.coldConvStatSig = '';
+    }, HOT_GRAPH_IDLE_MS);
+    entry.evictTimer.unref?.();
+  }
+
+  invalidate(projectId: string): void {
+    const entry = this.entries.get(projectId);
+    if (entry) {
+      entry.fingerprint = '';
+      entry.lastNativeDiscoveryAt = 0;
+    }
+  }
+
+  close(): void {
+    for (const entry of this.entries.values()) {
+      if (entry.evictTimer) clearTimeout(entry.evictTimer);
+      entry.store.close();
+    }
+    this.entries.clear();
+  }
+
+  async syncProject(
+    project: PathScope & { id: string; name?: string },
+    ports: LiveProjectPorts = {},
+  ): Promise<{ hot: HotWorkGraph; projection: ProjectGraphProjection; store: WorkGraphSqliteStore; l2Hit: boolean }> {
+    const nowMs = Date.now();
+    const entry = this.getEntry(project.id, project.root);
+    const store = entry.store;
+
+    // 1. Read Rho-owned conversations (live in-memory or stat-cached cold JSON)
+    let ownedConvs: ColdConvRecord[];
+    if (ports.readConversations) {
+      ownedConvs = await ports.readConversations();
+    } else {
+      const { names, sig } = await statColdRhoConversations(project.root);
+      if (sig === entry.coldConvStatSig && (sig === '' || entry.coldConvs.length > 0)) {
+        ownedConvs = entry.coldConvs;
+      } else {
+        ownedConvs = await readColdRhoConversations(project.root, names);
+        entry.coldConvStatSig = sig;
+        entry.coldConvs = ownedConvs;
+      }
+    }
+    const continuedSessionIds = new Set<string>();
+    const trashedSessionIds = new Set<string>();
+    for (const c of ownedConvs) {
+      if (c.sessionId) {
+        if (c.trashed) trashedSessionIds.add(c.sessionId);
+        else continuedSessionIds.add(c.sessionId);
+      }
+    }
+
+    // 2. Discover & incrementally tail-read native Claude Code / Codex transcripts into SQLite WAL
+    let nativeFiles: NativeSessionFileEntry[];
+    if (nowMs - entry.lastNativeDiscoveryAt >= 1500 || entry.fingerprint === '') {
+      nativeFiles = listNativeSessionFiles(project.root, this.nativeSources).entries;
+      entry.knownNativeFiles = nativeFiles;
+      entry.lastNativeDiscoveryAt = nowMs;
+    } else {
+      const refreshed: NativeSessionFileEntry[] = [];
+      for (const kf of entry.knownNativeFiles) {
+        const st = await fs.stat(kf.file).catch(() => null);
+        if (st) refreshed.push({ ...kf, inode: Number(st.ino || 0), size: st.size, mtimeMs: st.mtimeMs });
+      }
+      nativeFiles = refreshed;
+    }
+    const activeSourceKeys = new Set<string>();
+
+    for (const nf of nativeFiles) {
+      if (continuedSessionIds.has(nf.sessionId) || trashedSessionIds.has(nf.sessionId)) continue;
+      const sourceKey = nf.summary.id;
+      activeSourceKeys.add(sourceKey);
+      const prevCursor = store.getCursor(sourceKey);
+      const prevInode = prevCursor ? Number(prevCursor.inode) : null;
+      if (
+        prevCursor
+        && prevInode === nf.inode
+        && prevCursor.byteOffset === nf.size
+        && Math.abs(prevCursor.mtimeMs - nf.mtimeMs) < 1
+      ) {
+        continue;
+      }
+
+      const prevTurns = prevCursor && prevInode === nf.inode ? store.getTurnsForSource(sourceKey) : [];
+      // If `prevCursor.byteOffset < nf.size`, `safeByteOffset` either sits at EOF of completed turns
+      // or at the byte start of the single trailing unfinished turn.
+      const completedPrefixCount = prevTurns.length > 0 && prevTurns.at(-1)?.state !== 'completed'
+        ? prevTurns.length - 1
+        : prevTurns.length;
+
+      const inc = await readNativeSessionIncremental({
+        file: nf.file,
+        producer: nf.producer,
+        scope: project,
+        inode: prevInode,
+        byteOffset: prevCursor?.byteOffset ?? 0,
+      });
+      if (inc.unchanged) continue;
+
+      const startOrdinal = inc.reset ? 0 : completedPrefixCount;
+      // Renumber newly read turns so their IDs remain sequential (`turn-1`, `turn-2`, ...)
+      const numberedTurns = inc.turns.map((t, idx) => ({
+        ...t,
+        id: `turn-${startOrdinal + idx + 1}`,
+      }));
+
+      const syntheticRead = {
+        session: {
+          ...nf.summary,
+          turns: startOrdinal + numberedTurns.length,
+          omittedTurns: 0,
+          sourceCursor: inc.safeByteOffset,
+          observedAt: new Date(nowMs).toISOString(),
+        },
+        first: startOrdinal,
+        turns: numberedTurns,
+      };
+      const converted = externalWork(syntheticRead as any, project);
+      const turnRows: NormalizedTurnRow[] = converted.map((gt, idx) => {
+        const ord = startOrdinal + idx;
+        const turnPk = `${sourceKey}/${gt.turn.id}`;
+        const replyText = gt.turn.steps.filter(s => s.kind === 'text' && s.text).map(s => s.text!).join('\n');
+        return {
+          turnPk,
+          sourceKey,
+          conversationId: gt.conversationId,
+          conversationTitle: gt.conversationTitle,
+          agent: gt.agent,
+          turnId: gt.turn.id,
+          ordinal: ord,
+          sentAt: Date.parse(gt.turn.sentAt) || nowMs,
+          endedAt: gt.turn.endedAt ? Date.parse(gt.turn.endedAt) || null : null,
+          state: gt.turn.state,
+          promptText: redactSecrets(gt.turn.text),
+          replyText: redactSecrets(replyText),
+          turnJson: JSON.stringify(gt),
+        };
+      });
+
+      store.upsertSessionIncremental(
+        {
+          sourceKey,
+          producer: nf.producer,
+          sessionId: nf.sessionId,
+          filePath: nf.file,
+          inode: String(inc.inode),
+          byteOffset: inc.safeByteOffset,
+          mtimeMs: nf.mtimeMs,
+          title: nf.summary.title,
+          state: nf.summary.state,
+          lastAt: nf.summary.lastAt,
+          updatedAt: nowMs,
+        },
+        turnRows,
+        startOrdinal,
+      );
+    }
+    store.pruneMissingSources(activeSourceKeys);
+
+    // 3. Read project files, notes buffer/file, kernel cells, and terminal commands
+    const walkedFiles = await walkProjectFiles(project);
+    const notesFromBuffer = ports.readNotesBuffer ? await ports.readNotesBuffer() : null;
+    let notesText = notesFromBuffer?.text ?? '';
+    let notesModifiedAt = notesFromBuffer?.modifiedAt ?? null;
+    if (!notesFromBuffer) {
+      const notesFile = path.join(project.root, projectNotesPath);
+      try {
+        const [txt, st] = await Promise.all([fs.readFile(notesFile, 'utf8'), fs.stat(notesFile)]);
+        notesText = txt;
+        notesModifiedAt = st.mtimeMs;
+      } catch {
+        notesText = '';
+        notesModifiedAt = null;
+      }
+    }
+
+    const rawCells = (ports.readKernelCells ? await ports.readKernelCells() : null)
+      ?? (await readJsonSafe<{ cells?: any[] }>(path.join(project.root, '.rho', 'plugins', 'kernel', 'state.json'), {})).cells
+      ?? [];
+    const terminalCommands = (ports.readTerminalCommands ? await ports.readTerminalCommands() : null)
+      ?? await readJsonSafe<TerminalCommandRecord[]>(path.join(project.root, '.rho', 'plugins', 'console', 'terminal-commands.json'), []);
+    const harnessTurns = ports.readExternalHarness ? await ports.readExternalHarness() : [];
+    const nbNames = ports.notebookNames ? await ports.notebookNames() : {};
+
+    // Check fast L2 fingerprint before rebuilding graphology + MiniSearch!
+    const cursorSig = store.listCursors().map(c => `${c.sourceKey}:${c.inode}:${c.byteOffset}`).sort().join('|');
+    const ownedSig = ownedConvs.filter(c => !c.trashed).map(c => `${c.id}:${c.turns.length}:${c.turns.at(-1)?.state ?? ''}:${c.turns.at(-1)?.steps?.length ?? 0}`).join('|');
+    const fileSig = walkedFiles.map(f => `${f.path}:${f.bytes}:${f.modifiedAt ?? ''}`).join('|');
+    const cellSig = rawCells.map((c: any) => `${c.cellId}:${c.state}:${c.endedAt ?? ''}`).join('|');
+    const termSig = `${terminalCommands.length}:${terminalCommands.at(-1)?.commandId ?? ''}:${terminalCommands.at(-1)?.state ?? ''}`;
+    const harnessSig = harnessTurns.map(t => `${t.conversationId}/${t.turn.id}:${t.turn.state}:${t.turn.steps.length}`).join('|');
+    const fingerprint = [cursorSig, ownedSig, fileSig, cellSig, termSig, harnessSig, String(notesText.length), notesText].join('\0');
+
+    if (entry.hot && entry.projection && entry.fingerprint === fingerprint && !store.rebuiltOnOpen) {
+      return { hot: entry.hot, projection: entry.projection, store, l2Hit: true };
+    }
+    store.rebuiltOnOpen = false;
+
+    // 4. Parse R & Python script ASTs (cached by content SHA-256 in SQLite)
+    const scriptAst = new Map<string, ScriptAstSummary>();
+    for (const wf of walkedFiles) {
+      if (detectScriptLanguage(wf.path)) {
+        const parsed = await parseProjectScriptFile(wf.absPath, wf.path, project, store);
+        if (parsed && (parsed.staticReads.length || parsed.staticWrites.length)) {
+          scriptAst.set(wf.path, { staticReads: parsed.staticReads, staticWrites: parsed.staticWrites });
+        }
+      }
+    }
+
+    // 5. Assemble unified turns across Rho conversations, cached native JSONL turns, Harness, Notebook, and Terminal
+    const ownedTurns: GraphTurn[] = [];
+    const termOwners: TerminalOwner[] = [];
+    for (const c of ownedConvs) {
+      if (c.trashed) continue;
+      termOwners.push({ conversationId: c.id, principal: c.principal });
+      for (const t of c.turns) {
+        ownedTurns.push({
+          conversationId: c.id,
+          conversationTitle: c.title,
+          agent: c.agent,
+          turn: t,
+          observation: c.observation ?? null,
+        });
+      }
+    }
+
+    const cachedNativeRows = store.getAllNormalizedTurns();
+    const nativeTurns: GraphTurn[] = [];
+    for (const row of cachedNativeRows) {
+      try {
+        nativeTurns.push(JSON.parse(row.turnJson) as GraphTurn);
+      } catch { /* skip malformed cached row */ }
+    }
+
+    const personNotebookTurns = notebookWork(rawCells as any, nbNames);
+    const mergedWithTerminal = terminalWork(
+      [...ownedTurns, ...nativeTurns, ...harnessTurns, ...personNotebookTurns],
+      terminalCommands,
+      termOwners,
+      p => (p === 'browser:local' ? 'You' : p.replace(/^agent:/, 'Agent ')),
+      nowMs,
+    );
+
+    const graphFiles: GraphFile[] = walkedFiles.map(({ absPath: _abs, ...gf }) => gf);
+    const cellFiles: KernelCellFiles[] = rawCells.map((c: any) => ({
+      cellId: c.cellId,
+      files: c.files,
+      observedFiles: c.observedFiles,
+      saved: c.saved,
+    }));
+
+    // 6. Build behaviour graph -> preliminary touches -> reconcile notes ledger -> build WorkLayers -> build HotWorkGraph
+    const rawGraph = foldVersions(buildWorkGraph({
+      turns: mergedWithTerminal,
+      files: graphFiles,
+      project,
+      kindOf: classifyFileKind,
+      cells: cellFiles,
+      scriptAst,
+      now: nowMs,
+    }));
+
+    // Preliminary pass for exact maker touches & historical captured versions
+    const prelimLayers = buildWorkLayers({
+      turns: mergedWithTerminal,
+      graph: rawGraph,
+      project,
+      meanings: [],
+      scriptAst,
+      now: nowMs,
+    });
+
+    const makersByPath = new Map<string, MakerTouchCandidate[]>();
+    let latestNotesStep: { stepId: string | null; turn: string | null; at: number } | null = null;
+    for (const t of prelimLayers.touches) {
+      const wn = prelimLayers.nodes.get(t.work);
+      if (t.makes && t.path === projectNotesPath) {
+        if (!latestNotesStep || t.at >= latestNotesStep.at) {
+          latestNotesStep = { stepId: wn?.level === 'step' ? wn.id : null, turn: wn?.turn ?? null, at: t.at };
+        }
+        continue;
+      }
+      if (!t.makes) continue;
+      makersByPath.set(t.path, [
+        ...(makersByPath.get(t.path) ?? []),
+        {
+          stepId: t.work,
+          title: wn?.title ?? t.work,
+          path: t.path,
+          at: t.at,
+          verb: t.verb,
+          basis: t.basis,
+          turn: wn?.turn,
+        },
+      ]);
+    }
+
+    // Collect historical captured versions (including project-notes.md text snapshots if available on disk/files store)
+    const keptByPath = new Map<string, KeptVersion[]>();
+    const notesVersions: NotesVersion[] = [];
+    const blobsDir = path.join(project.root, '.rho', 'plugins', 'files', 'blobs');
+    for (const gt of mergedWithTerminal) {
+      const turnKey = `${gt.conversationId}/${gt.turn.id}`;
+      for (const rec of gt.turn.evidence?.records ?? []) {
+        for (const snap of rec.snapshots ?? []) {
+          const obsAt = Date.parse(snap.observedAt);
+          if (!Number.isFinite(obsAt)) continue;
+          keptByPath.set(rec.path, [...(keptByPath.get(rec.path) ?? []), { at: obsAt, resource: snap.resource }]);
+          if (rec.path === projectNotesPath && snap.resource?.version) {
+            const blobPath = path.join(blobsDir, snap.resource.version);
+            const snapText = await fs.readFile(blobPath, 'utf8').catch(() => null);
+            if (snapText !== null) {
+              notesVersions.push({
+                text: snapText,
+                at: obsAt,
+                turn: turnKey,
+                conversationId: gt.conversationId,
+                resource: snap.resource,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    const diskModifiedMap = new Map<string, number>();
+    for (const gf of graphFiles) {
+      const ms = gf.modifiedAt ? Date.parse(gf.modifiedAt) : NaN;
+      if (Number.isFinite(ms)) diskModifiedMap.set(gf.path, ms);
+    }
+
+    const reconciled = reconcileNotesLedger({
+      notesText,
+      notesModifiedAt,
+      versions: notesVersions,
+      keptOf: p => keptByPath.get(p) ?? [],
+      changedAt: p => diskModifiedMap.get(p) ?? null,
+      makersByPath,
+      latestNotesStep,
+      store,
+      now: nowMs,
+    });
+
+    const finalLayers = buildWorkLayers({
+      turns: mergedWithTerminal,
+      graph: rawGraph,
+      project,
+      meanings: reconciled.meanings,
+      traces: reconciled.traces,
+      claimIds: reconciled.claimIds,
+      scriptAst,
+      now: nowMs,
+    });
+
+    const projectName = project.name ?? path.basename(project.root);
+    const hot = new HotWorkGraph(project.id, projectName, finalLayers, fingerprint);
+    const projection: ProjectGraphProjection = {
+      revision: hot.revision,
+      turns: mergedWithTerminal,
+      files: graphFiles,
+      cells: cellFiles,
+      scriptAst: Object.fromEntries(scriptAst.entries()),
+      notesText,
+      notesModifiedAt,
+      claims: finalLayers.claims.map(c => hot.claimSummary(c)),
+    };
+
+    entry.hot = hot;
+    entry.projection = projection;
+    entry.fingerprint = fingerprint;
+    return { hot, projection, store, l2Hit: false };
+  }
+
+  async read(
+    project: PathScope & { id: string; name?: string },
+    input: GraphReadInput = {},
+    ports: LiveProjectPorts = {},
+  ): Promise<Record<string, unknown>> {
+    const { hot, store } = await this.syncProject(project, ports);
+    return hot.read(input, (q, lim) => store.searchColdTurns(q, lim));
+  }
+
+  async projection(
+    project: PathScope & { id: string; name?: string },
+    ports: LiveProjectPorts = {},
+  ): Promise<ProjectGraphProjection> {
+    const { projection } = await this.syncProject(project, ports);
+    return projection;
+  }
+
+  async digest(
+    project: PathScope & { id: string; name?: string },
+    maxTokens = 350,
+    ports: LiveProjectPorts = {},
+  ): Promise<{ digest: string; revision: string; tokens: number }> {
+    const { hot } = await this.syncProject(project, ports);
+    const text = hot.formatDigest(maxTokens);
+    const { estimateTokens } = await import('./hot-graph.js');
+    return { digest: text, revision: hot.revision, tokens: estimateTokens(text) };
+  }
+}
