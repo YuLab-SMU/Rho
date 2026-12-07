@@ -43,6 +43,7 @@ function Editor(props: UiViewProps) {
   // editor, saved or not; running saves nothing.
   const path = doc?.path, language = scriptLanguage(path), runCode = props.shell?.runCode, runnable = !!language && !!runCode;
   const [editor, setEditor] = useState<EditorView | null>(null);
+  useEffect(() => { props.onViewState?.(editor ? 'ready' : 'loading'); }, [editor, props.onViewState]);
   const runAt = useRef((_: EditorView) => {});
   runAt.current = view => {
     if (!language || !runCode || !path) return;

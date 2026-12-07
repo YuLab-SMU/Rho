@@ -176,6 +176,12 @@
       "bytes": 3040,
       "sha256": "5dff2f12975f4827fcc70a17f615fb77cca27aefbb99468889478a4001347566"
     },
+    "capture.export": {
+      "summary": "Person at this machine only: capture the current Rho screen (PNG) or replay a recorded conversation (GIF, MP4, WebM or PNG) strictly read-only into a new project folder under exports/captures/<exportId> with a redacted capture-manifest.json. Starts no R/Python session or Core Host and never overwrites an existing export folder.",
+      "path": "operations/capture.export.json",
+      "bytes": 4676,
+      "sha256": "ca620414b42178ac4e84e481d507988f0d9d5e60b04de548d92af71fb8985fb0"
+    },
     "composition.apply": {
       "summary": "composition.apply",
       "path": "operations/composition.apply.json",

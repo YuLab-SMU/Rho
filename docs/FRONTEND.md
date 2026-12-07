@@ -59,6 +59,14 @@ switching never changes what is running ([record](SIMULATED-PROJECT-EPISODE.md#o
   which open the panel beside the work.
 - Below 768 CSS px the sidebar is a drawer that also lists the places, the bar names only where the
   tab is, and the panel is a sheet over the page.
+- **Explicit URL addressing and Export capture**: read-only hash fragments accept `project`, `page`,
+  `workspace`, `conversation`, `panel` (`none|agent|notes`), `replayAt` (epoch ms), and `chrome`
+  (`full|stage`, hiding the sidebar and topbar for clean stage captures). On the local machine
+  (`browser:local` only; absent from `--pair` links and Agent grants), the topbar **Export** menu
+  calls `capture.export` to save a 2× PNG snapshot, clean-stage PNG, or read-only conversation replay
+  GIF/MP4 into an exclusive folder under `exports/captures/<exportId>/` beside a redacted
+  `capture-manifest.json`, without starting R/Python sessions or Core Hosts. For deterministic
+  multi-stage storyboards and CDP motion capture from the CLI, use `rho capture shot|script|motion|replay|doctor`.
 
 ## The Agent's view of the sending tab
 

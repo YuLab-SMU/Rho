@@ -1,0 +1,218 @@
+{
+  "method": "capture.export",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "projectId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      },
+      "mode": {
+        "enum": [
+          "shot",
+          "replay"
+        ]
+      },
+      "format": {
+        "enum": [
+          "png",
+          "gif",
+          "mp4",
+          "webm"
+        ]
+      },
+      "page": {
+        "enum": [
+          "overview",
+          "studio",
+          "graph",
+          "skills",
+          "review",
+          "agent",
+          "settings",
+          "console",
+          "notebook",
+          "rho-skills",
+          "files",
+          "plugins"
+        ]
+      },
+      "workspace": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      },
+      "conversationId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      },
+      "panel": {
+        "enum": [
+          "none",
+          "agent",
+          "notes"
+        ]
+      },
+      "replayAt": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 0
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "chrome": {
+        "enum": [
+          "full",
+          "stage"
+        ]
+      },
+      "granularity": {
+        "enum": [
+          "chapter",
+          "step"
+        ]
+      },
+      "width": {
+        "type": "integer",
+        "minimum": 200,
+        "maximum": 2560
+      },
+      "fps": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 30
+      },
+      "viewport": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "width": {
+            "type": "integer",
+            "minimum": 200,
+            "maximum": 2560
+          },
+          "height": {
+            "type": "integer",
+            "minimum": 200,
+            "maximum": 1600
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ]
+      },
+      "dpr": {
+        "type": "number",
+        "minimum": 1,
+        "maximum": 2
+      },
+      "exportId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._-]{1,80}$"
+      }
+    },
+    "required": [
+      "projectId"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "exportId": {
+        "type": "string",
+        "minLength": 1
+      },
+      "destination": {
+        "type": "string",
+        "minLength": 1
+      },
+      "mode": {
+        "enum": [
+          "shot",
+          "replay"
+        ]
+      },
+      "outputs": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string",
+              "minLength": 1
+            },
+            "format": {
+              "enum": [
+                "png",
+                "gif",
+                "mp4",
+                "webm"
+              ]
+            },
+            "bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "sha256": {
+              "type": "string",
+              "pattern": "^[a-f0-9]{64}$"
+            },
+            "width": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "height": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "frames": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "durationSeconds": {
+              "type": "number",
+              "minimum": 0
+            },
+            "warning": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "path",
+            "format",
+            "bytes",
+            "sha256"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "manifestPath": {
+        "type": "string",
+        "minLength": 1
+      },
+      "partial": {
+        "type": "boolean"
+      },
+      "partialReason": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "required": [
+      "exportId",
+      "destination",
+      "mode",
+      "outputs",
+      "manifestPath",
+      "partial"
+    ],
+    "additionalProperties": true
+  },
+  "description": "Person at this machine only: capture the current Rho screen (PNG) or replay a recorded conversation (GIF, MP4, WebM or PNG) strictly read-only into a new project folder under exports/captures/<exportId> with a redacted capture-manifest.json. Starts no R/Python session or Core Host and never overwrites an existing export folder."
+}

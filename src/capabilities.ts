@@ -5,6 +5,7 @@ import { SkillDeclaration, atomicJson, canonical, digest, now, readJson, require
 import { operations } from './protocol.js';
 import { screenCheckSkill } from './screen-check-skill.js';
 import { studioLayoutSkill } from './studio-layout-skill.js';
+import { captureSkill } from './capture-skill.js';
 import { servedOperationSkill } from './skill-registry.js';
 import type { PluginId, Plugins } from './plugins.js';
 import type { Principal, Project } from './state.js';
@@ -134,6 +135,7 @@ export function rhoSkillsForOperation(method: string): SkillDeclaration[] {
   if (method === 'project.entries' || method === 'project.openFile') return [personFilesSkill];
   if (method.startsWith('composition.') || method === 'view.close' || method === 'view.protection.set') return [studioLayoutSkill];
   if (method.startsWith('task.map.')) return [taskMapSkill];
+  if (method === 'capture.export') return [captureSkill];
   if (['kernel.run', 'kernel.read', 'kernel.inspect', 'kernel.events', 'kernel.complete', 'kernel.plot', 'kernel.interrupt', 'kernel.checkpoint'].includes(method)) return [analysisRunSkill];
   return [];
 }
@@ -247,7 +249,7 @@ export class Capabilities {
 
   async skills(principal: Principal) {
     const state = await this.state();
-    const result = [rhoWorkspaceSkill, personFilesSkill, taskMapSkill, analysisRunSkill, screenCheckSkill, studioLayoutSkill].map(skill => servedOperationSkill(skill, 'rho'));
+    const result = [rhoWorkspaceSkill, personFilesSkill, taskMapSkill, analysisRunSkill, screenCheckSkill, studioLayoutSkill, captureSkill].map(skill => servedOperationSkill(skill, 'rho'));
     for (const descriptor of this.plugins.descriptors()) {
       const status = this.pluginStatus(descriptor.id as PluginId, state);
       for (const skill of descriptor.skills ?? []) {

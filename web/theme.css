@@ -108,6 +108,9 @@ dd { margin: 0; overflow-wrap: anywhere; }
    files), tabs for the project's places above the work, the work itself as one panel, and the
    Agent beside it. The sidebar and the tabs' bar share one ground; what is worked on stands on it. */
 .application { --color-chrome: #eff2f0; height: 100dvh; min-width: 320px; display: flex; flex-direction: column; background: var(--color-chrome); }
+.application[data-rho-chrome="stage"] { background: var(--color-canvas); }
+.application[data-rho-chrome="stage"] .app-content { padding: 0; }
+.application[data-rho-chrome="stage"] .main { border-radius: 0; border: 0; }
 .app-body { display: flex; flex: 1; min-height: 0; }
 .project-nav { display: flex; flex-direction: column; flex: 0 0 256px; min-width: 0; padding: 10px 8px 8px 10px; background: var(--color-chrome); }
 .side-head { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 8px; min-height: 36px; padding: 0 2px 0 4px; margin-bottom: 10px; }
@@ -426,6 +429,17 @@ div.nav-files-note > .nav-more { display: block; margin: 4px 0 0 -8px; }
 .topbar-open-pop { position: absolute; top: calc(100% + 6px); right: 0; z-index: 40; width: min(340px, calc(100vw - 24px)); max-height: min(72vh, 520px); overflow-y: auto; overscroll-behavior: contain; padding: 8px; border: 1px solid var(--color-hairline); border-radius: 11px; background: var(--color-surface); box-shadow: 0 14px 36px rgba(20, 30, 25, 0.16); }
 .topbar-open-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 6px 8px; margin-bottom: 4px; border-bottom: 1px solid var(--color-divider); font-size: 11.5px; font-weight: 600; color: var(--color-meta); text-transform: uppercase; letter-spacing: .04em; }
 .topbar-open-head .text-button { padding: 2px 6px; font-size: 12px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--color-accent-strong); }
+.topbar-export-pop { width: min(296px, calc(100vw - 24px)); }
+.capture-export-list { display: flex; flex-direction: column; gap: 2px; }
+.capture-export-list > button { display: flex; align-items: flex-start; justify-content: flex-start; gap: 9px; width: 100%; min-height: 36px; padding: 7px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--color-ink); text-align: left; font-weight: 400; }
+.capture-export-list > button:hover:not(:disabled) { background: var(--color-hover); }
+.capture-export-list > button > svg { flex: none; margin-top: 2px; color: var(--color-accent); }
+.capture-export-item { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.capture-export-item strong { font-size: 13px; font-weight: 550; line-height: 1.3; }
+.capture-export-item small { font-size: 11.5px; color: var(--color-meta); line-height: 1.35; }
+.capture-export-note { margin: 6px 2px 2px; padding: 6px 6px 0; border-top: 1px solid var(--color-divider); font-size: 11.5px; color: var(--color-meta); line-height: 1.45; }
+.offline-bar.capture-export-bar { background: var(--color-verified-soft); color: var(--color-verified-text); }
+.offline-bar.capture-export-bar code { font-size: 12px; color: var(--color-ink); }
 .studio-bar-actions { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; }
 .studio-quick { gap: 5px; border-color: var(--color-hairline); background: var(--color-well); color: var(--color-ink); }
 .studio-quick:hover { border-color: var(--color-hairline-strong); background: var(--color-hover); }
@@ -936,6 +950,7 @@ dialog::backdrop { background: #13231c45; }
   .content-row { gap: 0; }
   .main { border: 0; border-radius: 0; }
   .topbar-actions { gap: 6px; }
+  .topbar-export-pop { position: fixed; top: 52px; right: 12px; left: auto; width: min(296px, calc(100vw - 24px)); }
   .connection-label { display: none; }
   .agent-toggle { padding: 5px 8px; }
   .home, .project-page, .page-section { padding: 28px 20px; }

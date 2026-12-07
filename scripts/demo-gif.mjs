@@ -1,16 +1,18 @@
 // A screen recording of the application becomes the GIF that the documentation shows.
+// For deterministic programmatic captures directly from Rho (PNG/GIF/MP4/WebM + manifest),
+// use `rho capture shot|script|motion|replay` (see `rho capture --help`).
 //
 // ffmpeg is used twice: once to build a palette from the clip and once to encode with it,
 // because a GIF's 256 colours have to come from the frames it actually shows. ImageMagick
-// then stores only what changes between frames. Both are native tools on the machine that
-// records; the encode is deterministic for a given source, size and frame rate.
+// then optionally stores only what changes between frames. Both are native tools on the
+// machine that records; the encode is deterministic for a given source, size and frame rate.
 //
 //   node scripts/demo-gif.mjs ~/Desktop/recording.mov [-o docs/figures/demo.gif]
 //
 // The recording is not in the repository: it is large, and it is only the input. What is
 // committed is the GIF this writes, at the size the pages show it.
 import { spawn } from 'node:child_process';
-import { mkdtemp, mkdir, rm, stat } from 'node:fs/promises';
+import { copyFile, mkdtemp, mkdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -30,7 +32,8 @@ if (source.length !== 1) {
   process.exit(2);
 }
 const output = path.resolve(options.output);
-const width = Number(options.width);
+const requestedWidth = Number(options.width);
+const width = requestedWidth % 2 === 0 ? requestedWidth : Math.max(2, requestedWidth - 1);
 const fps = Number(options.fps);
 const added = Number(options['trim-start']); // seconds of the recording to drop at the start
 const kept = options['trim-end'] === null ? null : Number(options['trim-end']); // seconds to keep, counted from the trim start
@@ -46,14 +49,15 @@ const probe = command => new Promise(resolve => {
   child.on('close', code => resolve(code === 0));
 });
 
-for (const tool of ['ffmpeg', 'ffprobe', 'magick']) if (!await probe(tool)) {
-  process.stderr.write(tool + ' is not installed. Install ffmpeg and ImageMagick (brew install ffmpeg imagemagick).\n');
+for (const tool of ['ffmpeg', 'ffprobe']) if (!await probe(tool)) {
+  process.stderr.write(tool + ' is not installed. Install ffmpeg (brew install ffmpeg).\n');
   process.exit(1);
 }
+const hasMagick = await probe('magick');
 try { await stat(source[0]); } catch { process.stderr.write('no such recording: ' + source[0] + '\n'); process.exit(1); }
 
-// Scaled and decimated before the palette is built, so the palette describes what is kept.
-const scale = 'fps=' + fps + ',scale=' + width + ':-1:flags=lanczos';
+// Scaled to an even height and decimated before the palette is built, so the palette describes what is kept.
+const scale = 'fps=' + fps + ',scale=' + width + ':-2:flags=lanczos';
 const trim = ['-ss', String(added), ...(kept === null ? [] : ['-t', String(kept)])];
 const work = await mkdtemp(path.join(tmpdir(), 'rho-demo-gif-'));
 try {
@@ -62,8 +66,9 @@ try {
   await run('ffmpeg', ['-v', 'error', '-y', ...trim, '-i', source[0], '-vf', scale + ',palettegen=stats_mode=diff:max_colors=256', '-frames:v', '1', palette]);
   await run('ffmpeg', ['-v', 'error', '-y', ...trim, '-i', source[0], '-i', palette, '-lavfi', scale + '[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=3:diff_mode=rectangle', '-fps_mode', 'passthrough', raw]);
   await mkdir(path.dirname(output), { recursive: true });
-  // Frame-by-frame deltas: without this every frame carries the whole window.
-  await run('magick', [raw, '-layers', 'Optimize', output]);
+  // Frame-by-frame deltas when ImageMagick is available; otherwise keep the ffmpeg palette GIF directly.
+  if (hasMagick) await run('magick', [raw, '-layers', 'Optimize', output]);
+  else await copyFile(raw, output);
 } finally { await rm(work, { recursive: true, force: true }); }
 
 const measured = await new Promise((resolve, reject) => {

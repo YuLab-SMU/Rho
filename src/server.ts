@@ -1,6 +1,7 @@
 import { Extensions, extensionLimits } from './extensions.js';
 import { extensionManagement } from './extension-contract.js';
 import { EvidenceExporter, evidenceExportLimits } from './evidence-export.js';
+import { CaptureError, captureReplay, captureShot, type CaptureFormat } from './capture/index.js';
 import { Discovery, applicationEffects } from './discovery.js';
 import * as http from 'node:http';
 import * as fs from 'node:fs/promises';
@@ -540,11 +541,11 @@ export class RhoService {
     const capabilities = new Capabilities(this.plugins, project);
     const state = await capabilities.state();
     // The shared project listing remains available alongside an Agent's native tools.
-    const available = Object.keys(operations).filter(m => !extensionManagement.includes(m) && !m.startsWith('agent.activity.') && !m.startsWith('agent.sessions.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries') && !m.startsWith('requirements.prepare') && !m.startsWith('workspace.restore') && !['task.routing.put', 'binding.activity.append', 'feedback.submit', 'view.observe', 'view.observations.read', 'task.map.respond', 'annotation.decide', 'evidence.export', 'evidence.preview', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m));
+    const available = Object.keys(operations).filter(m => !extensionManagement.includes(m) && !m.startsWith('agent.activity.') && !m.startsWith('agent.sessions.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries') && !m.startsWith('requirements.prepare') && !m.startsWith('workspace.restore') && !['task.routing.put', 'binding.activity.append', 'feedback.submit', 'view.observe', 'view.observations.read', 'task.map.respond', 'annotation.decide', 'evidence.export', 'evidence.preview', 'capture.export', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m));
     const profileMethods = profile === 'layered-presentation' ? ['binding.open', 'capability.index', 'capability.resolve', 'workspace.observe', 'workspace.enhance'] : available.filter(m => !['workspace.observe', 'workspace.enhance', ...(profile ? ['skill.list','skill.read','protocol.describe'] : [])].includes(m));
     const selected = methods ?? (profile === 'layered-presentation' ? profileMethods : (await Promise.all(profileMethods.map(async method => [method, await capabilities.isAvailable(method, state)] as const))).filter(([, enabled]) => enabled).map(([method]) => method));
     requireThat(profile !== 'layered-presentation' || selected.every(m => profileMethods.includes(m)), 'scope', 'The selected role cannot receive broader methods.');
-    requireThat(selected.every(m => !extensionManagement.includes(m) && !!operations[m] && !m.startsWith('agent.sessions.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries') && !['task.routing.put', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m)), 'invalid', 'Unknown or operator-only Agent capability.');
+    requireThat(selected.every(m => !extensionManagement.includes(m) && !!operations[m] && !m.startsWith('agent.sessions.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries') && !['task.routing.put', 'capture.export', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m)), 'invalid', 'Unknown or operator-only Agent capability.');
     requireThat(await Promise.all(selected.map(method => capabilities.isAvailable(method, state))).then(values => values.every(Boolean)), 'unavailable', 'A requested Agent operation has no selected provider.');
     requireThat(!profile || new Set(['capability.index', 'capability.resolve', ...selected]).size <= layeredGrantLimits.maxMethods, 'limit', `Layered connection methods exceed the ${layeredGrantLimits.maxMethods}-method profile; choose an explicit narrower grant.`, { limit: 'maxMethods', maximum: layeredGrantLimits.maxMethods });
     const id = 'agent:' + digest(projectId + ':' + externalSessionId).slice(0, 32);
@@ -657,7 +658,7 @@ export class RhoService {
       requireThat(read.ok, read.ok ? 'invalid' : read.kind, read.ok ? '' : (read.problems[0]?.fix ? `Request does not match the versioned schema: ${read.problems[0].fix}` : 'Request does not match the versioned schema.'), read.ok ? {} : { problems: read.problems, remedy: 'Fix the named fields and resend the same request identity.' });
       const request = read.request, contractRef = typeof req.headers['x-rho-contract-ref'] === 'string' ? req.headers['x-rho-contract-ref'] : undefined;
       let value;
-      if (body.projectId && (method.startsWith('kernel.') || method.startsWith('console.terminal.') || method === 'extension.call')) {
+      if (body.projectId && (method.startsWith('kernel.') || method.startsWith('console.terminal.') || method === 'extension.call' || method === 'capture.export')) {
         // A cell may run for minutes and a run may wait for it. The live sessions keep their own
         // order, so waiting holds no other request of the project, an interrupt among them.
         const projectId = body.projectId;
@@ -1444,6 +1445,91 @@ export class RhoService {
       requireThat(principal.id === localBrowserId, 'scope', 'Only the person at this machine selects an evidence export.');
       const exporter = new EvidenceExporter(p.root, { thread: id => owners.need('annotations').read(id), resources: () => owners.need('files').list(), bytes: ref => owners.need('files').bytes(ref), observations: id => this.conversations.reviewEvidence(p,id), ...(owners.tables?{table: (ref: any) => owners.need('tables').page(ref,0,200)}:{}) },this.config.evidence);
       return method === 'evidence.preview' ? exporter.preview(b.annotationId) : exporter.export(b);
+    }
+    if (method === 'capture.export') {
+      requireThat(principal.id === localBrowserId, 'scope', 'Only the person at this machine can export UI captures.');
+      const mode: 'shot' | 'replay' = b.mode ?? 'shot';
+      const format: CaptureFormat = b.format ?? (mode === 'replay' ? 'mp4' : 'png');
+      requireThat(mode === 'replay' || format === 'png', 'invalid', 'Screen snapshots (mode: "shot") export PNG images; use mode: "replay" for GIF, MP4 or WebM.');
+      const stamp = new Date().toISOString().replace(/[-:.]/g, '');
+      const exportId: string = b.exportId ?? `${mode}-${format}-${stamp}-${randomBytes(2).toString('hex')}`;
+      requireThat(/^[A-Za-z0-9._-]{1,80}$/.test(exportId) && exportId !== '.' && exportId !== '..' && !exportId.includes('..'), 'invalid', 'exportId must be a safe folder name without path traversal.');
+      const relativeDir = path.posix.join('exports/captures', exportId);
+      const destDir = await confined(p.root, relativeDir, true);
+      await fs.mkdir(path.dirname(destDir), { recursive: true });
+      await fs.mkdir(destDir).catch((e: NodeJS.ErrnoException) => {
+        throw e.code === 'EEXIST' ? new Fault('conflict', `Export folder ${relativeDir} already exists. Choose a new exportId.`, { destination: relativeDir }) : e;
+      });
+      const fileName = `${mode}.${format}`;
+      const outFile = path.join(destDir, fileName);
+      const manifestFile = path.join(destDir, 'capture-manifest.json');
+      const viewport: [number, number] | undefined = b.viewport ? [b.viewport.width, b.viewport.height] : undefined;
+      try {
+        const outcome = mode === 'shot'
+          ? await captureShot({
+              baseUrl: this.url,
+              projectId: p.id,
+              projectName: p.name ?? path.basename(p.root),
+              page: b.page,
+              workspace: b.workspace,
+              conversation: b.conversationId,
+              panel: b.panel,
+              replayAt: b.replayAt,
+              chrome: b.chrome,
+              viewport,
+              dpr: b.dpr,
+              out: outFile,
+              manifestPath: manifestFile,
+              extraRedactPrefixes: [p.root],
+            })
+          : await captureReplay({
+              baseUrl: this.url,
+              projectId: p.id,
+              projectName: p.name ?? path.basename(p.root),
+              projectRoot: p.root,
+              conversationId: b.conversationId,
+              granularity: b.granularity,
+              panel: b.panel,
+              chrome: b.chrome,
+              viewport,
+              dpr: b.dpr,
+              outputs: [{ path: outFile, format }],
+              width: b.width,
+              fps: b.fps,
+              manifestPath: manifestFile,
+              extraRedactPrefixes: [p.root],
+            });
+        return {
+          exportId,
+          destination: relativeDir,
+          mode,
+          outputs: outcome.manifest.outputs.map(o => ({
+            path: path.posix.join(relativeDir, path.basename(o.path)),
+            format: o.format,
+            bytes: o.bytes,
+            sha256: o.sha256,
+            ...(o.width !== undefined ? { width: o.width } : {}),
+            ...(o.height !== undefined ? { height: o.height } : {}),
+            ...(o.frames !== undefined ? { frames: o.frames } : {}),
+            ...(o.durationSeconds !== undefined ? { durationSeconds: o.durationSeconds } : {}),
+            ...(o.warning ? { warning: o.warning } : {}),
+          })),
+          manifestPath: path.posix.join(relativeDir, 'capture-manifest.json'),
+          partial: outcome.manifest.partial,
+          ...(outcome.manifest.partialReason ? { partialReason: outcome.manifest.partialReason } : {}),
+        };
+      } catch (error) {
+        await fs.rmdir(destDir).catch(() => {});
+        if (error instanceof CaptureError) {
+          const kind = error.kind === 'busy' ? 'conflict'
+            : error.kind === 'usage' ? 'invalid'
+            : error.kind === 'limit' ? 'limit'
+            : ['browser_missing', 'encoder_missing', 'unreachable'].includes(error.kind) ? 'unavailable'
+            : 'condition';
+          throw new Fault(kind, error.message, { captureKind: error.kind, next: error.next });
+        }
+        throw error;
+      }
     }
     if (method === 'resource.capture') {
       const files = owners.need('files');

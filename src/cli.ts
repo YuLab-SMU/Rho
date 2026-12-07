@@ -71,6 +71,7 @@ SERVICE_STATE/rho.log and the last start's in rho.previous.log.
 
 Less common:
   rho plugin --help                          develop, install and manage independent plugins
+  rho capture --help                         capture Rho screens and action sequences to PNG, GIF, MP4 or WebM
   rho --verify-evidence PATH                 verify a read-only evidence package
   rho --pair PRIVATE_CONNECTION_FILE [--root PROJECTS_RELATIVE_DIRECTORY] [--open]
                                              a narrower, expiring browser link (optional)
@@ -148,6 +149,8 @@ if (command === 'restart') {
   process.exitCode = await (await import('./open-cli.js')).removeCli(process.argv.slice(3));
 } else if (process.argv[2] === 'tool') {
   process.exitCode = await (await import('./open-cli.js')).toolCli(process.argv.slice(3));
+} else if (process.argv[2] === 'capture') {
+  process.exitCode = await (await import('./capture-cli.js')).captureCli(process.argv.slice(3));
 } else {
 let parsed;
 try { parsed = parseArgs({ options }); }

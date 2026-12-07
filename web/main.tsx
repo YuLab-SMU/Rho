@@ -44,11 +44,41 @@ const RhoSkillsPage = lazy(() => import('./skills.js').then(module => ({ default
 const ProcessStudio = lazy(() => import('./studio-process.js').then(module => ({ default: module.ProcessStudio })));
 
 const sessionKey = 'rho.browser.session.v1', projectKey = 'rho.browser.project.v1';
+const validHashPages = new Set(['overview', 'studio', 'graph', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins']);
+interface HashAddress {
+  project: string | null;
+  page: string | null;
+  workspace: string | null;
+  conversation: string | null;
+  panel: 'none' | 'agent' | 'notes' | null;
+  replayAt: number | null;
+  chrome: 'full' | 'stage';
+}
+function parseAddress(hash = location.hash): HashAddress {
+  const params = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
+  const rawPage = params.get('page');
+  const rawPanel = params.get('panel');
+  const rawReplayAt = params.get('replayAt');
+  const rawWorkspace = params.get('workspace');
+  return {
+    project: params.get('project'),
+    page: rawPage && validHashPages.has(rawPage) ? rawPage : null,
+    workspace: rawWorkspace && /^[A-Za-z0-9._:@-]{1,128}$/.test(rawWorkspace) ? rawWorkspace : null,
+    conversation: params.get('conversation'),
+    panel: rawPanel === 'none' || rawPanel === 'agent' || rawPanel === 'notes' ? rawPanel : null,
+    replayAt: rawReplayAt !== null && /^\d+$/.test(rawReplayAt) ? Number(rawReplayAt) : null,
+    chrome: params.get('chrome') === 'stage' ? 'stage' : 'full',
+  };
+}
 // Addresses identify retained records, never credentials or an instruction to run work.
 function address(projectId?: string | null, conversationId?: string | null) {
   const url = new URL(location.href);
   const fragment = new URLSearchParams(url.hash.slice(1));
-  if (projectId) fragment.set('project', projectId); else fragment.delete('project');
+  if (projectId) fragment.set('project', projectId);
+  else {
+    fragment.delete('project'); fragment.delete('page'); fragment.delete('workspace');
+    fragment.delete('panel'); fragment.delete('replayAt');
+  }
   if (projectId && conversationId) fragment.set('conversation', conversationId); else fragment.delete('conversation');
   url.hash = fragment.toString();
   history.replaceState(null, '', url.pathname + url.search + url.hash);
@@ -136,6 +166,8 @@ function App() {
   // panel shows too; null is now. A moment is shown to the second, so it holds all of that second:
   // a write and the version kept from it land together. The steps of the work sit in the Studio bar.
   const [replay, setReplay] = useState<{ at: number | null; playing: boolean; speed: number }>({ at: null, playing: false, speed: 1 });
+  const pendingReplayAt = useRef<{ process: string; at: number } | null>(null);
+  const [chrome, setChrome] = useState<'full' | 'stage'>(() => parseAddress().chrome);
   const [stepsSlot, setStepsSlot] = useState<HTMLDivElement | null>(null);
   // The layout commands the workspace offers for its focused view.
   const [layoutCommands, setLayoutCommands] = useState<CommandGroup | null>(null);
@@ -182,24 +214,59 @@ function App() {
       setNotice(''); setLink(next);
     }).catch(e => setNotice('That link could not be used. This tab uses this machine instead.' + (accessEnded(e) ? '' : ' ' + humanError(e))));
   }, []);
+  function applyAddress(target: HashAddress, list: ProjectSummary[], initial: boolean) {
+    setChrome(target.chrome);
+    const chosen = list.find(p => p.id === (target.project ?? (initial ? sessionStorage.getItem(projectKey) : current.current?.id)));
+    if (!chosen) {
+      if (initial && target.project && !current.current) { setNotice('This project is not available to this tab. No conversation was opened.'); live(); }
+      else if (initial && !current.current) live();
+      return;
+    }
+    const explicit = !!(target.page || target.workspace || target.panel || target.replayAt !== null);
+    if (!current.current || current.current.id !== chosen.id) {
+      chooseProject(chosen, !explicit, !target.project);
+    }
+    if (target.workspace) {
+      setCompositionId(target.workspace); setOpenView(''); setOpenFollowed(false); setOverview(false); setScreen('project');
+    } else if (target.page === 'studio') {
+      const nextComp = target.conversation ? processComposition(target.conversation) : defaultWorkspace;
+      setCompositionId(nextComp); setOpenView(''); setOpenFollowed(false); setOverview(false); setScreen('project');
+    } else if (target.page === 'plugins') {
+      setScreen('plugins');
+    } else if (target.page) {
+      setOverview(true); setScreen('project'); setSection(target.page as Section);
+    }
+    if (target.conversation && !link) {
+      setSelectedConversation(target.conversation);
+      if (target.panel === null && !target.workspace && target.page !== 'studio') setAgentOpen(true);
+    }
+    if (target.panel === 'none') setSide(null);
+    else if (target.panel === 'agent') setSide('agent');
+    else if (target.panel === 'notes' && !link) setSide('notes');
+    if (target.replayAt !== null) {
+      if (target.conversation && !target.workspace) pendingReplayAt.current = { process: target.conversation, at: target.replayAt };
+      setReplay(r => ({ ...r, at: target.replayAt, playing: false }));
+    } else if (!initial && target.page === 'studio') {
+      pendingReplayAt.current = null;
+      setReplay(r => ({ ...r, at: null, playing: false }));
+    }
+  }
+  const projectsRef = useRef<ProjectSummary[]>(projects); projectsRef.current = projects;
   useEffect(() => {
     if (!client) return;
     const abort = new AbortController();
     setPhase('connecting');
     client.call('project.list', {}, abort.signal).then(list => {
       setProjects(list);
-      const params = new URLSearchParams(location.hash.slice(1)), requestedProject = params.get('project'), requestedConversation = params.get('conversation');
-      const retained = list.find(p => p.id === (requestedProject ?? sessionStorage.getItem(projectKey)));
-      // An open project's observation reports the connection; otherwise this read does.
-      if (retained && !current.current) {
-        chooseProject(retained, true, !requestedProject);
-        if (requestedProject && requestedConversation && !link) { setSelectedConversation(requestedConversation); setAgentOpen(true); }
-      }
-      else if (requestedProject && !current.current) { setNotice('This project is not available to this tab. No conversation was opened.'); live(); }
-      else if (!current.current) live();
+      applyAddress(parseAddress(), list, true);
     }).catch(e => { if (!abort.signal.aborted) lost(e); });
     return () => abort.abort();
   }, [client, reconnect]);
+  useEffect(() => {
+    const onHash = () => applyAddress(parseAddress(), projectsRef.current, false);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, [link]);
   useEffect(() => {
     if (!project || !client) return;
     const abort = new AbortController(); setPhase('connecting');
@@ -241,6 +308,8 @@ function App() {
   useEffect(() => {
     function close(event: KeyboardEvent) {
       if (event.key !== 'Escape' || commands || confirming) return;
+      if (topbarExportRef.current?.open) { topbarExportRef.current.open = false; return; }
+      if (topbarOpenRef.current?.open) { topbarOpenRef.current.open = false; return; }
       if (context) { setContext(false); contextTrigger.current?.focus(); }
       else if (agentOpen) { setAgentOpen(false); agentReturn(); }
       else if (notesOpen) { showNotes(false); notesTrigger.current?.focus(); }
@@ -546,8 +615,16 @@ function App() {
       closingWorkspace.current = null;
     }
   }, [snapshot, compositionId, studioOpen]);
-  // Another Studio starts at now.
-  useEffect(() => { setReplay(r => ({ ...r, at: null, playing: false })); }, [shownProcess]);
+  // Another Studio starts at now unless an explicit replayAt hash parameter targeted it.
+  useEffect(() => {
+    const pending = pendingReplayAt.current;
+    if (pending && shownProcess === pending.process) {
+      pendingReplayAt.current = null;
+      setReplay(r => ({ ...r, at: pending.at, playing: false }));
+      return;
+    }
+    setReplay(r => ({ ...r, at: null, playing: false }));
+  }, [shownProcess]);
   const files = useProjectFiles(client, project && screen !== 'home' ? project.id : undefined, snapshot?.cursor);
   // The live sessions' values have a place in Sources wherever this tab may read the sessions.
   const readsValues = !!snapshot?.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
@@ -691,13 +768,86 @@ function App() {
   };
   const pageAdd = addMenu();
   const topbarOpenRef = useRef<HTMLDetailsElement>(null);
+  const topbarExportRef = useRef<HTMLDetailsElement>(null);
+  const [captureExport, setCaptureExport] = useState<{
+    busy: boolean;
+    label: string;
+    destination?: string;
+    primaryPath?: string;
+    format?: string;
+    partialReason?: string;
+    error?: string;
+  } | null>(null);
+  useEffect(() => {
+    setCaptureExport(null);
+    if (topbarExportRef.current) topbarExportRef.current.open = false;
+  }, [project?.id]);
   useEffect(() => {
     function outsideOpen(event: MouseEvent) {
       if (topbarOpenRef.current?.open && !topbarOpenRef.current.contains(event.target as Node)) topbarOpenRef.current.open = false;
+      if (topbarExportRef.current?.open && !topbarExportRef.current.contains(event.target as Node)) topbarExportRef.current.open = false;
     }
     document.addEventListener('pointerdown', outsideOpen);
     return () => document.removeEventListener('pointerdown', outsideOpen);
   }, []);
+  const canExportCapture = !link && !!snapshot?.catalog.operations.some(o => o.method === 'capture.export' && o.authorized && o.state === 'available');
+  async function runCaptureExport(kind: 'shot' | 'stage' | 'replay-gif' | 'replay-mp4') {
+    if (!project || !snapshot || !client) return;
+    if (topbarExportRef.current) topbarExportRef.current.open = false;
+    const labels = {
+      shot: 'Snapshot (PNG)',
+      stage: 'Clean stage (PNG)',
+      'replay-gif': 'Replay GIF',
+      'replay-mp4': 'Replay MP4',
+    } as const;
+    const label = labels[kind];
+    setCaptureExport({ busy: true, label });
+    const exportPages = new Set(['overview', 'studio', 'graph', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins']);
+    const exportPage = (studioOpen ? 'studio' : screen === 'plugins' ? 'plugins' : exportPages.has(section) ? section : 'overview') as
+      'overview' | 'studio' | 'graph' | 'skills' | 'review' | 'agent' | 'settings' | 'console' | 'notebook' | 'rho-skills' | 'files' | 'plugins';
+    const currentPanel = (agentOpen ? 'agent' : notesOpen ? 'notes' : 'none') as 'none' | 'agent' | 'notes';
+    const vw = Math.min(2560, Math.max(200, Math.round(innerWidth)));
+    const vh = Math.min(1600, Math.max(200, Math.round(innerHeight)));
+    try {
+      const result = kind === 'shot' || kind === 'stage'
+        ? await client.call('capture.export', {
+            projectId: project.id,
+            mode: 'shot',
+            format: 'png',
+            page: exportPage,
+            ...(studioOpen && !shownProcess ? { workspace: shownId } : {}),
+            ...(studioOpen && shownProcess ? { conversationId: shownProcess } : {}),
+            ...(studioOpen && replay.at !== null ? { replayAt: replay.at } : {}),
+            panel: kind === 'stage' ? 'none' : currentPanel,
+            chrome: kind === 'stage' ? 'stage' : 'full',
+            viewport: { width: vw, height: vh },
+            dpr: 2,
+          })
+        : await client.call('capture.export', {
+            projectId: project.id,
+            mode: 'replay',
+            format: kind === 'replay-gif' ? 'gif' : 'mp4',
+            ...(shownProcess ? { conversationId: shownProcess } : {}),
+            granularity: 'chapter',
+            panel: agentOpen ? 'agent' : 'none',
+            chrome: 'full',
+            width: kind === 'replay-gif' ? 1000 : 1280,
+            fps: 10,
+          });
+      setCaptureExport({
+        busy: false,
+        label,
+        destination: result.destination,
+        primaryPath: result.outputs[0]?.path,
+        format: result.outputs[0]?.format,
+        partialReason: result.partial ? result.partialReason : undefined,
+      });
+    } catch (error) {
+      const errObj = (error as { error?: { message?: string; details?: { next?: string } } })?.error;
+      const msg = [errObj?.message ?? humanError(error), errObj?.details?.next].filter(Boolean).join(' ');
+      setCaptureExport({ busy: false, label, error: msg });
+    }
+  }
   // The projects list has the application's own sidebar even while a project stays chosen.
   const inProject = !!project && screen !== 'home';
   // The project's places: one tab each above the work, on every page of the project. A file,
@@ -782,12 +932,20 @@ function App() {
   const placeName = !project || !inProject ? 'Projects' : elsewhere && (screen === 'plugins' || section === 'file') ? elsewhere.label
     : section === 'rho-skills' ? 'Rho Skills' : studioOpen ? (shownProcess ? 'Studio' : compositionName(composition?.compositionId ?? compositionId, project.id)) : name(project);
   const followingHere = following && shownId === followTarget.current;
-  return <ExternalConversationsContext.Provider value={snapshot && !link ? { projectId: snapshot.project.id, value: externalConversations } : null}><ShellContext.Provider value={shell}><StudioToolsContext.Provider value={studioTools}><div className="application">
+  const stageChrome = chrome === 'stage';
+  const appPage = studioOpen ? 'studio' : screen === 'plugins' ? 'plugins' : screen === 'home' ? 'home' : section;
+  return <ExternalConversationsContext.Provider value={snapshot && !link ? { projectId: snapshot.project.id, value: externalConversations } : null}><ShellContext.Provider value={shell}><StudioToolsContext.Provider value={studioTools}><div className="application"
+    data-rho-phase={phase} data-rho-screen={screen} data-rho-page={appPage} data-rho-project-id={project?.id ?? ''}
+    data-rho-snapshot-loaded={snapshot && snapshot.project.id === project?.id ? 'true' : 'false'}
+    data-rho-composition-id={studioOpen ? shownId : ''}
+    data-rho-composition-version={studioOpen && composition ? String(composition.version) : ''}
+    data-rho-replay-at={studioOpen && replay.at !== null ? String(replay.at) : ''}
+    data-rho-chrome={chrome}>
     <a className="skip-link" href="#main">Skip to workspace</a>
     <div className="app-body">
-      {!narrow && navigation && <aside className="project-nav" aria-label={inProject ? sidebarName : 'Navigation'}>{navigationContents}</aside>}
-      <div className={'app-content' + (!narrow && navigation ? ' beside-nav' : '')}>
-        <header className="topbar">
+      {!stageChrome && !narrow && navigation && <aside className="project-nav" aria-label={inProject ? sidebarName : 'Navigation'}>{navigationContents}</aside>}
+      <div className={'app-content' + (!stageChrome && !narrow && navigation ? ' beside-nav' : '')}>
+        {!stageChrome && <header className="topbar">
           <button ref={navigationTrigger} className="icon-button" aria-label={navigation ? 'Hide navigation' : 'Open navigation'} aria-expanded={navigation} onClick={() => setNavigation(v => !v)}><Icon name="sidebar" size={18} /></button>
           {!navigation && !narrow && <button className="icon-button command-trigger" aria-label="Commands · Type a command" aria-keyshortcuts="Meta+K Control+K" title={'Search & commands · ' + shortcut} onClick={() => setCommands(true)}><Icon name="search" size={17} /></button>}
           {inProject && !narrow ? <nav className="place-tabs" aria-label="Project places">
@@ -809,14 +967,49 @@ function App() {
                 {addMenu(undefined, sharedWorkspace())}
               </div>
             </details>}
+            {projectVisible && snapshot && canExportCapture && <details ref={topbarExportRef} className="topbar-open topbar-export" onKeyDown={e => { if (e.key === 'Escape' && topbarExportRef.current?.open) { e.preventDefault(); e.stopPropagation(); topbarExportRef.current.open = false; } }}>
+              <summary className="side-toggle topbar-open-trigger" aria-label="Export capture" title="Export a screenshot or conversation replay to exports/captures/"><Icon name="download" size={15} /><span>Export</span></summary>
+              <div className="topbar-open-pop topbar-export-pop" role="menu" aria-label="Export capture">
+                <div className="topbar-open-head"><span>Export capture</span></div>
+                <div className="capture-export-list">
+                  <button role="menuitem" disabled={!!captureExport?.busy} onClick={() => void runCaptureExport('shot')}>
+                    <Icon name="image" size={15} />
+                    <span className="capture-export-item"><strong>Snapshot (PNG)</strong><small>Current screen as shown, 2× crisp</small></span>
+                  </button>
+                  <button role="menuitem" disabled={!!captureExport?.busy} onClick={() => void runCaptureExport('stage')}>
+                    <Icon name="layout" size={15} />
+                    <span className="capture-export-item"><strong>Clean stage (PNG)</strong><small>Work area without sidebar or topbar</small></span>
+                  </button>
+                  {studioOpen && shownProcess && <>
+                    <button role="menuitem" disabled={!!captureExport?.busy} onClick={() => void runCaptureExport('replay-gif')}>
+                      <Icon name="run" size={15} />
+                      <span className="capture-export-item"><strong>Replay GIF</strong><small>Conversation chapters, read-only</small></span>
+                    </button>
+                    <button role="menuitem" disabled={!!captureExport?.busy} onClick={() => void runCaptureExport('replay-mp4')}>
+                      <Icon name="monitor" size={15} />
+                      <span className="capture-export-item"><strong>Replay MP4</strong><small>High-definition chapter replay</small></span>
+                    </button>
+                  </>}
+                </div>
+                <p className="capture-export-note">Saves to <code>exports/captures/</code> with a redacted manifest. Starts no sessions.</p>
+              </div>
+            </details>}
             {/* The two things the panel beside the work can hold, above where it opens: the project's notes and the Agent. */}
             {projectVisible && !link && <button ref={notesTrigger} className="side-toggle" aria-expanded={notesOpen} aria-label="Project notes" title={notesOpen ? 'Hide the project notes' : 'Show the project notes'} onClick={() => { showNotes(!notesOpen); setContext(false); }}><Icon name="document" size={16} /><span>Notes</span></button>}
             {projectVisible && <button ref={agentTrigger} className="agent-toggle" aria-expanded={agentOpen} aria-label="Agent panel" title={agentOpen ? 'Hide the Agent panel' : 'Talk to the Agent beside this page'} onClick={() => { setAgentOpen(v => !v); setContext(false); }}><Icon name="chat" size={16} /><span>Agent</span></button>}
           </div>
-        </header>
+        </header>}
         <div className="content-row">
           <main id="main" tabIndex={-1} className={(studioOpen || (screen === 'project' && (section === 'file' || section === 'graph'))) && snapshot ? 'main project-main workspace-main' : 'main'}>
             {notice && <div className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{notice}</p><button onClick={() => setNotice('')}>Dismiss</button></div>}
+            {captureExport && <div className={'offline-bar ' + (captureExport.error ? '' : 'notice-bar capture-export-bar')} role={captureExport.error ? 'alert' : 'status'}>
+              <Icon name={captureExport.error ? 'offline' : captureExport.busy ? 'refresh' : 'check'} size={17} />
+              <p>{captureExport.busy ? `Exporting ${captureExport.label}…`
+                : captureExport.error ? `${captureExport.label} failed: ${captureExport.error}`
+                : <>Exported {captureExport.label} to <code>{captureExport.primaryPath ?? captureExport.destination}</code>{captureExport.partialReason ? ` (${captureExport.partialReason})` : ''}</>}</p>
+              {!captureExport.busy && captureExport.primaryPath && captureExport.format === 'png' && <button onClick={() => showPath(captureExport.primaryPath!)}>Open</button>}
+              {!captureExport.busy && <button onClick={() => setCaptureExport(null)}>Dismiss</button>}
+            </div>}
             {closedWorkspace && closedWorkspace.projectId === project?.id && <div className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{compositionName(closedWorkspace.id, closedWorkspace.projectId)} is closed. Its files, sessions and conversations are unchanged.</p><button onClick={reopenWorkspace}>Undo</button><button className="shell-quiet" aria-label="Dismiss" onClick={() => setClosedWorkspace(null)}><Icon name="close" size={14} /></button></div>}
             {removedProject && <div className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{name(removedProject.project)} is removed from Rho{runningWords(removedProject.stopped) ? ', with ' + runningWords(removedProject.stopped) + ' stopped' : ''}. Its folder and files are as they were.</p><button onClick={restoreProject}>Undo</button><button className="shell-quiet" aria-label="Dismiss" onClick={() => setRemovedProject(null)}><Icon name="close" size={14} /></button></div>}
             {screen === 'project' && snapshot?.presentation?.pending && <div className="offline-bar" role="status"><p>New output is ready. Your current views are kept.</p><button onClick={() => showSection('files')}>Show files</button></div>}

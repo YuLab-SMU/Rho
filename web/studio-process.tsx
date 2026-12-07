@@ -44,7 +44,7 @@ function StepsChip({ turns, then, root, at, onAt }: { turns: GraphTurn[]; then: 
   if (!whole) return null;
   const current = sofar ?? whole, rounds = whole.rounds.filter(r => at === null || r.start <= at).length;
   const meta = (c: Chapter) => [c.rounds.length ? c.rounds.length + ' rounds' : '', c.edits ? c.edits + (c.edits === 1 ? ' edit' : ' edits') : '', c.runs ? c.runs + (c.runs === 1 ? ' command' : ' commands') : '', ...c.notes].filter(Boolean).join(' · ');
-  return <details ref={ref} className="steps-chip" onKeyDown={event => { if (event.key === 'Escape' && ref.current?.open) { event.preventDefault(); ref.current.open = false; } }}>
+  return <details ref={ref} className="steps-chip" onKeyDown={event => { if (event.key === 'Escape' && ref.current?.open) { event.preventDefault(); event.stopPropagation(); ref.current.open = false; } }}>
     <summary title={current.title}>
       <span className={'steps-dot' + (current.running && at === null ? ' live' : '')} aria-hidden="true" />
       <span className="steps-title">{current.title}</span>
@@ -298,8 +298,10 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
   const said = useMemo(() => fileDescriptions(notesMeaning(notesText)), [notesText]), described = useMemo(() => describedFiles(turns), [turns]);
   const kernelCells = useMemo(() => turns.some(t => t.external) ? [...new Set(turns.flatMap(t => t.kernelCells ?? []))] : undefined, [turns]);
   const process: Process = useMemo(() => ({ conversationId, kernelCells, graph, whole, at, files: shown, every, setAt: onAt, showPath: path => setChosen(viewId(path)), holds: path => holdsOf(path, said, described, at) }), [described, conversationId, kernelCells, graph, whole, at, shown, every, said]);
+  const docsPending = every.some(f => textual(f.path) && !(f.path in docs));
+  const capturesPending = at === null && every.some(f => capturable(f.path) && !f.versions.length && !(f.path in captured));
   return <ProcessContext.Provider value={process}>
-    <div className="process-studio">
+    <div className="process-studio" data-rho-view-state={loading || docsPending || capturesPending ? 'loading' : 'ready'}>
       <div ref={stage} className="process-stage">
         {problem && <p className="inline-error" role="alert">{problem}</p>}
         {restoreProblem && <p className="inline-error" role="alert">{restoreProblem}</p>}

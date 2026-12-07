@@ -30,21 +30,24 @@ function Notebook({ viewId, view, client, snapshot, headerTarget, shell }: UiVie
       prepared={!page || page.notebookTarget == null || page.notebookTarget === viewId ? page?.prepared : null} onTaken={page?.taken} onConversation={page?.openConversation} onObject={page?.openValue} />
   </>;
 }
-function Variables({ client, snapshot }: UiViewProps) {
+function Variables({ view, client, snapshot }: UiViewProps) {
   const page = useContext(WorkspaceViewsContext);
-  return <VariablesPane client={client} snapshot={snapshot} notebooks={page?.notebookNames} onObject={page?.openValue} onCell={page?.showCell && ((cellId, notebook) => page.showCell!(cellId, notebook ?? null))} onSessions={page?.showSessions} />;
+  const notebook = typeof view.props.notebook === 'string' && view.props.notebook ? view.props.notebook : undefined;
+  return <VariablesPane client={client} snapshot={snapshot} notebooks={page?.notebookNames} notebook={notebook} onObject={page?.openValue} onCell={page?.showCell && ((cellId, book) => page.showCell!(cellId, book ?? null))} onSessions={page?.showSessions} />;
 }
-function Plots({ client, snapshot, shell }: UiViewProps) {
+function Plots({ view, client, snapshot, shell }: UiViewProps) {
   const page = useContext(WorkspaceViewsContext);
-  return <PlotsPane client={client} snapshot={snapshot} shell={shell} notebooks={page?.notebookNames} onCell={page?.showCell && ((cellId, notebook) => page.showCell!(cellId, notebook ?? null))} />;
+  const notebook = typeof view.props.notebook === 'string' && view.props.notebook ? view.props.notebook : undefined;
+  return <PlotsPane client={client} snapshot={snapshot} shell={shell} notebooks={page?.notebookNames} notebook={notebook} onCell={page?.showCell && ((cellId, book) => page.showCell!(cellId, book ?? null))} />;
 }
 function Sessions({ client, snapshot }: UiViewProps) {
   const page = useContext(WorkspaceViewsContext);
   return <SessionsPane client={client} snapshot={snapshot} notebooks={page?.notebookNames} onCell={page?.showCell && ((cellId, notebook) => page.showCell!(cellId, notebook ?? null))} />;
 }
-function Flow({ client, snapshot, shell }: UiViewProps) {
+function Flow({ view, client, snapshot, shell }: UiViewProps) {
   const page = useContext(WorkspaceViewsContext);
-  return <FlowPane client={client} snapshot={snapshot} shell={shell} notebooks={page?.notebookNames} onObject={page?.openValue} onPath={shell?.openPath} onRemote={page?.openRemote} />;
+  const notebook = typeof view.props.notebook === 'string' && view.props.notebook ? view.props.notebook : undefined;
+  return <FlowPane client={client} snapshot={snapshot} shell={shell} notebooks={page?.notebookNames} notebook={notebook} onObject={page?.openValue} onPath={shell?.openPath} onRemote={page?.openRemote} />;
 }
 const Servers = ({ client, snapshot, shell }: UiViewProps) => <ServersPane client={client} snapshot={snapshot} shell={shell} onPath={shell?.openPath} />;
 // One value of a live session; what reaches into it waits in the Notebook's line.
@@ -55,10 +58,11 @@ function Value({ view, client, snapshot }: UiViewProps) {
   return <ObjectView client={client} snapshot={snapshot} language={language} name={name} notebook={notebook} onUse={expression => page?.toNotebook?.(language, expression, name)} />;
 }
 
+const notebookProps = { type: 'object', properties: { title: { type: 'string' }, notebook: { type: 'string' } } };
 export const notebook = contribution('rho.notebook', Notebook, { type: 'object', properties: { title: { type: 'string' }, form: { enum: ['notebook', 'console'] }, notebook: { type: 'string' } } });
 export const sessions = contribution('rho.sessions', Sessions);
-export const variables = contribution('rho.variables', Variables);
-export const plots = contribution('rho.plots', Plots);
-export const flow = contribution('rho.flow', Flow);
+export const variables = contribution('rho.variables', Variables, notebookProps);
+export const plots = contribution('rho.plots', Plots, notebookProps);
+export const flow = contribution('rho.flow', Flow, notebookProps);
 export const servers = contribution('rho.servers', Servers);
 export const object = contribution('rho.object', Value, { type: 'object', properties: { title: { type: 'string' }, language: { enum: ['r', 'python'] }, name: { type: 'string', minLength: 1 }, notebook: { type: 'string' } } });

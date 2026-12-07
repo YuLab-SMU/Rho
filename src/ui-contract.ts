@@ -49,6 +49,8 @@ export interface FrameBodyProps extends FrameContext {
   reportHidden?: (note: string) => void;
 }
 
+export type ViewRenderState = 'loading' | 'ready' | 'empty' | 'error';
+
 // Draft, not a stable plugin API. Owner entries are selected at build time only.
 export interface UiViewProps {
   viewId: string;
@@ -65,6 +67,8 @@ export interface UiViewProps {
   headerTarget?: HTMLElement | null;
   // Owner reports real cells, shell attaches exact layout/build/client identity.
   renderObservation?: (evidence: { evidence: 'dom-visible' | 'hidden' | 'unavailable' | 'unmounted'; coverage: any; time: { browserObservedAt: string; performanceNowMs: number; clockDomain: string } }) => Promise<void>;
+  // Optional readiness signal for deterministic capture and observation checks.
+  onViewState?: (state: ViewRenderState, detail?: string) => void;
   requestFeedback?: () => void;
   // The selection channel the shell assigns (shell-layout.ts selectionScope): views of one
   // table version share it. Without it a view uses a channel of its own id.

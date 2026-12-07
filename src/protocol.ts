@@ -163,6 +163,23 @@ const taskItem = obj({ id: changeId, kind: word, state: word, title: phrase(160)
   from: { ...array(changeId), maxItems: 16, uniqueItems: true } }, ['id', 'kind', 'state', 'title']);
 operations['evidence.preview'] = obj({ ...project, annotationId: changeId });
 operations['evidence.export'] = obj({ ...project, annotationId: changeId, exportId: changeId, expectedDigest: digest });
+operations['capture.export'] = obj({
+  ...project,
+  mode: { enum: ['shot', 'replay'] },
+  format: { enum: ['png', 'gif', 'mp4', 'webm'] },
+  page: { enum: ['overview', 'studio', 'graph', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins'] },
+  workspace: changeId,
+  conversationId: changeId,
+  panel: { enum: ['none', 'agent', 'notes'] },
+  replayAt: { anyOf: [integer, { type: 'null' }] },
+  chrome: { enum: ['full', 'stage'] },
+  granularity: { enum: ['chapter', 'step'] },
+  width: { type: 'integer', minimum: 200, maximum: 2560 },
+  fps: { type: 'integer', minimum: 1, maximum: 30 },
+  viewport: obj({ width: { type: 'integer', minimum: 200, maximum: 2560 }, height: { type: 'integer', minimum: 200, maximum: 1600 } }),
+  dpr: { type: 'number', minimum: 1, maximum: 2 },
+  exportId: { type: 'string', pattern: '^[A-Za-z0-9._-]{1,80}$' },
+}, ['projectId']);
 operations['task.map.read'] = obj(project);
 operations['task.map.declare'] = obj({ ...project, expectedVersion: integer, changeId, question: { anyOf: [phrase(240), { type: 'null' }] }, compositionId: { anyOf: [changeId, { type: 'null' }] }, vocabulary: obj({ kinds: terms, states: terms }, []), items: { ...array(taskItem), maxItems: 256 }, remove: { ...array(changeId), maxItems: 256, uniqueItems: true }, next: { ...array(changeId), maxItems: 16, uniqueItems: true } }, ['projectId', 'expectedVersion', 'changeId']);
 operations['task.map.present'] = obj({ ...project, expectedVersion: integer, changeId, target: mapTarget, form: hint, params: formParams, focus: { anyOf: [changeId, { type: 'null' }] }, reason: phrase(160) }, ['projectId', 'expectedVersion', 'changeId', 'target']);
@@ -178,7 +195,7 @@ operations['view.observations.read'] = presentationSchemas.VisibilityReadInput;
 for (const [method, schema] of Object.entries({ 'workspace.observe': enhancementSchemas.PresentationReadInput, 'workspace.enhance': enhancementSchemas.EnhanceInput, 'capability.index': discoverySchemas.IndexInput, 'capability.resolve': discoverySchemas.ResolveInput })) operations[method] = schema;
 operations['task.routing.put'] = { ...routeSchemas.RouteInput };
 operations['session.grant'].properties.profile = { enum: ['layered-business', 'layered-presentation'] };
-operations['session.grant'].properties.methods.items = { enum: Object.keys(operations).filter(m => !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries')).sort() };
+operations['session.grant'].properties.methods.items = { enum: Object.keys(operations).filter(m => !m.startsWith('session.') && !m.startsWith('conversation.') && !m.startsWith('capture.') && (!m.startsWith('project.') || m === 'project.entries')).sort() };
 
 const documentSchema = ownerSchema('documents', 'documentSchema');
 const documentSummarySchema = ownerSchema('documents', 'documentSummarySchema');
@@ -412,6 +429,25 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   'interaction.selection.set': contract.selectionChannelSchema,
   'evidence.preview': { type: 'object', additionalProperties: true, required: ['digest','files','gaps','bytes'], properties: { digest, files: array({ type: 'object' }), gaps: array({ type: 'string' }), bytes: integer } },
   'evidence.export': response({ destination: text, state: { const: 'complete' }, files: integer, manifestDigest: digest, gaps: array({ type: 'string' }) }),
+  'capture.export': response({
+    exportId: text,
+    destination: text,
+    mode: { enum: ['shot', 'replay'] },
+    outputs: array(response({
+      path: text,
+      format: { enum: ['png', 'gif', 'mp4', 'webm'] },
+      bytes: integer,
+      sha256: digest,
+      width: integer,
+      height: integer,
+      frames: integer,
+      durationSeconds: { type: 'number', minimum: 0 },
+      warning: text,
+    }, ['path', 'format', 'bytes', 'sha256'])),
+    manifestPath: text,
+    partial: { type: 'boolean' },
+    partialReason: text,
+  }, ['exportId', 'destination', 'mode', 'outputs', 'manifestPath', 'partial']),
   'task.map.read': taskMap, 'task.map.declare': taskMap, 'task.map.present': taskMap, 'task.map.respond': taskMap,
   'requirements.prepare': runSchema, 'action.submit': runSchema, 'action.lookup': runSchema, 'action.observe': runSchema, 'action.retry': runSchema, 'action.cancel': runSchema,
   'action.list': array(runSchema),
@@ -517,6 +553,7 @@ export const descriptions = {
   'object.read': 'Read a bounded exported JSON object snapshot, not live R memory.',
   'artifact.check': 'Verify the selected completion inventory and file bytes only; domain check reports remain project resources.',
   'action.export': 'Write one run as ordinary files in a new project folder (default exports/<operationId>): the script that ran, from the run\'s own record; each declared output as the run left it; and provenance.json with PROVENANCE.md, saying where each file came from and what was checked. A declared file that was not written, or no longer matches the inventory the run wrote, is named and left out. When the script has unsaved changes, unsaved must be "include" or "leave". Runs nothing and never writes into an existing folder.',
+  'capture.export': 'Person at this machine only: capture the current Rho screen (PNG) or replay a recorded conversation (GIF, MP4, WebM or PNG) strictly read-only into a new project folder under exports/captures/<exportId> with a redacted capture-manifest.json. Starts no R/Python session or Core Host and never overwrites an existing export folder.',
   'context.read': 'Read an explicit versioned context package. Receipt establishes a tool fetch, not proactive delivery to a conversation.',
   'binding.open': 'Bind this external session to the authenticated project scope. Conversation stays in Claude Code.'
 };

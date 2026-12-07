@@ -7,9 +7,10 @@ import { digest, parseSkillFile } from '@rho-workspace/plugin-contracts';
 import { rhoWorkspaceSkill, personFilesSkill, analysisRunSkillDeclaration, taskMapSkill } from '../dist/capabilities.js';
 import { screenCheckSkill } from '../dist/screen-check-skill.js';
 import { studioLayoutSkill } from '../dist/studio-layout-skill.js';
+import { captureSkill } from '../dist/capture-skill.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const declared = [rhoWorkspaceSkill, personFilesSkill, analysisRunSkillDeclaration, taskMapSkill, screenCheckSkill, studioLayoutSkill];
+const declared = [rhoWorkspaceSkill, personFilesSkill, analysisRunSkillDeclaration, taskMapSkill, screenCheckSkill, studioLayoutSkill, captureSkill];
 
 test('Rho operation declarations load their canonical SKILL.md files', async () => {
   for (const skill of declared) {

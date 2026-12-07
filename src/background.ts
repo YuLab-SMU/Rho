@@ -42,6 +42,14 @@ export const rhoCommand = process.platform === 'win32' ? 'rho.cmd' : 'rho';
 export async function holds(stateDirectory: string) {
   return lease(stateDirectory).then(async release => { await release(); return false; }, (e: { kind?: string }) => { if (e?.kind === 'conflict') return true; throw e; });
 }
+export function processAlive(pid: unknown): boolean {
+  if (typeof pid !== 'number' || !Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (error: unknown) { return (error as NodeJS.ErrnoException)?.code === 'EPERM'; }
+}
+export async function lockRecord(stateDirectory: string) {
+  return fs.readFile(path.join(stateDirectory, 'service.lock'), 'utf8')
+    .then(text => JSON.parse(text) as { pid?: number; startedAt?: string; process?: string }).catch(() => null);
+}
 export async function connection(stateDirectory: string) {
   return fs.readFile(path.join(stateDirectory, 'connection.json'), 'utf8')
     .then(text => JSON.parse(text) as { url?: unknown; pid?: unknown }).catch(() => null);
@@ -58,16 +66,20 @@ export async function serviceStatus(stateDirectory: string) {
   const state = path.resolve(stateDirectory), real = (folder: string) => fs.realpath(folder).catch(() => path.resolve(folder));
   const found = await connection(state);
   const log = await fs.access(logFile(state)).then(() => logFile(state), () => undefined);
-  const lock = await fs.readFile(path.join(state, 'service.lock'), 'utf8').then(text => JSON.parse(text) as { pid?: number; startedAt?: string; process?: string }).catch(() => null);
+  const lock = await lockRecord(state);
   const here = await real(state), notes = await running();
   const others = (await Promise.all(notes.map(async note => await real(note.stateDirectory) === here ? null : { state: note.stateDirectory, url: note.url, pid: note.pid, ...(note.profile ? { profile: note.profile } : {}) }))).filter(note => note !== null);
   if (!found) return { status: { state, running: false, lock, note: 'No Rho has run with this state folder.' }, others };
   const url = typeof found.url === 'string' ? found.url : undefined, pid = Number.isInteger(found.pid) ? found.pid as number : undefined;
   const up = await holds(state);
+  const recordedPid = typeof lock?.pid === 'number' ? lock.pid : pid;
+  const pidAlive = recordedPid !== undefined ? processAlive(recordedPid) : null;
   let answers = 0;
   if (url) try { answers = (await fetch(url, { signal: AbortSignal.timeout(3000) })).status; } catch {}
   let note: string;
-  if (up) note = answers ? 'Running.' : 'Its process holds the state folder, but the address does not answer.';
+  if (up) note = answers ? 'Running.'
+    : pidAlive === false ? `Stale lock record for exited process ${recordedPid}. Run ${rhoCommand} doctor --repair to clean it up.`
+    : `Its process holds the state folder, but the address does not answer. Check with ${rhoCommand} doctor --repair if the previous process exited unexpectedly.`;
   else {
     const last = log ? (await lines(log)).at(-1) ?? '' : '';
     let ended: { by?: unknown; at?: unknown } | null = null;

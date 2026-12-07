@@ -5,7 +5,7 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { RhoClient } from './client.js';
 import { defaultProjectsDirectory, defaultStateDirectory } from './agent-connect.js';
-import { connection, holds, openInBrowser, rhoCommand, startInBackground } from './background.js';
+import { connection, holds, lockRecord, openInBrowser, processAlive, rhoCommand, startInBackground } from './background.js';
 import { findProject, grantReply } from './connect-cli.js';
 
 // `rho open` is what a person means by "start this project with Rho": Rho running, this folder one
@@ -73,7 +73,15 @@ export async function openCli(args: string[]): Promise<number> {
     const up = search.running.find(r => path.resolve(r.state) === path.resolve(state));
     if (up) client = up.client;
     else {
-      if (await connection(state) && await holds(state)) return fail(1, `The Rho for ${state} holds its state but does not answer. Check it with: ${rhoCommand} --status --state-dir "${state}"`);
+      const foundConn = await connection(state);
+      if (foundConn && await holds(state)) {
+        const lock = await lockRecord(state);
+        const recordedPid = typeof lock?.pid === 'number' ? lock.pid : typeof foundConn.pid === 'number' ? foundConn.pid : null;
+        const stale = recordedPid !== null && !processAlive(recordedPid);
+        return fail(1, stale
+          ? `The Rho state at ${state} has a stale lock from exited process ${recordedPid}. Repair it with: ${rhoCommand} doctor --repair`
+          : `The Rho for ${state} holds its state but does not answer. Inspect with: ${rhoCommand} --status --state-dir "${state}" (or repair a stale lock with: ${rhoCommand} doctor --repair)`);
+      }
       const root = path.resolve(typeof values.root === 'string' ? values.root : defaultProjectsDirectory());
       await fs.mkdir(root, { recursive: true });
       const start = [] as string[];
