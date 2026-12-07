@@ -9,7 +9,7 @@ import { flows, lineFiles, links, type Link, type WorkLayers, type WorkNode } fr
 // node on screen that stands for the step it was recorded on. Nothing is left out for size:
 // what is drawn is what is open.
 
-export type ItemKind = 'line' | 'frame' | 'ask' | 'activity' | 'step' | 'file' | 'bundle' | 'claim' | 'label';
+export type ItemKind = 'line' | 'frame' | 'talk' | 'ask' | 'activity' | 'step' | 'file' | 'bundle' | 'claim' | 'label';
 export interface Item {
   id: string; kind: ItemKind; x: number; y: number; width: number; height: number;
   // The work node, the file's path, the claim or the label it draws, and the line it is drawn in.
@@ -38,7 +38,7 @@ export const sizes = {
   // The room above the first row for a line that builds on one further along, drawn over those between.
   arc: 60,
   head: 64, pad: 20, label: 26, gap: 8, column: 68, indent: 16,
-  work: 400, ask: 88, askOpen: 60, activity: 46, step: 28, stepGap: 2,
+  work: 400, talk: 52, talkOpen: 38, ask: 88, askOpen: 60, activity: 46, step: 28, stepGap: 2,
   file: { width: 216, height: 48, figure: 156 }, claim: { width: 304, finding: 86, choice: 64 },
   // This many files from one other line of work are drawn as one card.
   bundle: 2,
@@ -48,7 +48,12 @@ export interface LayoutOptions {
   figure?: (path: string) => boolean;
 }
 const S = sizes;
-const wireLabel = (link: Link) => link.verbs.map(v => v.verb + (v.n > 1 ? ' ' + v.n + '×' : '')).join(' · ');
+const wireLabel = (link: Link) => {
+  const shown = link.verbs.length > 1 && link.verbs.some(v => v.verb !== 'named')
+    ? link.verbs.filter(v => v.verb !== 'named')
+    : link.verbs;
+  return shown.map(v => v.verb + (v.n > 1 ? ' ' + v.n + '×' : '')).join(' · ');
+};
 
 interface Frame { items: Item[]; wires: Wire[]; width: number; height: number }
 function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>, options: LayoutOptions): Frame {
@@ -66,23 +71,26 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
     items.push({ id: node.id, kind, ref: node.id, line: line.id, x: workX + depth * S.indent, y, width: S.work - depth * S.indent, height, depth, open: isOpen, column: 'work' });
     y += height + gap;
   };
-  // In a line held in several conversations, each run of messages from one conversation is under its name.
-  const several = (line.conversations?.length ?? 0) > 1;
-  let talk: string | undefined;
-  for (const askId of line.children) {
-    const ask = layers.nodes.get(askId)!, askOpen = open.has(ask.id) && ask.children.length > 0;
-    if (several && ask.conversationId !== talk) {
-      talk = ask.conversationId;
-      if (y > top) y += S.gap;
-      items.push({ id: line.id + '|talk|' + ask.id, kind: 'label', ref: ask.said || ask.title, line: line.id, x: workX, y, width: S.work, height: S.label, column: 'work' });
-      y += S.label;
-    }
-    row(ask, 'ask', 0, askOpen ? S.askOpen : S.ask, askOpen);
+  const renderAsk = (ask: WorkNode, baseDepth: number) => {
+    const askOpen = open.has(ask.id) && ask.children.length > 0;
+    row(ask, 'ask', baseDepth, askOpen ? S.askOpen : S.ask, askOpen);
     if (askOpen) for (const activityId of ask.children) {
       const activity = layers.nodes.get(activityId)!, activityOpen = open.has(activity.id);
-      row(activity, 'activity', 1, S.activity, activityOpen);
-      if (activityOpen) { y -= S.gap - S.stepGap; activity.children.forEach((id, i) => row(layers.nodes.get(id)!, 'step', 2, S.step, false, i === activity.children.length - 1 ? S.gap : S.stepGap)); }
+      row(activity, 'activity', baseDepth + 1, S.activity, activityOpen);
+      if (activityOpen) { y -= S.gap - S.stepGap; activity.children.forEach((id, i) => row(layers.nodes.get(id)!, 'step', baseDepth + 2, S.step, false, i === activity.children.length - 1 ? S.gap : S.stepGap)); }
     }
+  };
+  for (const childId of line.children) {
+    const child = layers.nodes.get(childId)!;
+    if (child.level === 'talk') {
+      const talkOpen = open.has(child.id) && child.children.length > 0;
+      row(child, 'talk', 0, talkOpen ? S.talkOpen : S.talk, talkOpen);
+      if (talkOpen) {
+        for (const askId of child.children) renderAsk(layers.nodes.get(askId)!, 1);
+      }
+      continue;
+    }
+    renderAsk(child, 0);
   }
   let bottom = Math.max(y - S.gap, top);
   const rowAt = new Map(items.map(i => [i.id, i.y + i.height / 2]));

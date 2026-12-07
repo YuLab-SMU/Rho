@@ -1,0 +1,450 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { Language, Parser, type Node as SyntaxNode } from 'web-tree-sitter';
+import { projectPath, type PathScope } from '../work-graph.js';
+import type { WorkGraphSqliteStore } from './sqlite-store.js';
+
+// Static script I/O lineage powered by official WASM Tree-Sitter grammars
+// (assets/grammars/tree-sitter-r.wasm v1.3.0 & tree-sitter-python.wasm v0.25.0).
+// Performs intra-procedural string constant propagation across variable assignments,
+// path-join helpers (file.path, paste0, here::here, os.path.join, Path(...) / ...),
+// and Python f-strings into tabular/file read & write call sinks.
+
+export type AstScriptLanguage = 'r' | 'python';
+
+export interface ScriptAstLineage {
+  contentSha256: string;
+  language: AstScriptLanguage;
+  staticReads: string[];
+  staticWrites: string[];
+}
+
+const R_WASM_PATH = fileURLToPath(new URL('../../assets/grammars/tree-sitter-r.wasm', import.meta.url));
+const PY_WASM_PATH = fileURLToPath(new URL('../../assets/grammars/tree-sitter-python.wasm', import.meta.url));
+
+let initPromise: Promise<{ r: Language; python: Language }> | null = null;
+
+function loadGrammars(): Promise<{ r: Language; python: Language }> {
+  if (!initPromise) {
+    initPromise = (async () => {
+      await Parser.init();
+      const [r, python] = await Promise.all([
+        Language.load(R_WASM_PATH),
+        Language.load(PY_WASM_PATH),
+      ]);
+      return { r, python };
+    })();
+  }
+  return initPromise;
+}
+
+export function detectScriptLanguage(filePath: string): AstScriptLanguage | null {
+  if (/\.(?:R|r|Rmd|qmd)$/i.test(filePath)) return 'r';
+  if (/\.py$/i.test(filePath)) return 'python';
+  return null;
+}
+
+const R_PATH_BUILDERS = new Set(['file.path', 'paste0', 'paste', 'here', 'path', 'fs_path']);
+const R_READ_CALLS = new Set([
+  'fread', 'read.csv', 'read.csv2', 'read.table', 'read.delim', 'read.delim2',
+  'read_csv', 'read_csv2', 'read_tsv', 'read_delim', 'read_fwf', 'read_table',
+  'read_lines', 'read_file', 'read_rds', 'readRDS', 'load', 'source',
+  'vroom', 'vroom_lines', 'read_parquet', 'read_feather', 'read_ipc_stream',
+  'read_csv_arrow', 'read_json_arrow', 'open_dataset',
+  'read_excel', 'read_xls', 'read_xlsx', 'qread', 'readLines', 'Read10X', 'Read10X_h5', 'read_h5ad',
+]);
+const R_WRITE_CALLS = new Set([
+  'fwrite', 'write.csv', 'write.csv2', 'write.table',
+  'write_csv', 'write_csv2', 'write_tsv', 'write_delim', 'write_lines', 'write_file',
+  'write_rds', 'write_excel_csv', 'saveRDS', 'save', 'vroom_write',
+  'write_parquet', 'write_feather', 'write_ipc_stream', 'write_csv_arrow', 'write_dataset',
+  'qsave', 'writeLines', 'ggsave', 'png', 'pdf', 'cairo_pdf', 'svg', 'jpeg', 'tiff', 'bmp', 'cat',
+]);
+const R_SECOND_ARG_SINKS = new Set([
+  'fwrite', 'write.csv', 'write.csv2', 'write.table',
+  'write_csv', 'write_csv2', 'write_tsv', 'write_delim', 'write_lines', 'write_file',
+  'write_rds', 'write_excel_csv', 'saveRDS', 'vroom_write',
+  'write_parquet', 'write_feather', 'write_ipc_stream', 'write_csv_arrow', 'write_dataset',
+  'qsave', 'writeLines',
+]);
+
+const PY_PATH_BUILDERS = new Set(['Path', 'PurePath', 'PurePosixPath', 'join']);
+const PY_READ_CALLS = new Set([
+  'read_csv', 'scan_csv', 'read_parquet', 'scan_parquet', 'read_ipc', 'scan_ipc',
+  'read_ndjson', 'scan_ndjson', 'read_json', 'read_excel', 'read_avro',
+  'read_table', 'read_pandas', 'ParquetFile', 'read_feather', 'open_csv',
+  'read_text', 'read_bytes', 'load', 'loadtxt', 'genfromtxt', 'fromfile',
+  'read_h5ad', 'read_10x_mtx', 'read_10x_h5', 'read_loom',
+]);
+const PY_WRITE_CALLS = new Set([
+  'to_csv', 'to_parquet', 'to_feather', 'to_excel', 'to_json', 'to_pickle', 'to_hdf',
+  'write_csv', 'write_parquet', 'write_ipc', 'write_ndjson', 'write_json', 'write_excel',
+  'sink_parquet', 'sink_csv', 'sink_ipc', 'sink_ndjson',
+  'write_table', 'write_to_dataset', 'write_feather',
+  'write_text', 'write_bytes', 'savefig', 'save', 'savez', 'savez_compressed', 'savetxt',
+  'write_h5ad', 'write',
+]);
+
+const FILE_PATH_LOOK = /^(?:@[\w.-]+\/)?(?:[\w.-]+\/)+[\w. -]+$|^[\w.-]+\.[A-Za-z][A-Za-z0-9]{0,7}$/;
+
+function joinSegments(parts: string[], slashSep = '/'): string {
+  return parts
+    .map((p, idx) => (idx === 0 ? p.replace(/\/+$/, '') : p.replace(/^\/+|\/+$/g, '')))
+    .filter(Boolean)
+    .join(slashSep);
+}
+
+function unquoteStringNode(node: SyntaxNode): string | null {
+  const contentParts: string[] = [];
+  for (let i = 0; i < node.childCount; i++) {
+    const child = node.child(i);
+    if (!child) continue;
+    if (child.type === 'string_content') contentParts.push(child.text);
+    else if (child.type === 'escape_sequence') {
+      const esc = child.text;
+      contentParts.push(esc === '\\n' ? '\n' : esc === '\\t' ? '\t' : esc === '\\\\' ? '\\' : esc.replace(/^\\/, ''));
+    }
+  }
+  if (contentParts.length > 0) return contentParts.join('');
+  const raw = node.text;
+  if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
+    return raw.slice(1, -1);
+  }
+  return null;
+}
+
+function analyzeRAst(root: SyntaxNode): { reads: string[]; writes: string[] } {
+  const env = new Map<string, string>();
+  const reads = new Set<string>();
+  const writes = new Set<string>();
+
+  const calleeName = (fnNode: SyntaxNode | null): string | null => {
+    if (!fnNode) return null;
+    if (fnNode.type === 'identifier') return fnNode.text;
+    if (fnNode.type === 'namespace_operator') {
+      const rhs = fnNode.childForFieldName('rhs');
+      return rhs?.text ?? null;
+    }
+    return null;
+  };
+
+  const getCallArgs = (callNode: SyntaxNode): Array<{ name: string | null; value: SyntaxNode }> => {
+    const argsNode = callNode.childForFieldName('arguments');
+    if (!argsNode) return [];
+    const out: Array<{ name: string | null; value: SyntaxNode }> = [];
+    for (let i = 0; i < argsNode.childCount; i++) {
+      const ch = argsNode.child(i);
+      if (!ch || ch.type !== 'argument') continue;
+      const val = ch.childForFieldName('value');
+      if (!val) continue;
+      const nm = ch.childForFieldName('name');
+      out.push({ name: nm ? nm.text : null, value: val });
+    }
+    return out;
+  };
+
+  const evalRString = (node: SyntaxNode | null, depth = 0): string | null => {
+    if (!node || depth > 8) return null;
+    if (node.type === 'string') return unquoteStringNode(node);
+    if (node.type === 'identifier') return env.get(node.text) ?? null;
+    if (node.type === 'parenthesized_expression') {
+      for (let i = 0; i < node.namedChildCount; i++) {
+        const v = evalRString(node.namedChild(i), depth + 1);
+        if (v !== null) return v;
+      }
+    }
+    if (node.type === 'call') {
+      const fn = calleeName(node.childForFieldName('function'));
+      if (!fn || !R_PATH_BUILDERS.has(fn)) return null;
+      const args = getCallArgs(node);
+      let sep = fn === 'paste0' ? '' : fn === 'paste' ? ' ' : '/';
+      const positional: SyntaxNode[] = [];
+      for (const a of args) {
+        if (a.name === 'sep' || a.name === 'fsep') {
+          const s = evalRString(a.value, depth + 1);
+          if (s !== null) sep = s;
+        } else if (!a.name) {
+          positional.push(a.value);
+        }
+      }
+      if (!positional.length) return null;
+      const evaluated = positional.map(p => evalRString(p, depth + 1));
+      if (evaluated.some(v => v === null)) return null;
+      const parts = evaluated as string[];
+      return sep === '/' ? joinSegments(parts, '/') : parts.join(sep);
+    }
+    return null;
+  };
+
+  const walk = (node: SyntaxNode) => {
+    if (node.type === 'binary_operator') {
+      const lhs = node.childForFieldName('lhs');
+      const rhs = node.childForFieldName('rhs');
+      const opText = node.children.find(c => !c.isNamed)?.text ?? '';
+      if (lhs && rhs && ['<-', '<<-', '=', '->', '->>'].includes(opText)) {
+        const target = opText.startsWith('-') ? rhs : lhs;
+        const valNode = opText.startsWith('-') ? lhs : rhs;
+        walk(valNode);
+        if (target.type === 'identifier') {
+          const folded = evalRString(valNode);
+          if (folded !== null && folded.length < 512 && !/[\r\n\t]/.test(folded)) env.set(target.text, folded);
+          else env.delete(target.text);
+        }
+        return;
+      }
+    }
+    if (node.type === 'call') {
+      const fn = calleeName(node.childForFieldName('function'));
+      const args = getCallArgs(node);
+      if (fn && (R_READ_CALLS.has(fn) || R_WRITE_CALLS.has(fn))) {
+        const isWrite = R_WRITE_CALLS.has(fn) && !R_READ_CALLS.has(fn);
+        const namedKeys = isWrite
+          ? new Set(['file', 'filename', 'path', 'sink', 'con', 'description'])
+          : new Set(['file', 'input', 'path', 'sources', 'con', 'description']);
+        let chosen: SyntaxNode | null = null;
+        for (const a of args) {
+          if (a.name && namedKeys.has(a.name)) { chosen = a.value; break; }
+        }
+        if (!chosen && fn !== 'cat' && fn !== 'save') {
+          const positional = args.filter(a => !a.name);
+          const idx = isWrite && R_SECOND_ARG_SINKS.has(fn) ? 1 : 0;
+          chosen = positional[idx]?.value ?? (idx === 1 ? positional[0]?.value ?? null : null);
+        }
+        const resolved = evalRString(chosen);
+        if (resolved && FILE_PATH_LOOK.test(resolved.replace(/^\.\//, ''))) {
+          (isWrite ? writes : reads).add(resolved.replace(/^\.\//, ''));
+        }
+      }
+    }
+    for (let i = 0; i < node.namedChildCount; i++) {
+      const ch = node.namedChild(i);
+      if (ch) walk(ch);
+    }
+  };
+
+  walk(root);
+  return { reads: [...reads], writes: [...writes] };
+}
+
+function analyzePythonAst(root: SyntaxNode): { reads: string[]; writes: string[] } {
+  const env = new Map<string, string>();
+  const reads = new Set<string>();
+  const writes = new Set<string>();
+
+  const evalPyString = (node: SyntaxNode | null, depth = 0): string | null => {
+    if (!node || depth > 8) return null;
+    if (node.type === 'identifier') return env.get(node.text) ?? null;
+    if (node.type === 'parenthesized_expression') {
+      for (let i = 0; i < node.namedChildCount; i++) {
+        const v = evalPyString(node.namedChild(i), depth + 1);
+        if (v !== null) return v;
+      }
+    }
+    if (node.type === 'concatenated_string') {
+      const parts: string[] = [];
+      for (let i = 0; i < node.namedChildCount; i++) {
+        const p = evalPyString(node.namedChild(i), depth + 1);
+        if (p === null) return null;
+        parts.push(p);
+      }
+      return parts.join('');
+    }
+    if (node.type === 'string') {
+      const parts: string[] = [];
+      for (let i = 0; i < node.childCount; i++) {
+        const ch = node.child(i);
+        if (!ch) continue;
+        if (ch.type === 'string_content') parts.push(ch.text);
+        else if (ch.type === 'escape_sequence') parts.push(ch.text.replace(/^\\/, ''));
+        else if (ch.type === 'interpolation') {
+          const expr = ch.childForFieldName('expression') ?? ch.namedChild(0);
+          const inner = evalPyString(expr, depth + 1);
+          if (inner === null) return null;
+          parts.push(inner);
+        }
+      }
+      return parts.join('');
+    }
+    if (node.type === 'binary_operator') {
+      const left = node.childForFieldName('left');
+      const right = node.childForFieldName('right');
+      const op = node.children.find(c => !c.isNamed)?.text ?? '';
+      if (op === '/' || op === '+') {
+        const l = evalPyString(left, depth + 1);
+        const r = evalPyString(right, depth + 1);
+        if (l !== null && r !== null) return op === '/' ? joinSegments([l, r], '/') : l + r;
+      }
+      return null;
+    }
+    if (node.type === 'call') {
+      const fnNode = node.childForFieldName('function');
+      const fnName = fnNode?.type === 'identifier'
+        ? fnNode.text
+        : fnNode?.type === 'attribute'
+          ? fnNode.childForFieldName('attribute')?.text ?? null
+          : null;
+      if (!fnName || !PY_PATH_BUILDERS.has(fnName)) return null;
+      const argsNode = node.childForFieldName('arguments');
+      if (!argsNode) return null;
+      const parts: string[] = [];
+      for (let i = 0; i < argsNode.namedChildCount; i++) {
+        const arg = argsNode.namedChild(i);
+        if (!arg || arg.type === 'keyword_argument') continue;
+        const v = evalPyString(arg, depth + 1);
+        if (v === null) return null;
+        parts.push(v);
+      }
+      return parts.length ? joinSegments(parts, '/') : null;
+    }
+    return null;
+  };
+
+  const walk = (node: SyntaxNode) => {
+    if (node.type === 'assignment') {
+      const left = node.childForFieldName('left');
+      const right = node.childForFieldName('right');
+      if (right) walk(right);
+      if (left?.type === 'identifier' && right) {
+        const folded = evalPyString(right);
+        if (folded !== null && folded.length < 512 && !/[\r\n\t]/.test(folded)) env.set(left.text, folded);
+        else env.delete(left.text);
+      }
+      return;
+    }
+    if (node.type === 'call') {
+      const fnNode = node.childForFieldName('function');
+      const isMethod = fnNode?.type === 'attribute';
+      const fnName = fnNode?.type === 'identifier'
+        ? fnNode.text
+        : isMethod
+          ? fnNode.childForFieldName('attribute')?.text ?? null
+          : null;
+      const receiverNode = isMethod ? fnNode.childForFieldName('object') : null;
+      const argsNode = node.childForFieldName('arguments');
+      if (fnName && argsNode) {
+        const positional: SyntaxNode[] = [];
+        const kwargs = new Map<string, SyntaxNode>();
+        for (let i = 0; i < argsNode.namedChildCount; i++) {
+          const ch = argsNode.namedChild(i);
+          if (!ch) continue;
+          if (ch.type === 'keyword_argument') {
+            const k = ch.childForFieldName('name')?.text;
+            const v = ch.childForFieldName('value');
+            if (k && v) kwargs.set(k, v);
+          } else {
+            positional.push(ch);
+          }
+        }
+        if (fnName === 'open') {
+          const target = kwargs.get('file') ?? positional[0] ?? null;
+          const modeNode = kwargs.get('mode') ?? positional[1] ?? null;
+          const mode = evalPyString(modeNode) ?? 'r';
+          const resolved = evalPyString(target);
+          if (resolved && FILE_PATH_LOOK.test(resolved.replace(/^\.\//, ''))) {
+            (/[wax+]/.test(mode) ? writes : reads).add(resolved.replace(/^\.\//, ''));
+          }
+        } else if (fnName === 'File' && isMethod && receiverNode?.text === 'h5py') {
+          const target = kwargs.get('name') ?? positional[0] ?? null;
+          const mode = evalPyString(kwargs.get('mode') ?? positional[1] ?? null) ?? 'r';
+          const resolved = evalPyString(target);
+          if (resolved && FILE_PATH_LOOK.test(resolved.replace(/^\.\//, ''))) {
+            (/[wax+]/.test(mode) ? writes : reads).add(resolved.replace(/^\.\//, ''));
+          }
+        } else if ((fnName === 'read_text' || fnName === 'read_bytes' || fnName === 'write_text' || fnName === 'write_bytes') && receiverNode) {
+          const resolved = evalPyString(receiverNode);
+          if (resolved && FILE_PATH_LOOK.test(resolved.replace(/^\.\//, ''))) {
+            (fnName.startsWith('write_') ? writes : reads).add(resolved.replace(/^\.\//, ''));
+          }
+        } else if (PY_READ_CALLS.has(fnName) || PY_WRITE_CALLS.has(fnName)) {
+          const isWrite = PY_WRITE_CALLS.has(fnName) && !PY_READ_CALLS.has(fnName);
+          // Module-level functions like pq.write_table(table, "out.parquet") pass path as 2nd arg;
+          // DataFrame methods like df.to_csv("out.csv") or df.write_parquet("out.parquet") pass path as 1st arg.
+          const secondArgModuleFns = new Set(['write_table', 'write_to_dataset', 'write_feather', 'save', 'savez', 'savez_compressed', 'savetxt']);
+          let target: SyntaxNode | null = null;
+          for (const key of ['filepath_or_buffer', 'path_or_buf', 'path', 'file', 'fname', 'source', 'where', 'dest', 'root_path', 'input_file', 'output_file', 'filename']) {
+            if (kwargs.has(key)) { target = kwargs.get(key)!; break; }
+          }
+          if (!target) {
+            target = (isWrite && secondArgModuleFns.has(fnName) ? positional[1] ?? positional[0] : positional[0]) ?? null;
+          }
+          const resolved = evalPyString(target);
+          if (resolved && FILE_PATH_LOOK.test(resolved.replace(/^\.\//, ''))) {
+            (isWrite ? writes : reads).add(resolved.replace(/^\.\//, ''));
+          }
+        }
+      }
+    }
+    for (let i = 0; i < node.namedChildCount; i++) {
+      const ch = node.namedChild(i);
+      if (ch) walk(ch);
+    }
+  };
+
+  walk(root);
+  return { reads: [...reads], writes: [...writes] };
+}
+
+export async function parseScriptAstLineage(
+  code: string,
+  language: AstScriptLanguage,
+  project: PathScope,
+  store?: WorkGraphSqliteStore | null,
+): Promise<ScriptAstLineage> {
+  const contentSha256 = crypto.createHash('sha256').update(code, 'utf8').digest('hex');
+  if (store) {
+    const cached = store.getScriptAst(contentSha256);
+    if (cached && cached.language === language) {
+      return {
+        contentSha256,
+        language,
+        staticReads: cached.staticReads.map(p => projectPath(p, project)).filter((p): p is string => !!p),
+        staticWrites: cached.staticWrites.map(p => projectPath(p, project)).filter((p): p is string => !!p),
+      };
+    }
+  }
+
+  const grammars = await loadGrammars();
+  const parser = new Parser();
+  try {
+    parser.setLanguage(language === 'r' ? grammars.r : grammars.python);
+    const tree = parser.parse(code);
+    if (!tree) return { contentSha256, language, staticReads: [], staticWrites: [] };
+    try {
+      const raw = language === 'r' ? analyzeRAst(tree.rootNode) : analyzePythonAst(tree.rootNode);
+      const staticReads = [...new Set(raw.reads.map(p => projectPath(p, project)).filter((p): p is string => !!p))];
+      const staticWrites = [...new Set(raw.writes.map(p => projectPath(p, project)).filter((p): p is string => !!p))];
+      store?.putScriptAst({
+        contentSha256,
+        language,
+        staticReads,
+        staticWrites,
+        parsedAt: Date.now(),
+      });
+      return { contentSha256, language, staticReads, staticWrites };
+    } finally {
+      tree.delete();
+    }
+  } finally {
+    parser.delete();
+  }
+}
+
+export async function parseProjectScriptFile(
+  absPath: string,
+  relPath: string,
+  project: PathScope,
+  store?: WorkGraphSqliteStore | null,
+  maxBytes = 512 * 1024,
+): Promise<ScriptAstLineage | null> {
+  const language = detectScriptLanguage(relPath);
+  if (!language) return null;
+  try {
+    const st = await fs.promises.stat(absPath);
+    if (!st.isFile() || st.size > maxBytes) return null;
+    const code = await fs.promises.readFile(absPath, 'utf8');
+    return await parseScriptAstLineage(code, language, project, store);
+  } catch {
+    return null;
+  }
+}

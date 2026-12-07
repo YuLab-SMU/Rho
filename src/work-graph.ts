@@ -67,10 +67,24 @@ export interface GraphFile { path: string; bytes: number; modifiedAt?: string; c
 // `terminal`: commands typed in a project terminal, not a message to an Agent (terminal-work.ts).
 export interface GraphTurn { conversationId: string; conversationTitle: string; agent: string; turn: ConversationTurn; observation?: SessionObservation | null;
   external?: boolean; terminal?: boolean; person?: boolean; kernelCells?: string[]; reportedResults?: Array<{ path: string; at: string; resource?: { id: string; version: string } }> }
+export interface KernelCellFiles {
+  cellId: string;
+  files?: ReadonlyArray<{ path: string; how: 'read' | 'wrote' }>;
+  observedFiles?: ReadonlyArray<{ path: string; how: 'read' | 'wrote' }>;
+  saved?: ReadonlyArray<{ path: string; bytes?: number }>;
+}
+export interface ScriptAstSummary {
+  staticReads: readonly string[];
+  staticWrites: readonly string[];
+}
 export interface GraphInput {
   turns: GraphTurn[]; files: GraphFile[]; project: PathScope;
   // The kind of a file the last walk did not see, from its name.
   kindOf: (path: string) => FileKind;
+  // Optional live/persisted kernel cell records so cell steps receive true runtime `observed` vs static `named` file edges.
+  cells?: readonly KernelCellFiles[];
+  // Optional WASM Tree-Sitter static script I/O lineage keyed by project-relative script path.
+  scriptAst?: ReadonlyMap<string, ScriptAstSummary>;
   now: number;
 }
 // What the notes conclude from these nodes, and the levels above them, are in work-layers.ts.
@@ -101,7 +115,7 @@ export interface GraphNode {
 }
 // The message an edge was recorded in: a file one message made and a later one read is drawn
 // with that later message.
-export interface GraphEdge { id: string; from: string; to: string; label: string; basis: Basis; at: number; turn: string }
+export interface GraphEdge { id: string; from: string; to: string; label: string; basis: Basis; at: number; turn: string; source?: 'kernel-runtime' | 'kernel-static' | 'script-ast' }
 export interface GraphTurnSpan { id: string; conversationId: string; title: string; agent: string; start: number; end: number; running: boolean; terminal?: boolean; person?: boolean }
 export interface WorkGraph { nodes: GraphNode[]; edges: GraphEdge[]; events: GraphEvent[]; turns: GraphTurnSpan[]; live: { node: string; label: string; waiting?: boolean } | null }
 
@@ -136,13 +150,22 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
     }
     return node;
   };
-  const edge = (from: string, to: string, label: string, basis: Basis, at: number) => {
+  const edge = (from: string, to: string, label: string, basis: Basis, at: number, source?: GraphEdge['source']) => {
     const id = from + '>' + to + ':' + label;
-    if (!edges.has(id)) edges.set(id, { id, from, to, label, basis, at, turn: inTurn });
+    if (!edges.has(id)) edges.set(id, { id, from, to, label, basis, at, turn: inTurn, ...(source ? { source } : {}) });
+  };
+  const cellsById = new Map((input.cells ?? []).map(c => [c.cellId, c]));
+  const cellIdFromStep = (step: ConversationStep, turnCells?: readonly string[]): string | null => {
+    if (step.id && cellsById.has(step.id)) return step.id;
+    const out = step.output?.text ?? '';
+    const m = /"cellId"\s*:\s*"(k-[a-f0-9]+)"/.exec(out);
+    if (m && cellsById.has(m[1]!)) return m[1]!;
+    if (turnCells?.length === 1 && cellsById.has(turnCells[0]!)) return turnCells[0]!;
+    return null;
   };
   const note = (node: GraphNode, event: Omit<GraphEvent, 'node'>) => { const full = { ...event, node: node.id }; node.events.push(full); events.push(full); node.at = Math.min(node.at, event.at); };
 
-  ordered.forEach(({ conversationId, conversationTitle, agent, turn: message, observation, external, terminal, person, reportedResults }, position) => {
+  ordered.forEach(({ conversationId, conversationTitle, agent, turn: message, observation, external, terminal, person, kernelCells, reportedResults }, position) => {
     // Message identities are per conversation; the graph names each by both.
     const turn = { ...message, id: conversationId + '/' + message.id };
     inTurn = turn.id; evidence = turn.evidence;
@@ -192,6 +215,60 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
           // A file that changed while the command ran is drawn as changing then, below.
           if (!code && modified !== null && modified >= window.from && modified <= window.to + settleMs) continue;
           edge(fileNode(path, from).id, run.id, code && ran.has(path) ? 'runs' : 'named', 'named', from);
+        }
+        // Static AST script lineage (Tree-Sitter R/Python constant folding): attach static reads & unexecuted writes as `named`.
+        for (const scriptPath of ran) {
+          const ast = input.scriptAst?.get(scriptPath);
+          if (!ast) continue;
+          for (const readPath of ast.staticReads) {
+            if (!files.has(readPath) && !touched.has(readPath)) continue;
+            edge(fileNode(readPath, from).id, run.id, 'named', 'named', from, 'script-ast');
+          }
+          for (const writePath of ast.staticWrites) {
+            if (!files.has(writePath) && !touched.has(writePath)) continue;
+            const modified = time(files.get(writePath)?.modifiedAt);
+            if (modified !== null && modified >= window.from && modified <= window.to + settleMs) continue;
+            edge(fileNode(writePath, from).id, run.id, 'named', 'named', from, 'script-ast');
+          }
+        }
+        // Kernel cell runtime I/O (`observedFiles`) vs static string mentions (`files`).
+        if (step.operation === 'kernel.run') {
+          const cid = cellIdFromStep(step, kernelCells);
+          const cellRec = cid ? cellsById.get(cid) : undefined;
+          if (cellRec) {
+            const obsPaths = new Set<string>();
+            for (const f of cellRec.observedFiles ?? []) {
+              const p = projectPath(f.path.replace(/\/+$/, ''), input.project);
+              if (!p) continue;
+              obsPaths.add(p);
+              const fn = fileNode(p, from);
+              if (f.how === 'wrote') {
+                changed.add(p);
+                edge(run.id, fn.id, 'changed while it ran', 'observed', window.to, 'kernel-runtime');
+              } else {
+                edge(fn.id, run.id, 'read', 'observed', from, 'kernel-runtime');
+              }
+            }
+            for (const f of cellRec.saved ?? []) {
+              const p = projectPath(f.path, input.project);
+              if (!p) continue;
+              obsPaths.add(p);
+              changed.add(p);
+              edge(run.id, fileNode(p, window.to).id, 'changed while it ran', 'observed', window.to, 'kernel-runtime');
+            }
+            const hasRuntimeHooks = Array.isArray(cellRec.observedFiles);
+            for (const f of cellRec.files ?? []) {
+              const p = projectPath(f.path.replace(/\/+$/, ''), input.project);
+              if (!p || obsPaths.has(p)) continue;
+              const fn = fileNode(p, from);
+              if (!hasRuntimeHooks && f.how === 'wrote') {
+                changed.add(p);
+                edge(run.id, fn.id, 'changed while it ran', 'observed', window.to, 'kernel-static');
+              } else {
+                edge(fn.id, run.id, 'named', 'named', from, 'kernel-static');
+              }
+            }
+          }
         }
         if (isLive) live = { node: run.id, label: 'Running' };
         return;

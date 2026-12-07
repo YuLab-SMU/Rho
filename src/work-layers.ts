@@ -1,8 +1,15 @@
 import { conversationBlocks, type Activity, type ActivityOutcome, type ConversationStep } from './conversation-presentation.js';
 import { askedAbout, plainAsk } from './asking.js';
-import { projectPath, type Basis, type FileKind, type GraphNode, type GraphTurn, type PathScope, type WorkGraph } from './work-graph.js';
-import type { SessionMeaning, Statement, Trace } from './notes-meaning.js';
+import { projectPath, type Basis, type FileKind, type GraphNode, type GraphTurn, type PathScope, type ScriptAstSummary, type WorkGraph } from './work-graph.js';
+import type { SessionMeaning, Statement, TextQuoteSelector, Trace } from './notes-meaning.js';
 import { projectNotesPath } from './project-notes.js';
+import {
+  buildConversationFootprints,
+  clusterLooseConversations,
+  disambiguateConcurrentTouches,
+  matchConversationToSection,
+  type TurnWindow,
+} from './graph/clustering.js';
 
 // The work in a project as one graph read at several levels. The lowest level is the record
 // itself: every step an Agent took, as it was kept. Each level above stands for the nodes below
@@ -16,9 +23,9 @@ import { projectNotesPath } from './project-notes.js';
 // made those files; so a statement is tied to the steps that made what it rests on, and to the
 // step that wrote it. A statement that names no file, or a file no recorded step made, says so.
 
-export type Level = 'workspace' | 'line' | 'ask' | 'activity' | 'step';
+export type Level = 'workspace' | 'line' | 'talk' | 'ask' | 'activity' | 'step';
 export type ActivityKind = 'look' | 'cells' | 'build' | 'notes' | 'answer';
-export type Verb = 'read' | 'edited' | 'wrote' | 'ran' | 'named' | 'changed' | 'removed' | 'reported';
+export type Verb = 'read' | 'edited' | 'wrote' | 'ran' | 'named' | 'changed' | 'concurrent_changed' | 'removed' | 'reported';
 
 export interface WorkNode {
   id: string; level: Level; parent: string | null; children: string[];
@@ -47,12 +54,32 @@ export interface WorkNode {
 }
 // One recorded relation between a step and a file. `work` is a step, or an ask when the record
 // ties the file to the message but to no step of it (a change seen on disk while no command ran).
-export interface Touch { work: string; path: string; verb: Verb; basis: Basis; at: number; makes: boolean }
+export interface Touch {
+  work: string;
+  path: string;
+  verb: Verb;
+  basis: Basis;
+  at: number;
+  makes: boolean;
+  source?: 'kernel-runtime' | 'kernel-static' | 'script-ast';
+}
 export interface Artifact { path: string; title: string; category: FileKind; exists: boolean; nodes: GraphNode[] }
 // Where a statement stands on the record: a recorded step made a file it names, it names files
 // but none a recorded step made, or it names none.
 export type Ground = 'made' | 'named' | 'none';
-export interface Claim { id: string; line: string; kind: 'finding' | 'choice'; text: string; statement: Statement; trace?: Trace; paths: string[]; written: string | null; ground: Ground }
+export interface Claim {
+  id: string;
+  line: string;
+  kind: 'finding' | 'choice';
+  text: string;
+  statement: Statement;
+  trace?: Trace;
+  paths: string[];
+  written: string | null;
+  ground: Ground;
+  quote?: TextQuoteSelector;
+  substantiveAt?: number;
+}
 export interface WorkLayers { root: string; nodes: Map<string, WorkNode>; touches: Touch[]; artifacts: Map<string, Artifact>; claims: Claim[];
   // What a message's record says happened to a file on disk while it ran, by ask and path.
   changes: Map<string, 'added' | 'modified' | 'removed'> }
@@ -61,6 +88,8 @@ export interface LayersInput {
   // The behaviour graph of the same turns (work-graph.ts), folded or not.
   graph: WorkGraph; project: PathScope;
   meanings?: SessionMeaning[]; traces?: Map<Statement, Trace>;
+  claimIds?: ReadonlyMap<Statement, string>;
+  scriptAst?: ReadonlyMap<string, ScriptAstSummary>;
   now: number;
 }
 
@@ -197,10 +226,11 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
   for (const e of graph.edges) {
     const from = byId.get(e.from), to = byId.get(e.to);
     if (!from || !to) continue;
-    if (from.kind === 'run' && to.kind === 'file' && to.path && e.label === 'changed while it ran' && runStep.has(from.id)) touches.push({ work: runStep.get(from.id)!, path: to.path, verb: 'changed', basis: e.basis, at: e.at, makes: true });
-    else if (from.kind === 'file' && to.kind === 'run' && from.path && (e.label === 'runs' || e.label === 'named') && runStep.has(to.id)) touches.push({ work: runStep.get(to.id)!, path: from.path, verb: e.label === 'runs' ? 'ran' : 'named', basis: e.basis, at: e.at, makes: false });
+    const src = e.source ? { source: e.source } : {};
+    if (from.kind === 'run' && to.kind === 'file' && to.path && e.label === 'changed while it ran' && runStep.has(from.id)) touches.push({ work: runStep.get(from.id)!, path: to.path, verb: e.source === 'kernel-runtime' ? 'wrote' : 'changed', basis: e.basis, at: e.at, makes: true, ...src });
+    else if (from.kind === 'file' && to.kind === 'run' && from.path && (e.label === 'runs' || e.label === 'named' || e.label === 'read') && runStep.has(to.id)) touches.push({ work: runStep.get(to.id)!, path: from.path, verb: e.label === 'runs' ? 'ran' : e.label === 'read' ? 'read' : 'named', basis: e.basis, at: e.at, makes: false, ...src });
     else if (from.kind === 'question' && to.kind === 'file' && to.path && (e.label === 'changed meanwhile' || e.label === 'removed meanwhile' || e.label === 'reported result'))
-      touches.push({ work: askId(e.turn), path: to.path, verb: e.label === 'changed meanwhile' ? 'changed' : e.label === 'removed meanwhile' ? 'removed' : 'reported', basis: e.basis, at: e.at, makes: true });
+      touches.push({ work: askId(e.turn), path: to.path, verb: e.label === 'changed meanwhile' ? 'changed' : e.label === 'removed meanwhile' ? 'removed' : 'reported', basis: e.basis, at: e.at, makes: true, ...src });
   }
   for (const a of artifacts.values()) a.nodes.sort((x, y) => (x.capturedAt ?? x.at) - (y.capturedAt ?? y.at));
   touches.sort((a, b) => a.at - b.at);
@@ -256,12 +286,34 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
     if (running && ask.children.length) nodes.get(ask.children.at(-1)!)!.running = true;
   }
 
-  // Lines of work. A section of the notes names one and the conversation that keeps it; a message
-  // of another conversation that changed a file the section names belongs to it too. Conversations
-  // without a section are each a line, and those that changed the same files are one line.
+  // Lines of work (G1 3-Gate Clustering + First-Class `talk` `t:<convId>` level):
+  // 1. Gate 1 disambiguates concurrent disk-window touches across overlapping conversations.
+  // 2. Conversations explicitly bound via `<!-- rho:session <id> -->` belong to their section.
+  // 3. Unbound conversations attach to a notes section or merge into multi-conversation work lines
+  //    only when passing Gate 2 (weighted primary-write overlap >= 0.45, non-utility bridge guard)
+  //    and Gate 3 (business-context Jaccard >= 0.25 or focused non-utility follow-up containment).
+  const askOf = (work: string) => { let n = nodes.get(work); while (n && n.level !== 'ask') n = n.parent ? nodes.get(n.parent) : undefined; return n; };
+  const turnWindows: TurnWindow[] = asks.map(a => ({ conversationId: a.conversationId ?? a.id, start: a.start, end: a.end }));
+  const clusteringTouches = touches.map(t => ({
+    work: t.work,
+    conversationId: askOf(t.work)?.conversationId ?? '',
+    path: t.path,
+    verb: t.verb,
+    basis: t.basis,
+    at: t.at,
+    makes: t.makes,
+    runtimeHooked: t.source === 'kernel-runtime',
+  }));
+  const downgradedIdx = disambiguateConcurrentTouches(clusteringTouches, turnWindows, input.scriptAst);
+  for (const idx of downgradedIdx) {
+    touches[idx]!.verb = 'concurrent_changed';
+    touches[idx]!.makes = false;
+    clusteringTouches[idx]!.verb = 'concurrent_changed';
+    clusteringTouches[idx]!.makes = false;
+  }
+
   const sectionOf = new Map<string, SessionMeaning>(), lineOfSection = new Map<SessionMeaning, string>();
   const madeBy = new Map<string, Set<string>>();
-  const askOf = (work: string) => { let n = nodes.get(work); while (n && n.level !== 'ask') n = n.parent ? nodes.get(n.parent) : undefined; return n; };
   for (const t of touches) if (t.makes && !isNotes(t.path)) { const ask = askOf(t.work); if (ask) madeBy.set(ask.id, (madeBy.get(ask.id) ?? new Set()).add(t.path)); }
   const lines = new Map<string, WorkNode>();
   const line = (id: string, title: string, extra: Partial<WorkNode> = {}) => {
@@ -277,27 +329,94 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
     lineOfSection.set(section, id);
     if (section.conversationId) sectionOf.set(section.conversationId, section);
   }
-  const named = [...lineOfSection].map(([section, id]) => ({ id, paths: new Set(section.statements.flatMap(s => [...s.links, ...(s.alternatives ?? []).flatMap(o => o.links)]).filter(p => !isNotes(p))) }));
-  const home = new Map<string, string>(), loose = new Map<string, string>();
+  const sectionTargets = [...lineOfSection].map(([section, lineId]) => ({
+    lineId,
+    paths: new Set(section.statements.flatMap(s => [...s.links, ...(s.alternatives ?? []).flatMap(o => o.links)]).filter(p => !isNotes(p))),
+  }));
+
+  const allConvIds = [...new Set(asks.map(a => a.conversationId!))];
+  const firstAtByConv = new Map<string, number>();
   for (const ask of asks) {
-    const own = sectionOf.get(ask.conversationId!), made = madeBy.get(ask.id) ?? new Set<string>();
-    const shared = own ? null : named.map(n => ({ id: n.id, n: [...made].filter(p => n.paths.has(p)).length })).sort((a, b) => b.n - a.n)[0];
-    if (own) home.set(ask.id, lineOfSection.get(own)!);
-    else if (shared && shared.n > 0) home.set(ask.id, shared.id);
-    else loose.set(ask.id, ask.conversationId!);
+    const cid = ask.conversationId!;
+    firstAtByConv.set(cid, Math.min(firstAtByConv.get(cid) ?? Infinity, ask.start));
   }
-  // Conversations that changed the same files are one line of work.
-  const group = new Map<string, string>(), find = (c: string): string => { const p = group.get(c) ?? c; if (p === c) return c; const r = find(p); group.set(c, r); return r; };
-  const owner = new Map<string, string>();
-  for (const [ask, conversation] of loose) for (const path of madeBy.get(ask) ?? []) { const first = owner.get(path); if (first) group.set(find(conversation), find(first)); else owner.set(path, conversation); }
+  const footprints = buildConversationFootprints(allConvIds, firstAtByConv, clusteringTouches, input.scriptAst);
+
+  const convToLine = new Map<string, string>();
+  const looseConvIds: string[] = [];
+  for (const cid of allConvIds) {
+    const own = sectionOf.get(cid);
+    if (own) {
+      convToLine.set(cid, lineOfSection.get(own)!);
+      continue;
+    }
+    const fp = footprints.get(cid);
+    const matchedSection = fp ? matchConversationToSection(fp, sectionTargets) : null;
+    if (matchedSection) {
+      convToLine.set(cid, matchedSection);
+    } else {
+      looseConvIds.push(cid);
+    }
+  }
+
+  const looseFootprints = new Map(looseConvIds.map(cid => [cid, footprints.get(cid)!]));
+  const clusteredLoose = clusterLooseConversations(looseFootprints);
+  for (const cid of looseConvIds) {
+    convToLine.set(cid, 'l:' + (clusteredLoose.get(cid) ?? cid));
+  }
+
+  const lineAsks = new Map<string, WorkNode[]>();
   for (const ask of asks) {
-    const id = home.get(ask.id) ?? 'l:' + find(loose.get(ask.id)!);
+    const id = convToLine.get(ask.conversationId!) ?? ('l:' + ask.conversationId!);
     const node = line(id, ask.said || ask.title);
     if (ask.person) node.person = true;
     if (!node.said) node.said = firstLine(plainAsk(askedAbout(ask.text ?? '').question), 400);
-    ask.parent = node.id; node.children.push(ask.id);
     if (!node.conversations!.includes(ask.conversationId!)) node.conversations!.push(ask.conversationId!);
     if (ask.agent && !node.agents!.includes(ask.agent)) node.agents!.push(ask.agent);
+    lineAsks.set(id, [...(lineAsks.get(id) ?? []), ask]);
+  }
+
+  // Promote `talk` (`t:<convId>`) to a first-class WorkNode whenever a line spans >= 2 conversations;
+  // single-conversation lines place asks directly under the line with zero extra wrapper depth.
+  for (const [lineId, groupedAsks] of lineAsks) {
+    const lineNode = lines.get(lineId)!;
+    if ((lineNode.conversations?.length ?? 0) > 1) {
+      const talksByConv = new Map<string, WorkNode>();
+      for (const ask of groupedAsks) {
+        const cid = ask.conversationId!;
+        let talkNode = talksByConv.get(cid);
+        if (!talkNode) {
+          const talkId = nodes.has('t:' + cid) ? `t:${lineId}:${cid}` : 't:' + cid;
+          talkNode = {
+            id: talkId,
+            level: 'talk',
+            parent: lineNode.id,
+            children: [],
+            title: ask.said || ask.title,
+            said: firstLine(plainAsk(askedAbout(ask.text ?? '').question), 240),
+            start: Infinity,
+            end: 0,
+            running: false,
+            steps: 0,
+            failed: 0,
+            conversationId: cid,
+            ...(ask.agent ? { agent: ask.agent } : {}),
+            ...(ask.terminal ? { terminal: true } : {}),
+            ...(ask.person ? { person: true } : {}),
+          };
+          talksByConv.set(cid, talkNode);
+          nodes.set(talkNode.id, talkNode);
+          lineNode.children.push(talkNode.id);
+        }
+        ask.parent = talkNode.id;
+        talkNode.children.push(ask.id);
+      }
+    } else {
+      for (const ask of groupedAsks) {
+        ask.parent = lineNode.id;
+        lineNode.children.push(ask.id);
+      }
+    }
   }
 
   // What the notes conclude, tied to the files each statement names and the step that wrote it.
@@ -308,12 +427,24 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
     const trace = traces.get(statement), paths = [...new Set([...statement.links, ...(statement.alternatives ?? []).flatMap(o => o.links)])].filter(p => !isNotes(p));
     let written: string | null = null;
     if (trace?.written) {
-      // The kept version of the notes that first holds it was captured after one step of that message.
       const turn = trace.written.turn, kept = evidence.get(turn)?.records.find(r => isNotes(r.path) && r.snapshots.some(s => time(s.observedAt) === trace.written!.at));
       const tool = /^(?:tool|command):([^:]+)/.exec(kept?.phase ?? '')?.[1];
       written = (tool && toolStep.get(turn + '\n' + tool)) ?? [...(notesSteps.get(turn) ?? [])].reverse().find(s => s.at <= trace.written!.at + 1000)?.id ?? null;
     }
-    claims.push({ id: 'c:' + id + ':' + statement.line, line: id, kind: statement.kind, text: statement.text, statement, ...(trace ? { trace } : {}), paths, written, ground: paths.some(p => made.has(p)) ? 'made' : paths.length ? 'named' : 'none' });
+    const stableClaimId = input.claimIds?.get(statement) ?? ('c:' + id + ':' + (statement.anchorHash ?? statement.line));
+    claims.push({
+      id: stableClaimId,
+      line: id,
+      kind: statement.kind,
+      text: statement.text,
+      statement,
+      ...(trace ? { trace } : {}),
+      paths,
+      written,
+      ground: paths.some(p => made.has(p)) ? 'made' : paths.length ? 'named' : 'none',
+      ...(statement.quote ? { quote: statement.quote } : {}),
+      ...(trace?.substantiveAt !== undefined ? { substantiveAt: trace.substantiveAt } : trace?.written ? { substantiveAt: trace.written.at } : {}),
+    });
   }
 
   // Each node's size and span, from the steps under it.
@@ -324,11 +455,22 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
     for (const id of node.children) { const child = nodes.get(id)!; sum(child); node.steps += child.steps; node.failed += child.failed; node.start = Math.min(node.start, child.start); node.end = Math.max(node.end, child.end); node.running ||= child.running; }
   };
   root.children = [...lines.values()].sort((a, b) => first(a) - first(b)).map(l => l.id);
-  function first(node: WorkNode) { return Math.min(...node.children.map(id => nodes.get(id)!.start), Infinity); }
+  function first(node: WorkNode): number {
+    return Math.min(...node.children.map(id => {
+      const ch = nodes.get(id)!;
+      return Number.isFinite(ch.start) ? ch.start : first(ch);
+    }), Infinity);
+  }
   sum(root);
+  const asksUnderLine = (node: WorkNode): WorkNode[] =>
+    node.children.flatMap(id => {
+      const ch = nodes.get(id)!;
+      return ch.level === 'talk' ? ch.children.map(aid => nodes.get(aid)!) : [ch];
+    });
   for (const node of lines.values()) {
-    node.quiet = !claimed.has(node.id) && !node.children.some(id => madeBy.get(id)?.size);
-    if (node.children.length && node.children.every(id => nodes.get(id)?.terminal)) node.terminal = true;
+    const lineAskNodes = asksUnderLine(node);
+    node.quiet = !claimed.has(node.id) && !lineAskNodes.some(a => madeBy.get(a.id)?.size);
+    if (lineAskNodes.length && lineAskNodes.every(a => a?.terminal)) node.terminal = true;
     if (!Number.isFinite(node.start)) { const at = claims.filter(c => c.line === node.id).map(c => c.trace?.written?.at ?? 0).filter(Boolean); node.start = at.length ? Math.min(...at) : 0; node.end = at.length ? Math.max(...at) : 0; }
   }
   if (!Number.isFinite(root.start)) root.start = 0;
@@ -358,11 +500,31 @@ export function trajectory(layers: WorkLayers, id: string): WorkNode[] {
 }
 // The conversations of a line of work, in the order they began: a level between the line and its
 // messages, made of the messages of one conversation. A line that is one conversation has one.
-export interface Talk { id: string; line: string; title: string; agent?: string; asks: WorkNode[]; start: number; end: number; steps: number; failed: number; running: boolean; terminal: boolean }
+export interface Talk { id: string; nodeId?: string; line: string; title: string; agent?: string; asks: WorkNode[]; start: number; end: number; steps: number; failed: number; running: boolean; terminal: boolean }
 export function talksOf(layers: WorkLayers, line: string): Talk[] {
   const out = new Map<string, Talk>();
   for (const id of layers.nodes.get(line)?.children ?? []) {
-    const ask = layers.nodes.get(id)!, key = ask.conversationId ?? id;
+    const child = layers.nodes.get(id)!;
+    if (child.level === 'talk') {
+      const asks = child.children.map(aid => layers.nodes.get(aid)!).filter(Boolean);
+      const key = child.conversationId ?? child.id;
+      out.set(key, {
+        id: key,
+        nodeId: child.id,
+        line,
+        title: child.title,
+        ...(child.agent ? { agent: child.agent } : {}),
+        asks,
+        start: child.start,
+        end: child.end,
+        steps: child.steps,
+        failed: child.failed,
+        running: child.running,
+        terminal: !!child.terminal,
+      });
+      continue;
+    }
+    const ask = child, key = ask.conversationId ?? id;
     const talk = out.get(key) ?? { id: key, line, title: ask.said || ask.title, ...(ask.agent ? { agent: ask.agent } : {}), asks: [], start: ask.start, end: ask.end, steps: 0, failed: 0, running: false, terminal: !!ask.terminal };
     talk.asks.push(ask); talk.start = Math.min(talk.start, ask.start); talk.end = Math.max(talk.end, ask.end); talk.steps += ask.steps; talk.failed += ask.failed; talk.running ||= ask.running;
     out.set(key, talk);

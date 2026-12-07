@@ -42,6 +42,8 @@ function changedFiles(cells: readonly Cell[]) {
   const paths = new Map<string, { path: string; change: 'added' | 'modified' | 'removed'; modifiedAt: string | null; bytes: number | null }>();
   for (const cell of cells) {
     const at = cellAt(cell);
+    const observed = (cell as { observedFiles?: Array<{ path: string; how: 'read' | 'wrote' }> }).observedFiles;
+    for (const file of observed ?? cell.files ?? []) if (file.how === 'wrote') paths.set(file.path, { path: file.path, change: 'modified', modifiedAt: at, bytes: null });
     for (const file of cell.files ?? []) if (file.how === 'wrote') paths.set(file.path, { path: file.path, change: 'modified', modifiedAt: at, bytes: null });
     for (const file of cell.saved ?? []) paths.set(file.path, { path: file.path, change: 'modified', modifiedAt: at, bytes: file.bytes });
   }
