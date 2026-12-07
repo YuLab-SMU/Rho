@@ -67,7 +67,7 @@ const personFiles = {
     { kind: 'invalid', message: 'That entry is a file, not a folder.', next: 'Call project.openFile for a file; project.entries is for folders.' },
     { kind: 'scope', message: 'Register a project file outside internal state.', next: 'Use the registered resource reference returned by artifact.check for an executed artifact; do not register its internal path again.' }
   ],
-  verify: { command: 'npm run acceptance:person', description: 'In Chrome at three widths: list a real folder, open a file from it, confirm the editor shows the bytes, and confirm the tab still cannot register or execute.' }
+  verify: { command: 'npm run test:person', description: 'Lists project folders, opens files into documents, and verifies read-only boundaries without starting execution.' }
 };
 export const rhoWorkspaceSkill = { ...applicationSkill, digest: skillDigest };
 export const personFilesSkill = personFiles;

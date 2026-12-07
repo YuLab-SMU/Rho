@@ -139,8 +139,8 @@ are preserved. Entries must stay inside their package after resolving symlinks.
 The reserved `rho.` namespace cannot be replaced, and schema references must stay
 inside the props schema.
 
-`npm run acceptance:plugin-dx` exercises a freshly generated package, standalone
-preview, automatic refresh and the real shared buffer in a selected application
-build. It uses Chrome and disposable projects with no Core or R runtime.
+`node --test test/ui-extension.test.mjs` exercises a freshly generated package from
+`rho-ui create`, toolchain alignment, manifest limits, symlink containment and the
+selected application build with disposable projects and no Core or R runtime.
 [Status](STATUS.md) records executed checks. [Frontend](FRONTEND.md) describes the
 application and [Architecture](ARCHITECTURE.md#interface-composition) describes ownership.

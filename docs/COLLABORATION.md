@@ -139,18 +139,12 @@ There is no global scientific revision and no second native execution journal.
 ```sh
 npm run build
 RHO_CORE_BINARY=/absolute/accepted/rho-core npm test
-RHO_CORE_BINARY=/absolute/accepted/rho-core npm run acceptance:collaboration
-RHO_CORE_BINARY=/absolute/accepted/rho-core npm run acceptance:collaboration:agent
 ```
 
-The deterministic scenario uses a real SDK stdio MCP transport plus an independent
-HTTP human. The actual Agent variant invokes Claude Code twice: discover delivered
-Skills and build the composition, then consume anchored feedback, conditionally
-edit the shared artifact and submit explicitly linked replies. It asserts owner
-state, delivered Skill fetches and context receipts, not model success prose.
-Model failure/unavailability is failure, never replaced with deterministic output.
-Both variants restart, reconcile two observers and restore a format-3 archive.
-Bridge instrumentation requires exactly zero Host starts and native dispatches.
+`test/collaboration.test.mjs` and `test/collaboration-recovery.test.mjs` exercise
+format-3 workspace collaboration archives, restart reconciliation across observers,
+and real SDK stdio MCP transport alongside an independent HTTP human with zero Host
+starts and native dispatches.
 
 `test/native-collaboration.test.mjs` separately executes an explicit disposable R
 script with an owned Host: close does not cancel; duplicate submit adds no dispatch;

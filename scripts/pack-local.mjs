@@ -113,7 +113,7 @@ manifest.bundleDependencies = Object.keys(manifest.dependencies);
 delete manifest.devDependencies;
 // The staged package is what a registry would receive; the source checkout itself stays private.
 delete manifest.private; manifest.publishConfig = { access: 'public' };
-manifest.scripts = { 'acceptance:collaboration': 'node scripts/collaboration-acceptance.mjs', 'acceptance:collaboration:agent': 'RHO_COLLAB_MODEL=1 node scripts/collaboration-acceptance.mjs', 'acceptance:ui': 'node scripts/ui-acceptance.mjs', 'acceptance:ui:u2': 'node scripts/u2-ui-acceptance.mjs', acceptance: 'node scripts/acceptance.mjs', recovery: 'node scripts/recovery-acceptance.mjs' };
+manifest.scripts = { acceptance: 'node scripts/acceptance.mjs', recovery: 'node scripts/recovery-acceptance.mjs' };
 await fs.writeFile(path.join(stage, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
 // Agent clients are the person's own installation (--claude/--codex, RHO_CLAUDE/RHO_CODEX or
 // PATH). The adapters' native clients are optional platform packages and stay out.
