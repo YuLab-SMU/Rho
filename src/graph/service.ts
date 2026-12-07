@@ -244,6 +244,14 @@ export class WorkLayersService {
     }
   }
 
+  closeProject(projectId: string): void {
+    const entry = this.entries.get(projectId);
+    if (!entry) return;
+    if (entry.evictTimer) clearTimeout(entry.evictTimer);
+    entry.store.close();
+    this.entries.delete(projectId);
+  }
+
   close(): void {
     for (const entry of this.entries.values()) {
       if (entry.evictTimer) clearTimeout(entry.evictTimer);

@@ -174,6 +174,27 @@ export class WorkGraphSqliteStore {
         try { fs.rmSync(this.dbPath + suffix, { force: true }); } catch { /* ignore */ }
       }
     };
+    const checkMagicHeader = (): boolean => {
+      try {
+        const st = fs.statSync(this.dbPath);
+        if (st.size === 0) return true;
+        if (st.size < 16) return false;
+        const fd = fs.openSync(this.dbPath, 'r');
+        try {
+          const buf = Buffer.alloc(16);
+          const n = fs.readSync(fd, buf, 0, 16, 0);
+          return n === 16 && buf.toString('utf8') === 'SQLite format 3\0';
+        } finally {
+          fs.closeSync(fd);
+        }
+      } catch {
+        return true;
+      }
+    };
+    if (!checkMagicHeader()) {
+      this.rebuiltOnOpen = true;
+      removeFiles();
+    }
     const initDb = (allowRetry: boolean): { db: Database.Database; version: string } => {
       let db: Database.Database | null = null;
       try {

@@ -1048,6 +1048,7 @@ export class RhoService {
       }
       // An Agent that has answered keeps its connection for a while; it ends with the removal.
       await this.conversations.release(p.id);
+      this.workGraph.closeProject(p.id);
       return this.serial('projects', async () => {
         await this.state.remove(p, limits.kept);
         this.plugins.sourceFolders.delete(p.id);
