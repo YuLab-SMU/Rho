@@ -60,6 +60,90 @@ export type TaskMapResponse = RhoOutput<'task.map.read'>;
 export type ProjectRuns = RhoOutput<'project.runs'>;
 export type ProjectEntries = RhoOutput<'project.entries'>;
 export type DoctorReport = RhoOutput<'project.doctor'>;
+
+export type BrowserProcessRole = 'rho-service' | 'kernel-supervisor' | 'kernel-runner' | 'core-host';
+export type BrowserProcessHealth = 'healthy' | 'stale-build' | 'detached' | 'orphaned';
+export interface BrowserProcessEntry {
+  pid: number;
+  ppid?: number | null;
+  childPid?: number | null;
+  role: BrowserProcessRole;
+  health: BrowserProcessHealth;
+  reason: string;
+  source: Array<'registry' | 'running' | 'lease' | 'os'>;
+  registered: boolean;
+  osVerified: boolean;
+  startedAt?: string;
+  detachedAt?: string | null;
+  uptimeMs?: number;
+  profile?: string;
+  stateDir?: string;
+  url?: string;
+  projectRoot?: string;
+  sessionId?: string;
+  language?: 'r' | 'python';
+  notebook?: string;
+  buildId?: string;
+  currentBuildId?: string;
+  staleBuild?: boolean;
+  leaseFile?: string;
+  socketPath?: string;
+  ephemeral?: boolean;
+  command?: string;
+}
+export interface BrowserProcessStaleRecord {
+  kind: 'process' | 'running' | 'lease';
+  path: string;
+  pid: number | null;
+  reason: 'exited' | 'pid-reused' | 'invalid';
+}
+export interface BrowserProcessReport {
+  generatedAt: string;
+  osScanAvailable: boolean;
+  currentPid: number;
+  currentStateDir: string;
+  currentUrl: string;
+  processes: BrowserProcessEntry[];
+  staleRecords: BrowserProcessStaleRecord[];
+  orphanSockets: string[];
+  summary: {
+    total: number;
+    healthy: number;
+    staleBuild: number;
+    detached: number;
+    orphaned: number;
+    staleRecords: number;
+    orphanSockets: number;
+  };
+}
+export interface BrowserProcessAction {
+  kind: 'process' | 'stale-record' | 'orphan-socket';
+  target: string;
+  pid?: number;
+  childPid?: number | null;
+  role?: BrowserProcessRole;
+  health?: BrowserProcessHealth;
+  reason: string;
+  result?: 'stopped' | 'removed' | 'failed' | 'skipped';
+  method?: string;
+  detail?: string;
+}
+export interface BrowserProcessPruneReport {
+  dryRun: boolean;
+  generatedAt: string;
+  candidates: BrowserProcessAction[];
+  applied: BrowserProcessAction[];
+  stopped?: boolean;
+  report: BrowserProcessReport;
+}
+export interface BrowserProcessRestartReply {
+  restarting: boolean;
+  reason?: string;
+  previousPid: number;
+  stateDir: string;
+  url: string;
+  buildId?: string;
+}
 // The error half of the envelope comes from the contract's published error object.
 
 // Owner paths carry the host separator, so a Windows root arrives as C:\work\atlas.
@@ -108,6 +192,26 @@ export class BrowserClient {
     const result = await response.json();
     if (!result.ok) throw new BrowserApiError(result.error);
     return result.value as RhoOutput<M>;
+  }
+  async processes(input: { scanOs?: boolean } = {}, signal?: AbortSignal): Promise<BrowserProcessReport> {
+    return this.browserPost('/api/browser/processes/list', input, signal);
+  }
+  async pruneProcesses(input: { apply?: boolean; includeDetached?: boolean; pid?: number; scanOs?: boolean }, signal?: AbortSignal): Promise<BrowserProcessPruneReport> {
+    return this.browserPost('/api/browser/processes/prune', input, signal);
+  }
+  async restartService(input: { ifStale?: boolean; stopSessions?: boolean } = {}, signal?: AbortSignal): Promise<BrowserProcessRestartReply> {
+    return this.browserPost('/api/browser/processes/restart', input, signal);
+  }
+  private async browserPost<T>(pathname: string, input: Record<string, unknown>, signal?: AbortSignal): Promise<T> {
+    const fetcher = this.fetcher;
+    const response = await fetcher(new URL(pathname, this.connection.url), {
+      method: 'POST', credentials: 'omit',
+      headers: { ...(this.connection.token ? { authorization: 'Bearer ' + this.connection.token } : {}), 'content-type': 'application/json' },
+      body: JSON.stringify(input), signal: signal ?? AbortSignal.timeout(30000),
+    });
+    const result = await response.json();
+    if (!result.ok) throw new BrowserApiError(result.error);
+    return result.value as T;
   }
   observe(projectId: string, limits: Partial<typeof observationLimits> = {}) {
     return new ObservationClient<WorkspaceSnapshot>(httpObservation(this.connection.url, this.connection.token, projectId, limits.maxBufferedEventBytes, this.fetcher), limits);

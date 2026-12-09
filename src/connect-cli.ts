@@ -3,6 +3,7 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { RhoClient } from './client.js';
 import { clientEntries, defaultStateDirectory, mcpCommand, mcpName } from './agent-connect.js';
+import { warnIfStaleService } from './background.js';
 import { running } from './running.js';
 
 // `rho connect` is the one command a setup prompt gives an Agent. The Agent names the project
@@ -108,6 +109,7 @@ export async function connectCli(args: string[]): Promise<number> {
   const search = await findProject(folder, values['state-dir'] ? path.resolve(values['state-dir']) : null);
   if (!search.found) return fail(search.code, search.message);
   const chosen = search.found;
+  await warnIfStaleService(chosen.state);
   try {
     const reply = await grantReply(chosen.client, chosen.project, session);
     process.stdout.write(values.json ? JSON.stringify(reply) + '\n' : connectText(reply, chosen.project.root));

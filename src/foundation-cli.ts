@@ -38,6 +38,8 @@ import {
   updateFoundationOperation,
   writeFoundationJson,
 } from './foundation.js';
+import { formatProcessTable, inspectRhoProcesses, pruneRhoProcesses } from './processes.js';
+import { serviceStatus } from './background.js';
 
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 const fail = (message: string, code = 1) => { process.stderr.write(message.trimEnd() + '\n'); return code; };
@@ -206,7 +208,7 @@ async function versionsCommand(args: string[]) {
 }
 
 async function upgradeCommand(args: string[]) {
-  const parsed = parseArgs({ args, options: { 'dry-run': { type: 'boolean' }, apply: { type: 'boolean' }, package: { type: 'string' }, json: { type: 'boolean' } } });
+  const parsed = parseArgs({ args, options: { 'dry-run': { type: 'boolean' }, apply: { type: 'boolean' }, restart: { type: 'boolean' }, package: { type: 'string' }, json: { type: 'boolean' } } });
   const identity = await packageIdentity(), prefix = identity ? await npmPrefixFor(identity.root) : null;
   const candidates = await packageCandidates();
   const plan = { current: identity, prefix, package: parsed.values.package ?? identity?.name ?? '@rho-workspace/rho', candidates, preserve: ['profiles', 'state', 'projects', 'host registrations'] };
@@ -217,6 +219,7 @@ async function upgradeCommand(args: string[]) {
   const packageResult = await runNpm(['install', '--global', '--prefix', prefix, '--ignore-scripts', '--no-audit', '--no-fund', String(parsed.values.package ?? identity?.name ?? '@rho-workspace/rho')], path.dirname(identity?.root ?? process.cwd()));
   journal = await addFoundationStage(foundationPaths(), journal, 'package', packageResult.code === 0 ? 'completed' : 'failed', { package: packageResult });
   let skillsRefresh: { code: number; stdout: string; stderr: string } | null = null;
+  const staleServices: Array<{ pid: number; stateDir: string; restarted?: boolean }> = [];
   if (packageResult.code === 0 && identity?.root) {
     // Run the newly installed Rho binary's `--refresh-skills` so installed Agent-local Skills refresh without touching host registrations.
     const nextCli = path.join(identity.root, 'dist', 'cli.js');
@@ -224,10 +227,37 @@ async function upgradeCommand(args: string[]) {
       skillsRefresh = await runProgram(process.execPath, [nextCli, 'doctor', '--refresh-skills', '--json']);
       journal = await addFoundationStage(foundationPaths(), journal, 'refresh-skills', skillsRefresh.code === 0 ? 'completed' : 'failed', { code: skillsRefresh.code });
     }
+    const processReport = await inspectRhoProcesses(foundationPaths(), { scanOrphanSockets: false });
+    for (const svc of processReport.processes) {
+      if (svc.role !== 'rho-service' || svc.health !== 'stale-build' || !svc.stateDir) continue;
+      if (parsed.values.restart && await pathExists(nextCli)) {
+        const res = await runProgram(process.execPath, [nextCli, 'restart', '--if-stale', '--state-dir', svc.stateDir]);
+        staleServices.push({ pid: svc.pid, stateDir: svc.stateDir, restarted: res.code === 0 });
+      } else {
+        staleServices.push({ pid: svc.pid, stateDir: svc.stateDir, restarted: false });
+      }
+    }
+    if (staleServices.length) {
+      journal = await addFoundationStage(foundationPaths(), journal, 'stale-services', staleServices.every(s => !parsed.values.restart || s.restarted) ? 'completed' : 'failed', { staleServices });
+    }
   }
   await updateFoundationOperation(foundationPaths(), journal, { state: packageResult.code === 0 ? 'completed' : 'failed' });
-  const value = { upgrade: { operationId: operation.operationId, package: packageResult, ...(skillsRefresh ? { skillsRefresh: { code: skillsRefresh.code } } : {}), plan } };
-  if (parsed.values.json) json(value); else process.stdout.write(JSON.stringify(value, null, 2) + '\n');
+  const value = {
+    upgrade: {
+      operationId: operation.operationId,
+      package: packageResult,
+      ...(skillsRefresh ? { skillsRefresh: { code: skillsRefresh.code } } : {}),
+      ...(staleServices.length ? { staleServices, ...(parsed.values.restart ? {} : { next: 'Run `rho restart --if-stale` to reload running services onto the upgraded build.' }) } : {}),
+      plan,
+    },
+  };
+  if (parsed.values.json) json(value);
+  else {
+    process.stdout.write(JSON.stringify(value, null, 2) + '\n');
+    if (staleServices.some(s => !s.restarted)) {
+      process.stderr.write(`Note: ${staleServices.filter(s => !s.restarted).length} running Rho service(s) are still serving the previous build. Run \`rho restart --if-stale\` to reload.\n`);
+    }
+  }
   return packageResult.code === 0 ? 0 : 1;
 }
 
@@ -420,22 +450,144 @@ async function serviceCommand(args: string[]) {
 }
 
 export async function restartCommand(args: string[]) {
+  const ifStale = args.includes('--if-stale');
+  const stopSessions = args.includes('--stop-sessions');
+  const asJson = args.includes('--json');
   const stateIndex = args.indexOf('--state-dir'), profileIndex = args.indexOf('--profile');
-  let state = stateIndex >= 0 ? args[stateIndex + 1] : foundationPaths().state;
+  let state = stateIndex >= 0 && args[stateIndex + 1] ? path.resolve(args[stateIndex + 1]!) : foundationPaths().state;
   if (stateIndex < 0 && profileIndex >= 0) {
     const profile = args[profileIndex + 1];
     const profiles = await readFoundationJson<Record<string, { state?: string }>>(path.join(foundationPaths().config, 'profiles.json'), {});
-    state = profiles[profile ?? '']?.state ?? state;
+    state = profiles[profile ?? '']?.state ? path.resolve(profiles[profile ?? '']!.state!) : state;
   }
-  const stopArgs = ['--stop', '--state-dir', state];
-  await new Promise<void>(resolve => { const child = spawn(process.execPath, [currentCli, ...stopArgs], { stdio: 'inherit', windowsHide: true }); child.on('close', () => resolve()); });
-  const startArgs = args.filter(arg => arg !== '--background');
-  await new Promise<number>(resolve => { const child = spawn(process.execPath, [currentCli, '--background', ...startArgs, '--state-dir', state], { stdio: 'inherit', windowsHide: true }); child.on('close', code => resolve(code ?? 1)); }).then(code => { process.exitCode = code; });
-  return process.exitCode ?? 0;
+
+  const currentStatus = (await serviceStatus(state)).status as {
+    running: boolean;
+    staleBuild?: boolean;
+    pid?: number;
+    url?: string;
+    currentBuildId?: string;
+  };
+  if (ifStale) {
+    if (!currentStatus.running) {
+      if (asJson) json({ restarted: false, reason: 'not-running', state });
+      else process.stdout.write(`Rho is not running for ${state}; nothing to restart.\n`);
+      return 0;
+    }
+    if (!currentStatus.staleBuild) {
+      if (asJson) json({ restarted: false, reason: 'current', state, pid: currentStatus.pid ?? null, buildId: currentStatus.currentBuildId ?? null });
+      else process.stdout.write(`Rho for ${state}${currentStatus.pid ? ` (pid ${currentStatus.pid})` : ''} is already running the current build (${currentStatus.currentBuildId ?? 'current'}).\n`);
+      return 0;
+    }
+  }
+
+  const stopArgs = ['--stop', ...(stopSessions ? ['--stop-sessions'] : []), '--state-dir', state];
+  const stopCode = await new Promise<number>(resolve => {
+    const child = spawn(process.execPath, [currentCli, ...stopArgs], { stdio: asJson ? ['ignore', 'pipe', 'pipe'] : 'inherit', windowsHide: true });
+    child.on('close', code => resolve(code ?? 1));
+  });
+  if (currentStatus.running && stopCode !== 0) {
+    if (asJson) json({ restarted: false, reason: 'stop-failed', state, code: stopCode });
+    return stopCode;
+  }
+
+  const startArgs: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (['--background', '--if-stale', '--stop-sessions', '--json'].includes(arg)) continue;
+    if (arg === '--state-dir') { i += 1; continue; }
+    startArgs.push(arg);
+  }
+  const startOut = await new Promise<{ code: number; stdout: string; stderr: string }>(resolve => {
+    const child = spawn(process.execPath, [currentCli, '--background', ...startArgs, '--state-dir', state], {
+      stdio: asJson ? ['ignore', 'pipe', 'pipe'] : 'inherit',
+      windowsHide: true,
+    });
+    let stdout = '', stderr = '';
+    child.stdout?.on('data', chunk => { stdout += chunk; });
+    child.stderr?.on('data', chunk => { stderr += chunk; });
+    child.on('close', code => resolve({ code: code ?? 1, stdout, stderr }));
+  });
+  if (asJson) {
+    const after = (await serviceStatus(state)).status as { pid?: number; url?: string; currentBuildId?: string };
+    json({
+      restarted: startOut.code === 0,
+      state,
+      ...(currentStatus.pid ? { previousPid: currentStatus.pid } : {}),
+      ...(after.pid ? { pid: after.pid } : {}),
+      ...(after.url ? { url: after.url } : {}),
+      ...(after.currentBuildId ? { buildId: after.currentBuildId } : {}),
+      ...(startOut.code !== 0 && startOut.stderr.trim() ? { error: startOut.stderr.trim() } : {}),
+    });
+  }
+  process.exitCode = startOut.code;
+  return startOut.code;
+}
+
+const psUsage = `Inspect or prune running and historical Rho processes on this machine:
+  rho ps [--json] [--no-os-scan] [--scope DIR]
+  rho ps --prune [--dry-run | --apply] [--include-detached] [--json] [--no-os-scan] [--scope DIR]
+
+Read-only by default: never wakes any Core Host, R/Python kernel, or Agent process.
+--prune previews orphaned processes, stale registry/lease records, and dead kernel sockets;
+pass --apply to stop orphaned processes and remove stale records/sockets.
+`;
+
+async function psCommand(args: string[]) {
+  const parsed = parseArgs({
+    args,
+    allowPositionals: false,
+    options: {
+      json: { type: 'boolean' },
+      prune: { type: 'boolean' },
+      apply: { type: 'boolean' },
+      'dry-run': { type: 'boolean' },
+      'include-detached': { type: 'boolean' },
+      'no-os-scan': { type: 'boolean' },
+      scope: { type: 'string' },
+      help: { type: 'boolean', short: 'h' },
+    },
+  });
+  if (parsed.values.help) { process.stdout.write(psUsage); return 0; }
+  const paths = foundationPaths();
+  const options = {
+    scanOs: !parsed.values['no-os-scan'],
+    ...(parsed.values.scope ? { pathPrefix: path.resolve(parsed.values.scope) } : {}),
+  };
+  if (parsed.values.prune || parsed.values.apply || parsed.values['dry-run']) {
+    const apply = Boolean(parsed.values.apply) && !parsed.values['dry-run'];
+    const result = await pruneRhoProcesses(paths, {
+      ...options,
+      apply,
+      includeDetached: Boolean(parsed.values['include-detached']),
+    });
+    if (parsed.values.json) {
+      json(result);
+    } else if (!result.candidates.length) {
+      process.stdout.write('Nothing to prune: no orphaned Rho processes, stale records, or dead kernel sockets found.\n');
+    } else if (result.dryRun) {
+      process.stdout.write(`Dry run: ${result.candidates.length} item(s) eligible for pruning:\n`);
+      for (const item of result.candidates) {
+        process.stdout.write(`  [${item.kind}]${item.pid ? ` pid ${item.pid}${item.childPid ? ` (child ${item.childPid})` : ''}` : ''} ${item.target} — ${item.reason}\n`);
+      }
+      process.stdout.write('Run with --prune --apply to stop orphaned processes and remove stale records/sockets.\n');
+    } else {
+      for (const item of result.applied) {
+        process.stdout.write(`  [${item.result ?? 'done'}] ${item.kind}${item.pid ? ` pid ${item.pid}` : ''} ${item.target}${item.method ? ` (${item.method})` : ''}${item.detail ? ` — ${item.detail}` : ''}\n`);
+      }
+      process.stdout.write(`Pruned ${result.applied.filter(i => i.result === 'stopped' || i.result === 'removed').length} of ${result.candidates.length} item(s).\n`);
+    }
+    return result.applied.some(i => i.result === 'failed') ? 1 : 0;
+  }
+  const report = await inspectRhoProcesses(paths, options);
+  if (parsed.values.json) json(report);
+  else process.stdout.write(formatProcessTable(report));
+  return 0;
 }
 
 export async function foundationCli(command: string, args: string[]) {
   try {
+    if (command === 'ps') return psCommand(args);
     if (command === 'install') return installCommand(args);
     if (command === 'uninstall') return uninstallCommand(args);
     if (command === 'versions') return versionsCommand(args);

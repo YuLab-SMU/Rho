@@ -46,7 +46,14 @@ import { describeLimits } from './file-describer.js';
 import { projectWork } from './project-work.js';
 import { externalWork, workAgent } from './external-work.js';
 import { WorkLayersService, type LiveProjectPorts } from './graph/service.js';
-import { processBuildStamp } from './build-stamp.js';
+import { checkServiceBuildFreshness, processBuildStamp } from './build-stamp.js';
+import { foundationPathsForState, type FoundationProcessRecord } from './foundation.js';
+import { inspectRhoProcesses, isEphemeralStatePath, pruneRhoProcesses, stopRhoProcessByPid } from './processes.js';
+import { spawn } from 'node:child_process';
+export interface ServiceProcessRegistry {
+  register(record: Omit<FoundationProcessRecord, 'owner' | 'startedAt'> & Partial<Pick<FoundationProcessRecord, 'owner' | 'startedAt'>>): Promise<unknown>;
+  unregister(pid: number): Promise<unknown>;
+}
 export interface FeedbackTransport { accept(envelope: any): Promise<any>; lookup(envelope: any): Promise<any> }
 export interface NativeAdapterRegistration {
   projectId: string; taskId: string; registrationId: string; principal: string; adapterPrincipal: string;
@@ -59,7 +66,7 @@ export const serviceLimits = { maxRequestBytes: 1024 * 1024, maxEventBytes: 6553
 // again as they were, the oldest forgotten first (kept), and how many of the person's newest
 // commands are read to find the running ones (commandsRead).
 export const projectRemovalLimits = { stopWaitMs: 15000, kept: 64, commandsRead: 200 };
-export interface ServiceConfig extends Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { keepSessions?: boolean; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
+export interface ServiceConfig extends Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
 const ajv = new Ajv({ allErrors: true, strict: false, allowUnionTypes: true });
 // The same timestamp check every published contract uses; an unknown format would be skipped silently.
 ajv.addFormat('date-time', { type: 'string', validate: isNativeTime });
@@ -367,7 +374,23 @@ export class RhoService {
     }
     this.extensions = new Extensions(path.join(config.stateDir, 'plugins'), config.extensions);
     this.plugins = new Plugins(config);
-    this.state = new State(config.root, config.stateDir); this.bridge = new CoreBridge(config.coreBinary, config.rscript);
+    this.state = new State(config.root, config.stateDir);
+    this.bridge = new CoreBridge(config.coreBinary, config.rscript, event => {
+      if (!this.config.processRegistry) return;
+      if (event.action === 'unregister') return void this.config.processRegistry.unregister(event.pid).catch(() => {});
+      return void this.config.processRegistry.register({
+        pid: event.pid,
+        kind: 'helper',
+        role: 'core-host',
+        state: path.resolve(this.config.stateDir),
+        projectRoot: path.resolve(event.projectRoot),
+        socketPath: event.socketPath,
+        command: this.config.coreBinary ?? 'rho-core',
+        parentPid: process.pid,
+        ephemeral: this.config.ephemeralState ?? isEphemeralStatePath(this.config.stateDir),
+        startedAt: event.startedAt,
+      }).catch(() => {});
+    });
     this.browser = new BrowserAccess(this.state, config.browser);
     this.conversations = new Conversations({
       // The same project grant `rho --grant` gives, under this conversation's own principal.
@@ -670,6 +693,89 @@ export class RhoService {
         requireThat(body && typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length === 1 && 'code' in body, 'invalid', 'Pairing accepts only the one-time code.');
         this.json(res, 200, { apiVersion: '2.0', ok: true, value: await this.serial('browser:sessions', () => this.browser.pair(body.code)) }); return;
       }
+      if (url.pathname.startsWith('/api/browser/processes/')) {
+        const principal = this.authenticate(req, 'project.list');
+        requireThat(principal.id === localBrowserId || principal.id === 'operator', 'scope', 'Process inspection and management belong to the person at this machine.');
+        requireThat(!url.search && req.method === 'POST' && req.headers['content-type']?.split(';')[0] === 'application/json', 'invalid', 'Process requests use a same-origin JSON POST without URL credentials.');
+        const body = await this.readBody(req, 4096);
+        requireThat(body && typeof body === 'object' && !Array.isArray(body), 'invalid', 'Request body must be a JSON object.');
+        const action = url.pathname.slice('/api/browser/processes/'.length);
+        const paths = foundationPathsForState(this.config.stateDir, this.config.root);
+        const scanOs = typeof body.scanOs === 'boolean' ? body.scanOs : undefined;
+        if (action === 'list') {
+          const report = await inspectRhoProcesses(paths, { ...(scanOs !== undefined ? { scanOs } : {}) });
+          this.json(res, 200, {
+            apiVersion: '2.0',
+            ok: true,
+            value: { ...report, currentPid: process.pid, currentStateDir: path.resolve(this.config.stateDir), currentUrl: this.url },
+          });
+          return;
+        }
+        if (action === 'prune') {
+          if (body.pid !== undefined) {
+            requireThat(typeof body.pid === 'number' && Number.isInteger(body.pid) && body.pid > 1, 'invalid', 'pid must be a positive integer.');
+            const result = await stopRhoProcessByPid(paths, body.pid, { ...(scanOs !== undefined ? { scanOs } : {}) });
+            this.json(res, 200, {
+              apiVersion: '2.0',
+              ok: true,
+              value: {
+                dryRun: false,
+                generatedAt: new Date().toISOString(),
+                candidates: [result.action],
+                applied: [result.action],
+                stopped: result.stopped,
+                report: { ...result.report, currentPid: process.pid, currentStateDir: path.resolve(this.config.stateDir), currentUrl: this.url },
+              },
+            });
+            return;
+          }
+          const result = await pruneRhoProcesses(paths, {
+            apply: Boolean(body.apply),
+            includeDetached: Boolean(body.includeDetached),
+            ...(scanOs !== undefined ? { scanOs } : {}),
+          });
+          this.json(res, 200, {
+            apiVersion: '2.0',
+            ok: true,
+            value: {
+              ...result,
+              report: { ...result.report, currentPid: process.pid, currentStateDir: path.resolve(this.config.stateDir), currentUrl: this.url },
+            },
+          });
+          return;
+        }
+        if (action === 'restart') {
+          const ifStale = Boolean(body.ifStale);
+          const stopSessions = Boolean(body.stopSessions);
+          const stateDir = path.resolve(this.config.stateDir);
+          const conn = await readJson<{ pid?: unknown; version?: unknown; buildId?: unknown; startedAt?: unknown } | null>(path.join(stateDir, 'connection.json'), null);
+          const lock = await readJson<{ pid?: number; startedAt?: string } | null>(path.join(stateDir, 'service.lock'), null);
+          const freshness = await checkServiceBuildFreshness(stateDir, conn, lock);
+          if (ifStale && !freshness.staleBuild) {
+            this.json(res, 200, {
+              apiVersion: '2.0',
+              ok: true,
+              value: { restarting: false, reason: 'current', previousPid: process.pid, stateDir, url: this.url, buildId: freshness.currentBuildId },
+            });
+            return;
+          }
+          const cliScript = fileURLToPath(new URL('./cli.js', import.meta.url));
+          const hasCli = await fs.stat(cliScript).then(s => s.isFile(), () => false);
+          requireThat(hasCli && !!conn, 'condition', 'This Rho service was not started with a managed state file and cannot self-restart here. Restart it from your terminal.');
+          this.json(res, 200, {
+            apiVersion: '2.0',
+            ok: true,
+            value: { restarting: true, previousPid: process.pid, stateDir, url: this.url, buildId: freshness.currentBuildId },
+          });
+          const restartArgs = [cliScript, 'restart', ...(ifStale ? ['--if-stale'] : []), ...(stopSessions ? ['--stop-sessions'] : []), '--state-dir', stateDir, '--root', path.resolve(this.config.root)];
+          setTimeout(() => {
+            const child = spawn(process.execPath, restartArgs, { stdio: 'ignore', detached: true, windowsHide: true });
+            child.unref();
+          }, 80).unref();
+          return;
+        }
+        requireThat(false, 'not_found', 'Unknown process management action.');
+      }
       if (url.pathname.startsWith('/api/adapter/feedback.')) {
         const principal = this.authenticate(req, 'binding.activity.append');
         requireThat(!url.search && req.method === 'POST' && req.headers['content-type']?.split(';')[0] === 'application/json', 'invalid', 'Native adapter requests use bounded JSON POST without URL credentials.');
@@ -884,8 +990,36 @@ export class RhoService {
       };
       // With the figures plugin, each local R and Python session describes the plots it draws.
       const figures = this.plugins.optional('figures');
-      host = new KernelHost(p.root, { limits: this.config.kernel, rscript: this.bridge.rscript, python: this.config.python, ssh: this.config.ssh, serverctl: this.config.serverctl, keepSessions: this.config.keepSessions, onChange: changed,
-        ...(figures ? { extensions: { r: [figures.rExtension], python: [figures.pythonExtension] } } : {}) });
+      const ephemeral = this.config.ephemeralState ?? isEphemeralStatePath(this.config.stateDir);
+      host = new KernelHost(p.root, {
+        limits: this.config.kernel, rscript: this.bridge.rscript, python: this.config.python, ssh: this.config.ssh, serverctl: this.config.serverctl,
+        keepSessions: this.config.keepSessions,
+        ownerStateDir: path.resolve(this.config.stateDir),
+        ephemeralOwnerState: ephemeral,
+        onProcessChange: event => {
+          if (!this.config.processRegistry || !event.supervisorPid) return;
+          if (event.action === 'unregister') return void this.config.processRegistry.unregister(event.supervisorPid).catch(() => {});
+          return void this.config.processRegistry.register({
+            pid: event.supervisorPid,
+            childPid: event.pid,
+            kind: 'worker',
+            role: 'kernel-supervisor',
+            state: path.resolve(this.config.stateDir),
+            projectRoot: path.resolve(event.root),
+            sessionId: event.sessionId,
+            language: event.language,
+            leaseFile: event.leaseFile,
+            socketPath: event.socketPath,
+            detached: Boolean(event.detached),
+            ephemeral,
+            command: process.execPath,
+            parentPid: process.pid,
+            startedAt: event.startedAt,
+          }).catch(() => {});
+        },
+        onChange: changed,
+        ...(figures ? { extensions: { r: [figures.rExtension], python: [figures.pythonExtension] } } : {}),
+      });
       this.kernels.set(p.id, host);
     }
     return host;

@@ -65,12 +65,22 @@ export interface FoundationStateEnvelope {
 export interface FoundationProcessRecord {
   pid: number;
   kind: 'service' | 'worker' | 'helper';
+  role?: 'rho-service' | 'kernel-supervisor' | 'core-host';
   profile?: string;
   state?: string;
   endpoint?: string;
   command: string;
   args?: string[];
   parentPid?: number;
+  childPid?: number | null;
+  projectRoot?: string;
+  sessionId?: string;
+  language?: 'r' | 'python';
+  buildId?: string;
+  leaseFile?: string;
+  socketPath?: string;
+  detached?: boolean;
+  ephemeral?: boolean;
   workerDir?: string;
   startedAt: string;
   owner: 'rho';
@@ -575,6 +585,36 @@ export async function doctorFoundation(paths = foundationPaths(), options: { sca
   checks.push(notes.exists ? check('runtime', 'ok', `Runtime registry is present at ${notesDir}.`, undefined, notes) : check('runtime', 'warn', `Runtime registry has not been created at ${notesDir}.`, 'Start a profile to create it.', notes));
   const processes = await listFoundationProcesses(paths), staleProcesses = processes.filter(record => !processAlive(record.pid));
   checks.push(staleProcesses.length ? check('processes', 'warn', `${staleProcesses.length} stale Rho process record(s) remain.`, 'Run rho doctor --repair to quarantine stale process records.', { processes, staleProcesses }) : check('processes', 'ok', `${processes.length} registered Rho process(es) are live.`, undefined, processes));
+  const { inspectRhoProcesses } = await import('./processes.js');
+  const hostHome = path.resolve(paths.home) === path.resolve(os.homedir());
+  const processInventory = await inspectRhoProcesses(paths, {
+    scanOs: hostHome || Boolean(options.scan),
+    scanOrphanSockets: hostHome || Boolean(options.scan),
+  });
+  const orphanedProcesses = processInventory.processes.filter(item => item.health === 'orphaned');
+  const orphanSockets = processInventory.orphanSockets;
+  const staleLeaseOrReused = processInventory.staleRecords.filter(r => r.kind === 'lease' || r.reason === 'pid-reused');
+  if (orphanedProcesses.length || orphanSockets.length || staleLeaseOrReused.length) {
+    const parts: string[] = [];
+    if (orphanedProcesses.length) parts.push(`${orphanedProcesses.length} orphaned process(es) (${orphanedProcesses.map(p => `${p.role} pid ${p.pid}`).slice(0, 4).join(', ')})`);
+    if (orphanSockets.length) parts.push(`${orphanSockets.length} dead kernel socket(s)`);
+    if (staleLeaseOrReused.length) parts.push(`${staleLeaseOrReused.length} stale lease/reused-PID record(s)`);
+    checks.push(check(
+      'orphaned-processes',
+      'warn',
+      `Detected ${parts.join(', ')}.`,
+      'Run rho ps --prune (preview) or rho ps --prune --apply to stop orphaned processes and clean stale records/sockets.',
+      { orphaned: orphanedProcesses, orphanSockets, staleRecords: staleLeaseOrReused },
+    ));
+  } else {
+    checks.push(check(
+      'orphaned-processes',
+      'ok',
+      `No orphaned Rho processes or dead kernel sockets found (${processInventory.summary.total} live process(es), ${processInventory.summary.detached} detached).`,
+      undefined,
+      { summary: processInventory.summary },
+    ));
+  }
   const host = await hostScan(paths, options.scan ? 10000 : 2000);
   checks.push(host.files.length ? check('hosts', 'warn', `${host.files.length} host JSON file(s) contain Rho-owned entries.`, 'Run rho host cleanup --dry-run, then rho host cleanup after reviewing the report.', host) : check('hosts', 'ok', 'No Rho-owned host entries were found.', undefined, host));
   const pendingHost = await readFoundationJson<{ state?: string; files?: unknown[] } | null>(path.join(paths.data, 'pending-host-cleanup.json'), null);

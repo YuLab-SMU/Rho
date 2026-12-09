@@ -64,10 +64,28 @@ function startOnWindows(binary: string, args: string[], root: string) {
   const env = { ...Object.fromEntries(inherited), RHO_CORE_STOP_FILE: stopFile(root), ...Object.fromEntries(values.map((value, i) => ['RHO_HOST_ARG' + i, value])) };
   return spawn(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'cmd.exe'), ['/d', '/v:off', '/s', '/c', `"${line}"`], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, windowsVerbatimArguments: true, env });
 }
+export interface CoreHostProcessEvent {
+  action: 'register' | 'unregister';
+  pid: number;
+  projectRoot: string;
+  socketPath?: string;
+  startedAt: string;
+}
+
 export class CoreBridge {
-  private owned = new Map<string, { child: ChildProcess; lines: string[] }>();
+  private owned = new Map<string, { child: ChildProcess; lines: string[]; hostPid?: number; socketPath?: string; startedAt: string }>();
   private pipes = new Map<string, string>();
-  constructor(public binary: string | undefined, public rscript: string) {}
+  constructor(
+    public binary: string | undefined,
+    public rscript: string,
+    private onProcessChange?: (event: CoreHostProcessEvent) => void | Promise<void>,
+  ) {}
+  private notifyProcess(event: CoreHostProcessEvent) {
+    try {
+      const pending = this.onProcessChange?.(event);
+      if (pending && typeof (pending as Promise<void>).catch === 'function') void (pending as Promise<void>).catch(() => {});
+    } catch {}
+  }
   async call(root: string, method: string, caller?: string, requestId?: string, args: string[] = [], code?: string) {
     if (!this.binary) return { exitCode: 3, reply: { ok: false, error: { kind: 'core_unavailable', message: 'Core is not installed or selected. Native Agent tools remain available; select Core for managed runs or Host activity.' } } };
     await confined(root, '.rho', true);
@@ -120,15 +138,18 @@ export class CoreBridge {
     if (windows) await fs.rm(stopFile(root), { force: true });
     const child = windows ? startOnWindows(this.binary, args, root) : spawn(this.binary, args, { stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     const lines: string[] = []; let pending = '';
+    const startedAt = new Date().toISOString();
     child.stdout!.on('data', b => { pending += b.toString(); const chunks = pending.split('\n'); pending = chunks.pop()!; lines.push(...chunks); });
     child.stderr!.resume();
-    this.owned.set(root, { child, lines });
+    const record = { child, lines, startedAt } as { child: ChildProcess; lines: string[]; hostPid?: number; socketPath?: string; startedAt: string };
+    this.owned.set(root, record);
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Fault('native', 'Core Host startup timed out.')), 5000);
       const onData = () => {
         const ready = lines.map(s => { try { return JSON.parse(s).ready; } catch { return undefined; } }).find(Boolean);
         if (!ready) return;
         if (windows && typeof ready.socket === 'string') this.pipes.set(root, ready.socket);
+        if (typeof ready.socket === 'string') record.socketPath = ready.socket;
         clearTimeout(timer); child.stdout!.off('data', onData); resolve();
       };
       child.stdout!.on('data', onData);
@@ -137,19 +158,36 @@ export class CoreBridge {
     });
     const after = await this.capability(root);
     requireThat(after.exitCode === 0, 'native', 'Core Host did not become available.');
+    const hostPid = Number.isInteger(after.reply.value?.host?.pid) ? after.reply.value.host.pid as number : child.pid;
+    if (typeof hostPid === 'number' && hostPid > 1) {
+      record.hostPid = hostPid;
+      this.notifyProcess({
+        action: 'register',
+        pid: hostPid,
+        projectRoot: root,
+        socketPath: record.socketPath ?? (windows ? this.pipes.get(root) : path.join(root, '.rho/host.sock')),
+        startedAt,
+      });
+      child.once('exit', () => {
+        this.notifyProcess({ action: 'unregister', pid: hostPid, projectRoot: root, startedAt });
+      });
+    }
     return { ownership: 'service', capability: after.reply.value };
   }
   // A Host stops in order on SIGTERM, or on Windows on its stop file, and reports how its runs
   // ended. There the child is cmd.exe, which ends when the Host does.
   async close() {
     const reports = [];
-    for (const [root, { child, lines }] of this.owned) {
+    for (const [root, { child, lines, hostPid, startedAt }] of this.owned) {
       if (child.exitCode === null && child.signalCode === null) {
         if (windows) await fs.writeFile(stopFile(root), '', { flag: 'wx' }).catch(() => {});
         else child.kill('SIGTERM');
         await Promise.race([once(child, 'exit'), new Promise<void>(resolve => { const t = setTimeout(resolve, 8000); t.unref(); })]);
       }
       if (windows) await fs.rm(stopFile(root), { force: true }).catch(() => {});
+      if (typeof hostPid === 'number' && hostPid > 1) {
+        this.notifyProcess({ action: 'unregister', pid: hostPid, projectRoot: root, startedAt });
+      }
       const report = lines.flatMap(s => { try { const j = JSON.parse(s); return j.shutdown ? [j.shutdown] : []; } catch { return []; } }).at(-1);
       reports.push({ project: path.basename(root), ownership: 'service', shutdown: report ?? null, confirmed: report !== undefined });
     }

@@ -1,0 +1,337 @@
+/* Processes page: local-machine process visibility and safe lifecycle controls,
+   following the application's surface, hairline and semantic status tokens. */
+.processes-page {
+  gap: 22px;
+}
+
+.processes-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.processes-header-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.processes-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 12px;
+}
+
+.process-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+.process-stat-label {
+  color: var(--color-meta);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.process-stat-value {
+  color: var(--color-ink);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.process-stat.warn {
+  border-color: var(--color-amber-line);
+  background: var(--color-amber-soft);
+}
+
+.process-stat.warn .process-stat-value,
+.process-stat.warn .process-stat-label {
+  color: var(--color-amber-text);
+}
+
+.process-stat.alert {
+  border-color: rgba(177, 63, 56, 0.28);
+  background: var(--color-hue-rose);
+}
+
+.process-stat.alert .process-stat-value,
+.process-stat.alert .process-stat-label {
+  color: var(--color-hue-rose-ink);
+}
+
+.process-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  border: 1px solid var(--color-amber-line);
+  border-radius: 12px;
+  background: var(--color-amber-soft);
+  color: var(--color-amber-text);
+}
+
+.process-banner.info {
+  border-color: var(--color-hairline);
+  background: var(--color-well);
+  color: var(--color-ink);
+}
+
+.process-banner.ok {
+  border-color: rgba(50, 131, 97, 0.25);
+  background: var(--color-verified-soft);
+  color: var(--color-verified-text);
+}
+
+.process-banner.error {
+  border-color: rgba(177, 63, 56, 0.28);
+  background: var(--color-hue-rose);
+  color: var(--color-hue-rose-ink);
+}
+
+.process-banner-body {
+  flex: 1;
+  min-width: 220px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.process-banner-body strong {
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.process-banner-body p {
+  font-size: 12.5px;
+  opacity: 0.92;
+}
+
+.process-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.process-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.process-section-head h2 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.process-section-meta {
+  color: var(--color-meta);
+  font-size: 12px;
+}
+
+.process-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-hairline);
+  border-radius: 12px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.process-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 16px;
+  border-top: 1px solid var(--color-divider);
+}
+
+.process-row:first-child {
+  border-top: none;
+}
+
+.process-row-main {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.process-row-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.process-row-title strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.process-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: nowrap;
+}
+
+.process-badge.healthy {
+  background: var(--color-verified-soft);
+  color: var(--color-verified-text);
+}
+
+.process-badge.stale-build {
+  background: var(--color-amber-soft);
+  color: var(--color-amber-text);
+}
+
+.process-badge.detached {
+  background: var(--color-hue-sky);
+  color: var(--color-hue-sky-ink);
+}
+
+.process-badge.orphaned {
+  background: var(--color-hue-rose);
+  color: var(--color-hue-rose-ink);
+}
+
+.process-badge.current {
+  background: var(--color-well);
+  color: var(--color-muted);
+}
+
+.process-meta-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  color: var(--color-meta);
+  font-size: 12.5px;
+}
+
+.process-mono {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-muted);
+}
+
+.process-path {
+  color: var(--color-muted);
+  font-size: 12.5px;
+  overflow-wrap: anywhere;
+}
+
+.process-reason {
+  margin-top: 2px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--color-well);
+  color: var(--color-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.process-row.is-stale .process-reason {
+  background: var(--color-amber-soft);
+  color: var(--color-amber-text);
+}
+
+.process-row.is-orphaned .process-reason {
+  background: var(--color-hue-rose);
+  color: var(--color-hue-rose-ink);
+}
+
+.process-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.process-empty {
+  padding: 28px 20px;
+  text-align: center;
+  color: var(--color-meta);
+  font-size: 13px;
+}
+
+.process-residual-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--color-hairline);
+  border-radius: 12px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+
+.process-residual-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--color-divider);
+  font-size: 12.5px;
+}
+
+.process-residual-row:first-child {
+  border-top: none;
+}
+
+.process-foot-note {
+  color: var(--color-meta);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.process-foot-note code {
+  white-space: nowrap;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--color-well);
+  color: var(--color-ink);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+.process-nav-badge {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.process-nav-badge.warn {
+  background: var(--color-amber-soft);
+  color: var(--color-amber-text);
+}
+
+.process-nav-badge.alert {
+  background: var(--color-hue-rose);
+  color: var(--color-hue-rose-ink);
+}

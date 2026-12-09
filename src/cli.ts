@@ -9,6 +9,8 @@ import { constants as fsConstants } from 'node:fs';
 import os from 'node:os';
 import { spawn } from 'node:child_process';
 import { ensureFoundationPaths, foundationPaths, foundationPathsForState, ensureManifest, packageIdentity, readFoundationJson, updateManifest, registerFoundationProcess, unregisterFoundationProcess, migrateQuickStartProjects } from './foundation.js';
+import { processBuildStamp } from './build-stamp.js';
+import { isEphemeralStatePath } from './processes.js';
 // A widened link is optional: the fragment carries a one-time code, which no request or Referer
 // sends and which the page redeems and removes. Opening the plain url needs no code at all.
 const link = (url: string, code: string) => url + '/#pair=' + code;
@@ -59,14 +61,15 @@ For an Agent:
 Start Rho using ~/.rho as the default project root, silently adopting existing ~/Rho/projects entries:
   rho
 Lifecycle and foundation tools:
-  rho start|stop|status|restart [--profile NAME] [START_OPTIONS]
+  rho ps [--json] [--prune] [--apply] [--include-detached]
+  rho start|stop|status|restart [--profile NAME] [--if-stale] [START_OPTIONS]
   rho paths | rho doctor [--json] [--repair] [--scan] [--bundle FILE]
   rho migrate --dry-run|--apply|--rollback OPERATION_ID [--purge]
-  rho versions | rho upgrade [--dry-run|--apply] | rho install | rho uninstall [--dry-run|--purge]
+  rho versions | rho upgrade [--dry-run|--apply] [--restart] | rho install | rho uninstall [--dry-run|--purge]
   rho profile list|create|remove NAME
   rho config show|path|schema | rho cache list|prune | rho logs | rho host scan|cleanup
 Start Rho with chosen folders and options:
-  rho --root PROJECTS_DIRECTORY --state-dir SERVICE_STATE [--core ABSOLUTE_CORE_BINARY] [--rscript ABSOLUTE_RSCRIPT] [--python PYTHON] [--terminal-shell SHELL] [--ssh SSH] [--serverctl SERVERCTL] [--claude CLAUDE_CODE_BINARY] [--codex CODEX_BINARY] [--agent-backend claude-acp|codex-acp|claude-cli|acp] [--acp-command JSON_ARGV] [--port PORT] [--limits JSON_FILE] [--plugins documents,files,...] [--example on|off] [--open]
+  rho --root PROJECTS_DIRECTORY --state-dir SERVICE_STATE [--no-keep-sessions] [--core ABSOLUTE_CORE_BINARY] [--rscript ABSOLUTE_RSCRIPT] [--python PYTHON] [--terminal-shell SHELL] [--ssh SSH] [--serverctl SERVERCTL] [--claude CLAUDE_CODE_BINARY] [--codex CODEX_BINARY] [--agent-backend claude-acp|codex-acp|claude-cli|acp] [--acp-command JSON_ARGV] [--port PORT] [--limits JSON_FILE] [--plugins documents,files,...] [--example on|off] [--open]
 Add --background to either start to have it return once Rho is ready, with Rho's output in
 SERVICE_STATE/rho.log and the last start's in rho.previous.log.
 
@@ -110,7 +113,7 @@ async function harnessAcp() {
   return undefined;
 }
 const options = { example: { type: 'string' }, profile: { type: 'string' }, 'verify-evidence': { type: 'string' }, acp: { type: 'string' }, 'acp-agent': { type: 'string' }, root: { type: 'string' }, 'state-dir': { type: 'string' }, core: { type: 'string' }, rscript: { type: 'string' }, python: { type: 'string' }, 'terminal-shell': { type: 'string' }, ssh: { type: 'string' }, serverctl: { type: 'string' }, claude: { type: 'string' }, codex: { type: 'string' }, 'agent-backend': { type: 'string' }, 'acp-command': { type: 'string' }, port: { type: 'string' }, limits: { type: 'string' }, plugins: { type: 'string' }, pair: { type: 'string' }, open: { type: 'boolean' }, background: { type: 'boolean' }, status: { type: 'boolean' }, 'install-skill': { type: 'string' }, version: { type: 'boolean' },
-  grant: { type: 'string' }, project: { type: 'string' }, 'project-id': { type: 'string' }, session: { type: 'string' }, agent: { type: 'string' }, mcp: { type: 'string' }, stop: { type: 'boolean' }, 'stop-sessions': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } as const;
+  grant: { type: 'string' }, project: { type: 'string' }, 'project-id': { type: 'string' }, session: { type: 'string' }, agent: { type: 'string' }, mcp: { type: 'string' }, stop: { type: 'boolean' }, 'stop-sessions': { type: 'boolean' }, 'no-keep-sessions': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } as const;
 async function configuredState(values: { ['state-dir']?: string; profile?: string }) {
   if (values['state-dir']) return path.resolve(values['state-dir']);
   if (values.profile) {
@@ -137,7 +140,7 @@ else if (command === 'status') { process.argv.splice(2, 1); process.argv.push('-
 else if (command === 'stop') { process.argv.splice(2, 1); process.argv.push('--stop'); }
 if (command === 'restart') {
   process.exitCode = await (await import('./foundation-cli.js')).restartCommand(process.argv.slice(3));
-} else if (['install', 'uninstall', 'versions', 'upgrade', 'migrate', 'paths', 'doctor', 'profile', 'config', 'cache', 'logs', 'host', 'service'].includes(command ?? '')) {
+} else if (['ps', 'install', 'uninstall', 'versions', 'upgrade', 'migrate', 'paths', 'doctor', 'profile', 'config', 'cache', 'logs', 'host', 'service'].includes(command ?? '')) {
   process.exitCode = await (await import('./foundation-cli.js')).foundationCli(command!, process.argv.slice(3));
 } else if (process.argv[2] === 'plugin') {
   try { await (await import('./plugin-cli.js')).pluginCli(process.argv.slice(3)); }
@@ -269,14 +272,14 @@ if (values.acp) {
   const configuredState = values['state-dir'] ?? process.env.RHO_STATE_DIR ?? profile?.state ?? userConfig.stateDir;
   const configuredPort = values.port ?? process.env.RHO_PORT ?? profile?.port ?? userConfig.port;
   const quickStart = !configuredRoot && !configuredState;
-  let quickRoot = '', quickState = '';
+  let quickRoot: string | undefined, quickState: string | undefined;
   if (quickStart) {
     quickRoot = defaults.projects;
     quickState = defaults.state;
     await ensureFoundationPaths(defaults);
     await migrateQuickStartProjects(defaults);
   }
-  const projectsRoot = configuredRoot ?? quickRoot ?? defaults.projects, stateDirectory = configuredState ?? quickState ?? defaults.state;
+  const projectsRoot = configuredRoot || quickRoot || defaults.projects, stateDirectory = configuredState || quickState || defaults.state;
   await fs.mkdir(projectsRoot, { recursive: true, mode: 0o700 });
   await fs.mkdir(stateDirectory, { recursive: true, mode: 0o700 });
   if (values.background) {
@@ -302,21 +305,29 @@ if (values.acp) {
   if (values.example !== undefined && !['on', 'off'].includes(values.example)) throw new Error('Choose --example on or off.');
   const example = values.example !== 'off';
   const selectedPlugins = values.plugins !== undefined ? (values.plugins ? values.plugins.split(',') as PluginId[] : []) : profile?.plugins as PluginId[] | undefined;
-  const service = await new RhoService({ keepSessions: true, example, ...limits, root: path.resolve(projectsRoot), stateDir: path.resolve(stateDirectory), ...native, agentBackend: agentBackend as 'claude-acp' | 'codex-acp' | 'claude-cli' | 'acp', acpCommand, codex: values.codex ?? process.env.RHO_CODEX ?? 'codex', claude: values.claude ?? process.env.RHO_CLAUDE ?? 'claude', python: values.python ?? process.env.RHO_PYTHON, terminalShell: values['terminal-shell'] ?? process.env.RHO_TERMINAL_SHELL, ssh: values.ssh ?? process.env.RHO_SSH, serverctl: values.serverctl ?? process.env.RHO_SERVERCTL, port: selectedPort, ...(selectedPlugins !== undefined ? { plugins: selectedPlugins } : {}) }).start().catch(async error => {
+  const keepSessionsEnv = (process.env.RHO_KEEP_SESSIONS ?? '').trim().toLowerCase();
+  const keepSessions = !values['no-keep-sessions'] && !['0', 'false', 'off', 'no'].includes(keepSessionsEnv);
+  const foundation = foundationPathsForState(stateDirectory, projectsRoot);
+  const ephemeralState = isEphemeralStatePath(stateDirectory);
+  const processRegistry = {
+    register: (record: Parameters<typeof registerFoundationProcess>[1]) => registerFoundationProcess(foundation, record),
+    unregister: (pid: number) => unregisterFoundationProcess(foundation, pid),
+  };
+  const service = await new RhoService({ keepSessions, ephemeralState, processRegistry, example, ...limits, root: path.resolve(projectsRoot), stateDir: path.resolve(stateDirectory), ...native, agentBackend: agentBackend as 'claude-acp' | 'codex-acp' | 'claude-cli' | 'acp', acpCommand, codex: values.codex ?? process.env.RHO_CODEX ?? 'codex', claude: values.claude ?? process.env.RHO_CLAUDE ?? 'claude', python: values.python ?? process.env.RHO_PYTHON, terminalShell: values['terminal-shell'] ?? process.env.RHO_TERMINAL_SHELL, ssh: values.ssh ?? process.env.RHO_SSH, serverctl: values.serverctl ?? process.env.RHO_SERVERCTL, port: selectedPort, ...(selectedPlugins !== undefined ? { plugins: selectedPlugins } : {}) }).start().catch(async error => {
     // Starting Rho again on a state it already runs on is the common refusal: say where it runs.
     const held = (error as { details?: { stateDirectory?: unknown } })?.details?.stateDirectory;
     const running = typeof held === 'string' ? await fs.readFile(path.join(held, 'connection.json'), 'utf8').then(text => String(JSON.parse(text).url), () => '') : '';
     return refuse(running ? Object.assign(error, { message: `Rho is already running for ${held} at ${running}. Open that url, or stop that service before starting it again.` }) : error);
   });
-  const foundation = foundationPathsForState(stateDirectory, projectsRoot);
-  process.env.RHO_RUNNING_DIR = path.join(foundation.runtime, 'running');
+  if (!process.env.RHO_RUNNING_DIR) process.env.RHO_RUNNING_DIR = path.join(foundation.runtime, 'running');
   process.env.RHO_WORKER_DIR = path.join(foundation.runtime, 'workers', profileName ?? 'default');
+  const buildStamp = await processBuildStamp();
   await ensureManifest(foundation, await packageIdentity());
   await updateManifest(foundation, manifest => {
     const activeProfile = profileName ?? 'default';
     manifest.profiles[activeProfile] = { ...manifest.profiles[activeProfile], root: path.resolve(projectsRoot), state: path.resolve(stateDirectory), port: Number(new URL(service.url).port), ...(profile?.logs ? { logs: path.resolve(profile.logs) } : {}), ...(selectedPlugins !== undefined ? { plugins: selectedPlugins } : {}), limits, createdAt: manifest.profiles[activeProfile]?.createdAt ?? new Date().toISOString(), updatedAt: new Date().toISOString() };
   });
-  await registerFoundationProcess(foundation, { pid: process.pid, kind: 'service', profile: profileName ?? 'default', state: path.resolve(stateDirectory), endpoint: service.url, command: process.execPath, args: process.argv.slice(2), parentPid: process.ppid, workerDir: process.env.RHO_WORKER_DIR });
+  await registerFoundationProcess(foundation, { pid: process.pid, kind: 'service', role: 'rho-service', profile: profileName ?? 'default', state: path.resolve(stateDirectory), endpoint: service.url, buildId: buildStamp.buildId, ephemeral: ephemeralState, command: process.execPath, args: process.argv.slice(2), parentPid: process.ppid, workerDir: process.env.RHO_WORKER_DIR });
   // A request left by a --stop that this state's earlier service never took is not for this start.
   await fs.rm(stopRequest(service.state.directory), { force: true });
   // Where `rho connect` finds this Rho without being given its state folder.
