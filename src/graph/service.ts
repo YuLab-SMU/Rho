@@ -9,7 +9,7 @@ import {
 } from '@rho-workspace/plugin-agent/native-sessions';
 import { externalWork, workAgent } from '../external-work.js';
 import { notebookWork } from '../kernel-work.js';
-import { terminalWork, type TerminalCommandRecord, type TerminalOwner } from '../terminal-work.js';
+import { consoleCommandWork, terminalWork, type ConsoleCommandRecord, type TerminalCommandRecord, type TerminalOwner } from '../terminal-work.js';
 import {
   buildWorkGraph,
   foldVersions,
@@ -66,7 +66,9 @@ export interface LiveProjectPorts {
   readNotesBuffer?: () => Promise<{ text: string; modifiedAt: number | null } | null>;
   readKernelCells?: () => Promise<any[] | null>;
   readTerminalCommands?: () => Promise<TerminalCommandRecord[] | null>;
+  readConsoleCommands?: () => Promise<ConsoleCommandRecord[] | null>;
   readExternalHarness?: () => Promise<GraphTurn[]>;
+  readAgentLabels?: () => Promise<Record<string, string>>;
   notebookNames?: () => Promise<Record<string, string>>;
 }
 
@@ -420,7 +422,10 @@ export class WorkLayersService {
       ?? [];
     const terminalCommands = (ports.readTerminalCommands ? await ports.readTerminalCommands() : null)
       ?? await readJsonSafe<TerminalCommandRecord[]>(path.join(project.root, '.rho', 'plugins', 'console', 'terminal-commands.json'), []);
+    const consoleCommands = (ports.readConsoleCommands ? await ports.readConsoleCommands() : null)
+      ?? await readJsonSafe<ConsoleCommandRecord[]>(path.join(project.root, '.rho', 'plugins', 'console', 'commands.json'), []);
     const harnessTurns = ports.readExternalHarness ? await ports.readExternalHarness() : [];
+    const agentLabels = ports.readAgentLabels ? await ports.readAgentLabels() : {};
     const nbNames = ports.notebookNames ? await ports.notebookNames() : {};
 
     // Check fast L2 fingerprint before rebuilding graphology + MiniSearch!
@@ -429,8 +434,9 @@ export class WorkLayersService {
     const fileSig = walkedFiles.map(f => `${f.path}:${f.bytes}:${f.modifiedAt ?? ''}`).join('|');
     const cellSig = rawCells.map((c: any) => `${c.cellId}:${c.state}:${c.endedAt ?? ''}`).join('|');
     const termSig = `${terminalCommands.length}:${terminalCommands.at(-1)?.commandId ?? ''}:${terminalCommands.at(-1)?.state ?? ''}`;
+    const consoleSig = `${consoleCommands.length}:${consoleCommands.at(-1)?.commandId ?? ''}:${consoleCommands.at(-1)?.state ?? ''}:${consoleCommands.at(-1)?.endedAt ?? ''}`;
     const harnessSig = harnessTurns.map(t => `${t.conversationId}/${t.turn.id}:${t.turn.state}:${t.turn.steps.length}`).join('|');
-    const fingerprint = [cursorSig, ownedSig, fileSig, cellSig, termSig, harnessSig, String(notesText.length), notesText].join('\0');
+    const fingerprint = [cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, String(notesText.length), notesText].join('\0');
 
     if (entry.hot && entry.projection && entry.fingerprint === fingerprint && !store.rebuiltOnOpen) {
       return { hot: entry.hot, projection: entry.projection, store, l2Hit: true };
@@ -473,12 +479,25 @@ export class WorkLayersService {
       } catch { /* skip malformed cached row */ }
     }
 
-    const personNotebookTurns = notebookWork(rawCells as any, nbNames);
-    const mergedWithTerminal = terminalWork(
-      [...ownedTurns, ...nativeTurns, ...harnessTurns, ...personNotebookTurns],
-      terminalCommands,
+    const baseTurns = [...ownedTurns, ...nativeTurns, ...harnessTurns];
+    const principalName = (p: string) => p === 'browser:local' ? 'You' : p === 'operator' ? 'Operator' : (agentLabels[p] ?? p.replace(/^agent:/, 'Agent '));
+    const notebookTurns = notebookWork(rawCells as any, nbNames, {
+      includeExternal: true,
+      existingTurns: baseTurns,
+      owners: termOwners,
+      principalName,
+    });
+    const mergedWithTerminal = consoleCommandWork(
+      terminalWork(
+        [...baseTurns, ...notebookTurns],
+        terminalCommands,
+        termOwners,
+        principalName,
+        nowMs,
+      ),
+      consoleCommands,
       termOwners,
-      p => (p === 'browser:local' ? 'You' : p.replace(/^agent:/, 'Agent ')),
+      principalName,
       nowMs,
     );
 
@@ -565,9 +584,13 @@ export class WorkLayersService {
     }
 
     const diskModifiedMap = new Map<string, number>();
+    const diskSigMap = new Map<string, string>();
+    const knownFiles = new Set<string>();
     for (const gf of graphFiles) {
+      knownFiles.add(gf.path);
       const ms = gf.modifiedAt ? Date.parse(gf.modifiedAt) : NaN;
       if (Number.isFinite(ms)) diskModifiedMap.set(gf.path, ms);
+      diskSigMap.set(gf.path, `${gf.bytes}:${gf.modifiedAt ?? ''}`);
     }
 
     const reconciled = reconcileNotesLedger({
@@ -576,6 +599,8 @@ export class WorkLayersService {
       versions: notesVersions,
       keptOf: p => keptByPath.get(p) ?? [],
       changedAt: p => diskModifiedMap.get(p) ?? null,
+      diskSigOf: p => diskSigMap.get(p) ?? null,
+      knownFiles,
       makersByPath,
       latestNotesStep,
       store,
@@ -590,6 +615,7 @@ export class WorkLayersService {
       traces: reconciled.traces,
       claimIds: reconciled.claimIds,
       scriptAst,
+      projectFiles: graphFiles,
       now: nowMs,
     });
 

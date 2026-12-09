@@ -1,14 +1,26 @@
 import type { RhoOutput } from './contract.generated.js';
 import type { ConversationStep, ConversationTurn } from './conversation-presentation.js';
-import { personPrincipal } from './terminal-work.js';
+import { personPrincipal, terminalWorkLimits, type TerminalOwner } from './terminal-work.js';
 import type { GraphTurn } from './work-graph.js';
 
-// Notebook cells run by the person are kept by the kernel rather than in an Agent
-// conversation. The Graph still needs one presentation record for them, so the
-// browser can show the person's work beside Agent work without changing ownership.
+// Notebook cells run by the person, operator, or external Agents working outside native
+// Claude/Codex transcripts (e.g. `rho tool call`, WorkBuddy, Cursor, MCP) are kept by the
+// kernel rather than in an Agent conversation. The Graph still needs one presentation record
+// for any cell not already claimed by a conversation turn, without double-counting.
 type Cell = RhoOutput<'kernel.read'>['cells'][number];
 
+export interface NotebookWorkOptions {
+  // Include unclaimed `operator` and `agent:*` cells alongside `browser:local` human cells.
+  includeExternal?: boolean;
+  existingTurns?: readonly GraphTurn[];
+  owners?: readonly TerminalOwner[];
+  principalName?: (principal: string) => string;
+  gapMs?: number;
+}
+
+const timeMs = (iso?: string | null) => { const v = iso ? Date.parse(iso) : NaN; return Number.isFinite(v) ? v : null; };
 const cellAt = (cell: Cell) => cell.endedAt ?? cell.startedAt ?? cell.queuedAt;
+const cellStartAt = (cell: Cell) => cell.startedAt ?? cell.queuedAt;
 const cellOutcome = (state: Cell['state']): NonNullable<ConversationStep['outcome']> => {
   if (state === 'done' || state === 'error' || state === 'interrupted') return 'returned';
   if (state === 'queued' || state === 'running') return 'requested';
@@ -50,26 +62,133 @@ function changedFiles(cells: readonly Cell[]) {
   return [...paths.values()];
 }
 
-// Add one human Notebook turn per kernel session. The source records remain the
-// cells themselves; this is only the read-side shape the Graph already consumes.
-export function notebookWork(cells: readonly Cell[], names: Readonly<Record<string, string>> = {}): GraphTurn[] {
-  const groups = new Map<string, Cell[]>();
-  for (const cell of cells) {
-    if (cell.by !== personPrincipal) continue;
-    const key = cell.sessionId + '\0' + (cell.notebook ?? '');
-    groups.set(key, [...(groups.get(key) ?? []), cell]);
+function isCellClaimedByTurns(
+  cell: Cell,
+  existingTurns: readonly GraphTurn[],
+  claimedIds: ReadonlySet<string>,
+  conversationsOf: ReadonlyMap<string, ReadonlySet<string>>,
+): boolean {
+  if (claimedIds.has(cell.cellId)) return true;
+  if (!existingTurns.length) return false;
+  const startMs = timeMs(cellStartAt(cell));
+  if (startMs === null) return false;
+  const ownedConvs = conversationsOf.get(cell.by);
+  for (const gt of existingTurns) {
+    // Check explicit cellId reference in any step output or detail (e.g. MCP/CLI tool return).
+    for (const s of gt.turn.steps) {
+      if (s.kind !== 'tool') continue;
+      if (s.id === cell.cellId) return true;
+      if (s.output?.text && s.output.text.includes(cell.cellId)) return true;
+      if (s.detail && s.detail.includes(cell.cellId)) return true;
+    }
+    // If this principal owns the conversation (Rho ACP panel or matched session) and the cell ran
+    // inside a turn that already invoked kernel.run / rho tool, do not double-count it.
+    if (ownedConvs && ownedConvs.has(gt.conversationId)) {
+      const tStart = timeMs(gt.turn.startedAt) ?? timeMs(gt.turn.sentAt) ?? Infinity;
+      const tEnd = timeMs(gt.turn.endedAt) ?? (gt.turn.state === 'running' ? Date.now() : tStart);
+      if (startMs >= tStart - terminalWorkLimits.slackMs && startMs <= tEnd + terminalWorkLimits.slackMs) {
+        const hasKernelStep = gt.turn.steps.some(s =>
+          s.kind === 'tool' && (s.operation === 'kernel.run' || /kernel\.run|rho_call|rho\s+tool\s+call/.test(s.detail ?? '')),
+        );
+        if (hasKernelStep) return true;
+      }
+    }
   }
-  return [...groups.values()].map(list => {
+  return false;
+}
+
+// Add Notebook turns for cells not already represented by a conversation turn. The source
+// records remain the cells themselves; this is only the read-side shape the Graph consumes.
+export function notebookWork(
+  cells: readonly Cell[],
+  names: Readonly<Record<string, string>> = {},
+  options: NotebookWorkOptions = {},
+): GraphTurn[] {
+  const includeExternal = !!options.includeExternal;
+  const existingTurns = options.existingTurns ?? [];
+  const gapMs = options.gapMs ?? terminalWorkLimits.gapMs;
+  const claimedIds = new Set<string>();
+  for (const gt of existingTurns) {
+    for (const cid of gt.kernelCells ?? []) claimedIds.add(cid);
+  }
+  const conversationsOf = new Map<string, Set<string>>();
+  for (const o of options.owners ?? []) {
+    if (o.principal) conversationsOf.set(o.principal, (conversationsOf.get(o.principal) ?? new Set()).add(o.conversationId));
+  }
+
+  const byBucket = new Map<string, Cell[]>();
+  for (const cell of cells) {
+    if (!includeExternal && cell.by !== personPrincipal) continue;
+    if (includeExternal && isCellClaimedByTurns(cell, existingTurns, claimedIds, conversationsOf)) continue;
+    const key = cell.by + '\0' + cell.sessionId + '\0' + (cell.notebook ?? '');
+    byBucket.set(key, [...(byBucket.get(key) ?? []), cell]);
+  }
+
+  const out: GraphTurn[] = [];
+  for (const list of byBucket.values()) {
     const ordered = [...list].sort((a, b) => cellAt(a).localeCompare(cellAt(b)));
-    const first = ordered[0]!, last = ordered.at(-1)!;
-    const conversationId = 'notebook:' + first.sessionId + (first.notebook ? ':' + first.notebook : '');
-    const startedAt = first.startedAt ?? first.queuedAt, endedAt = ordered.some(c => !c.endedAt) ? null : last.endedAt;
-    const turn: ConversationTurn = {
-      id: 'cells-' + first.cellId, by: personPrincipal, text: 'Notebook', sentAt: first.queuedAt,
-      startedAt, endedAt, state: turnState(ordered), model: null, stop: null, retry: null, result: null, problem: null,
-      steps: ordered.map(stepOf), omitted: 0,
-      files: { changed: changedFiles(ordered), omitted: 0, partial: false },
-    };
-    return { conversationId, conversationTitle: first.notebook ? names[first.notebook] ?? 'Notebook · ' + first.notebook : 'Notebook', agent: 'You', turn, person: true, kernelCells: ordered.map(c => c.cellId) };
-  }).sort((a, b) => a.turn.sentAt.localeCompare(b.turn.sentAt));
+    // Split long idle gaps when external/operator cells span separate work sessions.
+    const chunks: Cell[][] = [];
+    for (const c of ordered) {
+      const prev = chunks.at(-1);
+      if (!prev || !includeExternal) {
+        if (!prev) chunks.push([c]);
+        else prev.push(c);
+        continue;
+      }
+      const prevEnd = timeMs(cellAt(prev.at(-1)!));
+      const curStart = timeMs(cellStartAt(c));
+      if (prevEnd !== null && curStart !== null && curStart - prevEnd > gapMs) {
+        chunks.push([c]);
+      } else {
+        prev.push(c);
+      }
+    }
+
+    chunks.forEach((chunk, chunkIndex) => {
+      const first = chunk[0]!, last = chunk.at(-1)!;
+      const isHumanBrowser = first.by === personPrincipal;
+      const isOperator = first.by === 'operator';
+      const isPerson = isHumanBrowser || isOperator;
+      const nbTitle = first.notebook ? (names[first.notebook] ?? 'Notebook · ' + first.notebook) : 'Notebook';
+      const actor = isHumanBrowser
+        ? 'You'
+        : isOperator
+          ? 'Operator'
+          : (options.principalName?.(first.by) ?? first.by.replace(/^agent:/, 'Agent '));
+      const baseConvId = isHumanBrowser
+        ? 'notebook:' + first.sessionId + (first.notebook ? ':' + first.notebook : '')
+        : 'notebook:' + first.by + ':' + first.sessionId + (first.notebook ? ':' + first.notebook : '');
+      const conversationId = chunkIndex === 0 ? baseConvId : `${baseConvId}:g${chunkIndex}`;
+      const conversationTitle = isPerson ? nbTitle : `${actor} · ${nbTitle}`;
+      const startedAt = first.startedAt ?? first.queuedAt;
+      const endedAt = chunk.some(c => !c.endedAt) ? null : last.endedAt;
+      const turn: ConversationTurn = {
+        id: 'cells-' + first.cellId,
+        by: first.by,
+        text: nbTitle,
+        sentAt: first.queuedAt,
+        startedAt,
+        endedAt,
+        state: turnState(chunk),
+        model: null,
+        stop: null,
+        retry: null,
+        result: null,
+        problem: null,
+        steps: chunk.map(stepOf),
+        omitted: 0,
+        files: { changed: changedFiles(chunk), omitted: 0, partial: false },
+      };
+      out.push({
+        conversationId,
+        conversationTitle,
+        agent: actor,
+        turn,
+        ...(isPerson ? { person: true } : {}),
+        kernelCells: chunk.map(c => c.cellId),
+      });
+    });
+  }
+  return out.sort((a, b) => a.turn.sentAt.localeCompare(b.turn.sentAt));
 }

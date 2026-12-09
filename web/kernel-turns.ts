@@ -3,6 +3,7 @@ import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contract.generated.js';
 import { notebookWork } from '../src/kernel-work.js';
 import { notebookNames } from './explore.js';
+import { terminalName } from './terminal-turns.js';
 import type { EventMark } from '../src/timeline-events.js';
 import type { GraphTurn } from '../src/work-graph.js';
 
@@ -25,13 +26,20 @@ export function useNotebookTurns(client: BrowserClient, snapshot: WorkspaceSnaps
     });
     return () => { live = false; };
   }, [available, client, snapshot.cursor, snapshot.project.id]);
-  const human = useMemo(() => notebookWork(state.cells, notebookNames(snapshot.compositions)), [state.cells, snapshot.compositions]);
-  return { turns: [...turns, ...human], loading: state.loading, problem: state.problem, omitted: state.omitted };
+  const owners = useMemo(() => (snapshot.conversations ?? []).map(c => ({ conversationId: c.conversationId, principal: c.principal ?? null })), [snapshot.conversations]);
+  const principalName = terminalName(snapshot);
+  const notebookTurns = useMemo(() => notebookWork(state.cells, notebookNames(snapshot.compositions), {
+    includeExternal: true,
+    existingTurns: turns,
+    owners,
+    principalName,
+  }), [state.cells, snapshot.compositions, turns, owners, snapshot.agents]);
+  return { turns: [...turns, ...notebookTurns], loading: state.loading, problem: state.problem, omitted: state.omitted };
 }
 
-// Once a human cell is represented as a Graph step, its plugin timeline mark is
+// Once a Notebook cell is represented as a Graph step, its plugin timeline mark is
 // the same fact and must not be drawn a second time below the graph.
 export function withoutGraphNotebookMarks(marks: readonly EventMark[], turns: readonly GraphTurn[]) {
-  const cells = new Set(turns.filter(t => t.person).flatMap(t => t.kernelCells ?? []));
+  const cells = new Set(turns.flatMap(t => t.kernelCells ?? []));
   return marks.filter(mark => !(mark.source === 'kernel.events' && cells.has(mark.key.slice('kernel.events:'.length))));
 }

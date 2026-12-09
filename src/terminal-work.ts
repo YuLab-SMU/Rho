@@ -68,3 +68,103 @@ export function terminalWork(turns: readonly GraphTurn[], commands: readonly Ter
   }
   return out;
 }
+
+export interface ConsoleCommandRecord {
+  commandId: string;
+  command: string;
+  cwd: string;
+  by: string;
+  startedAt: string;
+  endedAt: string | null;
+  state: string;
+  exit: { code: number | null; signal: string | null } | null;
+  problem: string | null;
+}
+
+function consoleStep(command: ConsoleCommandRecord): ConversationStep {
+  const running = command.state === 'running';
+  const failed = command.state === 'failed' || command.state === 'stopped' || (command.exit?.code !== null && command.exit?.code !== undefined && command.exit.code !== 0);
+  const outcome: NonNullable<ConversationStep['outcome']> = running ? 'requested'
+    : command.state === 'completed' || command.state === 'failed' || command.state === 'stopped' ? 'returned'
+    : 'unknown';
+  return {
+    kind: 'tool',
+    id: 'console:' + command.commandId,
+    at: command.endedAt ?? command.startedAt,
+    startedAt: command.startedAt,
+    tool: 'Bash',
+    operation: 'console.run',
+    toolKind: 'execute',
+    detail: command.command,
+    outcome,
+    ...(failed ? { failed: true } : {}),
+    ...(typeof command.exit?.code === 'number' ? { exitCode: command.exit.code } : {}),
+  };
+}
+
+// Non-interactive console.run commands not already inside an owned conversation turn become
+// first-class Graph turns, symmetric with terminalWork.
+export function consoleCommandWork(
+  turns: readonly GraphTurn[],
+  commands: readonly ConsoleCommandRecord[],
+  owners: readonly TerminalOwner[],
+  name: (principal: string) => string,
+  now: number,
+): GraphTurn[] {
+  if (!commands.length) return [...turns];
+  const conversationsOf = new Map<string, Set<string>>();
+  for (const o of owners) if (o.principal) conversationsOf.set(o.principal, (conversationsOf.get(o.principal) ?? new Set()).add(o.conversationId));
+  const added = new Map<GraphTurn, ConversationStep[]>(), rest: ConsoleCommandRecord[] = [];
+  const ordered = [...commands].sort((a, b) => a.startedAt.localeCompare(b.startedAt));
+  for (const command of ordered) {
+    const mine = conversationsOf.get(command.by), at = time(command.startedAt) ?? now;
+    const turn = mine && turns.find(t => {
+      if (!mine.has(t.conversationId)) return false;
+      const start = time(t.turn.startedAt) ?? time(t.turn.sentAt) ?? Infinity, end = time(t.turn.endedAt) ?? (t.turn.state === 'running' ? now : start);
+      return at >= start - terminalWorkLimits.slackMs && at <= end + terminalWorkLimits.slackMs;
+    });
+    if (turn) added.set(turn, [...added.get(turn) ?? [], consoleStep(command)]);
+    else rest.push(command);
+  }
+  const out = turns.map(t => {
+    const steps = added.get(t);
+    return steps ? { ...t, turn: { ...t.turn, steps: [...t.turn.steps, ...steps].sort((a, b) => a.at.localeCompare(b.at)) } } : t;
+  });
+  const groups: ConsoleCommandRecord[][] = [], open = new Map<string, { group: ConsoleCommandRecord[]; last: number }>();
+  for (const command of rest) {
+    const at = time(command.startedAt) ?? now, run = open.get(command.by);
+    const end = command.state === 'running' ? now : time(command.endedAt) ?? at;
+    if (run && at - run.last <= terminalWorkLimits.gapMs) { run.group.push(command); run.last = Math.max(run.last, end); continue; }
+    const group = [command]; groups.push(group); open.set(command.by, { group, last: end });
+  }
+  for (const group of groups) {
+    const first = group[0]!, who = first.by, running = group.some(c => c.state === 'running');
+    const last = group.reduce((latest, c) => (c.endedAt ?? c.startedAt) > latest ? c.endedAt ?? c.startedAt : latest, first.startedAt);
+    const isPerson = who === personPrincipal || who === 'operator';
+    const agent = who === personPrincipal ? 'You' : who === 'operator' ? 'Operator' : name(who);
+    out.push({
+      conversationId: 'console:' + who + ':' + first.commandId,
+      conversationTitle: isPerson ? 'Console' : agent + ' in the console',
+      agent,
+      terminal: true,
+      ...(isPerson ? { person: true } : {}),
+      turn: {
+        id: 'cg-' + first.commandId,
+        by: who,
+        text: 'Ran in the console',
+        sentAt: first.startedAt,
+        startedAt: first.startedAt,
+        endedAt: running ? null : last,
+        state: running ? 'running' : 'completed',
+        model: null,
+        stop: null,
+        retry: null,
+        result: null,
+        problem: null,
+        omitted: 0,
+        steps: group.map(consoleStep),
+      },
+    });
+  }
+  return out;
+}

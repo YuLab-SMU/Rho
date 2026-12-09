@@ -950,6 +950,15 @@ export class RhoService {
         }
         return turns;
       },
+      readAgentLabels: async () => {
+        const labels: Record<string, string> = {};
+        for (const principal of this.state.principals) {
+          if (principal.projectId === p.id && principal.label) {
+            labels[principal.id] = principal.label;
+          }
+        }
+        return labels;
+      },
     };
   }
   // The project's skills, written by the person and their Agent. A change reaches open pages

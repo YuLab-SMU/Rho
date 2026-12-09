@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { notebookWork } from '../dist/kernel-work.js';
+import { consoleCommandWork } from '../dist/terminal-work.js';
 import { buildWorkGraph, foldVersions } from '../dist/work-graph.js';
 import { buildWorkLayers, trajectory } from '../dist/work-layers.js';
 
@@ -42,4 +43,54 @@ test('human Notebook cells become one person work line without duplicating the t
   assert.equal(lines[0].person, true);
   assert.equal(layers.nodes.get(layers.root).steps, 2);
   assert.equal(trajectory(layers, layers.root).length, 2);
+});
+
+test('includeExternal surfaces unclaimed operator and external Agent cells without double-counting claimed conversation cells', () => {
+  const cells = [
+    cell('k-op', 1, 'df = pd.read_csv("data/co2.csv")', { by: 'operator', files: [{ path: 'data/co2.csv', how: 'read' }] }),
+    cell('k-ext', 4, 'df.to_csv("results/summary.csv")', { by: 'agent:cdea9be8', files: [{ path: 'results/summary.csv', how: 'wrote' }] }),
+    cell('k-claimed-id', 8, 'print("inside native session")', { by: 'agent:native1' }),
+    cell('k-claimed-win', 12, 'print("inside owned ACP")', { by: 'agent:acp1' }),
+  ];
+  const existingTurns = [
+    {
+      conversationId: 'c-native',
+      conversationTitle: 'Claude session',
+      agent: 'Claude Code',
+      turn: {
+        id: 't1', by: 'person', text: 'Run it', sentAt: at(7), startedAt: at(7), endedAt: at(10), state: 'completed',
+        steps: [{ kind: 'tool', id: 's1', at: at(9), tool: 'rho_call', operation: 'kernel.run', detail: 'kernel.run', output: { text: 'cellId: k-claimed-id' }, outcome: 'returned' }],
+      },
+    },
+    {
+      conversationId: 'c-acp',
+      conversationTitle: 'ACP session',
+      agent: 'Claude Code',
+      turn: {
+        id: 't1', by: 'person', text: 'Run ACP', sentAt: at(11), startedAt: at(11), endedAt: at(14), state: 'completed',
+        steps: [{ kind: 'tool', id: 's2', at: at(12), tool: 'run', operation: 'kernel.run', detail: 'print("inside owned ACP")', outcome: 'returned' }],
+      },
+    },
+  ];
+  const turns = notebookWork(cells, {}, {
+    includeExternal: true,
+    existingTurns,
+    owners: [{ conversationId: 'c-acp', principal: 'agent:acp1' }],
+    principalName: p => p === 'agent:cdea9be8' ? 'promo-agent' : p,
+  });
+  assert.equal(turns.length, 2);
+  const opTurn = turns.find(t => t.turn.by === 'operator');
+  const extTurn = turns.find(t => t.turn.by === 'agent:cdea9be8');
+  assert.ok(opTurn && opTurn.person === true && opTurn.agent === 'Operator');
+  assert.ok(extTurn && !extTurn.person && extTurn.agent === 'promo-agent' && extTurn.conversationTitle === 'promo-agent · Notebook');
+  assert.deepEqual(extTurn.kernelCells, ['k-ext']);
+  assert.deepEqual(extTurn.turn.files.changed.map(f => f.path), ['results/summary.csv']);
+
+  // Non-interactive console.run records also surface symmetrically when unclaimed.
+  const withConsole = consoleCommandWork(turns, [
+    { commandId: 'cmd-1', command: 'Rscript analysis.R', cwd: root, by: 'operator', startedAt: at(20), endedAt: at(21), state: 'completed', exit: { code: 0, signal: null }, problem: null },
+  ], [], p => p, Date.parse(at(30)));
+  assert.equal(withConsole.length, 3);
+  assert.equal(withConsole[2].agent, 'Operator');
+  assert.equal(withConsole[2].turn.steps[0].operation, 'console.run');
 });

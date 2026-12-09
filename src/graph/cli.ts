@@ -2,6 +2,23 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { WorkLayersService } from './service.js';
+import { foundationPaths } from '../foundation.js';
+
+async function readColdAgentLabels(): Promise<Record<string, string>> {
+  const file = path.join(foundationPaths().state, 'principals.json');
+  try {
+    const principals = JSON.parse(await fs.readFile(file, 'utf8')) as Array<{ id?: string; label?: string }>;
+    const labels: Record<string, string> = {};
+    for (const p of Array.isArray(principals) ? principals : []) {
+      if (typeof p?.id === 'string' && typeof p?.label === 'string' && p.label) {
+        labels[p.id] = p.label;
+      }
+    }
+    return labels;
+  } catch {
+    return {};
+  }
+}
 
 export const graphCliUsage = `Inspect a project's layered work graph or emit a bounded SessionStart digest without starting any runtime:
   rho graph digest [PROJECT_FOLDER] [--project FOLDER] [--max-tokens 350] [--json] [--hook-json]
@@ -55,6 +72,7 @@ export async function graphCli(args: string[]): Promise<number> {
   if (!folder) return fail(1, `Project folder does not exist: ${rawFolder}`);
 
   const service = new WorkLayersService();
+  const coldPorts = { readAgentLabels: readColdAgentLabels };
   try {
     const project = { id: 'cli:' + path.basename(folder), root: folder, name: path.basename(folder) };
     if (sub === 'digest') {
@@ -62,7 +80,7 @@ export async function graphCli(args: string[]): Promise<number> {
       if (!Number.isFinite(maxTokens) || maxTokens < 50 || maxTokens > 2000) {
         return fail(2, 'Choose --max-tokens between 50 and 2000.');
       }
-      const res = await service.digest(project, maxTokens);
+      const res = await service.digest(project, maxTokens, coldPorts);
       if (values['hook-json']) {
         process.stdout.write(JSON.stringify({
           hookSpecificOutput: {
@@ -92,7 +110,7 @@ export async function graphCli(args: string[]): Promise<number> {
       ...(values.before ? { before: values.before } : {}),
       ...(limit !== undefined && Number.isFinite(limit) ? { limit } : {}),
       ...(values.cursor ? { cursor: values.cursor } : {}),
-    });
+    }, coldPorts);
     if (values.json) {
       process.stdout.write(JSON.stringify(result) + '\n');
     } else {

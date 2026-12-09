@@ -655,3 +655,74 @@ test('G5: Wire-Schema 4-vendor strictness, >200 children cursor pagination, corr
     await fs.rm(envDir, { recursive: true, force: true });
   }
 });
+
+test('G6: Symmetric external Notebook ingestion, immediate <100ms disk-signature staleness, and section file inheritance', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-g6-symmetric-'));
+  const service = new WorkLayersService({ nativeSources: { claudeDir: path.join(dir, 'no-claude'), codexDir: path.join(dir, 'no-codex') } });
+  try {
+    await fs.mkdir(path.join(dir, 'data'), { recursive: true });
+    await fs.mkdir(path.join(dir, 'results'), { recursive: true });
+    await fs.mkdir(path.join(dir, '.rho', 'plugins', 'kernel'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'data', 'co2.csv'), 'year,ppm\n1959,315.97\n2024,424.61\n');
+    await fs.writeFile(path.join(dir, 'results', 'summary.csv'), 'metric,value\nslope,1.672\n');
+
+    // 1. Notes-only project (0 steps) with section-level dataset declaration & bare filename reference:
+    //    must report tracked files > 0 and detect disk edits made immediately (<100ms, inside 2.5s window).
+    await fs.writeFile(path.join(dir, 'project-notes.md'), [
+      '# Project notes',
+      '',
+      '## Mauna Loa CO2 trend',
+      '',
+      '### Data & methods',
+      '- Analyzed monthly CO2 records from `data/co2.csv`.',
+      '',
+      '### Key results',
+      '- Mean annual growth rate is 1.672 ppm/yr (`summary.csv`).',
+      '- Seasonal amplitude exceeds 6 ppm across the full record.',
+    ].join('\n'));
+
+    const project = { id: 'p-g6', root: dir, name: 'co2-study' };
+    const firstDigest = await service.digest(project, 400);
+    assert.match(firstDigest.digest, /1 work lines \(0 steps, 2 files, 2 claims, 0 stale\)/);
+
+    // Modify data/co2.csv immediately (<100ms after notes creation — previously swallowed by 2.5s settleMs!).
+    await new Promise(r => setTimeout(r, 25));
+    await fs.writeFile(path.join(dir, 'data', 'co2.csv'), 'year,ppm\n1959,315.97\n2024,426.90\n2025,429.10\n');
+    const staleDigest = await service.digest(project, 400);
+    assert.match(staleDigest.digest, /1 stale/, `expected immediate staleness, got:\n${staleDigest.digest}`);
+
+    // 2. External Agent (`rho tool call --as promo-agent`) & operator Notebook cells without native Claude/Codex logs:
+    //    must appear symmetrically in the Work Graph with steps, files, and human-readable agent name.
+    const t0 = new Date().toISOString();
+    const t1 = new Date(Date.now() + 1000).toISOString();
+    await fs.writeFile(path.join(dir, '.rho', 'plugins', 'kernel', 'state.json'), JSON.stringify({
+      cells: [
+        {
+          cellId: 'k-op-1', changeId: 'c1', by: 'operator', sessionId: 'sess-1', language: 'r',
+          code: 'd <- read.csv("data/co2.csv")', purpose: 'Load CO2 series',
+          queuedAt: t0, startedAt: t0, endedAt: t0, state: 'done', number: 1,
+          outputs: [], bytes: 0, kept: 0, cut: false, interrupt: null, problem: null,
+          files: [{ path: 'data/co2.csv', how: 'read' }],
+        },
+        {
+          cellId: 'k-agent-1', changeId: 'c2', by: 'agent:cdea9be8', sessionId: 'sess-1', language: 'r',
+          code: 'write.csv(summary_df, "results/summary.csv")', purpose: 'Export updated trend summary',
+          queuedAt: t1, startedAt: t1, endedAt: t1, state: 'done', number: 2,
+          outputs: [], bytes: 0, kept: 0, cut: false, interrupt: null, problem: null,
+          observedFiles: [{ path: 'results/summary.csv', how: 'wrote' }],
+          files: [{ path: 'results/summary.csv', how: 'wrote' }],
+        },
+      ],
+    }));
+
+    const ports = { readAgentLabels: async () => ({ 'agent:cdea9be8': 'promo-agent' }) };
+    const afterCells = await service.digest(project, 400, ports);
+    assert.match(afterCells.digest, /\(2 steps, 2 files, 2 claims, /);
+    const proj = await service.projection(project, ports);
+    assert.ok(proj.turns.some(t => t.agent === 'promo-agent' && t.kernelCells?.includes('k-agent-1')));
+    assert.ok(proj.turns.some(t => t.agent === 'Operator' && t.kernelCells?.includes('k-op-1')));
+  } finally {
+    service.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

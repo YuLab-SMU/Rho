@@ -35,17 +35,76 @@ export interface ReconciledNotesResult {
   claimIds: Map<Statement, string>;
 }
 
-interface BoundResourceMap {
-  [path: string]: KeptVersion | null;
+interface BoundResourceEntry {
+  kept?: KeptVersion | null;
+  diskSig?: string | null;
 }
 
-function parseBoundResources(json: string): BoundResourceMap {
+interface BoundResourceMap {
+  [path: string]: BoundResourceEntry | KeptVersion | null;
+}
+
+function normalizeBoundEntry(raw: BoundResourceEntry | KeptVersion | null | undefined): BoundResourceEntry {
+  if (!raw || typeof raw !== 'object') return { kept: null, diskSig: null };
+  if ('resource' in raw && 'at' in raw) return { kept: raw as KeptVersion, diskSig: null };
+  return {
+    kept: (raw as BoundResourceEntry).kept ?? null,
+    diskSig: typeof (raw as BoundResourceEntry).diskSig === 'string' ? (raw as BoundResourceEntry).diskSig : null,
+  };
+}
+
+function parseBoundResources(json: string): Record<string, BoundResourceEntry> {
   try {
     const v = JSON.parse(json);
-    return v && typeof v === 'object' ? v : {};
+    if (!v || typeof v !== 'object') return {};
+    const out: Record<string, BoundResourceEntry> = {};
+    for (const [k, entry] of Object.entries(v as BoundResourceMap)) {
+      out[k] = normalizeBoundEntry(entry);
+    }
+    return out;
   } catch {
     return {};
   }
+}
+
+function buildBasenameResolver(knownFiles?: ReadonlySet<string>): (candidate: string) => string {
+  if (!knownFiles || knownFiles.size === 0) return p => p;
+  const byBase = new Map<string, string[]>();
+  for (const rel of knownFiles) {
+    const base = rel.split('/').pop() ?? rel;
+    byBase.set(base, [...(byBase.get(base) ?? []), rel]);
+  }
+  return candidate => {
+    if (knownFiles.has(candidate)) return candidate;
+    if (!candidate.includes('/')) {
+      const hits = byBase.get(candidate);
+      if (hits && hits.length === 1) return hits[0]!;
+    }
+    return candidate;
+  };
+}
+
+function extractBareKnownPaths(source: string, knownFiles?: ReadonlySet<string>): string[] {
+  if (!knownFiles || knownFiles.size === 0) return [];
+  const found: string[] = [];
+  for (const rel of knownFiles) {
+    if (rel === 'project-notes.md') continue;
+    const base = rel.split('/').pop() ?? rel;
+    if (base.length < 4 || !base.includes('.')) continue;
+    const escapedRel = rel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const escapedBase = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const reRel = new RegExp(`(?<![\\w./-])${escapedRel}(?![\\w./-])`);
+    const reBase = new RegExp(`(?<![\\w./-])${escapedBase}(?![\\w./-])`);
+    if (reRel.test(source)) {
+      if (!found.includes(rel)) found.push(rel);
+    } else if (reBase.test(source)) {
+      // Only match bare basename if unambiguous across project files.
+      let count = 0;
+      for (const other of knownFiles) if ((other.split('/').pop() ?? other) === base) count += 1;
+      if (count === 1 && !found.includes(rel)) found.push(rel);
+    }
+  }
+  return found;
 }
 
 export function reconcileNotesLedger(options: {
@@ -54,6 +113,8 @@ export function reconcileNotesLedger(options: {
   versions: NotesVersion[];
   keptOf: (path: string) => KeptVersion[];
   changedAt: (path: string) => number | null;
+  diskSigOf?: (path: string) => string | null;
+  knownFiles?: ReadonlySet<string>;
   makersByPath: ReadonlyMap<string, readonly MakerTouchCandidate[]>;
   latestNotesStep?: { stepId: string | null; turn: string | null; at: number } | null;
   store?: WorkGraphSqliteStore | null;
@@ -62,6 +123,37 @@ export function reconcileNotesLedger(options: {
 }): ReconciledNotesResult {
   const settleMs = options.settleMs ?? 2500;
   const meanings = notesMeaning(options.notesText);
+  const resolveKnownPath = buildBasenameResolver(options.knownFiles);
+  // Enrich links with unambiguous project filenames and section-level Data/Files fallback
+  // when a finding omits repeating the section's declared dataset/result path.
+  if (options.knownFiles && options.knownFiles.size > 0) {
+    for (const section of meanings) {
+      const sectionFallbackPaths: string[] = [];
+      for (const stmt of section.statements) {
+        stmt.links = [...new Set(stmt.links.map(resolveKnownPath))];
+        for (const alt of stmt.alternatives ?? []) {
+          alt.links = [...new Set(alt.links.map(resolveKnownPath))];
+        }
+        if (stmt.kind === 'method' || stmt.kind === 'file') {
+          const candidates = stmt.links.length ? stmt.links : extractBareKnownPaths(stmt.source, options.knownFiles);
+          for (const p of candidates) {
+            if (p !== 'project-notes.md' && !sectionFallbackPaths.includes(p)) sectionFallbackPaths.push(p);
+          }
+        }
+      }
+      for (const stmt of section.statements) {
+        if (stmt.kind !== 'finding' && stmt.kind !== 'choice') continue;
+        if (stmt.links.length === 0) {
+          const inline = extractBareKnownPaths(stmt.source, options.knownFiles);
+          if (inline.length > 0) {
+            stmt.links = inline;
+          } else if (sectionFallbackPaths.length > 0) {
+            stmt.links = [...sectionFallbackPaths];
+          }
+        }
+      }
+    }
+  }
   const traces = new Map<Statement, Trace>();
   const claimIds = new Map<Statement, string>();
 
@@ -186,7 +278,7 @@ export function reconcileNotesLedger(options: {
       let substantiveAt: number;
       let substantiveTurn: string | null;
       let substantiveStep: string | null;
-      let boundMap: BoundResourceMap = {};
+      let boundMap: Record<string, BoundResourceEntry> = {};
 
       if (existing && existing.substantiveSig === stmt.substantiveSig) {
         // Typo / formatting / line-shift edit only: DO NOT advance substantiveAt!
@@ -216,30 +308,43 @@ export function reconcileNotesLedger(options: {
         substantiveStep = fallbackStep;
       }
 
-      // Bind each referenced path to its captured version at `substantiveAt` (if not already bound)
+      // Bind each referenced path to its captured version and disk signature at `substantiveAt`
       // and check for post-`substantiveAt` changes + exact `changedByStep` attribution!
-      const nextBound: BoundResourceMap = {};
+      const nextBound: Record<string, BoundResourceEntry> = {};
       const traceFiles: Trace['files'] = allPaths.map(path => {
         const kept = [...options.keptOf(path)].sort((a, b) => a.at - b.at);
-        const priorBound = boundMap[path] ?? null;
+        const priorEntry = boundMap[path];
+        const priorBound = priorEntry?.kept ?? null;
         const bound = priorBound
           ?? [...kept].reverse().find(k => k.at <= substantiveAt + 1000)
           ?? (snapHit ? null : kept.at(-1) ?? null);
-        nextBound[path] = bound;
+        const currentDiskSig = options.diskSigOf?.(path) ?? null;
+        const birthDiskSig = priorEntry?.diskSig ?? currentDiskSig;
+        nextBound[path] = {
+          kept: bound,
+          ...(birthDiskSig !== null ? { diskSig: birthDiskSig } : {}),
+        };
 
         const diskChanged = options.changedAt(path);
         const lastKept = kept.at(-1);
         const postMakers = (options.makersByPath.get(path) ?? []).filter(m => m.at > substantiveAt + 1000);
         const latestMaker = postMakers.at(-1) ?? null;
+        // Deterministic disk-change detection: once a claim was observed with a concrete disk
+        // signature (`bytes:mtimeMs`), any subsequent file change marks it stale immediately
+        // without a 2.5s static-timestamp dead zone.
+        const diskSigChanged = priorEntry?.diskSig !== undefined
+          && priorEntry.diskSig !== null
+          && currentDiskSig !== null
+          && currentDiskSig !== priorEntry.diskSig;
 
         let later: Trace['files'][number]['later'] = false;
         if (bound) {
           if (kept.some(k => k.at > Math.max(bound.at, substantiveAt) + 1000 && k.resource.version !== bound.resource.version)) {
             later = 'kept';
-          } else if (latestMaker || (diskChanged !== null && diskChanged > Math.max(lastKept?.at ?? 0, substantiveAt) + settleMs)) {
+          } else if (latestMaker || diskSigChanged || (diskChanged !== null && diskChanged > Math.max(lastKept?.at ?? 0, substantiveAt) + settleMs)) {
             later = 'written';
           }
-        } else if (latestMaker || (diskChanged !== null && diskChanged > substantiveAt + settleMs)) {
+        } else if (latestMaker || diskSigChanged || (diskChanged !== null && diskChanged > substantiveAt + settleMs)) {
           later = 'written';
         }
 
