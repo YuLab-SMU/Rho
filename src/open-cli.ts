@@ -5,8 +5,9 @@ import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { RhoClient } from './client.js';
 import { defaultProjectsDirectory, defaultStateDirectory } from './agent-connect.js';
-import { connection, holds, lockRecord, openInBrowser, processAlive, rhoCommand, startInBackground } from './background.js';
+import { connection, holds, lockRecord, openInBrowser, processAlive, rhoCommand, startInBackground, warnIfStaleService } from './background.js';
 import { findProject, grantReply } from './connect-cli.js';
+import { running } from './running.js';
 
 // `rho open` is what a person means by "start this project with Rho": Rho running, this folder one
 // of its projects, and the folder's page open in their browser. Agents asked to do that spent
@@ -23,11 +24,13 @@ unless --root is given. A no-flag quick start silently adopts existing ~/Rho/pro
 START_OPTIONS such as --agent-backend codex-acp or --rscript PATH still apply.
 The reply says what to tell the person and how an Agent works in the project.
 `;
-export const removeUsage = `Take a folder off Rho's list of projects. The folder, its files and the records Rho keeps in it
+export const removeUsage = `Take one or more folders off Rho's list of projects. The folder, its files and the records Rho keeps in it
 stay as they are, and rho open FOLDER lists it again as it was:
-  rho remove [FOLDER] [--stop] [--state-dir SERVICE_STATE] [--json]
+  rho remove [FOLDER ...] [--stop] [--state-dir SERVICE_STATE] [--json]
+  rho remove --missing [--stop] [--state-dir SERVICE_STATE] [--json]
 FOLDER is the project's own folder (the current folder without it); one that is no longer on disk
-is named by the path it had. Work Rho runs in the project (an Agent answering, live sessions,
+is named by the path it had. Pass multiple folders, or --missing to remove every registered project
+whose folder no longer exists on disk. Work Rho runs in the project (an Agent answering, live sessions,
 terminals, running commands) is counted first, and then nothing is stopped or removed; --stop
 stops each as the person's and removes the project once all have ended. This is the person's
 command: an Agent runs it only when the person asked for that project to be removed.
@@ -107,6 +110,7 @@ export async function openCli(args: string[]): Promise<number> {
         : `Rho could not open ${folder}: ${text}`);
     }
   }
+  if (!started) await warnIfStaleService(state);
   const url = `${client.connection.url}/#project=${project.id}`;
   const browser = values['no-browser'] ? { opened: false, note: 'No browser was opened (--no-browser).' } : await openInBrowser(url);
   const log = path.join(state, 'rho.log');
@@ -138,35 +142,139 @@ export async function openCli(args: string[]): Promise<number> {
   return 0;
 }
 
+async function runningServices(given: string | null): Promise<{ up: { client: RhoClient; state: string }[]; error?: string }> {
+  const real = (place: string) => fs.realpath(place).catch(() => path.resolve(place));
+  const listed = given ? [given] : [...(await running()).map(note => note.stateDirectory), defaultStateDirectory()];
+  const states = [...new Map(await Promise.all(listed.map(async state => [await real(state), state] as const))).values()];
+  const up: { client: RhoClient; state: string }[] = [];
+  for (const state of states) {
+    let client: RhoClient;
+    try { client = await RhoClient.fromFile(path.join(state, 'connection.json')); }
+    catch { if (given) return { up: [], error: `No Rho has run with the state folder ${state}.` }; continue; }
+    try {
+      await client.call('project.list', {});
+      up.push({ client, state });
+    } catch (error) {
+      const e = error as { cause?: { code?: string }; error?: { message?: string }; message?: string };
+      if (e?.cause?.code === 'ECONNREFUSED') continue;
+      return { up, error: e?.error?.message ?? e?.message ?? String(error) };
+    }
+  }
+  return { up };
+}
+
 // `rho remove` is the cross on a project's row, from a shell: the same operation, as the person
 // at this machine. Only the project whose own folder is named is removed, never the one a folder
 // lies in, and a folder that is gone from disk still names its project.
 export async function removeCli(args: string[]): Promise<number> {
   let parsed;
-  try { parsed = parseArgs({ args, allowPositionals: true, options: { 'state-dir': { type: 'string' }, stop: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean' } } }); }
+  try { parsed = parseArgs({ args, allowPositionals: true, options: { 'state-dir': { type: 'string' }, stop: { type: 'boolean' }, missing: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean' } } }); }
   catch (error) { return fail(2, messageOf(error) + '\n\n' + removeUsage); }
   const { values, positionals } = parsed;
   if (values.help) { process.stdout.write(removeUsage); return 0; }
-  if (positionals.length > 1) return fail(2, 'Give one folder; quote it if it has spaces.\n\n' + removeUsage);
+  if (values.missing && positionals.length) return fail(2, 'Do not pass folder arguments together with --missing.\n\n' + removeUsage);
+  const given = values['state-dir'] ? path.resolve(values['state-dir']) : null;
   // A folder that is gone is named by the path it had, under the folder that still holds its place.
   const real = (place: string): Promise<string> => fs.realpath(place).catch(async () => { const parent = path.dirname(path.resolve(place)); return parent === path.resolve(place) ? parent : path.join(await real(parent), path.basename(place)); });
-  const asked = path.resolve(positionals[0] ?? process.cwd()), folder = await real(asked);
-  const search = await findProject(folder, values['state-dir'] ? path.resolve(values['state-dir']) : null);
-  let hit: { client: RhoClient; state: string; project: { id: string; root: string } } | null = null;
-  if (search.found) {
-    if (await real(search.found.project.root) !== folder) return fail(1, `${folder} lies in the project ${search.found.project.root}. Name that folder to take the project off Rho's list.`);
-    hit = search.found;
-  } else {
-    if (!search.running.length) return fail(1, /^No Rho has run/.test(search.message) ? search.message : `Rho is not running, and its list of projects changes only while it runs. Start it (${rhoCommand}), then run this again.`);
-    for (const up of search.running) {
-      const projects = await up.client.call('project.list', {}).catch(() => []);
-      for (const project of projects) if (await real(project.root) === folder) { hit = { ...up, project }; break; }
-      if (hit) break;
-    }
-    if (!hit) return fail(1, `${folder} is not one of Rho's projects.`);
-  }
   const words = (n: Record<string, number>) => [[n.conversations, 'Agent answering', 'Agents answering'], [n.sessions, 'live session', 'live sessions'], [n.terminals, 'terminal', 'terminals'], [n.commands, 'running command', 'running commands']]
     .filter(([count]) => count).map(([count, one, many]) => `${count} ${count === 1 ? one : many}`).join(', ');
+
+  // --missing: remove every registered project whose folder no longer exists on disk.
+  if (values.missing) {
+    const services = await runningServices(given);
+    if (services.error) return fail(1, services.error);
+    if (!services.up.length) return fail(1, `Rho is not running, and its list of projects changes only while it runs. Start it (${rhoCommand}), then run this again.`);
+    const targets: { client: RhoClient; state: string; project: { id: string; root: string; name?: string } }[] = [];
+    for (const up of services.up) {
+      const projects = await up.client.call('project.list', {}).catch(() => []);
+      for (const project of projects) {
+        const exists = !project.missingRoot && await fs.stat(project.root).then(stat => stat.isDirectory(), () => false);
+        if (!exists) targets.push({ ...up, project });
+      }
+    }
+    if (!targets.length) {
+      if (values.json) process.stdout.write(JSON.stringify({ removed: [] }) + '\n');
+      else process.stdout.write('No registered project points to a missing folder on disk.\n');
+      return 0;
+    }
+    const removed: { projectId: string; folder: string; state: string; stopped: Record<string, number> }[] = [];
+    const refused: { projectId: string; folder: string; state: string; kind: string; message: string; running?: Record<string, number> }[] = [];
+    for (const target of targets) {
+      try {
+        const reply = await target.client.call('project.remove', { projectId: target.project.id, ...(values.stop ? { stop: true } : {}) });
+        removed.push({ projectId: reply.project.id, folder: reply.project.root, state: target.state, stopped: reply.stopped });
+      } catch (error) {
+        const e = (error as { error?: { kind?: string; message?: string; details?: { running?: Record<string, number> } } }).error;
+        refused.push({ projectId: target.project.id, folder: target.project.root, state: target.state, kind: e?.kind ?? 'failed', message: messageOf(error), ...(e?.details?.running ? { running: e.details.running } : {}) });
+      }
+    }
+    if (values.json) {
+      process.stdout.write(JSON.stringify({ removed, ...(refused.length ? { refused } : {}) }) + '\n');
+      return refused.length ? 1 : 0;
+    }
+    for (const item of removed) {
+      process.stdout.write(`Removed missing project ${JSON.stringify(path.basename(item.folder))} (${item.folder})${words(item.stopped) ? ` (stopped ${words(item.stopped)})` : ''}.\n`);
+    }
+    for (const item of refused) {
+      process.stderr.write(`Could not remove ${item.folder}: ${item.message}${item.running && !values.stop ? ` (re-run with --stop)` : ''}\n`);
+    }
+    return refused.length ? 1 : 0;
+  }
+
+  const resolveTarget = async (folderPath: string) => {
+    const folder = await real(path.resolve(folderPath));
+    const search = await findProject(folder, given);
+    if (search.found) {
+      if (await real(search.found.project.root) !== folder) {
+        return { error: `${folder} lies in the project ${search.found.project.root}. Name that folder to take the project off Rho's list.` };
+      }
+      return { hit: search.found };
+    }
+    if (!search.running.length) {
+      return { error: /^No Rho has run/.test(search.message) ? search.message : `Rho is not running, and its list of projects changes only while it runs. Start it (${rhoCommand}), then run this again.` };
+    }
+    for (const up of search.running) {
+      const projects = await up.client.call('project.list', {}).catch(() => []);
+      for (const project of projects) if (await real(project.root) === folder) return { hit: { ...up, project } };
+    }
+    return { error: `${folder} is not one of Rho's projects.` };
+  };
+
+  // Multi-folder mode: remove each listed project and report per-folder results.
+  if (positionals.length > 1) {
+    const removed: { projectId: string; folder: string; state: string; stopped: Record<string, number> }[] = [];
+    const refused: { folder: string; kind: string; message: string; running?: Record<string, number> }[] = [];
+    for (const rawFolder of positionals) {
+      const resolved = await resolveTarget(rawFolder);
+      if (!resolved.hit) {
+        refused.push({ folder: path.resolve(rawFolder), kind: 'not_found', message: resolved.error! });
+        continue;
+      }
+      try {
+        const reply = await resolved.hit.client.call('project.remove', { projectId: resolved.hit.project.id, ...(values.stop ? { stop: true } : {}) });
+        removed.push({ projectId: reply.project.id, folder: reply.project.root, state: resolved.hit.state, stopped: reply.stopped });
+      } catch (error) {
+        const e = (error as { error?: { kind?: string; message?: string; details?: { running?: Record<string, number> } } }).error;
+        refused.push({ folder: resolved.hit.project.root, kind: e?.kind ?? 'failed', message: messageOf(error), ...(e?.details?.running ? { running: e.details.running } : {}) });
+      }
+    }
+    if (values.json) {
+      process.stdout.write(JSON.stringify({ removed, ...(refused.length ? { refused } : {}) }) + '\n');
+      return refused.length ? 1 : 0;
+    }
+    for (const item of removed) {
+      process.stdout.write(`Removed ${JSON.stringify(path.basename(item.folder))} (${item.folder})${words(item.stopped) ? ` (stopped ${words(item.stopped)})` : ''}.\n`);
+    }
+    for (const item of refused) {
+      process.stderr.write(`Could not remove ${item.folder}: ${item.message}\n`);
+    }
+    return refused.length ? 1 : 0;
+  }
+
+  // Single-folder mode (preserves exact existing JSON and text contracts).
+  const resolved = await resolveTarget(positionals[0] ?? process.cwd());
+  if (!resolved.hit) return fail(1, resolved.error!);
+  const hit = resolved.hit;
   let reply;
   try { reply = await hit.client.call('project.remove', { projectId: hit.project.id, ...(values.stop ? { stop: true } : {}) }); }
   catch (error) {
@@ -211,9 +319,22 @@ export async function toolCli(args: string[]): Promise<number> {
   if (!folder) return fail(1, `There is no folder ${asked}.`);
   const search = await findProject(folder, values['state-dir'] ? path.resolve(values['state-dir']) : null);
   if (!search.found) return fail(search.code, search.message);
+  await warnIfStaleService(search.found.state);
   let file: string;
   try { file = (await grantReply(search.found.client, search.found.project, session)).connectionFile; }
   catch (error) { return fail(1, messageOf(error)); }
+
+  const inputObj = input && typeof input === 'object' && !Array.isArray(input)
+    ? input as Record<string, unknown>
+    : null;
+  // For `rho tool resolve`, default to 64 KiB pages and drain `next` cursors on the same MCP
+  // subprocess (bounded to 8 pages / 256 KiB) when the caller did not pass explicit pagination.
+  const autoDrainResolve = tool === 'resolve'
+    && inputObj !== null
+    && (inputObj.cursor === undefined || inputObj.cursor === null)
+    && inputObj.maxBytes === undefined;
+  const resolvePageLimit = 8;
+  const resolveTotalBytesBudget = 256 * 1024;
 
   const version = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8')).version as string;
   const child = spawn(process.execPath, [fileURLToPath(new URL('./cli.js', import.meta.url)), '--mcp', file], { stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
@@ -222,6 +343,12 @@ export async function toolCli(args: string[]): Promise<number> {
   const send = (message: object) => child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
   const reply = await new Promise<{ code: number; text: string }>(resolve => {
     let buffered = '';
+    let expectedId = 2;
+    let resolvePages = 0;
+    let resolveTotalBytes = 0;
+    const seenRefs = new Set<string>();
+    const mergedItems: unknown[] = [];
+
     child.stdout.setEncoding('utf8').on('data', chunk => {
       buffered += chunk;
       let end;
@@ -232,16 +359,42 @@ export async function toolCli(args: string[]): Promise<number> {
         if (message.id === 1) {
           if (message.error) return resolve({ code: 1, text: `Rho's MCP server refused to start: ${message.error.message}` });
           send({ method: 'notifications/initialized' });
-          send(tool === 'list' ? { id: 2, method: 'tools/list' }
-            : tool === 'skills' ? (skillTarget ? { id: 2, method: 'skills/get', params: { id: skillTarget, uri: skillTarget } } : { id: 2, method: 'skills/list', params: {} })
-            : { id: 2, method: 'tools/call', params: { name: 'rho_' + tool, arguments: input } });
-        } else if (message.id === 2) {
+          const firstArgs = autoDrainResolve ? { ...inputObj, maxBytes: 65536 } : input;
+          send(tool === 'list' ? { id: expectedId, method: 'tools/list' }
+            : tool === 'skills' ? (skillTarget ? { id: expectedId, method: 'skills/get', params: { id: skillTarget, uri: skillTarget } } : { id: expectedId, method: 'skills/list', params: {} })
+            : { id: expectedId, method: 'tools/call', params: { name: 'rho_' + tool, arguments: firstArgs } });
+        } else if (message.id === expectedId) {
           if (message.error) return resolve({ code: 1, text: `rho_${tool} failed: ${message.error.message}` });
           if (tool === 'list') return resolve({ code: 0, text: JSON.stringify({ tools: (message.result?.tools ?? []).map((t: { name: string; description?: string; inputSchema?: unknown }) => ({ tool: t.name.replace(/^rho_/, ''), description: t.description, input: t.inputSchema })) }, null, 1) });
           if (tool === 'skills') return resolve({ code: 0, text: JSON.stringify(message.result ?? {}, null, 2) });
           const text = message.result?.structuredContent && typeof message.result.structuredContent === 'object'
             ? JSON.stringify({ apiVersion: '2.0', ok: !message.result?.isError, value: message.result.structuredContent })
             : (message.result?.content ?? []).map((part: { text?: string }) => part.text ?? '').join('');
+          if (autoDrainResolve && !message.result?.isError) {
+            try {
+              const parsedReply = JSON.parse(text) as { ok?: boolean; value?: { items?: Array<{ ref?: string }>; complete?: boolean; next?: string | null; [k: string]: unknown }; [k: string]: unknown };
+              if (parsedReply?.ok && parsedReply.value && Array.isArray(parsedReply.value.items)) {
+                resolvePages += 1;
+                resolveTotalBytes += Buffer.byteLength(text, 'utf8');
+                for (const item of parsedReply.value.items) {
+                  const ref = typeof item?.ref === 'string' ? item.ref : null;
+                  if (ref && seenRefs.has(ref)) continue;
+                  if (ref) seenRefs.add(ref);
+                  mergedItems.push(item);
+                }
+                const nextCursor = typeof parsedReply.value.next === 'string' && parsedReply.value.next ? parsedReply.value.next : null;
+                if (!parsedReply.value.complete && nextCursor && resolvePages < resolvePageLimit && resolveTotalBytes < resolveTotalBytesBudget) {
+                  expectedId += 1;
+                  send({ id: expectedId, method: 'tools/call', params: { name: 'rho_resolve', arguments: { ...inputObj, maxBytes: 65536, cursor: nextCursor } } });
+                  continue;
+                }
+                if (resolvePages > 1) {
+                  const mergedEnvelope = { ...parsedReply, value: { ...parsedReply.value, items: mergedItems } };
+                  return resolve({ code: 0, text: JSON.stringify(mergedEnvelope) });
+                }
+              }
+            } catch { /* fall back to raw page text */ }
+          }
           return resolve({ code: message.result?.isError ? 1 : 0, text });
         }
       }

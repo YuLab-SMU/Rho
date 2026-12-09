@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { checkServiceBuildFreshness } from './build-stamp.js';
 
 export const foundationSchemaVersion = 1;
 export const defaultFoundationBudgets = {
@@ -503,6 +504,35 @@ async function inspectInstalledRhoSkills(paths: FoundationPaths, manifest: Found
   return { checked, stale: checked.filter(item => item.state === 'stale').map(item => item.dir) };
 }
 
+async function inspectRunningServiceBuilds(paths: FoundationPaths) {
+  const seen = new Set<string>();
+  const candidates: string[] = [];
+  const add = (dir: string) => {
+    const resolved = path.resolve(dir);
+    if (!seen.has(resolved)) { seen.add(resolved); candidates.push(resolved); }
+  };
+  add(paths.state);
+  const notesDir = path.join(paths.runtime, 'running');
+  for (const entry of await fs.readdir(notesDir).catch(() => [] as string[])) {
+    if (!entry.endsWith('.json')) continue;
+    const note = await readFoundationJson<{ stateDirectory?: unknown; pid?: unknown } | null>(path.join(notesDir, entry), null);
+    if (typeof note?.stateDirectory === 'string' && typeof note.pid === 'number' && processAlive(note.pid)) {
+      add(note.stateDirectory);
+    }
+  }
+  const checked: Array<{ stateDirectory: string; pid: number } & Awaited<ReturnType<typeof checkServiceBuildFreshness>>> = [];
+  for (const stateDir of candidates) {
+    const conn = await readFoundationJson<{ pid?: unknown; version?: unknown; buildId?: unknown; startedAt?: unknown } | null>(path.join(stateDir, 'connection.json'), null);
+    const lock = await readFoundationJson<{ pid?: number; startedAt?: string } | null>(path.join(stateDir, 'service.lock'), null);
+    if (!conn || !lock) continue;
+    const pid = typeof lock.pid === 'number' ? lock.pid : (typeof conn.pid === 'number' ? conn.pid : null);
+    if (pid === null || !processAlive(pid)) continue;
+    const freshness = await checkServiceBuildFreshness(stateDir, conn, lock);
+    checked.push({ stateDirectory: stateDir, pid, ...freshness });
+  }
+  return checked;
+}
+
 async function inspectRegisteredProjects(paths: FoundationPaths) {
   const file = path.join(paths.state, 'projects.json');
   const projects = await readFoundationJson<Array<{ id?: string; root?: string; name?: string }>>(file, []);
@@ -568,9 +598,38 @@ export async function doctorFoundation(paths = foundationPaths(), options: { sca
   const pluginRoot = process.env.RHO_PLUGINS_ROOT;
   const plugins = pluginRoot ? await readFoundationJson<{ name?: string; version?: string } | null>(path.join(pluginRoot, 'package.json'), null) : null;
   checks.push(check('components', identity || plugins || process.env.RHO_CORE_BINARY ? 'ok' : 'unknown', `Rho${identity ? ` ${identity.version}` : ''}${plugins ? `, Plugins ${plugins.version ?? 'unknown'}` : ''}${process.env.RHO_CORE_BINARY ? `, Core ${path.resolve(process.env.RHO_CORE_BINARY)}` : ''}.`, identity || plugins || process.env.RHO_CORE_BINARY ? undefined : 'Set RHO_CORE_BINARY/RHO_PLUGINS_ROOT or run from the selected component composition.', { rho: identity, plugins, core: process.env.RHO_CORE_BINARY ?? null }));
+  const serviceBuilds = await inspectRunningServiceBuilds(paths);
+  const staleBuilds = serviceBuilds.filter(item => item.staleBuild);
+  if (staleBuilds.length) {
+    const cmd = paths.platform === 'win32' ? 'rho.cmd' : 'rho';
+    const first = staleBuilds[0]!;
+    checks.push(check(
+      'service-build',
+      'warn',
+      `${staleBuilds.length} running Rho service(s) are serving an older build than disk (${staleBuilds.map(item => `pid ${item.pid}: ${item.runningBuildId ?? item.runningVersion ?? 'pre-stamp'} != ${item.currentBuildId}`).join('; ')}).`,
+      `Restart Rho (${cmd} --stop --state-dir "${first.stateDirectory}" && ${cmd} --background --state-dir "${first.stateDirectory}") to load the current build.`,
+      { checked: serviceBuilds },
+    ));
+  } else if (serviceBuilds.length) {
+    checks.push(check(
+      'service-build',
+      'ok',
+      `${serviceBuilds.length} running Rho service(s) match the current build (${serviceBuilds[0]!.currentBuildId}).`,
+      undefined,
+      { checked: serviceBuilds },
+    ));
+  }
   const registeredProjects = await inspectRegisteredProjects(paths);
   if (registeredProjects.missing.length) {
-    checks.push(check('projects', 'warn', `${registeredProjects.missing.length} of ${registeredProjects.total} registered project(s) point to folders no longer on disk.`, `Run rho remove "${registeredProjects.missing[0]!.root}" to clean stale project entries.`, registeredProjects));
+    const shown = registeredProjects.missing.slice(0, 5).map(item => item.root);
+    const more = registeredProjects.missing.length > shown.length ? ` (+${registeredProjects.missing.length - shown.length} more)` : '';
+    checks.push(check(
+      'projects',
+      'warn',
+      `${registeredProjects.missing.length} of ${registeredProjects.total} registered project(s) point to folders no longer on disk: ${shown.join(', ')}${more}.`,
+      'Run rho remove --missing (or rho remove <folder> ...) to clean stale project entries.',
+      registeredProjects,
+    ));
   } else if (registeredProjects.total > 0) {
     checks.push(check('projects', 'ok', `All ${registeredProjects.total} registered project folder(s) exist on disk.`, undefined, { total: registeredProjects.total }));
   }

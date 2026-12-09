@@ -304,6 +304,8 @@ export class State {
     const project = this.projects.find(p => p.id === id);
     requireThat(project, 'not_found', 'Project is not registered.');
     requireThat(this.visible(project, principal), 'scope', 'Project is outside this credential’s selected folders.');
+    const rootExists = await fs.stat(project.root).then(stat => stat.isDirectory(), () => false);
+    requireThat(rootExists, 'not_found', `Registered project folder is missing on disk: ${project.root}. Recreate the folder or run "rho remove --missing" to clean stale entries.`, { projectId: project.id, path: project.root, missingRoot: true });
     if (principal.projectRoot && !principal.selectedProjects?.includes(project.id)) await confined(principal.projectRoot, path.relative(principal.projectRoot, project.root) || '.');
     if (project.nativeSelected || project.workspace) requireThat(await fs.realpath(project.root) === project.root, 'scope', 'The selected project folder changed. Select it again in the system dialog.');
     // A project opened at the service root has no relative path; '.' is that same place.

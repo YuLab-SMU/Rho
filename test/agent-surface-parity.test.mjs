@@ -9,9 +9,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { digest, parseSkillFile } from '@rho-workspace/plugin-contracts';
 import { mcpToolsForConnection } from '@rho-workspace/plugin-agent/mcp-entry';
 import { RhoService } from '../dist/server.js';
+import { BrowserClient } from '../dist/browser.js';
 import { CheckedClient as RhoClient } from './checked-client.mjs';
 import { doctorFoundation, foundationPaths, refreshInstalledRhoSkills, repairFoundation } from '../dist/foundation.js';
-import { installSkill } from '../dist/background.js';
+import { installSkill, serviceStatus } from '../dist/background.js';
+import { announce, withdraw } from '../dist/running.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const cli = path.join(root, 'dist', 'cli.js');
@@ -274,7 +276,15 @@ test('Runtime regressions: oneOf split error ranking, nullable props.notebook, m
     const doctorAfterDelete = await doctorFoundation(paths);
     const projectsCheck = doctorAfterDelete.checks.find(c => c.id === 'projects');
     assert.equal(projectsCheck?.state, 'warn');
-    assert.match(projectsCheck?.remedy ?? '', /rho remove/);
+    assert.ok(projectsCheck?.detail?.includes(doomed.root), 'doctor projects check should list the missing root path');
+    assert.match(projectsCheck?.remedy ?? '', /rho remove --missing/);
+
+    // `capture.export` also rejects a missing-root project cleanly before launching a browser.
+    const person = new BrowserClient({ url: service.url });
+    await assert.rejects(
+      person.call('capture.export', { projectId: doomed.id, mode: 'shot', format: 'png', page: 'overview' }),
+      err => err?.error?.kind === 'not_found' && err?.error?.details?.missingRoot === true,
+    );
 
     const shotDeleted = await runRho(['capture', 'shot', doomed.root, '--state-dir', paths.state, '--out', path.join(dir, 'nope.png')]);
     assert.notEqual(shotDeleted.code, 0);
@@ -283,6 +293,125 @@ test('Runtime regressions: oneOf split error ranking, nullable props.notebook, m
     const shotById = await runRho(['capture', 'shot', '--project-id', doomed.id, '--state-dir', paths.state, '--out', path.join(dir, 'nope2.png')]);
     assert.notEqual(shotById.code, 0);
     assert.match(shotById.stderr, /missing folder on disk/i);
+
+    // `--url` + `--project-id` without `--state-dir` still matches local running service and rejects missing root upfront.
+    const runningDir = path.join(dir, 'running');
+    await announce({ stateDirectory: paths.state, url: service.url, pid: process.pid }, runningDir);
+    try {
+      const shotByUrlOnly = await runRho(
+        ['capture', 'shot', '--url', service.url, '--project-id', doomed.id, '--out', path.join(dir, 'nope3.png')],
+        { ...process.env, RHO_RUNNING_DIR: runningDir },
+      );
+      assert.notEqual(shotByUrlOnly.code, 0);
+      assert.match(shotByUrlOnly.stderr, /missing folder on disk/i);
+    } finally {
+      await withdraw(paths.state, process.pid, runningDir);
+    }
+
+    // Batch 2 (P0): Build stamp in connection.json, `serviceStatus`, `doctorFoundation`, and CLI stderr warning on stale build.
+    const connPath = path.join(paths.state, 'connection.json');
+    const originalConn = JSON.parse(await fs.readFile(connPath, 'utf8'));
+    assert.match(originalConn.buildId ?? '', /^[a-f0-9]{16}$/, 'connection.json records 16-char buildId');
+    assert.equal(originalConn.version, pkgVersion);
+    assert.ok(typeof originalConn.startedAt === 'string' && !Number.isNaN(Date.parse(originalConn.startedAt)));
+
+    const freshStatus = await serviceStatus(paths.state);
+    assert.equal(freshStatus.status.staleBuild, false);
+    assert.equal(freshStatus.status.buildId, freshStatus.status.currentBuildId);
+    assert.equal(doctorAfterDelete.checks.find(c => c.id === 'service-build')?.state, 'ok');
+
+    // Simulate a running service whose buildId lags behind disk.
+    await fs.writeFile(connPath, JSON.stringify({ ...originalConn, buildId: '0000000000000000' }, null, 2));
+    try {
+      const staleStatus = await serviceStatus(paths.state);
+      assert.equal(staleStatus.status.staleBuild, true);
+      assert.match(staleStatus.status.note, /older build/i);
+      const staleDoctor = await doctorFoundation(paths);
+      const buildCheck = staleDoctor.checks.find(c => c.id === 'service-build');
+      assert.equal(buildCheck?.state, 'warn');
+      assert.match(buildCheck?.remedy ?? '', /--stop/);
+
+      // `rho open --json` must keep stdout pure JSON and put the stale-build warning on stderr.
+      const openStale = await runRho(['open', live.root, '--state-dir', paths.state, '--no-browser', '--json']);
+      assert.equal(openStale.code, 0, openStale.stderr);
+      const openParsed = JSON.parse(openStale.stdout);
+      assert.equal(openParsed.open.projectId, live.id);
+      assert.match(openStale.stderr, /Warning: Running Rho service.*older build/i);
+
+      // Legacy pre-stamp connection.json (no buildId, old startedAt) also flags staleBuild via mtime fallback.
+      const legacyConn = { ...originalConn, startedAt: '2020-01-01T00:00:00.000Z' };
+      delete legacyConn.buildId;
+      await fs.writeFile(connPath, JSON.stringify(legacyConn, null, 2));
+      const legacyStatus = await serviceStatus(paths.state);
+      assert.equal(legacyStatus.status.staleBuild, true);
+    } finally {
+      await fs.writeFile(connPath, JSON.stringify(originalConn, null, 2));
+    }
+
+    // Batch 2 (P1): `rho tool resolve` auto-drains paginated contracts in a single CLI call by default,
+    // while honoring explicit `maxBytes` when the caller asks for smaller pages.
+    const indexRes = await runRho(['tool', 'index', '--as', 'resolve-tester', '--project', live.root, '--state-dir', paths.state]);
+    assert.equal(indexRes.code, 0, indexRes.stderr);
+    const catalogRef = JSON.parse(indexRes.stdout).value.catalogRef;
+    assert.ok(typeof catalogRef === 'string' && catalogRef.length === 64);
+
+    const resolvedAll = await runRho([
+      'tool', 'resolve',
+      JSON.stringify({ catalogRef, selected: ['kernel.run', 'composition.apply', 'document.read'] }),
+      '--as', 'resolve-tester', '--project', live.root, '--state-dir', paths.state,
+    ]);
+    assert.equal(resolvedAll.code, 0, resolvedAll.stderr);
+    const resolvedPayload = JSON.parse(resolvedAll.stdout);
+    assert.equal(resolvedPayload.ok, true);
+    assert.equal(resolvedPayload.value.complete, true, 'default rho tool resolve auto-drains to complete=true');
+    assert.equal(resolvedPayload.value.next, null);
+    const resolvedContractMethods = new Set(
+      resolvedPayload.value.items.filter(i => i.kind === 'contract').map(i => i.content.method),
+    );
+    for (const m of ['kernel.run', 'composition.apply', 'document.read']) {
+      assert.ok(resolvedContractMethods.has(m), `resolved bundle must include complete contract for ${m}`);
+    }
+    assert.ok(resolvedPayload.value.items.some(i => i.kind === 'skill'), 'resolved bundle includes prerequisite skills');
+
+    // Explicit maxBytes disables auto-drain so manual pagination stays intact.
+    const resolvedSmall = await runRho([
+      'tool', 'resolve',
+      JSON.stringify({ catalogRef, selected: ['kernel.run', 'composition.apply', 'document.read'], maxBytes: 4096 }),
+      '--as', 'resolve-tester', '--project', live.root, '--state-dir', paths.state,
+    ]);
+    assert.equal(resolvedSmall.code, 0, resolvedSmall.stderr);
+    const smallPayload = JSON.parse(resolvedSmall.stdout);
+    assert.equal(smallPayload.value.complete, false, 'explicit small maxBytes preserves manual pagination');
+    assert.ok(typeof smallPayload.value.next === 'string' && smallPayload.value.next.length > 0);
+
+    // Batch 2 (P2): `rho remove --missing` cleans all missing-root projects in one pass, and multi-folder remove works.
+    await fs.mkdir(path.join(projectsRoot, 'doomed-proj-2'), { recursive: true });
+    const doomed2 = await admin.call('project.open', { path: 'doomed-proj-2' });
+    await fs.rm(doomed2.root, { recursive: true, force: true });
+
+    const removeMissing = await runRho(['remove', '--missing', '--state-dir', paths.state, '--json']);
+    assert.equal(removeMissing.code, 0, removeMissing.stderr);
+    const removedMissingJson = JSON.parse(removeMissing.stdout);
+    const removedIds = new Set(removedMissingJson.removed.map(r => r.projectId));
+    assert.ok(removedIds.has(doomed.id) && removedIds.has(doomed2.id), 'remove --missing removes every deleted project');
+    assert.ok(!removedIds.has(live.id), 'remove --missing leaves existing projects untouched');
+
+    // Re-running `--missing` when none are missing succeeds with empty list.
+    const removeMissingAgain = await runRho(['remove', '--missing', '--state-dir', paths.state, '--json']);
+    assert.equal(removeMissingAgain.code, 0, removeMissingAgain.stderr);
+    assert.deepEqual(JSON.parse(removeMissingAgain.stdout), { removed: [] });
+
+    // Multi-folder `rho remove dir1 dir2` removes multiple projects in one command.
+    await fs.mkdir(path.join(projectsRoot, 'multi-a'), { recursive: true });
+    await fs.mkdir(path.join(projectsRoot, 'multi-b'), { recursive: true });
+    const multiA = await admin.call('project.open', { path: 'multi-a' });
+    const multiB = await admin.call('project.open', { path: 'multi-b' });
+    const removeMulti = await runRho(['remove', multiA.root, multiB.root, '--state-dir', paths.state, '--json']);
+    assert.equal(removeMulti.code, 0, removeMulti.stderr);
+    const multiJson = JSON.parse(removeMulti.stdout);
+    assert.equal(multiJson.removed.length, 2);
+    const remaining = await admin.call('project.list', {});
+    assert.deepEqual(remaining.map(p => p.id), [live.id]);
   } finally {
     await service.close();
     await fs.rm(dir, { recursive: true, force: true });

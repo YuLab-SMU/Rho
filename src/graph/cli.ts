@@ -3,6 +3,35 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { WorkLayersService } from './service.js';
 import { foundationPaths } from '../foundation.js';
+import { running } from '../running.js';
+import { warnIfStaleService } from '../background.js';
+
+async function warnIfStaleForFolder(folder: string): Promise<void> {
+  const candidates = new Set<string>([
+    ...(await running()).map(note => path.resolve(note.stateDirectory)),
+    path.resolve(foundationPaths().state),
+  ]);
+  for (const stateDir of candidates) {
+    const projects = await fs.readFile(path.join(stateDir, 'projects.json'), 'utf8')
+      .then(text => JSON.parse(text) as Array<{ root?: unknown }>)
+      .catch(() => null);
+    if (!Array.isArray(projects)) continue;
+    let matches = false;
+    for (const item of projects) {
+      if (typeof item?.root !== 'string') continue;
+      const itemRoot = item.root;
+      const root = await fs.realpath(itemRoot).catch(() => path.resolve(itemRoot));
+      if (folder === root || folder.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) {
+        matches = true;
+        break;
+      }
+    }
+    if (matches) {
+      await warnIfStaleService(stateDir);
+      return;
+    }
+  }
+}
 
 async function readColdAgentLabels(): Promise<Record<string, string>> {
   const file = path.join(foundationPaths().state, 'principals.json');
@@ -70,6 +99,7 @@ export async function graphCli(args: string[]): Promise<number> {
   const rawFolder = values.project ?? positionals[0] ?? process.cwd();
   const folder = await fs.realpath(path.resolve(rawFolder)).catch(() => null);
   if (!folder) return fail(1, `Project folder does not exist: ${rawFolder}`);
+  if (!values['hook-json']) await warnIfStaleForFolder(folder).catch(() => {});
 
   const service = new WorkLayersService();
   const coldPorts = { readAgentLabels: readColdAgentLabels };

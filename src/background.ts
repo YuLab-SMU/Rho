@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { lease } from './state.js';
 import { running } from './running.js';
 import { defaultFoundationBudgets, foundationPaths } from './foundation.js';
+import { checkServiceBuildFreshness } from './build-stamp.js';
 
 // Starting Rho in the background used to be a script each Agent wrote for itself: on Windows a
 // PowerShell file run past the execution policy, with a hidden `Start-Process`, a deleted log and a
@@ -52,7 +53,24 @@ export async function lockRecord(stateDirectory: string) {
 }
 export async function connection(stateDirectory: string) {
   return fs.readFile(path.join(stateDirectory, 'connection.json'), 'utf8')
-    .then(text => JSON.parse(text) as { url?: unknown; pid?: unknown }).catch(() => null);
+    .then(text => JSON.parse(text) as { url?: unknown; pid?: unknown; version?: unknown; buildId?: unknown; startedAt?: unknown }).catch(() => null);
+}
+
+// Emits a one-line warning to stderr (never stdout) when a local running Rho service is serving
+// an older build than the CLI on disk. Purely read-only: never creates locks or wakes a service.
+export async function warnIfStaleService(stateDirectory: string): Promise<boolean> {
+  const state = path.resolve(stateDirectory);
+  const found = await connection(state);
+  if (!found) return false;
+  const lock = await lockRecord(state);
+  const pid = typeof lock?.pid === 'number' ? lock.pid : (typeof found.pid === 'number' ? found.pid : null);
+  if (!lock || pid === null || !processAlive(pid)) return false;
+  const freshness = await checkServiceBuildFreshness(state, found, lock);
+  if (freshness.staleBuild && freshness.warning) {
+    process.stderr.write(`Warning: ${freshness.warning}\n`);
+    return true;
+  }
+  return false;
 }
 async function lines(file: string) {
   return (await fs.readFile(file, 'utf8').catch(() => '')).split(/\r?\n/).filter(Boolean);
@@ -76,8 +94,10 @@ export async function serviceStatus(stateDirectory: string) {
   const pidAlive = recordedPid !== undefined ? processAlive(recordedPid) : null;
   let answers = 0;
   if (url) try { answers = (await fetch(url, { signal: AbortSignal.timeout(3000) })).status; } catch {}
+  const freshness = up ? await checkServiceBuildFreshness(state, found, lock) : null;
   let note: string;
-  if (up) note = answers ? 'Running.'
+  if (up) note = answers
+    ? (freshness?.staleBuild && freshness.warning ? freshness.warning : 'Running.')
     : pidAlive === false ? `Stale lock record for exited process ${recordedPid}. Run ${rhoCommand} doctor --repair to clean it up.`
     : `Its process holds the state folder, but the address does not answer. Check with ${rhoCommand} doctor --repair if the previous process exited unexpectedly.`;
   else {
@@ -88,7 +108,27 @@ export async function serviceStatus(stateDirectory: string) {
       : log ? 'Not running. Its log ends without a {"shutdown":…} line: it crashed (its error is in the log) or was ended from outside, such as killed, out of memory, or the session, container or sandbox that held it ended.'
       : 'Not running.';
   }
-  return { status: { state, running: up, url, pid, answers, lock, ...(log ? { log } : {}), note }, others };
+  return {
+    status: {
+      state,
+      running: up,
+      url,
+      pid,
+      answers,
+      lock,
+      ...(freshness ? {
+        ...(freshness.runningVersion ? { version: freshness.runningVersion } : {}),
+        currentVersion: freshness.currentVersion,
+        ...(freshness.startedAt ? { startedAt: freshness.startedAt } : {}),
+        ...(freshness.runningBuildId ? { buildId: freshness.runningBuildId } : {}),
+        currentBuildId: freshness.currentBuildId,
+        staleBuild: freshness.staleBuild,
+      } : {}),
+      ...(log ? { log } : {}),
+      note,
+    },
+    others,
+  };
 }
 
 // Windows runs the service under `cmd.exe`, which writes its output to the log. `cmd` gets a

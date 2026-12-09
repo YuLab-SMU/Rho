@@ -46,6 +46,7 @@ import { describeLimits } from './file-describer.js';
 import { projectWork } from './project-work.js';
 import { externalWork, workAgent } from './external-work.js';
 import { WorkLayersService, type LiveProjectPorts } from './graph/service.js';
+import { processBuildStamp } from './build-stamp.js';
 export interface FeedbackTransport { accept(envelope: any): Promise<any>; lookup(envelope: any): Promise<any> }
 export interface NativeAdapterRegistration {
   projectId: string; taskId: string; registrationId: string; principal: string; adapterPrincipal: string;
@@ -517,8 +518,18 @@ export class RhoService {
       await listen(0);
     }
     this.url = 'http://127.0.0.1:' + (this.server.address() as any).port;
-    // The process that serves it, so rho --stop can say when it has ended and not only closed.
-    await atomicJson(connectionFile, { url: this.url, token: this.adminToken, apiVersion: '2.0', pid: process.pid });
+    // The process that serves it, plus its loaded build stamp so --status, doctor and CLIs
+    // warn when a running background service lags behind rebuilt dist/ or an upgraded install.
+    const buildStamp = await processBuildStamp();
+    await atomicJson(connectionFile, {
+      url: this.url,
+      token: this.adminToken,
+      apiVersion: '2.0',
+      pid: process.pid,
+      version: buildStamp.version,
+      buildId: buildStamp.buildId,
+      startedAt: new Date().toISOString(),
+    });
     // An Agent's connection holds the address it was given. When the address changed, each one
     // that named the earlier address follows, so the Agent's next session reaches this service
     // with the grant it already has. Default layered-business grants also inherit newly added
@@ -1590,6 +1601,8 @@ export class RhoService {
     }
     if (method === 'capture.export') {
       requireThat(principal.id === localBrowserId, 'scope', 'Only the person at this machine can export UI captures.');
+      const rootExists = await fs.stat(p.root).then(s => s.isDirectory(), () => false);
+      requireThat(rootExists, 'not_found', `Registered project folder is missing on disk: ${p.root}. Recreate the folder or run "rho remove --missing" to clean stale entries.`, { projectId: p.id, missingRoot: true });
       const mode: 'shot' | 'replay' = b.mode ?? 'shot';
       const format: CaptureFormat = b.format ?? (mode === 'replay' ? 'mp4' : 'png');
       requireThat(mode === 'replay' || format === 'png', 'invalid', 'Screen snapshots (mode: "shot") export PNG images; use mode: "replay" for GIF, MP4 or WebM.');

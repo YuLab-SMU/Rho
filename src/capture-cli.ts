@@ -3,6 +3,9 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { RhoClient } from './client.js';
 import { findProject } from './connect-cli.js';
+import { running } from './running.js';
+import { warnIfStaleService } from './background.js';
+import { defaultStateDirectory } from './agent-connect.js';
 import {
   CaptureError,
   captureLimits,
@@ -131,6 +134,25 @@ async function verifyProjectRootOnDisk(client: RhoClient, projectId: string): Pr
   return path.basename(matched.root);
 }
 
+function normalizeBaseUrl(url: string): string {
+  return url.trim().replace(/\/+$/, '');
+}
+
+async function findLocalStateForUrl(baseUrl: string): Promise<{ stateDir: string; client: RhoClient } | null> {
+  const target = normalizeBaseUrl(baseUrl);
+  const candidates = new Set<string>([
+    ...(await running()).map(note => path.resolve(note.stateDirectory)),
+    path.resolve(defaultStateDirectory()),
+  ]);
+  for (const stateDir of candidates) {
+    const client = await RhoClient.fromFile(path.join(stateDir, 'connection.json')).catch(() => null);
+    if (client && normalizeBaseUrl(client.connection.url) === target) {
+      return { stateDir, client };
+    }
+  }
+  return null;
+}
+
 async function resolveConnection(opts: {
   folder?: string;
   stateDir?: string;
@@ -141,13 +163,24 @@ async function resolveConnection(opts: {
     let client: RhoClient | undefined;
     let projectName: string | undefined;
     if (opts.stateDir) {
-      client = await RhoClient.fromFile(path.join(path.resolve(opts.stateDir), 'connection.json')).catch(() => undefined);
+      const stateDir = path.resolve(opts.stateDir);
+      await warnIfStaleService(stateDir);
+      client = await RhoClient.fromFile(path.join(stateDir, 'connection.json')).catch(() => undefined);
       if (client) projectName = await verifyProjectRootOnDisk(client, opts.projectId);
+    } else {
+      const local = await findLocalStateForUrl(opts.url);
+      if (local) {
+        await warnIfStaleService(local.stateDir);
+        client = local.client;
+        projectName = await verifyProjectRootOnDisk(client, opts.projectId);
+      }
     }
     return { baseUrl: opts.url, projectId: opts.projectId, projectName, client };
   }
   if (opts.projectId && opts.stateDir) {
-    const client = await RhoClient.fromFile(path.join(path.resolve(opts.stateDir), 'connection.json'));
+    const stateDir = path.resolve(opts.stateDir);
+    await warnIfStaleService(stateDir);
+    const client = await RhoClient.fromFile(path.join(stateDir, 'connection.json'));
     const projectName = await verifyProjectRootOnDisk(client, opts.projectId);
     return { baseUrl: client.connection.url, projectId: opts.projectId, projectName, client };
   }
@@ -165,6 +198,7 @@ async function resolveConnection(opts: {
   if (!found.found) {
     throw new CaptureError('unreachable', found.message, 'Start Rho and open the project with "rho open <folder>", or pass --url and --project-id.');
   }
+  await warnIfStaleService(found.found.state);
   return {
     baseUrl: found.found.client.connection.url,
     projectId: found.found.project.id,
