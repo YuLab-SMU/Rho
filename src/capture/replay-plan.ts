@@ -1,6 +1,7 @@
 import type { RhoClient } from '../client.js';
 import type { ConversationTurn } from '../conversation-presentation.js';
 import { externalWork } from '../external-work.js';
+import { notebookWork } from '../kernel-work.js';
 import { chapters } from '../studio-chapters.js';
 import { CaptureError, captureLimits, type ReplayGranularity, type ReplayPoint } from './types.js';
 
@@ -32,12 +33,38 @@ const holdForChapter = (kind: string) => {
   return 1000;
 };
 
+async function readNotebookTurns(
+  client: Pick<RhoClient, 'call'>,
+  projectId: string,
+  conversationId: string,
+): Promise<{ turns: ConversationTurn[]; title: string }> {
+  const read = await client.call('kernel.read', { projectId, limit: 500 }) as { cells?: unknown[] };
+  const all = notebookWork((read?.cells ?? []) as never, {}, { includeExternal: true });
+  const matched = conversationId === 'notebook:all'
+    ? all
+    : all.filter(item => item.conversationId === conversationId);
+  if (matched.length === 0) {
+    throw new CaptureError(
+      'failed',
+      `No recorded Notebook runs matched "${conversationId}".`,
+      'Run a Notebook cell first, or omit --conversation to auto-select the newest trajectory.',
+    );
+  }
+  return {
+    turns: matched.map(item => item.turn),
+    title: matched[0]!.conversationTitle || conversationId,
+  };
+}
+
 async function readAllConversationTurns(
   client: Pick<RhoClient, 'call'>,
   projectId: string,
   conversationId: string,
   projectRoot: string,
 ): Promise<{ turns: ConversationTurn[]; title: string }> {
+  if (conversationId.startsWith('notebook:')) {
+    return readNotebookTurns(client, projectId, conversationId);
+  }
   // First try Rho-managed conversation records.
   try {
     let page = await client.call('conversation.read', { projectId, conversationId, limit: 50 }) as {
@@ -93,6 +120,23 @@ async function resolveConversationId(client: Pick<RhoClient, 'call'>, projectId:
     if (e?.error?.kind === 'unauthorized' && !unauthorizedMsg) unauthorizedMsg = e.error.message ?? e.message ?? '';
   }
 
+  // Fallback for projects with persisted Notebook cells (human or external `rho tool call` / MCP runs)
+  // and no ACP or native Claude/Codex conversations: replay the newest Notebook trajectory read-only.
+  try {
+    const read = await client.call('kernel.read', { projectId, limit: 500 }) as { cells?: unknown[] };
+    const nbTurns = notebookWork((read?.cells ?? []) as never, {}, { includeExternal: true });
+    if (nbTurns.length > 0) {
+      const latestByConversation = new Map<string, number>();
+      for (const item of nbTurns) {
+        const at = Date.parse(item.turn.endedAt ?? item.turn.sentAt);
+        const prev = latestByConversation.get(item.conversationId) ?? -Infinity;
+        if (Number.isFinite(at) && at >= prev) latestByConversation.set(item.conversationId, at);
+      }
+      const newest = [...latestByConversation.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? nbTurns[0]!.conversationId;
+      return newest;
+    }
+  } catch { /* kernel plugin may be absent or unavailable; report below */ }
+
   if (unauthorizedMsg) {
     throw new CaptureError(
       'failed',
@@ -102,8 +146,8 @@ async function resolveConversationId(client: Pick<RhoClient, 'call'>, projectId:
   }
   throw new CaptureError(
     'failed',
-    'This project has no recorded conversations to replay.',
-    'Run a conversation in Rho first, or pass --conversation ID explicitly.',
+    'This project has no recorded conversations, native Agent sessions, or Notebook runs to replay.',
+    'Run a conversation or Notebook cell in Rho first, try the built-in bike-share-demand example, or pass --conversation ID explicitly.',
   );
 }
 

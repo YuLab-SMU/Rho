@@ -43,8 +43,10 @@ rho_resolve {"catalogRef":"0c7e…","selected":["kernel.run","kernel.read"]}
                               {"kind":"contract",…"kernel.run"…}, …],"next":null}}
 ```
 
-A selection can come back in pages. When `next` is not null, call again with the same
-`selected`, `"cursor":<next>` and `"knownRefs"` listing the `ref`s you already hold.
+A selection can come back in pages. When `next` is not null over MCP, call again with the same
+`selected`, `"cursor":<next>` and `"knownRefs"` listing the `ref`s you already hold. From a shell,
+`rho tool resolve` automatically drains `next` pages in one invocation (64 KiB pages, up to 8 pages / 256 KiB)
+unless you pass an explicit `cursor` or `maxBytes`.
 
 Read the `skill` items. They are the owners' rules for these operations. The `contract` items
 hold the full input schema. Check the schema for which inputs this version accepts: later

@@ -520,3 +520,69 @@ test('capture.export enforces browser:local authorization, exclusive export fold
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test('captureReplay falls back read-only to persisted Notebook trajectories when a project has no conversations', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-capture-nb-replay-'));
+  const projDir = path.join(root, 'nb-only');
+  await fs.mkdir(path.join(projDir, 'data'), { recursive: true });
+  await fs.mkdir(path.join(projDir, '.rho', 'plugins', 'kernel'), { recursive: true });
+  await fs.writeFile(path.join(projDir, 'data', 'series.csv'), 'year,ppm\n1959,315.97\n2024,424.61\n');
+  const t0 = new Date('2026-12-01T10:00:00.000Z').toISOString();
+  const t1 = new Date('2026-12-01T10:00:05.000Z').toISOString();
+  await fs.writeFile(path.join(projDir, '.rho', 'plugins', 'kernel', 'state.json'), JSON.stringify({
+    sessions: [],
+    checkpoints: [],
+    cells: [
+      {
+        cellId: 'k-nb-1', changeId: 'nb-c1', by: 'agent:promo001', sessionId: 'nb-sess-1', language: 'r',
+        code: 'd <- read.csv("data/series.csv")\nnrow(d)', purpose: 'Load time series',
+        queuedAt: t0, startedAt: t0, endedAt: t0, state: 'done', number: 1,
+        outputs: [{ kind: 'stdout', text: '[1] 2\n' }], bytes: 6, kept: 6, cut: false, interrupt: null, problem: null,
+        files: [{ path: 'data/series.csv', how: 'read' }],
+      },
+      {
+        cellId: 'k-nb-2', changeId: 'nb-c2', by: 'agent:promo001', sessionId: 'nb-sess-1', language: 'r',
+        code: 'mean(d$ppm)', purpose: 'Compute mean concentration',
+        queuedAt: t1, startedAt: t1, endedAt: t1, state: 'done', number: 2,
+        outputs: [{ kind: 'stdout', text: '[1] 370.29\n' }], bytes: 11, kept: 11, cut: false, interrupt: null, problem: null,
+        files: [],
+      },
+    ],
+  }, null, 2));
+
+  const service = await new RhoService({
+    root,
+    stateDir: path.join(root, 'state'),
+    coreBinary: '/missing',
+    rscript: '/missing',
+    example: false,
+  }).start();
+
+  try {
+    const admin = new RhoClient({ url: service.url, token: service.adminToken });
+    const project = await admin.call('project.open', { path: 'nb-only' });
+    const outDir = path.join(root, 'out');
+    const replay = await captureReplay({
+      baseUrl: service.url,
+      projectId: project.id,
+      projectName: 'nb-only',
+      granularity: 'step',
+      viewport: [1200, 760],
+      dpr: 1,
+      outputs: [{ path: path.join(outDir, 'nb-replay.png'), format: 'png' }],
+      browser: sharedBrowserName,
+      browserInstance: sharedBrowser,
+      manifestPath: path.join(outDir, 'nb-replay.manifest.json'),
+    });
+    assert.equal(replay.manifest.mode, 'replay');
+    assert.match(replay.manifest.replay?.conversationId ?? '', /^notebook:/, 'auto-selects notebook trajectory when no conversations exist');
+    assert.equal(replay.manifest.partial, false, replay.manifest.partialReason);
+    assert.ok((replay.manifest.replay?.points ?? 0) >= 3, 'step replay emits per-cell moments + final-now');
+    assert.ok(replay.manifest.stages.every(s => s.settled), 'every replay moment settled cleanly');
+    assert.deepEqual(replay.manifest.diagnostics.pageErrors, []);
+    assert.deepEqual(replay.manifest.diagnostics.httpErrors, []);
+  } finally {
+    await service.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

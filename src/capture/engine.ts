@@ -1004,6 +1004,7 @@ export async function captureReplay(options: ReplayOptions): Promise<CaptureOutc
         });
 
         const compositionId = 'conversation-' + plan.conversationId;
+        const effectivePanel = options.panel ?? (plan.conversationId.startsWith('notebook:') ? 'none' : 'agent');
         const frames: FrameEntry[] = [];
         let partial = plan.omittedPoints > 0;
         let partialReason: string | undefined = plan.omittedPoints > 0
@@ -1022,7 +1023,7 @@ export async function captureReplay(options: ReplayOptions): Promise<CaptureOutc
             projectId: options.projectId,
             page: 'studio',
             conversation: plan.conversationId,
-            panel,
+            panel: effectivePanel,
             replayAt: point.at,
             chrome,
           });

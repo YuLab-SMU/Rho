@@ -28,9 +28,10 @@ Run `rho capture doctor [--json]` before recording video or GIF. It checks for a
    (or `rho capture script --mode motion` / `"mode": "motion"` in the JSON).
    Leading steps with `"capture": false` run and settle before Chromium CDP `Page.startScreencast` starts, so `t = 0.000s` is never blank or loading. Each recorded step appends an exact timestamp entry to `markers[]` in the manifest.
 
-4. **Read-only conversation replay (`replay`, Mode C)**:
+4. **Read-only conversation & Notebook replay (`replay`, Mode C)**:
    `rho capture replay [PROJECT_FOLDER] [--conversation ID] [--granularity chapter|step] [--from MS] [--to MS] [--panel agent|none] --out replay.mp4 [--also replay.gif]`
    Drives ProcessStudio `replayAt` timestamps in-place strictly read-only. Never starts an R/Python session or Core Host and never reruns cells.
+   When a project has no ACP or native Claude/Codex conversations yet, `replay` automatically falls back to persisted Notebook runs (`notebook:...`, including cells executed by people or external `rho tool call` / MCP clients; pass `--conversation notebook:all` to combine all Notebook trajectories). To self-check full conversation replay without starting a live Claude/Codex session, run `rho capture replay` against Rho's built-in seeded `bike-share-demand` example project (`--example on`, enabled by default on a fresh Rho projects folder).
 
 ## Authorization, budgets and verification
 
@@ -43,6 +44,7 @@ Run `rho capture doctor [--json]` before recording video or GIF. It checks for a
 
 - Opening `#project=...&page=studio` without `--workspace` can land on an active conversation's Studio layout instead of the shared workspace. Pass `--workspace workspace` explicitly when capturing a multi-pane workspace.
 - Do not wrap a single `split` group inside a 1-child tab group in a `composition` storyboard; use the `split` node directly as `rootId` so panes stay side-by-side instead of collapsing into tabs. A `presentation.mode: "split"` group always requires at least 2 child nodes and 2 weights; for a single-child group omit `presentation`.
-- `rho capture` verifies that the target project folder exists on disk before launching the browser. If a registered project's folder was deleted, remove the stale entry with `rho remove "<folder>"` (or inspect with `rho doctor`).
+- `rho capture` verifies that the target project folder exists on disk before launching the browser. If one or more registered project folders were deleted, inspect them with `rho doctor` and remove stale registrations with `rho remove --missing` (or `rho remove <folder> ...`).
+- If `rho --status`, `rho doctor`, or CLI `stderr` warns that a running Rho service is serving an older build (`service-build`), stop and restart Rho (`rho --stop --state-dir <state> && rho --background --state-dir <state>`) before testing new changes.
 - Do not point capture at a running user project with mutating storyboards unless `"restoreComposition": true` is set; prefer a disposable copy when testing layouts.
 - When `rho open` or `rho capture` reports a stale lock from an exited PID, run `rho doctor --repair` rather than killing an active Rho service.

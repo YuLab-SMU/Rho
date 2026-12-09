@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { externalWork, workSessions, type WorkSession } from '../src/external-work.js';
+import { notebookWork } from '../src/kernel-work.js';
 import type { GraphTurn } from '../src/work-graph.js';
 import type { RhoOutput } from '../src/contract.generated.js';
 import { useExternalConversations } from './external-conversations.js';
+import { notebookNames } from './explore.js';
+import { terminalName } from './terminal-turns.js';
 
 // One read model for the Graph, Console, answer board and a session's Studio.
 // Reading a native session observes its record; it does not continue it or send a message.
@@ -13,16 +16,41 @@ import { useExternalConversations } from './external-conversations.js';
 // `pageTurns` messages a call and `sessionsAtOnce` sessions at once.
 export const turnLimits = { conversations: 6, turns: 8, pageTurns: 50, sessionsAtOnce: 4 };
 export function useTurns(client: BrowserClient, snapshot: WorkspaceSnapshot, onlyId?: string, everything = false) {
-  const outside = useExternalConversations(client, snapshot.catalog.operations.some(o => o.method === 'agent.sessions.list' && o.authorized) ? snapshot.project.id : null);
+  const notebookOnly = typeof onlyId === 'string' && onlyId.startsWith('notebook:');
+  const outside = useExternalConversations(client, !notebookOnly && snapshot.catalog.operations.some(o => o.method === 'agent.sessions.list' && o.authorized) ? snapshot.project.id : null);
   const all = useMemo(() => workSessions(snapshot.conversations ?? [], outside.sessions), [snapshot.conversations, outside.sessions]);
-  const list = useMemo(() => onlyId ? all.filter(s => s.id === onlyId) : everything ? all : all.slice(0, turnLimits.conversations), [all, onlyId, everything]);
+  const list = useMemo(() => notebookOnly ? [] : onlyId ? all.filter(s => s.id === onlyId) : everything ? all : all.slice(0, turnLimits.conversations), [all, onlyId, everything, notebookOnly]);
   const [reads, setReads] = useState<Record<string, { project: string; version: string; turns: GraphTurn[]; omitted: number }>>({});
+  const [notebookRead, setNotebookRead] = useState<{ project: string; id: string; cells: RhoOutput<'kernel.read'>['cells']; omitted: number; loading: boolean; problem: string }>({
+    project: '', id: '', cells: [], omitted: 0, loading: notebookOnly, problem: '',
+  });
   const [problem, setProblem] = useState('');
   const project = snapshot.project;
   const readsRef = useRef(reads), wanted = useRef({ list, project });
   wanted.current = { list, project };
   const cached = (s: WorkSession) => reads[s.id]?.project === project.id ? reads[s.id] : undefined;
+
+  // Notebook-only Studio replay (`conversation=notebook:...`): read persisted kernel cells
+  // directly so projects without ACP/native conversations still support full ProcessStudio replay.
+  const kernelAvailable = snapshot.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
   useEffect(() => {
+    if (!notebookOnly || !onlyId) return;
+    if (!kernelAvailable) {
+      setNotebookRead({ project: project.id, id: onlyId, cells: [], omitted: 0, loading: false, problem: '' });
+      return;
+    }
+    let live = true;
+    setNotebookRead(prev => ({ ...prev, project: project.id, id: onlyId, loading: true, problem: '' }));
+    client.call('kernel.read', { projectId: project.id, limit: 500 }).then(read => {
+      if (live) setNotebookRead({ project: project.id, id: onlyId, cells: read.cells, omitted: read.omitted, loading: false, problem: '' });
+    }, error => {
+      if (live) setNotebookRead({ project: project.id, id: onlyId, cells: [], omitted: 0, loading: false, problem: error instanceof Error ? error.message : 'The Notebook work could not be read.' });
+    });
+    return () => { live = false; };
+  }, [notebookOnly, onlyId, kernelAvailable, client, project.id, snapshot.cursor]);
+
+  useEffect(() => {
+    if (notebookOnly) return;
     let live = true, busy = false;
     setProblem('');
     const readDue = async () => {
@@ -64,7 +92,32 @@ export function useTurns(client: BrowserClient, snapshot: WorkspaceSnapshot, onl
     // still land on screen; one failed source cannot hide the other sessions.
     void readDue(); const timer = setInterval(() => { if (!document.hidden) void readDue(); }, 700);
     return () => { live = false; clearInterval(timer); };
-  }, [client, project.id, onlyId, everything]);
+  }, [client, project.id, onlyId, everything, notebookOnly]);
+
+  const notebookTurns = useMemo(() => {
+    if (!notebookOnly || !onlyId || notebookRead.project !== project.id || notebookRead.id !== onlyId) return [] as GraphTurn[];
+    const projected = notebookWork(notebookRead.cells, notebookNames(snapshot.compositions), {
+      includeExternal: true,
+      principalName: terminalName(snapshot),
+    });
+    return onlyId === 'notebook:all' ? projected : projected.filter(t => t.conversationId === onlyId);
+  }, [notebookOnly, onlyId, notebookRead, project.id, snapshot]);
+
+  if (notebookOnly && onlyId) {
+    const first = notebookTurns[0];
+    const last = notebookTurns.at(-1);
+    const sessions: WorkSession[] = first ? [{
+      id: onlyId,
+      title: first.conversationTitle,
+      agent: first.agent,
+      state: 'idle',
+      lastAt: last?.turn.endedAt ?? last?.turn.sentAt ?? '',
+      version: String(snapshot.cursor),
+    }] : [];
+    const loading = notebookRead.loading || notebookRead.project !== project.id || notebookRead.id !== onlyId;
+    return { turns: notebookTurns, sessions, problem: notebookRead.problem, loading, omitted: notebookRead.omitted, read: loading ? 0 : 1 };
+  }
+
   const turns = useMemo(() => list.flatMap(s => cached(s)?.turns ?? []), [list, reads, project.id]);
   const omitted = list.reduce((n, s) => n + (cached(s)?.omitted ?? 0), 0) + (onlyId ? 0 : Math.max(0, all.length - list.length) + outside.omitted);
   return { turns, sessions: list, problem: problem || outside.problem, loading: list.length > 0 && !list.some(cached), omitted,
