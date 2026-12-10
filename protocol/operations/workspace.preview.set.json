@@ -1,0 +1,195 @@
+{
+  "method": "workspace.preview.set",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "projectId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      },
+      "afterColumn": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "badgeLabel": {
+        "maxLength": 48,
+        "minLength": 1,
+        "type": "string"
+      },
+      "columnName": {
+        "maxLength": 128,
+        "minLength": 1,
+        "type": "string"
+      },
+      "compositionId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "description": {
+        "maxLength": 400,
+        "type": "string"
+      },
+      "entities": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 500,
+        "minItems": 1,
+        "type": "array"
+      },
+      "expectedPath": {
+        "maxLength": 4096,
+        "minLength": 1,
+        "type": "string"
+      },
+      "filter": {
+        "additionalProperties": false,
+        "properties": {
+          "column": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "eq",
+              "neq",
+              "lt",
+              "gt",
+              "gte",
+              "lte",
+              "contains",
+              "isNull"
+            ]
+          },
+          "value": {
+            "type": [
+              "string",
+              "number",
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "column",
+          "op"
+        ],
+        "type": "object"
+      },
+      "headerLabel": {
+        "maxLength": 120,
+        "minLength": 1,
+        "type": "string"
+      },
+      "icon": {
+        "enum": [
+          "chart",
+          "table",
+          "file",
+          "code"
+        ]
+      },
+      "kind": {
+        "enum": [
+          "upcoming-view",
+          "table-column",
+          "table-rows"
+        ]
+      },
+      "mode": {
+        "enum": [
+          "exclude",
+          "highlight"
+        ]
+      },
+      "path": {
+        "maxLength": 4096,
+        "minLength": 1,
+        "type": "string"
+      },
+      "previewId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "resource": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "version": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "version"
+        ],
+        "type": "object"
+      },
+      "statusText": {
+        "maxLength": 80,
+        "type": "string"
+      },
+      "summary": {
+        "maxLength": 240,
+        "type": "string"
+      },
+      "title": {
+        "maxLength": 80,
+        "minLength": 1,
+        "type": "string"
+      },
+      "ttlMs": {
+        "maximum": 300000,
+        "minimum": 5000,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "projectId",
+      "previewId",
+      "kind"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "at": {
+        "type": "string"
+      },
+      "expiresAt": {
+        "type": "string"
+      },
+      "kind": {
+        "enum": [
+          "upcoming-view",
+          "table-column",
+          "table-rows"
+        ]
+      },
+      "previewId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "principal": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "previewId",
+      "kind",
+      "principal",
+      "at",
+      "expiresAt"
+    ],
+    "type": "object"
+  },
+  "description": "Declare an explicit, auto-expiring Studio preview (an upcoming view tab, a planned table column, or pending row disposition tags) without modifying underlying files or data."
+}

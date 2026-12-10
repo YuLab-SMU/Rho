@@ -10650,6 +10650,229 @@ export const ownerContracts: OwnerContractSnapshot = {
             "documents",
             "annotations"
           ]
+        },
+        "workspace.preview.clear": {
+          "effect": "metadata",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "previewId": {
+                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "cleared": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "remaining": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "cleared",
+              "remaining"
+            ],
+            "type": "object"
+          },
+          "requires": []
+        },
+        "workspace.preview.set": {
+          "effect": "metadata",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "afterColumn": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "badgeLabel": {
+                "maxLength": 48,
+                "minLength": 1,
+                "type": "string"
+              },
+              "columnName": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "compositionId": {
+                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
+              },
+              "description": {
+                "maxLength": 400,
+                "type": "string"
+              },
+              "entities": {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "minItems": 1,
+                "type": "array"
+              },
+              "expectedPath": {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              "filter": {
+                "additionalProperties": false,
+                "properties": {
+                  "column": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "op": {
+                    "enum": [
+                      "eq",
+                      "neq",
+                      "lt",
+                      "gt",
+                      "gte",
+                      "lte",
+                      "contains",
+                      "isNull"
+                    ]
+                  },
+                  "value": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "column",
+                  "op"
+                ],
+                "type": "object"
+              },
+              "headerLabel": {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              "icon": {
+                "enum": [
+                  "chart",
+                  "table",
+                  "file",
+                  "code"
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "upcoming-view",
+                  "table-column",
+                  "table-rows"
+                ]
+              },
+              "mode": {
+                "enum": [
+                  "exclude",
+                  "highlight"
+                ]
+              },
+              "path": {
+                "maxLength": 4096,
+                "minLength": 1,
+                "type": "string"
+              },
+              "previewId": {
+                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
+              },
+              "resource": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "version": {
+                    "pattern": "^[a-f0-9]{64}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version"
+                ],
+                "type": "object"
+              },
+              "statusText": {
+                "maxLength": 80,
+                "type": "string"
+              },
+              "summary": {
+                "maxLength": 240,
+                "type": "string"
+              },
+              "title": {
+                "maxLength": 80,
+                "minLength": 1,
+                "type": "string"
+              },
+              "ttlMs": {
+                "maximum": 300000,
+                "minimum": 5000,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "previewId",
+              "kind"
+            ],
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": true,
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "expiresAt": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "upcoming-view",
+                  "table-column",
+                  "table-rows"
+                ]
+              },
+              "previewId": {
+                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
+              },
+              "principal": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "previewId",
+              "kind",
+              "principal",
+              "at",
+              "expiresAt"
+            ],
+            "type": "object"
+          },
+          "requires": []
         }
       }
     },
@@ -15520,6 +15743,18 @@ export const ownerContracts: OwnerContractSnapshot = {
       "inputs": {
         "annotation.create": {
           "additionalProperties": false,
+          "anyOf": [
+            {
+              "required": [
+                "draft"
+              ]
+            },
+            {
+              "required": [
+                "text"
+              ]
+            }
+          ],
           "properties": {
             "anchor": {
               "oneOf": [
@@ -15536,6 +15771,45 @@ export const ownerContracts: OwnerContractSnapshot = {
                     },
                     "kind": {
                       "const": "document"
+                    },
+                    "lines": {
+                      "items": {
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "quote": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "exact": {
+                          "maxLength": 400,
+                          "type": "string"
+                        },
+                        "prefix": {
+                          "maxLength": 64,
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        },
+                        "suffix": {
+                          "maxLength": 64,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exact"
+                      ],
+                      "type": "object"
                     },
                     "to": {
                       "minimum": 0,
@@ -15558,6 +15832,16 @@ export const ownerContracts: OwnerContractSnapshot = {
                 {
                   "additionalProperties": false,
                   "properties": {
+                    "columns": {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 64,
+                      "minItems": 1,
+                      "type": "array",
+                      "uniqueItems": true
+                    },
                     "entities": {
                       "items": {
                         "minLength": 1,
@@ -15568,8 +15852,272 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "type": "array",
                       "uniqueItems": true
                     },
+                    "filter": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "column": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "lt",
+                            "gt",
+                            "contains",
+                            "isNull"
+                          ]
+                        },
+                        "value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "boolean",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "column",
+                        "op"
+                      ],
+                      "type": "object"
+                    },
                     "kind": {
                       "const": "table"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "resource": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    },
+                    "rowSnapshots": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "index": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "label": {
+                            "maxLength": 256,
+                            "type": "string"
+                          },
+                          "signature": {
+                            "maxLength": 4096,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "values": {
+                            "additionalProperties": {
+                              "type": [
+                                "string",
+                                "number",
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "index",
+                          "signature"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 128,
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "target": {
+                      "enum": [
+                        "rows",
+                        "columns",
+                        "cells",
+                        "filter"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bbox": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
+                    },
+                    "entities": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "keyColumn": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "values": {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 1024,
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "keyColumn",
+                        "values"
+                      ],
+                      "type": "object"
+                    },
+                    "figure": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cellId": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "path": {
+                          "maxLength": 4096,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "plot": {
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "sha256": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [],
+                      "type": "object"
+                    },
+                    "kind": {
+                      "const": "figure"
+                    },
+                    "label": {
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "layer": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "marks": {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 5000,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "figure"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "media"
+                    },
+                    "label": {
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "region": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
                     },
                     "resource": {
                       "additionalProperties": false,
@@ -15593,7 +16141,7 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "required": [
                     "kind",
                     "resource",
-                    "entities"
+                    "region"
                   ],
                   "type": "object"
                 },
@@ -15602,6 +16150,11 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "properties": {
                     "kind": {
                       "const": "resource"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
                     },
                     "resource": {
                       "additionalProperties": false,
@@ -15658,14 +16211,51 @@ export const ownerContracts: OwnerContractSnapshot = {
             },
             "expectedVersion": {
               "const": 0
+            },
+            "kind": {
+              "enum": [
+                "question",
+                "note",
+                "explanation"
+              ]
+            },
+            "pinned": {
+              "type": "boolean"
+            },
+            "resources": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "version": {
+                    "pattern": "^[a-f0-9]{64}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version"
+                ],
+                "type": "object"
+              },
+              "maxItems": 16,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "text": {
+              "maxLength": 32768,
+              "minLength": 1,
+              "type": "string"
             }
           },
           "required": [
             "annotationId",
             "expectedVersion",
             "changeId",
-            "anchor",
-            "draft"
+            "anchor"
           ],
           "type": "object"
         },
@@ -15752,6 +16342,28 @@ export const ownerContracts: OwnerContractSnapshot = {
           ],
           "type": "object"
         },
+        "annotation.delete": {
+          "additionalProperties": false,
+          "properties": {
+            "annotationId": {
+              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "type": "string"
+            },
+            "changeId": {
+              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "type": "string"
+            },
+            "expectedVersion": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "annotationId",
+            "changeId"
+          ],
+          "type": "object"
+        },
         "annotation.list": {
           "additionalProperties": false,
           "properties": {},
@@ -15773,6 +16385,18 @@ export const ownerContracts: OwnerContractSnapshot = {
         },
         "annotation.reply": {
           "additionalProperties": false,
+          "anyOf": [
+            {
+              "required": [
+                "draft"
+              ]
+            },
+            {
+              "required": [
+                "text"
+              ]
+            }
+          ],
           "properties": {
             "annotationId": {
               "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
@@ -15830,14 +16454,94 @@ export const ownerContracts: OwnerContractSnapshot = {
               "maxItems": 16,
               "type": "array",
               "uniqueItems": true
+            },
+            "text": {
+              "maxLength": 32768,
+              "minLength": 1,
+              "type": "string"
             }
           },
           "required": [
             "annotationId",
             "expectedVersion",
             "changeId",
-            "replyTo",
-            "draft"
+            "replyTo"
+          ],
+          "type": "object"
+        },
+        "annotation.update": {
+          "additionalProperties": false,
+          "properties": {
+            "annotationId": {
+              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "type": "string"
+            },
+            "changeId": {
+              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "type": "string"
+            },
+            "editMessage": {
+              "additionalProperties": false,
+              "properties": {
+                "messageId": {
+                  "pattern": "^[a-f0-9]{64}$",
+                  "type": "string"
+                },
+                "text": {
+                  "maxLength": 32768,
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "messageId",
+                "text"
+              ],
+              "type": "object"
+            },
+            "expectedVersion": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "handoff": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "targetConversationId": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "pinned": {
+              "type": "boolean"
+            },
+            "status": {
+              "enum": [
+                "open",
+                "resolved"
+              ]
+            }
+          },
+          "required": [
+            "annotationId",
+            "expectedVersion",
+            "changeId"
           ],
           "type": "object"
         }
@@ -15862,6 +16566,45 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "kind": {
                       "const": "document"
                     },
+                    "lines": {
+                      "items": {
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "quote": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "exact": {
+                          "maxLength": 400,
+                          "type": "string"
+                        },
+                        "prefix": {
+                          "maxLength": 64,
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        },
+                        "suffix": {
+                          "maxLength": 64,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exact"
+                      ],
+                      "type": "object"
+                    },
                     "to": {
                       "minimum": 0,
                       "type": "integer"
@@ -15883,6 +16626,16 @@ export const ownerContracts: OwnerContractSnapshot = {
                 {
                   "additionalProperties": false,
                   "properties": {
+                    "columns": {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 64,
+                      "minItems": 1,
+                      "type": "array",
+                      "uniqueItems": true
+                    },
                     "entities": {
                       "items": {
                         "minLength": 1,
@@ -15893,8 +16646,272 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "type": "array",
                       "uniqueItems": true
                     },
+                    "filter": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "column": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "lt",
+                            "gt",
+                            "contains",
+                            "isNull"
+                          ]
+                        },
+                        "value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "boolean",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "column",
+                        "op"
+                      ],
+                      "type": "object"
+                    },
                     "kind": {
                       "const": "table"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "resource": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    },
+                    "rowSnapshots": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "index": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "label": {
+                            "maxLength": 256,
+                            "type": "string"
+                          },
+                          "signature": {
+                            "maxLength": 4096,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "values": {
+                            "additionalProperties": {
+                              "type": [
+                                "string",
+                                "number",
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "index",
+                          "signature"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 128,
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "target": {
+                      "enum": [
+                        "rows",
+                        "columns",
+                        "cells",
+                        "filter"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bbox": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
+                    },
+                    "entities": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "keyColumn": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "values": {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 1024,
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "keyColumn",
+                        "values"
+                      ],
+                      "type": "object"
+                    },
+                    "figure": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cellId": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "path": {
+                          "maxLength": 4096,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "plot": {
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "sha256": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [],
+                      "type": "object"
+                    },
+                    "kind": {
+                      "const": "figure"
+                    },
+                    "label": {
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "layer": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "marks": {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 5000,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "figure"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "media"
+                    },
+                    "label": {
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "region": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
                     },
                     "resource": {
                       "additionalProperties": false,
@@ -15918,7 +16935,7 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "required": [
                     "kind",
                     "resource",
-                    "entities"
+                    "region"
                   ],
                   "type": "object"
                 },
@@ -15927,6 +16944,11 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "properties": {
                     "kind": {
                       "const": "resource"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
                     },
                     "resource": {
                       "additionalProperties": false,
@@ -16038,6 +17060,49 @@ export const ownerContracts: OwnerContractSnapshot = {
               "maxItems": 256,
               "type": "array"
             },
+            "handoff": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "requestedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "requestedBy": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "targetConversationId": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "requestedAt",
+                    "requestedBy"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "enum": [
+                "question",
+                "note",
+                "explanation"
+              ]
+            },
             "messages": {
               "items": {
                 "additionalProperties": false,
@@ -16059,36 +17124,52 @@ export const ownerContracts: OwnerContractSnapshot = {
                         "type": "string"
                       },
                       "source": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "dirty": {
-                            "type": "boolean"
+                        "oneOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "dirty": {
+                                "type": "boolean"
+                              },
+                              "documentId": {
+                                "pattern": "^[a-f0-9]{64}$",
+                                "type": "string"
+                              },
+                              "kind": {
+                                "const": "buffer"
+                              },
+                              "path": {
+                                "maxLength": 4096,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "version": {
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "documentId",
+                              "version",
+                              "path",
+                              "dirty"
+                            ],
+                            "type": "object"
                           },
-                          "documentId": {
-                            "pattern": "^[a-f0-9]{64}$",
-                            "type": "string"
-                          },
-                          "kind": {
-                            "const": "buffer"
-                          },
-                          "path": {
-                            "maxLength": 4096,
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "version": {
-                            "minimum": 1,
-                            "type": "integer"
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "const": "inline"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ],
+                            "type": "object"
                           }
-                        },
-                        "required": [
-                          "kind",
-                          "documentId",
-                          "version",
-                          "path",
-                          "dirty"
-                        ],
-                        "type": "object"
+                        ]
                       },
                       "text": {
                         "maxLength": 1048576,
@@ -16101,6 +17182,10 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "text"
                     ],
                     "type": "object"
+                  },
+                  "editedAt": {
+                    "format": "date-time",
+                    "type": "string"
                   },
                   "id": {
                     "pattern": "^[a-f0-9]{64}$",
@@ -16144,6 +17229,36 @@ export const ownerContracts: OwnerContractSnapshot = {
               },
               "maxItems": 256,
               "minItems": 1,
+              "type": "array"
+            },
+            "pinned": {
+              "type": "boolean"
+            },
+            "reads": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "principal": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "versionRead": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "principal",
+                  "at",
+                  "versionRead"
+                ],
+                "type": "object"
+              },
+              "maxItems": 128,
               "type": "array"
             },
             "receipt": {
@@ -16224,20 +17339,10 @@ export const ownerContracts: OwnerContractSnapshot = {
             "source": {
               "oneOf": [
                 {
-                  "additionalProperties": false,
+                  "additionalProperties": true,
                   "properties": {
-                    "entityKey": {
-                      "maxLength": 128,
-                      "minLength": 1,
-                      "type": "string"
-                    },
                     "kind": {
                       "const": "table"
-                    },
-                    "namespace": {
-                      "maxLength": 128,
-                      "minLength": 1,
-                      "type": "string"
                     },
                     "resource": {
                       "additionalProperties": false,
@@ -16256,35 +17361,16 @@ export const ownerContracts: OwnerContractSnapshot = {
                         "version"
                       ],
                       "type": "object"
-                    },
-                    "rows": {
-                      "items": {
-                        "additionalProperties": {
-                          "type": [
-                            "string",
-                            "number",
-                            "boolean",
-                            "null"
-                          ]
-                        },
-                        "type": "object"
-                      },
-                      "maxItems": 1024,
-                      "minItems": 1,
-                      "type": "array"
                     }
                   },
                   "required": [
                     "kind",
-                    "resource",
-                    "namespace",
-                    "entityKey",
-                    "rows"
+                    "resource"
                   ],
                   "type": "object"
                 },
                 {
-                  "additionalProperties": false,
+                  "additionalProperties": true,
                   "properties": {
                     "from": {
                       "minimum": 0,
@@ -16294,43 +17380,12 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "const": "document"
                     },
                     "sha256": {
-                      "pattern": "^[a-f0-9]{64}$",
                       "type": "string"
                     },
                     "source": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "dirty": {
-                          "type": "boolean"
-                        },
-                        "documentId": {
-                          "pattern": "^[a-f0-9]{64}$",
-                          "type": "string"
-                        },
-                        "kind": {
-                          "const": "buffer"
-                        },
-                        "path": {
-                          "maxLength": 4096,
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "version": {
-                          "minimum": 1,
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "documentId",
-                        "version",
-                        "path",
-                        "dirty"
-                      ],
                       "type": "object"
                     },
                     "text": {
-                      "maxLength": 1048576,
                       "type": "string"
                     },
                     "to": {
@@ -16341,15 +17396,15 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "required": [
                     "kind",
                     "source",
-                    "sha256",
                     "from",
                     "to",
-                    "text"
+                    "text",
+                    "sha256"
                   ],
                   "type": "object"
                 },
                 {
-                  "additionalProperties": false,
+                  "additionalProperties": true,
                   "properties": {
                     "kind": {
                       "const": "resource"
@@ -16380,6 +17435,86 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "kind",
                     "resource",
                     "metadata"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": true,
+                  "properties": {
+                    "figure": {
+                      "type": "object"
+                    },
+                    "kind": {
+                      "const": "figure"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "figure"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": true,
+                  "properties": {
+                    "kind": {
+                      "const": "media"
+                    },
+                    "region": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
+                    },
+                    "resource": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource",
+                    "region"
                   ],
                   "type": "object"
                 }
@@ -16452,6 +17587,12 @@ export const ownerContracts: OwnerContractSnapshot = {
                   ],
                   "type": "object"
                 }
+              ]
+            },
+            "status": {
+              "enum": [
+                "open",
+                "resolved"
               ]
             },
             "version": {
@@ -16489,6 +17630,45 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "kind": {
                       "const": "document"
                     },
+                    "lines": {
+                      "items": {
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "quote": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "exact": {
+                          "maxLength": 400,
+                          "type": "string"
+                        },
+                        "prefix": {
+                          "maxLength": 64,
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        },
+                        "suffix": {
+                          "maxLength": 64,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exact"
+                      ],
+                      "type": "object"
+                    },
                     "to": {
                       "minimum": 0,
                       "type": "integer"
@@ -16510,6 +17690,16 @@ export const ownerContracts: OwnerContractSnapshot = {
                 {
                   "additionalProperties": false,
                   "properties": {
+                    "columns": {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 64,
+                      "minItems": 1,
+                      "type": "array",
+                      "uniqueItems": true
+                    },
                     "entities": {
                       "items": {
                         "minLength": 1,
@@ -16520,8 +17710,272 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "type": "array",
                       "uniqueItems": true
                     },
+                    "filter": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "column": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "lt",
+                            "gt",
+                            "contains",
+                            "isNull"
+                          ]
+                        },
+                        "value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "boolean",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "column",
+                        "op"
+                      ],
+                      "type": "object"
+                    },
                     "kind": {
                       "const": "table"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "resource": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    },
+                    "rowSnapshots": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "index": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "label": {
+                            "maxLength": 256,
+                            "type": "string"
+                          },
+                          "signature": {
+                            "maxLength": 4096,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "values": {
+                            "additionalProperties": {
+                              "type": [
+                                "string",
+                                "number",
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "index",
+                          "signature"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 128,
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "target": {
+                      "enum": [
+                        "rows",
+                        "columns",
+                        "cells",
+                        "filter"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bbox": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
+                    },
+                    "entities": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "keyColumn": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "values": {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 1024,
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "keyColumn",
+                        "values"
+                      ],
+                      "type": "object"
+                    },
+                    "figure": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cellId": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "path": {
+                          "maxLength": 4096,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "plot": {
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "sha256": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [],
+                      "type": "object"
+                    },
+                    "kind": {
+                      "const": "figure"
+                    },
+                    "label": {
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "layer": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "marks": {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 5000,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "figure"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "media"
+                    },
+                    "label": {
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "region": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
                     },
                     "resource": {
                       "additionalProperties": false,
@@ -16545,7 +17999,7 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "required": [
                     "kind",
                     "resource",
-                    "entities"
+                    "region"
                   ],
                   "type": "object"
                 },
@@ -16554,6 +18008,11 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "properties": {
                     "kind": {
                       "const": "resource"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
                     },
                     "resource": {
                       "additionalProperties": false,
@@ -16665,6 +18124,49 @@ export const ownerContracts: OwnerContractSnapshot = {
               "maxItems": 256,
               "type": "array"
             },
+            "handoff": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "requestedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "requestedBy": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "targetConversationId": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "requestedAt",
+                    "requestedBy"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "enum": [
+                "question",
+                "note",
+                "explanation"
+              ]
+            },
             "messages": {
               "items": {
                 "additionalProperties": false,
@@ -16686,36 +18188,52 @@ export const ownerContracts: OwnerContractSnapshot = {
                         "type": "string"
                       },
                       "source": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "dirty": {
-                            "type": "boolean"
+                        "oneOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "dirty": {
+                                "type": "boolean"
+                              },
+                              "documentId": {
+                                "pattern": "^[a-f0-9]{64}$",
+                                "type": "string"
+                              },
+                              "kind": {
+                                "const": "buffer"
+                              },
+                              "path": {
+                                "maxLength": 4096,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "version": {
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "documentId",
+                              "version",
+                              "path",
+                              "dirty"
+                            ],
+                            "type": "object"
                           },
-                          "documentId": {
-                            "pattern": "^[a-f0-9]{64}$",
-                            "type": "string"
-                          },
-                          "kind": {
-                            "const": "buffer"
-                          },
-                          "path": {
-                            "maxLength": 4096,
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "version": {
-                            "minimum": 1,
-                            "type": "integer"
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "const": "inline"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ],
+                            "type": "object"
                           }
-                        },
-                        "required": [
-                          "kind",
-                          "documentId",
-                          "version",
-                          "path",
-                          "dirty"
-                        ],
-                        "type": "object"
+                        ]
                       },
                       "text": {
                         "maxLength": 1048576,
@@ -16728,6 +18246,10 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "text"
                     ],
                     "type": "object"
+                  },
+                  "editedAt": {
+                    "format": "date-time",
+                    "type": "string"
                   },
                   "id": {
                     "pattern": "^[a-f0-9]{64}$",
@@ -16771,6 +18293,36 @@ export const ownerContracts: OwnerContractSnapshot = {
               },
               "maxItems": 256,
               "minItems": 1,
+              "type": "array"
+            },
+            "pinned": {
+              "type": "boolean"
+            },
+            "reads": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "principal": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "versionRead": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "principal",
+                  "at",
+                  "versionRead"
+                ],
+                "type": "object"
+              },
+              "maxItems": 128,
               "type": "array"
             },
             "receipt": {
@@ -16851,20 +18403,10 @@ export const ownerContracts: OwnerContractSnapshot = {
             "source": {
               "oneOf": [
                 {
-                  "additionalProperties": false,
+                  "additionalProperties": true,
                   "properties": {
-                    "entityKey": {
-                      "maxLength": 128,
-                      "minLength": 1,
-                      "type": "string"
-                    },
                     "kind": {
                       "const": "table"
-                    },
-                    "namespace": {
-                      "maxLength": 128,
-                      "minLength": 1,
-                      "type": "string"
                     },
                     "resource": {
                       "additionalProperties": false,
@@ -16883,35 +18425,16 @@ export const ownerContracts: OwnerContractSnapshot = {
                         "version"
                       ],
                       "type": "object"
-                    },
-                    "rows": {
-                      "items": {
-                        "additionalProperties": {
-                          "type": [
-                            "string",
-                            "number",
-                            "boolean",
-                            "null"
-                          ]
-                        },
-                        "type": "object"
-                      },
-                      "maxItems": 1024,
-                      "minItems": 1,
-                      "type": "array"
                     }
                   },
                   "required": [
                     "kind",
-                    "resource",
-                    "namespace",
-                    "entityKey",
-                    "rows"
+                    "resource"
                   ],
                   "type": "object"
                 },
                 {
-                  "additionalProperties": false,
+                  "additionalProperties": true,
                   "properties": {
                     "from": {
                       "minimum": 0,
@@ -16921,43 +18444,12 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "const": "document"
                     },
                     "sha256": {
-                      "pattern": "^[a-f0-9]{64}$",
                       "type": "string"
                     },
                     "source": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "dirty": {
-                          "type": "boolean"
-                        },
-                        "documentId": {
-                          "pattern": "^[a-f0-9]{64}$",
-                          "type": "string"
-                        },
-                        "kind": {
-                          "const": "buffer"
-                        },
-                        "path": {
-                          "maxLength": 4096,
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "version": {
-                          "minimum": 1,
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "documentId",
-                        "version",
-                        "path",
-                        "dirty"
-                      ],
                       "type": "object"
                     },
                     "text": {
-                      "maxLength": 1048576,
                       "type": "string"
                     },
                     "to": {
@@ -16968,15 +18460,15 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "required": [
                     "kind",
                     "source",
-                    "sha256",
                     "from",
                     "to",
-                    "text"
+                    "text",
+                    "sha256"
                   ],
                   "type": "object"
                 },
                 {
-                  "additionalProperties": false,
+                  "additionalProperties": true,
                   "properties": {
                     "kind": {
                       "const": "resource"
@@ -17007,6 +18499,86 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "kind",
                     "resource",
                     "metadata"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": true,
+                  "properties": {
+                    "figure": {
+                      "type": "object"
+                    },
+                    "kind": {
+                      "const": "figure"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "figure"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": true,
+                  "properties": {
+                    "kind": {
+                      "const": "media"
+                    },
+                    "region": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
+                    },
+                    "resource": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource",
+                    "region"
                   ],
                   "type": "object"
                 }
@@ -17081,6 +18653,12 @@ export const ownerContracts: OwnerContractSnapshot = {
                 }
               ]
             },
+            "status": {
+              "enum": [
+                "open",
+                "resolved"
+              ]
+            },
             "version": {
               "minimum": 1,
               "type": "integer"
@@ -17094,6 +18672,23 @@ export const ownerContracts: OwnerContractSnapshot = {
             "messages",
             "receipts",
             "retainedFromVersion"
+          ],
+          "type": "object"
+        },
+        "annotation.delete": {
+          "additionalProperties": false,
+          "properties": {
+            "annotationId": {
+              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "type": "string"
+            },
+            "deleted": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "annotationId",
+            "deleted"
           ],
           "type": "object"
         },
@@ -17117,6 +18712,45 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "kind": {
                         "const": "document"
                       },
+                      "lines": {
+                        "items": {
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "maxItems": 2,
+                        "minItems": 2,
+                        "type": "array"
+                      },
+                      "path": {
+                        "maxLength": 4096,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "quote": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "exact": {
+                            "maxLength": 400,
+                            "type": "string"
+                          },
+                          "prefix": {
+                            "maxLength": 64,
+                            "type": "string"
+                          },
+                          "sha256": {
+                            "pattern": "^[a-f0-9]{64}$",
+                            "type": "string"
+                          },
+                          "suffix": {
+                            "maxLength": 64,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "exact"
+                        ],
+                        "type": "object"
+                      },
                       "to": {
                         "minimum": 0,
                         "type": "integer"
@@ -17138,6 +18772,16 @@ export const ownerContracts: OwnerContractSnapshot = {
                   {
                     "additionalProperties": false,
                     "properties": {
+                      "columns": {
+                        "items": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 64,
+                        "minItems": 1,
+                        "type": "array",
+                        "uniqueItems": true
+                      },
                       "entities": {
                         "items": {
                           "minLength": 1,
@@ -17148,8 +18792,272 @@ export const ownerContracts: OwnerContractSnapshot = {
                         "type": "array",
                         "uniqueItems": true
                       },
+                      "filter": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "column": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "op": {
+                            "enum": [
+                              "eq",
+                              "neq",
+                              "lt",
+                              "gt",
+                              "contains",
+                              "isNull"
+                            ]
+                          },
+                          "value": {
+                            "type": [
+                              "string",
+                              "number",
+                              "boolean",
+                              "null"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "column",
+                          "op"
+                        ],
+                        "type": "object"
+                      },
                       "kind": {
                         "const": "table"
+                      },
+                      "path": {
+                        "maxLength": 4096,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "resource": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "version": {
+                            "pattern": "^[a-f0-9]{64}$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version"
+                        ],
+                        "type": "object"
+                      },
+                      "rowSnapshots": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "index": {
+                              "minimum": 0,
+                              "type": "integer"
+                            },
+                            "label": {
+                              "maxLength": 256,
+                              "type": "string"
+                            },
+                            "signature": {
+                              "maxLength": 4096,
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "values": {
+                              "additionalProperties": {
+                                "type": [
+                                  "string",
+                                  "number",
+                                  "boolean",
+                                  "null"
+                                ]
+                              },
+                              "type": "object"
+                            }
+                          },
+                          "required": [
+                            "index",
+                            "signature"
+                          ],
+                          "type": "object"
+                        },
+                        "maxItems": 128,
+                        "minItems": 1,
+                        "type": "array"
+                      },
+                      "target": {
+                        "enum": [
+                          "rows",
+                          "columns",
+                          "cells",
+                          "filter"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "resource"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "bbox": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "height": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "width": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "x": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "y": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y",
+                          "width",
+                          "height"
+                        ],
+                        "type": "object"
+                      },
+                      "entities": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "keyColumn": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "values": {
+                            "items": {
+                              "minLength": 1,
+                              "type": "string"
+                            },
+                            "maxItems": 1024,
+                            "minItems": 1,
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "keyColumn",
+                          "values"
+                        ],
+                        "type": "object"
+                      },
+                      "figure": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "cellId": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "path": {
+                            "maxLength": 4096,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "plot": {
+                            "minimum": 1,
+                            "type": "integer"
+                          },
+                          "sha256": {
+                            "pattern": "^[a-f0-9]{64}$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [],
+                        "type": "object"
+                      },
+                      "kind": {
+                        "const": "figure"
+                      },
+                      "label": {
+                        "maxLength": 200,
+                        "type": "string"
+                      },
+                      "layer": {
+                        "minimum": 0,
+                        "type": "integer"
+                      },
+                      "marks": {
+                        "items": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 5000,
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "figure"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "kind": {
+                        "const": "media"
+                      },
+                      "label": {
+                        "maxLength": 200,
+                        "type": "string"
+                      },
+                      "path": {
+                        "maxLength": 4096,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "region": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "height": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "width": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "x": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "y": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y",
+                          "width",
+                          "height"
+                        ],
+                        "type": "object"
                       },
                       "resource": {
                         "additionalProperties": false,
@@ -17173,7 +19081,7 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "required": [
                       "kind",
                       "resource",
-                      "entities"
+                      "region"
                     ],
                     "type": "object"
                   },
@@ -17182,6 +19090,11 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "properties": {
                       "kind": {
                         "const": "resource"
+                      },
+                      "path": {
+                        "maxLength": 4096,
+                        "minLength": 1,
+                        "type": "string"
                       },
                       "resource": {
                         "additionalProperties": false,
@@ -17293,6 +19206,49 @@ export const ownerContracts: OwnerContractSnapshot = {
                 "maxItems": 256,
                 "type": "array"
               },
+              "handoff": {
+                "anyOf": [
+                  {
+                    "additionalProperties": false,
+                    "properties": {
+                      "requestedAt": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "requestedBy": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "targetConversationId": {
+                        "anyOf": [
+                          {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "requestedAt",
+                      "requestedBy"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "kind": {
+                "enum": [
+                  "question",
+                  "note",
+                  "explanation"
+                ]
+              },
               "messages": {
                 "items": {
                   "additionalProperties": false,
@@ -17314,36 +19270,52 @@ export const ownerContracts: OwnerContractSnapshot = {
                           "type": "string"
                         },
                         "source": {
-                          "additionalProperties": false,
-                          "properties": {
-                            "dirty": {
-                              "type": "boolean"
+                          "oneOf": [
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "dirty": {
+                                  "type": "boolean"
+                                },
+                                "documentId": {
+                                  "pattern": "^[a-f0-9]{64}$",
+                                  "type": "string"
+                                },
+                                "kind": {
+                                  "const": "buffer"
+                                },
+                                "path": {
+                                  "maxLength": 4096,
+                                  "minLength": 1,
+                                  "type": "string"
+                                },
+                                "version": {
+                                  "minimum": 1,
+                                  "type": "integer"
+                                }
+                              },
+                              "required": [
+                                "kind",
+                                "documentId",
+                                "version",
+                                "path",
+                                "dirty"
+                              ],
+                              "type": "object"
                             },
-                            "documentId": {
-                              "pattern": "^[a-f0-9]{64}$",
-                              "type": "string"
-                            },
-                            "kind": {
-                              "const": "buffer"
-                            },
-                            "path": {
-                              "maxLength": 4096,
-                              "minLength": 1,
-                              "type": "string"
-                            },
-                            "version": {
-                              "minimum": 1,
-                              "type": "integer"
+                            {
+                              "additionalProperties": false,
+                              "properties": {
+                                "kind": {
+                                  "const": "inline"
+                                }
+                              },
+                              "required": [
+                                "kind"
+                              ],
+                              "type": "object"
                             }
-                          },
-                          "required": [
-                            "kind",
-                            "documentId",
-                            "version",
-                            "path",
-                            "dirty"
-                          ],
-                          "type": "object"
+                          ]
                         },
                         "text": {
                           "maxLength": 1048576,
@@ -17356,6 +19328,10 @@ export const ownerContracts: OwnerContractSnapshot = {
                         "text"
                       ],
                       "type": "object"
+                    },
+                    "editedAt": {
+                      "format": "date-time",
+                      "type": "string"
                     },
                     "id": {
                       "pattern": "^[a-f0-9]{64}$",
@@ -17399,6 +19375,36 @@ export const ownerContracts: OwnerContractSnapshot = {
                 },
                 "maxItems": 256,
                 "minItems": 1,
+                "type": "array"
+              },
+              "pinned": {
+                "type": "boolean"
+              },
+              "reads": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "principal": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "versionRead": {
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "principal",
+                    "at",
+                    "versionRead"
+                  ],
+                  "type": "object"
+                },
+                "maxItems": 128,
                 "type": "array"
               },
               "receipt": {
@@ -17479,20 +19485,10 @@ export const ownerContracts: OwnerContractSnapshot = {
               "source": {
                 "oneOf": [
                   {
-                    "additionalProperties": false,
+                    "additionalProperties": true,
                     "properties": {
-                      "entityKey": {
-                        "maxLength": 128,
-                        "minLength": 1,
-                        "type": "string"
-                      },
                       "kind": {
                         "const": "table"
-                      },
-                      "namespace": {
-                        "maxLength": 128,
-                        "minLength": 1,
-                        "type": "string"
                       },
                       "resource": {
                         "additionalProperties": false,
@@ -17511,35 +19507,16 @@ export const ownerContracts: OwnerContractSnapshot = {
                           "version"
                         ],
                         "type": "object"
-                      },
-                      "rows": {
-                        "items": {
-                          "additionalProperties": {
-                            "type": [
-                              "string",
-                              "number",
-                              "boolean",
-                              "null"
-                            ]
-                          },
-                          "type": "object"
-                        },
-                        "maxItems": 1024,
-                        "minItems": 1,
-                        "type": "array"
                       }
                     },
                     "required": [
                       "kind",
-                      "resource",
-                      "namespace",
-                      "entityKey",
-                      "rows"
+                      "resource"
                     ],
                     "type": "object"
                   },
                   {
-                    "additionalProperties": false,
+                    "additionalProperties": true,
                     "properties": {
                       "from": {
                         "minimum": 0,
@@ -17549,43 +19526,12 @@ export const ownerContracts: OwnerContractSnapshot = {
                         "const": "document"
                       },
                       "sha256": {
-                        "pattern": "^[a-f0-9]{64}$",
                         "type": "string"
                       },
                       "source": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "dirty": {
-                            "type": "boolean"
-                          },
-                          "documentId": {
-                            "pattern": "^[a-f0-9]{64}$",
-                            "type": "string"
-                          },
-                          "kind": {
-                            "const": "buffer"
-                          },
-                          "path": {
-                            "maxLength": 4096,
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "version": {
-                            "minimum": 1,
-                            "type": "integer"
-                          }
-                        },
-                        "required": [
-                          "kind",
-                          "documentId",
-                          "version",
-                          "path",
-                          "dirty"
-                        ],
                         "type": "object"
                       },
                       "text": {
-                        "maxLength": 1048576,
                         "type": "string"
                       },
                       "to": {
@@ -17596,15 +19542,15 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "required": [
                       "kind",
                       "source",
-                      "sha256",
                       "from",
                       "to",
-                      "text"
+                      "text",
+                      "sha256"
                     ],
                     "type": "object"
                   },
                   {
-                    "additionalProperties": false,
+                    "additionalProperties": true,
                     "properties": {
                       "kind": {
                         "const": "resource"
@@ -17635,6 +19581,86 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "kind",
                       "resource",
                       "metadata"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": true,
+                    "properties": {
+                      "figure": {
+                        "type": "object"
+                      },
+                      "kind": {
+                        "const": "figure"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "figure"
+                    ],
+                    "type": "object"
+                  },
+                  {
+                    "additionalProperties": true,
+                    "properties": {
+                      "kind": {
+                        "const": "media"
+                      },
+                      "region": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "height": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "width": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "x": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          },
+                          "y": {
+                            "maximum": 1,
+                            "minimum": 0,
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "x",
+                          "y",
+                          "width",
+                          "height"
+                        ],
+                        "type": "object"
+                      },
+                      "resource": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "version": {
+                            "pattern": "^[a-f0-9]{64}$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "version"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "resource",
+                      "region"
                     ],
                     "type": "object"
                   }
@@ -17709,6 +19735,12 @@ export const ownerContracts: OwnerContractSnapshot = {
                   }
                 ]
               },
+              "status": {
+                "enum": [
+                  "open",
+                  "resolved"
+                ]
+              },
               "version": {
                 "minimum": 1,
                 "type": "integer"
@@ -17746,6 +19778,45 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "kind": {
                       "const": "document"
                     },
+                    "lines": {
+                      "items": {
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "quote": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "exact": {
+                          "maxLength": 400,
+                          "type": "string"
+                        },
+                        "prefix": {
+                          "maxLength": 64,
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        },
+                        "suffix": {
+                          "maxLength": 64,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exact"
+                      ],
+                      "type": "object"
+                    },
                     "to": {
                       "minimum": 0,
                       "type": "integer"
@@ -17767,6 +19838,16 @@ export const ownerContracts: OwnerContractSnapshot = {
                 {
                   "additionalProperties": false,
                   "properties": {
+                    "columns": {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 64,
+                      "minItems": 1,
+                      "type": "array",
+                      "uniqueItems": true
+                    },
                     "entities": {
                       "items": {
                         "minLength": 1,
@@ -17777,8 +19858,272 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "type": "array",
                       "uniqueItems": true
                     },
+                    "filter": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "column": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "lt",
+                            "gt",
+                            "contains",
+                            "isNull"
+                          ]
+                        },
+                        "value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "boolean",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "column",
+                        "op"
+                      ],
+                      "type": "object"
+                    },
                     "kind": {
                       "const": "table"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "resource": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    },
+                    "rowSnapshots": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "index": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "label": {
+                            "maxLength": 256,
+                            "type": "string"
+                          },
+                          "signature": {
+                            "maxLength": 4096,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "values": {
+                            "additionalProperties": {
+                              "type": [
+                                "string",
+                                "number",
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "index",
+                          "signature"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 128,
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "target": {
+                      "enum": [
+                        "rows",
+                        "columns",
+                        "cells",
+                        "filter"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bbox": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
+                    },
+                    "entities": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "keyColumn": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "values": {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 1024,
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "keyColumn",
+                        "values"
+                      ],
+                      "type": "object"
+                    },
+                    "figure": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cellId": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "path": {
+                          "maxLength": 4096,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "plot": {
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "sha256": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [],
+                      "type": "object"
+                    },
+                    "kind": {
+                      "const": "figure"
+                    },
+                    "label": {
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "layer": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "marks": {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 5000,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "figure"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "media"
+                    },
+                    "label": {
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "region": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
                     },
                     "resource": {
                       "additionalProperties": false,
@@ -17802,7 +20147,7 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "required": [
                     "kind",
                     "resource",
-                    "entities"
+                    "region"
                   ],
                   "type": "object"
                 },
@@ -17811,6 +20156,11 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "properties": {
                     "kind": {
                       "const": "resource"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
                     },
                     "resource": {
                       "additionalProperties": false,
@@ -17922,6 +20272,49 @@ export const ownerContracts: OwnerContractSnapshot = {
               "maxItems": 256,
               "type": "array"
             },
+            "handoff": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "requestedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "requestedBy": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "targetConversationId": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "requestedAt",
+                    "requestedBy"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "enum": [
+                "question",
+                "note",
+                "explanation"
+              ]
+            },
             "messages": {
               "items": {
                 "additionalProperties": false,
@@ -17943,36 +20336,52 @@ export const ownerContracts: OwnerContractSnapshot = {
                         "type": "string"
                       },
                       "source": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "dirty": {
-                            "type": "boolean"
+                        "oneOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "dirty": {
+                                "type": "boolean"
+                              },
+                              "documentId": {
+                                "pattern": "^[a-f0-9]{64}$",
+                                "type": "string"
+                              },
+                              "kind": {
+                                "const": "buffer"
+                              },
+                              "path": {
+                                "maxLength": 4096,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "version": {
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "documentId",
+                              "version",
+                              "path",
+                              "dirty"
+                            ],
+                            "type": "object"
                           },
-                          "documentId": {
-                            "pattern": "^[a-f0-9]{64}$",
-                            "type": "string"
-                          },
-                          "kind": {
-                            "const": "buffer"
-                          },
-                          "path": {
-                            "maxLength": 4096,
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "version": {
-                            "minimum": 1,
-                            "type": "integer"
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "const": "inline"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ],
+                            "type": "object"
                           }
-                        },
-                        "required": [
-                          "kind",
-                          "documentId",
-                          "version",
-                          "path",
-                          "dirty"
-                        ],
-                        "type": "object"
+                        ]
                       },
                       "text": {
                         "maxLength": 1048576,
@@ -17985,6 +20394,10 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "text"
                     ],
                     "type": "object"
+                  },
+                  "editedAt": {
+                    "format": "date-time",
+                    "type": "string"
                   },
                   "id": {
                     "pattern": "^[a-f0-9]{64}$",
@@ -18028,6 +20441,36 @@ export const ownerContracts: OwnerContractSnapshot = {
               },
               "maxItems": 256,
               "minItems": 1,
+              "type": "array"
+            },
+            "pinned": {
+              "type": "boolean"
+            },
+            "reads": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "principal": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "versionRead": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "principal",
+                  "at",
+                  "versionRead"
+                ],
+                "type": "object"
+              },
+              "maxItems": 128,
               "type": "array"
             },
             "receipt": {
@@ -18108,20 +20551,10 @@ export const ownerContracts: OwnerContractSnapshot = {
             "source": {
               "oneOf": [
                 {
-                  "additionalProperties": false,
+                  "additionalProperties": true,
                   "properties": {
-                    "entityKey": {
-                      "maxLength": 128,
-                      "minLength": 1,
-                      "type": "string"
-                    },
                     "kind": {
                       "const": "table"
-                    },
-                    "namespace": {
-                      "maxLength": 128,
-                      "minLength": 1,
-                      "type": "string"
                     },
                     "resource": {
                       "additionalProperties": false,
@@ -18140,35 +20573,16 @@ export const ownerContracts: OwnerContractSnapshot = {
                         "version"
                       ],
                       "type": "object"
-                    },
-                    "rows": {
-                      "items": {
-                        "additionalProperties": {
-                          "type": [
-                            "string",
-                            "number",
-                            "boolean",
-                            "null"
-                          ]
-                        },
-                        "type": "object"
-                      },
-                      "maxItems": 1024,
-                      "minItems": 1,
-                      "type": "array"
                     }
                   },
                   "required": [
                     "kind",
-                    "resource",
-                    "namespace",
-                    "entityKey",
-                    "rows"
+                    "resource"
                   ],
                   "type": "object"
                 },
                 {
-                  "additionalProperties": false,
+                  "additionalProperties": true,
                   "properties": {
                     "from": {
                       "minimum": 0,
@@ -18178,43 +20592,12 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "const": "document"
                     },
                     "sha256": {
-                      "pattern": "^[a-f0-9]{64}$",
                       "type": "string"
                     },
                     "source": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "dirty": {
-                          "type": "boolean"
-                        },
-                        "documentId": {
-                          "pattern": "^[a-f0-9]{64}$",
-                          "type": "string"
-                        },
-                        "kind": {
-                          "const": "buffer"
-                        },
-                        "path": {
-                          "maxLength": 4096,
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "version": {
-                          "minimum": 1,
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "documentId",
-                        "version",
-                        "path",
-                        "dirty"
-                      ],
                       "type": "object"
                     },
                     "text": {
-                      "maxLength": 1048576,
                       "type": "string"
                     },
                     "to": {
@@ -18225,15 +20608,15 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "required": [
                     "kind",
                     "source",
-                    "sha256",
                     "from",
                     "to",
-                    "text"
+                    "text",
+                    "sha256"
                   ],
                   "type": "object"
                 },
                 {
-                  "additionalProperties": false,
+                  "additionalProperties": true,
                   "properties": {
                     "kind": {
                       "const": "resource"
@@ -18264,6 +20647,86 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "kind",
                     "resource",
                     "metadata"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": true,
+                  "properties": {
+                    "figure": {
+                      "type": "object"
+                    },
+                    "kind": {
+                      "const": "figure"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "figure"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": true,
+                  "properties": {
+                    "kind": {
+                      "const": "media"
+                    },
+                    "region": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
+                    },
+                    "resource": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource",
+                    "region"
                   ],
                   "type": "object"
                 }
@@ -18336,6 +20799,12 @@ export const ownerContracts: OwnerContractSnapshot = {
                   ],
                   "type": "object"
                 }
+              ]
+            },
+            "status": {
+              "enum": [
+                "open",
+                "resolved"
               ]
             },
             "version": {
@@ -18373,6 +20842,45 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "kind": {
                       "const": "document"
                     },
+                    "lines": {
+                      "items": {
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "quote": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "exact": {
+                          "maxLength": 400,
+                          "type": "string"
+                        },
+                        "prefix": {
+                          "maxLength": 64,
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        },
+                        "suffix": {
+                          "maxLength": 64,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exact"
+                      ],
+                      "type": "object"
+                    },
                     "to": {
                       "minimum": 0,
                       "type": "integer"
@@ -18394,6 +20902,16 @@ export const ownerContracts: OwnerContractSnapshot = {
                 {
                   "additionalProperties": false,
                   "properties": {
+                    "columns": {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 64,
+                      "minItems": 1,
+                      "type": "array",
+                      "uniqueItems": true
+                    },
                     "entities": {
                       "items": {
                         "minLength": 1,
@@ -18404,8 +20922,272 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "type": "array",
                       "uniqueItems": true
                     },
+                    "filter": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "column": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "lt",
+                            "gt",
+                            "contains",
+                            "isNull"
+                          ]
+                        },
+                        "value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "boolean",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "column",
+                        "op"
+                      ],
+                      "type": "object"
+                    },
                     "kind": {
                       "const": "table"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "resource": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    },
+                    "rowSnapshots": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "index": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "label": {
+                            "maxLength": 256,
+                            "type": "string"
+                          },
+                          "signature": {
+                            "maxLength": 4096,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "values": {
+                            "additionalProperties": {
+                              "type": [
+                                "string",
+                                "number",
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "index",
+                          "signature"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 128,
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "target": {
+                      "enum": [
+                        "rows",
+                        "columns",
+                        "cells",
+                        "filter"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bbox": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
+                    },
+                    "entities": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "keyColumn": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "values": {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 1024,
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "keyColumn",
+                        "values"
+                      ],
+                      "type": "object"
+                    },
+                    "figure": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cellId": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "path": {
+                          "maxLength": 4096,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "plot": {
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "sha256": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [],
+                      "type": "object"
+                    },
+                    "kind": {
+                      "const": "figure"
+                    },
+                    "label": {
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "layer": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "marks": {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 5000,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "figure"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "media"
+                    },
+                    "label": {
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "region": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
                     },
                     "resource": {
                       "additionalProperties": false,
@@ -18429,7 +21211,7 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "required": [
                     "kind",
                     "resource",
-                    "entities"
+                    "region"
                   ],
                   "type": "object"
                 },
@@ -18438,6 +21220,11 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "properties": {
                     "kind": {
                       "const": "resource"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
                     },
                     "resource": {
                       "additionalProperties": false,
@@ -18549,6 +21336,49 @@ export const ownerContracts: OwnerContractSnapshot = {
               "maxItems": 256,
               "type": "array"
             },
+            "handoff": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "requestedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "requestedBy": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "targetConversationId": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "requestedAt",
+                    "requestedBy"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "enum": [
+                "question",
+                "note",
+                "explanation"
+              ]
+            },
             "messages": {
               "items": {
                 "additionalProperties": false,
@@ -18570,36 +21400,52 @@ export const ownerContracts: OwnerContractSnapshot = {
                         "type": "string"
                       },
                       "source": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "dirty": {
-                            "type": "boolean"
+                        "oneOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "dirty": {
+                                "type": "boolean"
+                              },
+                              "documentId": {
+                                "pattern": "^[a-f0-9]{64}$",
+                                "type": "string"
+                              },
+                              "kind": {
+                                "const": "buffer"
+                              },
+                              "path": {
+                                "maxLength": 4096,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "version": {
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "documentId",
+                              "version",
+                              "path",
+                              "dirty"
+                            ],
+                            "type": "object"
                           },
-                          "documentId": {
-                            "pattern": "^[a-f0-9]{64}$",
-                            "type": "string"
-                          },
-                          "kind": {
-                            "const": "buffer"
-                          },
-                          "path": {
-                            "maxLength": 4096,
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "version": {
-                            "minimum": 1,
-                            "type": "integer"
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "const": "inline"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ],
+                            "type": "object"
                           }
-                        },
-                        "required": [
-                          "kind",
-                          "documentId",
-                          "version",
-                          "path",
-                          "dirty"
-                        ],
-                        "type": "object"
+                        ]
                       },
                       "text": {
                         "maxLength": 1048576,
@@ -18612,6 +21458,10 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "text"
                     ],
                     "type": "object"
+                  },
+                  "editedAt": {
+                    "format": "date-time",
+                    "type": "string"
                   },
                   "id": {
                     "pattern": "^[a-f0-9]{64}$",
@@ -18655,6 +21505,36 @@ export const ownerContracts: OwnerContractSnapshot = {
               },
               "maxItems": 256,
               "minItems": 1,
+              "type": "array"
+            },
+            "pinned": {
+              "type": "boolean"
+            },
+            "reads": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "principal": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "versionRead": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "principal",
+                  "at",
+                  "versionRead"
+                ],
+                "type": "object"
+              },
+              "maxItems": 128,
               "type": "array"
             },
             "receipt": {
@@ -18735,20 +21615,10 @@ export const ownerContracts: OwnerContractSnapshot = {
             "source": {
               "oneOf": [
                 {
-                  "additionalProperties": false,
+                  "additionalProperties": true,
                   "properties": {
-                    "entityKey": {
-                      "maxLength": 128,
-                      "minLength": 1,
-                      "type": "string"
-                    },
                     "kind": {
                       "const": "table"
-                    },
-                    "namespace": {
-                      "maxLength": 128,
-                      "minLength": 1,
-                      "type": "string"
                     },
                     "resource": {
                       "additionalProperties": false,
@@ -18767,35 +21637,16 @@ export const ownerContracts: OwnerContractSnapshot = {
                         "version"
                       ],
                       "type": "object"
-                    },
-                    "rows": {
-                      "items": {
-                        "additionalProperties": {
-                          "type": [
-                            "string",
-                            "number",
-                            "boolean",
-                            "null"
-                          ]
-                        },
-                        "type": "object"
-                      },
-                      "maxItems": 1024,
-                      "minItems": 1,
-                      "type": "array"
                     }
                   },
                   "required": [
                     "kind",
-                    "resource",
-                    "namespace",
-                    "entityKey",
-                    "rows"
+                    "resource"
                   ],
                   "type": "object"
                 },
                 {
-                  "additionalProperties": false,
+                  "additionalProperties": true,
                   "properties": {
                     "from": {
                       "minimum": 0,
@@ -18805,43 +21656,12 @@ export const ownerContracts: OwnerContractSnapshot = {
                       "const": "document"
                     },
                     "sha256": {
-                      "pattern": "^[a-f0-9]{64}$",
                       "type": "string"
                     },
                     "source": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "dirty": {
-                          "type": "boolean"
-                        },
-                        "documentId": {
-                          "pattern": "^[a-f0-9]{64}$",
-                          "type": "string"
-                        },
-                        "kind": {
-                          "const": "buffer"
-                        },
-                        "path": {
-                          "maxLength": 4096,
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "version": {
-                          "minimum": 1,
-                          "type": "integer"
-                        }
-                      },
-                      "required": [
-                        "kind",
-                        "documentId",
-                        "version",
-                        "path",
-                        "dirty"
-                      ],
                       "type": "object"
                     },
                     "text": {
-                      "maxLength": 1048576,
                       "type": "string"
                     },
                     "to": {
@@ -18852,15 +21672,15 @@ export const ownerContracts: OwnerContractSnapshot = {
                   "required": [
                     "kind",
                     "source",
-                    "sha256",
                     "from",
                     "to",
-                    "text"
+                    "text",
+                    "sha256"
                   ],
                   "type": "object"
                 },
                 {
-                  "additionalProperties": false,
+                  "additionalProperties": true,
                   "properties": {
                     "kind": {
                       "const": "resource"
@@ -18891,6 +21711,86 @@ export const ownerContracts: OwnerContractSnapshot = {
                     "kind",
                     "resource",
                     "metadata"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": true,
+                  "properties": {
+                    "figure": {
+                      "type": "object"
+                    },
+                    "kind": {
+                      "const": "figure"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "figure"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": true,
+                  "properties": {
+                    "kind": {
+                      "const": "media"
+                    },
+                    "region": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
+                    },
+                    "resource": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource",
+                    "region"
                   ],
                   "type": "object"
                 }
@@ -18963,6 +21863,1076 @@ export const ownerContracts: OwnerContractSnapshot = {
                   ],
                   "type": "object"
                 }
+              ]
+            },
+            "status": {
+              "enum": [
+                "open",
+                "resolved"
+              ]
+            },
+            "version": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "annotationId",
+            "version",
+            "anchor",
+            "source",
+            "messages",
+            "receipts",
+            "retainedFromVersion"
+          ],
+          "type": "object"
+        },
+        "annotation.update": {
+          "additionalProperties": false,
+          "properties": {
+            "anchor": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "documentId": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "from": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "kind": {
+                      "const": "document"
+                    },
+                    "lines": {
+                      "items": {
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "maxItems": 2,
+                      "minItems": 2,
+                      "type": "array"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "quote": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "exact": {
+                          "maxLength": 400,
+                          "type": "string"
+                        },
+                        "prefix": {
+                          "maxLength": 64,
+                          "type": "string"
+                        },
+                        "sha256": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        },
+                        "suffix": {
+                          "maxLength": 64,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "exact"
+                      ],
+                      "type": "object"
+                    },
+                    "to": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "version": {
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "documentId",
+                    "version",
+                    "from",
+                    "to"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "columns": {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 64,
+                      "minItems": 1,
+                      "type": "array",
+                      "uniqueItems": true
+                    },
+                    "entities": {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 1024,
+                      "minItems": 1,
+                      "type": "array",
+                      "uniqueItems": true
+                    },
+                    "filter": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "column": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "lt",
+                            "gt",
+                            "contains",
+                            "isNull"
+                          ]
+                        },
+                        "value": {
+                          "type": [
+                            "string",
+                            "number",
+                            "boolean",
+                            "null"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "column",
+                        "op"
+                      ],
+                      "type": "object"
+                    },
+                    "kind": {
+                      "const": "table"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "resource": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    },
+                    "rowSnapshots": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "index": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "label": {
+                            "maxLength": 256,
+                            "type": "string"
+                          },
+                          "signature": {
+                            "maxLength": 4096,
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "values": {
+                            "additionalProperties": {
+                              "type": [
+                                "string",
+                                "number",
+                                "boolean",
+                                "null"
+                              ]
+                            },
+                            "type": "object"
+                          }
+                        },
+                        "required": [
+                          "index",
+                          "signature"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 128,
+                      "minItems": 1,
+                      "type": "array"
+                    },
+                    "target": {
+                      "enum": [
+                        "rows",
+                        "columns",
+                        "cells",
+                        "filter"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "bbox": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
+                    },
+                    "entities": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "keyColumn": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "values": {
+                          "items": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "maxItems": 1024,
+                          "minItems": 1,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "keyColumn",
+                        "values"
+                      ],
+                      "type": "object"
+                    },
+                    "figure": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "cellId": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "path": {
+                          "maxLength": 4096,
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "plot": {
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "sha256": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [],
+                      "type": "object"
+                    },
+                    "kind": {
+                      "const": "figure"
+                    },
+                    "label": {
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "layer": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "marks": {
+                      "items": {
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "maxItems": 5000,
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "figure"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "media"
+                    },
+                    "label": {
+                      "maxLength": 200,
+                      "type": "string"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "region": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
+                    },
+                    "resource": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource",
+                    "region"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "const": "resource"
+                    },
+                    "path": {
+                      "maxLength": 4096,
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "resource": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "annotationId": {
+              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "type": "string"
+            },
+            "decisions": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "type": "string"
+                  },
+                  "author": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "draft": {
+                    "type": "object"
+                  },
+                  "id": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "resources": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 16,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "status": {
+                    "enum": [
+                      "accepted",
+                      "needs-changes",
+                      "withdrawn"
+                    ]
+                  },
+                  "supersedes": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "targetMessageId": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "version": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "id",
+                  "author",
+                  "at",
+                  "version",
+                  "targetMessageId",
+                  "resources",
+                  "status",
+                  "reason"
+                ],
+                "type": "object"
+              },
+              "maxItems": 256,
+              "type": "array"
+            },
+            "handoff": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "requestedAt": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "requestedBy": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "targetConversationId": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "requestedAt",
+                    "requestedBy"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "enum": [
+                "question",
+                "note",
+                "explanation"
+              ]
+            },
+            "messages": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "author": {
+                    "maxLength": 128,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "draft": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "sha256": {
+                        "pattern": "^[a-f0-9]{64}$",
+                        "type": "string"
+                      },
+                      "source": {
+                        "oneOf": [
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "dirty": {
+                                "type": "boolean"
+                              },
+                              "documentId": {
+                                "pattern": "^[a-f0-9]{64}$",
+                                "type": "string"
+                              },
+                              "kind": {
+                                "const": "buffer"
+                              },
+                              "path": {
+                                "maxLength": 4096,
+                                "minLength": 1,
+                                "type": "string"
+                              },
+                              "version": {
+                                "minimum": 1,
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "documentId",
+                              "version",
+                              "path",
+                              "dirty"
+                            ],
+                            "type": "object"
+                          },
+                          {
+                            "additionalProperties": false,
+                            "properties": {
+                              "kind": {
+                                "const": "inline"
+                              }
+                            },
+                            "required": [
+                              "kind"
+                            ],
+                            "type": "object"
+                          }
+                        ]
+                      },
+                      "text": {
+                        "maxLength": 1048576,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "source",
+                      "sha256",
+                      "text"
+                    ],
+                    "type": "object"
+                  },
+                  "editedAt": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "id": {
+                    "pattern": "^[a-f0-9]{64}$",
+                    "type": "string"
+                  },
+                  "replyTo": {
+                    "pattern": "^[a-f0-9]{64}$",
+                    "type": "string"
+                  },
+                  "resources": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 16,
+                    "type": "array",
+                    "uniqueItems": true
+                  }
+                },
+                "required": [
+                  "id",
+                  "author",
+                  "at",
+                  "draft"
+                ],
+                "type": "object"
+              },
+              "maxItems": 256,
+              "minItems": 1,
+              "type": "array"
+            },
+            "pinned": {
+              "type": "boolean"
+            },
+            "reads": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "principal": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "versionRead": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "principal",
+                  "at",
+                  "versionRead"
+                ],
+                "type": "object"
+              },
+              "maxItems": 128,
+              "type": "array"
+            },
+            "receipt": {
+              "additionalProperties": false,
+              "properties": {
+                "at": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "author": {
+                  "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                  "type": "string"
+                },
+                "changeId": {
+                  "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                  "type": "string"
+                },
+                "requestDigest": {
+                  "pattern": "^[a-f0-9]{64}$",
+                  "type": "string"
+                },
+                "version": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "changeId",
+                "requestDigest",
+                "author",
+                "version",
+                "at"
+              ],
+              "type": "object"
+            },
+            "receipts": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "author": {
+                    "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                    "type": "string"
+                  },
+                  "changeId": {
+                    "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                    "type": "string"
+                  },
+                  "requestDigest": {
+                    "pattern": "^[a-f0-9]{64}$",
+                    "type": "string"
+                  },
+                  "version": {
+                    "minimum": 1,
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "changeId",
+                  "requestDigest",
+                  "author",
+                  "version",
+                  "at"
+                ],
+                "type": "object"
+              },
+              "maxItems": 256,
+              "minItems": 1,
+              "type": "array"
+            },
+            "retainedFromVersion": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "source": {
+              "oneOf": [
+                {
+                  "additionalProperties": true,
+                  "properties": {
+                    "kind": {
+                      "const": "table"
+                    },
+                    "resource": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": true,
+                  "properties": {
+                    "from": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "kind": {
+                      "const": "document"
+                    },
+                    "sha256": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "type": "object"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "to": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "source",
+                    "from",
+                    "to",
+                    "text",
+                    "sha256"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": true,
+                  "properties": {
+                    "kind": {
+                      "const": "resource"
+                    },
+                    "metadata": {
+                      "type": "object"
+                    },
+                    "resource": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource",
+                    "metadata"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": true,
+                  "properties": {
+                    "figure": {
+                      "type": "object"
+                    },
+                    "kind": {
+                      "const": "figure"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "figure"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": true,
+                  "properties": {
+                    "kind": {
+                      "const": "media"
+                    },
+                    "region": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "height": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "width": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "x": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        },
+                        "y": {
+                          "maximum": 1,
+                          "minimum": 0,
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "x",
+                        "y",
+                        "width",
+                        "height"
+                      ],
+                      "type": "object"
+                    },
+                    "resource": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "version": {
+                          "pattern": "^[a-f0-9]{64}$",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "version"
+                      ],
+                      "type": "object"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "resource",
+                    "region"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "sourceStatus": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "anchoredVersion": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "currentVersion": {
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "state": {
+                      "enum": [
+                        "same-version",
+                        "version-differs"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "currentVersion",
+                    "anchoredVersion"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "state": {
+                      "const": "same-version"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "state": {
+                      "const": "snapshot-retained"
+                    }
+                  },
+                  "required": [
+                    "state"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "snapshot": {
+                      "const": "retained"
+                    },
+                    "state": {
+                      "const": "source-unavailable"
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "snapshot"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "status": {
+              "enum": [
+                "open",
+                "resolved"
               ]
             },
             "version": {
@@ -21811,6 +25781,33 @@ export const ownerContracts: OwnerContractSnapshot = {
                           "type": "object"
                         },
                         "type": "array"
+                      },
+                      "figure": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "bound": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "describer": {
+                            "type": "string"
+                          },
+                          "marks": {
+                            "minimum": 0,
+                            "type": "integer"
+                          },
+                          "sha256": {
+                            "minLength": 1,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "sha256"
+                        ],
+                        "type": "object"
+                      },
+                      "figureProblem": {
+                        "type": "string"
                       },
                       "kind": {
                         "enum": [
@@ -29243,9 +33240,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.4.35",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-agent/dist/operations.js",
-      "entrySha256": "3fd6d6999950895852bea81e744e74a5c9104c8f97c2c90ff0d4dbd54a990a57",
+      "entrySha256": "07d3fb2e6d5a666de3a89e8fe6c0c5b2daea15d3eb5c814ca65931aabdcfe588",
       "exports": {
-        "operationContracts": "9fd98fd3e75c80e7cc62a1231b0f9729c6add889cee6219b337fcac5a43bbf58"
+        "operationContracts": "cd03c9b887775272d4a72652c1abe88f7588e827e787bfdcec6adf39dc11e71d"
       }
     },
     "agent-feedback": {
@@ -29284,10 +33281,10 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.5.2",
       "entry": "./contract",
       "entryPath": "@rho-workspace/plugin-annotations/dist/contract.js",
-      "entrySha256": "f40420c9d928fb09fc07450c7ea77c80565f5fb22de59d09ccad1522a38fe3cc",
+      "entrySha256": "4501b3e433c5c1507c93d9b31dba8d195033abdedd2dd7d1439bdb8395c4a064",
       "exports": {
-        "inputs": "7997381ba0df87b4f3493a3850a9aef38811794b1b6d7c50dcd1de66c2157720",
-        "outputs": "651e8db49e69a8a726d5c0fee99ceb2918b69de0d3ad20495ec2d5e7fbeca1f0"
+        "inputs": "2bd84589c8c59e7af718923fc82c6b6a3d55168317eca387803d126db73e7060",
+        "outputs": "a146f39bee6fc746056ec6a93659b198d2bb4a090871c7045579eea0d57e1c9b"
       }
     },
     "console": {
@@ -29307,7 +33304,7 @@ export const ownerContracts: OwnerContractSnapshot = {
       "entryPath": "@rho-workspace/plugin-kernel/dist/operations.js",
       "entrySha256": "98188fb566f3aa17d812655b45b3a442c38c8bbba0fb546de30cd8db82913643",
       "exports": {
-        "operationContracts": "878268509a78252fbfad03b85fd0a5094cfeffd3f79d07670ec724e0e8e9ff28"
+        "operationContracts": "319b800e8439f733629cae1de7fbf8cdf025ed905c2f51e76fb39b628f56c475"
       }
     },
     "figures": {

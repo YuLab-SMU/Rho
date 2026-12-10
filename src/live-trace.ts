@@ -108,7 +108,14 @@ export function snapshotTrace(snapshot: WorkspaceSnapshot, summaries: RunSummary
     const replied = t.messages.some((m: any) => m.replyTo === original.id && m.author.startsWith('agent:'));
     const fetched = context?.delivery === 'tool-fetched' && context.fetchedBy?.startsWith('agent:');
     const state = replied ? 'responded' : fetched ? 'fetched' : 'prepared';
-    if (!(id in index.questions)) emit('annotation.create', original.author, original.at, { kind: 'ask', question: id, text: original.draft.text, target: 'artifact:' + ref.artifact, version: anchor.resource.version, run: ref.run, rows: anchor.entities, document: null }, id);
+    const rows = Array.isArray(anchor.entities)
+      ? anchor.entities
+      : Array.isArray(anchor.rowSnapshots)
+        ? anchor.rowSnapshots.map((s: any) => String(s.label ?? `Row ${(s.index ?? 0) + 1}`))
+        : Array.isArray(anchor.columns)
+          ? anchor.columns.map((c: string) => `Column ${c}`)
+          : [];
+    if (!(id in index.questions)) emit('annotation.create', original.author, original.at, { kind: 'ask', question: id, text: original.draft.text, target: 'artifact:' + ref.artifact, version: anchor.resource.version, run: ref.run, rows, document: null }, id);
     if (index.questions[id] !== state) {
       if (fetched) emit('context.read', context.fetchedBy, context.fetchedAt, { kind: 'fetched', question: id }, id);
       if (replied) { const reply = t.messages.find((m: any) => m.replyTo === original.id && m.author.startsWith('agent:')); emit('annotation.reply', reply.author, reply.at, { kind: 'responded', question: id }, id); }

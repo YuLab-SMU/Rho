@@ -31,9 +31,11 @@
             "agent.sessions.read",
             "annotation.create",
             "annotation.decide",
+            "annotation.delete",
             "annotation.list",
             "annotation.read",
             "annotation.reply",
+            "annotation.update",
             "artifact.check",
             "binding.activity",
             "binding.activity.append",
@@ -144,6 +146,8 @@
             "workspace.enhance",
             "workspace.export",
             "workspace.observe",
+            "workspace.preview.clear",
+            "workspace.preview.set",
             "workspace.restore",
             "workspace.save"
           ]

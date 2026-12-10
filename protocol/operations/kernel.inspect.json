@@ -161,6 +161,33 @@
                 },
                 "type": "array"
               },
+              "figure": {
+                "additionalProperties": false,
+                "properties": {
+                  "bound": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "describer": {
+                    "type": "string"
+                  },
+                  "marks": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "sha256": {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "sha256"
+                ],
+                "type": "object"
+              },
+              "figureProblem": {
+                "type": "string"
+              },
               "kind": {
                 "enum": [
                   "table",

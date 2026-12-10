@@ -770,15 +770,31 @@ export class HotWorkGraph {
       ...substringExtras,
     ];
     const offset = this.decodeCursor(cursor, `search:${q}`);
+    const snippetAround = (raw: string, query: string, max = 200): string => {
+      const clean = raw.replace(/\s+/g, ' ').trim();
+      if (clean.length <= max) return clean;
+      const lower = clean.toLowerCase();
+      const needle = query.trim().toLowerCase();
+      let idx = needle ? lower.indexOf(needle) : -1;
+      if (idx < 0 && needle) {
+        const firstTerm = needle.split(/\s+/).find(t => t.length >= 2);
+        if (firstTerm) idx = lower.indexOf(firstTerm);
+      }
+      if (idx < 0 || idx < Math.floor(max * 0.45)) return clipText(clean, max);
+      const start = Math.max(0, idx - Math.floor(max * 0.35));
+      const end = Math.min(clean.length, start + max);
+      return (start > 0 ? '…' : '') + clean.slice(start, end) + (end < clean.length ? '…' : '');
+    };
     const pageHits = combined.slice(offset, offset + limit).map(entry => {
       const doc = this.searchDocs.get(entry.id) ?? this.searchDocs.get('file:' + entry.id);
+      const fullSnippet = [doc?.claim, doc?.said, doc?.body].filter(Boolean).join(' · ') || doc?.title || '';
       return {
         id: entry.id,
         kind: doc?.docKind ?? 'step',
         title: doc?.title ?? entry.id,
         ...(doc?.path ? { path: doc.path } : {}),
         ...(doc?.lineId ? { lineId: doc.lineId } : {}),
-        snippet: clipText([doc?.claim, doc?.said, doc?.body].filter(Boolean).join(' · ') || doc?.title || '', 200),
+        snippet: snippetAround(fullSnippet, q, 200),
         score: entry.score,
         at: isoOrNull(doc?.at),
       };
@@ -804,7 +820,10 @@ export class HotWorkGraph {
     };
   }
 
-  formatDigest(maxTokens = 350): string {
+  formatDigest(
+    maxTokens = 350,
+    openNotes: ReadonlyArray<{ annotationId: string; anchorSummary: string; preview: string; unread: boolean; handedOff: boolean }> = [],
+  ): string {
     this.lastAccessedAt = Date.now();
     const budget = Math.max(80, Math.min(1200, maxTokens));
     const root = this.layers.nodes.get(this.layers.root)!;
@@ -815,8 +834,11 @@ export class HotWorkGraph {
 
     const openTag = `<rho_work_state_digest project="${redactSecrets(this.projectName)}" revision="${this.revision}">`;
     const closeTag = '</rho_work_state_digest>';
-    const pointer = 'Tools: Call `rho_graph_read` (or `graph.read`) with mode="overview"|"node"|"support"|"search" before re-running scripts.';
-    const summaryHeader = `Summary: ${activeLines.length} work lines (${root.steps} steps, ${this.layers.artifacts.size} files, ${claimSummaries.length} claims, ${staleClaims.length} stale).`;
+    const pointer = openNotes.length > 0
+      ? 'Tools: Call `rho_graph_read` before re-running scripts; call `annotation.read`/`annotation.reply` to answer OPEN NOTES.'
+      : 'Tools: Call `rho_graph_read` (or `graph.read`) with mode="overview"|"node"|"support"|"search" before re-running scripts.';
+    const notesPart = openNotes.length > 0 ? `, ${openNotes.length} open notes` : '';
+    const summaryHeader = `Summary: ${activeLines.length} work lines (${root.steps} steps, ${this.layers.artifacts.size} files, ${claimSummaries.length} claims, ${staleClaims.length} stale${notesPart}).`;
 
     const selectedLines: string[] = [openTag, summaryHeader];
     const tryAppend = (line: string): boolean => {
@@ -827,6 +849,13 @@ export class HotWorkGraph {
       }
       return false;
     };
+
+    // Priority 0: Open sticky notes (handed-off & unread first) so Agents immediately see human comments.
+    const rankedNotes = [...openNotes].sort((a, b) => Number(b.handedOff) - Number(a.handedOff) || Number(b.unread) - Number(a.unread));
+    for (const note of rankedNotes.slice(0, 4)) {
+      const tag = note.handedOff ? (note.unread ? '[HANDED-OFF,UNREAD] ' : '[HANDED-OFF] ') : note.unread ? '[UNREAD] ' : '';
+      if (!tryAppend(`NOTE ${note.annotationId} ${tag}(${clipText(note.anchorSummary, 40)}): "${clipText(redactSecrets(note.preview), 72)}"`)) break;
+    }
 
     // Priority 1: Stale claims & failed/running warnings
     for (const sc of staleClaims.slice(0, 4)) {

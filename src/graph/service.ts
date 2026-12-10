@@ -293,7 +293,7 @@ export class WorkLayersService {
       }
     }
 
-    // 2. Discover & incrementally tail-read native Claude Code / Codex transcripts into SQLite WAL
+    // 2. Discover & incrementally tail-read native Claude Code / Codex / Antigravity transcripts into SQLite WAL
     let nativeFiles: NativeSessionFileEntry[];
     if (nowMs - entry.lastNativeDiscoveryAt >= 1500 || entry.fingerprint === '') {
       nativeFiles = listNativeSessionFiles(project.root, this.nativeSources).entries;
@@ -558,7 +558,19 @@ export class WorkLayersService {
     // Collect historical captured versions (including project-notes.md text snapshots if available on disk/files store)
     const keptByPath = new Map<string, KeptVersion[]>();
     const notesVersions: NotesVersion[] = [];
-    const blobsDir = path.join(project.root, '.rho', 'plugins', 'files', 'blobs');
+    const pluginsDir = path.join(project.root, '.rho', 'plugins');
+    const readCapturedNotesText = async (resource: { id: string; version: string }): Promise<string | null> => {
+      const candidates = [
+        path.join(pluginsDir, 'restored', resource.id, resource.version),
+        path.join(pluginsDir, 'snapshots', resource.id, resource.version),
+        path.join(pluginsDir, 'files', 'blobs', resource.version),
+      ];
+      for (const candidate of candidates) {
+        const txt = await fs.readFile(candidate, 'utf8').catch(() => null);
+        if (txt !== null) return txt;
+      }
+      return null;
+    };
     for (const gt of mergedWithTerminal) {
       const turnKey = `${gt.conversationId}/${gt.turn.id}`;
       for (const rec of gt.turn.evidence?.records ?? []) {
@@ -566,9 +578,8 @@ export class WorkLayersService {
           const obsAt = Date.parse(snap.observedAt);
           if (!Number.isFinite(obsAt)) continue;
           keptByPath.set(rec.path, [...(keptByPath.get(rec.path) ?? []), { at: obsAt, resource: snap.resource }]);
-          if (rec.path === projectNotesPath && snap.resource?.version) {
-            const blobPath = path.join(blobsDir, snap.resource.version);
-            const snapText = await fs.readFile(blobPath, 'utf8').catch(() => null);
+          if (rec.path === projectNotesPath && snap.resource?.id && snap.resource?.version) {
+            const snapText = await readCapturedNotesText(snap.resource);
             if (snapText !== null) {
               notesVersions.push({
                 text: snapText,
@@ -661,8 +672,45 @@ export class WorkLayersService {
     ports: LiveProjectPorts = {},
   ): Promise<{ digest: string; revision: string; tokens: number }> {
     const { hot } = await this.syncProject(project, ports);
-    const text = hot.formatDigest(maxTokens);
+    const openNotes = await this.readOpenNoteSummaries(project.root);
+    const text = hot.formatDigest(maxTokens, openNotes);
     const { estimateTokens } = await import('./hot-graph.js');
     return { digest: text, revision: hot.revision, tokens: estimateTokens(text) };
+  }
+
+  private async readOpenNoteSummaries(projectRoot: string): Promise<Array<{ annotationId: string; anchorSummary: string; preview: string; unread: boolean; handedOff: boolean }>> {
+    try {
+      const raw = await fs.readFile(path.join(projectRoot, '.rho/plugins/annotations/state.json'), 'utf8');
+      const list = JSON.parse(raw);
+      if (!Array.isArray(list)) return [];
+      const out: Array<{ annotationId: string; anchorSummary: string; preview: string; unread: boolean; handedOff: boolean }> = [];
+      for (const t of list) {
+        if (!t || t.status === 'resolved') continue;
+        const a = t.anchor ?? {};
+        const aPath = (a.path ?? t.source?.path ?? t.source?.source?.path ?? t.source?.metadata?.path ?? '').split('/').at(-1);
+        const where = a.kind === 'document'
+          ? (Array.isArray(a.lines) ? `${aPath || 'doc'} L${a.lines[0]}-${a.lines[1]}` : (aPath || 'doc'))
+          : a.kind === 'table'
+            ? `${aPath || 'table'} ${a.columns?.length ? `col:${a.columns[0]}` : a.entities?.length ? `rows:${a.entities.slice(0, 2).join(',')}` : a.filter ? `filter:${a.filter.column}` : ''}`.trim()
+            : a.kind === 'figure' ? `${aPath || 'plot'} ${a.entities?.values?.slice(0, 2).join(',') ?? 'marks'}`.trim()
+            : a.kind === 'media' ? `${aPath || 'image'} region` : (aPath || 'file');
+        const latest = t.messages?.[t.messages.length - 1];
+        const preview = String(latest?.draft?.text ?? '').replace(/\s+/g, ' ').trim();
+        if (!preview) continue;
+        const reads = Array.isArray(t.reads) ? t.reads : [];
+        const hasAgentRead = reads.some((r: any) => typeof r?.principal === 'string' && r.principal.startsWith('agent:') && r.versionRead >= (t.version ?? 1));
+        const hasAgentReply = (t.messages ?? []).some((m: any) => typeof m?.author === 'string' && m.author.startsWith('agent:'));
+        out.push({
+          annotationId: String(t.annotationId),
+          anchorSummary: where,
+          preview,
+          unread: !hasAgentRead && !hasAgentReply && !(latest?.author ?? '').startsWith('agent:'),
+          handedOff: !!t.handoff,
+        });
+      }
+      return out;
+    } catch {
+      return [];
+    }
   }
 }

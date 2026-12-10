@@ -2479,6 +2479,7 @@
     "view.closed",
     "interaction.selection.changed",
     "annotation.changed",
+    "preview.changed",
     "context.changed",
     "workspace.restored",
     "task.routing.changed",

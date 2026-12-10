@@ -1,0 +1,39 @@
+{
+  "method": "workspace.preview.clear",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "projectId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      },
+      "previewId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "cleared": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "remaining": {
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "cleared",
+      "remaining"
+    ],
+    "type": "object"
+  },
+  "description": "Clear one or all declared Studio intent previews owned by this principal."
+}

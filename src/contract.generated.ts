@@ -5,7 +5,7 @@
 // value an accepted response carries. The service, the Node client and the browser
 // client are all written against these types; runtime validation stays with Ajv.
 //
-// Contract identity: apiVersion 2.0, schemaVersion 2, 166 operations.
+// Contract identity: apiVersion 2.0, schemaVersion 2, 170 operations.
 export interface RhoOperationError {
   kind:
     | 'invalid'
@@ -2183,23 +2183,105 @@ export interface AgentSessionsReadOutput {
   }[];
 }
 
-export interface AnnotationCreateInput {
+export type AnnotationCreateInput = {
+  [k: string]: unknown;
+} & {
   projectId: string;
   anchor:
     | {
         documentId: string;
         from: number;
         kind: 'document';
+        /**
+         * @minItems 2
+         * @maxItems 2
+         */
+        lines?: number[];
+        path?: string;
+        quote?: {
+          exact: string;
+          prefix?: string;
+          sha256?: string;
+          suffix?: string;
+        };
         to: number;
         version: number;
       }
     | {
         /**
          * @minItems 1
+         * @maxItems 64
+         */
+        columns?: string[];
+        /**
+         * @minItems 1
          * @maxItems 1024
          */
-        entities: string[];
+        entities?: string[];
+        filter?: {
+          column: string;
+          op: 'eq' | 'neq' | 'lt' | 'gt' | 'contains' | 'isNull';
+          value?: string | number | boolean | null;
+        };
         kind: 'table';
+        path?: string;
+        resource: {
+          id: string;
+          version: string;
+        };
+        /**
+         * @minItems 1
+         * @maxItems 128
+         */
+        rowSnapshots?: {
+          index: number;
+          label?: string;
+          signature: string;
+          values?: {
+            [k: string]: string | number | boolean | null;
+          };
+        }[];
+        target?: 'rows' | 'columns' | 'cells' | 'filter';
+      }
+    | {
+        bbox?: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
+        entities?: {
+          keyColumn: string;
+          /**
+           * @minItems 1
+           * @maxItems 1024
+           */
+          values: string[];
+        };
+        figure: {
+          cellId?: string;
+          path?: string;
+          plot?: number;
+          sha256?: string;
+        };
+        kind: 'figure';
+        label?: string;
+        layer?: number;
+        /**
+         * @maxItems 5000
+         */
+        marks?: string[];
+      }
+    | {
+        kind: 'media';
+        label?: string;
+        path?: string;
+        region: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
         resource: {
           id: string;
           version: string;
@@ -2207,6 +2289,7 @@ export interface AnnotationCreateInput {
       }
     | {
         kind: 'resource';
+        path?: string;
         resource: {
           id: string;
           version: string;
@@ -2214,12 +2297,22 @@ export interface AnnotationCreateInput {
       };
   annotationId: string;
   changeId: string;
-  draft: {
+  draft?: {
     documentId: string;
     version: number;
   };
   expectedVersion: 0;
-}
+  kind?: 'question' | 'note' | 'explanation';
+  pinned?: boolean;
+  /**
+   * @maxItems 16
+   */
+  resources?: {
+    id: string;
+    version: string;
+  }[];
+  text?: string;
+};
 
 export interface AnnotationCreateOutput {
   anchor:
@@ -2227,16 +2320,96 @@ export interface AnnotationCreateOutput {
         documentId: string;
         from: number;
         kind: 'document';
+        /**
+         * @minItems 2
+         * @maxItems 2
+         */
+        lines?: number[];
+        path?: string;
+        quote?: {
+          exact: string;
+          prefix?: string;
+          sha256?: string;
+          suffix?: string;
+        };
         to: number;
         version: number;
       }
     | {
         /**
          * @minItems 1
+         * @maxItems 64
+         */
+        columns?: string[];
+        /**
+         * @minItems 1
          * @maxItems 1024
          */
-        entities: string[];
+        entities?: string[];
+        filter?: {
+          column: string;
+          op: 'eq' | 'neq' | 'lt' | 'gt' | 'contains' | 'isNull';
+          value?: string | number | boolean | null;
+        };
         kind: 'table';
+        path?: string;
+        resource: {
+          id: string;
+          version: string;
+        };
+        /**
+         * @minItems 1
+         * @maxItems 128
+         */
+        rowSnapshots?: {
+          index: number;
+          label?: string;
+          signature: string;
+          values?: {
+            [k: string]: string | number | boolean | null;
+          };
+        }[];
+        target?: 'rows' | 'columns' | 'cells' | 'filter';
+      }
+    | {
+        bbox?: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
+        entities?: {
+          keyColumn: string;
+          /**
+           * @minItems 1
+           * @maxItems 1024
+           */
+          values: string[];
+        };
+        figure: {
+          cellId?: string;
+          path?: string;
+          plot?: number;
+          sha256?: string;
+        };
+        kind: 'figure';
+        label?: string;
+        layer?: number;
+        /**
+         * @maxItems 5000
+         */
+        marks?: string[];
+      }
+    | {
+        kind: 'media';
+        label?: string;
+        path?: string;
+        region: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
         resource: {
           id: string;
           version: string;
@@ -2244,6 +2417,7 @@ export interface AnnotationCreateOutput {
       }
     | {
         kind: 'resource';
+        path?: string;
         resource: {
           id: string;
           version: string;
@@ -2271,6 +2445,12 @@ export interface AnnotationCreateOutput {
     targetMessageId: string;
     version: number;
   }[];
+  handoff?: {
+    requestedAt: string;
+    requestedBy: string;
+    targetConversationId?: string | null;
+  } | null;
+  kind?: 'question' | 'note' | 'explanation';
   /**
    * @minItems 1
    * @maxItems 256
@@ -2280,15 +2460,20 @@ export interface AnnotationCreateOutput {
     author: string;
     draft: {
       sha256: string;
-      source: {
-        dirty: boolean;
-        documentId: string;
-        kind: 'buffer';
-        path: string;
-        version: number;
-      };
+      source:
+        | {
+            dirty: boolean;
+            documentId: string;
+            kind: 'buffer';
+            path: string;
+            version: number;
+          }
+        | {
+            kind: 'inline';
+          };
       text: string;
     };
+    editedAt?: string;
     id: string;
     replyTo?: string;
     /**
@@ -2298,6 +2483,15 @@ export interface AnnotationCreateOutput {
       id: string;
       version: string;
     }[];
+  }[];
+  pinned?: boolean;
+  /**
+   * @maxItems 128
+   */
+  reads?: {
+    at: string;
+    principal: string;
+    versionRead: number;
   }[];
   receipt?: {
     at: string;
@@ -2320,38 +2514,40 @@ export interface AnnotationCreateOutput {
   retainedFromVersion: number;
   source:
     | {
-        entityKey: string;
         kind: 'table';
-        namespace: string;
         resource: {
           id: string;
           version: string;
         };
-        /**
-         * @minItems 1
-         * @maxItems 1024
-         */
-        rows: {
-          [k: string]: string | number | boolean | null;
-        }[];
       }
     | {
         from: number;
         kind: 'document';
         sha256: string;
-        source: {
-          dirty: boolean;
-          documentId: string;
-          kind: 'buffer';
-          path: string;
-          version: number;
-        };
+        source: {};
         text: string;
         to: number;
       }
     | {
         kind: 'resource';
         metadata: {};
+        resource: {
+          id: string;
+          version: string;
+        };
+      }
+    | {
+        figure: {};
+        kind: 'figure';
+      }
+    | {
+        kind: 'media';
+        region: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
         resource: {
           id: string;
           version: string;
@@ -2373,6 +2569,7 @@ export interface AnnotationCreateOutput {
         snapshot: 'retained';
         state: 'source-unavailable';
       };
+  status?: 'open' | 'resolved';
   version: number;
 }
 
@@ -2404,16 +2601,96 @@ export interface AnnotationDecideOutput {
         documentId: string;
         from: number;
         kind: 'document';
+        /**
+         * @minItems 2
+         * @maxItems 2
+         */
+        lines?: number[];
+        path?: string;
+        quote?: {
+          exact: string;
+          prefix?: string;
+          sha256?: string;
+          suffix?: string;
+        };
         to: number;
         version: number;
       }
     | {
         /**
          * @minItems 1
+         * @maxItems 64
+         */
+        columns?: string[];
+        /**
+         * @minItems 1
          * @maxItems 1024
          */
-        entities: string[];
+        entities?: string[];
+        filter?: {
+          column: string;
+          op: 'eq' | 'neq' | 'lt' | 'gt' | 'contains' | 'isNull';
+          value?: string | number | boolean | null;
+        };
         kind: 'table';
+        path?: string;
+        resource: {
+          id: string;
+          version: string;
+        };
+        /**
+         * @minItems 1
+         * @maxItems 128
+         */
+        rowSnapshots?: {
+          index: number;
+          label?: string;
+          signature: string;
+          values?: {
+            [k: string]: string | number | boolean | null;
+          };
+        }[];
+        target?: 'rows' | 'columns' | 'cells' | 'filter';
+      }
+    | {
+        bbox?: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
+        entities?: {
+          keyColumn: string;
+          /**
+           * @minItems 1
+           * @maxItems 1024
+           */
+          values: string[];
+        };
+        figure: {
+          cellId?: string;
+          path?: string;
+          plot?: number;
+          sha256?: string;
+        };
+        kind: 'figure';
+        label?: string;
+        layer?: number;
+        /**
+         * @maxItems 5000
+         */
+        marks?: string[];
+      }
+    | {
+        kind: 'media';
+        label?: string;
+        path?: string;
+        region: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
         resource: {
           id: string;
           version: string;
@@ -2421,6 +2698,7 @@ export interface AnnotationDecideOutput {
       }
     | {
         kind: 'resource';
+        path?: string;
         resource: {
           id: string;
           version: string;
@@ -2448,6 +2726,12 @@ export interface AnnotationDecideOutput {
     targetMessageId: string;
     version: number;
   }[];
+  handoff?: {
+    requestedAt: string;
+    requestedBy: string;
+    targetConversationId?: string | null;
+  } | null;
+  kind?: 'question' | 'note' | 'explanation';
   /**
    * @minItems 1
    * @maxItems 256
@@ -2457,15 +2741,20 @@ export interface AnnotationDecideOutput {
     author: string;
     draft: {
       sha256: string;
-      source: {
-        dirty: boolean;
-        documentId: string;
-        kind: 'buffer';
-        path: string;
-        version: number;
-      };
+      source:
+        | {
+            dirty: boolean;
+            documentId: string;
+            kind: 'buffer';
+            path: string;
+            version: number;
+          }
+        | {
+            kind: 'inline';
+          };
       text: string;
     };
+    editedAt?: string;
     id: string;
     replyTo?: string;
     /**
@@ -2475,6 +2764,15 @@ export interface AnnotationDecideOutput {
       id: string;
       version: string;
     }[];
+  }[];
+  pinned?: boolean;
+  /**
+   * @maxItems 128
+   */
+  reads?: {
+    at: string;
+    principal: string;
+    versionRead: number;
   }[];
   receipt?: {
     at: string;
@@ -2497,38 +2795,40 @@ export interface AnnotationDecideOutput {
   retainedFromVersion: number;
   source:
     | {
-        entityKey: string;
         kind: 'table';
-        namespace: string;
         resource: {
           id: string;
           version: string;
         };
-        /**
-         * @minItems 1
-         * @maxItems 1024
-         */
-        rows: {
-          [k: string]: string | number | boolean | null;
-        }[];
       }
     | {
         from: number;
         kind: 'document';
         sha256: string;
-        source: {
-          dirty: boolean;
-          documentId: string;
-          kind: 'buffer';
-          path: string;
-          version: number;
-        };
+        source: {};
         text: string;
         to: number;
       }
     | {
         kind: 'resource';
         metadata: {};
+        resource: {
+          id: string;
+          version: string;
+        };
+      }
+    | {
+        figure: {};
+        kind: 'figure';
+      }
+    | {
+        kind: 'media';
+        region: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
         resource: {
           id: string;
           version: string;
@@ -2550,7 +2850,20 @@ export interface AnnotationDecideOutput {
         snapshot: 'retained';
         state: 'source-unavailable';
       };
+  status?: 'open' | 'resolved';
   version: number;
+}
+
+export interface AnnotationDeleteInput {
+  projectId: string;
+  annotationId: string;
+  changeId: string;
+  expectedVersion?: number;
+}
+
+export interface AnnotationDeleteOutput {
+  annotationId: string;
+  deleted: boolean;
 }
 
 export interface AnnotationListInput {
@@ -2563,16 +2876,96 @@ export type AnnotationListOutput = {
         documentId: string;
         from: number;
         kind: 'document';
+        /**
+         * @minItems 2
+         * @maxItems 2
+         */
+        lines?: number[];
+        path?: string;
+        quote?: {
+          exact: string;
+          prefix?: string;
+          sha256?: string;
+          suffix?: string;
+        };
         to: number;
         version: number;
       }
     | {
         /**
          * @minItems 1
+         * @maxItems 64
+         */
+        columns?: string[];
+        /**
+         * @minItems 1
          * @maxItems 1024
          */
-        entities: string[];
+        entities?: string[];
+        filter?: {
+          column: string;
+          op: 'eq' | 'neq' | 'lt' | 'gt' | 'contains' | 'isNull';
+          value?: string | number | boolean | null;
+        };
         kind: 'table';
+        path?: string;
+        resource: {
+          id: string;
+          version: string;
+        };
+        /**
+         * @minItems 1
+         * @maxItems 128
+         */
+        rowSnapshots?: {
+          index: number;
+          label?: string;
+          signature: string;
+          values?: {
+            [k: string]: string | number | boolean | null;
+          };
+        }[];
+        target?: 'rows' | 'columns' | 'cells' | 'filter';
+      }
+    | {
+        bbox?: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
+        entities?: {
+          keyColumn: string;
+          /**
+           * @minItems 1
+           * @maxItems 1024
+           */
+          values: string[];
+        };
+        figure: {
+          cellId?: string;
+          path?: string;
+          plot?: number;
+          sha256?: string;
+        };
+        kind: 'figure';
+        label?: string;
+        layer?: number;
+        /**
+         * @maxItems 5000
+         */
+        marks?: string[];
+      }
+    | {
+        kind: 'media';
+        label?: string;
+        path?: string;
+        region: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
         resource: {
           id: string;
           version: string;
@@ -2580,6 +2973,7 @@ export type AnnotationListOutput = {
       }
     | {
         kind: 'resource';
+        path?: string;
         resource: {
           id: string;
           version: string;
@@ -2607,6 +3001,12 @@ export type AnnotationListOutput = {
     targetMessageId: string;
     version: number;
   }[];
+  handoff?: {
+    requestedAt: string;
+    requestedBy: string;
+    targetConversationId?: string | null;
+  } | null;
+  kind?: 'question' | 'note' | 'explanation';
   /**
    * @minItems 1
    * @maxItems 256
@@ -2616,15 +3016,20 @@ export type AnnotationListOutput = {
     author: string;
     draft: {
       sha256: string;
-      source: {
-        dirty: boolean;
-        documentId: string;
-        kind: 'buffer';
-        path: string;
-        version: number;
-      };
+      source:
+        | {
+            dirty: boolean;
+            documentId: string;
+            kind: 'buffer';
+            path: string;
+            version: number;
+          }
+        | {
+            kind: 'inline';
+          };
       text: string;
     };
+    editedAt?: string;
     id: string;
     replyTo?: string;
     /**
@@ -2634,6 +3039,15 @@ export type AnnotationListOutput = {
       id: string;
       version: string;
     }[];
+  }[];
+  pinned?: boolean;
+  /**
+   * @maxItems 128
+   */
+  reads?: {
+    at: string;
+    principal: string;
+    versionRead: number;
   }[];
   receipt?: {
     at: string;
@@ -2656,38 +3070,40 @@ export type AnnotationListOutput = {
   retainedFromVersion: number;
   source:
     | {
-        entityKey: string;
         kind: 'table';
-        namespace: string;
         resource: {
           id: string;
           version: string;
         };
-        /**
-         * @minItems 1
-         * @maxItems 1024
-         */
-        rows: {
-          [k: string]: string | number | boolean | null;
-        }[];
       }
     | {
         from: number;
         kind: 'document';
         sha256: string;
-        source: {
-          dirty: boolean;
-          documentId: string;
-          kind: 'buffer';
-          path: string;
-          version: number;
-        };
+        source: {};
         text: string;
         to: number;
       }
     | {
         kind: 'resource';
         metadata: {};
+        resource: {
+          id: string;
+          version: string;
+        };
+      }
+    | {
+        figure: {};
+        kind: 'figure';
+      }
+    | {
+        kind: 'media';
+        region: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
         resource: {
           id: string;
           version: string;
@@ -2709,6 +3125,7 @@ export type AnnotationListOutput = {
         snapshot: 'retained';
         state: 'source-unavailable';
       };
+  status?: 'open' | 'resolved';
   version: number;
 }[];
 
@@ -2723,16 +3140,96 @@ export interface AnnotationReadOutput {
         documentId: string;
         from: number;
         kind: 'document';
+        /**
+         * @minItems 2
+         * @maxItems 2
+         */
+        lines?: number[];
+        path?: string;
+        quote?: {
+          exact: string;
+          prefix?: string;
+          sha256?: string;
+          suffix?: string;
+        };
         to: number;
         version: number;
       }
     | {
         /**
          * @minItems 1
+         * @maxItems 64
+         */
+        columns?: string[];
+        /**
+         * @minItems 1
          * @maxItems 1024
          */
-        entities: string[];
+        entities?: string[];
+        filter?: {
+          column: string;
+          op: 'eq' | 'neq' | 'lt' | 'gt' | 'contains' | 'isNull';
+          value?: string | number | boolean | null;
+        };
         kind: 'table';
+        path?: string;
+        resource: {
+          id: string;
+          version: string;
+        };
+        /**
+         * @minItems 1
+         * @maxItems 128
+         */
+        rowSnapshots?: {
+          index: number;
+          label?: string;
+          signature: string;
+          values?: {
+            [k: string]: string | number | boolean | null;
+          };
+        }[];
+        target?: 'rows' | 'columns' | 'cells' | 'filter';
+      }
+    | {
+        bbox?: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
+        entities?: {
+          keyColumn: string;
+          /**
+           * @minItems 1
+           * @maxItems 1024
+           */
+          values: string[];
+        };
+        figure: {
+          cellId?: string;
+          path?: string;
+          plot?: number;
+          sha256?: string;
+        };
+        kind: 'figure';
+        label?: string;
+        layer?: number;
+        /**
+         * @maxItems 5000
+         */
+        marks?: string[];
+      }
+    | {
+        kind: 'media';
+        label?: string;
+        path?: string;
+        region: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
         resource: {
           id: string;
           version: string;
@@ -2740,6 +3237,7 @@ export interface AnnotationReadOutput {
       }
     | {
         kind: 'resource';
+        path?: string;
         resource: {
           id: string;
           version: string;
@@ -2767,6 +3265,12 @@ export interface AnnotationReadOutput {
     targetMessageId: string;
     version: number;
   }[];
+  handoff?: {
+    requestedAt: string;
+    requestedBy: string;
+    targetConversationId?: string | null;
+  } | null;
+  kind?: 'question' | 'note' | 'explanation';
   /**
    * @minItems 1
    * @maxItems 256
@@ -2776,15 +3280,20 @@ export interface AnnotationReadOutput {
     author: string;
     draft: {
       sha256: string;
-      source: {
-        dirty: boolean;
-        documentId: string;
-        kind: 'buffer';
-        path: string;
-        version: number;
-      };
+      source:
+        | {
+            dirty: boolean;
+            documentId: string;
+            kind: 'buffer';
+            path: string;
+            version: number;
+          }
+        | {
+            kind: 'inline';
+          };
       text: string;
     };
+    editedAt?: string;
     id: string;
     replyTo?: string;
     /**
@@ -2794,6 +3303,15 @@ export interface AnnotationReadOutput {
       id: string;
       version: string;
     }[];
+  }[];
+  pinned?: boolean;
+  /**
+   * @maxItems 128
+   */
+  reads?: {
+    at: string;
+    principal: string;
+    versionRead: number;
   }[];
   receipt?: {
     at: string;
@@ -2816,38 +3334,40 @@ export interface AnnotationReadOutput {
   retainedFromVersion: number;
   source:
     | {
-        entityKey: string;
         kind: 'table';
-        namespace: string;
         resource: {
           id: string;
           version: string;
         };
-        /**
-         * @minItems 1
-         * @maxItems 1024
-         */
-        rows: {
-          [k: string]: string | number | boolean | null;
-        }[];
       }
     | {
         from: number;
         kind: 'document';
         sha256: string;
-        source: {
-          dirty: boolean;
-          documentId: string;
-          kind: 'buffer';
-          path: string;
-          version: number;
-        };
+        source: {};
         text: string;
         to: number;
       }
     | {
         kind: 'resource';
         metadata: {};
+        resource: {
+          id: string;
+          version: string;
+        };
+      }
+    | {
+        figure: {};
+        kind: 'figure';
+      }
+    | {
+        kind: 'media';
+        region: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
         resource: {
           id: string;
           version: string;
@@ -2869,14 +3389,17 @@ export interface AnnotationReadOutput {
         snapshot: 'retained';
         state: 'source-unavailable';
       };
+  status?: 'open' | 'resolved';
   version: number;
 }
 
-export interface AnnotationReplyInput {
+export type AnnotationReplyInput = {
+  [k: string]: unknown;
+} & {
   projectId: string;
   annotationId: string;
   changeId: string;
-  draft: {
+  draft?: {
     documentId: string;
     version: number;
   };
@@ -2889,7 +3412,8 @@ export interface AnnotationReplyInput {
     id: string;
     version: string;
   }[];
-}
+  text?: string;
+};
 
 export interface AnnotationReplyOutput {
   anchor:
@@ -2897,16 +3421,96 @@ export interface AnnotationReplyOutput {
         documentId: string;
         from: number;
         kind: 'document';
+        /**
+         * @minItems 2
+         * @maxItems 2
+         */
+        lines?: number[];
+        path?: string;
+        quote?: {
+          exact: string;
+          prefix?: string;
+          sha256?: string;
+          suffix?: string;
+        };
         to: number;
         version: number;
       }
     | {
         /**
          * @minItems 1
+         * @maxItems 64
+         */
+        columns?: string[];
+        /**
+         * @minItems 1
          * @maxItems 1024
          */
-        entities: string[];
+        entities?: string[];
+        filter?: {
+          column: string;
+          op: 'eq' | 'neq' | 'lt' | 'gt' | 'contains' | 'isNull';
+          value?: string | number | boolean | null;
+        };
         kind: 'table';
+        path?: string;
+        resource: {
+          id: string;
+          version: string;
+        };
+        /**
+         * @minItems 1
+         * @maxItems 128
+         */
+        rowSnapshots?: {
+          index: number;
+          label?: string;
+          signature: string;
+          values?: {
+            [k: string]: string | number | boolean | null;
+          };
+        }[];
+        target?: 'rows' | 'columns' | 'cells' | 'filter';
+      }
+    | {
+        bbox?: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
+        entities?: {
+          keyColumn: string;
+          /**
+           * @minItems 1
+           * @maxItems 1024
+           */
+          values: string[];
+        };
+        figure: {
+          cellId?: string;
+          path?: string;
+          plot?: number;
+          sha256?: string;
+        };
+        kind: 'figure';
+        label?: string;
+        layer?: number;
+        /**
+         * @maxItems 5000
+         */
+        marks?: string[];
+      }
+    | {
+        kind: 'media';
+        label?: string;
+        path?: string;
+        region: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
         resource: {
           id: string;
           version: string;
@@ -2914,6 +3518,7 @@ export interface AnnotationReplyOutput {
       }
     | {
         kind: 'resource';
+        path?: string;
         resource: {
           id: string;
           version: string;
@@ -2941,6 +3546,12 @@ export interface AnnotationReplyOutput {
     targetMessageId: string;
     version: number;
   }[];
+  handoff?: {
+    requestedAt: string;
+    requestedBy: string;
+    targetConversationId?: string | null;
+  } | null;
+  kind?: 'question' | 'note' | 'explanation';
   /**
    * @minItems 1
    * @maxItems 256
@@ -2950,15 +3561,20 @@ export interface AnnotationReplyOutput {
     author: string;
     draft: {
       sha256: string;
-      source: {
-        dirty: boolean;
-        documentId: string;
-        kind: 'buffer';
-        path: string;
-        version: number;
-      };
+      source:
+        | {
+            dirty: boolean;
+            documentId: string;
+            kind: 'buffer';
+            path: string;
+            version: number;
+          }
+        | {
+            kind: 'inline';
+          };
       text: string;
     };
+    editedAt?: string;
     id: string;
     replyTo?: string;
     /**
@@ -2968,6 +3584,15 @@ export interface AnnotationReplyOutput {
       id: string;
       version: string;
     }[];
+  }[];
+  pinned?: boolean;
+  /**
+   * @maxItems 128
+   */
+  reads?: {
+    at: string;
+    principal: string;
+    versionRead: number;
   }[];
   receipt?: {
     at: string;
@@ -2990,38 +3615,40 @@ export interface AnnotationReplyOutput {
   retainedFromVersion: number;
   source:
     | {
-        entityKey: string;
         kind: 'table';
-        namespace: string;
         resource: {
           id: string;
           version: string;
         };
-        /**
-         * @minItems 1
-         * @maxItems 1024
-         */
-        rows: {
-          [k: string]: string | number | boolean | null;
-        }[];
       }
     | {
         from: number;
         kind: 'document';
         sha256: string;
-        source: {
-          dirty: boolean;
-          documentId: string;
-          kind: 'buffer';
-          path: string;
-          version: number;
-        };
+        source: {};
         text: string;
         to: number;
       }
     | {
         kind: 'resource';
         metadata: {};
+        resource: {
+          id: string;
+          version: string;
+        };
+      }
+    | {
+        figure: {};
+        kind: 'figure';
+      }
+    | {
+        kind: 'media';
+        region: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
         resource: {
           id: string;
           version: string;
@@ -3043,6 +3670,282 @@ export interface AnnotationReplyOutput {
         snapshot: 'retained';
         state: 'source-unavailable';
       };
+  status?: 'open' | 'resolved';
+  version: number;
+}
+
+export interface AnnotationUpdateInput {
+  projectId: string;
+  annotationId: string;
+  changeId: string;
+  editMessage?: {
+    messageId: string;
+    text: string;
+  };
+  expectedVersion: number;
+  handoff?: {
+    targetConversationId?: string | null;
+  } | null;
+  pinned?: boolean;
+  status?: 'open' | 'resolved';
+}
+
+export interface AnnotationUpdateOutput {
+  anchor:
+    | {
+        documentId: string;
+        from: number;
+        kind: 'document';
+        /**
+         * @minItems 2
+         * @maxItems 2
+         */
+        lines?: number[];
+        path?: string;
+        quote?: {
+          exact: string;
+          prefix?: string;
+          sha256?: string;
+          suffix?: string;
+        };
+        to: number;
+        version: number;
+      }
+    | {
+        /**
+         * @minItems 1
+         * @maxItems 64
+         */
+        columns?: string[];
+        /**
+         * @minItems 1
+         * @maxItems 1024
+         */
+        entities?: string[];
+        filter?: {
+          column: string;
+          op: 'eq' | 'neq' | 'lt' | 'gt' | 'contains' | 'isNull';
+          value?: string | number | boolean | null;
+        };
+        kind: 'table';
+        path?: string;
+        resource: {
+          id: string;
+          version: string;
+        };
+        /**
+         * @minItems 1
+         * @maxItems 128
+         */
+        rowSnapshots?: {
+          index: number;
+          label?: string;
+          signature: string;
+          values?: {
+            [k: string]: string | number | boolean | null;
+          };
+        }[];
+        target?: 'rows' | 'columns' | 'cells' | 'filter';
+      }
+    | {
+        bbox?: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
+        entities?: {
+          keyColumn: string;
+          /**
+           * @minItems 1
+           * @maxItems 1024
+           */
+          values: string[];
+        };
+        figure: {
+          cellId?: string;
+          path?: string;
+          plot?: number;
+          sha256?: string;
+        };
+        kind: 'figure';
+        label?: string;
+        layer?: number;
+        /**
+         * @maxItems 5000
+         */
+        marks?: string[];
+      }
+    | {
+        kind: 'media';
+        label?: string;
+        path?: string;
+        region: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
+        resource: {
+          id: string;
+          version: string;
+        };
+      }
+    | {
+        kind: 'resource';
+        path?: string;
+        resource: {
+          id: string;
+          version: string;
+        };
+      };
+  annotationId: string;
+  /**
+   * @maxItems 256
+   */
+  decisions?: {
+    at: string;
+    author: string;
+    draft?: {};
+    id: string;
+    reason: string;
+    /**
+     * @maxItems 16
+     */
+    resources: {
+      id: string;
+      version: string;
+    }[];
+    status: 'accepted' | 'needs-changes' | 'withdrawn';
+    supersedes?: string;
+    targetMessageId: string;
+    version: number;
+  }[];
+  handoff?: {
+    requestedAt: string;
+    requestedBy: string;
+    targetConversationId?: string | null;
+  } | null;
+  kind?: 'question' | 'note' | 'explanation';
+  /**
+   * @minItems 1
+   * @maxItems 256
+   */
+  messages: {
+    at: string;
+    author: string;
+    draft: {
+      sha256: string;
+      source:
+        | {
+            dirty: boolean;
+            documentId: string;
+            kind: 'buffer';
+            path: string;
+            version: number;
+          }
+        | {
+            kind: 'inline';
+          };
+      text: string;
+    };
+    editedAt?: string;
+    id: string;
+    replyTo?: string;
+    /**
+     * @maxItems 16
+     */
+    resources?: {
+      id: string;
+      version: string;
+    }[];
+  }[];
+  pinned?: boolean;
+  /**
+   * @maxItems 128
+   */
+  reads?: {
+    at: string;
+    principal: string;
+    versionRead: number;
+  }[];
+  receipt?: {
+    at: string;
+    author: string;
+    changeId: string;
+    requestDigest: string;
+    version: number;
+  };
+  /**
+   * @minItems 1
+   * @maxItems 256
+   */
+  receipts: {
+    at: string;
+    author: string;
+    changeId: string;
+    requestDigest: string;
+    version: number;
+  }[];
+  retainedFromVersion: number;
+  source:
+    | {
+        kind: 'table';
+        resource: {
+          id: string;
+          version: string;
+        };
+      }
+    | {
+        from: number;
+        kind: 'document';
+        sha256: string;
+        source: {};
+        text: string;
+        to: number;
+      }
+    | {
+        kind: 'resource';
+        metadata: {};
+        resource: {
+          id: string;
+          version: string;
+        };
+      }
+    | {
+        figure: {};
+        kind: 'figure';
+      }
+    | {
+        kind: 'media';
+        region: {
+          height: number;
+          width: number;
+          x: number;
+          y: number;
+        };
+        resource: {
+          id: string;
+          version: string;
+        };
+      };
+  sourceStatus?:
+    | {
+        anchoredVersion: number;
+        currentVersion: number;
+        state: 'same-version' | 'version-differs';
+      }
+    | {
+        state: 'same-version';
+      }
+    | {
+        state: 'snapshot-retained';
+      }
+    | {
+        snapshot: 'retained';
+        state: 'source-unavailable';
+      };
+  status?: 'open' | 'resolved';
   version: number;
 }
 
@@ -8107,6 +9010,19 @@ export interface DataPageOutput {
     [k: string]: string | number | boolean | null;
   }[];
   total: number;
+  /**
+   * @maxItems 16
+   */
+  openAnnotations?: {
+    annotationId: string;
+    version: number;
+    kind?: string;
+    anchorSummary: string;
+    author?: string;
+    preview: string;
+    unread: boolean;
+    handedOff?: boolean;
+  }[];
 }
 
 export interface DataPlotInput {
@@ -8526,6 +9442,19 @@ export interface DocumentReadOutput {
     group: string;
   }[];
   version: number;
+  /**
+   * @maxItems 16
+   */
+  openAnnotations?: {
+    annotationId: string;
+    version: number;
+    kind?: string;
+    anchorSummary: string;
+    author?: string;
+    preview: string;
+    unread: boolean;
+    handedOff?: boolean;
+  }[];
 }
 
 export interface DocumentRevertInput {
@@ -9500,6 +10429,19 @@ export interface FigureReadOutput {
     sha256?: string;
   }[];
   summary?: {};
+  /**
+   * @maxItems 16
+   */
+  openAnnotations?: {
+    annotationId: string;
+    version: number;
+    kind?: string;
+    anchorSummary: string;
+    author?: string;
+    preview: string;
+    unread: boolean;
+    handedOff?: boolean;
+  }[];
 }
 
 export interface FigureSelectInput {
@@ -9839,6 +10781,13 @@ export interface KernelInspectOutput {
       label: string;
       value: string;
     }[];
+    figure?: {
+      bound?: number;
+      describer?: string;
+      marks?: number;
+      sha256: string;
+    };
+    figureProblem?: string;
     kind: 'table' | 'model' | 'vector' | 'list' | 'function' | 'value' | 'other';
     name: string;
     picture?: {
@@ -11937,6 +12886,12 @@ export interface ObservationSnapshotOutput {
     [k: string]: unknown;
   }[];
   /**
+   * @maxItems 32
+   */
+  previews?: {
+    [k: string]: unknown;
+  }[];
+  /**
    * @maxItems 128
    */
   contexts: {
@@ -13559,9 +14514,11 @@ export interface SessionGrantInput {
     | 'agent.sessions.read'
     | 'annotation.create'
     | 'annotation.decide'
+    | 'annotation.delete'
     | 'annotation.list'
     | 'annotation.read'
     | 'annotation.reply'
+    | 'annotation.update'
     | 'artifact.check'
     | 'binding.activity'
     | 'binding.activity.append'
@@ -13672,6 +14629,8 @@ export interface SessionGrantInput {
     | 'workspace.enhance'
     | 'workspace.export'
     | 'workspace.observe'
+    | 'workspace.preview.clear'
+    | 'workspace.preview.set'
     | 'workspace.restore'
     | 'workspace.save'
   )[];
@@ -15594,6 +16553,58 @@ export interface WorkspaceObserveOutput {
   gap: boolean;
 }
 
+export interface WorkspacePreviewClearInput {
+  projectId: string;
+  previewId?: string;
+}
+
+export interface WorkspacePreviewClearOutput {
+  cleared: number;
+  remaining: number;
+}
+
+export interface WorkspacePreviewSetInput {
+  projectId: string;
+  afterColumn?: string;
+  badgeLabel?: string;
+  columnName?: string;
+  compositionId?: string;
+  description?: string;
+  /**
+   * @minItems 1
+   * @maxItems 500
+   */
+  entities?: string[];
+  expectedPath?: string;
+  filter?: {
+    column: string;
+    op: 'eq' | 'neq' | 'lt' | 'gt' | 'gte' | 'lte' | 'contains' | 'isNull';
+    value?: string | number | boolean | null;
+  };
+  headerLabel?: string;
+  icon?: 'chart' | 'table' | 'file' | 'code';
+  kind: 'upcoming-view' | 'table-column' | 'table-rows';
+  mode?: 'exclude' | 'highlight';
+  path?: string;
+  previewId: string;
+  resource?: {
+    id: string;
+    version: string;
+  };
+  statusText?: string;
+  summary?: string;
+  title?: string;
+  ttlMs?: number;
+}
+
+export interface WorkspacePreviewSetOutput {
+  at: string;
+  expiresAt: string;
+  kind: 'upcoming-view' | 'table-column' | 'table-rows';
+  previewId: string;
+  principal: string;
+}
+
 export interface WorkspaceRestoreInput {
   projectId: string;
   source: string;
@@ -15768,9 +16779,11 @@ export interface RhoOperations {
   "agent.sessions.read": { input: AgentSessionsReadInput; output: AgentSessionsReadOutput };
   "annotation.create": { input: AnnotationCreateInput; output: AnnotationCreateOutput };
   "annotation.decide": { input: AnnotationDecideInput; output: AnnotationDecideOutput };
+  "annotation.delete": { input: AnnotationDeleteInput; output: AnnotationDeleteOutput };
   "annotation.list": { input: AnnotationListInput; output: AnnotationListOutput };
   "annotation.read": { input: AnnotationReadInput; output: AnnotationReadOutput };
   "annotation.reply": { input: AnnotationReplyInput; output: AnnotationReplyOutput };
+  "annotation.update": { input: AnnotationUpdateInput; output: AnnotationUpdateOutput };
   "artifact.check": { input: ArtifactCheckInput; output: ArtifactCheckOutput };
   "binding.activity": { input: BindingActivityInput; output: BindingActivityOutput };
   "binding.activity.append": { input: BindingActivityAppendInput; output: BindingActivityAppendOutput };
@@ -15917,6 +16930,8 @@ export interface RhoOperations {
   "workspace.enhance": { input: WorkspaceEnhanceInput; output: WorkspaceEnhanceOutput };
   "workspace.export": { input: WorkspaceExportInput; output: WorkspaceExportOutput };
   "workspace.observe": { input: WorkspaceObserveInput; output: WorkspaceObserveOutput };
+  "workspace.preview.clear": { input: WorkspacePreviewClearInput; output: WorkspacePreviewClearOutput };
+  "workspace.preview.set": { input: WorkspacePreviewSetInput; output: WorkspacePreviewSetOutput };
   "workspace.restore": { input: WorkspaceRestoreInput; output: WorkspaceRestoreOutput };
   "workspace.save": { input: WorkspaceSaveInput; output: WorkspaceSaveOutput };
 }
@@ -15926,5 +16941,5 @@ export type RhoInput<M extends RhoMethod> = RhoOperations[M]['input'];
 export type RhoOutput<M extends RhoMethod> = RhoOperations[M]['output'];
 
 /** The names a caller may pass to protocol.describe / protocol.validate. */
-export const rhoMethods = ["action.cancel","action.export","action.list","action.lookup","action.observe","action.output","action.retry","action.submit","agent.activity.capture","agent.activity.outputs","agent.activity.read","agent.sessions.list","agent.sessions.read","annotation.create","annotation.decide","annotation.list","annotation.read","annotation.reply","artifact.check","binding.activity","binding.activity.append","binding.close","binding.list","binding.open","capability.configure","capability.index","capability.list","capability.resolve","capture.export","composition.apply","composition.delete","composition.put","composition.read","composition.undo","console.events","console.list","console.output","console.run","console.stop","console.terminal.close","console.terminal.commands","console.terminal.list","console.terminal.open","console.terminal.output","console.terminal.read","console.terminal.resize","console.terminal.screen","console.terminal.write","context.create","context.read","conversation.agents.add","conversation.agents.remove","conversation.configure","conversation.decide","conversation.delete","conversation.list","conversation.permission","conversation.read","conversation.restore","conversation.send","conversation.settings.check","conversation.settings.read","conversation.settings.update","conversation.start","conversation.stop","conversation.trash","data.compare","data.page","data.plot","document.abandonSave","document.change.read","document.edit","document.history","document.open","document.read","document.revert","document.save","document.undo","document.undoOwn","evidence.export","evidence.preview","extension.call","extension.content","extension.describe","extension.install","extension.list","extension.manage","extension.market.change","extension.read","feedback.read","feedback.status","feedback.submit","figure.read","figure.select","graph.read","interaction.selection.read","interaction.selection.set","kernel.checkpoint","kernel.complete","kernel.events","kernel.inspect","kernel.interrupt","kernel.place.check","kernel.place.copy","kernel.place.list","kernel.place.set","kernel.places","kernel.plot","kernel.read","kernel.run","kernel.server.skill","kernel.servers","kernel.start","kernel.stop","media.describe","object.read","observation.snapshot","project.create","project.createWorkspace","project.doctor","project.entries","project.graph.read","project.list","project.open","project.openFile","project.pick","project.remove","project.restore","project.runs","project.source.add","project.source.pick","project.work.read","protocol.describe","protocol.validate","requirements.check","requirements.prepare","resource.capture","resource.list","resource.read","resource.register","selection.set","session.browser.pair","session.browser.revoke","session.connect","session.grant","session.instructions","skill.list","skill.read","skills.change","skills.list","skills.read","skills.undo","task.map.declare","task.map.present","task.map.read","task.map.respond","task.routing.put","view.close","view.observations.read","view.observe","view.protection.set","workspace.enhance","workspace.export","workspace.observe","workspace.restore","workspace.save"] as const satisfies readonly RhoMethod[];
+export const rhoMethods = ["action.cancel","action.export","action.list","action.lookup","action.observe","action.output","action.retry","action.submit","agent.activity.capture","agent.activity.outputs","agent.activity.read","agent.sessions.list","agent.sessions.read","annotation.create","annotation.decide","annotation.delete","annotation.list","annotation.read","annotation.reply","annotation.update","artifact.check","binding.activity","binding.activity.append","binding.close","binding.list","binding.open","capability.configure","capability.index","capability.list","capability.resolve","capture.export","composition.apply","composition.delete","composition.put","composition.read","composition.undo","console.events","console.list","console.output","console.run","console.stop","console.terminal.close","console.terminal.commands","console.terminal.list","console.terminal.open","console.terminal.output","console.terminal.read","console.terminal.resize","console.terminal.screen","console.terminal.write","context.create","context.read","conversation.agents.add","conversation.agents.remove","conversation.configure","conversation.decide","conversation.delete","conversation.list","conversation.permission","conversation.read","conversation.restore","conversation.send","conversation.settings.check","conversation.settings.read","conversation.settings.update","conversation.start","conversation.stop","conversation.trash","data.compare","data.page","data.plot","document.abandonSave","document.change.read","document.edit","document.history","document.open","document.read","document.revert","document.save","document.undo","document.undoOwn","evidence.export","evidence.preview","extension.call","extension.content","extension.describe","extension.install","extension.list","extension.manage","extension.market.change","extension.read","feedback.read","feedback.status","feedback.submit","figure.read","figure.select","graph.read","interaction.selection.read","interaction.selection.set","kernel.checkpoint","kernel.complete","kernel.events","kernel.inspect","kernel.interrupt","kernel.place.check","kernel.place.copy","kernel.place.list","kernel.place.set","kernel.places","kernel.plot","kernel.read","kernel.run","kernel.server.skill","kernel.servers","kernel.start","kernel.stop","media.describe","object.read","observation.snapshot","project.create","project.createWorkspace","project.doctor","project.entries","project.graph.read","project.list","project.open","project.openFile","project.pick","project.remove","project.restore","project.runs","project.source.add","project.source.pick","project.work.read","protocol.describe","protocol.validate","requirements.check","requirements.prepare","resource.capture","resource.list","resource.read","resource.register","selection.set","session.browser.pair","session.browser.revoke","session.connect","session.grant","session.instructions","skill.list","skill.read","skills.change","skills.list","skills.read","skills.undo","task.map.declare","task.map.present","task.map.read","task.map.respond","task.routing.put","view.close","view.observations.read","view.observe","view.protection.set","workspace.enhance","workspace.export","workspace.observe","workspace.preview.clear","workspace.preview.set","workspace.restore","workspace.save"] as const satisfies readonly RhoMethod[];
 export type RhoInputFor<M extends RhoMethod> = RhoOperations[M]['input'];

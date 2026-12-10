@@ -304,7 +304,7 @@ function agent(s: Work, trace: Trace, f: Fact) {
     case 'layout': return byAgent ? compose(s, f, e.views, e.replace) : settle(s);
     case 'items': if (e.question !== null) s.question = e.question; if (e.items) s.items = e.items; return settle(s);
     case 'ask':
-      add<QuestionState>(s, { id: e.question, kind: 'question', name: e.text, author: f.actor, target: e.target, version: e.version, run: e.run, rows: [...e.rows], document: e.document, state: 'prepared', fetchedBy: null, fetchedAt: null, changedAt: f.seq, touchedAt: f.seq, hidden: 0 });
+      add<QuestionState>(s, { id: e.question, kind: 'question', name: e.text, author: f.actor, target: e.target, version: e.version, run: e.run, rows: [...(e.rows ?? [])], document: e.document, state: 'prepared', fetchedBy: null, fetchedAt: null, changedAt: f.seq, touchedAt: f.seq, hidden: 0 });
       return settle(s);
     // A receipt, not attention: the question changes wherever it appears, the main area and
     // the Agent's marker stay, and nothing after the fetch is claimed.

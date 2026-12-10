@@ -314,6 +314,7 @@ const observationSnapshot = response({
   interactions: { type: 'array', items: contract.selectionChannelSchema, maxItems: 128 },
   taskMap: contract.taskMapStateSchema,
   annotations: { type: 'array', items: { type: 'object', additionalProperties: true }, maxItems: 128 },
+  previews: { type: 'array', items: { type: 'object', additionalProperties: true }, maxItems: 32 },
   contexts: { type: 'array', items: { type: 'object', additionalProperties: true }, maxItems: 128 },
   // The calls of the Agents bound to this project, as the activity record keeps them.
   activity: obj({ cursor: integer, retainedFrom: positive, entries: { type: 'array', maxItems: 256, items: { type: 'object', additionalProperties: true, properties: { cursor: positive, principal: text, method: text, at: text, outcome: { enum: ['returned', 'rejected'] } }, required: ['cursor', 'principal', 'method', 'at', 'outcome'] } } }, ['cursor', 'retainedFrom', 'entries']),
@@ -334,9 +335,20 @@ const observationSnapshot = response({
   host: contract.cliSchema,
   limits: contract.limitReportSchema
 });
-// Retained snapshots from before the Agents summary are read through this same contract.
-observationSnapshot.required = observationSnapshot.required.filter(key => key !== 'agents' && key !== 'conversations');
+// Retained snapshots from before the Agents/previews summaries are read through this same contract.
+observationSnapshot.required = observationSnapshot.required.filter(key => key !== 'agents' && key !== 'conversations' && key !== 'previews');
 
+const openAnnotationHint = response({
+  annotationId: text,
+  version: positive,
+  kind: text,
+  anchorSummary: text,
+  author: text,
+  preview: text,
+  unread: { type: 'boolean' },
+  handedOff: { type: 'boolean' },
+}, ['annotationId', 'version', 'anchorSummary', 'preview', 'unread']);
+const openAnnotationsField = { type: 'array', items: openAnnotationHint, maxItems: 16 };
 const structuredComposition = contract.structuredCompositionSchema;
 const composition = { anyOf: [contract.legacyCompositionSchema, structuredComposition] };
 const taskMap = { ...contract.taskMapStateSchema, properties: { ...contract.taskMapStateSchema.properties, receipt: obj({ changeId: identity, requestDigest: digest, kind: { enum: ['declare', 'present', 'respond'] }, author: text, version: positive, at: { type: 'string', format: 'date-time' }, outcome: contract.taskMapReceiptField }, ['changeId', 'kind', 'author', 'version', 'at']) } };
@@ -440,7 +452,9 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   // owner's provenance/coverage as open, bounded payloads.
   'resource.register': resourceSchema, 'resource.list': artifactFacts, 'artifact.check': artifactFacts,
   'resource.read': { ...ownerResponses['resource.read'], properties: { ...ownerResponses['resource.read'].properties, resource: resourceSchema, maxReadBytes: integer } },
-  'data.page': { ...ownerResponses['data.page'], properties: { ...ownerResponses['data.page'].properties, resource: resourceSchema, namespace: { type: ['string', 'null'] }, columns: array(response({ name: text, type: { enum: ['string', 'number', 'boolean'] }, nullValues: { type: 'array', items: { type: 'string' }, maxItems: 16 } })), rows: array(contract.rowSchema) } },
+  'data.page': { ...ownerResponses['data.page'], properties: { ...ownerResponses['data.page'].properties, resource: resourceSchema, namespace: { type: ['string', 'null'] }, columns: array(response({ name: text, type: { enum: ['string', 'number', 'boolean'] }, nullValues: { type: 'array', items: { type: 'string' }, maxItems: 16 } })), rows: array(contract.rowSchema), openAnnotations: openAnnotationsField } },
+  'document.read': { ...ownerResponses['document.read'], properties: { ...ownerResponses['document.read'].properties, openAnnotations: openAnnotationsField } },
+  'figure.read': ownerResponses['figure.read']?.properties ? { ...ownerResponses['figure.read'], properties: { ...ownerResponses['figure.read'].properties, openAnnotations: openAnnotationsField } } : ownerResponses['figure.read'],
   'data.plot': { ...ownerResponses['data.plot'], properties: { ...ownerResponses['data.plot'].properties, resource: resourceSchema } },
   'data.compare': resourceSchema,
   'selection.set': selection,
@@ -585,6 +599,10 @@ export const descriptions = {
   'artifact.check': 'Verify the selected completion inventory and file bytes only; domain check reports remain project resources.',
   'action.export': 'Write one run as ordinary files in a new project folder (default exports/<operationId>): the script that ran, from the run\'s own record; each declared output as the run left it; and provenance.json with PROVENANCE.md, saying where each file came from and what was checked. A declared file that was not written, or no longer matches the inventory the run wrote, is named and left out. When the script has unsaved changes, unsaved must be "include" or "leave". Runs nothing and never writes into an existing folder.',
   'capture.export': 'Person at this machine only: capture the current Rho screen (PNG) or replay a recorded conversation (GIF, MP4, WebM or PNG) strictly read-only into a new project folder under exports/captures/<exportId> with a redacted capture-manifest.json. Starts no R/Python session or Core Host and never overwrites an existing export folder.',
+  'annotation.update': 'Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message.',
+  'annotation.delete': 'Remove a sticky note thread from the workspace. A person in the browser may remove any sticky note; an Agent may remove only an un-replied sticky note it authored itself.',
+  'workspace.preview.set': 'Declare an explicit, auto-expiring Studio preview (an upcoming view tab, a planned table column, or pending row disposition tags) without modifying underlying files or data.',
+  'workspace.preview.clear': 'Clear one or all declared Studio intent previews owned by this principal.',
   'context.read': 'Read an explicit versioned context package. Receipt establishes a tool fetch, not proactive delivery to a conversation.',
   'binding.open': 'Bind this external session to the authenticated project scope. Conversation stays in Claude Code.'
 };
@@ -596,4 +614,4 @@ export const errorKinds = base.errorKinds;
 export const errorSchema = base.definitions.error;
 export const errorEnvelope = obj({ apiVersion: { const: '2.0' }, ok: { const: false }, error: errorSchema });
 export const responseEnvelope = (method: string) => obj({ apiVersion: { const: '2.0' }, ok: { const: true }, value: responses[method] });
-export const protocol = { ...base, apiVersion: '2.0', schemaVersion: 2, transport: 'HTTP JSON POST /api/v2/{operation}; GET /api/v2/events', eventTypes: [...new Set([...base.eventTypes, 'project.sources.changed', 'capability.changed', 'view.closed', 'interaction.selection.changed', 'annotation.changed', 'context.changed', 'workspace.restored', 'task.routing.changed', 'binding.native.changed', 'feedback.changed', 'task.map.changed', 'feedback.changed', 'activity.changed', 'resource.changed', 'conversation.changed', 'console.changed', 'kernel.changed', 'figure.changed', 'skills.changed'])], operations, responses, descriptions: orderedDescriptions, definitions, errorEnvelope, status: 'One versioned contract. Retained operations stay observable through the current API; requests this contract does not accept receive a typed refusal rather than a second dialect.' };
+export const protocol = { ...base, apiVersion: '2.0', schemaVersion: 2, transport: 'HTTP JSON POST /api/v2/{operation}; GET /api/v2/events', eventTypes: [...new Set([...base.eventTypes, 'project.sources.changed', 'capability.changed', 'view.closed', 'interaction.selection.changed', 'annotation.changed', 'preview.changed', 'context.changed', 'workspace.restored', 'task.routing.changed', 'binding.native.changed', 'feedback.changed', 'task.map.changed', 'feedback.changed', 'activity.changed', 'resource.changed', 'conversation.changed', 'console.changed', 'kernel.changed', 'figure.changed', 'skills.changed'])], operations, responses, descriptions: orderedDescriptions, definitions, errorEnvelope, status: 'One versioned contract. Retained operations stay observable through the current API; requests this contract does not accept receive a typed refusal rather than a second dialect.' };

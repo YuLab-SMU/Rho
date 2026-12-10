@@ -889,8 +889,8 @@ export class RhoService {
   // only principals whose grant names this project, only the fields the activity record
   // keeps. A grant is the scope; an Agent need not have opened a binding.
   // Every Agent session in the project folder, wherever it was started: Harness conversations Rho
-  // observes and the sessions Claude Code and Codex keep in their own files. Each names the Agent
-  // Rho continues it with and the Rho conversation that already continues it. Reads files only.
+  // observes and the sessions Claude Code, Codex and Antigravity keep in their own files. Each names
+  // the Agent Rho continues it with (when supported) and the Rho conversation that already continues it. Reads files only.
   private async agentSessions(p: Project) {
     const agent = this.plugins.optional('agent');
     const external = agent ? agent.listExternalSessions(p.root) : { sessions: [], omitted: 0 };
@@ -1480,8 +1480,9 @@ export class RhoService {
       if (method === 'agent.sessions.list') return this.agentSessions(p);
       const listed = (await this.agentSessions(p)).sessions.find(s => s.id === b.session);
       requireThat(listed, 'not_found', 'That Agent session is not in this project.');
-      const read = listed.producer === 'claude-code' || listed.producer === 'codex'
-        ? await (await import('@rho-workspace/plugin-agent/native-sessions')).readNativeSession(p.root, b)
+      const nativeSessions = await import('@rho-workspace/plugin-agent/native-sessions');
+      const read = nativeSessions.isNativeProducer(listed.producer)
+        ? await nativeSessions.readNativeSession(p.root, b)
         : this.plugins.need('agent').readExternalSession(p.root, b);
       requireThat(read, 'not_found', 'That Agent session is no longer in this project.');
       return { ...read, session: { ...read.session, ...listed } };
@@ -1528,6 +1529,8 @@ export class RhoService {
         requireThat(listed, 'not_found', 'That Agent session is not in this project. Nothing was sent.');
         requireThat(listed.continueWith, 'condition', listed.producer === 'dsh'
           ? 'Rho continues DeepSeek Harness sessions through Harness\'s ACP command. Add DeepSeek Harness under Agents in Rho, or continue in Harness. Nothing was sent.'
+          : listed.producer === 'antigravity'
+          ? 'Rho reads Antigravity sessions as read-only history. Continue this session in Antigravity. Nothing was sent.'
           : 'Rho cannot continue this Agent\'s sessions. Nothing was sent.');
         requireThat(!listed.conversationId, 'conflict', 'This session already continues as a conversation here. Open it to send your message.');
         requireThat(!b.continue.copy || listed.producer !== 'dsh', 'condition', 'DeepSeek Harness cannot copy a session. Continue it in place once it is not answering. Nothing was sent.');
@@ -1618,7 +1621,14 @@ export class RhoService {
       await capabilities.assertAvailable(method, principal);
       const figures = this.figuresFor(p);
       const ref = { cellId: b.cellId, plot: b.plot, path: b.path, sha256: b.sha256 };
-      if (method === 'figure.read') return figures.read({ ...ref, form: b.form, marks: b.marks, selection: b.selection, where: b.where, limit: b.limit });
+      if (method === 'figure.read') {
+        const res = await figures.read({ ...ref, form: b.form, marks: b.marks, selection: b.selection, where: b.where, limit: b.limit });
+        if (principal.id.startsWith('agent:')) {
+          const hints = await this.openAnnotationHints(owners, principal.id, { figure: { cellId: b.cellId, plot: b.plot, path: b.path, sha256: b.sha256 } });
+          if (hints.length) return { ...res, openAnnotations: hints };
+        }
+        return res;
+      }
       if (method === 'figure.select') {
         const result = await figures.select({ ...ref, marks: b.marks, note: b.note, changeId: b.changeId }, principal.id);
         const kept = result.selection;
@@ -1838,7 +1848,14 @@ export class RhoService {
     if (method === 'object.read') return owners.need('objects').read(b.resource);
     if (method === 'media.describe') return owners.need('media').describe(b.resource);
     if (method === 'resource.read') return owners.need('files').read(b.resource, b.offset, b.maxBytes);
-    if (method === 'data.page') return owners.need('tables').page(b.resource, b.offset, b.limit, b.sort, b.filter);
+    if (method === 'data.page') {
+      const page = await owners.need('tables').page(b.resource, b.offset, b.limit, b.sort, b.filter);
+      if (principal.id.startsWith('agent:')) {
+        const hints = await this.openAnnotationHints(owners, principal.id, { resource: b.resource, path: page.resource?.path });
+        if (hints.length) return { ...page, openAnnotations: hints };
+      }
+      return page;
+    }
     if (method === 'data.plot') return owners.need('charts').plot(b.resource, b.x, b.y, b.maxPoints);
     if (method === 'data.compare') return owners.need('tables').compare(b.left, b.right, b.options);
     if (['composition.apply', 'composition.undo', 'composition.delete', 'view.protection.set'].includes(method)) {
@@ -1870,11 +1887,36 @@ export class RhoService {
     }
     if (method.startsWith('annotation.')) {
       const a = owners.need('annotations');
-      if (method === 'annotation.read') return a.read(b.annotationId);
+      if (method === 'annotation.read') {
+        const before = principal.id.startsWith('agent:') ? (await a.state()).find((t: any) => t.annotationId === b.annotationId) : null;
+        const result = await a.read(b.annotationId, principal.id);
+        if (principal.id.startsWith('agent:') && before) {
+          const prevRead = (before.reads ?? []).find((r: any) => r.principal === principal.id);
+          if (!prevRead || prevRead.versionRead < before.version) await this.emit(p, 'annotation.changed', b.annotationId);
+        }
+        return result;
+      }
       if (method === 'annotation.list') return a.list();
       if (method === 'annotation.decide') requireThat(principal.kind === 'browser', 'unauthorized', 'Only a browser person records a review decision.');
-      const result = method === 'annotation.decide' ? await a.decide(b, principal.id, true) : method === 'annotation.create' ? await a.create(b, principal.id) : await a.reply(b, principal.id);
+      const result = method === 'annotation.decide'
+        ? await a.decide(b, principal.id, true)
+        : method === 'annotation.delete'
+          ? await a.delete(b, principal.id, principal.kind === 'browser' || principal.id === 'operator')
+          : method === 'annotation.create'
+            ? await a.create(b, principal.id)
+            : method === 'annotation.update'
+              ? await a.update(b, principal.id, principal.id === localBrowserId || principal.id === 'operator')
+              : await a.reply(b, principal.id);
       await this.emit(p, 'annotation.changed', b.annotationId); return result;
+    }
+    if (method === 'workspace.preview.set') {
+      const result = await owners.need('agent').setPreview(principal.id, b);
+      await this.emit(p, 'preview.changed', result.previewId); return result;
+    }
+    if (method === 'workspace.preview.clear') {
+      const result = await owners.need('agent').clearPreview(principal.id, b.previewId, principal.id === localBrowserId);
+      if (result.cleared > 0) await this.emit(p, 'preview.changed', b.previewId ?? principal.id);
+      return result;
     }
     if (method === 'composition.put') { const result = await workspace.put(b); await this.emit(p, 'composition.changed', b.compositionId); return result; }
     if (method === 'composition.read') return workspace.read(b.compositionId);
@@ -1893,7 +1935,13 @@ export class RhoService {
     if (method.startsWith('document.')) {
       const d = owners.need('documents'); let result;
       if (method === 'document.open') result = await d.open(b.path, principal.id);
-      if (method === 'document.read') result = await d.read(b.documentId);
+      if (method === 'document.read') {
+        result = await d.read(b.documentId);
+        if (principal.id.startsWith('agent:')) {
+          const hints = await this.openAnnotationHints(owners, principal.id, { documentId: b.documentId, path: result?.path });
+          if (hints.length) result = { ...result, openAnnotations: hints };
+        }
+      }
       const change = b.changeId === undefined ? undefined : { changeId: b.changeId, expectedRevision: b.expectedRevision };
       if (principal.kind === 'browser' && method === 'document.undo') requireThat(false, 'unavailable', 'Browser undo uses document.undoOwn; global undo is not a keyboard action.');
       if (principal.kind === 'browser' && ['document.edit', 'document.undoOwn', 'document.revert', 'document.save', 'document.abandonSave'].includes(method)) requireThat(change, 'invalid', 'Browser document writes require changeId and expectedRevision.');
@@ -1973,8 +2021,54 @@ export class RhoService {
       }
       const result = await owners.need('agent').readContext(b.contextId, principal.id); await this.emit(p, 'context.changed', result.contextId, principal.id); if (result.principal !== principal.id) await this.emit(p, 'context.changed', result.contextId, result.principal); return result;
     }
-    if (method === 'observation.snapshot') return { project: p, catalog: await capabilities.catalog(principal), documents: await owners.documentSummaries(), operations: (await requests.list(principal)).map(publicOperation), resources: (await owners.retainedResources()).map(publicResource), compositions: await workspace.compositions(), feedback: await routing.feedbackConfiguration().then(async configuration => { const route = await routing.read(); return configuration ? { taskId: route.taskId, compositionId: route.compositionId, taskVersion: route.version, targetBindingId: route.feedbackOwnerBindingId, draftDocumentId: configuration.draftDocumentId, relatedDocumentId: configuration.relatedDocumentId } : null; }), presentation: await routing.read().then(async route => route ? { taskId: route.taskId, pending: (await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).state()).pending ?? null, witnesses: await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).witnesses() } : null), interactions: await interactions.list(principal.id), taskMap: await new TaskMap(p, this.config.taskMap).read(), annotations: await owners.retainedAnnotations(), contexts: await owners.agent?.contextStates(principal.id) ?? [], activity: await this.projectActivity(p), agents: await this.agentSummaries(p), conversations: principal.id === localBrowserId ? await this.conversations.list(p) : [], selection: await readJson(path.join(await this.dataDir(p), 'selection.json'), null), bindings: (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).filter(x => x.principal === principal.id), cursor: (await this.events(p)).cursor, host: await this.bridge.capability(p.root), limits: { ...serviceLimits, ...requestLimits, conversations:this.conversations.limits,evidence:{...evidenceExportLimits,...this.config.evidence}, documents: owners.documents?.limits ?? {}, r: this.plugins.optional('r') ? { ...this.plugins.need('r').executionLimits, ...this.config.r } : {}, resources: { ...owners.files?.limits, ...owners.tables?.limits, ...owners.charts?.limits }, ...Object.fromEntries(Object.entries(this.config).filter(([, v]) => typeof v === 'number')) } };
+    if (method === 'observation.snapshot') return { project: p, catalog: await capabilities.catalog(principal), documents: await owners.documentSummaries(), operations: (await requests.list(principal)).map(publicOperation), resources: (await owners.retainedResources()).map(publicResource), compositions: await workspace.compositions(), feedback: await routing.feedbackConfiguration().then(async configuration => { const route = await routing.read(); return configuration ? { taskId: route.taskId, compositionId: route.compositionId, taskVersion: route.version, targetBindingId: route.feedbackOwnerBindingId, draftDocumentId: configuration.draftDocumentId, relatedDocumentId: configuration.relatedDocumentId } : null; }), presentation: await routing.read().then(async route => route ? { taskId: route.taskId, pending: (await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).state()).pending ?? null, witnesses: await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).witnesses() } : null), interactions: await interactions.list(principal.id), taskMap: await new TaskMap(p, this.config.taskMap).read(), annotations: await owners.retainedAnnotations(), previews: await owners.agent?.activePreviews() ?? [], contexts: await owners.agent?.contextStates(principal.id) ?? [], activity: await this.projectActivity(p), agents: await this.agentSummaries(p), conversations: principal.id === localBrowserId ? await this.conversations.list(p) : [], selection: await readJson(path.join(await this.dataDir(p), 'selection.json'), null), bindings: (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).filter(x => x.principal === principal.id), cursor: (await this.events(p)).cursor, host: await this.bridge.capability(p.root), limits: { ...serviceLimits, ...requestLimits, conversations:this.conversations.limits,evidence:{...evidenceExportLimits,...this.config.evidence}, documents: owners.documents?.limits ?? {}, r: this.plugins.optional('r') ? { ...this.plugins.need('r').executionLimits, ...this.config.r } : {}, resources: { ...owners.files?.limits, ...owners.tables?.limits, ...owners.charts?.limits }, ...Object.fromEntries(Object.entries(this.config).filter(([, v]) => typeof v === 'number')) } };
     throw new Fault('unavailable', 'This catalog operation has not been installed.', { operation: method });
+  }
+  private async openAnnotationHints(
+    owners: ReturnType<Plugins['project']>,
+    principalId: string,
+    target: { documentId?: string; resource?: { id: string; version: string }; path?: string; figure?: { cellId?: string; plot?: number; path?: string; sha256?: string } },
+  ) {
+    if (!owners.annotations) return [];
+    let all: any[];
+    try { all = await owners.annotations.state(); } catch { return []; }
+    const hits: Array<{ annotationId: string; version: number; kind: string; anchorSummary: string; author: string; preview: string; unread: boolean; handedOff: boolean }> = [];
+    for (const t of all) {
+      if (t.status === 'resolved') continue;
+      const a = t.anchor ?? {};
+      const aPath = a.path ?? t.source?.path ?? t.source?.source?.path ?? t.source?.metadata?.path;
+      const matches = (target.documentId && a.kind === 'document' && a.documentId === target.documentId)
+        || (target.resource && (a.kind === 'table' || a.kind === 'media' || a.kind === 'resource') && a.resource?.id === target.resource.id)
+        || (target.path && aPath && aPath === target.path)
+        || (target.figure && a.kind === 'figure' && (
+          (target.figure.sha256 && a.figure?.sha256 === target.figure.sha256)
+          || (target.figure.path && a.figure?.path === target.figure.path)
+          || (target.figure.cellId && a.figure?.cellId === target.figure.cellId && a.figure?.plot === target.figure.plot)
+        ));
+      if (!matches) continue;
+      const latest = t.messages?.[t.messages.length - 1];
+      const reads: Array<{ principal: string; versionRead: number }> = Array.isArray(t.reads) ? t.reads : [];
+      const unread = !reads.some(r => r.principal === principalId && r.versionRead >= t.version);
+      const rawText = String(latest?.draft?.text ?? '').replace(/\s+/g, ' ').trim();
+      const preview = rawText.length > 140 ? rawText.slice(0, 139) + '…' : rawText;
+      const anchorSummary = a.kind === 'document'
+        ? (Array.isArray(a.lines) ? `L${a.lines[0]}–${a.lines[1]}` : `chars ${a.from}–${a.to}`)
+        : a.kind === 'table'
+          ? (a.columns?.length ? `column ${a.columns.join(', ')}` : a.entities?.length ? `rows ${a.entities.slice(0, 3).join(', ')}` : a.filter ? `filter ${a.filter.column}` : 'table')
+          : a.kind === 'figure' ? (a.label || 'plot marks') : a.kind === 'media' ? (a.label || 'image region') : 'file';
+      hits.push({
+        annotationId: t.annotationId,
+        version: t.version,
+        kind: t.kind ?? 'note',
+        anchorSummary,
+        author: latest?.author ?? 'unknown',
+        preview,
+        unread,
+        handedOff: !!t.handoff,
+      });
+      if (hits.length >= 8) break;
+    }
+    return hits;
   }
   private async events(p: Project) { return readJson<any>(path.join(await this.dataDir(p), 'events.json'), { cursor: 0, events: [] }); }
   async emit(p: Project, type: string, subject: string, principal?: string) {

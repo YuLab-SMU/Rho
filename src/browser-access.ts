@@ -17,7 +17,7 @@ export const browserMethods = ['protocol.describe', 'protocol.validate', 'projec
   // A person may prepare a context naming one exact object and version: that is how
   // they point the Agent at the thing they are asking about. It writes only that
   // reference, starts nothing, and the Agent's fetch stays a separate fact.
-  'context.create', 'document.open', 'annotation.create', 'annotation.decide', 'resource.capture', 'data.compare',
+  'context.create', 'document.open', 'annotation.create', 'annotation.reply', 'annotation.update', 'annotation.delete', 'annotation.list', 'annotation.decide', 'workspace.preview.clear', 'resource.capture', 'data.compare',
   // People see and steer the task map; only the Agent declares its items.
   'task.map.read', 'task.map.present', 'task.map.respond',
   // A person runs an action from the form an Agent proposed, reads a run's bounded output,

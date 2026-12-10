@@ -253,6 +253,53 @@
       },
       "summary": {
         "type": "object"
+      },
+      "openAnnotations": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "annotationId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "kind": {
+              "type": "string",
+              "minLength": 1
+            },
+            "anchorSummary": {
+              "type": "string",
+              "minLength": 1
+            },
+            "author": {
+              "type": "string",
+              "minLength": 1
+            },
+            "preview": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unread": {
+              "type": "boolean"
+            },
+            "handedOff": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "annotationId",
+            "version",
+            "anchorSummary",
+            "preview",
+            "unread"
+          ],
+          "additionalProperties": true
+        },
+        "maxItems": 16
       }
     },
     "required": [

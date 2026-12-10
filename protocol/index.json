@@ -4,8 +4,8 @@
   "schemaVersion": 2,
   "shared": {
     "path": "operations/shared.json",
-    "bytes": 75434,
-    "sha256": "c1ef5858bc0662f02d42c19c8cefdabfc7c66a2944308d49991fa44ec2137442"
+    "bytes": 75457,
+    "sha256": "2f3fc00309444df5708c4cb62b598956c2a2b62671523361d231e698345783cd"
   },
   "operations": {
     "action.cancel": {
@@ -89,32 +89,44 @@
     "annotation.create": {
       "summary": "annotation.create",
       "path": "operations/annotation.create.json",
-      "bytes": 20206,
-      "sha256": "e494e2da57acc42caf02f7c536745c57cb869a542bd3eb5c95597e4902abb364"
+      "bytes": 42411,
+      "sha256": "82562aeb38a1b1392b523f3ed3a6c3683981d06dbc5e473c4c9a4118b9f43b6e"
     },
     "annotation.decide": {
       "summary": "annotation.decide",
       "path": "operations/annotation.decide.json",
-      "bytes": 18259,
-      "sha256": "b9efa123476e9972c02c52d87ae671ec6f6c6e1c6843c284ef8b0218f94f4f14"
+      "bytes": 30314,
+      "sha256": "f78e21fb41c16b1bac1ed279ae6b4f34114699accbf7eec79c5d20d36b090f6c"
+    },
+    "annotation.delete": {
+      "summary": "Remove a sticky note thread from the workspace. A person in the browser may remove any sticky note; an Agent may remove only an un-replied sticky note it authored itself.",
+      "path": "operations/annotation.delete.json",
+      "bytes": 1141,
+      "sha256": "17e8eb481f4b3fd6b81be2ac12765c6c6b395fb098e26bf9075fe880db95cdef"
     },
     "annotation.list": {
       "summary": "annotation.list",
       "path": "operations/annotation.list.json",
-      "bytes": 17899,
-      "sha256": "f8923f4afc4b4d57f707f03a2fbf7bcd9ae151e83fb766a888e7c1b721904fa9"
+      "bytes": 30828,
+      "sha256": "1097ef8feb65210fe105c9c2904a6bac701d8c6df601450da176c46cf639d82f"
     },
     "annotation.read": {
       "summary": "annotation.read",
       "path": "operations/annotation.read.json",
-      "bytes": 16735,
-      "sha256": "d9d0efa73428cc630ff1c14b06f1d4c8300dff37dc692787a541c86921f9d1ac"
+      "bytes": 28790,
+      "sha256": "4ee8d1ea7d92afa292a1c08a643d932ce62372b1e892749fd46fea3af76489c6"
     },
     "annotation.reply": {
       "summary": "annotation.reply",
       "path": "operations/annotation.reply.json",
-      "bytes": 17993,
-      "sha256": "74ff9e087a31e41e29dd81357c3a6b50c4228355b910253bff893f0bf6c1e766"
+      "bytes": 30289,
+      "sha256": "46e9a2e41bf0083c24f1e97462ac86812e27e9fd5befe644409b3ec425d230c6"
+    },
+    "annotation.update": {
+      "summary": "Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message.",
+      "path": "operations/annotation.update.json",
+      "bytes": 30308,
+      "sha256": "0b3689c158100a1287a80ba033a6f2c6ec23dca7fa6802dc68aa9ac0bed970db"
     },
     "artifact.check": {
       "summary": "Verify the selected completion inventory and file bytes only; domain check reports remain project resources.",
@@ -413,8 +425,8 @@
     "data.page": {
       "summary": "data.page",
       "path": "operations/data.page.json",
-      "bytes": 6848,
-      "sha256": "d8a3688484ee64ac6b55aee7a82b506f3300b99af676484ff8b67d9d309bb853"
+      "bytes": 7985,
+      "sha256": "a01832785caa97a954e5cbc8c565f8f1dc30be357d08ba6301be3dc7fc2db54a"
     },
     "data.plot": {
       "summary": "data.plot",
@@ -455,8 +467,8 @@
     "document.read": {
       "summary": "Read the shared acknowledged buffer, including unsaved text and its version.",
       "path": "operations/document.read.json",
-      "bytes": 9187,
-      "sha256": "5c6e4e73fa0e83c0c9cbd58020b4e25f0a03ab3a889bd733e888a2cbcc659024"
+      "bytes": 10324,
+      "sha256": "08b6dc5ddd5a07f162facfa7208088d3c5ec26ea3db841672454083424adb68c"
     },
     "document.revert": {
       "summary": "document.revert",
@@ -563,8 +575,8 @@
     "figure.read": {
       "summary": "What a plot a cell drew shows: its layers, mappings, panels and data, the rows behind marks, and the marks people and Agents selected.",
       "path": "operations/figure.read.json",
-      "bytes": 6256,
-      "sha256": "a89bca2a797588561949356f05931726b57dc84a796fbc1f249b84edf405f582"
+      "bytes": 7393,
+      "sha256": "51f68b0d577a199e34bd7dc92adb127e80b1853210138da39e2b2f8f069dec8b"
     },
     "figure.select": {
       "summary": "Keeps a set of a figure's marks with a note, shown highlighted in the plot; the plot and its data do not change.",
@@ -611,8 +623,8 @@
     "kernel.inspect": {
       "summary": "One value of a live session (the project's own unless notebook names a notebook), as its session describes it: what kind of thing it is (a table, a model, a vector, a list, a function or a value), short facts, and one page of its rows, elements or parts, each part with the code that reaches it. Never starts a session or waits for a cell: while a cell runs or waits the answer is busy. A reading that takes too long is interrupted.",
       "path": "operations/kernel.inspect.json",
-      "bytes": 13167,
-      "sha256": "472df3590b236649ff25e2a5b020c303e2486b06f2b2f572c8079315fb86abc2"
+      "bytes": 13958,
+      "sha256": "0c8bdb42a795a9db90c1c2e0ca392cfe494cea7b569a72ac372dbce541a97c48"
     },
     "kernel.interrupt": {
       "summary": "Interrupt one cell: a running cell stops and its session and values stay; a waiting cell is not run. A cell that has ended is returned unchanged.",
@@ -707,8 +719,8 @@
     "observation.snapshot": {
       "summary": "observation.snapshot",
       "path": "operations/observation.snapshot.json",
-      "bytes": 183931,
-      "sha256": "9a5cf8115875f3807fc3b5ea65c1ea6cd8ddbdc799cec7c269fa35d6d8416e0f"
+      "bytes": 184105,
+      "sha256": "13e668e3bf482583aae364d69562fc65d9fdb7c8e667d5c178c0a9905b0422d6"
     },
     "project.create": {
       "summary": "project.create",
@@ -875,8 +887,8 @@
     "session.grant": {
       "summary": "session.grant",
       "path": "operations/session.grant.json",
-      "bytes": 5651,
-      "sha256": "25b6b0f471543aba6b80af041c4e5345c4c58004e896a4706448b1b96a69bb5d"
+      "bytes": 5793,
+      "sha256": "cd636dff65f6d4a3d148ddb9d602c42446098be401c24278bc803f59c926c6bd"
     },
     "session.instructions": {
       "summary": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.",
@@ -991,6 +1003,18 @@
       "path": "operations/workspace.observe.json",
       "bytes": 9612,
       "sha256": "493d586f2fa42945a650bb8588ea39dcf70950e5aec795ea149283a0309c5063"
+    },
+    "workspace.preview.clear": {
+      "summary": "Clear one or all declared Studio intent previews owned by this principal.",
+      "path": "operations/workspace.preview.clear.json",
+      "bytes": 812,
+      "sha256": "8cfea5d26014212a6c7141a5a336eced022474304bce5e9b952565cd681338fb"
+    },
+    "workspace.preview.set": {
+      "summary": "Declare an explicit, auto-expiring Studio preview (an upcoming view tab, a planned table column, or pending row disposition tags) without modifying underlying files or data.",
+      "path": "operations/workspace.preview.set.json",
+      "bytes": 4051,
+      "sha256": "b2bd8f23002617821aebe50aba8693ab5030ee32fb2527154a74483d81bd9140"
     },
     "workspace.restore": {
       "summary": "workspace.restore",
