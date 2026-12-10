@@ -9,6 +9,14 @@ export interface TabRender { title: (id: string) => ReactNode; icon?: (id: strin
 // What the person can do with a group's tabs besides choosing one: close a tab, open its menu,
 // rename a tab in place, add a view into the group, maximize the group, and move the whole group by its empty strip.
 export interface TabTools { close?: (id: string) => void; rename?: (id: string, nextTitle: string) => void; canRename?: (id: string) => boolean; menu?: (id: string) => MenuItem[]; add?: () => ReactNode; movable?: boolean; maximized?: boolean; onMaximize?: () => void }
+export interface GhostTabItem {
+  previewId: string;
+  title: string;
+  statusText?: string;
+  icon?: 'chart' | 'table' | 'file' | 'code';
+  agentName: string;
+  onDismiss?: () => void;
+}
 // Where a dragged tab or group would go: among a group's tabs (before one, or last), into the
 // group, into a pane of its own on one side of it, or along one side of the whole page.
 export type DropTarget = { group: string; zone: 'tab'; before: string | null } | { group: string; zone: 'center' | Side } | { edge: Side };
@@ -75,8 +83,8 @@ export function useTabOverflow(ref: RefObject<HTMLElement | null>, selected: str
 // Delete closes the tab with focus, and the context menu key or Shift+F10 opens its menu. The
 // tab shown has a close button; any tab closes from its menu or with a middle click, so a click
 // meant to show a tab never lands on a close button.
-export function TabGroup({ group, name, selected, onSelect, onHeader, render, drag, tools }: { group: Tabs; name: string; selected: string; onSelect: (id: string) => void; onHeader: (element: HTMLDivElement | null) => void; render: TabRender; drag?: TabDrag; tools?: TabTools }) {
-  const list = useRef<HTMLDivElement>(null), moreButton = useRef<HTMLButtonElement>(null), editInput = useRef<HTMLInputElement | null>(null), cancelled = useRef(false);
+export function TabGroup({ group, name, selected, onSelect, onHeader, render, drag, tools, ghostTabs }: { group: Tabs; name: string; selected: string; onSelect: (id: string) => void; onHeader: (element: HTMLDivElement | null) => void; render: TabRender; drag?: TabDrag; tools?: TabTools; ghostTabs?: readonly GhostTabItem[] }) {
+  const list = useRef<HTMLDivElement>(null), moreButton = useRef<HTMLButtonElement>(null), paneMenuButton = useRef<HTMLButtonElement>(null), editInput = useRef<HTMLInputElement | null>(null), cancelled = useRef(false);
   const [menu, setMenu] = useState<{ id: string; at: MenuPoint; from: HTMLElement } | null>(null);
   const [moreAt, setMoreAt] = useState<MenuPoint | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -170,14 +178,42 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
         </div>
         {group.views.length > 1 && (overflowing || group.views.length > 4) && <button ref={moreButton} className="shell-tab-more" aria-label={'All ' + group.views.length + ' tabs in ' + name} title={'Switch tab (' + group.views.length + ')'} aria-haspopup="menu" aria-expanded={!!moreAt}
           onClick={event => setMoreAt(moreAt ? null : under(event.currentTarget))}><span>{group.views.length}</span><Icon name="chevron" size={11} /></button>}
+        {ghostTabs && ghostTabs.map(g => (
+          <div
+            key={'ghost-' + g.previewId}
+            className="shell-tab-ghost"
+            title={`${g.agentName} plans to open ${g.title}${g.statusText ? ` · ${g.statusText}` : ''}`}
+          >
+            <Icon name={g.icon === 'chart' ? 'chart' : g.icon === 'table' ? 'table' : g.icon === 'code' ? 'code' : 'spark'} size={13} stroke={1.9} />
+            <span>{g.title}</span>
+            {g.statusText && <small>{g.statusText}</small>}
+            {g.onDismiss && (
+              <button
+                type="button"
+                className="shell-tab-ghost-dismiss"
+                aria-label={'Dismiss planned tab ' + g.title}
+                title="Dismiss preview"
+                onClick={g.onDismiss}
+              >
+                <Icon name="close" size={11} stroke={2} />
+              </button>
+            )}
+          </div>
+        ))}
         {tools?.add && <AddButton name={name} content={tools.add} />}
         <div className="shell-tabs-fill" aria-hidden="true" data-movable={movable ? '' : undefined} title={movable ? 'Drag to move these views together. Double-click to maximize.' : tools?.maximized ? 'Double-click to show every group' : undefined}
           draggable={movable} onDoubleClick={() => (movable || tools?.maximized) && tools?.onMaximize?.()}
           onDragStart={event => { if (!movable) return; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData(dragType, group.id); if (list.current) event.dataTransfer.setDragImage(list.current, 16, 16); drag!.start({ kind: 'group', id: group.id }); }} onDragEnd={() => drag?.end()} />
       </div>
-      <div className="shell-header-slot" ref={onHeader} />
-      {tools?.maximized && <button className="shell-restore" title="Show every group again" onClick={tools.onMaximize}><Icon name="restore" size={14} />Restore</button>}
+      <div className="shell-pane-actions">
+        {tools?.menu && selected && <button ref={paneMenuButton} className="shell-pane-action" aria-label={'Split or arrange ' + name} title="Split pane or manage tabs" aria-haspopup="menu" aria-expanded={menu?.from === paneMenuButton.current}
+          onClick={event => setMenu(menu?.from === event.currentTarget ? null : { id: selected, at: under(event.currentTarget), from: event.currentTarget })}><Icon name="layout" size={14} /></button>}
+        {tools?.onMaximize && (tools.movable || tools.maximized) && (tools.maximized
+          ? <button className="shell-restore" title="Show every group again" onClick={tools.onMaximize}><Icon name="restore" size={14} />Restore</button>
+          : <button className="shell-pane-action" aria-label={'Maximize ' + name} title="Maximize this pane" onClick={tools.onMaximize}><Icon name="fit" size={14} /></button>)}
+      </div>
     </div>
+    <div className="shell-header-slot" ref={onHeader} />
     <div className="shell-body">
       <Slot key={selected} container={render.container(selected)} id={base + '-panel'} labelledBy={base + '-tab-' + index} />
       {drag?.dragging && !self && <div className="shell-drop" data-zone={here && here.zone !== 'tab' ? here.zone : undefined} onDragOver={overPanel} onDrop={drop} aria-hidden="true"

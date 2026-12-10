@@ -1,21 +1,80 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Prec, RangeSetBuilder, StateEffect, StateField, type EditorState } from '@codemirror/state';
-import { Decoration, EditorView as CodeView, ViewPlugin, keymap, type DecorationSet, type EditorView } from '@codemirror/view';
+import { Prec, RangeSetBuilder, StateEffect, StateField, type EditorState, type Range } from '@codemirror/state';
+import { Decoration, EditorView as CodeView, ViewPlugin, WidgetType, keymap, type DecorationSet, type EditorView } from '@codemirror/view';
 import { DocumentCardBody, DocumentEditorView, documentForms, editorEntry } from '@rho-workspace/plugin-documents/ui';
+import { describeAnchor, projectDocumentNote } from '@rho-workspace/plugin-annotations/ui';
 import { graphMarks, graphNodeAt, languageNames, runPurpose, scriptFlow, scriptGraph, scriptLanguage, selectionCode, statementAt, type Making } from '@rho-workspace/plugin-kernel/code';
 import { ScriptFlowView } from '@rho-workspace/plugin-kernel/ui';
 import type { FrameBodyProps, UiContribution, UiViewProps } from '../../src/ui-contract.js';
 import { Icon } from '../icons.js';
+import { ProviderMark } from '../brand-marks.js';
 import { languageExtensions } from '../languages.js';
 import { WorkspaceViewsContext } from '../shell/workspace-views.js';
+import { useStudioCollab } from '../studio-collab.js';
+import {
+  StickyNoteCard,
+  StickyNoteComposer,
+  ViewNotesHeaderPill,
+  spotFromElement,
+  useFloatingStickyNotes,
+  type StickyAnchorSpot,
+} from '../sticky-notes.js';
+
 // A session without edit grants still reads the document.
 const editable = (props: UiViewProps) => ['document.edit', 'document.undoOwn', 'document.revert', 'document.change.read'].every(m => props.snapshot.catalog.operations.some(o => o.method === m && o.state === 'available' && o.authorized));
-// While a script's data flow is open beside it, the lines that make the value chosen are marked, and
-// so are the lines that make what it comes from (with the functions and constants they use) and
-// what comes of it.
+
 type Mark = { from: number; to: number; kind: 'here' | 'from' | 'into' };
+type CollabLineMark = {
+  from: number;
+  to: number;
+  kind: 'locus' | 'note' | 'note-agent';
+  pin?: {
+    annotationId: string;
+    label: string;
+    preview: string;
+    isAgent: boolean;
+    onTrigger: (annotationId: string, el: HTMLElement) => void;
+  };
+};
+
+class InlineStickyPinWidget extends WidgetType {
+  constructor(
+    readonly annotationId: string,
+    readonly label: string,
+    readonly preview: string,
+    readonly isAgent: boolean,
+    readonly onTrigger: (annotationId: string, el: HTMLElement) => void,
+  ) {
+    super();
+  }
+  eq(other: InlineStickyPinWidget) {
+    return this.annotationId === other.annotationId
+      && this.preview === other.preview
+      && this.isAgent === other.isAgent;
+  }
+  toDOM() {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.dataset.stickyPin = 'true';
+    btn.className = 'rho-cm-sticky-pin' + (this.isAgent ? ' agent' : ' human');
+    btn.title = this.preview || `Open sticky note (${this.label})`;
+    btn.setAttribute('aria-label', `Open sticky note on ${this.label}`);
+    btn.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a1 1 0 0 1 1 1v10l-5 5H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 15h5M15 15v5"/></svg>';
+    btn.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });
+    btn.addEventListener('click', e => {
+      e.preventDefault();
+      e.stopPropagation();
+      this.onTrigger(this.annotationId, btn);
+    });
+    return btn;
+  }
+  ignoreEvent() { return true; }
+}
+
 const setMarks = StateEffect.define<Mark[]>();
+const setCollabMarks = StateEffect.define<CollabLineMark[]>();
+
 const flowMarks = StateField.define<DecorationSet>({
   create: () => Decoration.none,
   update(marks, tr) {
@@ -31,16 +90,64 @@ const flowMarks = StateField.define<DecorationSet>({
   },
   provide: field => CodeView.decorations.from(field),
 });
+
+const collabMarks = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(marks, tr) {
+    marks = marks.map(tr.changes);
+    for (const effect of tr.effects) if (effect.is(setCollabMarks)) {
+      const doc = tr.state.doc;
+      const lineKind = new Map<number, CollabLineMark['kind']>();
+      const items: Range<Decoration>[] = [];
+      for (const mark of effect.value) {
+        const start = Math.max(1, Math.min(mark.from, doc.lines));
+        const end = Math.max(start, Math.min(mark.to, doc.lines));
+        for (let n = start; n <= end; n++) {
+          if (!lineKind.has(n) || mark.kind === 'locus') lineKind.set(n, mark.kind);
+        }
+        if (mark.pin) {
+          const pinLine = doc.line(start);
+          items.push(
+            Decoration.widget({
+              widget: new InlineStickyPinWidget(
+                mark.pin.annotationId,
+                mark.pin.label,
+                mark.pin.preview,
+                mark.pin.isAgent,
+                mark.pin.onTrigger,
+              ),
+              side: 1,
+            }).range(pinLine.to),
+          );
+        }
+      }
+      for (const [n, kind] of lineKind.entries()) {
+        const cls = kind === 'locus' ? 'rho-locus-line' : kind === 'note-agent' ? 'rho-note-line-agent' : 'rho-note-line';
+        items.push(Decoration.line({ class: cls }).range(doc.line(n).from));
+      }
+      marks = Decoration.set(items, true);
+    }
+    return marks;
+  },
+  provide: field => CodeView.decorations.from(field),
+});
+
 const bufferBytes = (props: UiViewProps) => Math.max(1, Math.min(1024 * 1024, (props.snapshot.limits.documents as { maxBufferBytes?: number } | undefined)?.maxBufferBytes ?? 1024 * 1024));
+
+function spotAtLine(editor: EditorView | null, lineNum: number): StickyAnchorSpot | null {
+  if (!editor) return null;
+  const clamped = Math.max(1, Math.min(lineNum, editor.state.doc.lines));
+  const line = editor.state.doc.line(clamped);
+  const coords = editor.coordsAtPos(line.to) ?? editor.coordsAtPos(line.from);
+  if (!coords) return null;
+  return { left: coords.left, top: coords.top, right: coords.right + 16, bottom: coords.bottom, placement: 'right' };
+}
+
 function Editor(props: UiViewProps) {
   const binding = props.view.bindings.document as { documentId?: string } | undefined;
   const doc = props.snapshot.documents.find(d => d.id === binding?.documentId);
   const canType = editable(props);
   const saveable = props.snapshot.catalog.operations.some(o => o.method === 'document.save' && o.state === 'available' && o.authorized);
-  // An R or Python script runs a line at a time in the session the person shares with the Agent,
-  // as from an editor beside a console: ⌘/Ctrl+Enter or Run sends the selection, or the statement
-  // the cursor is in, and the cursor goes on to the next statement. The text runs as it is in the
-  // editor, saved or not; running saves nothing.
   const path = doc?.path, language = scriptLanguage(path), runCode = props.shell?.runCode, runnable = !!language && !!runCode;
   const [editor, setEditor] = useState<EditorView | null>(null);
   useEffect(() => { props.onViewState?.(editor ? 'ready' : 'loading'); }, [editor, props.onViewState]);
@@ -49,7 +156,6 @@ function Editor(props: UiViewProps) {
     if (!language || !runCode || !path) return;
     const state = view.state, main = state.selection.main;
     if (!main.empty) {
-      // A selection that ends where a line starts (whole lines dragged over) ends on the line before.
       const last = state.doc.lineAt(main.to).from === main.to ? main.to - 1 : main.to;
       void runCode({ viewId: props.viewId, language, code: selectionCode(state.sliceDoc(main.from, main.to), language), purpose: runPurpose(path, state.doc.lineAt(main.from).number, state.doc.lineAt(last).number) });
       return;
@@ -58,15 +164,91 @@ function Editor(props: UiViewProps) {
     if (statement) void runCode({ viewId: props.viewId, language, code: statement.code, purpose: runPurpose(path, statement.from, statement.to) });
     if (next) view.dispatch({ selection: { anchor: state.doc.line(next).from }, scrollIntoView: true });
   };
-  // A script's data flow beside it, read from the text in the editor as the person types: the
-  // switch is saved with the page. Choosing a value puts the cursor where it is made, and putting
-  // the cursor on a line that makes a value chooses it.
+
   const page = useContext(WorkspaceViewsContext);
+  const collab = useStudioCollab();
+  const canAnnotate = props.snapshot.catalog.operations.some(o => o.method === 'annotation.create' && o.state === 'available' && o.authorized);
+  const [liveContent, setLiveContent] = useState('');
+  const [selRange, setSelRange] = useState<{ from: number; to: number; lines: [number, number] } | null>(null);
+  const [composingNote, setComposingNote] = useState<{ from: number; to: number; lines: [number, number]; spot: StickyAnchorSpot | null } | null>(null);
+  const sticky = useFloatingStickyNotes();
+  const toggleNoteRef = useRef(sticky.toggleNote);
+  toggleNoteRef.current = sticky.toggleNote;
+
+  const docLoci = useMemo(() => collab.loci.filter(l =>
+    l.locus.kind === 'document' && ((doc?.id && l.locus.documentId === doc.id) || (path && l.locus.path === path)),
+  ), [collab.loci, doc?.id, path]);
+
+  const docThreads = useMemo(() => {
+    const all = props.snapshot.annotations ?? [];
+    const out: Array<{ thread: any; projection: ReturnType<typeof projectDocumentNote>; label: string }> = [];
+    for (const t of all) {
+      const a = (t as any).anchor;
+      if (a?.kind !== 'document') continue;
+      if ((doc?.id && a.documentId === doc.id) || (path && (a.path === path || (t as any).source?.source?.path === path))) {
+        const proj = projectDocumentNote(t as any, liveContent, doc?.version ?? 1);
+        const lines = proj?.lines ?? a.lines;
+        const label = Array.isArray(lines) ? (lines[0] === lines[1] ? `L${lines[0]}` : `L${lines[0]}–${lines[1]}`) : describeAnchor(t as any);
+        out.push({ thread: t, projection: proj, label });
+      }
+    }
+    return out;
+  }, [props.snapshot.annotations, doc?.id, doc?.version, path, liveContent]);
+
+  const jumpToLine = useCallback((lineNum: number) => {
+    if (!editor) return;
+    const clamped = Math.max(1, Math.min(lineNum, editor.state.doc.lines));
+    const pos = editor.state.doc.line(clamped).from;
+    editor.dispatch({ selection: { anchor: pos }, effects: CodeView.scrollIntoView(pos, { y: 'center' }) });
+  }, [editor]);
+
+  useEffect(() => {
+    if (!editor) return;
+    setLiveContent(editor.state.doc.toString());
+    const main = editor.state.selection.main;
+    const startLine = editor.state.doc.lineAt(main.from).number;
+    const endPos = main.to > main.from && editor.state.doc.lineAt(main.to).from === main.to ? main.to - 1 : main.to;
+    const endLine = editor.state.doc.lineAt(endPos).number;
+    setSelRange({ from: main.from, to: main.to, lines: [startLine, endLine] });
+  }, [editor]);
+
+  useEffect(() => {
+    if (!editor) return;
+    const list: CollabLineMark[] = [];
+    for (const { thread, projection, label } of docThreads) {
+      if (thread.status === 'resolved' || !projection) continue;
+      const first = thread.messages?.[0];
+      const firstAuthor = first?.author ?? '';
+      const isAgent = firstAuthor.startsWith('agent:');
+      const who = collab.agentInfo(firstAuthor).name;
+      const rawText = String(first?.draft?.text ?? '').replace(/\s+/g, ' ').trim();
+      const preview = rawText ? `${who}: ${rawText.length > 80 ? rawText.slice(0, 78) + '…' : rawText}` : who;
+      list.push({
+        from: projection.lines[0],
+        to: projection.lines[1],
+        kind: isAgent ? 'note-agent' : 'note',
+        pin: {
+          annotationId: thread.annotationId,
+          label,
+          preview,
+          isAgent,
+          onTrigger: (id, el) => {
+            setComposingNote(null);
+            toggleNoteRef.current(id, spotFromElement(el, 'right'));
+          },
+        },
+      });
+    }
+    for (const l of docLoci) {
+      if (l.locus.lines) list.push({ from: l.locus.lines[0], to: l.locus.lines[1], kind: 'locus' });
+    }
+    editor.dispatch({ effects: setCollabMarks.of(list) });
+  }, [editor, docThreads, docLoci, collab.agentInfo]);
+
   const saved = props.view.props.flow === true;
   const [flowOpen, setFlowOpen] = useState(saved);
   useEffect(() => setFlowOpen(saved), [saved]);
   const [text, setText] = useState(''), [line, setLine] = useState<number | null>(null);
-  // The text and the cursor are followed only while the flow is open, and read when it opens.
   const watched = useRef({ text: (_: EditorState) => {}, line: (_: EditorState) => {} });
   const typing = useRef<ReturnType<typeof setTimeout>>(undefined);
   watched.current = {
@@ -96,25 +278,161 @@ function Editor(props: UiViewProps) {
     const at = editor.state.doc.line(Math.min(making.from, editor.state.doc.lines)).from;
     editor.dispatch({ selection: { anchor: at }, effects: CodeView.scrollIntoView(at, { y: 'start', yMargin: 48 }) });
   };
-  const extensionsFor = useMemo(() => language
-    ? async (file: string) => [...await languageExtensions(file), flowMarks,
-        // Added once the text is there, so it reads the text when it starts and then each change.
-        ViewPlugin.define(view => {
-          watched.current.text(view.state); watched.current.line(view.state);
-          return { update: update => { if (update.docChanged) watched.current.text(update.state); if (update.docChanged || update.selectionSet) watched.current.line(update.state); } };
-        }),
-        ...runnable ? [Prec.highest(keymap.of([{ key: 'Mod-Enter', preventDefault: true, run: view => { runAt.current(view); return true; } }]))] : []]
-    : languageExtensions, [language, runnable]);
+  const collabWatcher = useRef((state: EditorState, docChanged: boolean) => {});
+  collabWatcher.current = (state, docChanged) => {
+    if (docChanged) setLiveContent(state.doc.toString());
+    const main = state.selection.main;
+    const startLine = state.doc.lineAt(main.from).number;
+    const endPos = main.to > main.from && state.doc.lineAt(main.to).from === main.to ? main.to - 1 : main.to;
+    const endLine = state.doc.lineAt(endPos).number;
+    setSelRange({ from: main.from, to: main.to, lines: [startLine, endLine] });
+  };
+  const extensionsFor = useMemo(() => async (file: string) => [
+    ...await languageExtensions(file),
+    collabMarks,
+    ViewPlugin.define(view => {
+      collabWatcher.current(view.state, true);
+      return { update: update => { if (update.docChanged || update.selectionSet) collabWatcher.current(update.state, update.docChanged); } };
+    }),
+    ...(language ? [
+      flowMarks,
+      ViewPlugin.define(view => {
+        watched.current.text(view.state); watched.current.line(view.state);
+        return { update: update => { if (update.docChanged) watched.current.text(update.state); if (update.docChanged || update.selectionSet) watched.current.line(update.state); } };
+      }),
+      ...(runnable ? [Prec.highest(keymap.of([{ key: 'Mod-Enter', preventDefault: true, run: view => { runAt.current(view); return true; } }]))] : []),
+    ] : []),
+  ], [language, runnable]);
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
-  const body = <DocumentEditorView view={props.view} extensionsFor={extensionsFor} onEditor={setEditor} projectId={props.projectId} client={props.client} active={props.active}
-      documentVersion={doc?.version} documentRevision={doc?.revision} principalId={props.principalId} contextTarget={props.contextTarget} headerTarget={props.headerTarget} maxUnconfirmedBytes={bufferBytes(props)} editable={canType} saveable={saveable}
-      reviewSelection={props.shell?.openReview ? anchor => props.shell!.openReview!(undefined, anchor) : undefined}
-      askable={props.snapshot.catalog.operations.some(o => o.method === 'context.create' && o.state === 'available' && o.authorized)} />;
-  return <>{language && props.active && props.headerTarget && createPortal(<label title="Show how this script's values are made, read from its code"><input type="checkbox" checked={flowOpen} onChange={event => toggleFlow(event.target.checked)} />Data flow</label>, props.headerTarget, 'flow-' + props.viewId)}
+  const openNoteForSelection = (btnEl?: HTMLElement | null) => {
+    if (!editor || !doc) return;
+    const main = editor.state.selection.main;
+    const lineObj = editor.state.doc.lineAt(main.from);
+    const from = main.empty ? lineObj.from : main.from;
+    const to = main.empty ? lineObj.to : main.to;
+    const endPos = to > from && editor.state.doc.lineAt(to).from === to ? to - 1 : to;
+    const lines: [number, number] = [editor.state.doc.lineAt(from).number, editor.state.doc.lineAt(endPos).number];
+    const spot = spotAtLine(editor, lines[0]) ?? (btnEl ? spotFromElement(btnEl, 'below') : null);
+    setComposingNote({ from, to, lines, spot });
+  };
+
+  const body = <div className="rho-sticky-layer">
+    <div className="rho-sticky-main">
+      {docLoci.length > 0 && (
+        <div className="rho-editor-locus-bar" role="status">
+          {docLoci.map(l => (
+            <button
+              key={l.agentKey}
+              type="button"
+              className="rho-locus-pill"
+              onClick={() => { if (l.locus.lines) jumpToLine(l.locus.lines[0]); }}
+            >
+              <span className="rho-locus-pill-avatar"><ProviderMark name={l.markName} size={11} /></span>
+              <span>
+                {l.agentName} · {l.locus.action === 'edit' ? 'Editing' : 'Reading'}
+                {l.locus.lines ? ` L${l.locus.lines[0]}${l.locus.lines[1] !== l.locus.lines[0] ? `–${l.locus.lines[1]}` : ''}` : ''}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+      <DocumentEditorView view={props.view} extensionsFor={extensionsFor} onEditor={setEditor} projectId={props.projectId} client={props.client} active={props.active}
+        documentVersion={doc?.version} documentRevision={doc?.revision} principalId={props.principalId} contextTarget={props.contextTarget} headerTarget={props.headerTarget} maxUnconfirmedBytes={bufferBytes(props)} editable={canType} saveable={saveable}
+        reviewSelection={props.shell?.openReview ? anchor => props.shell!.openReview!(undefined, anchor) : undefined}
+        askable={props.snapshot.catalog.operations.some(o => o.method === 'context.create' && o.state === 'available' && o.authorized)} />
+    </div>
+    {composingNote && doc && (
+      <StickyNoteComposer
+        projectId={props.projectId}
+        client={props.client}
+        anchor={{
+          kind: 'document',
+          documentId: doc.id,
+          version: doc.version,
+          from: composingNote.from,
+          to: composingNote.to,
+          ...(path ? { path } : {}),
+          lines: composingNote.lines,
+        }}
+        anchorLabel={`${(path ?? 'File').split('/').at(-1)} · ${composingNote.lines[0] === composingNote.lines[1] ? `L${composingNote.lines[0]}` : `L${composingNote.lines[0]}–${composingNote.lines[1]}`}`}
+        spot={composingNote.spot}
+        onCreated={created => {
+          const spot = composingNote.spot;
+          setComposingNote(null);
+          sticky.openNoteAt(created.annotationId, spot);
+        }}
+        onCancel={() => setComposingNote(null)}
+      />
+    )}
+    {sticky.visibleEntries.map((entry, idx) => {
+      const hit = docThreads.find(d => d.thread.annotationId === entry.id);
+      if (!hit) return null;
+      const { thread, projection, label } = hit;
+      return (
+        <StickyNoteCard
+          key={thread.annotationId}
+          thread={thread}
+          projectId={props.projectId}
+          client={props.client}
+          principalId={props.principalId}
+          anchorLabel={label}
+          currentPath={path}
+          provenance={projection && projection.state !== 'exact' ? {
+            state: projection.state,
+            summary: projection.state === 'relocated'
+              ? `Relocated from L${projection.originalLines[0]}–${projection.originalLines[1]} (v${projection.anchoredVersion})`
+              : `Anchored lines changed since v${projection.anchoredVersion}`,
+          } : null}
+          spot={entry.spot}
+          pinnedOnScreen={entry.pinned}
+          stackIndex={idx}
+          onTogglePinOnScreen={force => sticky.togglePinOnScreen(thread.annotationId, entry.spot, force)}
+          onFocusAnchor={() => { if (projection) jumpToLine(projection.lines[0]); }}
+          onDeleted={id => sticky.foldNote(id)}
+          onClose={() => sticky.foldNote(thread.annotationId)}
+        />
+      );
+    })}
+  </div>;
+
+  return <>
+    {canAnnotate && doc && props.active && props.headerTarget && createPortal(
+      <button
+        type="button"
+        data-sticky-pin="true"
+        className="rho-view-notes-btn"
+        title="Stick a note on the selected lines (or current cursor line)"
+        onClick={e => openNoteForSelection(e.currentTarget)}
+      >
+        <Icon name="sticky-plus" size={12} />
+        <span>Stick{selRange ? ` L${selRange.lines[0]}${selRange.lines[1] !== selRange.lines[0] ? `–${selRange.lines[1]}` : ''}` : ''}</span>
+      </button>,
+      props.headerTarget,
+      'doc-add-note-' + props.viewId,
+    )}
+    <ViewNotesHeaderPill
+      headerTarget={props.headerTarget}
+      active={props.active}
+      threads={docThreads.map(d => ({ thread: d.thread, label: d.label, state: d.projection?.state }))}
+      hasOpenCards={sticky.visibleEntries.length > 0}
+      onFoldAll={sticky.foldAll}
+      onSelectThread={(id, fallbackSpot) => {
+        setComposingNote(null);
+        const hit = docThreads.find(d => d.thread.annotationId === id);
+        if (hit?.projection) {
+          jumpToLine(hit.projection.lines[0]);
+          requestAnimationFrame(() => {
+            sticky.openNoteAt(id, spotAtLine(editor, hit.projection!.lines[0]) ?? fallbackSpot);
+          });
+        } else {
+          sticky.openNoteAt(id, fallbackSpot);
+        }
+      }}
+    />
+    {language && props.active && props.headerTarget && createPortal(<label title="Show how this script's values are made, read from its code"><input type="checkbox" checked={flowOpen} onChange={event => toggleFlow(event.target.checked)} />Data flow</label>, props.headerTarget, 'flow-' + props.viewId)}
     {runnable && props.active && props.headerTarget && createPortal(<button className="run-line" disabled={!editor}
       title={`Run the selected lines, or the statement at the cursor, in the ${languageNames[language!]} session you share with the Agent (${mac ? '⌘' : 'Ctrl'}+Enter)`}
       onMouseDown={event => event.preventDefault()} onClick={() => { if (editor) { runAt.current(editor); editor.focus(); } }}><Icon name="run" size={12} />Run</button>, props.headerTarget, 'run-' + props.viewId)}
-    {/* The editor keeps its place in the page whether the flow is open or not, so its undo stays. */}
     {language ? <div className="script-flow"><div className={'script-flow-split' + (flowOpen ? ' open' : '')}>
       <div className="script-flow-editor">{body}</div>
       {flowOpen && graph && <aside className="script-flow-side" aria-label="Data flow of this script">
@@ -122,8 +440,7 @@ function Editor(props: UiViewProps) {
       </aside>}
     </div></div> : body}</>;
 }
-// The item's passage, change, outline or summary inside Rho's frame. Cards read
-// the same buffer as the editor; a reference to another item is Rho's chip.
+
 function Body({ form, params, view, present, reportHidden, Card }: FrameBodyProps) {
   const Reference = useMemo(() => ({ itemId }: { itemId: string }) => <Card itemId={itemId} form="inline" />, [Card]);
   if (!view) return null;
@@ -133,4 +450,5 @@ function Body({ form, params, view, present, reportHidden, Card }: FrameBodyProp
   return <DocumentCardBody form={form} params={params} projectId={view.projectId} client={view.client} documentId={binding?.documentId} documentVersion={doc?.version} principalId={view.principalId}
     editable={editable(view)} maxUnconfirmedBytes={bufferBytes(view)} onParams={present} reportHidden={reportHidden} Reference={Reference} />;
 }
+
 export const entry: UiContribution = { ...editorEntry, entryVersion: '0.1-draft', packageVersion: '0.4.7', propsSchema: { type: 'object', properties: { title: { type: 'string' }, flow: { type: 'boolean' } } }, commands: [], requiredOperations: ['document.read'], View: Editor, forms: documentForms, Body };

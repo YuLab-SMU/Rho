@@ -4,6 +4,8 @@ import type { BrowserClient, CompositionSummary, WorkspaceSnapshot } from '../..
 import { addBeside, closeView, dockView, groupNode, groupOf, moveGroup, moveTab, moveToEdge, moveView, placeView, regions, resizeSplit, selectionScope, setViewProps, splitView, tabGroups, viewOrder, type LayoutNode, type LayoutTree, type Region, type Side } from '../../src/shell-layout.js';
 import type { Command, CommandGroup } from '../commands.js';
 import { Icon } from '../icons.js';
+import { ProviderMark } from '../brand-marks.js';
+import type { ViewAgentPresence } from '../../src/studio-agents.js';
 import { registry } from '../registry.js';
 import { useLive } from './live.js';
 import { OwnerView, availableEntry, title, viewIcon } from './owner.js';
@@ -12,9 +14,10 @@ import { openRun, runFirstLine, RunView, SourceLine } from './facts.js';
 import { ActionForm } from './action-form.js';
 import { CommandPane } from '../console.js';
 import { ConsoleView, FilesView, KindView } from '../studio-tools.js';
+import { FigureTablePane } from '../figure-table.js';
 import type { SourceRow } from '../sources.js';
 import { askCell, askPlot, showOnServer, type Prepared, type SessionScope } from '@rho-workspace/plugin-kernel/ui';
-import { addNewNotebook, addNotebook, addObject, addProjectNotebook, addSessionView, canExplore, type SessionView, explorableTable, freshNotebook, languageNames, loadTable, nextNotebookTitle, notebookComponent, notebookNames, notebookOf, projectPath, scriptLanguage, scriptPrepared, sessionComponents, type Language } from '../explore.js';
+import { addNewNotebook, addNewTerminal, addNotebook, addObject, addProjectNotebook, addSessionView, canExplore, type SessionView, explorableTable, freshNotebook, languageNames, loadTable, nextNotebookTitle, notebookComponent, notebookNames, notebookOf, projectPath, scriptLanguage, scriptPrepared, sessionComponents, type Language } from '../explore.js';
 import { ExploreIn } from '../explore-in.js';
 import { useProcess } from '../process-context.js';
 import { ProcessFrame } from './process-views.js';
@@ -24,7 +27,8 @@ import { ShellContext } from '../shell-services.js';
 import { WorkspaceViewsContext, type WorkspaceViews } from './workspace-views.js';
 import type { ShellServices } from '../../src/ui-contract.js';
 import { boundResource } from '../executions.js';
-import { AddButton, Slot, Split, TabGroup, place, unplace, useTabOverflow, type Dragged, type DropTarget, type TabDrag, type TabRender, type TabTools } from './regions.js';
+import { AddButton, Slot, Split, TabGroup, place, unplace, useTabOverflow, type Dragged, type DropTarget, type GhostTabItem, type TabDrag, type TabRender, type TabTools } from './regions.js';
+import { useStudioCollab } from '../studio-collab.js';
 import { FloatingMenu, MenuItems, under, type MenuItem, type MenuPoint } from './menu.js';
 import './shell.css';
 
@@ -39,7 +43,7 @@ export const workspaceLimits = { minSplitPx: 640 };
 // The workspace shell: the owner's composition tree drawn as
 // splits and tab groups, owner views mounted within the rendering budget, and a slot for
 // what Rho adds above the work. It decides nothing about attention; useLive does.
-export function Workspace({ composition: recorded, snapshot, client, onAbout, contextTarget, principalId, onShowContext, feedbackContextActive, openView, onCommands, agentTarget, onShowAgent, presence, onPersonMoved, onConversation, onExplore, onObject, empty, prepared: given, onPrepare, following = false, arrange = true, addView }: { addView?: (into: string) => ReactNode; onConversation?: (id: string) => void; onExplore?: (path: string, language: Language) => void; onObject?: (language: Language, name: string, notebook?: string) => void; empty?: ReactNode; prepared?: Prepared | null; onPrepare?: (prepared: Prepared | null) => void; following?: boolean; arrange?: boolean; presence?: { viewId: string; label: string; verb: string; live: boolean } | null; onPersonMoved?: () => void; onCommands?: (group: CommandGroup | null) => void; composition: CompositionSummary; snapshot: WorkspaceSnapshot; client: BrowserClient; onAbout: (pluginId: string) => void; contextTarget: HTMLElement | null; principalId?: string; onShowContext: () => void; feedbackContextActive: boolean; mapChipTarget?: HTMLElement | null; openView?: string; agentTarget?: HTMLElement | null; onShowAgent?: () => void }) {
+export function Workspace({ composition: recorded, snapshot, client, onAbout, contextTarget, principalId, onShowContext, feedbackContextActive, openView, onCommands, agentTarget, onShowAgent, presence, presences, onPersonMoved, onConversation, onExplore, onObject, empty, prepared: given, onPrepare, following = false, arrange = true, addView }: { addView?: (into: string) => ReactNode; onConversation?: (id: string) => void; onExplore?: (path: string, language: Language) => void; onObject?: (language: Language, name: string, notebook?: string) => void; empty?: ReactNode; prepared?: Prepared | null; onPrepare?: (prepared: Prepared | null) => void; following?: boolean; arrange?: boolean; presence?: { viewId: string; label: string; verb: string; live: boolean; markName?: string; agentName?: string; warn?: boolean } | null; presences?: readonly ViewAgentPresence[]; onPersonMoved?: () => void; onCommands?: (group: CommandGroup | null) => void; composition: CompositionSummary; snapshot: WorkspaceSnapshot; client: BrowserClient; onAbout: (pluginId: string) => void; contextTarget: HTMLElement | null; principalId?: string; onShowContext: () => void; feedbackContextActive: boolean; mapChipTarget?: HTMLElement | null; openView?: string; agentTarget?: HTMLElement | null; onShowAgent?: () => void }) {
   // A conversation's Studio: its files' views show their versions, and a replay arranges nothing.
   const process = useProcess();
   const live = useLive(snapshot, recorded, client, principalId, !!process), layout = live.layout;
@@ -400,9 +404,18 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     if (view.component === runtimeExtensionComponent) return <RuntimeExtensionView client={client} projectId={snapshot.project.id} view={view} />;
     if (view.component === 'rho.action') return <ActionForm view={view} snapshot={snapshot} client={client} live={live} />;
     // A conversation's Studio shows that conversation's commands; a workspace shows the project's.
-    if (view.component === 'rho.console') return process ? <CommandPane client={client} snapshot={snapshot} /> : <ConsoleView client={client} snapshot={snapshot} view={view} headerTarget={isVisible ? ownHeader(id) : null} onProps={props => saveProps(id, props)} />;
+    if (view.component === 'rho.console') {
+      const paneGroup = groupOf(root, id);
+      const onNewTerminal = canArrange ? () => {
+        setLayoutProblem('');
+        addNewTerminal(client, snapshot.project.id, layout.compositionId, paneGroup ? groupNode(paneGroup.id) : undefined)
+          .then(nextId => { onPersonMoved?.(); setOpening(nextId); }, refusal);
+      } : undefined;
+      return process ? <CommandPane client={client} snapshot={snapshot} /> : <ConsoleView client={client} snapshot={snapshot} view={view} headerTarget={isVisible ? ownHeader(id) : null} onProps={props => saveProps(id, props)} onNewTerminal={onNewTerminal} />;
+    }
     if (view.component === 'rho.files') return <FilesView client={client} snapshot={snapshot} />;
     if (view.component === 'rho.sources') return <KindView kind={String(view.props.kind ?? 'data') as SourceRow} snapshot={snapshot} />;
+    if (view.component === 'rho.figure-table') return <FigureTablePane viewId={id} view={view} client={client} projectId={snapshot.project.id} active={isVisible} headerTarget={isVisible ? ownHeader(id) : null} />;
     if (view.component === 'rho.execution') {
       const operationId = String(view.props.operationId ?? id);
       return <RunView snapshot={snapshot} client={client} operationId={operationId} runs={live.runs} readRuns={live.readRuns} firstLine={runFirstLine(live, operationId)} opener={ref => () => openRef(ref)} onOpenRun={other => openRun(live, other)} chain />;
@@ -416,7 +429,19 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       ? <ExploreIn languages={['r', 'python']} busy={exploring} title={l => `${process ? 'Open it on your workspace with the Notebook beside it, and load ' : 'Load '}${table.split('/').at(-1)} as it is on disk now into the ${languageNames[l]} session as a new value${process ? '' : ', with the Notebook beside it'}`} onExplore={l => void explore(id, table, l, null)} />
       : <ExploreIn languages={[scriptIn!]} busy={exploring} title={l => `${process ? 'Open it on your workspace with the Notebook beside it, and put ' : 'Put '}a line that runs ${script!.path.split('/').at(-1)} into the ${languageNames[l]} Notebook's line, for you to check and run`} onExplore={l => void explore(id, script!.path, l, { dirty: script!.dirty })} />, ownHeader(id), 'explore-' + id) : null;
     const annotations = snapshot.catalog.plugins.find(p => p.id === 'annotations');
-    const Question = resource?.kind === 'table' && annotations?.projectEnabled && annotations.dependenciesSatisfied && annotations.state === 'available' ? registry.entries.find(e => e.component === 'rho.feedback')?.TableQuestion : undefined;
+    const hasLegacyTableQuestion = !!resource && (
+      !!requestFeedback
+      || (snapshot.annotations ?? []).some((t: any) =>
+        t.anchor?.kind === 'table'
+        && t.anchor.resource?.id === resource.id
+        && t.anchor.resource?.version === resource.version
+        && Array.isArray(t.anchor.entities)
+        && t.messages?.[0]?.draft?.source?.kind !== 'inline',
+      )
+    );
+    const Question = resource?.kind === 'table' && hasLegacyTableQuestion && annotations?.projectEnabled && annotations.dependenciesSatisfied && annotations.state === 'available'
+      ? registry.entries.find(e => e.component === 'rho.feedback')?.TableQuestion
+      : undefined;
     const owner = <OwnerView active={isVisible} params={{
       view, snapshot, client, principalId, compositionId: layout.compositionId, compositionVersion: layout.version,
       // One view at a time owns the context panel: the one with focus.
@@ -427,19 +452,109 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     if (process) return <>{explorer}<ProcessFrame view={view} process={process} client={client} snapshot={snapshot}>{owner}</ProcessFrame></>;
     if (!resource) return <>{explorer}{owner}</>;
     return <>{explorer}<SourceLine live={live} snapshot={snapshot} resource={resource} viewId={id} onOpenRef={openRef}>
-      {Question && <Question key={resource.id + resource.version + id} projectId={snapshot.project.id} viewId={id} resource={resource} snapshot={snapshot} client={client} principalId={principalId} headerTarget={ownHeader(id)} selectionScope={selectionScope(view)} onOpenResource={openRef} requestFeedback={requestFeedback ? () => requestFeedback(id) : undefined} />}
+      {Question && <Question key={resource.id + resource.version + id} projectId={snapshot.project.id} viewId={id} resource={resource} snapshot={snapshot} client={client} principalId={principalId} headerTarget={isVisible ? ownHeader(id) : null} selectionScope={selectionScope(view)} onOpenResource={openRef} requestFeedback={requestFeedback ? () => requestFeedback(id) : undefined} />}
     </SourceLine>{owner}</>;
   };
+  const presenceByView = useMemo(() => {
+    const map = new Map<string, ViewAgentPresence[]>();
+    const add = (item: ViewAgentPresence) => {
+      const list = map.get(item.viewId) ?? [];
+      if (!list.some(existing => existing.agentKey === item.agentKey)) {
+        list.push(item);
+        map.set(item.viewId, list);
+      }
+    };
+    for (const item of presences ?? []) add(item);
+    if (presence) {
+      add({
+        viewId: presence.viewId,
+        agentKey: presence.agentName?.toLowerCase() ?? 'agent',
+        agentName: presence.agentName ?? 'Agent',
+        markName: presence.markName ?? presence.agentName ?? '',
+        verb: presence.verb,
+        label: presence.label,
+        live: presence.live,
+        warn: presence.warn,
+      });
+    }
+    return map;
+  }, [presences, presence]);
   const render: TabRender = {
     label: id => title(byId.get(id)!), container,
     icon: id => <Icon name={viewIcon(byId.get(id)!, snapshot)} size={14} stroke={2} />,
-    name: id => title(byId.get(id)!) + (presence?.viewId === id ? ', ' + presence.verb : ''),
-    title: id => { const v = byId.get(id)!; return <><Icon name={viewIcon(v, snapshot)} size={14} stroke={2} /><TabName name={title(v)} />{presence?.viewId === id && <span className={'agent-presence' + (presence.live ? ' live' : '')} title={presence.label}><span className="pulse-dot" aria-hidden="true" />{presence.verb}</span>}</>; },
+    name: id => {
+      const items = presenceByView.get(id);
+      if (!items?.length) return title(byId.get(id)!);
+      return title(byId.get(id)!) + ', ' + (items.length === 1 ? `${items[0]!.agentName} ${items[0]!.verb}` : `${items.length} Agents active`);
+    },
+    title: id => {
+      const v = byId.get(id)!;
+      const items = presenceByView.get(id);
+      return <>
+        <Icon name={viewIcon(v, snapshot)} size={14} stroke={2} />
+        <TabName name={title(v)} />
+        {items && items.length === 1 && (
+          <span className={'agent-presence' + (items[0]!.live ? ' live' : '') + (items[0]!.warn ? ' warn' : '')} title={items[0]!.label}>
+            {items[0]!.markName
+              ? <span className="agent-presence-avatar" aria-hidden="true"><ProviderMark name={items[0]!.markName} size={12} /></span>
+              : <span className="pulse-dot" aria-hidden="true" />}
+            <span>{items[0]!.verb}</span>
+          </span>
+        )}
+        {items && items.length > 1 && (
+          <span
+            className={'agent-presence multi' + (items.some(p => p.live) ? ' live' : '') + (!items.some(p => p.live) && items.some(p => p.warn) ? ' warn' : '')}
+            title={items.map(p => p.label).join('\n')}
+          >
+            <span className="agent-presence-stack" aria-hidden="true">
+              {items.slice(0, 3).map((p, idx) => (
+                <span key={p.agentKey} className={'agent-presence-avatar' + (p.live ? ' live' : p.warn ? ' warn' : '')} style={{ zIndex: 3 - idx }}>
+                  <ProviderMark name={p.markName} size={12} />
+                </span>
+              ))}
+            </span>
+            <span>{items.length}</span>
+          </span>
+        )}
+      </>;
+    },
   };
+  const collab = useStudioCollab();
+  const upcomingGhostTabs = useMemo<GhostTabItem[]>(() => {
+    const openPaths = new Set<string>();
+    const openTitles = new Set<string>();
+    for (const v of layout.views) {
+      openTitles.add(title(v).trim().toLowerCase());
+      const res = boundResource(v, snapshot.resources);
+      if (res?.path) openPaths.add(res.path);
+      const docBinding = (v.bindings as Record<string, { documentId?: string }> | undefined)?.document;
+      if (docBinding?.documentId) {
+        const d = snapshot.documents.find(x => x.id === docBinding.documentId);
+        if (d?.path) openPaths.add(d.path);
+      }
+    }
+    const out: GhostTabItem[] = [];
+    for (const p of collab.previews) {
+      if (p.kind !== 'upcoming-view' || !p.title) continue;
+      if (p.compositionId && p.compositionId !== layout.compositionId) continue;
+      if (p.expectedPath && openPaths.has(p.expectedPath)) continue;
+      if (openTitles.has(p.title.trim().toLowerCase())) continue;
+      out.push({
+        previewId: p.previewId,
+        title: p.title,
+        statusText: p.statusText,
+        icon: p.icon,
+        agentName: collab.agentInfo(p.principal).name,
+        onDismiss: () => void collab.clearPreview(p.previewId),
+      });
+    }
+    return out;
+  }, [collab.previews, collab.agentInfo, collab.clearPreview, layout.compositionId, layout.views, snapshot.resources, snapshot.documents]);
+  const primaryGroupId = groups[0]?.id ?? null;
   const groupName = (id: string) => groups.length === 1 ? 'Views' : `Views ${groups.findIndex(g => g.id === id) + 1} of ${groups.length}`;
   const firstTitle = (region: Region): string => { const id = region.kind === 'tabs' ? shown(region) : viewOrder(region)[0]; return id ? title(byId.get(id)!) : 'view'; };
   const draw = (region: Region): ReactNode => region.kind === 'tabs'
-    ? <TabGroup key={region.id} group={region} name={groupName(region.id)} selected={shown(region)} onSelect={id => { if (id !== shown(region)) onPersonMoved?.(); show(id); }} onHeader={headerRef(region.id)} render={render} drag={drag} tools={toolsFor(region)} />
+    ? <TabGroup key={region.id} group={region} name={groupName(region.id)} selected={shown(region)} onSelect={id => { if (id !== shown(region)) onPersonMoved?.(); show(id); }} onHeader={headerRef(region.id)} render={render} drag={drag} tools={toolsFor(region)} ghostTabs={region.id === primaryGroupId ? upcomingGhostTabs : undefined} />
     : <Split key={region.id} region={region} weights={own[region.id] ?? region.weights} onResize={values => resized(region.id, values)}
       label={i => `Resize ${firstTitle(region.children[i - 1])} and ${firstTitle(region.children[i])}`}>{region.children.map(draw)}</Split>;
   // The focused view's layout commands, offered in the command palette.
@@ -504,7 +619,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       {contextTarget && feedbackContextActive && feedbackSource && feedbackAllowed && feedbackEntry && snapshot.feedback?.draftDocumentId && createPortal(feedbackLimit ? <section className="unavailable" role="status"><h3>Close a view before opening feedback</h3><p>Existing views and input are kept within this layout's view limit.</p></section> : <feedbackEntry.View key={[snapshot.project.id, snapshot.feedback.taskId, feedbackSource, principalId].join(':')} viewId={'feedback:' + feedbackSource} view={{ id: 'feedback:' + feedbackSource, component: feedbackEntry.component, version: feedbackEntry.componentVersion, props: { title: 'Your question', taskId: snapshot.feedback.taskId, sourceSelectionScope: byId.get(feedbackSource) ? selectionScope(byId.get(feedbackSource)!) : { kind: 'shared', id: feedbackSource } }, bindings: { draft: { kind: 'live-document', documentId: snapshot.feedback.draftDocumentId } } }} projectId={snapshot.project.id} snapshot={snapshot} client={client} active principalId={principalId} contextTarget={null} feedbackConfiguration={{ ...snapshot.feedback, draftDocumentId: snapshot.feedback.draftDocumentId }} />, contextTarget)}
       {!root ? empty ?? <div className="empty"><h2>No views in this layout</h2><p>The saved layout is empty. No view is created automatically.</p></div>
         : narrow ? <section className="shell-group">
-          <div className="shell-tabbar"><div ref={narrowList} className="shell-tabs" role="tablist" aria-label="Views" onKeyDown={moveNarrow}>
+          <div className="shell-tabbar shell-tabbar-narrow"><div className="shell-tabstrip shell-tabstrip-narrow"><div ref={narrowList} className="shell-tabs" role="tablist" aria-label="Views" onKeyDown={moveNarrow}>
             {order.map((id, i) => {
               const renamable = canArrange && canRenameTab(id), editing = narrowEditingId === id;
               return <div key={id} className="shell-tab" data-closable={canArrange && !editing ? '' : undefined}>
@@ -519,9 +634,9 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
                       else if (e.key === 'Escape') { e.preventDefault(); narrowCancelled.current = true; setNarrowEditingId(null); narrowEditInput.current = null; requestAnimationFrame(() => narrowList.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()); }
                     }} />
                 </div> : <>
-                  <button aria-label={title(byId.get(id)!)} title={title(byId.get(id)!) + (renamable ? ' · Double-click to rename' : '')} id={tabId + i} role="tab" aria-selected={id === focused} aria-controls={tabId + 'panel'} tabIndex={id === focused ? 0 : -1} aria-keyshortcuts={canArrange ? 'Delete' : undefined} onClick={() => { if (id !== focused) onPersonMoved?.(); show(id); }}
+                  <button aria-label={render.name?.(id) ?? title(byId.get(id)!)} title={title(byId.get(id)!) + (renamable ? ' · Double-click to rename' : '')} id={tabId + i} role="tab" aria-selected={id === focused} aria-controls={tabId + 'panel'} tabIndex={id === focused ? 0 : -1} aria-keyshortcuts={canArrange ? 'Delete' : undefined} onClick={() => { if (id !== focused) onPersonMoved?.(); show(id); }}
                     onDoubleClick={renamable ? event => { event.preventDefault(); event.stopPropagation(); show(id); startNarrowRename(id); } : undefined}
-                    onKeyDown={event => { if (event.key === 'F2' && renamable) { event.preventDefault(); startNarrowRename(id); } else if (event.key === 'Delete' && canArrange) { event.preventDefault(); closeTab(id); } }}><TabName name={title(byId.get(id)!)} /></button>
+                    onKeyDown={event => { if (event.key === 'F2' && renamable) { event.preventDefault(); startNarrowRename(id); } else if (event.key === 'Delete' && canArrange) { event.preventDefault(); closeTab(id); } }}>{render.title(id)}</button>
                   {canArrange && id === focused && <button className="shell-tab-close" tabIndex={-1} aria-hidden="true" title={'Close ' + title(byId.get(id)!)} onClick={() => closeTab(id)}><Icon name="close" size={12} stroke={2} /></button>}
                 </>}
               </div>;
@@ -529,7 +644,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
           </div>
           {order.length > 1 && (narrowOverflow || order.length > 4) && <button ref={narrowMoreBtn} className="shell-tab-more" aria-label={'All ' + order.length + ' tabs'} title={'Switch tab (' + order.length + ')'} aria-haspopup="menu" aria-expanded={!!narrowMoreAt}
             onClick={event => setNarrowMoreAt(narrowMoreAt ? null : under(event.currentTarget))}><span>{order.length}</span><Icon name="chevron" size={11} /></button>}
-          {canArrange && addView && <AddButton name="Views" content={() => addView(groupNode(groupOf(root, focused)?.id ?? root.id))} />}</div>
+          {canArrange && addView && <AddButton name="Views" content={() => addView(groupNode(groupOf(root, focused)?.id ?? root.id))} />}</div></div>
           {narrowMoreAt && <FloatingMenu at={narrowMoreAt} anchor={narrowMoreBtn.current} label="All tabs" onClose={refocus => { setNarrowMoreAt(null); if (refocus) narrowMoreBtn.current?.focus(); }}>
             <MenuItems items={order.map(id => ({ id: 'ntab-' + id, label: title(byId.get(id)!), icon: id === focused ? 'check' : 'file', run: () => { if (id !== focused) onPersonMoved?.(); show(id); } }))} />
           </FloatingMenu>}
