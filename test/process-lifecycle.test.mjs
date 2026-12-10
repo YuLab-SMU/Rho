@@ -13,7 +13,7 @@ import { RhoClient } from '../dist/client.js';
 import { BrowserClient } from '../dist/browser.js';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
-const rscript = process.env.RHO_RSCRIPT ?? 'Rscript';
+const python = process.env.RHO_PYTHON;
 
 function runRho(args, env) {
   return new Promise(resolve => {
@@ -40,7 +40,7 @@ async function isolatedFixture() {
   };
   const paths = foundationPaths(env);
   await ensureFoundationPaths(paths);
-  return { root, env, paths, cleanup: () => fs.rm(root, { recursive: true, force: true }) };
+  return { root, env, paths, cleanup: () => fs.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }) };
 }
 
 test('classifyOsCommand and verifyProcessIdentity distinguish Rho roles and detect PID reuse', () => {
@@ -121,12 +121,12 @@ test('rho ps tracks service + supervised kernel, restart --if-stale reloads stal
     const conn = JSON.parse(await fs.readFile(ready.connectionFile, 'utf8'));
     const client = new RhoClient({ url: ready.url, token: conn.token });
 
-    // Create a registered project and start a supervised R kernel inside it.
+    // Create a registered project and start a supervised Python kernel inside it (base CI R has no jsonlite).
     const proj = await client.call('project.create', { name: 'live-proj' });
     const run = await client.call('kernel.run', {
       projectId: proj.id,
-      language: 'r',
-      code: 'kept_val <- 7 * 6',
+      language: 'python',
+      code: 'kept_val = 7 * 6',
       changeId: 'cell-1',
       waitMs: 30000,
     });
@@ -149,7 +149,7 @@ test('rho ps tracks service + supervised kernel, restart --if-stale reloads stal
     assert.equal(sup1.health, 'healthy');
     assert.equal(sup1.registered, true);
     assert.equal(sup1.childPid, keptLease.pid);
-    assert.equal(sup1.language, 'r');
+    assert.equal(sup1.language, 'python');
 
     // 3. `rho restart --if-stale --json` is a no-op when service is already on current build.
     const noRestart = await runRho(['restart', '--if-stale', '--json'], f.env);
@@ -183,9 +183,9 @@ test('rho ps tracks service + supervised kernel, restart --if-stale reloads stal
     assert.equal(stopNormal.code, 0, stopNormal.stderr);
     serviceStarted = false;
 
-    const orphanHost = new KernelHost(orphanProject, { rscript, keepSessions: true });
-    const orphanRun = await orphanHost.run({ language: 'r', code: 'orphan_v <- 1', changeId: 'o1', by: 'browser:local', waitMs: 30000 });
-    assert.equal(orphanRun.cell.state, 'done');
+    const orphanHost = new KernelHost(orphanProject, { python, keepSessions: true });
+    const orphanRun = await orphanHost.run({ language: 'python', code: 'orphan_v = 1', changeId: 'o1', by: 'browser:local', waitMs: 30000 });
+    assert.equal(orphanRun.cell.state, 'done', orphanRun.cell.problem ?? '');
     await orphanHost.close({ detach: true });
     [orphanLease] = await inspectKernelLeases(orphanProject);
     assert.ok(orphanLease && orphanLease.supervisorAlive);
@@ -197,7 +197,7 @@ test('rho ps tracks service + supervised kernel, restart --if-stale reloads stal
       role: 'kernel-supervisor',
       projectRoot: orphanProject,
       sessionId: orphanLease.sessionId,
-      language: 'r',
+      language: 'python',
       leaseFile: orphanLease.leaseFile,
       socketPath: orphanLease.socketPath,
       detached: true,
@@ -262,7 +262,7 @@ test('rho ps tracks service + supervised kernel, restart --if-stale reloads stal
   }
 });
 
-test('--no-keep-sessions terminates local R kernels immediately when Rho stops', { timeout: 90000 }, async () => {
+test('--no-keep-sessions terminates local kernels immediately when Rho stops', { timeout: 90000 }, async () => {
   const f = await isolatedFixture();
   let startedFlag = false;
   try {
@@ -275,8 +275,8 @@ test('--no-keep-sessions terminates local R kernels immediately when Rho stops',
     const proj = await client.call('project.create', { name: 'ephemeral-proj' });
     const run = await client.call('kernel.run', {
       projectId: proj.id,
-      language: 'r',
-      code: 'temp_val <- 1 + 1',
+      language: 'python',
+      code: 'temp_val = 1 + 1',
       changeId: 'e1',
       waitMs: 30000,
     });
@@ -327,9 +327,9 @@ test('/api/browser/processes endpoints serve local browser, allow stopping orpha
     assert.equal(noRestart.reason, 'current');
 
     // Start an unregistered orphan kernel and stop it via BrowserClient.pruneProcesses({ pid }).
-    const orphanHost = new KernelHost(orphanProject, { rscript, keepSessions: true });
-    const run = await orphanHost.run({ language: 'r', code: 'b_val <- 3', changeId: 'b1', by: 'browser:local', waitMs: 30000 });
-    assert.equal(run.cell.state, 'done');
+    const orphanHost = new KernelHost(orphanProject, { python, keepSessions: true });
+    const run = await orphanHost.run({ language: 'python', code: 'b_val = 3', changeId: 'b1', by: 'browser:local', waitMs: 30000 });
+    assert.equal(run.cell.state, 'done', run.cell.problem ?? '');
     await orphanHost.close({ detach: true });
     [orphanLease] = await inspectKernelLeases(orphanProject);
     await registerFoundationProcess(f.paths, {
@@ -339,7 +339,7 @@ test('/api/browser/processes endpoints serve local browser, allow stopping orpha
       role: 'kernel-supervisor',
       projectRoot: orphanProject,
       sessionId: orphanLease.sessionId,
-      language: 'r',
+      language: 'python',
       leaseFile: orphanLease.leaseFile,
       socketPath: orphanLease.socketPath,
       detached: true,
