@@ -7,6 +7,7 @@ __pycache__/
 
 # Local work, runtime state and diagnostics
 /work/
+/.scratch/
 /vendor/
 # Regenerable local reports; selected evidence is retained under docs/.
 /output/third-party-plugins/

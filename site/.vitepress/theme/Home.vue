@@ -131,7 +131,7 @@ const verified = [
           captured at.
         </p>
         <p class="asides">
-          <a :href="withBase('/records/simulated-project-episode')">What changed after a simulated project</a>
+          <a :href="withBase('/reference/frontend')">Browser application</a>
           <a :href="withBase('/concepts/collaboration')">Conditional compositions</a>
         </p>
       </div>
@@ -159,7 +159,7 @@ const verified = [
           instead of disappearing from it.
         </p>
         <p class="asides">
-          <a :href="withBase('/records/graph-episode')">The Graph episode</a>
+          <a :href="withBase('/records/graph-layers-episode')">The Graph as linked levels</a>
           <a :href="withBase('/concepts/agent-activity')">Agent activity</a>
         </p>
       </div>

@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rho architecture</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #2d3142;
+      --color-ink:     #f5f5f5;
+      --color-muted:   #bfc0c0;
+      --color-soft:    #949eb2;
+      --color-accent:  #f08a59;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', 'Noto Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 2.5rem 1.5rem;
+    }
+
+    .frame { max-width: 1320px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 0.4rem;
+    }
+
+    .subtitle {
+      font-family: var(--font-sans);
+      font-size: 0.8rem;
+      color: var(--color-muted);
+      margin-bottom: 1.5rem;
+    }
+
+    .note {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      line-height: 1.6;
+      color: var(--color-soft);
+      margin-top: 1.25rem;
+      padding-top: 0.75rem;
+      border-top: 1px solid rgba(245,245,245,0.12);
+    }
+
+    svg { width: 100%; min-width: 1280px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · Rho</p>
+    <h1>One shared work state, four independent owners</h1>
+    <p class="subtitle">The container assembles views, actions and resources; managed execution is a path, not a prerequisite.</p>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="rho-architecture-dark-title rho-architecture-dark-desc">
+        <title id="rho-architecture-dark-title">Rho architecture</title>
+        <desc id="rho-architecture-dark-desc">Architecture diagram showing a person and an Agent reaching one shared work state through Rho's browser WebUI and local service, while functional components, native resources and optional managed execution stay with their own repositories.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bfc0c0"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#f08a59"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#739fdf"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#2d3142"/>
+
+        <!-- Zones: participants / Rho container / independent owners -->
+        <rect x="40" y="112" width="200" height="336" rx="8" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.10)" stroke-width="0.8"/>
+        <rect x="100" y="116" width="80" height="12" rx="2" fill="#2d3142"/>
+        <text x="140" y="125" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">PARTICIPANTS</text>
+
+        <rect x="272" y="112" width="400" height="336" rx="8" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.10)" stroke-width="0.8"/>
+        <rect x="424" y="116" width="96" height="12" rx="2" fill="#2d3142"/>
+        <text x="472" y="125" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">RHO · CONTAINER</text>
+
+        <rect x="704" y="112" width="288" height="336" rx="8" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.10)" stroke-width="0.8"/>
+        <rect x="792" y="116" width="112" height="12" rx="2" fill="#2d3142"/>
+        <text x="848" y="125" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">INDEPENDENT OWNERS</text>
+
+        <!-- Arrows first, behind every node -->
+        <line x1="224" y1="192" x2="296" y2="192" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="224" y1="296" x2="296" y2="296" stroke="#739fdf" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="472" y1="224" x2="472" y2="264" stroke="#739fdf" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <line x1="472" y1="328" x2="472" y2="368" stroke="#f08a59" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <line x1="728" y1="192" x2="648" y2="192" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <line x1="648" y1="296" x2="728" y2="296" stroke="#949eb2" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <line x1="728" y1="400" x2="648" y2="400" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 144,328 V 472 Q 144,480 152,480 H 832 Q 840,480 840,472 V 432" fill="none" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Arrow labels: opaque masks, 8px clear of the stroke -->
+        <rect x="244" y="172" width="40" height="12" rx="2" fill="#2d3142"/>
+        <text x="264" y="181" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">USES</text>
+
+        <rect x="230" y="276" width="60" height="12" rx="2" fill="#2d3142"/>
+        <text x="260" y="285" fill="#739fdf" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">MCP / ACP</text>
+
+        <rect x="480" y="234" width="72" height="12" rx="2" fill="#2d3142"/>
+        <text x="516" y="243" fill="#739fdf" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">HTTP / SSE</text>
+
+        <rect x="480" y="338" width="68" height="12" rx="2" fill="#2d3142"/>
+        <text x="514" y="347" fill="#f08a59" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ASSEMBLES</text>
+
+        <rect x="666" y="172" width="44" height="12" rx="2" fill="#2d3142"/>
+        <text x="688" y="181" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">VIEWS</text>
+
+        <rect x="654" y="276" width="68" height="12" rx="2" fill="#2d3142"/>
+        <text x="688" y="285" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PUBLIC CLI</text>
+
+        <rect x="654" y="380" width="68" height="12" rx="2" fill="#2d3142"/>
+        <text x="688" y="389" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">RESOURCES</text>
+
+        <rect x="448" y="460" width="88" height="12" rx="2" fill="#2d3142"/>
+        <text x="492" y="469" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">NATIVE TOOLS</text>
+
+        <!-- Node: Person -->
+        <rect x="64" y="160" width="160" height="64" rx="6" fill="#2d3142"/>
+        <rect x="64" y="160" width="160" height="64" rx="6" fill="rgba(191,192,192,0.10)" stroke="#949eb2" stroke-width="1"/>
+        <rect x="72" y="166" width="28" height="12" rx="2" fill="transparent" stroke="rgba(148,158,178,0.50)" stroke-width="0.8"/>
+        <text x="86" y="175" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ACTOR</text>
+        <text x="144" y="194" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Person</text>
+        <text x="144" y="210" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">browser · Studio</text>
+
+        <!-- Node: Agent -->
+        <rect x="64" y="264" width="160" height="64" rx="6" fill="#2d3142"/>
+        <rect x="64" y="264" width="160" height="64" rx="6" fill="rgba(191,192,192,0.10)" stroke="#949eb2" stroke-width="1"/>
+        <rect x="72" y="270" width="28" height="12" rx="2" fill="transparent" stroke="rgba(148,158,178,0.50)" stroke-width="0.8"/>
+        <text x="86" y="279" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">ACTOR</text>
+        <text x="144" y="298" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Agent</text>
+        <text x="144" y="314" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">native tools · ACP</text>
+
+        <!-- Node: Browser WebUI -->
+        <rect x="296" y="160" width="352" height="64" rx="6" fill="#2d3142"/>
+        <rect x="296" y="160" width="352" height="64" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+        <rect x="304" y="166" width="28" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.40)" stroke-width="0.8"/>
+        <text x="318" y="175" fill="#f5f5f5" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">VIEW</text>
+        <text x="472" y="194" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Browser WebUI</text>
+        <text x="472" y="210" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">React views · layout · windows</text>
+
+        <!-- Node: Local service -->
+        <rect x="296" y="264" width="352" height="64" rx="6" fill="#2d3142"/>
+        <rect x="296" y="264" width="352" height="64" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+        <rect x="304" y="270" width="28" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.40)" stroke-width="0.8"/>
+        <text x="318" y="279" fill="#f5f5f5" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SVC</text>
+        <text x="472" y="298" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Local service</text>
+        <text x="472" y="314" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">npm · /api/v2 · SSE · MCP</text>
+
+        <!-- Node: Shared work state (focal) -->
+        <rect x="296" y="368" width="352" height="64" rx="6" fill="#2d3142"/>
+        <rect x="296" y="368" width="352" height="64" rx="6" fill="rgba(240,138,89,0.10)" stroke="#f08a59" stroke-width="1.2"/>
+        <rect x="304" y="374" width="28" height="12" rx="2" fill="transparent" stroke="rgba(240,138,89,0.50)" stroke-width="0.8"/>
+        <text x="318" y="383" fill="#f08a59" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">STATE</text>
+        <text x="472" y="402" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Shared work state</text>
+        <text x="472" y="418" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Action · Resource · Selection · View</text>
+
+        <!-- Node: Rho-plugins -->
+        <rect x="728" y="160" width="224" height="64" rx="6" fill="#2d3142"/>
+        <rect x="728" y="160" width="224" height="64" rx="6" fill="rgba(245,245,245,0.03)" stroke="rgba(245,245,245,0.30)" stroke-width="1"/>
+        <rect x="736" y="166" width="28" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.22)" stroke-width="0.8"/>
+        <text x="750" y="175" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">OWNER</text>
+        <text x="840" y="194" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Rho-plugins</text>
+        <text x="840" y="210" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">components · ./operations</text>
+
+        <!-- Node: Rho-core (optional) -->
+        <rect x="728" y="264" width="224" height="64" rx="6" fill="#2d3142"/>
+        <rect x="728" y="264" width="224" height="64" rx="6" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.20)" stroke-width="1" stroke-dasharray="4,3"/>
+        <rect x="736" y="270" width="28" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.18)" stroke-width="0.8"/>
+        <text x="750" y="279" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">OPT</text>
+        <text x="840" y="298" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Rho-core</text>
+        <text x="840" y="314" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">public CLI · resident Host</text>
+
+        <!-- Node: Native files and sessions -->
+        <rect x="728" y="368" width="224" height="64" rx="6" fill="#2d3142"/>
+        <rect x="728" y="368" width="224" height="64" rx="6" fill="rgba(245,245,245,0.05)" stroke="#bfc0c0" stroke-width="1"/>
+        <rect x="736" y="374" width="28" height="12" rx="2" fill="transparent" stroke="rgba(191,192,192,0.50)" stroke-width="0.8"/>
+        <text x="750" y="383" fill="#bfc0c0" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">RES</text>
+        <text x="840" y="402" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Native files &amp; sessions</text>
+        <text x="840" y="418" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">ordinary files · provenance</text>
+
+        <!-- Marginalia: two boundary notes, outside the active diagram area -->
+        <text x="1016" y="172" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">SOURCE OWNER</text>
+        <text x="1016" y="200" fill="#bfc0c0" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">Rho-paper keeps the claims,</text>
+        <text x="1016" y="220" fill="#bfc0c0" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">the scenario and the sources</text>
+        <text x="1016" y="240" fill="#bfc0c0" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">they read. No runtime path.</text>
+
+        <line x1="1016" y1="288" x2="1240" y2="288" stroke="rgba(245,245,245,0.12)" stroke-width="0.8"/>
+
+        <text x="1016" y="316" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">OPTIONAL PATH</text>
+        <text x="1016" y="344" fill="#bfc0c0" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">Native Agent work needs no</text>
+        <text x="1016" y="364" fill="#bfc0c0" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">Core Host and no managed run.</text>
+        <text x="1016" y="384" fill="#bfc0c0" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">Rho observes without taking</text>
+        <text x="1016" y="404" fill="#bfc0c0" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">execution over.</text>
+
+        <!-- Legend strip -->
+        <line x1="40" y1="632" x2="1240" y2="632" stroke="rgba(245,245,245,0.12)" stroke-width="0.8"/>
+        <text x="40" y="648" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+
+        <rect x="40" y="660" width="14" height="10" rx="2" fill="rgba(240,138,89,0.10)" stroke="#f08a59" stroke-width="1"/>
+        <text x="60" y="668" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Focal state</text>
+
+        <rect x="200" y="660" width="14" height="10" rx="2" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+        <text x="220" y="668" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Rho application</text>
+
+        <rect x="400" y="660" width="14" height="10" rx="2" fill="rgba(191,192,192,0.10)" stroke="#949eb2" stroke-width="1"/>
+        <text x="420" y="668" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Participant</text>
+
+        <rect x="580" y="660" width="14" height="10" rx="2" fill="rgba(245,245,245,0.03)" stroke="rgba(245,245,245,0.30)" stroke-width="1"/>
+        <text x="600" y="668" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Independent owner</text>
+
+        <rect x="800" y="660" width="14" height="10" rx="2" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.20)" stroke-width="1" stroke-dasharray="4,3"/>
+        <text x="820" y="668" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Optional Core</text>
+
+        <rect x="1000" y="660" width="14" height="10" rx="2" fill="rgba(245,245,245,0.05)" stroke="#bfc0c0" stroke-width="1"/>
+        <text x="1020" y="668" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Owned resources</text>
+
+        <line x1="40" y1="688" x2="64" y2="688" stroke="#739fdf" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="72" y="692" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">HTTP · MCP · ACP</text>
+
+        <line x1="280" y1="688" x2="304" y2="688" stroke="#f08a59" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="312" y="692" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Primary flow</text>
+
+        <line x1="480" y1="688" x2="504" y2="688" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="512" y="692" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Registered action / resource</text>
+
+        <line x1="740" y1="688" x2="764" y2="688" stroke="#949eb2" stroke-width="1" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="772" y="692" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Optional managed path</text>
+      </svg>
+    </div>
+
+    <p class="note">Sources: docs/ARCHITECTURE.md · docs/EXECUTION.md · docs/HEADLESS.md. Rho-paper owns the research claims and has no runtime path; plugin catalog, ACP session detail, CI and release composition are outside this view.</p>
+  </div>
+</body>
+</html>

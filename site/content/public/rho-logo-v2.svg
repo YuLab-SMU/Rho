@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="236" height="86" viewBox="0 0 236 86" role="img" aria-labelledby="title desc">
+  <title id="title">Rho</title>
+  <desc id="desc">A dark green rounded square with a white rho symbol beside the Rho wordmark in a bold serif face.</desc>
+  <rect x="30" y="13" width="60" height="60" rx="16" fill="#1F6F59"/>
+  <text x="60" y="59" text-anchor="middle" fill="#FFFFFF" font-family="Georgia, 'Times New Roman', serif" font-size="46" font-weight="400">ρ</text>
+  <text x="109" y="61" fill="#202824" font-family="Georgia, 'Times New Roman', serif" font-size="49" font-weight="700" letter-spacing="-1.6">Rho</text>
+</svg>

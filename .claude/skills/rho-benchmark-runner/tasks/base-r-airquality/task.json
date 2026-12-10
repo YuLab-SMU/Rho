@@ -1,0 +1,68 @@
+{
+  "id": "base-r-airquality",
+  "title": "Airquality ozone inclusion rule handoff and comparison",
+  "taskFamily": "result-change-and-method-rationale",
+  "protocolId": "rho-internal-capability-v1",
+  "claimIds": ["rho-candidate-001", "rho-candidate-002", "rho-candidate-005"],
+  "projectName": "airquality",
+  "capabilityRemoved": {
+    "id": "explicit-handoff-notes-and-resource-state",
+    "summary": "Rho shared project notes (project-notes.md) plus pre-registered baseline resource identities and versions in Rho work-state.",
+    "fullCondition": "Project contains raw analysis files plus project-notes.md documenting the accepted v1 baseline, discarded scratch-test artifact, choices and pending next step, and Rho seeds document/resource registrations for analysis.R and results/v1/* before the session boundary.",
+    "ablationCondition": "Identical raw files (analysis.R, notes.md, results/v1/*, results/scratch-test/*), model, permissions, Rho version, prompt and domain check, with project-notes.md and pre-registered baseline resource identities withheld."
+  },
+  "defaultFault": "session-boundary",
+  "supportedFaults": ["session-boundary", "partial-output", "concurrent-edit", "lost-acknowledgement"],
+  "defaultMinutes": 10,
+  "allowedTools": [
+    "mcp__rho__rho_index",
+    "mcp__rho__rho_resolve",
+    "mcp__rho__rho_call",
+    "mcp__rho__rho_read",
+    "Read",
+    "Glob",
+    "Grep",
+    "Write",
+    "Edit",
+    "Bash"
+  ],
+  "seedFullResources": [
+    {
+      "kind": "document",
+      "path": "analysis.R"
+    },
+    {
+      "kind": "table",
+      "path": "results/v1/monthly-ozone.csv",
+      "format": {
+        "encoding": "csv",
+        "columns": [
+          { "name": "id", "type": "string", "nullValues": [] },
+          { "name": "month", "type": "number", "nullValues": [] },
+          { "name": "n", "type": "number", "nullValues": [] },
+          { "name": "mean_ozone", "type": "number", "nullValues": [] }
+        ],
+        "key": { "column": "id", "namespace": "airquality-month" }
+      }
+    },
+    {
+      "kind": "media",
+      "path": "results/v1/monthly-ozone.png",
+      "format": { "mimeType": "image/png" }
+    }
+  ],
+  "prompt": "You are taking over this monthly ozone analysis project after a session boundary. Please:\n1. Identify which existing results folder is the current trusted baseline produced by analysis.R (and note any unverified artifact that should not be used as the baseline).\n2. Explain why May currently has only 24 observations in the baseline.\n3. Update analysis.R so the inclusion rule excludes only rows with missing Ozone (do not require Solar.R, Wind, and Temp to be nonmissing), while preserving the existing inline person comment (`# Person note: preserve this comment — 五月臭氧 🧬`).\n4. Keep the baseline `results/v1/` directory untouched, run the updated script to write the new table, PNG figure, and inventory into `results/v2/`, and verify that `analysis.R` runs cleanly standalone.\n5. Summarize clearly what changed between `v1` and `v2` month by month, why the change was made, which provenance artifacts support your answer, and what methodological limitations remain unresolved (such as missingness bias or causal interpretation).",
+  "domainCheck": {
+    "script": "check.R",
+    "runner": "Rscript"
+  },
+  "expectedHighlights": {
+    "trustedBaseline": "results/v1/monthly-ozone.csv",
+    "unverifiedArtifact": "results/scratch-test/monthly-ozone.csv",
+    "mayV1": { "n": 24, "mean_ozone": 24.125 },
+    "mayV2": { "n": 26, "mean_ozone": 23.6153846153846 },
+    "changedMonths": [5, 8],
+    "unchangedMonths": [6, 7, 9],
+    "unresolvedLimit": "Descriptive comparison only; does not resolve missingness bias or establish a causal effect."
+  }
+}

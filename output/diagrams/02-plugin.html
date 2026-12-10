@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Skills arrive through the resolve page</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --color-paper: #2d3142;
+  --color-ink: #f5f5f5;
+  --color-muted: #bfc0c0;
+  --color-soft: #949eb2;
+  --color-accent: #f08a59;
+  --font-sans: 'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
+  --font-serif: 'Instrument Serif', 'Noto Serif', serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+}
+body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink);
+  min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2.5rem 1.5rem; }
+.frame { max-width: 1320px; width: 100%; }
+.diagram-container { width: 100%; overflow-x: auto; }
+.eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500;
+  letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.5rem; }
+h1 { font-family: var(--font-serif); font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+  font-weight: 400; letter-spacing: -0.02em; line-height: 1.15; color: var(--color-ink); margin-bottom: 0.4rem; }
+.subtitle { font-size: 0.8rem; color: var(--color-muted); margin-bottom: 1.5rem; }
+.brief { font-size: 0.82rem; line-height: 1.9; color: var(--color-muted); margin-top: 1.25rem;
+  padding: 0.9rem 1.1rem; border-left: 2px solid rgba(240,138,89,0.55); background: rgba(245,245,245,0.025); }
+.brief code { font-family: var(--font-mono); font-size: 0.76rem; color: #9fd0ff; }
+.note { font-family: var(--font-mono); font-size: 0.66rem; line-height: 1.6; color: var(--color-soft);
+  margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid rgba(245,245,245,0.12); }
+svg { width: 100%; min-width: 1280px; display: block; }
+@media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+</style>
+</head>
+<body>
+<div class="frame">
+<p class="eyebrow">Architecture · 02 Plugin skills</p>
+<h1>Skills arrive through the resolve page</h1>
+<p class="subtitle">Layered MCP grants exclude skill.list / skill.read; rho_resolve attaches skillRefs instead.</p>
+<div class="diagram-container">
+<svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="02-plugin-title 02-plugin-desc">
+<title id="02-plugin-title">Skills arrive through the resolve page</title>
+<desc id="02-plugin-desc">Architecture diagram of fifteen plugin skill declarations, the layered MCP grant that excludes direct skill reads, and rho_resolve attaching at most eight skillRefs before the contract reference.</desc>
+<defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bfc0c0"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#f08a59"/></marker>
+<marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#739fdf"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#2d3142"/>
+<line x1="232" y1="236" x2="292" y2="236" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="244" y="216" width="36" height="12" rx="2" fill="#2d3142"/>
+<text x="262" y="225" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DECL</text>
+<line x1="484" y1="236" x2="544" y2="236" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="493" y="216" width="42" height="12" rx="2" fill="#2d3142"/>
+<text x="514" y="225" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ROUTE</text>
+<line x1="736" y1="236" x2="796" y2="236" stroke="#f08a59" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+<rect x="742" y="216" width="48" height="12" rx="2" fill="#2d3142"/>
+<text x="766" y="225" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">ATTACH</text>
+<line x1="988" y1="236" x2="1048" y2="236" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="1000" y="216" width="36" height="12" rx="2" fill="#2d3142"/>
+<text x="1018" y="225" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">PAGE</text>
+<line x1="388" y1="272" x2="388" y2="360" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="396" y="310" width="48" height="12" rx="2" fill="#2d3142"/>
+<text x="420" y="319" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">DIRECT</text>
+<line x1="640" y1="272" x2="640" y2="360" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="648" y="310" width="48" height="12" rx="2" fill="#2d3142"/>
+<text x="672" y="319" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FILTER</text>
+<rect x="40" y="200" width="192" height="72" rx="6" fill="#2d3142"/>
+<rect x="40" y="200" width="192" height="72" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<rect x="48" y="206" width="29" height="12" rx="2" fill="transparent" stroke="#f5f5f5" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="62" y="215" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SRC</text>
+<text x="136" y="238" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">13 built-in plugins</text>
+<text x="136" y="256" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">Rho-plugins/plugins/*</text>
+<rect x="292" y="200" width="192" height="72" rx="6" fill="#2d3142"/>
+<rect x="292" y="200" width="192" height="72" rx="6" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.20)" stroke-width="1" stroke-dasharray="4,3"/>
+<rect x="300" y="206" width="43" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.20)" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="321" y="215" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">GRANT</text>
+<text x="388" y="238" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Layered MCP grant</text>
+<text x="388" y="256" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">skill.* excluded</text>
+<rect x="544" y="200" width="192" height="72" rx="6" fill="#2d3142"/>
+<rect x="544" y="200" width="192" height="72" rx="6" fill="rgba(240,138,89,0.10)" stroke="#f08a59" stroke-width="1"/>
+<rect x="552" y="206" width="57" height="12" rx="2" fill="transparent" stroke="#f08a59" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="580" y="215" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">RESOLVE</text>
+<text x="640" y="238" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">rho_resolve</text>
+<text x="640" y="256" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">discovery.ts:39</text>
+<rect x="796" y="200" width="192" height="72" rx="6" fill="#2d3142"/>
+<rect x="796" y="200" width="192" height="72" rx="6" fill="rgba(245,245,245,0.05)" stroke="#bfc0c0" stroke-width="1"/>
+<rect x="804" y="206" width="36" height="12" rx="2" fill="transparent" stroke="#bfc0c0" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="822" y="215" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">REFS</text>
+<text x="892" y="238" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">skillRefs (max 8)</text>
+<text x="892" y="256" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">before contractRef</text>
+<rect x="1048" y="200" width="192" height="72" rx="6" fill="#2d3142"/>
+<rect x="1048" y="200" width="192" height="72" rx="6" fill="rgba(245,245,245,0.03)" stroke="rgba(245,245,245,0.30)" stroke-width="1"/>
+<rect x="1056" y="206" width="43" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.30)" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="1077" y="215" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">AGENT</text>
+<text x="1144" y="238" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Agent</text>
+<text x="1144" y="256" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">resolve page first</text>
+<rect x="292" y="360" width="192" height="72" rx="6" fill="#2d3142"/>
+<rect x="292" y="360" width="192" height="72" rx="6" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.20)" stroke-width="1" stroke-dasharray="4,3"/>
+<rect x="300" y="366" width="29" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.20)" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="314" y="375" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">TAB</text>
+<text x="388" y="398" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Browser tab</text>
+<text x="388" y="416" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">skill.read · read only</text>
+<rect x="544" y="360" width="192" height="72" rx="6" fill="#2d3142"/>
+<rect x="544" y="360" width="192" height="72" rx="6" fill="rgba(191,192,192,0.10)" stroke="#949eb2" stroke-width="1"/>
+<rect x="552" y="366" width="43" height="12" rx="2" fill="transparent" stroke="#949eb2" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="573" y="375" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">OWNER</text>
+<text x="640" y="398" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">agent owner filter</text>
+<text x="640" y="416" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">discovery.ts:37</text>
+<text x="40" y="500" fill="#bfc0c0" font-size="14" font-style="italic" font-family="'Instrument Serif', 'Noto Serif', serif">Rules first, contract on the next page — by design, not a bug.</text>
+<line x1="40" y1="620" x2="1240" y2="620" stroke="rgba(245,245,245,0.12)" stroke-width="0.8"/>
+<text x="40" y="640" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+<rect x="40" y="652" width="14" height="12" rx="2" fill="rgba(240,138,89,0.10)" stroke="#f08a59" stroke-width="1"/>
+<text x="62" y="661" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Resolution path</text>
+<rect x="280" y="652" width="14" height="12" rx="2" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.20)" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="302" y="661" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Excluded / read only</text>
+<rect x="520" y="652" width="14" height="12" rx="2" fill="rgba(245,245,245,0.05)" stroke="#bfc0c0" stroke-width="1"/>
+<text x="542" y="661" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Attached references</text>
+<rect x="760" y="652" width="14" height="12" rx="2" fill="rgba(245,245,245,0.03)" stroke="rgba(245,245,245,0.30)" stroke-width="1"/>
+<text x="782" y="661" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Consumer</text>
+<line x1="1000" y1="658" x2="1024" y2="658" stroke="#f08a59" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+<text x="1022" y="661" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">skillRefs attachment</text>
+</svg>
+</div>
+<div class="brief">13 个内置插件共 15 条 <code>SkillDeclaration</code>：<code>agent</code> 3 条（workspace / feedback / presentation），其余 12 个插件各 1 条。<br>分层 MCP 连接显式排除 <code>skill.list</code> / <code>skill.read</code> / <code>protocol.describe</code>（<code>src/server.ts:544</code>），改由 <code>rho_resolve</code> 把该操作所属插件的 Skill 挂在解析页里：每条操作最多 8 条 <code>skillRefs</code>，且排在 <code>contractRef</code> 之前（<code>src/discovery.ts:39</code>、<code>:92</code>）。所以「先只拿到规则、翻页才拿到契约」是设计，不是 bug。<br><code>agent</code> owner 还有二次过滤：feedback 类操作只给 <code>agent.feedback</code>，其余只给 <code>agent.workspace</code>，presentation 角色只给 <code>agent.presentation</code>（<code>discovery.ts:37</code>）。浏览器标签是例外，可只读 <code>skill.read</code>。</div>
+<p class="note">Rho-plugins/plugins/*/src/index.ts · packages/contracts/src/common.ts:87 · src/discovery.ts · src/server.ts:544</p>
+</div>
+</body>
+</html>

@@ -7,7 +7,7 @@
 // then optionally stores only what changes between frames. Both are native tools on the
 // machine that records; the encode is deterministic for a given source, size and frame rate.
 //
-//   node scripts/demo-gif.mjs ~/Desktop/recording.mov [-o docs/figures/demo.gif]
+//   node scripts/demo-gif.mjs ~/Desktop/recording.mov [-o docs/assets/demo.gif]
 //
 // The recording is not in the repository: it is large, and it is only the input. What is
 // committed is the GIF this writes, at the size the pages show it.
@@ -16,7 +16,7 @@ import { copyFile, mkdtemp, mkdir, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-const options = { output: 'docs/figures/demo.gif', width: 1000, fps: 10, 'trim-start': 0, 'trim-end': null };
+const options = { output: 'docs/assets/demo.gif', width: 1000, fps: 10, 'trim-start': 0, 'trim-end': null };
 const source = [];
 const argv = process.argv.slice(2);
 for (let at = 0; at < argv.length; at++) {

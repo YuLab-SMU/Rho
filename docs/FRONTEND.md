@@ -6,11 +6,11 @@ removed from the working repository. Git retains their history; they do not gove
 this implementation. This document describes the current application, not another
 prescriptive design system. How it changes next is decided by reviewing real runs
 ([Development](DEVELOPMENT.md#stages)); the current
-[base-R review](BASE-R-EPISODE.md#review-of-the-2026-10-25-run) records what the
+[base-R review](records/BASE-R-EPISODE.md#review-of-the-2026-10-25-run) records what the
 screens do not yet show. Avoid unnecessary secondary labels and descriptions: let the
 layout do the explaining.
 
-![The application during a short session](figures/demo.gif)
+![The application during a short session](assets/demo.gif)
 
 The clip runs for about 30 seconds: the projects list, the answer board with its figure and
 table, a script and a table opened, and panes moved and resized while the work stays in place.
@@ -22,9 +22,9 @@ Every page of a project has the same three regions. The sidebar says where the p
 is going on there: the projects, then the open project's tasks, then its files. The project's
 places are tabs above the work, which is one panel. One panel beside the work holds the Agent's
 conversation or the project's notes. Each can be switched with one click from any page, and
-switching never changes what is running ([record](SIMULATED-PROJECT-EPISODE.md#one-frame)).
+switching never changes what is running.
 
-![The frame: projects, tasks and files; the places as tabs; the work; the Agent](figures/frame-studio.jpg)
+![The frame: projects, tasks and files; the places as tabs; the work; the Agent](assets/frame-studio.jpg)
 
 - **Projects** lists the eight most recently opened projects by name, in the service's order, the
   one on screen marked and a dot on each one whose Agent is answering (from one bounded
@@ -35,7 +35,7 @@ switching never changes what is running ([record](SIMULATED-PROJECT-EPISODE.md#o
   list and leaves the folder and its files as they are (`project.remove`), with Undo for fifteen
   seconds (`project.restore`). While an Agent answers in it, or a session, terminal or command
   of the person's runs in it, the service refuses with their counts and the page asks before
-  each is stopped ([record](SIMULATED-PROJECT-EPISODE.md#removing-a-project)). A project
+  each is stopped. A project
   whose folder is gone from disk is removed the same way, and `rho remove [FOLDER]` does it
   from a shell.
 - **Agent** holds the project's Agents and their conversations in one place. The row opens the
@@ -52,8 +52,7 @@ switching never changes what is running ([record](SIMULATED-PROJECT-EPISODE.md#o
   state with Connection & access.
 - **The tabs** are the project's places: Overview, Studio, Graph, Skills, and Review while the
   project has review records. The Notebook, the Terminal and the project's files are views of a
-  Studio workspace, beside each other, and have no tab or page of their own
-  ([episode](SIMULATED-PROJECT-EPISODE.md#the-tools-in-studio)). The settings or another page
+  Studio workspace, beside each other, and have no tab or page of their own. The settings or another page
   reached from the sidebar is named after the tabs while it shows. A bar without room keeps the icons and the name of
   the place on screen. At the bar's end: what the Agent is doing while it works, then Notes and Agent,
   which open the panel beside the work.
@@ -78,8 +77,7 @@ An empty workspace has no views, even when the project contains files. An Agent 
 delete a workspace's layout, with its views, through `composition.delete` and restore it
 through `composition.undo`; one holding a protected view is refused. Deletion removes the
 sidebar entry and moves an observing tab to another workspace, or Overview if none remains.
-Project files, unsaved buffers and sessions are separate. The [Studio context episode](STUDIO-CONTEXT-EPISODE.md) records the original
-misunderstanding, the real OpenCode run and the limits of this summary.
+Project files, unsaved buffers and sessions are separate.
 
 ## Starting from the work
 
@@ -92,7 +90,7 @@ inspect what happened. The application gives those actions direct places:
   be started instead of an empty page. A new service state also holds the study Rho
   ships with: the application copies it into the projects folder once, under the name
   it is listed with, and from then on it is an ordinary project the person reads,
-  edits, continues or removes ([example project](EXAMPLE-PROJECT-EPISODE.md)).
+  edits, continues or removes.
 - **Overview** opens with the answer board: the newest message that produced results,
   derived from the Graph. It shows the question and the answer, then the results by
   role. The figure or table the answer names leads, with the other results beside and
@@ -112,8 +110,7 @@ inspect what happened. The application gives those actions direct places:
   Earlier answers are chosen from a menu. Below the board come a count for each kind
   of step (asked, read, edited, ran, changed on disk, answered), which is also the
   legend and filter of the Graph's timeline below it, in at most three rows: each conversation
-  a named piece, with the person's own work and callers outside Rho among them
-  ([timeline events](TIMELINE-EVENTS-EPISODE.md)). A project where only the person has
+  a named piece, with the person's own work and callers outside Rho among them. A project where only the person has
   worked shows the same strip as What you did.
   Without conversations, the results show as pictures, newest first: the newest at
   twice the size, then two or five more, with the rest in Files. A side column draws
@@ -136,8 +133,7 @@ inspect what happened. The application gives those actions direct places:
   (`renv.lock`, `requirements.txt`, `environment.yml`, `pyproject.toml`, `Dockerfile`…); each file
   is in one row, while the Graph and the board keep calling a file by what it is. Variables,
   between Code and Results, lists what the live R and Python sessions hold, by session, each
-  name with its type, read again (at most once a second) as cells run
-  ([episode](SIMULATED-PROJECT-EPISODE.md#sources-that-follow-the-project)).
+  name with its type, read again (at most once a second) as cells run.
   A kind's row shows the kind in the person's workspace, as a view at the workspace's left edge:
   its files in a list (by folder for what the work starts from, newest first for results and
   reports, each with its size and when it last changed, a filter and Read again); for Files, an
@@ -154,22 +150,19 @@ inspect what happened. The application gives those actions direct places:
   they last used; a conversation's Studio is not written to. The chevron at a row's end lists
   the kind in the sidebar instead, without changing the workspace: the top level first, then by
   folder, at most 40 there. A tab that cannot arrange views (one opened from a link) keeps the
-  kind's page and a file's own page, with ← and → through the kind and Open in Studio
-  ([pass](AGENT-CANVAS-EPISODE.md#browsing-sources-from-the-sidebar)).
+  kind's page and a file's own page, with ← and → through the kind and Open in Studio.
   `+` adds a source folder.
 - **Terminal** is a view of a Studio workspace, placed along its foot from a group's + or the
-  command palette, with two forms chosen in its header
-  ([episode](SIMULATED-PROJECT-EPISODE.md#a-real-terminal)). Terminal is the person's own login
+  command palette, with two forms chosen in its header. Terminal is the person's own login
   shell on a pseudo-terminal in the project folder, drawn with xterm.js: its prompt and colours,
   keys to a running program (Ctrl+C), full-screen programs, at the size of the view. The view
   keeps its terminal with the page, so a reload or another tab returns to the same shell and
   the last megabyte it printed. Closing the view hangs the shell up, a shell that ended offers
-  a new one, and a project keeps four at once. An Agent may use it too
-  ([episode](SIMULATED-PROJECT-EPISODE.md#the-agent-in-the-terminal)): it reads what the screen
+  a new one, and a project keeps four at once. An Agent may use it too: it reads what the screen
   shows as text and types there, and the view says who last did and when; a terminal an Agent
   opened of its own is offered here to show, and the person's own is offered back. A terminal
-  [records its commands](SIMULATED-PROJECT-EPISODE.md#each-workspace-notebook-its-own-and-the-terminals-commands)
-  with who typed each (zsh, bash, fish, sh, dash and ksh93; [not mksh or tcsh](SIMULATED-PROJECT-EPISODE.md#every-shells-commands-whole-and-in-the-graph)),
+  records its commands
+  with who typed each (zsh, bash, fish, sh, dash and ksh93; not mksh or tcsh),
   and keeps a shell history of its own, apart from the machine's. A terminal command's row shows
   the start of what it printed and reads all that is kept, and the full screen a program such as
   `less` left, when asked. Only the
@@ -189,13 +182,12 @@ inspect what happened. The application gives those actions direct places:
   has Stop. Run again runs the person's command again, and puts an Agent's command
   into the prompt to check before Run. The board's command count opens the Console
   at that message. Only the person at this machine can run or stop commands; an
-  Agent may read them ([episode](SIMULATED-PROJECT-EPISODE.md#second-pass)).
+  Agent may read them.
 - **Notebook** is a view of a Studio workspace, from a group's +, the command palette, Skills or
   the Overview (offered while the Notebook plugin is selected). Each Notebook put on a workspace,
-  the first too ([episode](SIMULATED-PROJECT-EPISODE.md#each-workspace-notebook-its-own-and-the-terminals-commands)),
-  is a notebook with R and Python sessions of its own
-  ([episode](SIMULATED-PROJECT-EPISODE.md#each-notebook-its-own-sessions)): a value made in one is
-  not in another. A workspace can hold several ([episode](SIMULATED-PROJECT-EPISODE.md#several-notebooks)):
+  the first too,
+  is a notebook with R and Python sessions of its own: a value made in one is
+  not in another. A workspace can hold several:
   once a page has one, a group's + offers New notebook (Notebook 2, 3, …, renamed from its tab's
   menu). An Agent's cells run in the project's own sessions unless it names a notebook; they show
   in its conversation's Studio and, from a cell's link, in a Project notebook view. A Notebook
@@ -206,7 +198,7 @@ inspect what happened. The application gives those actions direct places:
   show its sessions (at first the first Notebook drawn), with a choice of notebook in their
   header when more than one has a session.
   Sessions lists every notebook's sessions, by notebook. Cells read in the order
-  they ran, drawn as a notebook draws them ([record](SIMULATED-PROJECT-EPISODE.md#the-notebook-as-a-notebook)):
+  they ran, drawn as a notebook draws them:
   the cell's count in the gutter beside the first line of its code (`[3]`, `[*]` while it
   runs, red when it failed); above the code, who ran it (the Agent's name opens its
   conversation) and its purpose, for an Agent's cell or a named one only; the code
@@ -214,8 +206,7 @@ inspect what happened. The application gives those actions direct places:
   streamed while it runs, with messages, warnings and errors in their place and its plots.
   A cell names its language only in a notebook that holds cells of both. Long code and
   output show their first lines. Where a session started or ended the list says so, and
-  that values from before an end are gone. A cell is edited where it stands
-  ([record](SIMULATED-PROJECT-EPISODE.md#editing-in-place-and-names)): pressing its code,
+  that values from before an end are gone. A cell is edited where it stands: pressing its code,
   or Edit over its corner, makes it a box to type in with the caret where it was pressed;
   Shift+Enter (or ⌘/Ctrl+Enter) runs it there, Esc leaves it as it was, and code left
   unchanged is a cell again once the keyboard leaves it. Run again, the other icon, runs it
@@ -230,7 +221,7 @@ inspect what happened. The application gives those actions direct places:
   closes the list; in the new cell Esc then Tab moves on from the box. With no session to
   ask, or one running a cell, the values it listed last are offered.
   On the person's own page the Notebook is the cells and that line, and leaves the rest to
-  the other views of the sessions ([one set of views](SIMULATED-PROJECT-EPISODE.md#one-set-of-session-views)):
+  the other views of the sessions:
   a plot of a live session is a picture in its cell, numbered as Plots counts it, that brings
   it forward in the Plots view, which is put on the page when it has none; a value named under
   a cell opens in its own view; and the session's state ("R 4.5.2 · idle"), in the view's own
@@ -245,8 +236,7 @@ inspect what happened. The application gives those actions direct places:
   since the conversation began, cut at the moment shown; on the person's own pages it
   shows the sessions whole. The view scrolls itself and stays at the newest cell while
   the reader is there, also when it is shown again or resized. Only the reader's own
-  wheel, touch, keys or scroll bar take it off the end
-  ([episode](SIMULATED-PROJECT-EPISODE.md#the-notebook)).
+  wheel, touch, keys or scroll bar take it off the end.
 - **Figures.** An R plot built with ggplot2 (directly or by a package on it) is drawn in the
   cell and in the Plots view from its figure record. Pointing at a mark shows its row;
   click, Shift/⌘-click or drag selects, Esc clears, and the rows behind the selection are
@@ -254,13 +244,13 @@ inspect what happened. The application gives those actions direct places:
   attached to the next message; the chip's × detaches it. Marks the Agent pointed at appear
   as an amber chip above the plot with its note, shown on the plot when the person has
   nothing selected. A plot nothing described stays a picture; one that failed says why
-  under it ([episode](FIGURES-EPISODE.md)). A ggplot a cell saved with `ggsave` is drawn the
+  under it. A ggplot a cell saved with `ggsave` is drawn the
   same way wherever its file is shown with the bytes the cell saved: on the answer board, in
   the Results & figures file view and Studio's media view, and under the cell, which names
-  the file ([episode](SAVED-FIGURES-EPISODE.md)). Layers that draw the same rows count the
+  the file. Layers that draw the same rows count the
   selection once. Pages drawn with base graphics and ComplexHeatmaps are drawn and selected
   the same way; heatmap cells keep their colour while others are selected, and a selection
-  outlines them ([episode](DRAWN-FIGURES-EPISODE.md)).
+  outlines them.
 - **Two forms.** Notebook | Console switches how the same sessions read: as a notebook (above)
   or as a console, one transcript as R or Python print it at a terminal. Each cell is its code
   after the prompt (`>`/`+` in R, `>>>`/`...` in Python, a new statement at the prompt) and what
@@ -276,8 +266,7 @@ inspect what happened. The application gives those actions direct places:
   ran, a closing bracket on an empty line steps back, Esc interrupts, and the R/Python word
   beside the prompt switches language, as the one under the notebook form's new cell does. A click in the transcript puts the keyboard in the prompt. A Studio view
   saves its form with the page (`props.form`). A
-  Notebook placed under a script by running one of its lines starts as a console
-  ([episode](SIMULATED-PROJECT-EPISODE.md#two-forms-of-the-notebook)).
+  Notebook placed under a script by running one of its lines starts as a console.
 - **Explore in R or Python** sits in the header of a table view (`.csv`, `.tsv`, also
   gzipped) and of an R or Python script, on the answer board's tables and on the file
   page. A table opens on the person's workspace with the page's Notebook beside it, or
@@ -290,7 +279,7 @@ inspect what happened. The application gives those actions direct places:
   conversation's Studio, the Overview or the file page it opens the person's workspace.
   The file is read as it is on disk now, by its project path, also when the view shows an
   older kept version. Files of added source folders are outside the sessions' folder and
-  have no Explore ([episode](SIMULATED-PROJECT-EPISODE.md#exploring-a-finished-answer)).
+  have no Explore.
 - **A script's lines** run in the live session of their language from the editor of an R
   or Python script on the person's own page: ⌘/Ctrl+Enter, or Run in the script's header,
   sends the selection, or the whole statement the cursor is in (a call over several lines,
@@ -299,7 +288,7 @@ inspect what happened. The application gives those actions direct places:
   goes on to the next statement; a blank or comment line runs nothing. The text runs as it
   is in the editor, saved or not. A page without the Notebook gets one under the script; one
   in another pane comes forward there, and the script keeps the keyboard. Lines run in the
-  order they were sent ([episode](SIMULATED-PROJECT-EPISODE.md#script-console-variables-and-plots)).
+  order they were sent.
 - **Sessions**, **Variables** and **Plots** are views of the live sessions of their own
   (`rho.sessions`, `rho.variables`, `rho.plots`), added from a group's +, an empty page or a
   link in another view of the sessions. Variables or Plots takes a column along the page's
@@ -341,9 +330,8 @@ inspect what happened. The application gives those actions direct places:
   it was made, what it uses and leads to, and which results it reaches. A value can be looked at,
   a file opened, and the cell that made it shown in the Notebook. A narrow view (under 640 px)
   puts the chosen value above the graph. Its values come from the kernel's records (below), each
-  meaning from the code of the cell that made the value, and at most 80 values are drawn at once
-  ([episode](VARIABLE-FLOW-EPISODE.md#meaning-in-the-code)).
-- **How variables relate** ([episode](VARIABLE-FLOW-EPISODE.md)). Under each Notebook cell, what it
+  meaning from the code of the cell that made the value, and at most 80 values are drawn at once.
+- **How variables relate**. Under each Notebook cell, what it
   read and from which cell ("Read co from R 3"), and the later cells that read what it made ("ratio
   read in R 6"); a cell named there goes to that cell and marks it. A cell that makes at least three
   values offers "How its values came about", the same graph, under it. Variables names the cell that
@@ -393,8 +381,7 @@ inspect what happened. The application gives those actions direct places:
   else as printed. The view reads the value again when the sessions change while it is
   shown, and when it is shown again; hidden behind another tab it reads nothing. While a cell
   runs, or after the value or its session is gone, the last reading stays, dimmed, with
-  what it is and when it was read
-  ([episode](SIMULATED-PROJECT-EPISODE.md#looking-at-values)).
+  what it is and when it was read.
 - **Skills** (listed as a project place while the Skills plugin is selected) holds how work is
   done in the project: the methods the person chose, the conventions they keep and the traps
   its work ran into, as `SKILL.md` files in `.claude/skills/` that Claude Code loads by itself
@@ -412,8 +399,7 @@ inspect what happened. The application gives those actions direct places:
   file, and the earlier changes, each opening to its evidence and lines. With no skills the
   page says what will appear and how, with two things to tell the Agent. Below 760 px of page
   one region shows at a time: the list, then a skill with All skills to go back. The Overview's
-  side column shows the three newest changes, each opening its skill
-  ([episode](SKILLS-EPISODE.md)).
+  side column shows the three newest changes, each opening its skill.
 - **Rho Skills** is the application-level catalog in the navigation footer beside Plugins.
   It lists Rho-owned operation Skills and the observed Server, Extension and Agent-local
   sources. Search and layer filters narrow the inventory. A detail keeps the owner, source,
@@ -429,8 +415,7 @@ inspect what happened. The application gives those actions direct places:
   Code and Codex sessions read from the Agents' own records, and observed Harness
   conversations. Each row names where the session started (Terminal, VS Code, Codex
   app, Script…) and whether another window has it open now, and offers Continue,
-  the terminal resume command, Markdown export and the trash
-  ([session continuity](SESSION-CONTINUITY-EPISODE.md)). Agents is one list of
+  the terminal resume command, Markdown export and the trash. Agents is one list of
   the project's Agents in one row design, whatever way each works here: the Agents
   this service can start (a radio for new conversations, the model and folded
   settings; one not found on this computer is greyed out), and the Agents connected
@@ -443,18 +428,15 @@ inspect what happened. The application gives those actions direct places:
   MCP client. The prompt names the project and gives one `rho connect` command,
   whose reply tells the Agent how to configure its own client. Reading or copying grants no
   access. Copy failure leaves selectable text; request failure
-  offers retry. ACP observations and Host activity remain under a disclosure
-  ([connection episode](AGENT-CONNECT-EPISODE.md)). Conversation rows retain title,
+  offers retry. ACP observations and Host activity remain under a disclosure. Conversation rows retain title,
   model, effort, messages, state, usage, cost and their files, commands and answers;
-  the trash restores or deletes. Runs follow when present
-  ([Agents and conversations](AGENT-PAGE-EPISODE.md)).
+  the trash restores or deletes. Runs follow when present.
 - **Project settings** manages source folders and explicitly checks available tools.
 - **Work from other windows** feeds the same Graph, Console, answer board
   and session Studio through `agent.sessions.read`. File links in a native answer are
   reported results; current bytes are not labelled historical. A continued native session
   is listed once. Notebook cells join its timeline by exact cell IDs in their receipts,
-  not by assuming every call on one connection belongs to that conversation. The
-  [external work episode](EXTERNAL-WORK-EPISODE.md) records the actual Harness check.
+  not by assuming every call on one connection belongs to that conversation. See [Status](STATUS.md) for current Harness checks.
 - **Studio** shows how a conversation's work was done. The sidebar lists each
   recorded Agent session under Agent and then the person's own workspaces, marking the one
   shown; a conversation's Studio names its conversation in a bar above it.
@@ -477,8 +459,7 @@ inspect what happened. The application gives those actions direct places:
   (`studioLimits`). A stage under 1100 px wide (`studioWidths`) has no room for two columns of
   readable views, so the work is laid out in two rows of its whole width: what it made, figures
   first, above the script, the Notebook, Commands and the data. One line above a file says what it
-  holds and, when the work kept more than one version, which one shows, with earlier and later
-  ([fewer things at once](SIMULATED-PROJECT-EPISODE.md#fewer-things-at-once)).
+  holds and, when the work kept more than one version, which one shows, with earlier and later.
   The parts of the work sit in a chip in the Studio bar, named by the Agent's own words
   between steps or by what the steps did, with rounds of editing and running; time runs
   down the stage's right edge beside the Agent panel, long pauses folded, with the cells and
@@ -490,8 +471,7 @@ inspect what happened. The application gives those actions direct places:
   views saves the layout as `conversation-<id>`; later files join their role's place and
   files the person closed stay closed. A moment replayed still shows every view the work
   had then, also those closed. With every view closed, Lay out the work again lays them out
-  by role once more, and each group's + lists the work's closed views to open one there
-  ([closed views](AGENT-CANVAS-EPISODE.md#closing-every-view-of-a-conversations-studio)).
+  by role once more, and each group's + lists the work's closed views to open one there.
   Studio opens on the work going on now, else the
   Studio last open, else the newest conversation's. The person's workspace is shared with
   the Agent: nothing opens there by itself. Sending a message from another page follows
@@ -499,10 +479,7 @@ inspect what happened. The application gives those actions direct places:
   are (a new conversation started from a conversation's Studio opens its own), and
   the topbar's Agent chip, pressed in Studio, opens the running conversation's Studio. The tab of an open file the Agent last
   named says Reading, Edited, Ran…, and the topbar names the Agent's newest action on
-  every project page. Files open from the board, the Graph and Sources
-  ([canvas episode](AGENT-CANVAS-EPISODE.md),
-  [second pass](SIMULATED-PROJECT-EPISODE.md#second-pass),
-  [process Studio](SIMULATED-PROJECT-EPISODE.md#process-studio)).
+  every project page. Files open from the board, the Graph and Sources.
   Eight views render at once: those on screen, then the most recently shown, then the
   rest in layout order. A hidden view past that unmounts and mounts again from its
   owner when shown, keeping its buffer and undo but not its scroll or selection.
@@ -514,10 +491,9 @@ inspect what happened. The application gives those actions direct places:
   newest version of each result first with a count of earlier ones; any other exact
   version stays selectable. Sending a frozen context is a separate action from deciding. A result can focus
   Graph; Graph links back. Reload restores Review and its selected record. Evidence export
-  previews that record and its retained references before writing a static offline reader
-  ([episode](REVIEW-EVIDENCE-EPISODE.md)).
+  previews that record and its retained references before writing a static offline reader.
 - **Graph** says what was done in the project and lets a person open it down to each
-  recorded step ([levels](GRAPH-LAYERS-EPISODE.md)), reading the same server-owned
+  recorded step ([levels](records/GRAPH-LAYERS-EPISODE.md)), reading the same server-owned
   projection that Agents query through `graph.read` and `rho_graph_read`. On the local
   machine (`browser:local`), both the Graph page and the Overview `WorkStrip` load from
   one homogeneous `project.graph.read` request refreshed on SSE snapshot cursors (falling
@@ -541,8 +517,7 @@ inspect what happened. The application gives those actions direct places:
   statically named it, or a runtime I/O hook or disk change was observed, and it is drawn
   on the deepest open node that stands for the step it was recorded on. Nothing is left out
   for size: what is drawn is what is open, and Close all returns to the lines.
-  Commands typed in a terminal are steps too
-  ([episode](SIMULATED-PROJECT-EPISODE.md#every-shells-commands-whole-and-in-the-graph)): an
+  Commands typed in a terminal are steps too: an
   Agent's within the message it was answering, the rest under Typed in the terminal by whoever
   entered them, which is not a message and is not answered; a file is a command's when it
   changed while that command ran (or marked `concurrent_changed` without causal merge when
@@ -559,7 +534,7 @@ inspect what happened. The application gives those actions direct places:
   every level and opens what it finds. Arrow keys open and close a node and move along
   its column.
   The timeline below draws time where work happened
-  ([many conversations](GRAPH-LAYERS-EPISODE.md#many-conversations)). A conversation is
+  ([many conversations](records/GRAPH-LAYERS-EPISODE.md#many-conversations)). A conversation is
   a named piece from its first message to its last, and pieces that do not overlap share
   a row, so sixteen conversations held over five days are four rows and all in sight.
   A message is a band and its steps are columns stacked by kind (read, edited, ran,
@@ -584,9 +559,7 @@ inspect what happened. The application gives those actions direct places:
   While a message runs, each file it writes is read once it rests: its facts (a table's
   rows and columns, an image's size, a script's lines and functions) show at once, then
   a sentence from the model the conversation's Agent uses, marked with that model and
-  the version it read. The notes' words replace both when the Agent writes them
-  ([descriptions](SIMULATED-PROJECT-EPISODE.md#descriptions-while-the-work-goes-on);
-  the first Graph and the timeline are recorded in the [episode](GRAPH-EPISODE.md)).
+  the version it read. The notes' words replace both when the Agent writes them.
 - **Workspaces** hold real owner views in tabs and splits, which the person arranges by
   hand. The shown tab has a close button; any tab closes with a middle click, Delete or
   its menu, and a close names what it closed with Undo while the layout is as it left
@@ -604,9 +577,7 @@ inspect what happened. The application gives those actions direct places:
   for a few letters is its icon alone. Each change is one
   conditional write of the saved layout, the same the commands and the Agent use, and
   Undo reverses it. The command palette offers split, move, close and undo for the
-  focused view. Below 768 px nothing drags
-  ([episode](AGENT-CANVAS-EPISODE.md#arranging-views-the-person-drags-the-agent-writes),
-  [by hand](AGENT-CANVAS-EPISODE.md#the-persons-own-hands-on-the-layout)).
+  focused view. Below 768 px nothing drags.
   A stage narrower than 640 px, as in a small window with the panel open beside it,
   shows a layout of several groups one view at a time with all its tabs, as a phone
   does; the saved layout is unchanged. New workspace, under Studio in the sidebar and in
@@ -629,8 +600,7 @@ inspect what happened. The application gives those actions direct places:
   Explore in R or Python button. The tabs give way to the controls, narrowing to their icons,
   down to room for the shown tab's name and every other tab's icon (168 px for one tab, 44 px
   more for each other); below that the controls take a row of their own, and a control that
-  comes with a selection can then move the view
-  ([episode](SIMULATED-PROJECT-EPISODE.md#toolbars)).
+  comes with a selection can then move the view.
 - **The Agent panel** opens beside any page from the Agent button at the end of the
   tabs' bar, from a conversation in the sidebar, or from Continue on the Agent page. Its one header is the
   conversation's title and Close; New conversation joins them while the sidebar's Agent list, which
@@ -639,8 +609,7 @@ inspect what happened. The application gives those actions direct places:
   page's full list. A new
   conversation shows only what the Agent can do here. In a tab on this machine it holds conversations with
   Claude Code or Codex started in Rho: follow a streaming reply and its actions, reply,
-  stop a turn and return to it after a reload
-  ([conversation episode](CONVERSATION-EPISODE.md)). Its left edge drags, or moves
+  stop a turn and return to it after a reload. Its left edge drags, or moves
   24 px per arrow key, between 280 px and 760 px (at most 60% of the window); a
   double-click returns it to 340 px, and each browser keeps its own width. One chip under the message box
   names the model (Default model until one is chosen), its provider, the effort and what is switched on: the saved choices
@@ -648,8 +617,8 @@ inspect what happened. The application gives those actions direct places:
   opens a short menu with a row per setting the Agent offers (the Agent for a new
   conversation, the model with its search, effort, mode); a row opens its list in place,
   an On/Off setting is a switch, and Escape steps back, then closes the menu, not the
-  panel. Each ending names the model that answered ([settings pass](AGENT-CANVAS-EPISODE.md#choosing-the-agent-and-its-model)). The panel renders the retained
-  record rather than protocol events ([panel pass](AGENT-PANEL-EPISODE.md)): the
+  panel. Each ending names the model that answered. The panel renders the retained
+  record rather than protocol events: the
   Agent's last words stay open as Markdown prose, lists, code with Copy and tables
   that scroll sideways with their numbers whole; what it did before them folds into one line ("Worked · Ran 8 commands ·
   Edited 1 file · 6 choices"), open while it works. Inside, each tool step names what it
@@ -666,22 +635,16 @@ inspect what happened. The application gives those actions direct places:
   Sessions started elsewhere are listed with where to continue them. In an open
   workspace it also shows the Agent's recorded work and linked questions. A tab
   opened from a narrower link keeps a request draft for an external Agent: copying a
-  request is not sending it or receiving a reply. The [live activity
-  episode](AGENT-UI-EPISODE.md) records the observations, checks and limits.
+  request is not sending it or receiving a reply.
 
 Connection & access, at the sidebar's foot, opens a drawer: the focused document's Changes, then
 the connection (its state, when it was last read, Refresh or Reconnect, and why the service did not
 answer) and this tab (this machine or a link, its folder and expiry, what it can and cannot do, and
-for a link the way back to this machine's access), each as a card
-([episode](AGENT-PANEL-EPISODE.md#connection--access)). With the sidebar hidden, the bar says the
+for a link the way back to this machine's access), each as a card. With the sidebar hidden, the bar says the
 connection's state. Between 768 and 1023 CSS px the sidebar folds away while a Studio layout is
 open and comes back with the Overview. Narrow screens show one workspace view at a time.
 Closing a panel does not cancel work.
 
-The [home and project episode](HOME-PROJECT-EPISODE.md) records the 2026-10-27 pass
-over these screens, its checks and the listing gap it left open. The
-[simulated-project episode](SIMULATED-PROJECT-EPISODE.md) records the 2026-10-29 run
-of two capsule projects and the changes it led to.
 
 ## State and code
 
@@ -803,7 +766,7 @@ show its command and Remove from Rho. An Agent that offers no settings says so i
 message box rather than offering to ask.
 Shared notes opens `project-notes.md` in the existing Documents owner. A failed work read keeps the previous
 view and offers Refresh. The cursor invalidates the read model; individual sources
-and resources retain their own versions. See the [observed loop](ACP-EPISODE.md#shared-workspace-loop).
+and resources retain their own versions.
 Work progress shows one card per conversation of an Agent, whichever way Rho came to
 know it: the conversation in the Agent panel, the session the Agent keeps in its own
 files, the same session seen while another window runs it, and its activity kept by the
@@ -823,7 +786,7 @@ A linked result initially opens as a local view. When the person arranges it, Rh
 includes that exact descriptor in the same conditional composition write as the
 split or move. The original view and its selection retain their own version;
 reload restores the saved arrangement. No unrelated preview is saved with it.
-The [base-R episode](BASE-R-EPISODE.md) exercises this path with a real Agent reply.
+The [base-R episode](records/BASE-R-EPISODE.md) exercises this path with a real Agent reply.
 
 Opening the service URL on this machine is the access: the tab starts as the local
 person, so there is no link to redeem, no session credential in tab storage and no
@@ -875,80 +838,15 @@ cases and the refused origin.
 
 ## Verification
 
-`npm run acceptance:frontend` exercises the application using disposable projects,
-real R output and the installed Chrome executable. It records screenshots of the
-project entry, overview, files, table, figure, activity, settings, plugins and Agent
-panel. Its assertions cover navigation, editing and undo, an unsent conversation message,
-the clipboard handoff in a link tab,
-conditional layout changes, dragged tabs, the Agent panel's width, reload, keyboard input, responsive overflow and accessible
-control names. The report and images go to `work/frontend-reset/browser/` by default.
+`npm test` (and targeted suites `npm run test:ui`, `npm run test:studio-layout`,
+`npm run test:work-graph`, `npm run test:capture`, and `npm run test:screen-check`)
+exercises browser state, Studio composition, conversation and ACP turns, source
+browsing, work-graph folds, deterministic paint-settled capture, and multi-viewport
+layout checks (`390x844`–`1440x900`) in headless Chrome without substituting fake
+service contracts. For multi-session live Agent runs, use `npm run trial:agent`
+(`scripts/agent-trials.mjs`).
 
-`npm run acceptance:agent-canvas` drives a controlled ACP peer that reads, edits and
-runs project files and writes an output no step names. It checks the sidebar counts,
-that a message sent from Studio leaves the person's workspace as they arranged it,
-the edited text on disk in the open editor, that nothing else opened there, the Agent
-page's record of the turn and a file it names shown in place, that the Agent chip opens the
-conversation's Studio, marked in the sidebar's sessions, with its data, script,
-commands, output, parts and timeline, that
-a moment chosen on the timeline at the work's first read shows the views and the
-conversation as they were then, that the answer board is led by the figure the turn made, with the next question and its
-answer under it, and overflow at 1024/390. Evidence goes to
-`work/agent-canvas-acceptance/` by default.
-
-`npm run acceptance:agent-page` drives controlled peers for Claude Code and Codex
-that offer models, settings and Claude Code's own names and report a title, context
-and cost. It checks asking an Agent, its names, providers and models, saving the model,
-effort and default; the message box's chip naming them and its menu changing the
-effort in place, with Escape stepping back and closing the menu but not the panel; the
-rows with their model, effort, context and cost, search and
-the Agent filter; an opened row's facts and rendered table and the Markdown export;
-the trash with Undo, restore and delete, never while the Agent answers; and overflow
-at 1024/390. Evidence goes to `work/agent-page-acceptance/` by default.
-
-`npm run acceptance:graph` drives a controlled peer that runs the real Rscript for two
-messages. It checks the empty Graph, the Agent's flag on the activity it is in while the
-Graph stays and follows, the project closed to one line of work with its counts and
-figure, the open line from what it used through its messages to what they made, a
-message opened into activities and an activity into steps by key and pointer, a figure
-leading to the step whose run changed it with the command as it ran, Play's narration,
-that following opens no files in the workspace while a file the person opens goes
-there, and overflow at 1024/390. Set `RHO_RSCRIPT` if `Rscript` is not on the
-path. Evidence goes to `work/graph-acceptance/` by default.
-
-`npm run acceptance:sources` browses a project of data, scripts in two folders and
-figures in two output folders from the sidebar, without a model. It checks the
-unfolded lists and their order, a file shown in place with no layout written, ←/→,
-the buttons and ↑/↓, the table and editor keeping their own arrow keys, an R script's
-colours, Open in Studio, unfolded kinds after a reload, a Markdown note read with its
-image, math, table and highlighted code, following another writer's edit, Edit and Read,
-a link to a script, and the 390 px drawer. Evidence goes to
-`work/sources-acceptance/` by default.
-
-`npm run acceptance:agent-ui` drives a controlled ACP peer through the real service
-and Chrome; it uses no model credentials. It checks that reply text arrives in more
-than one visible piece, that read/command/write actions name their target while they
-run, that the plan line follows the entry in progress, that a native permission is
-shown, answered and retained in the work that folds when the message ends, that the
-Agent's Markdown renders, and that reading
-earlier lines is not interrupted by new activity. Evidence and screenshots go to
-`work/agent-ui-acceptance/` by default.
-
-`npm run acceptance:base-r` runs the complete selected-row question, external Agent
-edit, real R execution, two-version comparison and browser-disconnection episode.
-It requires the configured Claude Code client and never substitutes a simulated
-model. Its [record](BASE-R-EPISODE.md) separates fresh execution from browser-only
-continuation and independent aggregate checks from scientific review.
-
-Action, object, shell, document and continuity suites exercise the existing owner
-behavior through the rebuilt UI. Only executed checks in [Status](STATUS.md) are
-current evidence. Historical component and installed-package results do not accept
-this new frontend automatically. Native physical IME behavior and human usability
-require their own evidence. The frontend reset did not implement a Project Notebook
-owner, native desktop windows or a registry release.
-Functional browser evidence shows that paths work, not that the screens can be read;
-the [base-R review](BASE-R-EPISODE.md#review-of-the-2026-10-25-run) records where
-they cannot.
-
-`node scripts/conversation-episode.mjs` drives the conversation episode with the
-configured Claude Code. It stops only when a step cannot be performed; the reviews
-in its [record](CONVERSATION-EPISODE.md) judge what its screenshots show.
+Only executed checks in [Status](STATUS.md) are current evidence. Native physical
+IME behavior and human usability require their own evidence; functional browser
+checks show that paths work, not that screens can be read without observation
+(see the [base-R review](records/BASE-R-EPISODE.md#review-of-the-2026-10-25-run)).

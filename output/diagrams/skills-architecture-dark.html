@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Six owners, one reader</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --color-paper: #2d3142;
+  --color-ink: #f5f5f5;
+  --color-muted: #bfc0c0;
+  --color-soft: #949eb2;
+  --color-accent: #f08a59;
+  --font-sans: 'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
+  --font-serif: 'Instrument Serif', 'Noto Serif', serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+}
+body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink);
+  min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2.5rem 1.5rem; }
+.frame { max-width: 1320px; width: 100%; }
+.diagram-container { width: 100%; overflow-x: auto; }
+.eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500;
+  letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.5rem; }
+h1 { font-family: var(--font-serif); font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+  font-weight: 400; letter-spacing: -0.02em; line-height: 1.15; color: var(--color-ink); margin-bottom: 0.4rem; }
+.subtitle { font-size: 0.8rem; color: var(--color-muted); margin-bottom: 1.5rem; max-width: 76ch; line-height: 1.7; }
+.brief { font-size: 0.82rem; line-height: 1.9; color: var(--color-muted); margin-top: 1.25rem;
+  padding: 0.9rem 1.1rem; border-left: 2px solid rgba(240,138,89,0.55); background: rgba(245,245,245,0.025); }
+.brief strong { color: var(--color-ink); font-weight: 600; }
+.brief code { font-family: var(--font-mono); font-size: 0.76rem; color: #9fd0ff; }
+.note { font-family: var(--font-mono); font-size: 0.66rem; line-height: 1.6; color: var(--color-soft);
+  margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid rgba(245,245,245,0.12); }
+svg { width: 100%; min-width: 1280px; display: block; }
+@media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+</style>
+</head>
+<body>
+<div class="frame">
+<p class="eyebrow">Architecture · Rho skills</p>
+<h1>Six owners, one reader</h1>
+<p class="subtitle">Which layer a skill belongs to decides who ships it, where the file lives, and which operation reaches it. Five arrive through Rho's own contract; the sixth is loaded before Rho is ever called.</p>
+
+<div class="diagram-container">
+<svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="skills-arch-title skills-arch-desc">
+<title id="skills-arch-title">Six skill owners and the one Agent that reads them</title>
+<desc id="skills-arch-desc">Two zones — skills shipped inside a package and skills stored in a folder the owner controls — hold three owner nodes each. Five owners reach the Agent through a named Rho operation; the Agent's own home is loaded by the client with no Rho call. Only the project layer also receives a write path back.</desc>
+<defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bfc0c0"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#f08a59"/></marker>
+</defs>
+
+<rect width="100%" height="100%" fill="#2d3142"/>
+
+<!-- zones, drawn first so they sit behind arrows and nodes -->
+<rect x="40" y="40" width="600" height="292" rx="8" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.10)" stroke-width="0.8"/>
+<rect x="52" y="44" width="176" height="12" rx="2" fill="#2d3142"/>
+<text x="52" y="53" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">SHIPPED BY A PACKAGE</text>
+
+<rect x="40" y="356" width="600" height="292" rx="8" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.10)" stroke-width="0.8"/>
+<rect x="52" y="360" width="192" height="12" rx="2" fill="#2d3142"/>
+<text x="52" y="369" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">IN A FOLDER YOU CONTROL</text>
+
+<!-- read paths, drawn before nodes so lines sit behind the boxes -->
+<line x1="616" y1="104" x2="999" y2="104" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<line x1="616" y1="192" x2="999" y2="192" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<line x1="616" y1="280" x2="999" y2="280" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<line x1="616" y1="408" x2="999" y2="408" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<line x1="616" y1="508" x2="999" y2="508" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<line x1="616" y1="596" x2="999" y2="596" stroke="#bfc0c0" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+
+<!-- the one write path back. Same right edge as the read line: two attach points on a
+     64px edge sit at x+20 and x+40, which is 20px apart and 20px clear of each corner. -->
+<line x1="1000" y1="432" x2="617" y2="432" stroke="#f08a59" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+
+<!-- owner nodes -->
+<!-- 1. Rho application -->
+<rect x="64" y="72" width="552" height="64" rx="6" fill="#2d3142"/>
+<rect x="64" y="72" width="552" height="64" rx="6" fill="#393e53" stroke="rgba(191,192,192,0.25)" stroke-width="1"/>
+<rect x="76" y="80" width="56" height="14" rx="2" fill="transparent" stroke="rgba(245,245,245,0.40)" stroke-width="0.8"/>
+<text x="104" y="90" fill="rgba(245,245,245,0.80)" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">APP</text>
+<text x="144" y="90" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', system-ui, sans-serif">Rho application</text>
+<text x="144" y="108" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">skills/rho/operations/*</text>
+<text x="144" y="124" fill="#949eb2" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">skill.list / skill.read</text>
+
+<!-- 2. Rho-plugins -->
+<rect x="64" y="160" width="552" height="64" rx="6" fill="#2d3142"/>
+<rect x="64" y="160" width="552" height="64" rx="6" fill="#393e53" stroke="rgba(191,192,192,0.25)" stroke-width="1"/>
+<rect x="76" y="168" width="56" height="14" rx="2" fill="transparent" stroke="rgba(245,245,245,0.40)" stroke-width="0.8"/>
+<text x="104" y="178" fill="rgba(245,245,245,0.80)" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">PLUGIN</text>
+<text x="144" y="178" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', system-ui, sans-serif">Rho-plugins packages</text>
+<text x="144" y="196" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">plugins/&lt;plugin&gt;/skills/*</text>
+<text x="144" y="212" fill="#949eb2" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">rho_resolve skillRefs</text>
+
+<!-- 3. Third-party package -->
+<rect x="64" y="248" width="552" height="64" rx="6" fill="#2d3142"/>
+<rect x="64" y="248" width="552" height="64" rx="6" fill="#393e53" stroke="rgba(191,192,192,0.25)" stroke-width="1"/>
+<rect x="76" y="256" width="56" height="14" rx="2" fill="transparent" stroke="rgba(245,245,245,0.40)" stroke-width="0.8"/>
+<text x="104" y="266" fill="rgba(245,245,245,0.80)" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">PKG</text>
+<text x="144" y="266" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', system-ui, sans-serif">Third-party package</text>
+<text x="144" y="284" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">&lt;package&gt;/SKILL.md</text>
+<text x="144" y="300" fill="#949eb2" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">extension.content</text>
+
+<!-- 4. This project — the only two-way layer, and the diagram's one accent -->
+<rect x="64" y="388" width="552" height="64" rx="6" fill="#2d3142"/>
+<rect x="64" y="388" width="552" height="64" rx="6" fill="rgba(240,138,89,0.10)" stroke="#f08a59" stroke-width="1"/>
+<rect x="76" y="396" width="56" height="14" rx="2" fill="transparent" stroke="rgba(240,138,89,0.55)" stroke-width="0.8"/>
+<text x="104" y="406" fill="#f08a59" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">PROJECT</text>
+<text x="144" y="406" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', system-ui, sans-serif">This project</text>
+<text x="144" y="424" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">.claude/skills/&lt;name&gt;/</text>
+<text x="144" y="440" fill="#f08a59" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">skills.read · skills.change</text>
+
+<!-- 5. Server -->
+<rect x="64" y="476" width="552" height="64" rx="6" fill="#2d3142"/>
+<rect x="64" y="476" width="552" height="64" rx="6" fill="#393e53" stroke="rgba(191,192,192,0.25)" stroke-width="1"/>
+<rect x="76" y="484" width="56" height="14" rx="2" fill="transparent" stroke="rgba(245,245,245,0.40)" stroke-width="0.8"/>
+<text x="104" y="494" fill="rgba(245,245,245,0.80)" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SERVER</text>
+<text x="144" y="494" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', system-ui, sans-serif">Server via serverctl</text>
+<text x="144" y="512" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">&lt;server&gt;/SKILL.md</text>
+<text x="144" y="528" fill="#949eb2" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">kernel.server.skill</text>
+
+<!-- 6. Agent home — no Rho call, so a dashed path -->
+<rect x="64" y="564" width="552" height="64" rx="6" fill="#2d3142"/>
+<rect x="64" y="564" width="552" height="64" rx="6" fill="#393e53" stroke="rgba(191,192,192,0.25)" stroke-width="1"/>
+<rect x="76" y="572" width="56" height="14" rx="2" fill="transparent" stroke="rgba(245,245,245,0.40)" stroke-width="0.8"/>
+<text x="104" y="582" fill="rgba(245,245,245,0.80)" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">HOME</text>
+<text x="144" y="582" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', system-ui, sans-serif">Agent&#8217;s own home</text>
+<text x="144" y="600" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">~/.claude/skills</text>
+<text x="144" y="616" fill="#949eb2" font-size="9" font-family="'Geist Mono', ui-monospace, monospace">loaded by the client</text>
+
+<!-- the reader: one target, six arrivals, each on its own attach point -->
+<rect x="1000" y="72" width="240" height="556" rx="6" fill="#2d3142"/>
+<rect x="1000" y="72" width="240" height="556" rx="6" fill="#393e53" stroke="rgba(191,192,192,0.25)" stroke-width="1"/>
+<text x="1120" y="292" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', 'PingFang SC', system-ui, sans-serif" text-anchor="middle">Agent</text>
+<text x="1120" y="320" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">five of six arrive</text>
+<text x="1120" y="336" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">through Rho&#8217;s own</text>
+<text x="1120" y="352" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">operations</text>
+<text x="1120" y="384" fill="#f08a59" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">the project layer</text>
+<text x="1120" y="400" fill="#f08a59" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">writes back</text>
+
+<!-- legend strip -->
+<line x1="40" y1="668" x2="1240" y2="668" stroke="rgba(245,245,245,0.12)" stroke-width="0.8"/>
+<line x1="40" y1="690" x2="68" y2="690" stroke="#bfc0c0" stroke-width="1.2"/>
+<text x="80" y="693" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">READ</text>
+<line x1="140" y1="690" x2="168" y2="690" stroke="#bfc0c0" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="180" y="693" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">LOADED BY THE CLIENT</text>
+<line x1="360" y1="690" x2="388" y2="690" stroke="#f08a59" stroke-width="1.4"/>
+<text x="400" y="693" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.12em">WRITE</text>
+</svg>
+</div>
+
+<p class="brief"><strong>Studio and Graph have no skill declaration.</strong> Studio layout rules live as prose inside <code>rho.workspace</code> and <code>agent.presentation</code>; Graph is built in the browser from conversation records (<code>work-graph.ts</code>, <code>work-layers.ts</code>) and exposes no operation, so nothing about it can be read as a skill. Neither is a seventh owner — they are places where a rule would have to be found, not places that already hold one.</p>
+
+<p class="note">Counts read from the source: 5 operation skills in skills/rho/operations/, 14 skill declarations across Rho-plugins, 1 project skill in this repository. Paths and operation names are spelt as the code spells them.</p>
+</div>
+</body>
+</html>

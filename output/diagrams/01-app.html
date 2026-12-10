@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>One name, two artifacts</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --color-paper: #2d3142;
+  --color-ink: #f5f5f5;
+  --color-muted: #bfc0c0;
+  --color-soft: #949eb2;
+  --color-accent: #f08a59;
+  --font-sans: 'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
+  --font-serif: 'Instrument Serif', 'Noto Serif', serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+}
+body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink);
+  min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2.5rem 1.5rem; }
+.frame { max-width: 1320px; width: 100%; }
+.diagram-container { width: 100%; overflow-x: auto; }
+.eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500;
+  letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.5rem; }
+h1 { font-family: var(--font-serif); font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+  font-weight: 400; letter-spacing: -0.02em; line-height: 1.15; color: var(--color-ink); margin-bottom: 0.4rem; }
+.subtitle { font-size: 0.8rem; color: var(--color-muted); margin-bottom: 1.5rem; }
+.brief { font-size: 0.82rem; line-height: 1.9; color: var(--color-muted); margin-top: 1.25rem;
+  padding: 0.9rem 1.1rem; border-left: 2px solid rgba(240,138,89,0.55); background: rgba(245,245,245,0.025); }
+.brief code { font-family: var(--font-mono); font-size: 0.76rem; color: #9fd0ff; }
+.note { font-family: var(--font-mono); font-size: 0.66rem; line-height: 1.6; color: var(--color-soft);
+  margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid rgba(245,245,245,0.12); }
+svg { width: 100%; min-width: 1280px; display: block; }
+@media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+</style>
+</head>
+<body>
+<div class="frame">
+<p class="eyebrow">Architecture · 01 App skills</p>
+<h1>One name, two artifacts</h1>
+<p class="subtitle">Rho's in-app operation manual and the bundled install manual are different products.</p>
+<div class="diagram-container">
+<svg viewBox="0 0 1280 720" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="01-app-title 01-app-desc">
+<title id="01-app-title">One name, two artifacts</title>
+<desc id="01-app-desc">Architecture diagram contrasting the five in-app skill declarations read over MCP with the bundled SKILL.md installed into an external Agent's skill directory.</desc>
+<defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bfc0c0"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#f08a59"/></marker>
+<marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#739fdf"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#2d3142"/>
+<rect x="40" y="112" width="520" height="400" rx="8" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.12)" stroke-width="0.8"/>
+<rect x="248" y="116" width="104" height="12" rx="2" fill="#2d3142"/>
+<text x="300" y="125" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">IN-APP · RHO</text>
+<rect x="680" y="112" width="560" height="400" rx="8" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.12)" stroke-width="0.8"/>
+<rect x="856" y="116" width="209" height="12" rx="2" fill="#2d3142"/>
+<text x="960" y="125" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">AGENT MACHINE · npm PACKAGE</text>
+<line x1="288" y1="212" x2="328" y2="212" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="292" y="192" width="32" height="12" rx="2" fill="#2d3142"/>
+<text x="308" y="201" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">SPLIT</text>
+<line x1="176" y1="248" x2="176" y2="296" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="184" y="266" width="48" height="12" rx="2" fill="#2d3142"/>
+<text x="208" y="275" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">EXPOSE</text>
+<line x1="288" y1="332" x2="328" y2="332" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="292" y="312" width="32" height="12" rx="2" fill="#2d3142"/>
+<text x="308" y="321" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">FILT</text>
+<line x1="944" y1="212" x2="992" y2="212" stroke="#f08a59" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+<rect x="950" y="192" width="36" height="12" rx="2" fill="#2d3142"/>
+<text x="968" y="201" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">COPY</text>
+<line x1="1092" y1="248" x2="1092" y2="296" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="1100" y="266" width="42" height="12" rx="2" fill="#2d3142"/>
+<text x="1121" y="275" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">WRITE</text>
+<line x1="992" y1="332" x2="944" y2="332" stroke="#bfc0c0" stroke-width="1.2" marker-end="url(#arrow)"/>
+<rect x="950" y="312" width="36" height="12" rx="2" fill="#2d3142"/>
+<text x="968" y="321" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.06em">READ</text>
+<rect x="64" y="176" width="224" height="72" rx="6" fill="#2d3142"/>
+<rect x="64" y="176" width="224" height="72" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<rect x="72" y="182" width="29" height="12" rx="2" fill="transparent" stroke="#f5f5f5" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="86" y="191" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">SRC</text>
+<text x="176" y="214" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">capabilities.ts</text>
+<text x="176" y="232" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">5 string constants</text>
+<rect x="64" y="296" width="224" height="72" rx="6" fill="#2d3142"/>
+<rect x="64" y="296" width="224" height="72" rx="6" fill="rgba(245,245,245,0.05)" stroke="#bfc0c0" stroke-width="1"/>
+<rect x="72" y="302" width="29" height="12" rx="2" fill="transparent" stroke="#bfc0c0" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="86" y="311" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+<text x="176" y="334" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">skill.list / skill.read</text>
+<text x="176" y="352" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">owner: rho · digest</text>
+<rect x="328" y="176" width="200" height="72" rx="6" fill="#2d3142"/>
+<rect x="328" y="176" width="200" height="72" rx="6" fill="rgba(245,245,245,0.03)" stroke="rgba(245,245,245,0.30)" stroke-width="1"/>
+<rect x="336" y="182" width="36" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.30)" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="354" y="191" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">TEST</text>
+<text x="428" y="214" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">screen-check-skill.ts</text>
+<text x="428" y="232" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">text parity test</text>
+<rect x="328" y="296" width="200" height="72" rx="6" fill="#2d3142"/>
+<rect x="328" y="296" width="200" height="72" rx="6" fill="rgba(245,245,245,0.03)" stroke="rgba(245,245,245,0.30)" stroke-width="1"/>
+<rect x="336" y="302" width="29" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.30)" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="350" y="311" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">WEB</text>
+<text x="428" y="334" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Plugins page</text>
+<text x="428" y="352" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">owner === rho</text>
+<rect x="704" y="176" width="240" height="72" rx="6" fill="#2d3142"/>
+<rect x="704" y="176" width="240" height="72" rx="6" fill="rgba(240,138,89,0.10)" stroke="#f08a59" stroke-width="1"/>
+<rect x="712" y="182" width="29" height="12" rx="2" fill="transparent" stroke="#f08a59" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="726" y="191" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">PKG</text>
+<text x="824" y="214" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">skills/rho/SKILL.md</text>
+<text x="824" y="232" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">7 refs · 848 lines</text>
+<rect x="992" y="176" width="200" height="72" rx="6" fill="#2d3142"/>
+<rect x="992" y="176" width="200" height="72" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<rect x="1000" y="182" width="29" height="12" rx="2" fill="transparent" stroke="#f5f5f5" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="1014" y="191" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">CLI</text>
+<text x="1092" y="214" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">rho --install-skill</text>
+<text x="1092" y="232" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">src/cli.ts:168</text>
+<rect x="992" y="296" width="200" height="72" rx="6" fill="#2d3142"/>
+<rect x="992" y="296" width="200" height="72" rx="6" fill="rgba(245,245,245,0.05)" stroke="#bfc0c0" stroke-width="1"/>
+<rect x="1000" y="302" width="29" height="12" rx="2" fill="transparent" stroke="#bfc0c0" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="1014" y="311" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">DIR</text>
+<text x="1092" y="334" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">~/.dsh/skills/rho</text>
+<text x="1092" y="352" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">symlink on this machine</text>
+<rect x="704" y="296" width="240" height="72" rx="6" fill="#2d3142"/>
+<rect x="704" y="296" width="240" height="72" rx="6" fill="rgba(245,245,245,0.03)" stroke="rgba(245,245,245,0.30)" stroke-width="1"/>
+<rect x="712" y="302" width="36" height="12" rx="2" fill="transparent" stroke="rgba(245,245,245,0.30)" stroke-opacity="0.4" stroke-width="0.8"/>
+<text x="730" y="311" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.08em">READ</text>
+<text x="824" y="334" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">External Agent</text>
+<text x="824" y="352" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">install / connect manual</text>
+<text x="620" y="316" fill="#949eb2" font-size="32" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">&#8800;</text>
+<text x="620" y="340" fill="#949eb2" font-size="7" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle" letter-spacing="0.14em">NOT THE SAME</text>
+<line x1="40" y1="620" x2="1240" y2="620" stroke="rgba(245,245,245,0.12)" stroke-width="0.8"/>
+<text x="40" y="640" fill="#bfc0c0" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.18em">LEGEND</text>
+<rect x="40" y="652" width="14" height="12" rx="2" fill="rgba(240,138,89,0.10)" stroke="#f08a59" stroke-width="1"/>
+<text x="62" y="661" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Bundled SKILL.md</text>
+<rect x="280" y="652" width="14" height="12" rx="2" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<text x="302" y="661" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">In-app declaration</text>
+<rect x="520" y="652" width="14" height="12" rx="2" fill="rgba(245,245,245,0.05)" stroke="#bfc0c0" stroke-width="1"/>
+<text x="542" y="661" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Disk / symlink</text>
+<rect x="760" y="652" width="14" height="12" rx="2" fill="rgba(245,245,245,0.03)" stroke="rgba(245,245,245,0.30)" stroke-width="1"/>
+<text x="782" y="661" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Consumer</text>
+<line x1="1000" y1="658" x2="1024" y2="658" stroke="#f08a59" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+<text x="1022" y="661" fill="#bfc0c0" font-size="8.5" font-family="'Geist', system-ui, sans-serif">Primary install path</text>
+</svg>
+</div>
+<div class="brief">①(a) 是 <code>src/capabilities.ts</code> 里的 5 条字符串常量（<code>rho.workspace</code> 1.7、<code>rho.person-files</code>、<code>rho.analysis-run</code>、<code>rho.task-map</code>、<code>rho.screen-check</code>），带 digest，由 <code>skill.list</code> 读出、<code>skill.read</code> 校验；Plugins 页筛 <code>owner === 'rho'</code>。<br>①(b) 是随 npm 包发布的 <code>skills/rho/SKILL.md</code> + 7 个 references（共 848 行），由 <code>rho --install-skill &lt;dir&gt;</code> 拷进某个 Agent 的 skills 目录；本机 <code>~/.dsh/skills/rho</code> 是软链。<br>两者都叫「Rho 的 skills」，但一个是 Rho 内 Agent 通过 MCP 读的操作说明书，另一个是给 Rho 外面的 Agent 读的安装/接入手册 —— 混淆主要出在这里。</div>
+<p class="note">src/capabilities.ts:63-350 · src/screen-check-skill.ts:27 · src/background.ts:147 · src/cli.ts:168 · web/plugins.tsx:207</p>
+</div>
+</body>
+</html>

@@ -25,9 +25,9 @@ application use. Agents use native tools normally; Rho connects shared workspace
 uses Core only for selected managed operations or activity observation.
 
 A specific analysis workflow is project code or an acceptance example, not a
-plugin. The [plugin extraction plan](docs/PLUGIN-EXTRACTION.md) applies the
+plugin. [Architecture](docs/ARCHITECTURE.md) and the
 [capability model](https://github.com/YuLab-SMU/Rho-plugins/blob/main/docs/PLUGIN-MODEL.md)
-to the backend. Version 0.4 independently packages eight selected capabilities and keeps workflow
+define the reusable plugin boundary. Version 0.4 independently packages eight selected capabilities and keeps workflow
 actions and recipes outside those packages; an ordinary R project and the original analysis use the same declared
 execution, dependency, resource and selection contracts.
 

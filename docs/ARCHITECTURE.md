@@ -28,11 +28,9 @@ The [Plugins capability model](https://github.com/YuLab-SMU/Rho-plugins/blob/mai
 defines reusable plugin ownership and optional entries. A plugin may contribute
 several views over one state owner. Specific analysis workflows remain project
 scripts/recipes or acceptance examples; their dataset, design, contrast and
-sequencing do not belong in the base catalog or application routing. The
-[extraction plan](PLUGIN-EXTRACTION.md) records removal of the 0.1 coupling and
-the gates before plugin UI integration. The 0.4 application selects eight independent plugin packages and retains the
-0.2 action/view contracts;
-[extraction acceptance](EXTRACTION-ACCEPTANCE.md) records their actual consumers.
+sequencing do not belong in the base catalog or application routing. The earlier 0.1 extraction plan and acceptance records (in Git history) removed
+0.1 coupling and established the independent plugin package boundary retained from 0.4 onward;
+see [Code: plugin connections](code-guide/CODE-PLUGIN-CONNECTIONS.md) for the current module map.
 
 Each component declares the schemas of the operations it owns in a pure package
 entry (`./operations`), which carries no implementation. Rho snapshots those entries
@@ -120,16 +118,15 @@ and Harness sessions from the dsh-rho observation. Continuing one loads that nat
 session over ACP; Rho adds no session identity of its own. While another process
 holds the session (Claude Code's live-session registry, Codex's thread lock, a
 Harness turn in progress), Rho refuses to write into it and offers a copy (ACP fork)
-instead ([episode](SESSION-CONTINUITY-EPISODE.md)). A conversation started or
+instead. A conversation started or
 continued in Rho has the Agent panel as its input, and outlives the panel, a
 reload and a service restart. A message whose outcome Rho did not observe stays
 unknown and is not sent again. Agent 0.4.11 owns the Claude and Codex ACP connections,
 permission requests and session loading; it retains each tool's bounded human title,
 ACP category and identifying input so the application can present the action without
 reading native output. Rho owns the durable message identity, transcript and local input. Rho MCP calls retain their project grant;
-Native tools retain their Agent's own permissions and OS authority. ACP session
-IDs are kept separately from unobserved native transcript IDs. Core is unchanged.
-The [ACP episode](ACP-EPISODE.md) records the actual cancellation and recovery scope.
+Native tools retain their Agent's own permissions and OS authority. ACP session IDs are kept separately from unobserved native transcript IDs. Core is unchanged.
+Cancellation and recovery scope are summarized in [Status](STATUS.md).
 An external client can select the Agent plugin's stdio relay to expose a bounded
 session projection under its project. Rho reads that projection without acquiring
 the input, permissions or process lifetime. Existing sessions load in their original

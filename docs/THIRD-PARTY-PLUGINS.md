@@ -5,7 +5,7 @@ operations, Skills and standalone HTML views; it does not require rebuilding Rho
 or becoming a base dependency. The first consumer is the optional
 [sclet adapter](https://github.com/YuLab-SMU/Rho-plugins/tree/main/examples/sclet-plugin).
 Its scientific implementation remains in sclet and its objects remain in the
-project's shared R session. See the [observed episode](THIRD-PARTY-PLUGINS-EPISODE.md).
+project's shared R session. See [Status](STATUS.md) for current checks and limits.
 
 Runtime package installation is included in Rho 0.5.5. User-configured remote
 markets are source functionality after 0.5.6. Build the current checkout with
@@ -117,7 +117,7 @@ refresh/update and tarball entries in markets are not supported in this pass;
 direct package installation still accepts tarballs. An index is publisher metadata,
 not a signature or proof of package validity. This Rho `apiVersion: 1` index is
 separate from the [Harness index](../site/market/index.json); the formats are not
-interchangeable. See the [observed market episode](PLUGIN-MARKETS-EPISODE.md).
+interchangeable. See [Status](STATUS.md) for verified market flows.
 
 ## Create a package
 

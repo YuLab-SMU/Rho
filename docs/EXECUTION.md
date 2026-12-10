@@ -11,7 +11,7 @@ documented public CLI. Core owns the managed execution contract and the resident
 Host. The first-release local Rho service invokes that CLI; the browser WebUI uses
 the service's scoped application operations. This document owns the application
 side of that boundary: request identity, the exit-code state machine, Host lifetime
-and bounded observation. The [backend plan](BACKEND-FIRST.md) selects versioned
+and bounded observation. [Headless backend](HEADLESS.md) selects versioned
 HTTP JSON and SSE for the application service; concrete authentication and library
 versions remain to be implemented under the
 [technology boundary](TECHSTACK.md#local-service-and-workspace).
@@ -92,7 +92,7 @@ Host, and none of their lifetimes is a reason to stop or restart it.
   so Rho starts it with `RHO_CORE_STOP_FILE` and creates that file instead of sending
   SIGTERM. A Host serves one pipe instance at a time; a call that finds it busy is
   not delivered (exit 3) and is tried up to five times
-  ([Windows episode](WINDOWS-0.5.2-EPISODE.md)).
+  (see [Status](STATUS.md)).
 
 Reads are bounded observations. A read never starts or recovers a Host or a native
 session.

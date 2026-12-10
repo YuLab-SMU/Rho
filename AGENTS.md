@@ -19,7 +19,7 @@ Read [Status](docs/STATUS.md), [Architecture](docs/ARCHITECTURE.md),
 [documentation index](docs/README.md) first.
 Rho contains a versioned local backend, client and headless acceptance scripts.
 Read [Headless backend](docs/HEADLESS.md) and its
-[acceptance record](docs/BACKEND-ACCEPTANCE.md). The current browser implementation is described in [Frontend](docs/FRONTEND.md).
+[acceptance record](docs/records/BACKEND-ACCEPTANCE.md). The current browser implementation is described in [Frontend](docs/FRONTEND.md).
 For product, interface and plugin work, read [Development](docs/DEVELOPMENT.md):
 work advances in stages, and each next step comes from analyzing the result of the
 last one.

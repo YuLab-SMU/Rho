@@ -23,7 +23,7 @@ views, returning to a project or reconnecting must preserve acknowledged work an
 must not silently rerun it. Exports contain actual artifacts and provenance.
 
 Current code and behavioral tests implement this flow, and the
-[base-R episode](BASE-R-EPISODE.md) has run it with a real Agent. Whether people can
+[base-R episode](records/BASE-R-EPISODE.md) has run it with a real Agent. Whether people can
 follow it from the screens is the open question below.
 
 ## How the roadmap advances
@@ -36,8 +36,8 @@ vocabularies or visual values ahead of those results.
 
 ### Research evaluation track
 
-The current research track is the [M5 research evaluation pilot](M5-RESEARCH-PLAN.md),
-organized within the [Rho bioscience research roadmap](BIOSCI-RESEARCH-ROADMAP.md).
+The current research track is the [M5 research evaluation pilot](research/M5-RESEARCH-PLAN.md),
+organized within the [Rho bioscience research roadmap](research/BIOSCI-RESEARCH-ROADMAP.md).
 It begins with an internal capability comparison on two task families and uses the
 pilot review to decide whether the native workflow comparison is ready. The three
 evidence layers remain separate while this work moves from system observations toward
@@ -45,7 +45,7 @@ researcher-use and scientific-quality evidence.
 
 ### Now: can a person read the answer?
 
-The [2026-10-25 base-R run](BASE-R-EPISODE.md#review-of-the-2026-10-25-run) showed
+The [2026-10-25 base-R run](records/BASE-R-EPISODE.md#review-of-the-2026-10-25-run) showed
 that a real Agent can answer an anchored question, change the analysis, run it and
 link the new results, and that the person's place and work survive a disconnection.
 It also showed that the screens do not present the answer. The change between the
@@ -80,7 +80,7 @@ Future changes should follow a concrete user need. Project Notebook would need a
 real content/structure owner and stable page identities before its interface can
 claim those capabilities; a frontend text field does not supply that owner. A
 conversation started in Rho has one: Rho holds its input and connects the selected
-Claude or Codex session ([episode](ACP-EPISODE.md)), while sessions started elsewhere
+Claude or Codex session, while sessions started elsewhere
 keep their own input.
 
 The current delivery is an unsigned local npm package and WebUI. Registry publication

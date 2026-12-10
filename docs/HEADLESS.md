@@ -14,11 +14,7 @@ execution only for a concrete need for continuity or a retained application run.
 Activity observation remains independent of managed execution.
 Analysis recipes and scientific checkers are external consumers, excluded from
 the application and Plugins npm packages. The browser consumes the same public capabilities.
-See [extraction](https://github.com/YuLab-SMU/Rho/blob/main/docs/PLUGIN-EXTRACTION.md)
-and [extraction acceptance](EXTRACTION-ACCEPTANCE.md). The
-[split acceptance](PLUGIN-SPLIT-ACCEPTANCE.md) records the independent package boundary.
-The [0.4 boundary review](PLUGIN-BOUNDARY-ACCEPTANCE.md) records the follow-up decoupling.
-The public contract lists each owner’s HTTP operations. Current browser behavior
+The public contract lists each owner’s HTTP operations; earlier extraction and split acceptance records remain in Git history. Current browser behavior
 is documented in [Frontend](FRONTEND.md).
 
 ## Headless collaboration extension
@@ -99,7 +95,7 @@ refused with the running service's address.
 `rho --stop [--stop-sessions] [--state-dir DIR]` (the platform state directory without the flag) stops the service that
 holds that state as Ctrl+C does, from any program; local supervised R and Python sessions keep running across a normal stop or restart unless `--stop-sessions` (or `rho uninstall`) asks to checkpoint idle sessions and end them. On Windows no signal reaches a
 console program from another process, so an Agent that started Rho in the background
-had no orderly way to stop it ([episode](WINDOWS-SETUP-EPISODE.md)). The command leaves
+had no orderly way to stop it. The command leaves
 `service.stop` in the state folder, which the running launcher takes within half a
 second, then waits until the state's writer lock is free and the process that served
 it, named in `connection.json`, has ended. It prints `{"stopped":{"state":…}}`, and the
@@ -118,7 +114,7 @@ code; after 60 s without a ready line it says so and exits 1, leaving the servic
 A state that is already running is refused before anything is started. On Windows the
 service runs under `cmd.exe` with a console that shows no window, so the console programs it
 starts share that console; the service is outside the job that ends `cmd.exe` when the
-command returns ([episode](INSTALL-FEEDBACK-EPISODE.md)). `rho --status [--state-dir DIR]`
+command returns. `rho --status [--state-dir DIR]`
 prints one JSON line: whether a service holds that state, its address, process and lock owner, whether
 the address answers, the log, a note on how the last service ended (in order, with its
 `by` and `at`, or without a shutdown line), and the other services that announced
@@ -138,7 +134,7 @@ outside the projects folder it calls `project.open` with the folder's full path,
 state's operator credential may do: the folder becomes a project of the local person's tab
 alone (`selectedProjects`, as a folder chosen in the system dialog), kept across restarts. A tab
 or an Agent still names folders inside its root. An earlier Rho refuses the full path, and the
-command says how to proceed ([episode](OUTSIDE-AGENT-EPISODE.md)).
+command says how to proceed.
 
 `rho tool index|resolve|call|read|graph_read [INPUT | -] --as NAME [--project FOLDER]` serves an Agent whose
 client cannot load the MCP server in the current session. It grants the project to session NAME
@@ -233,7 +229,7 @@ Agent and tells the Agent the rest in its reply:
 It returns the prompt and the command, without credential contents. Reading or
 copying starts no Agent, grants no access and edits no client configuration. The
 Agent uses its own supported configuration mechanism and writes its own entry; the
-ready entries only spare it the search. The [connection episode](AGENT-CONNECT-EPISODE.md)
+ready entries only spare it the search. Historical connection trial records in Git history
 records the actual clients checked and the limits.
 
 The running service's operator connection also grants one project to a named Agent
@@ -301,7 +297,7 @@ and configured MCP servers, with native permission settings; it no longer disabl
 built-in tools or forces `dontAsk`. Rho MCP calls keep their existing grant. The
 noninteractive CLI cannot answer a new native permission prompt; use ACP when
 interactive permission choices are needed. Configuration changes do not migrate
-sessions. See the [ACP episode](ACP-EPISODE.md) for limits and recovery semantics.
+sessions. See [Status](STATUS.md) for current limits and recovery semantics.
 
 `--agent-backend codex-acp` selects Codex as the service default; `--codex PATH` /
 `RHO_CODEX` optionally selects its native CLI, otherwise `codex` on `PATH`, just as
@@ -334,7 +330,7 @@ of new conversations. Each conversation records the command it started with, so 
 continues with the same Agent. `--acp-command '<argv JSON>'` / `RHO_ACP_COMMAND` still
 names one ACP Agent at start (`acp`); without it, `dsh acp` is used when Harness's `acp`
 profile is installed. A Harness session in the folder continues only through Harness's own
-ACP command, named at start or added. See the [episode](AGENTS-IN-RHO-EPISODE.md).
+ACP command, named at start or added.
 
 | Protected resource | Configuration and default | Exhaustion |
 | --- | --- | --- |
@@ -581,13 +577,11 @@ RHO_CORE_BINARY=/absolute/rho-core npm test
 RHO_CORE_BINARY=/absolute/rho-core npm run acceptance -- \
   /absolute/trial /absolute/explicit-project
 RHO_CORE_BINARY=/absolute/rho-core npm run recovery
-RHO_CORE_BINARY=/absolute/rho-core npm run agent
 npm run pack:local -- --core darwin-arm64=/absolute/mac/rho-core \
   --core linux-x64=/absolute/linux-x64/rho-core --core linux-arm64=/absolute/linux-arm64/rho-core \
   --core win32-x64=/absolute/win32-x64/rho-core.exe \
   --core-source /absolute/Rho-core --plugins /absolute/Rho-plugins
-node scripts/install-acceptance.mjs /absolute/rho-workspace-rho-0.5.2.tgz \
-  /absolute/ordinary-project /absolute/paired-project
+node scripts/ci-install-check.mjs /absolute/candidate-dir /absolute/ordinary-project
 ```
 
 The same packaged acceptance runner reads an explicit project specification and
@@ -612,9 +606,9 @@ other file is platform-neutral JavaScript: a native Node addon (`.node`) fails p
 The packer writes `SHA256SUMS` beside the tarball and composition. `--select-plugins documents,files` builds a reduced artifact
 with other capability packages physically absent. A separate
 `--select-plugins files,r` artifact exercises exported object reads with no editor
-or dependency checker installed. `scripts/plugin-install-acceptance.mjs` accepts
-either reduced tarball and checks its physical dependency inventory and no-Host
-behavior. Only Tables installs csv-parse;
+or dependency checker installed. `test/plugin-presentation.test.mjs` and
+`test/prune-bundled.test.mjs` check reduced plugin inventories, bundled dependency
+pruning and no-Host behavior. Only Tables installs csv-parse;
 only Agent installs the MCP SDK. The sidecar
 records source commits/trees, build-input and lock hashes, binary/package digests
 and platform, plus each selected plugin tarball identity. It does not build Core, sign or publish to a registry. Direct
@@ -701,8 +695,7 @@ Run the explicit synthetic recipe from this source checkout after building owner
 and Rho sequentially:
 
 ```sh
-RHO_NATIVE_MODEL=1 RHO_NATIVE_EVIDENCE=work/your-new-trial \
-  node scripts/native-artifact-acceptance.mjs
+npm run test:native
 ```
 
 It uses the existing private Claude environment, explicitly selects
@@ -1096,7 +1089,7 @@ format does not restore a workspace or run an analysis.
 
 New capture/export limits can be lowered through `--limits`; observation diagnostics
 expose them. Table/text previews are bounded to 200 rows, 20 columns and 64 KiB.
-See the [episode](REVIEW-EVIDENCE-EPISODE.md) for actual trials and open user observation.
+See [Status](STATUS.md) for current trials and open user observation.
 
 ### File descriptions while a message runs
 
@@ -1272,5 +1265,5 @@ and its own `SSM_*` settings in the service's environment choose its registry. T
 operations `kernel.places`, `kernel.place.set`, `kernel.place.check`, `kernel.place.list` and
 `kernel.place.copy` name and check places, choose where each language runs, and list and copy
 a place's files; `kernel.servers` and `kernel.server.skill` read the servers serverctl manages
-and the skills bound to each. The [remote episode](REMOTE-EPISODE.md) records how a session
+and the skills bound to each. Historical remote-server trial records in Git history describe how a session
 runs there and ends, and how a server's skills are used.

@@ -9,7 +9,7 @@ figures and selected-result questions.
 The 0.1.9 adapter observes existing and new Harness conversations in the matching
 project. Rho source after 0.5.6 reads that native record in **Agent → Conversations**,
 **Graph**, **Console**, the answer board and the session's **Studio**, including its
-original Notebook cells. The [external work episode](EXTERNAL-WORK-EPISODE.md)
+original Notebook cells. Historical external-work episode records in Git history
 records that Desktop check. The npm 0.5.6 WebUI predates these process-view
 changes; installing the adapter alone does not replace that application build.
 **Connections** is for project access setup; it does not count conversations.
@@ -23,10 +23,10 @@ tarball, Git and npm pass on **Harness 0.2.2-rc.5**. The last full Desktop UI ch
 **Harness 0.2.2-rc.1** and its version-4 session log on macOS with the 0.1.6 source. The
 0.1.7+ settings page has been built, packed and loaded in a disposable profile, while its
 rendered card has not yet been observed in a running Desktop. The earlier
-[external conversation episode](EXTERNAL-CONVERSATIONS-EPISODE.md) checked 0.1.5 with
+The 0.1.5 external-conversation trial (archived in Git history) checked 0.1.5 with
 **Harness 0.2.1-rc.5**, retaining its own failures and scope. The earlier
-[project matching check](DSH-RHO-EPISODE.md#conversation-project-matching) and
-[real model loop](DSH-RHO-EPISODE.md#reuse-the-whole-rho-application) retain their
+project matching checks and
+the real model loop (archived in Git history) retain their
 own scope. TUI and other systems remain unverified for this adapter.
 
 ## Public package and index
@@ -70,7 +70,7 @@ added explicitly. A bundle installed from a Git target, a tarball or this index 
 no **Versions** section in Harness: the update control is limited to packages
 installed from a registry spec under their own name. Upgrading such an install is
 the off/uninstall/install sequence below. The
-[public verification record](EXTERNAL-CONVERSATIONS-EPISODE.md#verification-and-delivery) records
+Earlier public verification records (archived in Git history) record
 fresh installation and index validation separately from the workspace check.
 
 ## Prepare Rho and its project grant
@@ -269,5 +269,5 @@ Reconnect Harness without restarting another person's Rho or Notebook.
 
 See the [package README](https://github.com/YuLab-SMU/Rho/blob/751277cfdc847e0cc33172aa787c733ae56c98b1/adapters/dsh-rho/README.md)
 for the connection and resource bounds, and the
-[public distribution record](EXTERNAL-CONVERSATIONS-EPISODE.md#verification-and-delivery) for the
+earlier public distribution records in Git history for the
 fixed source and installation evidence.

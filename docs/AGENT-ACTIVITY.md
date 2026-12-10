@@ -4,7 +4,7 @@
 shows selected Claude Code and dsh observations retained by Core; it is read only
 while open, and opening it brings it into view. It shows tool requests,
 corresponding returns, refusals, native exit codes and output files. Opening this view sends no message and starts no Agent or Host; a session
-is continued from Conversations ([session continuity](SESSION-CONTINUITY-EPISODE.md)).
+is continued from Conversations (see [Frontend](FRONTEND.md)).
 
 ## Connect an existing session
 
@@ -103,10 +103,10 @@ reopens the saved version without running the analysis.
 
 ## Real episode and review
 
-Run from the source checkout with the selected clients and gateway configuration:
+Run the automated native observation and activity checks from the source checkout:
 
 ```sh
-RHO_CORE_BINARY=/absolute/rho-core npm run acceptance:agent-activity
+RHO_CORE_BINARY=/absolute/rho-core node --test test/agent-observation.test.mjs test/external-work.test.mjs
 ```
 
 The harness creates disposable projects and private client configurations. Both

@@ -6,7 +6,7 @@
 [Rho-plugins](https://github.com/YuLab-SMU/Rho-plugins) and
 [Rho](https://github.com/YuLab-SMU/Rho) independently own their source and commits.
 Rho selects and assembles the application. A versioned backend and local npm
-assembly are implemented; [backend acceptance](BACKEND-ACCEPTANCE.md) records the
+assembly are implemented; [backend acceptance](records/BACKEND-ACCEPTANCE.md) records the
 selected headless composition separately from the pending browser product.
 
 Before publishing, inspect the actual remote URL, branch, selected commit,
@@ -34,7 +34,7 @@ are not among them: conversations drive the person's installed Claude Code or Co
 and the adapters' optional platform binaries are left out. The packer emits immutable
 source/tree, input, lock and artifact digests; installed acceptance runs outside
 the source checkouts. See [assembly instructions](HEADLESS.md#budgets-verification-and-assembly)
-and [accepted scope](BACKEND-ACCEPTANCE.md).
+and [accepted scope](records/BACKEND-ACCEPTANCE.md).
 
 This delivery is an unsigned local tarball, on macOS arm64 until 0.5.2 and since then also on
 Linux x64 and arm64, with external Node and Python prerequisites; R is needed only for R execution. Browser assets, npm registry namespace/channel rights,
@@ -48,7 +48,7 @@ desktop distribution or require creating Rho-releases.
 The independent **dsh-rho 0.1.5 prototype** is distributed as a prebuilt package
 from an immutable Git commit, through the
 [Rho Harness index](https://yulab-smu.top/Rho/market/index.json). Its
-[distribution record](EXTERNAL-CONVERSATIONS-EPISODE.md#verification-and-delivery) separates the
+distribution record (archived in Git history) separates the
 source, packed file inventory, public installation and index checks. The index
 is generated from the selected commit's manifest and timestamp; it does not
 follow `main` at install time. This is Rho’s own index, added explicitly in
@@ -59,7 +59,7 @@ signed application distribution below.
 
 The **0.1.6 source candidate** is separately checked in Harness Desktop 0.2.2-rc.1.
 Its [guide](DEEPSEEK-HARNESS.md#public-package-and-index) gives a fixed Git target;
-the [external work episode](EXTERNAL-WORK-EPISODE.md) records the local WebUI update,
+the local WebUI update is recorded in Git history,
 without a new npm application delivery. From **0.1.7** the adapter also publishes to npm as
 `dsh-rho` via [`publish-dsh-rho.yml`](../.github/workflows/publish-dsh-rho.yml) (Trusted
 Publishing from 0.1.8 onward). Version **0.1.9** (commit `751277cf`, tag `dsh-rho-v0.1.9`,
@@ -145,10 +145,8 @@ is not application support.
 Install into a new directory with Node 22.22.x and Python 3 available. Claude Code
 or Codex and its configured provider are prerequisites for conversations; base R
 is needed for the R episodes. Rho does not install Agent credentials or silently
-replace runtimes. The [accepted preview](PREVIEW-0.5.1.md) records the fixed artifact, checksums,
-component inventory and outside-checkout checks.
-The [review episode](REVIEW-EVIDENCE-EPISODE.md) describes capability evidence and
-separate offline-reader acceptance. No public npm, signing or Rho-releases action
+replace runtimes. The accepted 0.5.1 preview and review records (archived in Git history) record the fixed artifact, checksums,
+component inventory, outside-checkout checks and offline-reader acceptance. No public npm, signing or Rho-releases action
 is included. Independent researcher observation remains a separate follow-up.
 
 ## Version 0.5.2 candidate
@@ -156,8 +154,7 @@ is included. Independent researcher observation remains a separate follow-up.
 The form is still an unsigned npm tarball with a local WebUI, explicitly selected
 digest-checked Cores, and an installation that downloads nothing. One tarball now serves
 macOS arm64, Linux x64 and Linux arm64: it carries one Core per platform from one Core commit,
-Linux's statically linked, and startup selects this machine's
-([platforms episode](PLATFORMS-0.5.2-EPISODE.md)). The current candidate is 16,854,000 bytes. The Agent clients
+Linux's statically linked, and startup selects this machine's. The current candidate is 16,854,000 bytes. The Agent clients
 are no longer in it. Conversations and the external relay drive the person's installed
 Claude Code or Codex (`--claude`/`--codex`, `RHO_CLAUDE`/`RHO_CODEX`, else `PATH`). A
 missing client is named, not replaced. Rho pins the ACP adapters; the client versions are
@@ -172,12 +169,10 @@ npm install --prefix "$HOME/rho-0.5.2" --omit=dev --ignore-scripts /absolute/rho
 "$HOME/rho-0.5.2/node_modules/.bin/rho" --root "$HOME/rho-projects" --state-dir "$HOME/.rho-0.5.2" --open
 ```
 
-The [packing episode](PACKAGE-0.5.2-EPISODE.md) records leaving out the Agent clients, real
-Claude and Codex conversations and open items; the [platforms episode](PLATFORMS-0.5.2-EPISODE.md)
-records the current candidate's installation on macOS, Debian 12 arm64, Ubuntu 25.04 x64 and
+Earlier 0.5.2 packing and platform records (archived in Git history) record leaving out the Agent clients, real
+Claude and Codex conversations, open items, and installation on macOS, Debian 12 arm64, Ubuntu 25.04 x64 and
 Rocky 8 x64. Linux Agent conversations and real x86_64 hardware are unverified. A Windows x64
-candidate from the same Core commit is packed and installed separately
-([Windows episode](WINDOWS-0.5.2-EPISODE.md)). On Windows, in PowerShell:
+candidate from the same Core commit is packed and installed separately. On Windows, in PowerShell:
 
 ```powershell
 Get-FileHash rho-workspace-rho-0.5.2.tgz -Algorithm SHA256   # compare with SHA256SUMS
@@ -199,7 +194,7 @@ arm64, Linux x64 and Windows x64, and packs one candidate with all four Cores. E
 platforms installs it offline with an empty npm cache and runs `scripts/ci-install-check.mjs`: the
 launcher with its own Core and the shipped project, then the packaged recovery and ordinary-project
 acceptances. The composition names the run that packed it. What the first runs found is in the
-[CI episode](CI-EPISODE.md).
+[CI episode](records/CI-EPISODE.md).
 
 The package is `@rho-workspace/rho`; the source checkout stays private and the staged package is
 public. A `v*` tag naming the version in `package.json` runs
@@ -218,11 +213,11 @@ deployment; it has no required reviewer, so a tag whose run passes publishes wit
 person. Run by hand on `main`, the release rehearses everything but the publication. The npm
 organization `rho-workspace` and a token that can publish there without a one-time password must
 exist before the first tag. `@rho-workspace/rho@0.5.2` and `0.5.3` were published this way on
-2026-11-02, and `0.5.4` on 2026-11-05, with provenance ([CI episode](CI-EPISODE.md#publication)).
+2026-11-02, and `0.5.4` on 2026-11-05, with provenance ([CI episode](records/CI-EPISODE.md#publication)).
 Since July 2026 npm scans a version before serving it, so a release is installable only when the
 registry serves it: 0.5.4 appeared 55 minutes after `npm publish` returned.
 
-The 0.5.5 [external-conversation delivery](EXTERNAL-CONVERSATIONS-EPISODE.md#verification-and-delivery)
+The 0.5.5 external-conversation delivery (recorded in Git history)
 passed the same CI and offline installation checks, then published the retained
 candidate with provenance on 2026-11-06. The registry served it about 17 minutes
 later; the downloaded bytes matched the tested candidate and were installed
@@ -253,9 +248,9 @@ built. The demo keeps its earlier build: on its tour the current WebUI asks for
 
 Version 0.5.8 selects the same Core, `8bed8ef`, and Plugins, `ce1185f`, as 0.5.7, with Rho's
 commits since `v0.5.7`: `rho … --background`, `--status`, `--install-skill`, `--version` and a
-setup page without scripts ([setup reports](INSTALL-FEEDBACK-EPISODE.md)); `rho open` and
-`rho tool` for Agents outside Rho ([outside Agents](OUTSIDE-AGENT-EPISODE.md)); and the Skill's
-WorkBuddy guidance. The [WorkBuddy connector](WORKBUDDY-CONNECTOR-EPISODE.md) asks for 0.5.8 or
+setup page without scripts; `rho open` and
+`rho tool` for Agents outside Rho; and the Skill's
+WorkBuddy guidance. The WorkBuddy connector (`adapters/workbuddy-rho`) asks for 0.5.8 or
 later. Before its tag the suite passed 343 of 346 on macOS arm64 (3 skipped, Windows only).
 
 [CI 42750253162](https://github.com/YuLab-SMU/Rho/actions/runs/42750253162) passed all 18 jobs on
@@ -276,7 +271,7 @@ with Rho's commits since `v0.5.8`: a Codex conversation continues in Rho past it
 R figures draw in browsers that parse SVG with libxml2 (Safari, WorkBuddy); a conversation's
 Studio shows fewer things at once; a table names its missing row key at its row count; and a
 project lists only the Codex sessions that ran in its own folder, where a project made after the
-example had listed the example's ([episode](SESSION-CONTINUITY-EPISODE.md#another-projects-codex-sessions)).
+example had listed the example's.
 Before its tag the suite passed 345 of 348 on macOS arm64 (3 skipped, Windows only). The last CI
 run on `main` before it, on `55d677c8`, failed one Windows test, `agent-observation`: a Core
 command right after the Host's ready line found no named pipe (`host_unavailable`), the Windows
@@ -292,7 +287,7 @@ still served 0.5.8 shortly after 12:24 UTC and served 0.5.9, with that shasum, a
 an hour after publication. A fresh install from the registry into a disposable prefix took 5 s
 and `rho --version` said 0.5.9; with that installed package, a project made after the example
 listed none of the example's Codex sessions in Chrome, and the example kept both. The site's front
-page and documentation home now [read the version from npm](DOCS-SITE-EPISODE.md#the-release-npm-serves-read-when-the-page-opens):
+page and documentation home now read the version from npm:
 they named 0.5.9 at 12:43 UTC with no deployment for it. The setup page and Skill were deployed
 the same day.
 

@@ -139,7 +139,7 @@ unverified.
 **Look across runs.** A problem seen once gets a local fix. A problem that recurs in a
 second episode or consumer is a candidate for a shared change and a written lesson.
 
-The [base-R review](BASE-R-EPISODE.md#review-of-the-2026-10-25-run) is a worked
+The [base-R review](records/BASE-R-EPISODE.md#review-of-the-2026-10-25-run) is a worked
 example of this analysis.
 
 ## Improve
@@ -191,7 +191,7 @@ criterion, and it does not prescribe a style.
 
 ## Record what was learned
 
-- An **episode record**, such as the [Base-R episode](BASE-R-EPISODE.md), keeps the
+- An **episode record**, such as the [Base-R episode](records/BASE-R-EPISODE.md), keeps the
   setup, how to rerun it, the evidence of each run and each run's review:
   observations, analysis, decision and what the next run should show. Add a review
   for every run and keep the earlier ones, so that the trajectory stays visible.
@@ -244,7 +244,7 @@ needs regression tests. Only executed checks count, each for its recorded scope.
   touches; synthetic key events alone do not show native input behavior.
 - **Layout**: `rho-screen-check <url or page.html>` opens the page at 1440, 1024, 768 and
   390 CSS px and writes a screenshot and `report.json` for each. It reports what the page
-  does; read each screenshot yourself for what a person can follow ([record](SCREEN-CHECK-EPISODE.md)).
+  does; read each screenshot yourself for what a person can follow (`rho-screen-check`).
 - **Suites**: `acceptance:frontend`, `acceptance:base-r`, `acceptance:interaction`,
   `acceptance:continuity`, `acceptance:shell`, `acceptance:plugin-dx` and the owner
   suites supply bounded evidence; read their assertions before claiming coverage.
@@ -254,7 +254,7 @@ needs regression tests. Only executed checks count, each for its recorded scope.
   case's prompt to a real Agent through the Agent panel's own operation N times in
   parallel, each run with an owned service and a disposable project, and tallies where
   scripts ran, the shell commands, which saved images are figures and which CSVs the
-  answer board previews ([Script runs](SCRIPT-RUNS-EPISODE.md#trials)). Ask questions
+  answer board previews. Ask questions
   about what Agents do this way: one hand-driven run shows that something can happen,
   several runs how often. Drive the browser when a screen changed.
 - **People**: usability claims need target users doing the episode without

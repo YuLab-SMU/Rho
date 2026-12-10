@@ -1,9 +1,10 @@
 #!/usr/bin/env node
-// Assemble the public documentation site from docs/*.md and check its coverage.
+// Assemble the public documentation site from docs/ and check its coverage.
 //
-// docs/ stays the single source of truth. This script copies each Markdown file
-// into site/content/<section>/, rewrites its links so they resolve inside the
-// site, records the exact source of every published page, and fails when a
+// docs/ stays the single source of truth. This script discovers Markdown files in
+// docs/ and its published subdirectories (code-guide/, research/, records/), copies
+// each page into site/content/<section>/, rewrites relative links using real file
+// resolution, records the exact source of every published page, and fails when a
 // document is neither published nor explicitly withheld.
 //
 //   node scripts/docs-site.mjs            assemble site/content
@@ -36,20 +37,33 @@ const SECTIONS = {
     'TECHSTACK',
     'DEVELOPMENT',
     'ROADMAP',
-    'BIOSCI-RESEARCH-ROADMAP',
-    'FOUNDATION-REPAIR-PLAN',
-    'FOUNDATION-REPAIR-AUDIT',
     'AGENT-ACTIVITY',
     'CODE-GUIDE',
     'CODE-ARCHITECTURE',
+    'BIOSCI-RESEARCH-ROADMAP',
   ],
-  reference: ['HEADLESS', 'FRONTEND', 'STATUS', 'RELEASE', 'PLUGIN-AUTHORING', 'THIRD-PARTY-PLUGINS', 'DEEPSEEK-HARNESS', 'SKILLS-MAP', 'RHO-0.5.10-TUTORIAL', 'RHO-0.5.11-TUTORIAL', 'M5-RESEARCH-PLAN', 'CODE-PLUGIN-CONNECTIONS', 'CODE-AGENT-PERSON', 'CODE-PLUGIN-AUTHORING'],
+  reference: [
+    'STATUS',
+    'HEADLESS',
+    'FRONTEND',
+    'TUTORIAL',
+    'RELEASE',
+    'PLUGIN-AUTHORING',
+    'THIRD-PARTY-PLUGINS',
+    'DEEPSEEK-HARNESS',
+    'SKILLS-MAP',
+    'CODE-PLUGIN-CONNECTIONS',
+    'CODE-AGENT-PERSON',
+    'CODE-PLUGIN-AUTHORING',
+    'M5-RESEARCH-PLAN',
+  ],
 };
 
-// Withheld on purpose: the index is replaced by the site's own navigation, the
-// JSON is a machine record, and design/ is a withdrawn commission.
-const WITHHELD = new Set(['README', 'VERIFICATION', 'progressive-acceptance']);
-const WITHHELD_DIRS = new Set(['design', 'backend-acceptance']);
+// Withheld on purpose: docs/README.md is replaced by the site's own navigation,
+// VERIFICATION.json is a machine ledger, and reports/ holds standalone multi-part
+// technical reports linked on GitHub.
+const WITHHELD = new Set(['README.md', 'VERIFICATION.json']);
+const WITHHELD_DIRS = new Set(['assets', 'reports']);
 
 const SECTION_TITLES = {
   concepts: 'Concepts',
@@ -61,23 +75,16 @@ const SECTION_INTROS = {
   concepts:
     'Who owns what, how work advances, and which guarantees hold. These pages describe Rho as it is implemented.',
   reference:
-    'Contracts, operations and current state. Reference pages are checked against the code in this repository.',
+    'Contracts, operations, tutorials and current state. Reference pages are checked against the code in this repository.',
   records:
-    'Episodes, acceptance records and earlier plans, kept with their observations, failures and limits. A record says what happened on a date; it is not a requirement.',
+    'Selected milestone episodes and acceptance records kept with their observations, failures and limits. Earlier per-iteration records remain in Git history.',
 };
 
 const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+const toPosix = (p) => p.split('\\').join('/');
 
-// These existing GitHub anchors differ from the IDs VitePress renders. Keep
-// source Markdown links usable on GitHub and translate only the site copies.
-const SITE_ANCHORS = {
-  'DOCS-SITE-EPISODE': { 'the-documentation-for-054': 'the-documentation-for-0-5-4' },
-  'AGENT-CANVAS-EPISODE': {
-    'the-persons-own-hands-on-the-layout': 'the-person-s-own-hands-on-the-layout',
-    'closing-every-view-of-a-conversations-studio': 'closing-every-view-of-a-conversation-s-studio',
-  },
-  'AGENT-PANEL-EPISODE': { 'connection--access': 'connection-access' },
-};
+// GitHub anchors that differ from VitePress IDs, translated only in site copies.
+const SITE_ANCHORS = {};
 
 function walk(dir, out = []) {
   for (const entry of readdirSync(dir).sort()) {
@@ -92,12 +99,11 @@ function walk(dir, out = []) {
   return out;
 }
 
-function sectionOf(name) {
+function sectionOf(relPath, name) {
   for (const [section, names] of Object.entries(SECTIONS)) {
     if (names.includes(name)) return section;
   }
-  if (/-EPISODE$/.test(name) || /-ACCEPTANCE$/.test(name) || /^PREVIEW-/.test(name)) return 'records';
-  if (name === 'BACKEND-FIRST' || name === 'PLUGIN-EXTRACTION' || name === 'MAGPIE-FRONTEND-STUDY') {
+  if (relPath.startsWith('records/') || /-EPISODE$/.test(name) || /-ACCEPTANCE$/.test(name)) {
     return 'records';
   }
   return null;
@@ -138,25 +144,33 @@ function updatedOf(markdown) {
 }
 
 const files = walk(docsDir);
-const published = new Map(); // basename -> {section, url, title}
+const published = new Map(); // name -> {file, relPath, section, url, title}
+const publishedByFile = new Map(); // absolute file path -> entry
 const problems = [];
 
 for (const file of files) {
-  const name = relative(docsDir, file).replace(/\.md$/, '').split('/').pop();
-  if (WITHHELD.has(name)) continue;
-  if (relative(docsDir, file).includes('/')) continue;
-  const section = sectionOf(name);
+  const relPath = toPosix(relative(docsDir, file));
+  if (WITHHELD.has(relPath)) continue;
+  const name = relPath.replace(/\.md$/, '').split('/').pop();
+  const section = sectionOf(relPath, name);
   if (!section) {
-    problems.push(`${relative(repo, file)}: no section. Add it to SECTIONS or WITHHELD.`);
+    problems.push(`${toPosix(relative(repo, file))}: no section. Add it to SECTIONS, records/ or WITHHELD.`);
+    continue;
+  }
+  if (published.has(name)) {
+    problems.push(`${toPosix(relative(repo, file))}: duplicate page slug "${name}" (already used by ${published.get(name).relPath}).`);
     continue;
   }
   const markdown = readFileSync(file, 'utf8');
-  published.set(name, {
+  const entry = {
     file,
+    relPath,
     section,
     url: `/${section}/${slug(name)}`,
     title: titleOf(markdown, name),
-  });
+  };
+  published.set(name, entry);
+  publishedByFile.set(file, entry);
 }
 
 if (problems.length) {
@@ -164,28 +178,32 @@ if (problems.length) {
   process.exit(1);
 }
 
-// Link targets that leave docs/ resolve on GitHub, not on the site.
+// Link targets that resolve to a published doc become site routes; images in
+// docs/assets/ become local /docs-assets/ paths; everything else resolves on GitHub.
 const rewritten = [];
 
-function rewriteLinks(markdown, name) {
+function rewriteLinks(markdown, name, sourceFile) {
+  const sourceDir = dirname(sourceFile);
   return markdown.replace(/(!?)\[([^\]]*)\]\(([^)\s]+)(\s+"[^"]*")?\)/g, (whole, bang, text, target, title) => {
     if (/^(https?:|mailto:|#)/.test(target)) return whole;
-    const [path, anchor] = target.split('#');
-    if (!path) return whole;
-    if (bang && path.startsWith('assets/')) {
-      const url = `/docs-assets/${path.slice('assets/'.length)}${anchor ? `#${anchor}` : ''}`;
+    const [rawTarget, anchor] = target.split('#');
+    if (!rawTarget) return whole;
+    const resolved = resolve(sourceDir, rawTarget);
+    const assetRel = toPosix(relative(docsAssetsDir, resolved));
+    if (bang && !assetRel.startsWith('..')) {
+      const url = `/docs-assets/${assetRel}${anchor ? `#${anchor}` : ''}`;
       rewritten.push({ from: name, target, url });
       return `${bang}[${text}](${url}${title ?? ''})`;
     }
-    const base = path.split('/').pop().replace(/\.md$/, '');
-    const hit = published.get(base);
-    if (hit && !path.includes('/')) {
-      const siteAnchor = SITE_ANCHORS[base]?.[anchor] ?? anchor;
+    const hit = publishedByFile.get(resolved);
+    if (hit) {
+      const siteAnchor = SITE_ANCHORS[hit.relPath]?.[anchor] ?? anchor;
       const url = `${hit.url}${siteAnchor ? `#${siteAnchor}` : ''}`;
       rewritten.push({ from: name, target, url });
       return `${bang}[${text}](${url}${title ?? ''})`;
     }
-    const url = bang ? `${rawBase}/docs/${path}` : `${blobBase}/docs/${path}${anchor ? `#${anchor}` : ''}`;
+    const repoRel = toPosix(relative(repo, resolved));
+    const url = bang ? `${rawBase}/${repoRel}` : `${blobBase}/${repoRel}${anchor ? `#${anchor}` : ''}`;
     rewritten.push({ from: name, target, url });
     return `${bang}[${text}](${url}${title ?? ''})`;
   });
@@ -196,19 +214,19 @@ const assembled = [];
 
 for (const [name, entry] of published) {
   const markdown = readFileSync(entry.file, 'utf8');
-  const body = rewriteLinks(markdown, name);
+  const body = rewriteLinks(markdown, name, entry.file);
   const banner =
     entry.section === 'records'
       ? `::: warning Historical record\nThis page records what happened on a date, with its observed failures and limits. It is not a requirement for the current implementation. Current behaviour is in [Status](/reference/status).\n:::\n\n`
       : '';
   const out = join(contentDir, entry.section, `${slug(name)}.md`);
-  const content = `${banner}${banner ? '' : ''}${body}`;
+  const content = `${banner}${body}`;
   assembled.push({ out, content, entry, name });
   navigation[entry.section].push({
     text: entry.title,
     link: entry.url,
     summary: summaryOf(markdown),
-    source: relative(repo, entry.file),
+    source: toPosix(relative(repo, entry.file)),
     updated: updatedOf(markdown),
   });
 }
@@ -247,8 +265,8 @@ for (const [section, items] of Object.entries(navigation)) {
 const linksReport = {
   generated_at: new Date().toISOString(),
   documents: assembled
-    .map(({ entry, name }) => ({
-      source: relative(repo, entry.file),
+    .map(({ entry }) => ({
+      source: toPosix(relative(repo, entry.file)),
       page: entry.url,
       section: entry.section,
     }))
@@ -256,9 +274,10 @@ const linksReport = {
   rewritten_links: rewritten.sort((a, b) => a.from.localeCompare(b.from) || a.target.localeCompare(b.target)),
 };
 
-const withheld = files
-  .map((file) => relative(docsDir, file).replace(/\.md$/, ''))
-  .filter((name) => WITHHELD.has(name) || name.includes('/'));
+const withheld = [
+  ...files.map((file) => toPosix(relative(docsDir, file))).filter((relPath) => WITHHELD.has(relPath)),
+  ...[...WITHHELD_DIRS].filter((dir) => existsSync(join(docsDir, dir))).map((dir) => `${dir}/`),
+];
 
 if (process.argv.includes('--check')) {
   const existing = existsSync(navFile) ? JSON.parse(readFileSync(navFile, 'utf8')) : null;
@@ -306,5 +325,5 @@ writeFileSync(linkFile, `${JSON.stringify(linksReport, null, 2)}\n`);
 
 console.log(
   `docs-site: published ${published.size} documents in ${Object.keys(SECTION_TITLES).length} sections, ` +
-    `rewrote ${rewritten.length} links, withheld ${withheld.length} files.`,
+    `rewrote ${rewritten.length} links, withheld ${withheld.length} entries.`,
 );

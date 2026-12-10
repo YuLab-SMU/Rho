@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rho skills map · 图集索引</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+:root {
+  --color-paper: #2d3142;
+  --color-ink: #f5f5f5;
+  --color-muted: #bfc0c0;
+  --color-soft: #949eb2;
+  --color-accent: #f08a59;
+  --font-sans: 'Geist', 'PingFang SC', 'Noto Sans SC', system-ui, sans-serif;
+  --font-serif: 'Instrument Serif', 'Noto Serif', serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+}
+body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink);
+  min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 2.5rem 1.5rem; }
+.frame { max-width: 1320px; width: 100%; }
+.diagram-container { width: 100%; overflow-x: auto; }
+.eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500;
+  letter-spacing: 0.18em; text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.5rem; }
+h1 { font-family: var(--font-serif); font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+  font-weight: 400; letter-spacing: -0.02em; line-height: 1.15; color: var(--color-ink); margin-bottom: 0.4rem; }
+.subtitle { font-size: 0.8rem; color: var(--color-muted); margin-bottom: 1.5rem; }
+.brief { font-size: 0.82rem; line-height: 1.9; color: var(--color-muted); margin-top: 1.25rem;
+  padding: 0.9rem 1.1rem; border-left: 2px solid rgba(240,138,89,0.55); background: rgba(245,245,245,0.025); }
+.brief code { font-family: var(--font-mono); font-size: 0.76rem; color: #9fd0ff; }
+.note { font-family: var(--font-mono); font-size: 0.66rem; line-height: 1.6; color: var(--color-soft);
+  margin-top: 1.25rem; padding-top: 0.75rem; border-top: 1px solid rgba(245,245,245,0.12); }
+svg { width: 100%; min-width: 1280px; display: block; }
+@media print { .diagram-container { overflow-x: visible; } svg { min-width: 0; } }
+
+.lede { font-size: 0.88rem; line-height: 1.9; color: var(--color-muted); max-width: 74ch; margin-bottom: 1.75rem; }
+.cards { display: grid; grid-template-columns: 1.1fr 1fr 0.9fr; gap: 12px; margin-bottom: 2rem; }
+.card { display: block; text-decoration: none; color: inherit; background: rgba(245,245,245,0.025);
+  border: 1px solid rgba(245,245,245,0.12); border-radius: 6px; padding: 1.1rem 1.15rem; }
+.card:hover { border-color: rgba(240,138,89,0.55); }
+.card .num { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.14em; color: var(--color-accent); }
+.card h2 { font-family: var(--font-serif); font-size: 1.05rem; font-weight: 400; margin: 0.45rem 0 0.5rem; }
+.card p { font-size: 0.78rem; line-height: 1.7; color: var(--color-muted); }
+.card .meta { display: block; margin-top: 0.7rem; font-family: var(--font-mono); font-size: 0.62rem;
+  letter-spacing: 0.12em; color: var(--color-soft); text-transform: uppercase; }
+section { margin-top: 2rem; }
+h2.section { font-family: var(--font-serif); font-size: 1.3rem; font-weight: 400; margin-bottom: 0.9rem; }
+table { width: 100%; border-collapse: collapse; font-size: 0.76rem; line-height: 1.65; }
+th, td { text-align: left; padding: 0.55rem 0.7rem; border-bottom: 1px solid rgba(245,245,245,0.12); vertical-align: top; }
+th { font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.1em; text-transform: uppercase;
+  color: var(--color-soft); font-weight: 500; }
+td { color: var(--color-muted); }
+td:first-child { color: var(--color-ink); }
+code { font-family: var(--font-mono); font-size: 0.72rem; color: #9fd0ff; }
+ol { margin-left: 1.2rem; font-size: 0.8rem; line-height: 1.9; color: var(--color-muted); }
+ol li { margin-bottom: 0.55rem; }
+@media (max-width: 900px) { .cards { grid-template-columns: 1fr 1fr; } }
+</style>
+</head>
+<body>
+<div class="frame">
+<p class="eyebrow">Rho · Skills map · 2026-11-17</p>
+<h1>Six things called &quot;skill&quot;</h1>
+<p class="lede">Rho、Rho-plugins、Rho-core、Rho-paper 四个仓库里，叫 skill 的东西其实是 6 种不同产物：只有其中两种真的共用 SKILL.md 文件格式，而 Studio 和 Graph 恰恰是两个「没有专属 Skill」的层。下面是 1 张总图 + 8 张分图，每张都是独立可打开的深色自包含 HTML。</p>
+
+<div class="diagram-container">
+<svg viewBox="0 0 1280 200" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="index-mini-title index-mini-desc">
+<title id="index-mini-title">Rho skills map overview</title>
+<desc id="index-mini-desc">Six skill owners across Rho, its plugins, project disk, Agent machines and servers, with Studio and Graph marked as having no skill declaration.</desc>
+<defs>
+<marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bfc0c0"/></marker>
+<marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#f08a59"/></marker>
+<marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#739fdf"/></marker>
+</defs>
+<rect width="100%" height="100%" fill="#2d3142"/>
+<rect x="40" y="40" width="180" height="72" rx="6" fill="#2d3142"/>
+<rect x="40" y="40" width="180" height="72" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<text x="52" y="62" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">01</text>
+<text x="130" y="84" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">App skills</text>
+<text x="130" y="102" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">skill.*</text>
+<rect x="240" y="40" width="180" height="72" rx="6" fill="#2d3142"/>
+<rect x="240" y="40" width="180" height="72" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<text x="252" y="62" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">02</text>
+<text x="330" y="84" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Plugin skills</text>
+<text x="330" y="102" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">skillRefs</text>
+<rect x="440" y="40" width="180" height="72" rx="6" fill="#2d3142"/>
+<rect x="440" y="40" width="180" height="72" rx="6" fill="rgba(240,138,89,0.10)" stroke="#f08a59" stroke-width="1"/>
+<text x="452" y="62" fill="#f08a59" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">03</text>
+<text x="530" y="84" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Project skills</text>
+<text x="530" y="102" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">skills.*</text>
+<rect x="640" y="40" width="180" height="72" rx="6" fill="#2d3142"/>
+<rect x="640" y="40" width="180" height="72" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<text x="652" y="62" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">04</text>
+<text x="730" y="84" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Extension skills</text>
+<text x="730" y="102" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">extension.content</text>
+<rect x="840" y="40" width="180" height="72" rx="6" fill="#2d3142"/>
+<rect x="840" y="40" width="180" height="72" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<text x="852" y="62" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">05</text>
+<text x="930" y="84" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Agent-side skills</text>
+<text x="930" y="102" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">client loads</text>
+<rect x="1040" y="40" width="180" height="72" rx="6" fill="#2d3142"/>
+<rect x="1040" y="40" width="180" height="72" rx="6" fill="#393e53" stroke="#f5f5f5" stroke-width="1"/>
+<text x="1052" y="62" fill="#949eb2" font-size="8" font-family="'Geist Mono', ui-monospace, monospace" letter-spacing="0.14em">06</text>
+<text x="1130" y="84" fill="#f5f5f5" font-size="12" font-weight="600" font-family="'Geist', system-ui, sans-serif" text-anchor="middle">Server skills</text>
+<text x="1130" y="102" fill="#bfc0c0" font-size="9" font-family="'Geist Mono', ui-monospace, monospace" text-anchor="middle">kernel.server.skill</text>
+<rect x="40" y="140" width="1200" height="36" rx="6" fill="rgba(245,245,245,0.02)" stroke="rgba(245,245,245,0.20)" stroke-width="1" stroke-dasharray="4,3"/>
+<text x="56" y="163" fill="#f5f5f5" font-size="11" font-family="'Geist', system-ui, sans-serif">Studio · Graph — no skill declaration (rules live in prose and in the system prompt).</text>
+</svg>
+</div>
+
+<div class="cards">
+<a class="card" href="00-overview.html"><span class="num">00 / 08</span><h2>Overview · six owners</h2><p>6 种产物按宿主分成 6 条带；Studio 与 Graph 是两个没有专属 Skill 的层。</p><span class="meta">Layer stack</span></a>
+<a class="card" href="01-app.html"><span class="num">01 / 08</span><h2>App skills</h2><p>应用内 5 条常量 vs 随包 SKILL.md + 7 个 references：同名不同物。</p><span class="meta">Architecture</span></a>
+<a class="card" href="02-plugin.html"><span class="num">02 / 08</span><h2>Plugin skills</h2><p>15 条声明被分层授权排除，改由 rho_resolve 挂最多 8 条 skillRefs。</p><span class="meta">Architecture</span></a>
+<a class="card" href="03-project.html"><span class="num">03 / 08</span><h2>Project skills</h2><p>磁盘 SKILL.md + changes.json + 证据 + Undo；唯一会长大、唯一被验证跨会话。</p><span class="meta">Architecture</span></a>
+<a class="card" href="04-extension.html"><span class="num">04 / 08</span><h2>Extension skills</h2><p>rho-plugin.json 声明包内 SKILL.md，extension.content 按 digest 读。</p><span class="meta">Architecture</span></a>
+<a class="card" href="05-agent.html"><span class="num">05 / 08</span><h2>Agent-side skills</h2><p>人自己的目录 / 会话生成的不可变目录 / 服务器绑定，三个来源别混。</p><span class="meta">Architecture</span></a>
+<a class="card" href="06-server.html"><span class="num">06 / 08</span><h2>Server skills</h2><p>kernel.servers 只读列、kernel.server.skill ≤256 KiB、Skills 页只读展示。</p><span class="meta">Architecture</span></a>
+<a class="card" href="07-studio.html"><span class="num">07 / 08</span><h2>Studio layout</h2><p>规则散在散文、随包手册、契约、uiContext 四处，没有专属 Skill。</p><span class="meta">Architecture</span></a>
+<a class="card" href="08-graph.html"><span class="num">08 / 08</span><h2>Graph</h2><p>由 project-notes 结构 + 记录推导；Agent 没有读 Graph 的操作。</p><span class="meta">Architecture</span></a>
+</div>
+
+<section>
+<h2 class="section">谁读什么（这条最值得记住）</h2>
+<table>
+<tr><th>Agent 形态</th><th>① app skill</th><th>② 插件 skill</th><th>③ 项目 skill</th><th>④ 第三方</th><th>⑤ 服务器</th></tr>
+<tr><td>Rho 内会话（Claude ACP）</td><td>经 <code>rho_resolve</code> 的 skillRefs</td><td>同左</td><td><code>skills.*</code>，且 cwd=项目根</td><td><code>extension.content</code></td><td><code>kernel.server.skill</code></td></tr>
+<tr><td>外部 Agent（<code>rho connect</code>）</td><td>同上（同一 layered grant）</td><td>同上</td><td>同上</td><td>同上</td><td>同上</td></tr>
+<tr><td>浏览器标签</td><td>只读 <code>skill.read</code></td><td>只读</td><td>可读可改</td><td>只读</td><td>只读</td></tr>
+<tr><td>Agent 客户端自身</td><td>—</td><td>Claude 插件目录（仅 documents）</td><td>取决于客户端是否加载项目 settings</td><td>—</td><td>—</td></tr>
+</table>
+</section>
+
+<section>
+<h2 class="section">分散的限额：「为什么我的 skill 没出现」</h2>
+<table>
+<tr><th>层</th><th>数字</th><th>出处</th></tr>
+<tr><td>项目 Skill ③</td><td>24 个技能 × 每个 32 KiB；留 1000 条变更；一次读 20 条（最多 50）；diff ≤400 行</td><td><code>plugins/skills/src/index.ts:27</code></td></tr>
+<tr><td>Claude 插件目录 ⑤</td><td>32 个 skill / 64 KiB / 16 个 hook</td><td><code>claude-plugin.ts:22</code>、<code>server.ts:436</code></td></tr>
+<tr><td>服务器 Skill ⑥</td><td>单文件 ≤256 KiB，只读</td><td><code>plugins/kernel/src/index.ts:108</code></td></tr>
+<tr><td>扩展包 Skill ④</td><td>单文件 ≤512 KiB</td><td><code>src/extensions.ts:11</code></td></tr>
+<tr><td>discovery ②</td><td>每条操作最多 8 条 skillRefs，且排在 contractRef 之前</td><td><code>src/discovery.ts:39</code>、<code>:92</code></td></tr>
+</table>
+</section>
+
+<section>
+<h2 class="section">四个值得注意的问题</h2>
+<ol>
+<li><code>skill.*</code> / <code>skills.*</code> 是一对孪生方法名，只差一个 s：前者是随包声明，后者是项目磁盘文件。这是「看起来复杂」的第一来源。</li>
+<li>Studio 与 Graph 的规则寄生在别处：Studio 在 <code>rho.workspace</code> 的散文里，Graph 在 <code>project-notes</code> 的 system prompt 里。按 AGENTS.md，布局归 Rho、Skill 归 Rho-plugins，所以「给 Studio 加一条 Skill」是跨 owner 的决定，不是补齐现有条目。</li>
+<li>项目 Skill 的自动加载没有被真正验证过：Rho 的 Claude 会话从不传 <code>settingSources</code>，<code>SKILLS-EPISODE.md</code> 的「限制」也写明 <code>.claude/skills</code> 由 Claude Code 自行加载这点未演练。目前可靠路径是 <code>skills.list/read</code>。</li>
+<li>限额分散在多层，要解释「为什么我的 skill 没出现」，得先知道卡在哪一层。</li>
+</ol>
+</section>
+
+<p class="note">Generated with diagram-design · dark variant, shipped default skin · 1280 × 720 per figure · product text in English, notes in Chinese.</p>
+</div>
+</body>
+</html>
