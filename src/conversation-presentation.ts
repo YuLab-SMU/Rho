@@ -43,15 +43,15 @@ export type Block =
 
 const verbs: Record<AgentAction, string> = { read: 'Read', edit: 'Edited', write: 'Wrote', delete: 'Deleted', move: 'Moved', search: 'Searched', execute: 'Ran', fetch: 'Fetched', project: 'Called', agents: 'Used', plan: 'Updated', other: 'Used' };
 const byTool: Record<string, AgentAction> = {
-  read: 'read', view: 'read', view_image: 'read', notebookread: 'read', bashoutput: 'read',
-  edit: 'edit', multiedit: 'edit', notebookedit: 'edit', str_replace_editor: 'edit', apply_patch: 'edit',
-  write: 'write', create: 'write',
+  read: 'read', read_file: 'read', view: 'read', view_file: 'read', view_file_outline: 'read', view_code_item: 'read', view_image: 'read', notebookread: 'read', bashoutput: 'read',
+  edit: 'edit', edit_file: 'edit', multiedit: 'edit', notebookedit: 'edit', str_replace_editor: 'edit', apply_patch: 'edit', replace_file_content: 'edit', multi_replace_file_content: 'edit',
+  write: 'write', write_file: 'write', write_to_file: 'write', create: 'write',
   delete: 'delete', move: 'move', rename: 'move',
-  grep: 'search', glob: 'search', ls: 'search', find: 'search', websearch: 'search',
-  webfetch: 'fetch',
-  bash: 'execute', shell: 'execute', run: 'execute', killshell: 'execute',
-  task: 'agents', agent: 'agents', skill: 'agents', toolsearch: 'agents',
-  todowrite: 'plan', todoread: 'plan', enterplanmode: 'plan', exitplanmode: 'plan'
+  grep: 'search', grep_search: 'search', glob: 'search', ls: 'search', list_dir: 'search', find: 'search', find_by_name: 'search', websearch: 'search', search_web: 'search',
+  webfetch: 'fetch', read_url_content: 'fetch', webview_browser: 'fetch',
+  bash: 'execute', shell: 'execute', run: 'execute', run_command: 'execute', command: 'execute', killshell: 'execute',
+  task: 'agents', agent: 'agents', skill: 'agents', toolsearch: 'agents', invoke_subagent: 'agents', send_message: 'agents', manage_subagents: 'agents',
+  todowrite: 'plan', todoread: 'plan', enterplanmode: 'plan', exitplanmode: 'plan', update_focus: 'plan', update_steps: 'plan'
 };
 const byKind: Record<string, AgentAction> = { read: 'read', edit: 'edit', delete: 'delete', move: 'move', search: 'search', execute: 'execute', fetch: 'fetch', think: 'other', switch_mode: 'other', other: 'other' };
 const summaries: Record<AgentAction, [string, string]> = {

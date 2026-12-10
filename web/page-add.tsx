@@ -40,7 +40,7 @@ export function PageAdd({ sources, notebook, sessions = 'unavailable', variables
       <Icon name="server" size={17} /><span><strong>Servers</strong><small>{servers === 'present' ? 'On this page' : 'Run R and Python on a server you reach with ssh, and look at its files'}</small></span>
     </button>}
     {commands !== 'unavailable' && onTool && <button className="page-add-notebook" onClick={chose(() => onTool('console'))}>
-      <Icon name="prompt" size={17} /><span><strong>Terminal</strong><small>{commands === 'present' ? 'On this page' : 'Your shell in the project folder, and the commands the Agent ran'}</small></span>
+      <Icon name="prompt" size={17} /><span><strong>{commands === 'present' ? 'New terminal' : 'Terminal'}</strong><small>{commands === 'present' ? 'Another shell in the project folder' : 'Your shell in the project folder, and the commands the Agent ran'}</small></span>
     </button>}
     {files !== 'unavailable' && onTool && <button className="page-add-notebook" onClick={chose(() => onTool('files'))}>
       <Icon name="folder" size={17} /><span><strong>Files</strong><small>{files === 'present' ? 'On this page' : 'The project folders; a file opens beside them'}</small></span>

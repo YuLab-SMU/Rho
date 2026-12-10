@@ -5,8 +5,53 @@ import type { GraphFile, GraphTurn, KernelCellFiles, ScriptAstSummary } from '..
 
 export type ServerGraphProjection = RhoOutput<'project.graph.read'>;
 
+export interface ServerClaimSummary {
+  id: string;
+  lineId: string;
+  kind: 'finding' | 'choice';
+  text: string;
+  ground: 'made' | 'named' | 'none';
+  paths: string[];
+  writtenStepId: string | null;
+  substantiveAt: string | null;
+  stale: boolean;
+  staleFiles: Array<{
+    path: string;
+    reason: 'kept' | 'written';
+    boundResourceUri: string | null;
+    latestResourceUri: string | null;
+    changedByStep: {
+      stepId: string;
+      title: string;
+      at: number;
+      verb: string;
+      basis: string;
+    } | null;
+  }>;
+  quote?: { type: 'TextQuoteSelector'; exact: string; prefix: string; suffix: string };
+}
+
+export interface ServerGraphSearchHit {
+  id: string;
+  kind: 'line' | 'talk' | 'ask' | 'activity' | 'step' | 'file' | 'claim';
+  title: string;
+  path?: string;
+  lineId?: string;
+  snippet: string;
+  score: number;
+  at?: string | null;
+}
+
+export interface ServerGraphOverviewSummary {
+  revision: string;
+  topology: string;
+  staleClaims: ServerClaimSummary[];
+  openTodos: Array<{ lineId: string; lineTitle: string; text: string }>;
+}
+
 export interface BrowserGraphProjectionState {
   supported: boolean;
+  graphReadSupported: boolean;
   loading: boolean;
   problem: string;
   revision: string;
@@ -15,7 +60,8 @@ export interface BrowserGraphProjectionState {
   cells: KernelCellFiles[];
   scriptAst: Map<string, ScriptAstSummary>;
   notesText: string;
-  claimsById: Map<string, any>;
+  claims: ServerClaimSummary[];
+  claimsById: Map<string, ServerClaimSummary>;
 }
 
 // Single-request homogeneous browser graph loader (`project.graph.read`).
@@ -28,6 +74,9 @@ export function useGraphProjection(
 ): BrowserGraphProjectionState {
   const supported = snapshot.catalog.operations.some(
     o => o.method === 'project.graph.read' && o.authorized && o.state === 'available',
+  );
+  const graphReadSupported = snapshot.catalog.operations.some(
+    o => o.method === 'graph.read' && o.authorized && o.state === 'available',
   );
   const [data, setData] = useState<{ projectId: string; value: ServerGraphProjection } | null>(null);
   const [problem, setProblem] = useState('');
@@ -86,16 +135,19 @@ export function useGraphProjection(
     return map;
   }, [current?.revision]);
 
+  const claims = useMemo(() => ((current?.claims ?? []) as unknown as ServerClaimSummary[]), [current?.revision]);
+
   const claimsById = useMemo(() => {
-    const map = new Map<string, any>();
-    for (const c of (current?.claims ?? []) as any[]) {
+    const map = new Map<string, ServerClaimSummary>();
+    for (const c of claims) {
       if (typeof c?.id === 'string') map.set(c.id, c);
     }
     return map;
-  }, [current?.revision]);
+  }, [claims]);
 
   return {
     supported,
+    graphReadSupported,
     loading: supported && current === null && !problem,
     problem,
     revision: current?.revision ?? '',
@@ -104,6 +156,34 @@ export function useGraphProjection(
     cells: (current?.cells ?? []) as unknown as KernelCellFiles[],
     scriptAst,
     notesText: current?.notesText ?? '',
+    claims,
     claimsById,
+  };
+}
+
+export async function searchGraphServer(
+  client: BrowserClient,
+  projectId: string,
+  query: string,
+  limit = 30,
+): Promise<{ hits: ServerGraphSearchHit[]; totalHits: number }> {
+  const res = await client.call('graph.read', { projectId, mode: 'search', query, limit } as any) as any;
+  return {
+    hits: Array.isArray(res?.hits) ? (res.hits as ServerGraphSearchHit[]) : [],
+    totalHits: typeof res?.totalHits === 'number' ? res.totalHits : 0,
+  };
+}
+
+export async function readGraphOverviewServer(
+  client: BrowserClient,
+  projectId: string,
+): Promise<ServerGraphOverviewSummary | null> {
+  const res = await client.call('graph.read', { projectId, mode: 'overview', limit: 50 } as any) as any;
+  if (!res || typeof res.topology !== 'string') return null;
+  return {
+    revision: String(res.revision ?? ''),
+    topology: String(res.topology),
+    staleClaims: Array.isArray(res.staleClaims) ? (res.staleClaims as ServerClaimSummary[]) : [],
+    openTodos: Array.isArray(res.openTodos) ? (res.openTodos as Array<{ lineId: string; lineTitle: string; text: string }>) : [],
   };
 }

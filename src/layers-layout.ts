@@ -26,26 +26,30 @@ export interface Item {
 export interface Wire { id: string; from: string; to: string; kind: 'uses' | 'makes' | 'rests' | 'flow'; basis: Basis; label: string; n: number; paths?: string[] }
 export interface Scene { items: Item[]; wires: Wire[]; width: number; height: number }
 export const sizes = {
-  // A closed line of work: its name and what it comes to, then what it asked when it is one
-  // conversation, or its conversations by name when it is several, then the newest figure it made.
-  line: { width: 340, height: 78, said: 44, talks: 13, talk: 28, figure: 132 }, quiet: { width: 300, height: 58 },
+  // Compact graph-native node card: crisp header, optional stale strip, optional compact figure,
+  // and clean I/O metrics. Opens into the 4-column subgraph frame on click/double-click.
+  line: { width: 292, height: 84, stale: 24, said: 34, talks: 0, talk: 0, figure: 98 }, quiet: { width: 268, height: 56 },
   // The protected resource is one look at the whole project. Up to this many lines of work, a
   // closed line carries its question and newest figure; past it, every closed line is its name
   // and counts, so that all of them still read at once. Each opens the same way.
-  roomy: 8, brief: { width: 340, height: 78 },
-  // A row of lines of work wraps past this width; the room between lines carries what one builds on.
-  wrap: 1760, between: { x: 124, y: 72 },
+  roomy: 8, brief: { width: 280, height: 76 },
+  // Topological rank column gap (room for labeled flow edges) and vertical sibling gap.
+  wrap: 1760, between: { x: 148, y: 44 },
   // The room above the first row for a line that builds on one further along, drawn over those between.
-  arc: 60,
-  head: 64, pad: 20, label: 26, gap: 8, column: 68, indent: 16,
-  work: 400, talk: 52, talkOpen: 38, ask: 88, askOpen: 60, activity: 46, step: 28, stepGap: 2,
-  file: { width: 216, height: 48, figure: 156 }, claim: { width: 304, finding: 86, choice: 64 },
+  arc: 56,
+  head: 58, pad: 20, label: 24, gap: 10, column: 92, indent: 16,
+  work: 392, talk: 48, talkOpen: 36, ask: 82, askOpen: 56, activity: 44, step: 28, stepGap: 2,
+  file: { width: 220, height: 48, figure: 148 }, claim: { width: 312, finding: 94, choice: 76, warnExtra: 22 },
   // This many files from one other line of work are drawn as one card.
   bundle: 2,
 };
 export interface LayoutOptions {
   // Whether a file draws its picture on its card.
   figure?: (path: string) => boolean;
+  // Optional row wrap width override for disconnected fallback graphs.
+  wrap?: number;
+  // Whether to include quiet (no-file) lines on the canvas. Defaults to true.
+  quiet?: boolean;
 }
 const S = sizes;
 const wireLabel = (link: Link) => {
@@ -124,7 +128,9 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
   const fileAt = new Map(items.flatMap(i => i.kind === 'file' ? [[i.ref, i.y + i.height / 2] as [string, number]] : i.kind === 'bundle' ? i.paths!.map(p => [p, i.y + i.height / 2] as [string, number]) : []));
   stack(claims.map(claim => {
     const ys = claim.paths.map(p => fileAt.get(p)).filter((v): v is number => v !== undefined);
-    return { id: claim.id, kind: 'claim' as const, ref: claim.id, line: line.id, column: 'said' as const, width: S.claim.width, height: claim.kind === 'finding' ? S.claim.finding : S.claim.choice, at: ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : Infinity };
+    const hasWarn = claim.ground !== 'made' || !!claim.trace?.files.some(f => f.later);
+    const baseHeight = claim.kind === 'finding' ? S.claim.finding : S.claim.choice;
+    return { id: claim.id, kind: 'claim' as const, ref: claim.id, line: line.id, column: 'said' as const, width: S.claim.width, height: baseHeight + (hasWarn ? S.claim.warnExtra : 0), at: ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : Infinity };
   }), saidX);
 
   const made = new Set(files.made.map(f => f.path));
@@ -144,44 +150,126 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
 
 export function layoutLayers(layers: WorkLayers, open: ReadonlySet<string>, options: LayoutOptions = {}): Scene {
   const root = layers.nodes.get(layers.root)!, all = root.children.map(id => layers.nodes.get(id)!);
-  const main = all.filter(l => !l.quiet), quiet = all.filter(l => l.quiet);
+  const main = all.filter(l => !l.quiet), quiet = options.quiet === false ? [] : all.filter(l => l.quiet);
   const frames = new Map<string, Frame>();
   for (const line of all) if (open.has(line.id)) frames.set(line.id, lineFrame(layers, line, open, options));
   // A closed line shows the newest figure it made.
   const figureOf = (line: WorkNode) => lineFiles(layers, line.id).made.map(f => f.path).reverse().find(p => options.figure?.(p)) ?? null;
   const brief = main.length > S.roomy;
-  const talks = (line: WorkNode) => line.conversations?.length ?? 0;
-  const size = (line: WorkNode) => { const frame = frames.get(line.id); return frame ? { width: frame.width, height: frame.height } : line.quiet ? { ...S.quiet } : brief ? { ...S.brief }
-    : { width: S.line.width, height: S.line.height + (talks(line) > 1 ? S.line.talks + talks(line) * S.line.talk : line.said && line.said !== line.title ? S.line.said : 0) + (figureOf(line) ? S.line.figure : 0) }; };
+  const wrapWidth = options.wrap ?? S.wrap;
+  const hasStale = (line: WorkNode) => layers.claims.some(c => c.line === line.id && !!c.trace?.files.some(f => f.later));
+  const size = (line: WorkNode) => {
+    const frame = frames.get(line.id);
+    if (frame) return { width: frame.width, height: frame.height };
+    if (line.quiet) return { ...S.quiet };
+    if (brief) return { ...S.brief, height: S.brief.height + (hasStale(line) ? S.line.stale : 0) };
+    const fig = !!figureOf(line);
+    const hasSaid = !fig && !!line.said && line.said !== line.title;
+    return {
+      width: S.line.width,
+      height: S.line.height + (hasStale(line) ? S.line.stale : 0) + (fig ? S.line.figure : hasSaid ? S.line.said : 0),
+    };
+  };
   const items: Item[] = [], wires: Wire[] = [];
   const place = (line: WorkNode, x: number, y: number) => {
     const frame = frames.get(line.id), box = size(line);
     items.push({ id: line.id, kind: frame ? 'frame' : 'line', ref: line.id, line: line.id, x, y, ...box, open: !!frame, figure: !frame && !brief && !!figureOf(line), brief: !frame && brief && !line.quiet });
     if (frame) { for (const item of frame.items) items.push({ ...item, x: item.x + x, y: item.y + y }); wires.push(...frame.wires); }
   };
-  // The lines of work in the order they began, read like a page: left to right, then the next
-  // row. An open line takes the room its frame needs.
   const row = (list: WorkNode[], top: number, gap: number, between: number) => {
     let x = 0, y = top, tall = 0, right = 0;
     for (const line of list) {
       const box = size(line);
-      if (x > 0 && x + box.width > S.wrap) { x = 0; y += tall + between; tall = 0; }
+      if (x > 0 && x + box.width > wrapWidth) { x = 0; y += tall + between; tall = 0; }
       place(line, x, y);
       x += box.width + gap; tall = Math.max(tall, box.height); right = Math.max(right, x - gap);
     }
     return { width: right, bottom: list.length ? y + tall : top };
   };
-  const work = row(main, 0, S.between.x, S.between.y);
-  for (const flow of flows(layers)) if (main.some(l => l.id === flow.from) && main.some(l => l.id === flow.to))
+
+  const mainIds = new Set(main.map(l => l.id));
+  const mainFlows = flows(layers).filter(f => mainIds.has(f.from) && mainIds.has(f.to) && f.from !== f.to);
+
+  let work: { width: number; bottom: number };
+  if (mainFlows.length > 0 && main.length > 1) {
+    // Topological longest-path DAG layout: dependencies always flow left -> right across rank columns.
+    const parents = new Map<string, string[]>(main.map(l => [l.id, []]));
+    const children = new Map<string, string[]>(main.map(l => [l.id, []]));
+    for (const f of mainFlows) {
+      parents.get(f.to)!.push(f.from);
+      children.get(f.from)!.push(f.to);
+    }
+    const rank = new Map<string, number>();
+    const visiting = new Set<string>();
+    const depthOf = (id: string): number => {
+      if (rank.has(id)) return rank.get(id)!;
+      if (visiting.has(id)) return 0;
+      visiting.add(id);
+      const ps = parents.get(id) ?? [];
+      const r = ps.length ? Math.max(...ps.map(p => depthOf(p) + 1)) : 0;
+      visiting.delete(id);
+      rank.set(id, r);
+      return r;
+    };
+    for (const l of main) depthOf(l.id);
+
+    const maxRank = Math.max(0, ...rank.values());
+    const cols: WorkNode[][] = Array.from({ length: maxRank + 1 }, () => []);
+    for (const l of main) cols[rank.get(l.id) ?? 0]!.push(l);
+    // Put connected backbone nodes ahead of isolated branches within each rank column.
+    const connected = (id: string) => (parents.get(id)?.length ?? 0) + (children.get(id)?.length ?? 0) > 0;
+    for (const col of cols) {
+      col.sort((a, b) => Number(connected(b.id)) - Number(connected(a.id)) || a.start - b.start);
+    }
+
+    const pos = new Map<string, { x: number; y: number }>();
+    const centerY = new Map<string, number>();
+    let x = 0, maxBottom = 0;
+    for (let r = 0; r < cols.length; r++) {
+      const col = cols[r]!;
+      if (!col.length) continue;
+      const colWidth = Math.max(...col.map(l => size(l).width));
+      // Align each node to the barycenter of its parents in earlier columns when possible.
+      const entries = col.map((line, idx) => {
+        const ps = (parents.get(line.id) ?? []).map(p => centerY.get(p)).filter((v): v is number => v !== undefined);
+        const box = size(line);
+        const ideal = ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length - box.height / 2 : -1;
+        return { line, box, ideal, idx };
+      });
+      if (r > 0) entries.sort((a, b) => (a.ideal < 0 ? 1e9 : a.ideal) - (b.ideal < 0 ? 1e9 : b.ideal) || a.idx - b.idx);
+      let freeY = 0;
+      for (const e of entries) {
+        const yAt = Math.max(freeY, e.ideal >= 0 ? Math.round(e.ideal) : freeY);
+        pos.set(e.line.id, { x, y: yAt });
+        centerY.set(e.line.id, yAt + e.box.height / 2);
+        freeY = yAt + e.box.height + S.between.y;
+        maxBottom = Math.max(maxBottom, yAt + e.box.height);
+      }
+      x += colWidth + S.between.x;
+    }
+    // Emit in original `main` order so callers and tests observe stable node ordering.
+    for (const line of main) {
+      const p = pos.get(line.id) ?? { x: 0, y: 0 };
+      place(line, p.x, p.y);
+    }
+    work = { width: Math.max(0, x - S.between.x), bottom: maxBottom };
+  } else {
+    work = row(main, 0, S.between.x, S.between.y);
+  }
+
+  for (const flow of mainFlows)
     wires.push({ id: flow.from + '>' + flow.to, from: flow.from, to: flow.to, kind: 'flow', basis: 'reported', label: flow.paths.length === 1 ? 'builds on 1 file' : 'builds on ' + flow.paths.length + ' files', n: flow.paths.length, paths: flow.paths });
-  // A line that builds on one further along its row is drawn over the lines between; the first row leaves room for that.
+  // A line that builds on one further along its row is drawn over the lines between; leave top room for that arc.
   const cards = items.filter(i => i.kind === 'line' || i.kind === 'frame'), card = (id: string) => cards.find(i => i.id === id);
-  const over = wires.some(w => { const a = w.kind === 'flow' ? card(w.from) : undefined, b = a && card(w.to); return !!a && !!b && a.y === 0 && b.y === 0 && cards.some(i => i.y === 0 && i.x > Math.min(a.x, b.x) && i.x < Math.max(a.x, b.x)); });
+  const over = wires.some(w => {
+    const a = w.kind === 'flow' ? card(w.from) : undefined, b = a && card(w.to);
+    return !!a && !!b && Math.min(a.y, b.y) < S.arc && cards.some(i => i !== a && i !== b && i.x > Math.min(a.x, b.x) && i.x < Math.max(a.x, b.x) && i.y < Math.max(a.y + a.height, b.y + b.height) && i.y + i.height > Math.min(a.y, b.y));
+  });
   if (over) { for (const item of items) item.y += S.arc; work.bottom += S.arc; }
   let width = work.width, height = work.bottom;
   if (quiet.length) {
     // Conversations that changed no project file stand below the work, each still opening the same way.
-    const top = height + (main.length ? 56 : 0);
+    const top = height + (main.length ? 48 : 0);
     const typed = quiet.every(l => l.terminal), noneTyped = quiet.every(l => !l.terminal);
     items.push({ id: 'label|quiet', kind: 'label', ref: (typed ? 'Typed in a terminal' : noneTyped ? 'Asked' : 'Asked or typed') + (main.length ? ' without changing a file' : ''), line: '', x: 0, y: top, width: 320, height: S.label });
     const asked = row(quiet, top + S.label + 4, 16, 16);

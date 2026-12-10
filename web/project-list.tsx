@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { BrowserClient, ProjectSummary } from '../src/browser.js';
 import { projectHue, projectName } from './home.js';
 import { Icon } from './icons.js';
@@ -75,14 +75,69 @@ export function ProjectList({ projects, total, current, home, states, onHome, on
     <div className="nav-heading"><span className="section-label">Projects</span><button className="icon-button nav-add" aria-label="Open or create a project" title="Open or create a project" onClick={onHome}><Icon name="plus" size={15} /></button></div>
     <ul className="nav-group">{projects.map(project => {
       const state = states[project.id], name = projectName(project);
-      return <li key={project.id} className={'nav-closing' + (onRemove ? ' closable' : '')}><button className={'nav-row nav-project' + (state ? ' ' + state : '')} aria-label={name + (state ? ' · ' + stateWords[state] : '')} title={name + (state ? ' · ' + stateWords[state] : '')} aria-current={!home && current === project.id ? 'page' : undefined} onClick={() => onProject(project)}>
+      return <li key={project.id} className={'nav-closing' + (onRemove ? ' closable' : '')}><button className={'nav-row nav-project' + (state ? ' ' + state : '') + (project.missingRoot ? ' missing' : '')} aria-label={name + (project.missingRoot ? ' · Folder missing' : state ? ' · ' + stateWords[state] : '')} title={name + (project.missingRoot ? ' · Folder not found on disk' : state ? ' · ' + stateWords[state] : '')} aria-current={!home && current === project.id ? 'page' : undefined} onClick={() => onProject(project)}>
         <span className={'project-avatar tiny ' + projectHue(project.id + name)} aria-hidden="true">{marks.get(project.id)}</span>
         <span className="nav-row-name">{name}</span>
-        {state && <span className={state === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />}
+        {project.missingRoot ? <span className="nav-missing-dot" title="Folder not found" aria-hidden="true">!</span> : state && <span className={state === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />}
       </button>
         {onRemove && <button className="icon-button nav-close" aria-label={'Remove ' + name + ' from Rho'} title="Remove from Rho · its folder stays as it is" onClick={() => onRemove(project)}><Icon name="close" size={13} /></button>}
       </li>;
     })}</ul>
     {total > projects.length && <button className="nav-more" onClick={onHome}>All {total} projects</button>}
   </nav>;
+}
+
+// Compact switcher shown inside an open project so the sidebar gives its height to conversations,
+// workspaces and files instead of repeating every other project.
+export function ProjectSwitcher({ project, projects, total, states, onHome, onProject }: {
+  project: ProjectSummary; projects: ProjectSummary[]; total: number; states: Record<string, ProjectState>;
+  onHome: () => void; onProject: (project: ProjectSummary) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const marks = projectMarks(projects.some(p => p.id === project.id) ? projects : [project, ...projects]);
+  const currentName = projectName(project);
+  const currentState = states[project.id];
+  const otherBusy = projects.some(p => p.id !== project.id && states[p.id]);
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: MouseEvent) => { if (wrap.current && !wrap.current.contains(event.target as Node)) setOpen(false); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); } };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey); };
+  }, [open]);
+  return <div ref={wrap} className="project-switcher">
+    <button className="project-switcher-trigger" aria-haspopup="menu" aria-expanded={open} title={currentName + ' · Switch project'} onClick={() => setOpen(v => !v)}>
+      <span className={'project-avatar tiny ' + projectHue(project.id + currentName)} aria-hidden="true">{marks.get(project.id)}</span>
+      <span className="project-switcher-name">{currentName}</span>
+      {currentState ? <span className={currentState === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />
+        : otherBusy ? <span className="state-dot other" title="Agent active in another project" aria-hidden="true" /> : null}
+      <span className="project-switcher-caret" aria-hidden="true"><Icon name="updown" size={14} /></span>
+    </button>
+    {open && <div className="project-switcher-pop" role="menu" aria-label="Switch project">
+      <div className="project-switcher-head"><span>Projects</span><small>{total}</small></div>
+      <div className="project-switcher-list">
+        {projects.map(item => {
+          const itemName = projectName(item), state = states[item.id], active = item.id === project.id;
+          return <button key={item.id} role="menuitem" className={'project-switcher-item' + (active ? ' active' : '') + (item.missingRoot ? ' missing' : '')}
+            title={item.missingRoot ? itemName + ' · Folder not found on disk' : itemName}
+            onClick={() => { setOpen(false); onProject(item); }}>
+            <span className={'project-avatar tiny ' + projectHue(item.id + itemName)} aria-hidden="true">{marks.get(item.id)}</span>
+            <span className="project-switcher-item-name">
+              <span>{itemName}</span>
+              {item.missingRoot && <small>Folder missing</small>}
+            </span>
+            {state && <span className={state === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />}
+            {active && <span className="project-switcher-check" aria-hidden="true"><Icon name="check" size={14} /></span>}
+          </button>;
+        })}
+      </div>
+      <div className="project-switcher-foot">
+        <button role="menuitem" className="project-switcher-action" onClick={() => { setOpen(false); onHome(); }}>
+          <Icon name="folder" size={14} /><span>All projects &amp; open folder…</span>
+        </button>
+      </div>
+    </div>}
+  </div>;
 }

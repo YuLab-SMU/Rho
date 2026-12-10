@@ -37,6 +37,7 @@ export function viewIcon(view: ViewDescription, snapshot: WorkspaceSnapshot): Ic
   if (view.component === 'rho.servers') return 'server';
   if (view.component === 'rho.execution' || view.component === 'rho.action') return 'layout';
   if (view.component === 'rho.media') return 'image';
+  if (view.component === 'rho.figure-table') return 'table';
   const [, first] = bindings(view)[0] ?? [];
   if (first?.documentId) return 'document';
   const resource = first?.id ? snapshot.resources.find(r => r.id === first.id) : undefined;

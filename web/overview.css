@@ -1,10 +1,12 @@
 /* The Overview's pictures of the work: the Agent's record with its counts, results and figures
    as themselves, each workspace drawn as its arrangement, and the files the Agent used. */
+.overview { container-type: inline-size; container-name: overview; }
+.overview-head-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .section-count { margin-left: 8px; padding: 1px 7px; border-radius: 999px; background: var(--color-well); color: var(--color-meta); font-size: 11.5px; font-weight: 500; font-variant-numeric: tabular-nums; vertical-align: 1px; }
 
 /* What the Agent did: the counts of each kind of step are the timeline's legend and its filter. */
 .work-strip { container-type: inline-size; gap: 16px; padding: 18px 20px 14px; border: 1px solid var(--color-hairline); border-radius: 12px; background: var(--color-surface); }
-.work-strip > .section-heading { align-items: flex-start; }
+.work-strip > .section-heading { flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; }
 .work-strip > .section-heading > div { flex: 1; min-width: 0; }
 .work-strip > .section-heading > .text-button { flex: none; white-space: nowrap; }
 .work-strip-line { margin-top: 2px; color: var(--color-meta); font-size: 12.5px; }
@@ -23,6 +25,10 @@
 .graph-timeline.compact .tl-kind small { grid-area: n; color: var(--color-ink); font-size: 22px; font-weight: 550; line-height: 1.3; letter-spacing: -.3px; }
 .graph-timeline.compact .tl-kind > span { grid-area: l; overflow: hidden; color: var(--color-meta); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
 .graph-timeline.compact .tl-kind i { grid-area: i; justify-self: center; }
+.graph-timeline.compact .tl-kind.static { cursor: default; opacity: .82; }
+.graph-timeline.compact .tl-kind.static > span { grid-column: 1 / -1; }
+.graph-timeline.compact button.tl-kind.filterable { cursor: pointer; transition: background .12s ease; }
+.graph-timeline.compact button.tl-kind.filterable:hover { background: var(--color-well); }
 .graph-timeline.compact button.tl-kind:hover > span { color: var(--color-ink); }
 .graph-timeline.compact .tl-kind[aria-pressed=true] { box-shadow: -1px 0 0 var(--color-divider), inset 0 -2px 0 var(--tl-color); }
 .graph-timeline.compact .tl-kind[aria-pressed=true] > span { color: var(--color-ink); }
@@ -115,15 +121,14 @@
 .touched-more { color: var(--color-meta); font-size: 12px; }
 .touched-native { align-self: flex-start; font-size: 12px; }
 
-@media (max-width: 1150px) {
-  .overview .project-columns { grid-template-columns: minmax(0, 1fr); gap: 36px; }
-  .project-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); align-items: start; gap: 32px; }
+@container overview (max-width: 780px) {
+  .overview .project-columns { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .project-side { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); align-items: start; gap: 24px; }
 }
-@media (max-width: 767px) {
+@container overview (max-width: 560px) {
   .work-strip { padding: 14px 14px 10px; }
   .figure-grid, .figure-grid.featured { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
   .figure-thumb, .figure-grid.featured .figure-thumb { height: 108px; }
-  /* Six fill three even rows; three lead with the newest across the width. */
   .figure-grid.featured > li:first-child { grid-row: auto; }
   .figure-grid.count-6 > li:first-child { grid-column: auto; }
   .figure-grid.count-6 > li:first-child .figure-thumb { flex: none; height: 108px; min-height: 0; }

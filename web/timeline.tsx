@@ -42,12 +42,13 @@ interface Hover { piece: Piece; band: PlacedBand | null; column: number; x: numb
 
 const sizes = { row: 36, name: 15, barTop: 17, bar: 14, axis: 24, zoom: 48 };
 
-export function Timeline({ graph, marks = [], cursor, playing, running, speed, onSpeed, onCursor, onPlay, compact = false, chosen = null, onPick }: {
+export function Timeline({ graph, marks = [], cursor, playing, running, speed, onSpeed, onCursor, onPlay, compact = false, chosen = null, onPick, collapsed = false, onToggleCollapsed, followSteps = true, onToggleFollowSteps, onStep, currentCaption, currentFailed = false }: {
   graph: Graph; marks?: EventMark[]; cursor: number | null; playing: boolean; running: boolean; speed: number; onSpeed: (speed: number) => void; onCursor: (at: number | null) => void; onPlay: () => void;
   compact?: boolean; chosen?: TimelineChosen | null; onPick?: (pick: TimelinePick) => void;
+  collapsed?: boolean; onToggleCollapsed?: () => void; followSteps?: boolean; onToggleFollowSteps?: () => void; onStep?: (dir: -1 | 1) => void; currentCaption?: string; currentFailed?: boolean;
 }) {
   const scroller = useRef<HTMLDivElement>(null), [width, setWidth] = useState(600), [zoom, setZoom] = useState(1);
-  const [hover, setHover] = useState<Hover | null>(null), [only, setOnly] = useState<TimelineKind | null>(null);
+  const [hover, setHover] = useState<Hover | null>(null), [only, setOnly] = useState<TimelineKind | 'failed' | null>(null);
   // Drawn wider than the page, the ruler keeps the day at its left edge in view.
   const [pinned, setPinned] = useState('');
   useLayoutEffect(() => {
@@ -205,7 +206,7 @@ export function Timeline({ graph, marks = [], cursor, playing, running, speed, o
     const view = scroller.current;
     if (!view) return null;
     const left = view.offsetLeft + Math.min(Math.max(hover.x - view.scrollLeft, Math.min(150, view.clientWidth / 2)), Math.max(view.clientWidth - 150, view.clientWidth / 2));
-    return <div className="tl-tip" style={{ left, top: view.offsetTop + piece.row * sizes.row - view.scrollTop }} role="tooltip">
+    return <div className={'tl-tip' + (piece.row === 0 ? ' below' : '')} style={{ left, top: view.offsetTop + (piece.row === 0 ? sizes.row : piece.row * sizes.row) - view.scrollTop }} role="tooltip">
       <strong>{piece.track.title}</strong>
       {question && <span className="tl-tip-said">{plainTitle(question)}</span>}
       <small>{when}{band?.message && own.length ? ' · ' + plural(own.length, 'action') + (bad ? ', ' + bad + ' failed, refused or unknown' : '') : ''}{band?.running ? ' · working now' : ''}</small>
@@ -214,19 +215,92 @@ export function Timeline({ graph, marks = [], cursor, playing, running, speed, o
     </div>;
   })();
 
+  const miniRef = useRef<HTMLDivElement>(null);
+  function scrubMini(event: ReactPointerEvent<HTMLDivElement>) {
+    if (!blocks.length) return;
+    const element = event.currentTarget, box = element.getBoundingClientRect();
+    element.setPointerCapture(event.pointerId);
+    const set = (clientX: number) => {
+      const frac = Math.min(1, Math.max(0, (clientX - box.left) / Math.max(1, box.width)));
+      const idx = Math.min(blocks.length - 1, Math.max(0, Math.round(frac * (blocks.length - 1))));
+      onCursor(blocks[idx]!.at);
+    };
+    set(event.clientX);
+    const move = (e: PointerEvent) => set(e.clientX);
+    const stop = () => { element.removeEventListener('pointermove', move); element.removeEventListener('pointerup', stop); element.removeEventListener('pointercancel', stop); };
+    element.addEventListener('pointermove', move); element.addEventListener('pointerup', stop); element.addEventListener('pointercancel', stop);
+  }
+  const progressPct = blocks.length > 0 ? Math.min(100, Math.max(0, (index / blocks.length) * 100)) : 100;
+  const cycleSpeed = () => onSpeed(speed === 1 ? 2 : speed === 2 ? 4 : 1);
+
   const Frame = compact ? 'div' : 'footer';
+  if (!compact && collapsed) {
+    return <Frame className={'graph-timeline dock' + (cursor !== null ? ' replaying' : '')} aria-label="Timeline">
+      <div className="tl-dock">
+        <button className={'graph-play' + (playing ? ' active' : '')} aria-label={playing ? 'Pause replay' : 'Play work replay'} title={playing ? 'Pause' : 'Play replay'} onClick={onPlay}><Icon name={playing ? 'pause' : 'run'} size={14} /></button>
+        {onStep && <div className="tl-steppers" role="group" aria-label="Step through work">
+          <button type="button" className="icon-button" aria-label="Previous step" title="Previous step" disabled={index <= 1 && cursor !== null} onClick={() => onStep(-1)}><Icon name="back" size={12} /></button>
+          <button type="button" className="icon-button" aria-label="Next step" title="Next step" disabled={cursor === null} onClick={() => onStep(1)}><Icon name="chevron" size={12} /></button>
+        </div>}
+        <div ref={miniRef} className="tl-mini-scrub" role="slider" tabIndex={0} aria-label="Replay progress" aria-valuemin={0} aria-valuemax={blocks.length} aria-valuenow={index}
+          aria-valuetext={cursor === null ? 'Now · everything' : `${clock(cursor, true)} · ${index} of ${blocks.length}`} title="Click or drag to scrub through work" onPointerDown={scrubMini} onKeyDown={keys}>
+          <span className="tl-mini-track" />
+          <span className="tl-mini-fill" style={{ width: progressPct + '%' }} />
+          <span className="tl-mini-ticks" aria-hidden="true">
+            {blocks.map((b, i) => {
+              const pct = blocks.length > 1 ? (i / (blocks.length - 1)) * 100 : 50;
+              return <i key={b.key} className={'tl-mini-tick ' + b.kind + (b.failed ? ' failed' : '')} style={{ left: pct + '%' }} />;
+            })}
+          </span>
+          <span className="tl-mini-thumb" style={{ left: progressPct + '%' }} />
+        </div>
+        <div className={'tl-dock-status' + (currentFailed ? ' bad' : '')}>
+          {cursor !== null ? <>
+            <time>{clock(cursor, true)}</time>
+            <span className="tl-dock-step" title={currentCaption}>{currentCaption || `${index} / ${blocks.length}`}</span>
+            <small className="tl-dock-idx">{index}/{blocks.length}</small>
+          </> : <>
+            <span>{conversations > 0 ? plural(conversations, 'conversation') : plural(steps, 'action')}</span>
+            <small>{plural(steps, 'action')}</small>
+            {refused > 0 && <button type="button" className="tl-dock-fail" onClick={() => { setOnly('failed'); onToggleCollapsed?.(); }}><i aria-hidden="true" />{refused} failed</button>}
+          </>}
+        </div>
+        <div className="tl-dock-right">
+          {onToggleFollowSteps && <button type="button" className={'tl-follow-btn' + (followSteps ? ' on' : '')} aria-pressed={followSteps} title={followSteps ? 'Auto-expand active lines during replay' : 'Keep lines collapsed during replay'} onClick={onToggleFollowSteps}>
+            <Icon name="follow" size={13} /><span>Follow steps</span>
+          </button>}
+          <button type="button" className="tl-speed-pill" title="Replay speed" onClick={cycleSpeed}>{speed}×</button>
+          {cursor !== null && <button className="graph-now" onClick={() => onCursor(null)}>{running ? <><span className="pulse-dot" aria-hidden="true" />Live</> : 'Now'}</button>}
+          {onToggleCollapsed && <button type="button" className="tl-toggle-btn" aria-expanded={false} title="Expand full timeline" onClick={onToggleCollapsed}>
+            <Icon name="updown" size={13} /><span>Timeline</span>
+          </button>}
+        </div>
+      </div>
+    </Frame>;
+  }
+
   return <Frame className={'graph-timeline' + (compact ? ' compact' : '') + (only ? ' only-' + only : '') + (cursor !== null ? ' replaying' : '')} aria-label="Timeline">
     <div className="tl-head">
-      {!compact && <button className="graph-play" aria-label={playing ? 'Pause' : 'Play the work from the start'} onClick={onPlay}><Icon name={playing ? 'pause' : 'run'} size={15} /></button>}
-      <div className="graph-timeline-text"><strong>{conversations > 0 ? plural(conversations, 'conversation') : plural(steps, 'action')}</strong><span>{summary}</span></div>
+      {!compact && <button className={'graph-play' + (playing ? ' active' : '')} aria-label={playing ? 'Pause' : 'Play the work from the start'} onClick={onPlay}><Icon name={playing ? 'pause' : 'run'} size={15} /></button>}
+      {!compact && onStep && <div className="tl-steppers" role="group" aria-label="Step through work">
+        <button type="button" className="icon-button" aria-label="Previous step" title="Previous step" disabled={index <= 1 && cursor !== null} onClick={() => onStep(-1)}><Icon name="back" size={12} /></button>
+        <button type="button" className="icon-button" aria-label="Next step" title="Next step" disabled={cursor === null} onClick={() => onStep(1)}><Icon name="chevron" size={12} /></button>
+      </div>}
+      <div className="graph-timeline-text">
+        <strong>{cursor !== null && currentCaption ? `${clock(cursor, true)} · ${currentCaption}` : conversations > 0 ? plural(conversations, 'conversation') : plural(steps, 'action')}</strong>
+        <span>{cursor !== null ? `Step ${index} of ${blocks.length} · ${summary}` : summary}</span>
+      </div>
       <div className="tl-legend" role="group" aria-label="Show one kind of action">
-        {counts.map(k => k.key === 'ask' || k.key === 'answer' ? <span key={k.key} className={'tl-kind ' + k.key}><span>{k.label}</span><small>{k.count.toLocaleString()}</small></span>
-          : <button key={k.key} className={'tl-kind ' + k.key} aria-pressed={only === k.key} onClick={() => setOnly(only === k.key ? null : k.key)}><i aria-hidden="true" /><span>{k.label}</span><small>{k.count.toLocaleString()}</small></button>)}
-        {refused > 0 && <span className="tl-kind failed"><i aria-hidden="true" /><span>Failed, refused or unknown</span><small>{refused.toLocaleString()}</small></span>}
+        {counts.map(k => k.key === 'ask' || k.key === 'answer' ? <span key={k.key} className={'tl-kind static ' + k.key}><span>{k.label}</span><small>{k.count.toLocaleString()}</small></span>
+          : <button key={k.key} className={'tl-kind filterable ' + k.key} title={only === k.key ? `Clear ${k.label.toLowerCase()} filter` : `Filter timeline by ${k.label.toLowerCase()}`} aria-pressed={only === k.key} onClick={() => setOnly(only === k.key ? null : k.key)}><i aria-hidden="true" /><span>{k.label}</span><small>{k.count.toLocaleString()}</small></button>)}
+        {refused > 0 && <button className="tl-kind filterable failed" title={only === 'failed' ? 'Clear failed filter' : 'Filter timeline by failed, refused or unknown steps'} aria-pressed={only === 'failed'} onClick={() => setOnly(only === 'failed' ? null : 'failed')}><i aria-hidden="true" /><span>Failed, refused or unknown</span><small>{refused.toLocaleString()}</small></button>}
       </div>
       {!compact && <>
+        {onToggleFollowSteps && <button type="button" className={'tl-follow-btn' + (followSteps ? ' on' : '')} aria-pressed={followSteps} title={followSteps ? 'Auto-expand active lines during replay' : 'Keep lines collapsed during replay'} onClick={onToggleFollowSteps}>
+          <Icon name="follow" size={13} /><span>Follow steps</span>
+        </button>}
         <div className="tl-zoom" role="group" aria-label="How much time is shown">
-          {zoom > 1 && <button className="tl-all" onClick={() => zoomTo(1)}>Show all of it</button>}
+          {zoom > 1 && <button className="tl-all" onClick={() => zoomTo(1)}>Show all</button>}
           <button className="icon-button" aria-label="Zoom the timeline out" title="Zoom out" disabled={zoom <= 1} onClick={() => zoomTo(zoom / 1.6)}><Icon name="minus" size={15} /></button>
           <button className="icon-button" aria-label="Zoom the timeline in" title="Zoom in (⌘ scroll, or double-click a conversation)" disabled={zoom >= sizes.zoom} onClick={() => zoomTo(zoom * 1.6)}><Icon name="plus" size={15} /></button>
         </div>
@@ -234,6 +308,9 @@ export function Timeline({ graph, marks = [], cursor, playing, running, speed, o
           {[1, 2, 4].map(value => <button key={value} aria-pressed={speed === value} onClick={() => onSpeed(value)}>{value}×</button>)}
         </div>
         <button className={'graph-now' + (cursor === null ? ' on' : '')} aria-pressed={cursor === null} onClick={() => onCursor(null)}>{running ? <><span className="pulse-dot" aria-hidden="true" />Live</> : 'Now'}</button>
+        {onToggleCollapsed && <button type="button" className="tl-toggle-btn" aria-expanded={true} title="Collapse timeline" onClick={onToggleCollapsed}>
+          <Icon name="updown" size={13} /><span>Hide</span>
+        </button>}
       </>}
     </div>
     <div ref={scroller} className={'tl-scroll' + (rows > shownRows ? ' tall' : '')} style={{ height: shownRows * sizes.row + sizes.axis + 2 }} onScroll={() => { setHover(null); pin(); }}>

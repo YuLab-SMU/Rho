@@ -15,7 +15,7 @@ const files: Record<string, string> = { r: 'cell.R', python: 'cell.py' };
 const kinds: Record<string, string> = { variable: 'value', function: 'function', property: 'part', argument: 'argument', keyword: 'keyword', file: 'file' };
 // Names are offered unasked once a name is typedBeforeNames letters long (and at once after $, @,
 // ::, a dot in Python or an open quote in a subscript); at most `names` are listed.
-export const codeBoxLimits = { typedBeforeNames: 3, names: 200 };
+export const codeBoxLimits = { typedBeforeNames: 2, names: 200 };
 
 export const codeBox: Make = async (parent, options) => {
   const [{ EditorState, Compartment, Prec }, { EditorView, keymap, placeholder, tooltips }, { bracketMatching, indentOnInput, indentUnit }, { autocompletion, closeBrackets, closeBracketsKeymap, acceptCompletion, closeCompletion, startCompletion, completionStatus }, { history, historyKeymap, defaultKeymap, indentMore, indentLess, temporarilySetTabFocusMode }] = await Promise.all([
@@ -62,14 +62,35 @@ export const codeBox: Make = async (parent, options) => {
   });
 
   const view = new EditorView({ parent, state: EditorState.create({ doc: options.value, extensions: [
-    // Running is the view's: Shift+Enter, or Enter with Ctrl or Cmd, before a new line is made.
-    // Escape closes the list of names when it is open. Otherwise it leaves the box where the view
-    // gives a way to, and where it does not, the next Tab moves on from the box.
-    Prec.highest(keymap.of([...['Shift-Enter', 'Mod-Enter'].map(key => ({ key, preventDefault: true, run: () => { options.onRun?.(); return true; } })),
+    // Running is the view's: Mod+Enter always runs; in a Notebook cell Shift+Enter also runs,
+    // while in a Console prompt unmodified Enter runs finished code (or accepts an open completion).
+    // Escape closes the list of names when it is open; ArrowUp/ArrowDown navigate completions
+    // first, and otherwise recall Console history when offered.
+    Prec.highest(keymap.of([
+      { key: 'Mod-Enter', preventDefault: true, run: () => { options.onRun?.(); return true; } },
+      ...(!options.onEnter ? [{ key: 'Shift-Enter', preventDefault: true, run: () => { options.onRun?.(); return true; } }] : []),
+      ...(options.onEnter ? [{ key: 'Enter', run: (target: import('@codemirror/view').EditorView) => {
+        if (completionStatus(target.state) === 'active') return acceptCompletion(target);
+        const { main } = target.state.selection;
+        return !!options.onEnter?.(target.state.doc.toString(), main.head);
+      } }] : []),
+      ...(options.onHistory ? [
+        { key: 'ArrowUp', run: (target: import('@codemirror/view').EditorView) => {
+          if (completionStatus(target.state) === 'active') return false;
+          const { main } = target.state.selection;
+          return main.empty ? !!options.onHistory?.('up', target.state.doc.toString(), main.head) : false;
+        } },
+        { key: 'ArrowDown', run: (target: import('@codemirror/view').EditorView) => {
+          if (completionStatus(target.state) === 'active') return false;
+          const { main } = target.state.selection;
+          return main.empty ? !!options.onHistory?.('down', target.state.doc.toString(), main.head) : false;
+        } },
+      ] : []),
+      ...(options.onClear ? [{ key: 'Ctrl-l', preventDefault: true, run: () => { options.onClear?.(); return true; } }] : []),
       { key: 'Escape', run: target => {
         if (completionStatus(target.state) === 'active') return closeCompletion(target);
         closeCompletion(target);
-        if (options.onCancel) { options.onCancel(); return true; }
+        if (options.onCancel && options.onCancel() !== false) return true;
         return temporarilySetTabFocusMode(target);
       } }])),
     history(), bracketMatching(), closeBrackets(), indentOnInput(), EditorState.tabSize.of(4), options.wrap ? EditorView.lineWrapping : [],

@@ -336,9 +336,11 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   const said = results.length > 1 && results.every(i => i.why === results[0].why) ? results[0].why : undefined;
   // Results past the two beside the leading one go three to a row; a last row of one or two is shared out.
   const below = primary ? Math.max(0, supporting.length - 2) : supporting.length, tail = below % 3;
+  const boardEyebrow = shown.running ? 'Working on answer' : chosen && chosen !== threads[0]?.turn.id ? 'Recorded answer' : 'Latest answer';
   return <section className="project-section answer-board" aria-labelledby="board-title">
     <header className="board-head">
       <div className="board-ask">
+        <span className="board-eyebrow">{boardEyebrow}</span>
         <h2 id="board-title" title={question.text}>{question.title}</h2>
         <p className="board-meta"><span className={'work-state ' + (question.state ?? '')}>{record && agentTurnLimit(record) ? 'Turn limit reached' : ended[question.state ?? ''] ?? question.state}</span>
           {record && <> · {day(record.endedAt ?? record.sentAt)}{record.endedAt && took(record.startedAt ?? record.sentAt, record.endedAt) ? ' · took ' + took(record.startedAt ?? record.sentAt, record.endedAt) : ''}</>}

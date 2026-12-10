@@ -36,18 +36,20 @@ export function SourceLine({ live, snapshot, resource, viewId, onOpenRef, childr
   const found = newerName ? snapshot.resources.find(r => shortPath(r.path) === shortPath(resource.path) && (r.provenance as { operationId?: string })?.operationId === newerName) : undefined;
   // When a reply on this version already links the newer one, that link says it.
   const newer = found && !linkedFrom(snapshot, resource).some(r => r.id === found.id && r.version === found.version) ? found : undefined;
-  if (!runs && !children) return null;
-  return <><div className="shell-source" data-rho-layer="persistent">
+  const observedUnconfirmed = (resource.provenance as { source?: string })?.source === 'current-filesystem-observation';
+  const showSource = !!run || observedUnconfirmed || !!words || notes.length > 0 || !!newer;
+  if (!showSource && !children) return null;
+  return <>{showSource && <div className="shell-source" data-rho-layer="persistent">
     {run ? <button className="shell-producer" data-rho-producer="" disabled={!object} title={object ? `Open ${run.operationId}, the run that produced this version` : 'This run is outside the retained records'} onClick={() => object && live.act({ kind: 'open', target: object })}>
       <span data-fact="observed" className={'shell-state ' + run.execution}><span className="shell-run-id">{run.operationId}</span> · {executionWord(run.execution)}</span>
-    </button> : runs && <span data-fact="observed" className="shell-meta">{(resource.provenance as { source?: string })?.source === 'current-filesystem-observation' ? 'Observed file snapshot · producer unconfirmed' : (resource.provenance as { operationId?: string })?.operationId?.startsWith('registration:') ? 'Registered file' : 'No recorded run'}</span>}
+    </button> : observedUnconfirmed && <span data-fact="observed" className="shell-meta">Observed file snapshot · producer unconfirmed</span>}
     {run && (() => { const integrity = run.declared.length ? integrityWord(run.integrity) : 'no declared file', checked = `${integrity} · ${domainWord(run)}`;
       // What Rho checked, then what nothing checked: only the first may carry the verified colour.
       return <span data-fact="verified" className={'shell-verified ' + run.integrity} title={checked}><span className="shell-integrity">{integrity}</span> · {domainWord(run)}</span>; })()}
     {words && <span data-fact="agent" className="shell-agent-words" title={words}>Agent: “{words}”</span>}
     {notes.map(i => <span key={i.id} data-fact="agent" className="shell-agent-words" title={[i.title, i.summary].filter(Boolean).join(' — ')}>Agent: {i.title} · {i.state}</span>)}
     {newer && <button className="shell-link" onClick={() => onOpenRef({ id: newer.id, version: newer.version })}>Newer version · {newerName}</button>}
-  </div>
+  </div>}
   {/* The person's own question on this version is a temporary addition, on its own line.
       A long answer scrolls inside it, so the work keeps most of the view. */}
   {children && <div className="shell-question" data-rho-layer="transient" data-scroll-region="" role="region" aria-label="Question and answers" tabIndex={0}>{children}</div>}</>;

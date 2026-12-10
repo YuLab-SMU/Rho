@@ -103,7 +103,10 @@ export interface ShellServices {
   // lets the next Tab leave the box. Tab indents, or offers names after one being typed.
   codeBox?(parent: HTMLElement, options: {
     language: string; value: string; label: string; placeholder?: string; wrap?: boolean;
-    onChange(value: string): void; onRun?(): void; onCancel?(): void;
+    onChange(value: string): void; onRun?(): void; onCancel?(): boolean | void;
+    onEnter?(value: string, cursor: number): boolean;
+    onHistory?(direction: 'up' | 'down', value: string, cursor: number): boolean;
+    onClear?(): void;
     complete?(line: string): Promise<{ from: number; items: ReadonlyArray<{ label: string; type: string }> } | null>;
   }): Promise<{
     setValue(value: string): void; update(now: { language?: string; label?: string; placeholder?: string }): void;
@@ -122,6 +125,8 @@ export interface ShellServices {
   figure?(slot: {
     client: { call(method: string, input: any, signal?: AbortSignal): Promise<any> }; projectId: string; cellId?: string; plot?: number; file?: { path?: string; sha256: string }; width?: number; height?: number; label: string;
     name?: string; fit?: boolean; cursor?: number; fallback: ReactNode; author?: (by: string) => { name: string; mine: boolean };
+    onPinNote?: (target: { figure: { cellId?: string; plot?: number; path?: string; sha256?: string }; layer?: number; marks: string[]; entities?: { keyColumn: string; values: string[] }; label: string }) => void;
+    focusNote?: { marks: string[]; seq: number } | null;
   }): ReactNode;
 }
 export interface UiContribution {

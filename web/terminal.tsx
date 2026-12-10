@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { BrowserApiError, type BrowserClient } from '../src/browser.js';
+import { Icon } from './icons.js';
 import './terminal.css';
 
 // A shell on a terminal, in the project folder: a real pseudo-terminal the Console plugin keeps
@@ -41,7 +42,7 @@ const shellName = (shell: string) => shell.split(/[\\/]/).at(-1) ?? '';
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const shortCwd = (cwd?: string) => cwd ? cwd.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~') : '';
-export function TerminalPane({ client, projectId, terminalId, onTerminal, onCommands, cursor, who }: {
+export function TerminalPane({ client, projectId, terminalId, onTerminal, onCommands, toolbar, onNewTerminal, cursor, who }: {
   client: BrowserClient; projectId: string;
   // The project's record position, read again when it moves (an Agent typed or opened a terminal),
   // and an Agent's name by its principal.
@@ -50,6 +51,9 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
   terminalId: string | null; onTerminal: (terminalId: string) => void;
   // The record of commands, offered where a terminal cannot be opened.
   onCommands?: () => void;
+  // Unified 36px view toolbar slot from the host shell, and action to open another Terminal tab.
+  toolbar?: (controls: ReactNode) => ReactNode;
+  onNewTerminal?: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [state, setState] = useState<State>({ kind: 'starting' });
@@ -139,19 +143,27 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
   // An Agent's own terminals are offered here; showing one, the person's own are offered back.
   const agentOwn = listed.filter(t => t.terminalId !== current && !t.endedAt && (t.by.startsWith('agent:') || !!here?.by.startsWith('agent:')));
   const again = () => { fresh.current = true; setState({ kind: 'starting' }); setRound(n => n + 1); };
+  const restart = () => {
+    const old = current;
+    if (old && state.kind === 'live') {
+      void client.call('console.terminal.close' as never, { projectId, terminalId: old } as never).then(again, again);
+    } else again();
+  };
   const attach = (other: string) => { fresh.current = false; wanted.current = other; saved.current(other); setState({ kind: 'starting' }); setRound(n => n + 1); };
   const close = (other: string) => void client.call('console.terminal.close' as never, { projectId, terminalId: other } as never).then(again, again);
+  const barControls = <>
+    <span className="terminal-status" data-toolbar-lead="">
+      <span className={'status-dot' + (state.kind === 'live' ? ' live' : '')} aria-hidden="true" />
+      <strong>{state.kind === 'starting' ? 'Starting…' : shell || 'Shell'}</strong>
+      {(here?.cwd || cwd) && <code title={here?.cwd || cwd}>{shortCwd(here?.cwd || cwd)}</code>}
+    </span>
+    <span className="terminal-bar-actions">
+      {onNewTerminal && <button type="button" className="terminal-new-btn" aria-label="New terminal" onClick={onNewTerminal} title="Open another terminal tab"><Icon name="plus" size={13} stroke={2} /><span>New</span></button>}
+      <button type="button" className="terminal-restart-btn" aria-label="Restart shell" onClick={restart} title="Close this shell and start a fresh one"><Icon name="refresh" size={13} stroke={1.9} /><span>Restart</span></button>
+    </span>
+  </>;
   return <div className="terminal-pane" data-state={state.kind}>
-    {state.kind !== 'refused' && <div className="terminal-bar">
-      <span className="terminal-status">
-        <span className={'status-dot' + (state.kind === 'live' ? ' live' : '')} aria-hidden="true" />
-        <strong>{state.kind === 'starting' ? 'Starting shell…' : shell || 'Shell'}</strong>
-        {(here?.cwd || cwd) && <code title={here?.cwd || cwd}>{shortCwd(here?.cwd || cwd)}</code>}
-      </span>
-      <span className="terminal-bar-actions">
-        <button className="text-button" onClick={again} title="Start a fresh shell session">New shell</button>
-      </span>
-    </div>}
+    {state.kind !== 'refused' && (toolbar ? toolbar(barControls) : <div className="terminal-bar">{barControls}</div>)}
     {(agentTyped || agentOwn.length > 0 || here?.by.startsWith('agent:')) && <p className="terminal-who" role="status">
       {agentTyped && <span>{who?.(agentTyped.by) ?? 'An Agent'} typed here at {clock(agentTyped.at)}</span>}
       {here?.by.startsWith('agent:') && <span>{who?.(here.by) ?? 'An Agent'}'s terminal</span>}

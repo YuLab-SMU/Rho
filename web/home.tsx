@@ -111,7 +111,7 @@ export function Home({ client, projects, folder, focusRequest, onFocused, onOpen
           return <div className={'project-row-line' + (onRemove ? ' removable' : '')} key={project.id}>
             <button ref={index === 0 ? firstRow : undefined} className="project-row" onClick={() => onChoose(project)}>
               <span className={'project-symbol ' + projectHue(project.id + projectName(project))}><Icon name="folder" size={20} stroke={1.6} /></span>
-              <span className="project-row-name"><strong>{projectName(project)}</strong><small title={where.full}>{where.text}</small></span>
+              <span className="project-row-name"><strong>{projectName(project)}</strong><small title={where.full}>{where.text}{project.missingRoot ? ' · Folder not found' : ''}</small></span>
               <span className="project-row-time" title={opened.full}>{opened.text && <span className="visually-hidden">Opened </span>}{opened.text}</span>
               <span className="project-row-chevron"><Icon name="chevron" size={16} stroke={1.5} /></span>
             </button>

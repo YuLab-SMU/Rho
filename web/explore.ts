@@ -217,6 +217,30 @@ export const toolShares = { console: 0.34, browser: browserShares.first };
 export const addTool = (client: BrowserClient, projectId: string, compositionId: string, tool: Tool, title: string, into?: string) =>
   addToPage(client, projectId, compositionId, nodes => toolOn(tool, nodes), into ? intoGroup(toolView(tool, title), into) : tree => withTool(tree, tool, title), 'tool');
 
+type ConsoleNode = LayoutNode & { props?: { title?: string; terminal?: string; form?: string } };
+const consoleNodes = (nodes: unknown[] | undefined) => ((nodes as ConsoleNode[] | undefined) ?? []).filter(n => n.kind !== 'group' && n.component === toolComponents.console);
+export function nextTerminalTitle(nodes: unknown[] | undefined) {
+  const names = new Set(consoleNodes(nodes).map(n => String(n.props?.title ?? 'Terminal')));
+  if (!names.has('Terminal')) return 'Terminal';
+  for (let number = 2; ; number++) if (!names.has('Terminal ' + number)) return 'Terminal ' + number;
+}
+// Another Terminal tab on the page, with a shell of its own: joins the existing Terminals' group,
+// goes into the group the person chose, or takes the strip along the page's foot if none is open.
+export function addNewTerminal(client: BrowserClient, projectId: string, compositionId: string, into?: string): Promise<string> {
+  const id = 'console-' + crypto.randomUUID().slice(0, 8);
+  return addToPage(client, projectId, compositionId, nodes => (nodes as ConsoleNode[] | undefined)?.find(n => n.id === id)?.id ?? null, tree => {
+    const view: LayoutNode = { id, kind: 'view', component: toolComponents.console, version: '1', props: { title: nextTerminalTitle(tree?.nodes), form: 'terminal' }, bindings: {} };
+    if (into || !tree) return intoGroup(view, into ?? '')(tree);
+    const last = consoleNodes(tree.nodes).at(-1);
+    const holder = last && tree.nodes.find(n => n.kind === 'group' && n.children?.includes(last.id) && (n.presentation as { mode?: string } | undefined)?.mode !== 'split');
+    if (holder) return addInto(tree, view as never, holder.id, newId);
+    const other = tree.nodes.find(isBrowser);
+    const browserHolder = other && tree.nodes.find(n => n.kind === 'group' && n.children?.includes(other.id) && (n.presentation as { mode?: string } | undefined)?.mode !== 'split');
+    const share = other ? paneShare(tree, other.id) : 0, under = addAtEdge(tree, view as never, 'bottom', newId, toolShares.console);
+    return under && browserHolder && share > 0 && share < 0.5 ? moveToEdge(under, browserHolder.id, 'left', newId, share) ?? under : under;
+  }, 'terminal');
+}
+
 // A value of a live session as a view: one per value on a page. A page's values share one group
 // of tabs. The first goes in a pane beside the Notebook when the Notebook's pane, on a stage
 // `width` pixels wide, leaves both at least minViewPx; otherwise it joins the tab group next to
@@ -263,6 +287,43 @@ export async function addObject(client: BrowserClient, projectId: string, compos
       throw error;
     }
   }
+}
+
+// A figure-linked table view: displays the bound rows of an interactive figure using Rho's real
+// AG Grid Table component, placed side-by-side with the figure (never covering the figure tab).
+export const figureTableComponent = 'rho.figure-table';
+export interface FigureTableProps {
+  figureKey: string;
+  figureLabel: string;
+  figureRef: { cellId?: string; plot?: number; path?: string; sha256?: string };
+}
+export function figureTableViewId(figureKey: string) {
+  let hash = 0;
+  for (const c of figureKey) hash = (hash * 31 + c.codePointAt(0)!) >>> 0;
+  const safe = figureKey.replace(/[^A-Za-z0-9_-]/g, '-').slice(-24);
+  return 'fig-table-' + hash.toString(36) + '-' + safe;
+}
+export function withFigureTable(tree: LayoutTree | null, props: FigureTableProps, besideViewId?: string | null): LayoutTree | null {
+  const id = figureTableViewId(props.figureKey);
+  const title = props.figureLabel.replace(/\.(png|jpe?g|svg|pdf|webp)$/i, '') + ' · Data';
+  const view: LayoutNode = { id, kind: 'view', component: figureTableComponent, version: '1', props: { title, ...props }, bindings: {} };
+  if (!tree) return { rootId: 'root', nodes: [{ id: 'root', kind: 'group', children: [view.id] }, view] };
+  if (tree.nodes.some(n => n.id === id)) return null;
+  const figureGroup = besideViewId ? tree.nodes.find(n => n.kind === 'group' && n.children?.includes(besideViewId) && (n.presentation as { mode?: string } | undefined)?.mode !== 'split') : undefined;
+  // Join an existing figure-table or table tab group in a different pane so figure and table stay side-by-side.
+  const otherTable = tree.nodes.find(n => n.kind === 'view' && (n.component === figureTableComponent || n.component === 'rho.table') && (!figureGroup || !figureGroup.children?.includes(n.id)));
+  const holder = otherTable && tree.nodes.find(n => n.kind === 'group' && n.children?.includes(otherTable.id) && (n.presentation as { mode?: string } | undefined)?.mode !== 'split');
+  if (holder) {
+    const nodes = structuredClone(tree.nodes), group = nodes.find(n => n.id === holder.id)!;
+    group.children = [...group.children!, view.id];
+    return { rootId: tree.rootId, nodes: [...nodes, view] };
+  }
+  return addBeside(tree, view as never, besideViewId ?? null, 'right', newId);
+}
+export async function addFigureTable(client: BrowserClient, projectId: string, compositionId: string, props: FigureTableProps, besideViewId?: string | null): Promise<string> {
+  const id = figureTableViewId(props.figureKey);
+  return addToPage(client, projectId, compositionId, nodes => (nodes as LayoutNode[] | undefined)?.some(n => n.id === id) ? id : null,
+    tree => withFigureTable(tree, props, besideViewId), 'fig-table');
 }
 
 // The person's own Studio pages are named in order after the first.

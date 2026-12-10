@@ -10,7 +10,7 @@ export function ExploreIn({ languages, busy, title, onExplore }: { languages: La
       <Icon name="code" size={13} stroke={2} />Explore in {languageNames[language]}</button>;
   }
   return <span className="explore-in" role="group" aria-label="Explore in the Notebook">
-    <Icon name="code" size={13} stroke={2} /><span className="explore-in-label">Explore in</span>
+    <Icon name="code" size={12} stroke={2} />
     {languages.map(language => <button key={language} type="button" className="explore-in-language" disabled={busy} title={title(language)} onClick={() => onExplore(language)}>{languageNames[language]}</button>)}
   </span>;
 }

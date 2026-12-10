@@ -34,9 +34,10 @@ function Notebook({ viewId, view, client, snapshot, headerTarget, shell }: UiVie
       prepared={!page || page.notebookTarget == null || page.notebookTarget === viewId ? page?.prepared : null} onTaken={page?.taken} onConversation={page?.openConversation} onObject={page?.openValue} />
   </>;
 }
-function Variables({ view, client, snapshot }: UiViewProps) {
+function Variables({ viewId, view, client, snapshot, headerTarget }: UiViewProps) {
   const page = useContext(WorkspaceViewsContext);
-  return <VariablesPane client={client} snapshot={snapshot} notebooks={page?.notebookNames} notebook={notebookProp(view.props.notebook)} onObject={page?.openValue} onCell={page?.showCell && ((cellId, book) => page.showCell!(cellId, book ?? null))} onSessions={page?.showSessions} />;
+  const toolbar = headerTarget ? (controls: ReactNode) => createPortal(controls, headerTarget, 'vars-' + viewId) : undefined;
+  return <VariablesPane client={client} snapshot={snapshot} notebooks={page?.notebookNames} notebook={notebookProp(view.props.notebook)} toolbar={toolbar} onObject={page?.openValue} onCell={page?.showCell && ((cellId, book) => page.showCell!(cellId, book ?? null))} onSessions={page?.showSessions} />;
 }
 function Plots({ view, client, snapshot, shell }: UiViewProps) {
   const page = useContext(WorkspaceViewsContext);
@@ -52,10 +53,11 @@ function Flow({ view, client, snapshot, shell }: UiViewProps) {
 }
 const Servers = ({ client, snapshot, shell }: UiViewProps) => <ServersPane client={client} snapshot={snapshot} shell={shell} onPath={shell?.openPath} />;
 // One value of a live session; what reaches into it waits in the Notebook's line.
-function Value({ view, client, snapshot }: UiViewProps) {
+function Value({ viewId, view, client, snapshot, headerTarget, shell }: UiViewProps) {
   const page = useContext(WorkspaceViewsContext);
   const language = view.props.language === 'python' ? 'python' : 'r', name = String(view.props.name ?? view.props.title ?? '');
-  return <ObjectView client={client} snapshot={snapshot} language={language} name={name} notebook={notebookProp(view.props.notebook)} onUse={expression => page?.toNotebook?.(language, expression, name)} />;
+  const toolbar = headerTarget ? (controls: ReactNode) => createPortal(controls, headerTarget, 'obj-' + viewId) : undefined;
+  return <ObjectView client={client} snapshot={snapshot} language={language} name={name} notebook={notebookProp(view.props.notebook)} shell={shell} toolbar={toolbar} onUse={expression => page?.toNotebook?.(language, expression, name)} />;
 }
 
 const nullableNotebook = { anyOf: [{ type: 'string' }, { type: 'null' }] };

@@ -6,6 +6,10 @@ function Feedback(props: UiViewProps) {
   const doc = props.snapshot.documents.find(d => d.id === props.feedbackConfiguration!.draftDocumentId);
   return <FeedbackComposer view={props.view} projectId={props.projectId} client={props.client} active={props.active} principalId={props.principalId} configuration={props.feedbackConfiguration} documentVersion={doc?.version} observationCursor={props.snapshot.cursor} />;
 }
-const Question: NonNullable<UiContribution['TableQuestion']> = ({ snapshot, requestFeedback, shell, ...props }) => <TableQuestion {...props} documents={snapshot.documents} threads={snapshot.annotations} contexts={snapshot.contexts} onRoutedQuestion={requestFeedback} onReview={id => shell?.openReview?.(id)}
-  enabled={['document.open', 'document.read', 'document.edit', 'document.undoOwn', 'document.revert', 'document.history', 'document.change.read', 'annotation.create', 'annotation.read', 'context.create', 'interaction.selection.read'].every(method => snapshot.catalog.operations.some(o => o.method === method && o.authorized && o.state === 'available'))} />;
+const Question: NonNullable<UiContribution['TableQuestion']> = ({ snapshot, requestFeedback, shell, ...props }) => {
+  const entry = snapshot.resources.find(r => r.id === props.resource.id && r.version === props.resource.version);
+  const keyed = !!(entry?.format && typeof entry.format === 'object' && (entry.format as { key?: unknown }).key);
+  const canAsk = keyed && ['document.open', 'document.read', 'document.edit', 'document.undoOwn', 'document.revert', 'document.history', 'document.change.read', 'annotation.create', 'annotation.read', 'context.create', 'interaction.selection.read'].every(method => snapshot.catalog.operations.some(o => o.method === method && o.authorized && o.state === 'available'));
+  return <TableQuestion {...props} documents={snapshot.documents} threads={snapshot.annotations} contexts={snapshot.contexts} onRoutedQuestion={keyed ? requestFeedback : undefined} onReview={id => shell?.openReview?.(id)} enabled={canAsk} />;
+};
 export const entry: UiContribution = { ...feedbackEntry, entryVersion: '0.1-draft', packageVersion: '0.5.1', commands: [], View: Feedback, TableQuestion: Question };

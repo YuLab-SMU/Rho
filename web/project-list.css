@@ -1,9 +1,33 @@
-/* The projects at the head of the sidebar: one row each, by name, the open one marked. */
+/* The projects at the head of the sidebar: one row each on Home, compact switcher inside a project. */
 .nav-projects .nav-group { margin: 0; padding: 0; list-style: none; }
 .project-avatar.tiny { width: 20px; height: 20px; border-radius: 6px; font-size: 9.5px; font-weight: 700; letter-spacing: 0; }
 .nav-project .nav-row-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
+.nav-project.missing .nav-row-name { color: var(--color-meta); }
+.nav-missing-dot { flex: none; display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 999px; background: var(--color-amber-soft); color: var(--color-amber-text); font-size: 11px; font-weight: 700; }
 .state-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--color-accent); }
 .state-dot.waiting { background: var(--color-amber); }
+.state-dot.other { opacity: .55; }
 /* A project leaves the list from its row; while the cross shows, it takes the place of the Agent's dot. */
-.nav-closing.closable:is(:hover, :focus-within) > .nav-project :is(.state-dot, .pulse-dot) { visibility: hidden; }
+.nav-closing.closable:is(:hover, :focus-within) > .nav-project :is(.state-dot, .pulse-dot, .nav-missing-dot) { visibility: hidden; }
 .nav-closing.closable:is(:hover, :focus-within) > .nav-project { padding-right: 30px; }
+
+/* Compact project switcher when already inside a project. */
+.project-switcher { position: relative; margin-bottom: 2px; }
+.project-switcher-trigger { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 36px; padding: 5px 8px; border: 1px solid var(--color-hairline); border-radius: 9px; background: var(--color-surface); color: var(--color-ink); font-size: 13.5px; font-weight: 600; text-align: left; box-shadow: 0 1px 2px #20392b0a; }
+.project-switcher-trigger:hover, .project-switcher-trigger[aria-expanded=true] { border-color: var(--color-hairline-strong); background: var(--color-surface); }
+.project-switcher-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-switcher-caret { flex: none; display: inline-flex; color: var(--color-meta); }
+.project-switcher-pop { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 45; display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--color-hairline); border-radius: 11px; background: var(--color-surface); box-shadow: 0 14px 36px rgba(20, 30, 25, 0.16); }
+.project-switcher-head { display: flex; align-items: center; justify-content: space-between; padding: 3px 8px 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--color-meta); }
+.project-switcher-list { display: flex; flex-direction: column; gap: 1px; max-height: 260px; overflow-y: auto; }
+.project-switcher-item { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 32px; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--color-muted); font-size: 13px; font-weight: 400; text-align: left; }
+.project-switcher-item:hover { background: var(--color-hover); color: var(--color-ink); }
+.project-switcher-item.active { background: var(--color-selected); color: var(--color-ink); font-weight: 600; }
+.project-switcher-item.missing .project-switcher-item-name > span { color: var(--color-meta); }
+.project-switcher-item-name { display: flex; flex: 1; flex-direction: column; min-width: 0; line-height: 1.3; }
+.project-switcher-item-name > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.project-switcher-item-name > small { color: var(--color-amber-text); font-size: 11px; font-weight: 500; }
+.project-switcher-check { flex: none; display: inline-flex; color: var(--color-accent); }
+.project-switcher-foot { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--color-divider); }
+.project-switcher-action { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--color-accent-strong); font-size: 12.5px; font-weight: 500; text-align: left; }
+.project-switcher-action:hover { background: var(--color-hover); }

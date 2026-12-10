@@ -46,17 +46,29 @@ export function Snapshot({
         data += atob(page.data);
       }
       const bytes = Uint8Array.from(data, (c) => c.charCodeAt(0)),
-        type =
-          typeof metadata.format === 'object'
-            ? String(metadata.format.mimeType ?? 'text/plain')
-            : 'text/plain';
-      if (
-        metadata.kind === 'media' &&
-        /^image\/(png|jpeg|svg\+xml)$/.test(type)
-      ) {
+        rawType =
+          typeof metadata.format === 'object' && metadata.format
+            ? String(metadata.format.mimeType ?? '')
+            : '',
+        extMime = /\.png$/i.test(path)
+          ? 'image/png'
+          : /\.jpe?g$/i.test(path)
+            ? 'image/jpeg'
+            : /\.svg$/i.test(path)
+              ? 'image/svg+xml'
+              : /\.gif$/i.test(path)
+                ? 'image/gif'
+                : /\.webp$/i.test(path)
+                  ? 'image/webp'
+                  : '',
+        type = /^image\//.test(rawType) ? rawType : extMime || rawType || 'text/plain',
+        isImage =
+          /^image\/(png|jpeg|svg\+xml|gif|webp)$/.test(type) ||
+          ((metadata.kind === 'media' || String(metadata.kind) === 'image') && !!extMime);
+      if (isImage) {
         url = URL.createObjectURL(new Blob([bytes], { type }));
         if (live) setRead({ image: url });
-      } else if (live && metadata.kind === 'media')
+      } else if (live && (metadata.kind === 'media' || String(metadata.kind) === 'image'))
         setRead({
           message:
             'This version is retained. Export the evidence package to open its original bytes.'

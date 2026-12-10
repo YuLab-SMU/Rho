@@ -106,6 +106,8 @@ export const pageFolders = (files: Array<{ path: string }>) => new Set(files.fil
 const library = /^[a-z][\w.]*(-[a-z][\w.]*)*-\d+(\.\d+)+$/, libraries = /^(lib|libs|site_libs|.+_files)$/;
 export function rowOf(file: { path: string; category: SourceKind | null }, literate: Set<string>, pages: Set<string> = new Set()): SourceRow | null {
   const segments = file.path.toLowerCase().split('/'), name = segments.at(-1)!, ext = name.includes('.') ? name.split('.').at(-1)! : '';
+  // Capture exports written under exports/captures/ stay accessible in Files, without cluttering Data or Results.
+  if (segments[0] === 'exports' && segments[1] === 'captures') return null;
   // What rendering a report wrote beside it (report_files/: its scripts, styles and figures) is
   // part of that report, not something a person looks for; so are the versioned libraries a
   // saved page keeps in a folder beside it (lib/jquery-3.5.1/).

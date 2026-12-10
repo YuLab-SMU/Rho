@@ -113,4 +113,21 @@ ggplot(res, aes(log2FoldChange, -log10(padj))) + geom_point()` });
   assert.ok(fileGiven.text.includes(`figure.read {sha256: "${saved.sha256}", selection}`));
   assert.equal((await agent.call('figure.read', { projectId: p.id, sha256: saved.sha256, selection: fileKept.selection.selectionId })).rows.length, 3);
   await assert.rejects(call('figure.read', { path: 'results/nothing.png' }), e => e.error?.kind === 'not_found');
+
+  // A ggplot assigned to a variable (without printing or ggsave) is described on kernel.inspect,
+  // cached with a stable sha256 for the same cell state, and supports interactive figure.read/select.
+  const assigned = await call('kernel.run', { language: 'r', changeId: 'assign-var', waitMs: 180000, code: 'p_var <- ggplot(res, aes(log2FoldChange, -log10(padj))) + geom_point()' });
+  assert.equal(assigned.cell.state, 'done', JSON.stringify(assigned.cell.outputs));
+  const inspected1 = await call('kernel.inspect', { language: 'r', name: 'p_var', picture: true });
+  assert.equal(inspected1.state, 'shown', JSON.stringify(inspected1));
+  assert.ok(inspected1.object?.picture?.data, 'inspected plot variable carries its PNG preview');
+  assert.match(inspected1.object?.figure?.sha256 ?? '', /^[a-f0-9]{64}$/, 'inspected plot variable exposes a sha256 figure record');
+  assert.equal(inspected1.object.figure.bound, 300);
+  const inspected2 = await call('kernel.inspect', { language: 'r', name: 'p_var', picture: true });
+  assert.equal(inspected2.object?.figure?.sha256, inspected1.object.figure.sha256, 'repeated inspect at the same cell reuses the exact sha256');
+  const varView = await call('figure.read', { sha256: inspected1.object.figure.sha256, form: 'view' });
+  assert.match(varView.record.svg, /data-rho="/);
+  const varSel = await call('figure.select', { sha256: inspected1.object.figure.sha256, marks: ['0.0', '0.1'], changeId: 'var-sel' });
+  const varAgentRows = await agent.call('figure.read', { projectId: p.id, sha256: inspected1.object.figure.sha256, selection: varSel.selection.selectionId });
+  assert.equal(varAgentRows.rows.length, 2);
 });

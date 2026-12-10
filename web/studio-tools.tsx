@@ -6,7 +6,7 @@ import { Icon, type IconName } from './icons.js';
 import { fileIcon, size, sourceLabels, type Entry } from './project.js';
 import { TerminalPane } from './terminal.js';
 import { agentDisplayName } from './brand-marks.js';
-import { folderName, kindOf, type ProjectFiles, type ResourceRef, type SourceItem, type SourceRow } from './sources.js';
+import { folderName, kindOf, sourceRowOrder, type ProjectFiles, type ResourceRef, type SourceItem, type SourceRow } from './sources.js';
 import './studio-tools.css';
 
 // The project's own tools as views of a Studio workspace, beside the files and sessions they
@@ -14,6 +14,8 @@ import './studio-tools.css';
 // chosen in one opens as a view of the same workspace, so the person stays where the work is.
 export interface StudioTools {
   files: ProjectFiles; sources: Record<SourceRow, SourceItem[]> | null;
+  filesFilter: 'all' | SourceRow;
+  setFilesFilter(next: 'all' | SourceRow): void;
   // A project file, or a registered result as exactly that version, as a view of this workspace.
   open(target: string | ResourceRef): void;
   conversation(id: string): void;
@@ -28,9 +30,9 @@ const outside = <p className="tool-note">This view shows in a Studio workspace.<
 // Commands is the record: the Agent's commands by message, the person's single commands between
 // them, and a line to run one. The view keeps its form and its terminal with the page.
 export type TerminalForm = 'terminal' | 'commands';
-export function ConsoleView({ client, snapshot, view, headerTarget, onProps }: {
-  client: BrowserClient; snapshot: WorkspaceSnapshot; view: { props: Record<string, unknown> };
-  headerTarget?: HTMLElement | null; onProps?: (props: Record<string, unknown>) => void;
+export function ConsoleView({ client, snapshot, view, headerTarget, onProps, onNewTerminal }: {
+  client: BrowserClient; snapshot: WorkspaceSnapshot; view: { id?: string; props: Record<string, unknown> };
+  headerTarget?: HTMLElement | null; onProps?: (props: Record<string, unknown>) => void; onNewTerminal?: () => void;
 }) {
   const tools = useContext(StudioToolsContext);
   // The person at this machine draws a terminal; another tab reads the commands.
@@ -42,13 +44,16 @@ export function ConsoleView({ client, snapshot, view, headerTarget, onProps }: {
   useEffect(() => { if (tools?.consoleTurn) setForm('commands'); }, [tools?.consoleTurn]);
   if (!tools) return outside;
   const choose = (next: TerminalForm) => { setForm(next); onProps?.({ form: next }); };
+  const toolbar = headerTarget ? (controls: import('react').ReactNode) => createPortal(controls, headerTarget, 'term-bar-' + (view.id ?? 'console')) : undefined;
   return <>
     {headerTarget && typed && createPortal(<div className="tool-forms" role="group" aria-label="Show">
       <button type="button" aria-pressed={form === 'terminal'} title="A shell in the project folder, which you and the Agent can both use" onClick={() => choose('terminal')}>Terminal</button>
       <button type="button" aria-pressed={form === 'commands'} title="The commands the Agent ran, by message, and single commands of your own" onClick={() => choose('commands')}>Commands</button>
-    </div>, headerTarget)}
+    </div>, headerTarget, 'term-form-' + (view.id ?? 'console'))}
+    {form === 'commands' && headerTarget && onNewTerminal && createPortal(<button type="button" className="terminal-new-btn" onClick={onNewTerminal} title="Open another terminal tab">+ New</button>, headerTarget, 'term-new-' + (view.id ?? 'console'))}
     {form === 'terminal'
       ? <TerminalPane client={client} projectId={snapshot.project.id} terminalId={typeof view.props.terminal === 'string' ? view.props.terminal : null} onTerminal={terminal => onProps?.({ terminal })} onCommands={() => choose('commands')}
+          toolbar={toolbar} onNewTerminal={onNewTerminal}
           cursor={snapshot.cursor} who={principal => agentDisplayName(snapshot.agents?.find(a => a.principal === principal)?.label ?? 'An Agent')} />
       : <div className="tool-pane tool-console"><ConsolePage client={client} snapshot={snapshot} files={tools.files} focusTurn={tools.consoleTurn} onPath={tools.open} onConversation={tools.conversation} /></div>}
   </>;
@@ -68,8 +73,13 @@ const entryIcon = (entry: Pick<Entry, 'path' | 'kind'>): IconName => {
 };
 type Listing = { entries: Entry[]; truncated: boolean; total: number } | { problem: string } | 'reading';
 
-// The project's folders as a file explorer: a folder opens in place, one level at a time, and a
-// file opens as a view of this workspace. Filtering looks through the files the sidebar counted.
+const shortGroupLabel: Record<SourceRow, string> = {
+  data: 'Data', code: 'Code', results: 'Results', notes: 'Notes',
+  workflows: 'Workflows', reports: 'Reports', references: 'References', environment: 'Env',
+};
+
+// The project's folders as a file explorer with built-in auto-group filters (Data, Code, Results,
+// Notes…), so browsing by folder or by type stays in one Files view instead of spawning separate tabs.
 export function FilesView({ client, snapshot }: { client: BrowserClient; snapshot: WorkspaceSnapshot }) {
   const tools = useContext(StudioToolsContext);
   const projectId = snapshot.project.id;
@@ -77,6 +87,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
   const [unfolded, setUnfolded] = useState<string[]>([]);
   const [query, setQuery] = useState(''), [hidden, setHidden] = useState(false);
   const reads = useRef(0);
+  const filter = tools?.filesFilter ?? 'all';
   async function read(path: string) {
     const mine = reads.current;
     setListings(now => now[path] && now[path] !== 'reading' ? now : { ...now, [path]: 'reading' });
@@ -95,6 +106,11 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
   }
   const words = query.trim().toLocaleLowerCase();
   const found = useMemo(() => words ? (tools?.files.files ?? []).filter(f => f.path.toLocaleLowerCase().includes(words)).slice(0, filesLimits.matches) : [], [words, tools?.files.files]);
+  const modified = useMemo(() => new Map((tools?.files.files ?? []).map(f => [f.path, f.modifiedAt] as const)), [tools?.files.files]);
+  const filterChips = useMemo(() => {
+    if (!tools?.sources) return [];
+    return sourceRowOrder.map(kind => ({ kind, count: tools.sources![kind]?.length ?? 0 })).filter(item => item.count > 0 || item.kind === filter);
+  }, [tools?.sources, filter]);
   if (!tools) return outside;
   const rows = (path: string, depth: number): React.ReactNode[] => {
     const listing = listings[path];
@@ -120,13 +136,40 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
     if (listing.truncated) out.push(<li key={path + ':more'} className="files-note" style={{ paddingLeft: 12 + depth * 16 }}>Showing {listing.entries.length} of {listing.total} entries.</li>);
     return out;
   };
+  const filteredBody = (() => {
+    if (filter === 'all') return null;
+    const items = tools.sources?.[filter] ?? null;
+    const shown = (items ?? []).filter(item => !words || item.path.toLocaleLowerCase().includes(words));
+    const made = filter === 'results' || filter === 'reports';
+    const ordered = made ? [...shown].sort((a, b) => (modified.get(b.path) ?? '').localeCompare(modified.get(a.path) ?? '')) : shown;
+    const groups = new Map<string, SourceItem[]>();
+    for (const item of ordered) { const key = made ? '' : item.folder; groups.set(key, [...(groups.get(key) ?? []), item]); }
+    if (!items) return <p className="tool-note" role="status">Reading the project folders…</p>;
+    if (!items.length) return <p className="tool-note">{tools.files.truncated ? 'None in the folders read.' : `No ${sourceLabels[filter].toLowerCase()} in this project yet.`}</p>;
+    if (!shown.length) return <p className="tool-note">Nothing in {sourceLabels[filter]} matches “{query.trim()}”. <button className="text-button" onClick={() => setQuery('')}>Clear</button></p>;
+    return <div className="files-list kind-list">{[...groups].map(([folder, list]) => <section key={folder} aria-label={folder || sourceLabels[filter]}>
+      {folder && <h3 className="kind-folder"><Icon name="folder" size={13} stroke={1.7} />{folder}</h3>}
+      <ul>{list.map(item => <li key={item.key}><button className="files-row" style={{ paddingLeft: folder ? 20 : 8 }} title={item.path} onClick={() => tools.open(item.resource ?? item.path)}>
+        <Icon name={fileIcon(item)} size={15} stroke={1.7} />
+        <span className="files-name">{item.name}{made && <small>{item.folder}</small>}</span>
+        <span className="files-size">{item.resource ? 'Result' : item.bytes !== null ? size(item.bytes) : ''}</span>
+        <span className="files-when">{day(modified.get(item.path))}</span>
+      </button></li>)}</ul>
+    </section>)}</div>;
+  })();
   return <div className="tool-pane tool-files">
     <div className="tool-bar">
-      <label className="tool-search"><Icon name="search" size={14} /><input type="search" aria-label="Find a file by name" placeholder="Find a file" value={query} spellCheck={false} onChange={event => setQuery(event.target.value)} /></label>
-      <button className={'icon-button' + (hidden ? ' on' : '')} aria-pressed={hidden} aria-label="Show hidden files" title={hidden ? 'Hide hidden files' : 'Show hidden files'} onClick={() => setHidden(!hidden)}><Icon name="eye" size={15} /></button>
+      <label className="tool-search"><Icon name="search" size={14} /><input type="search" aria-label={filter === 'all' ? 'Find a file by name' : 'Filter ' + sourceLabels[filter].toLowerCase()} placeholder={filter === 'all' ? 'Find a file' : 'Filter ' + sourceLabels[filter].toLowerCase()} value={query} spellCheck={false} onChange={event => setQuery(event.target.value)} /></label>
+      {filter === 'all' && <button className={'icon-button' + (hidden ? ' on' : '')} aria-pressed={hidden} aria-label="Show hidden files" title={hidden ? 'Hide hidden files' : 'Show hidden files'} onClick={() => setHidden(!hidden)}><Icon name="eye" size={15} /></button>}
       <button className="icon-button" aria-label="Read the folders again" title="Read the folders again" onClick={() => { again(); tools.files.refresh(); }}><Icon name="refresh" size={15} /></button>
     </div>
-    {words ? <ul className="files-list" aria-label="Files found">
+    {filterChips.length > 0 && <div className="files-filters" role="group" aria-label="Filter files by type">
+      <button type="button" className={'files-filter' + (filter === 'all' ? ' on' : '')} aria-pressed={filter === 'all'} onClick={() => tools.setFilesFilter('all')}>All</button>
+      {filterChips.map(chip => <button key={chip.kind} type="button" className={'files-filter' + (filter === chip.kind ? ' on' : '')} aria-pressed={filter === chip.kind} title={sourceLabels[chip.kind]} onClick={() => tools.setFilesFilter(chip.kind)}>
+        <span>{shortGroupLabel[chip.kind]}</span><small>{chip.count}</small>
+      </button>)}
+    </div>}
+    {filter !== 'all' ? filteredBody : words ? <ul className="files-list" aria-label="Files found">
       {found.map(file => <li key={file.path}><button className="files-row" style={{ paddingLeft: 8 }} title={file.path} onClick={() => tools.open(file.path)}>
         <span className="files-twisty" aria-hidden="true" /><Icon name={entryIcon(file)} size={15} stroke={1.7} />
         <span className="files-name">{file.name}<small>{folderName(file.path, snapshot.project)}</small></span><span className="files-size">{size(file.bytes)}</span><span className="files-when">{day(file.modifiedAt)}</span>

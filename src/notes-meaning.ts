@@ -485,8 +485,17 @@ function describedAs(statement: Statement, path: string) {
   const whole = statement.source.replace(/\s*\n\s*/g, ' ');
   const after = /^(?:\s*(?:[-*+]|\d+[.)])\s+)?(?:\[[^\]]*\]\([^)]*\)|`[^`]+`)\s*(?:[—–:：-]+\s*)(.+)$/.exec(whole);
   if (after) return plainText(after[1]!);
-  const text = statement.text.replace(new RegExp('\\b' + path.split('/').at(-1)!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b'), '').replace(/^[\s:—–-]+|[\s:—–-]+$/g, '');
-  return text.length >= 3 ? text : '';
+  // A multi-file prose paragraph under Data & method describes the whole pipeline, not a single file.
+  if (statement.kind === 'method' && statement.links.length > 1) return '';
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const fullPattern = new RegExp(`(?<![\\w./-])${esc(path)}(?![\\w./-])`);
+  const basePattern = new RegExp(`(?<![\\w./-])${esc(path.split('/').at(-1)!)}(?![\\w./-])`);
+  const stripped = (fullPattern.test(statement.text)
+    ? statement.text.replace(fullPattern, '')
+    : statement.text.replace(basePattern, ''))
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s:—–-]+|[\s:—–-]+$/g, '');
+  return stripped.length >= 3 ? stripped : '';
 }
 
 export interface NotesVersion { text: string; at: number; turn: string; conversationId: string; resource: { id: string; version: string } }

@@ -210,6 +210,10 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
   return <section className={'project-page overview' + (isFiles ? ' files-page' : '')} aria-labelledby="overview-title">
     <header className={'page-heading' + (section === 'agent' && !linked ? ' visually-hidden' : '')}>
       <div><h1 id="overview-title">{title}</h1>{section === 'overview' && <p title={where.full}>{where.text}</p>}</div>
+      {section === 'overview' && !emptyProject && settled && <div className="overview-head-actions">
+        <button onClick={() => onLayout(workspace())}><Icon name="layout" size={15} /><span>Open Workspace</span></button>
+        <button className="primary" onClick={() => onNewConversation ? onNewConversation() : onAgent()}><Icon name="chat" size={15} /><span>Ask Agent</span></button>
+      </div>}
       {isFiles && <button onClick={() => void listFolder(folder?.path)} disabled={reading}><Icon name="refresh" size={15} />Refresh</button>}
       {section === 'sources' && files && <button onClick={files.refresh} disabled={files.reading}><Icon name="refresh" size={15} />Refresh</button>}
     </header>

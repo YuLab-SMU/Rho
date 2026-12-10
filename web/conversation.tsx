@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from
 import { BrowserApiError, type BrowserClient, type WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contract.generated.js';
 import type { UiLocation } from '../src/ui-context.js';
-import { agentTurnLimit, activitySummary, conversationBlocks, currentPlanEntry, durationText, stepDuration, type Activity, type AgentAction, type Block } from '../src/conversation-presentation.js';
+import { agentTurnLimit, activitySummary, conversationBlocks, currentPlanEntry, durationText, shortPath, stepDuration, type Activity, type AgentAction, type Block } from '../src/conversation-presentation.js';
 import { projectName } from './home.js';
 import { AgentMarkdown, CopyButton } from './markdown.js';
 import { agentLabel, backendOf, otherAcp, modelSetting, split, useAgentSettings, valueName, type Backend, type SettingValue } from './agent-settings.js';
@@ -194,10 +194,14 @@ function TurnView({ turn, running, observation, projectRoot, choose, choosing, a
 
 // A message of the session sent from another window (or before Rho continued it), as the Agent's
 // own record keeps it: what was asked, the steps taken and the answer.
-function OutsideTurn({ turn, where, onPath }: { turn: SessionTurn; where: string; onPath?: (path: string) => void }) {
+function OutsideTurn({ turn, where, projectRoot, onPath }: { turn: SessionTurn; where: string; projectRoot?: string; onPath?: (path: string) => void }) {
   const tools = turn.tools, said = turn.messages.length;
   const failed = tools.filter(t => t.outcome === 'failed').length;
   const ending = turn.state === 'running' ? 'Working' : turn.state === 'stopped' ? 'Stopped' : turn.state === 'failed' ? 'Failed' : turn.state === 'unknown' ? 'Outcome unknown' : 'Answered';
+  const showDetail = (detail: string) => {
+    const first = detail.split('\n')[0] ?? '';
+    return /^(?:\/|[A-Za-z]:[\\/])/.test(first) ? shortPath(first, projectRoot) : first;
+  };
   return <li className={'turn outside ' + turn.state}>
     <div className="turn-person"><p data-user-text="">{turn.prompt}</p></div>
     {(tools.length > 0 || said > 0) && <details className="turn-work">
@@ -205,8 +209,8 @@ function OutsideTurn({ turn, where, onPath }: { turn: SessionTurn; where: string
       <div className="turn-work-body">
         {said > 0 && turn.messages.map((message, i) => <div key={'m' + i} className="turn-text-block"><AgentMarkdown text={message.text} streaming={false} /></div>)}
         {tools.length > 0 && <ul className="activity-list">{tools.map(tool => <li key={tool.id} className="activity-row" data-outcome={tool.outcome}>
-          <details><summary><span className={'activity-icon ' + tool.outcome} aria-hidden="true"><Icon name={/^(Bash|Command|exec)/i.test(tool.name) ? 'prompt' : /Edit|Write|File/i.test(tool.name) ? 'pencil' : /Read|View/i.test(tool.name) ? 'file' : /Grep|Glob|Search/i.test(tool.name) ? 'search' : 'tool'} size={13} /></span>
-            <span className="activity-verb">{tool.name.replace(/^mcp__([^_]+)__/, '$1 · ')}</span>{tool.detail && <span className="activity-target text" title={tool.detail}>{tool.detail.split('\n')[0]}</span>}
+          <details><summary><span className={'activity-icon ' + tool.outcome} aria-hidden="true"><Icon name={/^(Bash|Command|exec|run_command)/i.test(tool.name) ? 'prompt' : /Read|View/i.test(tool.name) ? 'file' : /Edit|Write|Replace/i.test(tool.name) ? 'pencil' : /Grep|Glob|Search|Find/i.test(tool.name) ? 'search' : 'tool'} size={13} /></span>
+            <span className="activity-verb">{tool.name.replace(/^mcp__([^_]+)__/, '$1 · ')}</span>{tool.detail && <span className="activity-target text" title={tool.detail}>{showDetail(tool.detail)}</span>}
             {tool.outcome === 'failed' && <span className="activity-flag">{tool.exitCode ? 'exit ' + tool.exitCode : 'failed'}</span>}{tool.outcome === 'unknown' && <span className="activity-flag unknown">unknown</span>}</summary>
             <dl className="activity-details">{tool.detail && <><dt>Input</dt><dd><code>{tool.detail}</code></dd></>}
               {tool.output && <><dt className="activity-printed">Returned</dt><dd className="activity-printed"><pre className="activity-output">{tool.output}</pre></dd></>}</dl>
@@ -339,8 +343,9 @@ function figureNote(brief: any) {
   const where = brief.plot !== undefined ? `plot ${brief.plot}${brief.cell ? ' of cell ' + brief.cell : ''}` : `${brief.path ?? 'a saved figure'}${brief.cell ? ', saved by cell ' + brief.cell : ''}`;
   return <small className="turn-place">{brief.unavailable ? 'A figure selection that could not be read' : `${brief.count} selected mark${brief.count === 1 ? '' : 's'} · ${where}`}</small>;
 }
-export function AgentConversation({ snapshot, client, uiContext, attachment, onDetach, selectedId, onSelected, onOpen, onSent, onStarted, onClose, onAll, onShown, tasksBeside = false, replayOf, replayAt: replaying = null, onNow, sessions, onPath }: {
+export function AgentConversation({ snapshot, client, uiContext, notesTitles, attachment, onDetach, selectedId, onSelected, onOpen, onSent, onStarted, onClose, onAll, onShown, tasksBeside = false, replayOf, replayAt: replaying = null, onNow, sessions, onPath }: {
   snapshot: WorkspaceSnapshot; client: BrowserClient; selectedId?: string | null; onSelected?: () => void; onOpen?: (id: string | null) => void;
+  notesTitles?: ReadonlyMap<string, string>;
   // The conversation on show, said whenever it changes and null when the panel goes; and whether the
   // conversations are listed beside this panel with their own New, which the header then leaves out.
   onShown?: (id: string | null) => void; tasksBeside?: boolean; onSent?: () => void; onStarted?: (conversationId: string) => void; onClose?: () => void; onAll?: () => void;
@@ -366,8 +371,8 @@ export function AgentConversation({ snapshot, client, uiContext, attachment, onD
   // of the project folder that no conversation here continues yet.
   const when = (state: string, lastAt: string) => state === 'running' ? 'Answering now' : state === 'unknown' ? 'Outcome unknown' : day(lastAt);
   const listed: Listed[] = [
-    ...list.filter(c => !c.trashedAt).map(c => ({ id: c.conversationId, title: customConversationTitle(projectId, c.conversationId) || c.agentTitle || c.title, mark: c.client === 'acp' ? c.adapter?.name || 'ACP Agent' : clientName(c.client), lastAt: c.lastAt, meta: when(c.state, c.lastAt) + ' · ' + c.turns + ' ' + (c.turns === 1 ? 'message' : 'messages') })),
-    ...(sessions ?? []).filter(s => !s.conversationId).map(s => ({ id: s.id, title: customConversationTitle(projectId, s.id) || s.title, mark: sessionAgent(s), lastAt: s.lastAt, meta: when(s.state, s.lastAt) })),
+    ...list.filter(c => !c.trashedAt).map(c => ({ id: c.conversationId, title: customConversationTitle(projectId, c.conversationId) || notesTitles?.get(c.conversationId) || c.agentTitle || c.title, mark: c.client === 'acp' ? c.adapter?.name || 'ACP Agent' : clientName(c.client), lastAt: c.lastAt, meta: when(c.state, c.lastAt) + ' · ' + c.turns + ' ' + (c.turns === 1 ? 'message' : 'messages') })),
+    ...(sessions ?? []).filter(s => !s.conversationId).map(s => ({ id: s.id, title: customConversationTitle(projectId, s.id) || notesTitles?.get(s.id) || s.title, mark: sessionAgent(s), lastAt: s.lastAt, meta: when(s.state, s.lastAt) })),
   ];
   const summary = list.find(c => c.conversationId === openId);
   const openClient = summary?.client ?? read?.conversation.client;
@@ -490,7 +495,7 @@ export function AgentConversation({ snapshot, client, uiContext, attachment, onD
     box.style.height = 'auto';
     box.style.height = Math.min(box.scrollHeight + 2, 240) + 'px';
   }, [text, openId]);
-  const title = (openId && customConversationTitle(projectId, openId)) || (sessionOpen ? session?.title ?? 'Agent session' : summary?.agentTitle || summary?.title || read?.conversation.title || 'Conversation');
+  const title = (openId && (customConversationTitle(projectId, openId) || notesTitles?.get(openId))) || (sessionOpen ? session?.title ?? 'Agent session' : summary?.agentTitle || summary?.title || read?.conversation.title || 'Conversation');
   const turns = replayAt === null ? read?.turns : read?.turns.flatMap(turn => { const then = turnAt(turn, replayAt); return then ? [then] : []; });
   // Messages of the session that Rho did not send: before Rho continued it, or from another window
   // between and after Rho's own, in the order they were sent.
@@ -518,7 +523,7 @@ export function AgentConversation({ snapshot, client, uiContext, attachment, onD
       {(read?.first ?? 0) > 0 && <li className="turn-note">{read!.first} earlier {read!.first === 1 ? 'message is' : 'messages are'} kept but not shown.</li>}
       {sessionOpen && outside?.earlier && <li className="turn-note">Earlier messages of this session are not shown. {agentName} keeps them.</li>}
       {sessionOpen && !outside && <li className="turn-note">{session ? 'Reading this session…' : 'Looking for this session in the project folder…'}</li>}
-      {items.map(({ rho: turn, outside: other }) => other ? <OutsideTurn key={'o-' + other.id} turn={other} where={where} onPath={onPath} /> : read && turn && <TurnView key={turn.id} turn={turn} at={replayAt} running={turn.state === 'running' && turn.id === turns?.at(-1)?.id} observation={read.observation} projectRoot={snapshot.project.root} choosing={choosing} askAgain={askAgain} continueWork={replayAt === null && turn.id === last?.id && agentTurnLimit(turn) && !waiting && !busy ? () => continueWork(turn) : undefined} choose={(turnId, permissionId, optionId) => {
+      {items.map(({ rho: turn, outside: other }) => other ? <OutsideTurn key={'o-' + other.id} turn={other} where={where} projectRoot={snapshot.project.root} onPath={onPath} /> : read && turn && <TurnView key={turn.id} turn={turn} at={replayAt} running={turn.state === 'running' && turn.id === turns?.at(-1)?.id} observation={read.observation} projectRoot={snapshot.project.root} choosing={choosing} askAgain={askAgain} continueWork={replayAt === null && turn.id === last?.id && agentTurnLimit(turn) && !waiting && !busy ? () => continueWork(turn) : undefined} choose={(turnId, permissionId, optionId) => {
         setChoosing(permissionId); setProblem('');
         void client.call('conversation.permission', { projectId, conversationId: openId!, turnId, permissionId, optionId }).then(reply => {
           setRead(current => current ? { ...current, conversation: reply.conversation, turns: current.turns.map(t => t.id === reply.turn.id ? reply.turn : t) } : current);
@@ -548,7 +553,7 @@ export function AgentConversation({ snapshot, client, uiContext, attachment, onD
           <button type="button" className="icon-button" aria-label="Don't send the selected marks" title="Don't send the selected marks" onClick={onDetach}><Icon name="close" size={13} /></button></div>}
         <label htmlFor="conversation-input" className="visually-hidden">{openId ? 'Message ' + agentName : 'Start a conversation'}</label>
         <textarea id="conversation-input" ref={input} rows={2} value={text} readOnly={!!waiting} disabled={blocked && !waiting}
-          placeholder={blocked ? 'Continue it where it is open, or continue a copy.' : attachment && !answering ? 'Ask about the selected marks…' : answering ? agentName + ' is answering. You can write your next message.' : sessionOpen ? 'Continue this session with ' + agentName + '…' : openId ? 'Reply to ' + agentName + '…' : 'What should ' + agentName + ' look at or change?'} onChange={e => edit(e.target.value)}
+          placeholder={blocked ? (!session?.continueWith ? 'Continue this session in ' + where + '.' : 'Continue it where it is open, or continue a copy.') : attachment && !answering ? 'Ask about the selected marks…' : answering ? agentName + ' is answering. You can write your next message.' : sessionOpen ? 'Continue this session with ' + agentName + '…' : openId ? 'Reply to ' + agentName + '…' : 'What should ' + agentName + ' look at or change?'} onChange={e => edit(e.target.value)}
           onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !answering && canSend) { e.preventDefault(); send(); } }} />
         <div className="composer-bar">
           {sessionOpen ? <span /> : openId ? (openClient && <OpenSettings options={read?.observation?.config?.options ?? settings.offered(openBackend)?.options ?? null} values={read?.config ?? {}} agent={agentName}

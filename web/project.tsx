@@ -43,7 +43,7 @@ export function shortWhen(iso: string, now = new Date()) {
   return minutes < 1 ? 'now' : minutes < 60 ? minutes + 'm' : minutes < 24 * 60 ? Math.round(minutes / 60) + 'h' : minutes < 7 * 24 * 60 ? Math.round(minutes / 1440) + 'd'
     : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: '2-digit' }) });
 }
-export function ProjectNavigation({ project, snapshot, current, talking = null, agentState = '', onAgents, sources, partial, sessions, places, values, onLayout, onNewLayout, onCloseLayout, onRenameLayout, onRenameSession, onNewTask, onSection, onSources, onFile, onValue, onVariables, onAddSource, adding }: {
+export function ProjectNavigation({ project, snapshot, current, talking = null, agentState = '', onAgents, sources, filesCount = null, filesFilter = 'all', partial, sessions, places, values, onLayout, onNewLayout, onCloseLayout, onRenameLayout, onRenameSession, onNewTask, onSection, onSources, onFile, onValue, onVariables, onAddSource, adding }: {
   project: ProjectSummary; snapshot: WorkspaceSnapshot | null; current: string; sessions: SessionRow[];
   // The task whose conversation the Agent panel shows beside the page, by its row's id.
   talking?: string | null;
@@ -51,7 +51,7 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
   agentState?: string; onAgents: () => void;
   // The project's places as rows, where they are not tabs above the work.
   places?: PlaceRow[];
-  sources: Record<SourceRow, SourceItem[]> | null; partial: boolean; adding: boolean;
+  sources: Record<SourceRow, SourceItem[]> | null; filesCount?: number | null; filesFilter?: 'all' | SourceRow; partial: boolean; adding: boolean;
   // The live sessions' values, or null where this tab cannot read the sessions.
   values: LiveValues | null;
   // A workspace of the person's is closed from its row: its views go with it, and Undo brings it back.
@@ -80,7 +80,12 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
     if (kind === 'workspace') onRenameLayout?.(id, trimmed);
     else onRenameSession?.(id, trimmed);
   }
-  const shownRow = current.startsWith('file:') ? current.split(':')[1] as SourceRow : null;
+  const shownRow = current.startsWith('file:') ? current.split(':')[1] as SourceRow : current.startsWith('sources:') ? current.split(':')[1] as SourceRow : null;
+  const filesOpen = unfolded.includes('files') || !!shownRow;
+  const visibleGroups = sourceRowOrder.filter(kind => {
+    const items = sources?.[kind] ?? null;
+    return baseRows.includes(kind) || !!items?.length;
+  });
   function fold(row: string) {
     const next = unfolded.includes(row) ? unfolded.filter(r => r !== row) : [...unfolded, row];
     setUnfolded(next);
@@ -95,22 +100,21 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
   // A row is named by its place; the count beside it is a glance, repeated in its tooltip.
   const count = (value: number | null | undefined, noun: string) => value === null || value === undefined ? undefined
     : { title: `${value}${partial && noun !== 'run' ? ' or more' : ''} ${noun}${value === 1 ? '' : 's'}`, node: <span className="nav-row-count" aria-hidden="true">{value}{partial && noun !== 'run' ? '+' : ''}</span> };
-  const row = (key: string, label: string, icon: IconName, run: () => void, extra?: { title: string; node: ReactNode }) => <button className="nav-row" title={extra?.title} aria-current={current === key ? 'page' : undefined} onClick={run}><Icon name={icon} size={17} /><span className="nav-row-name">{label}</span>{extra?.node}</button>;
+  const filesExtra = count(filesCount, 'file');
   return <nav aria-label="Project" className="project-sections">
     {places && <div className="nav-group nav-places">
       {places.map(p => <button key={p.key} className="nav-row" aria-current={p.current ? 'page' : undefined} onClick={p.run}><Icon name={p.icon} size={17} /><span className="nav-row-name">{p.label}</span>{p.count ? <span className="nav-row-count" aria-hidden="true">{p.count}</span> : null}</button>)}
     </div>}
-    <section className="nav-section nav-tasks" aria-label="Agent">
-      {/* The Agent, with its conversations under it: the row opens the Agents, + starts a conversation. */}
-      <div className="nav-heading nav-parent">
-        <button className="nav-row" aria-label={'Agent' + agentState} aria-current={current === 'agents' ? 'page' : undefined} title="The Agents that work on this project" onClick={onAgents}><Icon name="spark" size={17} /><span className="nav-row-name">Agent</span></button>
-        <button className="icon-button nav-add" aria-label="New conversation" title="Ask the Agent in a new conversation" onClick={onNewTask}><Icon name="plus" size={15} /></button>
+    <section className="nav-section nav-tasks" aria-label="Conversations">
+      <div className="nav-heading">
+        <button className="section-label-button" aria-label={'Conversations & Agents' + agentState} aria-current={current === 'agents' ? 'page' : undefined} title="Manage Agents and all conversations" onClick={onAgents}>Conversations</button>
+        <button className="icon-button nav-add" aria-label="New conversation" title="Start a new Agent conversation" onClick={onNewTask}><Icon name="plus" size={15} /></button>
       </div>
-      {sessions.length > 0 ? <div role="group" aria-label="Conversations" className="nav-group nav-children">
+      {sessions.length > 0 ? <div role="group" aria-label="Conversations" className="nav-group">
         {shownSessions.map(s => {
           const at = when(s.when), cid = processConversation(s.id) ?? s.id, isEditing = editing?.kind === 'session' && editing.id === cid;
           if (isEditing) return <div key={s.id} className={'nav-row nav-session nav-editing' + (talking === s.id ? ' talking' : '')} aria-current={current === 'studio:' + s.id ? 'page' : talking === s.id ? 'true' : undefined}>
-            <ProviderMark name={s.agent} size={16} />
+            <ProviderMark name={s.agent} size={15} />
             <input ref={el => { if (el && editRef.current !== el) { editRef.current = el; el.focus(); el.select(); } }} className="nav-rename-input" value={editing.draft} maxLength={80} aria-label={'Rename ' + s.title}
               onChange={e => setEditing(now => now && { ...now, draft: e.target.value })}
               onBlur={() => { if (!editCancelled.current) commitEdit(); else editCancelled.current = false; }}
@@ -123,13 +127,19 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
           return <button key={s.id} className={'nav-row nav-session' + (talking === s.id ? ' talking' : '')} title={s.title + '\n' + s.agent + (at.full ? ' · ' + at.full : '') + (talking === s.id ? '\nIn the Agent panel' : '') + (onRenameSession ? '\nDouble-click to rename' : '')} aria-current={current === 'studio:' + s.id ? 'page' : talking === s.id ? 'true' : undefined} onClick={() => onLayout(s.id)}
             onDoubleClick={onRenameSession ? e => { e.preventDefault(); e.stopPropagation(); startEdit('session', cid, s.title); } : undefined}
             onKeyDown={onRenameSession ? e => { if (e.key === 'F2') { e.preventDefault(); startEdit('session', cid, s.title); } } : undefined}>
-            <ProviderMark name={s.agent} size={16} /><span className="nav-row-name">{s.title}</span>
+            <ProviderMark name={s.agent} size={15} /><span className="nav-row-name">{s.title}</span>
             {s.waiting ? <span className="nav-badge waiting">Needs you</span> : s.running ? <span className="pulse-dot" aria-label="Working" /> : <span className="nav-when" aria-hidden="true">{shortWhen(s.when)}</span>}
           </button>;
         })}
         {sessions.length > shownSessions.length && <button className="nav-more" aria-label={'All ' + sessions.length + ' conversations'} title="Every conversation: search, usage and the trash" onClick={() => onSection('agent')}>All {sessions.length}<Icon name="chevron" size={11} stroke={2} /></button>}
       </div> : <p className="nav-files-note nav-none">No conversations yet</p>}
-      {(layouts.length > 0 || onNewLayout) && <div role="group" aria-label="Workspaces" className="nav-group nav-workspaces">
+    </section>
+    {(layouts.length > 0 || onNewLayout) && <section className="nav-section nav-workspaces-section" aria-label="Workspaces">
+      <div className="nav-heading">
+        <span className="section-label">Workspaces</span>
+        {onNewLayout && <button className="icon-button nav-add" aria-label="New workspace" title="Create a new workspace" onClick={onNewLayout}><Icon name="plus" size={15} /></button>}
+      </div>
+      <div role="group" aria-label="Workspaces" className="nav-group">
         {layouts.map(c => {
           const wsName = compositionName(c.compositionId, project.id), isEditing = editing?.kind === 'workspace' && editing.id === c.compositionId;
           return <div key={c.compositionId} className={'nav-closing' + (onCloseLayout && !isEditing ? ' closable' : '')}>
@@ -149,30 +159,38 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
             {onCloseLayout && !isEditing && <button className="icon-button nav-close" aria-label={'Close ' + wsName} title={'Close ' + wsName + '. Its files, sessions and conversations stay.'} onClick={() => onCloseLayout(c.compositionId)}><Icon name="close" size={13} stroke={2} /></button>}
           </div>;
         })}
-        {onNewLayout && <button className="nav-row nav-new" onClick={onNewLayout}><Icon name="plus" size={14} stroke={1.8} /><span className="nav-row-name">New workspace</span></button>}
-      </div>}
-    </section>
+      </div>
+    </section>}
     <div className="nav-section nav-sources">
       <div className="nav-heading"><span className="section-label" id="nav-sources">Sources</span><button className="icon-button nav-add" aria-label="Add source folder" title="Add source folder" disabled={adding} onClick={onAddSource}><Icon name="plus" size={15} /></button></div>
       <div role="group" aria-labelledby="nav-sources" className="nav-group">
-        {sourceRowOrder.map(kind => {
-          const [label, icon, noun] = sourceRows[kind];
-          const items = sources?.[kind] ?? null, open = unfolded.includes(kind) || shownRow === kind, extra = count(items?.length, noun);
-          // A kind beyond the four every project has is listed while the project holds some.
-          if (!baseRows.includes(kind) && !items?.length) return null;
-          // The live values sit between the code that makes them and the results kept from them.
-          const variables = kind === 'results' && values && <ValuesRow key="variables" values={values} names={snapshot ? notebookNames(snapshot.compositions) : {}} open={unfolded.includes('variables')} onFold={() => fold('variables')} onValue={onValue} onOpen={onVariables} onNotebook={() => onSection('notebook')} />;
-          return <Fragment key={kind}>{variables}<div className={'nav-source' + (open ? ' open' : '')}>
-            <div className="nav-folding">
-              <button className="nav-row" title={(extra ? extra.title + ' · ' : '') + 'Show them in the workspace'} aria-current={current === 'sources:' + kind ? 'page' : undefined} onClick={() => onSources(kind)}>
-                <Icon name={icon} size={17} /><span className="nav-row-name">{label}</span>{extra?.node}
-              </button>
-              <button className="icon-button nav-fold" aria-label={(open ? 'Hide the ' : 'List the ') + noun + 's here'} title={(open ? 'Hide the ' : 'List the ') + noun + 's here'} aria-expanded={open} aria-controls={'nav-files-' + kind} onClick={() => fold(kind)}><span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={12} stroke={2} /></span></button>
-            </div>
-            {open && <SourceFiles id={'nav-files-' + kind} kind={kind} label={label} items={items} partial={partial} current={current} onFile={item => onFile(kind, item)} onAll={() => onSources(kind)} />}
-          </div></Fragment>;
-        })}
-        {row('files', 'Files', 'folder', () => onSection('files'))}
+        <div className={'nav-source' + (filesOpen ? ' open' : '')}>
+          <div className="nav-folding">
+            <button className="nav-row" title={(filesExtra ? filesExtra.title + ' · ' : '') + 'Open Files in workspace'} aria-current={current === 'files' ? 'page' : undefined} onClick={() => onSection('files')}>
+              <Icon name="folder" size={17} /><span className="nav-row-name">Files</span>{filesExtra?.node}
+            </button>
+            <button className="icon-button nav-fold" aria-label={filesOpen ? 'Hide file groups' : 'Show file groups'} title={filesOpen ? 'Hide auto-grouped files' : 'Browse files by type'} aria-expanded={filesOpen} aria-controls="nav-file-groups" onClick={() => fold('files')}>
+              <span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={12} stroke={2} /></span>
+            </button>
+          </div>
+          {filesOpen && <div id="nav-file-groups" className="nav-subgroups" role="group" aria-label="File groups">
+            {visibleGroups.map(kind => {
+              const [label, icon, noun] = sourceRows[kind];
+              const items = sources?.[kind] ?? null, open = unfolded.includes(kind) || shownRow === kind, extra = count(items?.length, noun);
+              const active = current === 'sources:' + kind || (current === 'files' && filesFilter === kind);
+              return <div key={kind} className={'nav-source nav-subgroup' + (open ? ' open' : '')}>
+                <div className="nav-folding">
+                  <button className="nav-row nav-subrow" title={(extra ? extra.title + ' · ' : '') + 'Filter Files by ' + label} aria-current={active ? 'page' : undefined} onClick={() => onSources(kind)}>
+                    <Icon name={icon} size={15} /><span className="nav-row-name">{label}</span>{extra?.node}
+                  </button>
+                  <button className="icon-button nav-fold" aria-label={(open ? 'Hide the ' : 'List the ') + noun + 's here'} title={(open ? 'Hide the ' : 'List the ') + noun + 's here'} aria-expanded={open} aria-controls={'nav-files-' + kind} onClick={() => fold(kind)}><span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={11} stroke={2} /></span></button>
+                </div>
+                {open && <SourceFiles id={'nav-files-' + kind} kind={kind} label={label} items={items} partial={partial} current={current} onFile={item => onFile(kind, item)} onAll={() => onSources(kind)} />}
+              </div>;
+            })}
+          </div>}
+        </div>
+        {values && <ValuesRow key="variables" values={values} names={snapshot ? notebookNames(snapshot.compositions) : {}} open={unfolded.includes('variables')} onFold={() => fold('variables')} onValue={onValue} onOpen={onVariables} onNotebook={() => onSection('notebook')} />}
       </div>
     </div>
   </nav>;

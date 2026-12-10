@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
+import Database from 'better-sqlite3';
 const agentRequire = createRequire(import.meta.resolve('@rho-workspace/plugin-agent'));
 const { Client } = await import(pathToFileURL(agentRequire.resolve('@modelcontextprotocol/sdk/client/index.js')));
 const { StdioClientTransport } = await import(pathToFileURL(agentRequire.resolve('@modelcontextprotocol/sdk/client/stdio.js')));
@@ -721,6 +722,79 @@ test('G6: Symmetric external Notebook ingestion, immediate <100ms disk-signature
     const proj = await service.projection(project, ports);
     assert.ok(proj.turns.some(t => t.agent === 'promo-agent' && t.kernelCells?.includes('k-agent-1')));
     assert.ok(proj.turns.some(t => t.agent === 'Operator' && t.kernelCells?.includes('k-op-1')));
+  } finally {
+    service.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('G7: WorkLayersService ingests Antigravity external sessions incrementally into SQLite WAL and HotWorkGraph', async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-g7-antigravity-')));
+  const projRoot = path.join(dir, 'project');
+  const agyDir = path.join(dir, 'antigravity');
+  const agyId = '77777777-8888-4999-8aaa-bbbbbbbbbbbb';
+  await fs.mkdir(path.join(projRoot, 'scripts'), { recursive: true });
+  await fs.mkdir(path.join(projRoot, 'results'), { recursive: true });
+  await fs.mkdir(path.join(agyDir, 'brain', agyId, '.system_generated', 'logs'), { recursive: true });
+  await fs.writeFile(path.join(projRoot, 'scripts', 'fit.R'), 'write.csv(data.frame(x=1), "results/fit.csv")\n');
+  await fs.writeFile(path.join(projRoot, 'results', 'fit.csv'), 'x\n1\n');
+
+  const db = new Database(path.join(agyDir, 'conversation_summaries.db'));
+  try {
+    db.exec(`CREATE TABLE conversation_summaries (
+      conversation_id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT "", preview TEXT NOT NULL DEFAULT "",
+      step_count INTEGER NOT NULL DEFAULT 0, last_modified_time DATETIME NOT NULL, workspace_uris TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT "", source TEXT NOT NULL DEFAULT "", parent_conversation_id TEXT NOT NULL DEFAULT "", nesting_depth INTEGER NOT NULL DEFAULT 0
+    )`);
+    db.prepare(`INSERT INTO conversation_summaries (conversation_id, title, preview, step_count, last_modified_time, workspace_uris, status, source, parent_conversation_id, nesting_depth)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      agyId, 'Fit Linear Model', 'Run fit.R', 4, '2026-12-10 12:00:00+00:00', JSON.stringify([pathToFileURL(projRoot).href]), 'CASCADE_RUN_STATUS_IDLE', '', '', 0
+    );
+  } finally {
+    db.close();
+  }
+
+  const transcriptFile = path.join(agyDir, 'brain', agyId, '.system_generated', 'logs', 'transcript_full.jsonl');
+  await fs.writeFile(transcriptFile, [
+    { step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE', created_at: '2026-12-10T12:00:00Z', content: '<USER_REQUEST>\nEdit scripts/fit.R and run it with token sk-ant-api03-SECRET999999999999999999\n</USER_REQUEST>' },
+    { step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-12-10T12:00:01Z', tool_calls: [
+      { name: 'edit_file', args: { Path: JSON.stringify(path.join(projRoot, 'scripts/fit.R')) } },
+      { name: 'run_command', args: { CommandLine: '"Rscript scripts/fit.R"' } }
+    ] },
+    { step_index: 2, source: 'MODEL', type: 'GENERIC', status: 'DONE', created_at: '2026-12-10T12:00:02Z', content: 'Edited' },
+    { step_index: 3, source: 'MODEL', type: 'GENERIC', status: 'DONE', created_at: '2026-12-10T12:00:03Z', content: 'Command exited with code 0.\n\nCommand output:\ndone' },
+    { step_index: 4, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-12-10T12:00:04Z', content: 'Saved [results/fit.csv](results/fit.csv).' }
+  ].map(l => JSON.stringify(l)).join('\n') + '\n');
+
+  const service = new WorkLayersService({
+    nativeSources: { claudeConfigDir: path.join(dir, 'no-claude'), codexHome: path.join(dir, 'no-codex'), antigravityDir: agyDir }
+  });
+  try {
+    const project = { id: 'p-g7', root: projRoot, name: 'agy-demo' };
+    const overview = await service.read(project, { mode: 'overview' });
+    assert.equal(overview.counts.lines, 1);
+    assert.ok(overview.counts.steps >= 2, 'edit_file and run_command appear as work steps');
+
+    const proj = await service.projection(project);
+    assert.equal(proj.turns.length, 1);
+    assert.equal(proj.turns[0].agent, 'Antigravity');
+    assert.equal(proj.turns[0].conversationTitle, 'Fit Linear Model');
+    assert.equal(JSON.stringify(proj).includes('SECRET999999999999999999'), false, 'secrets redacted in Antigravity turns');
+
+    // Append Turn 2 and invalidate discovery throttle; verify incremental L1 SQLite ingestion adds Turn 2.
+    await fs.appendFile(transcriptFile, [
+      { step_index: 5, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE', created_at: '2026-12-10T12:05:00Z', content: '<USER_REQUEST>\nVerify results/fit.csv\n</USER_REQUEST>' },
+      { step_index: 6, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-12-10T12:05:01Z', tool_calls: [
+        { name: 'read_file', args: { Path: JSON.stringify(path.join(projRoot, 'results/fit.csv')) } }
+      ] },
+      { step_index: 7, source: 'MODEL', type: 'GENERIC', status: 'DONE', created_at: '2026-12-10T12:05:02Z', content: 'x\n1' },
+      { step_index: 8, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: '2026-12-10T12:05:03Z', content: 'Verified.' }
+    ].map(l => JSON.stringify(l)).join('\n') + '\n');
+    service.invalidate(project.id);
+
+    const proj2 = await service.projection(project);
+    assert.equal(proj2.turns.length, 2);
+    assert.equal(proj2.turns[1].turn.text, 'Verify results/fit.csv');
   } finally {
     service.close();
     await fs.rm(dir, { recursive: true, force: true });
