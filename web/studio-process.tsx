@@ -10,6 +10,8 @@ import { askedAbout } from '../src/asking.js';
 import { capturable, kindOf, type ProjectFiles } from './sources.js';
 import type { AgentNow } from './agent-now.js';
 import { ProcessContext, studioViewId as viewId, type Process } from './process-context.js';
+import { fileKey } from './canvas.js';
+import { resolveWorkspacePresences, type StudioAgentItem } from '../src/studio-agents.js';
 import { clock, failed, kindOfAction, span, stretchSizes } from './timeline-kinds.js';
 import { conversationMarks, markCaption, type EventMark } from '../src/timeline-events.js';
 import { useEventMarks } from './timeline-events.js';
@@ -120,7 +122,8 @@ function SideTimeline({ steps, marks, spans, at, playing, speed, running, onAt, 
   }
   const head = at === null ? null : toY(at);
   const pauses = stretches.slice(1).map((s, i) => ({ y: offsets[i + 1] - gap, length: s.start - stretches[i].end, start: s.start }));
-  return <aside className="side-timeline" aria-label="Timeline">
+  return <aside className="side-timeline" aria-label="Replay timeline">
+    <span className="side-tl-title" aria-hidden="true">Replay</span>
     <div className="side-tl-controls">
       <button className="icon-button" aria-label={playing ? 'Pause' : at === null ? 'Play from the start' : 'Play from here'} onClick={onPlay}><Icon name={playing ? 'pause' : 'run'} size={15} /></button>
       <button className="side-tl-speed" aria-label={'Speed ' + speed + '×'} onClick={onSpeed}>{speed}×</button>
@@ -144,15 +147,15 @@ function SideTimeline({ steps, marks, spans, at, playing, speed, running, onAt, 
   </aside>;
 }
 
-type WorkspaceProps = Omit<ComponentProps<typeof Workspace>, 'composition' | 'snapshot' | 'client' | 'openView' | 'presence' | 'arrange' | 'following'>;
+type WorkspaceProps = Omit<ComponentProps<typeof Workspace>, 'composition' | 'snapshot' | 'client' | 'openView' | 'presence' | 'presences' | 'arrange' | 'following'>;
 // One conversation's Studio: its files in views by role, its commands in their own view, the
 // parts of the work in a chip above, and its time down the side beside the conversation. What it
 // shows is derived from the conversation's record at the moment chosen; once the person moves
 // something, the arrangement is theirs and is saved.
-export function ProcessStudio({ client, snapshot, files, conversationId, notesText = '', at, playing, speed, onAt, onPlaying, onSpeed, stepsTarget, agentNow, following, workspace }: {
-  client: BrowserClient; snapshot: WorkspaceSnapshot; files: ProjectFiles; conversationId: string; notesText?: string;
+export function ProcessStudio({ client, snapshot, files, conversationId, notesText = '', showTimeline = false, at, playing, speed, onAt, onPlaying, onSpeed, stepsTarget, agentNow, studioAgents = [], following, workspace }: {
+  client: BrowserClient; snapshot: WorkspaceSnapshot; files: ProjectFiles; conversationId: string; notesText?: string; showTimeline?: boolean;
   at: number | null; playing: boolean; speed: number; onAt: (at: number | null) => void; onPlaying: (playing: boolean) => void; onSpeed: (speed: number) => void;
-  stepsTarget: HTMLElement | null; agentNow: AgentNow | null; following: boolean; workspace: WorkspaceProps;
+  stepsTarget: HTMLElement | null; agentNow: AgentNow | null; studioAgents?: readonly StudioAgentItem[]; following: boolean; workspace: WorkspaceProps;
 }) {
   const projectId = snapshot.project.id, compositionId = processComposition(conversationId);
   const { turns, problem, loading, summary } = useConversation(client, snapshot, conversationId);
@@ -193,7 +196,7 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
     const element = stage.current; if (!element) return;
     const fit = () => {
       const width = element.clientWidth, height = element.clientHeight;
-      if (width) setForm(width < 1260 || (height > 0 && height < 760) ? 'rows' : 'columns');
+      if (width) setForm(width < studioWidths.columnsPx || (height > 0 && height < 700) ? 'rows' : 'columns');
     };
     const observer = new ResizeObserver(fit); observer.observe(element); fit();
     return () => observer.disconnect();
@@ -267,7 +270,20 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
     : markView && views.has(markView) ? markView : stepNode ? (stepNode.kind === 'run' ? studioIds.console : forPath(stepNode.path)) : undefined;
   const openView = (chosen && views.has(chosen) ? chosen : undefined) ?? (following || at !== null ? working : undefined);
   useEffect(() => { setChosen(null); }, [at === null, conversationId]);
-  const presence = live && working && views.has(working) ? { viewId: working, label: live.title, verb: working === studioIds.console ? 'Running' : live.files.at(-1)?.verb ?? 'Working', live: live.latest?.outcome === 'requested' } : null;
+  const presences = useMemo(() => {
+    if (at !== null || !composition || !studioAgents.length) return [];
+    return resolveWorkspacePresences({
+      agents: studioAgents,
+      views: composition.views,
+      documents: snapshot.documents,
+      resources: snapshot.resources,
+      viewKeysForPath: p => [viewId(p), fileKey(p)],
+    });
+  }, [at, composition, studioAgents, snapshot.documents, snapshot.resources]);
+  const coveredLive = live && working && presences.some(p => p.viewId === working && p.agentName === live.agent);
+  const presence = live && working && views.has(working) && !coveredLive
+    ? { viewId: working, label: `${live.agent} · ${live.title}`, agentName: live.agent, markName: live.agent, verb: working === studioIds.console ? 'Running' : live.files.at(-1)?.verb ?? 'Working', live: live.latest?.outcome === 'requested' }
+    : null;
 
   // Bringing the work's views back after the person closed them: all of them, laid out by role
   // as from nothing, or one into the group they choose. Each is one conditional write of this
@@ -305,12 +321,12 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
       <div ref={stage} className="process-stage">
         {problem && <p className="inline-error" role="alert">{problem}</p>}
         {restoreProblem && <p className="inline-error" role="alert">{restoreProblem}</p>}
-        {composition ? <Workspace key={projectId + compositionId} {...workspace} composition={composition} snapshot={snapshot} client={client} openView={openView} presence={presence} arrange={at === null} following={following || at !== null} empty={emptied} addView={reopenMenu} />
+        {composition ? <Workspace key={projectId + compositionId} {...workspace} composition={composition} snapshot={snapshot} client={client} openView={openView} presence={presence} presences={presences} arrange={at === null} following={following || at !== null} empty={emptied} addView={reopenMenu} />
           : <div className="studio-empty"><span className="empty-symbol">{running ? <span className="pulse-dot large" aria-hidden="true" /> : <Icon name="layout" size={26} stroke={1.5} />}</span>
             <h2>{problem ? 'Work could not be read' : loading ? 'Reading the conversation…' : running ? (summary?.agent ?? 'The Agent') + ' is starting' : 'Nothing to show yet'}</h2>
             <p>{problem ? 'Earlier records are kept. This page will retry.' : running ? 'The data it reads, the code it writes, the commands it runs and the results they make appear here as it works.' : 'This conversation has not read or made any project files.'}</p></div>}
       </div>
-      {moments.length > 0 && <SideTimeline steps={events} marks={marks} spans={[...whole.turns, ...marks.map(m => ({ start: m.at, end: m.end }))]} at={at} playing={playing} speed={speed} running={running}
+      {showTimeline && moments.length > 0 && <SideTimeline steps={events} marks={marks} spans={[...whole.turns, ...marks.map(m => ({ start: m.at, end: m.end }))]} at={at} playing={playing} speed={speed} running={running}
         onAt={next => { onPlaying(false); onAt(next); }} onPlay={() => onPlaying(!playing)} onSpeed={() => onSpeed(speed === 4 ? 1 : speed * 2)} />}
     </div>
     {stepsTarget && createPortal(<StepsChip turns={turns} then={shownTurns} root={snapshot.project.root} at={at} onAt={next => { onPlaying(false); onAt(next); }} />, stepsTarget)}

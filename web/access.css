@@ -1,30 +1,214 @@
-/* Connection & access: the connection and this tab's access, each a card that leads with its
-   state and an action, then what follows from it. */
-.access-card { display: flex; flex-direction: column; gap: 12px; padding: 14px; border: 1px solid var(--color-hairline); border-radius: 12px; background: var(--color-surface); }
-.access-head { display: flex; align-items: center; gap: 11px; min-width: 0; }
-.access-head > button { flex: none; margin-left: auto; }
-.access-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 50%; background: var(--color-well); color: var(--color-muted); }
-.access-card.live .access-mark { background: var(--color-verified-soft); color: var(--color-verified-text); }
-.access-card.offline { border-color: var(--color-amber-line); }
-.access-card.offline .access-mark { background: var(--color-amber-soft); color: var(--color-amber-text); }
-.access-card.connecting .access-mark svg { animation: access-turn 1.4s linear infinite; }
+/* Connection & access drawer: compact service strip, flat hairline External Agents & Recent
+   operations lists, collapsible Tab access disclosure, and the sidebar/topbar Connect trigger. */
+.connect-section { padding: 14px 16px; gap: 10px; }
+.connect-service-strip { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.connect-service-mark {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--color-well); color: var(--color-muted);
+}
+.connect-service-strip.live .connect-service-mark { background: var(--color-verified-soft); color: var(--color-verified-text); }
+.connect-service-strip.offline .connect-service-mark { background: var(--color-amber-soft); color: var(--color-amber-text); }
+.connect-service-strip.connecting .connect-service-mark svg { animation: access-turn 1.4s linear infinite; }
 @keyframes access-turn { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .access-card.connecting .access-mark svg { animation: none; } }
+.connect-service-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.connect-service-title strong { color: var(--color-ink); font-size: 13px; font-weight: 600; line-height: 1.25; }
+.connect-service-title small { color: var(--color-meta); font-size: 11.5px; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connect-service-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.connect-service-actions .icon-button { width: 28px; height: 28px; min-height: 28px; color: var(--color-muted); }
+.connect-service-actions .icon-button:hover { color: var(--color-ink); }
+.context-section .access-problem { padding: 7px 10px; border-radius: 8px; background: var(--color-amber-soft); color: var(--color-amber-text); font-size: 12px; }
+
+/* Collapsible This tab disclosure: quiet on local machine, expanded by default on a shared link. */
+.access-disclosure { display: flex; flex-direction: column; gap: 10px; }
+.access-disclosure > summary {
+  display: flex; align-items: center; gap: 9px; list-style: none; cursor: pointer;
+  padding: 2px 0; user-select: none;
+}
+.access-disclosure > summary::-webkit-details-marker { display: none; }
+.access-disclosure-caret { margin-left: auto; color: var(--color-meta); display: inline-flex; transition: transform .15s; }
+.access-disclosure[open] .access-disclosure-caret { transform: rotate(90deg); }
+.access-disclosure-body { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; border-top: 1px solid var(--color-divider); }
+.access-mark { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; background: var(--color-well); color: var(--color-muted); }
 .access-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.access-title strong { color: var(--color-ink); font-size: 14px; font-weight: 600; }
-.access-title small { color: var(--color-meta); font-size: 12px; line-height: 1.4; }
-.context-section .access-foot { padding-top: 10px; border-top: 1px solid var(--color-divider); color: var(--color-meta); font-size: 12px; line-height: 1.5; }
-.context-section .access-problem { padding: 8px 10px; border-radius: 8px; background: var(--color-amber-soft); color: var(--color-amber-text); font-size: 12px; }
-.context-section .access-scope { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-radius: 8px; background: var(--color-well); color: var(--color-muted); font-size: 12.5px; line-height: 1.45; }
+.access-title strong { color: var(--color-ink); font-size: 13px; font-weight: 600; }
+.access-title small { color: var(--color-meta); font-size: 11.5px; line-height: 1.35; }
+.context-section .access-scope { display: flex; align-items: flex-start; gap: 8px; padding: 7px 9px; border-radius: 8px; background: var(--color-well); color: var(--color-muted); font-size: 12px; line-height: 1.4; }
 .access-scope > svg { flex: none; margin-top: 1px; color: var(--color-meta); }
 .access-scope strong { color: var(--color-ink); font-weight: 600; }
-.access-can { display: flex; flex-direction: column; gap: 7px; margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.4; }
-.access-can li { display: flex; align-items: flex-start; gap: 9px; color: var(--color-ink); }
+.access-can { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; line-height: 1.4; }
+.access-can li { display: flex; align-items: flex-start; gap: 8px; color: var(--color-ink); }
 .access-can li > svg { flex: none; margin-top: 2px; color: var(--color-verified); }
 .access-can li.not { color: var(--color-meta); }
 .access-can li.not > svg { color: var(--color-meta); }
 .access-leave { align-self: flex-start; gap: 7px; min-height: 30px; padding: 5px 11px; border: 1px solid var(--color-hairline); border-radius: 8px; background: var(--color-surface); color: var(--color-failed); font-size: 12.5px; }
 .access-leave:hover { border-color: var(--color-failed); background: var(--color-hover); }
-/* The focused view's own section (a document's Changes) sits above, aligned with the cards and
-   in the application's colours through the custom properties its owner reads. */
 .context-slot { padding: 8px 4px; border-bottom: 1px solid var(--color-hairline); --border: var(--color-hairline); --surface: var(--color-surface); --surface-muted: var(--color-well); --text: var(--color-ink); --text-muted: var(--color-meta); }
+
+/* ——— Sidebar & topbar Connect trigger ——— */
+.status-dot.warn, .status-dot.offline { background: var(--color-amber); }
+.connect-trigger {
+  width: 100%; border: 1px solid transparent; border-radius: 9px; background: transparent;
+  color: var(--color-muted); text-align: left; font-size: 12px; font-weight: 400;
+  transition: background .14s, border-color .14s, box-shadow .14s, color .14s;
+}
+/* Quiet 0-Agent sidebar row */
+.connect-trigger.quiet { display: flex; align-items: center; justify-content: space-between; min-height: 32px; padding: 4px 6px 4px 9px; }
+.connect-trigger.quiet:hover { background: #e4e9e6; color: var(--color-ink); }
+.connect-trigger.quiet.open { background: var(--color-surface); border-color: var(--color-hairline); color: var(--color-ink); }
+.connect-quiet-lead { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--color-meta); }
+.connect-trigger.quiet.offline .connect-quiet-lead { color: var(--color-amber-text); }
+.connect-signal-icon { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 20px; height: 20px; color: var(--color-meta); }
+.connect-signal-icon.connecting svg { animation: access-turn 1.4s linear infinite; }
+.connect-signal-icon.offline { color: var(--color-amber-text); }
+
+/* 1-Agent or Multi-Agent elevated footer card */
+.connect-trigger.card {
+  display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+  padding: 8px 9px; border-color: var(--color-hairline);
+  background: var(--color-surface); box-shadow: 0 1px 2px rgba(20, 30, 25, 0.04);
+}
+.connect-trigger.card:hover { border-color: var(--color-hairline-strong); background: var(--color-surface); }
+.connect-trigger.card.open { border-color: var(--color-accent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--color-accent) 20%, transparent), 0 1px 3px rgba(20, 30, 25, 0.06); }
+.connect-trigger.card.warn { border-color: var(--color-amber-line); }
+.connect-card-head { display: flex; align-items: center; gap: 7px; min-width: 0; width: 100%; }
+.connect-card-name { display: flex; align-items: baseline; gap: 4px; min-width: 0; flex: 1; }
+.connect-card-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 600; color: var(--color-ink); }
+.connect-card-name small { flex: none; font-size: 11px; color: var(--color-meta); font-variant-numeric: tabular-nums; }
+.connect-card-pill {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  padding: 1px 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600;
+  background: var(--color-well); color: var(--color-meta);
+}
+.connect-card-pill.operating { background: var(--color-verified-soft); color: var(--color-verified-text); }
+.connect-card-pill.warn { background: var(--color-amber-soft); color: var(--color-amber-text); }
+.connect-card-pill .status-dot { width: 5px; height: 5px; }
+.connect-card-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--color-meta); line-height: 1.3; padding-left: 1px; }
+.connect-trigger.card.operating .connect-card-sub { color: var(--color-verified-text); }
+.connect-trigger.card.warn .connect-card-sub { color: var(--color-amber-text); }
+.connect-card-status { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1; }
+.connect-card-status strong { font-size: 12px; font-weight: 600; color: var(--color-ink); white-space: nowrap; }
+.connect-trigger.card.operating .connect-card-status strong { color: var(--color-verified-text); }
+.connect-trigger.card.warn .connect-card-status strong { color: var(--color-amber-text); }
+.connect-card-count { flex: none; font-size: 11px; color: var(--color-meta); font-variant-numeric: tabular-nums; }
+.connect-icon-strip { display: flex; align-items: center; gap: 5px; width: 100%; }
+
+/* Agent icon avatars (sidebar strip & compact topbar) */
+.connect-avatar {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  border-radius: 50%; background: var(--color-well); border: 1.5px solid var(--color-hairline);
+}
+.connect-avatar.md { width: 24px; height: 24px; }
+.connect-avatar.sm { width: 20px; height: 20px; background: var(--color-surface); box-shadow: 0 0 0 1.5px var(--color-surface); }
+.connect-avatar.state-operating { border-color: var(--color-verified); background: var(--color-verified-soft); }
+.connect-avatar.state-rejected { border-color: var(--color-amber); background: var(--color-amber-soft); }
+.connect-avatar.state-open, .connect-avatar.state-connected { border-color: var(--color-hairline-strong); background: var(--color-surface); }
+.connect-avatar.state-waiting { border-style: dashed; border-color: var(--color-hairline-strong); opacity: .78; }
+.connect-avatar .provider-mark { border-radius: 50%; }
+.connect-avatar-more {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  border-radius: 999px; background: var(--color-well); border: 1px solid var(--color-hairline-strong);
+  color: var(--color-muted); font-weight: 650; font-variant-numeric: tabular-nums;
+}
+.connect-avatar-more.md { min-width: 24px; height: 24px; padding: 0 5px; font-size: 10.5px; }
+.connect-avatar-more.sm { min-width: 20px; height: 20px; margin-left: -4px; padding: 0 4px; font-size: 10px; box-shadow: 0 0 0 1.5px var(--color-surface); }
+
+/* Compact topbar pill (when sidebar is hidden) */
+.connect-trigger.compact {
+  display: inline-flex; align-items: center; gap: 7px; width: auto; min-height: 30px;
+  padding: 3px 10px 3px 5px; border-color: var(--color-hairline); border-radius: 999px;
+  background: var(--color-surface);
+}
+.connect-trigger.compact:hover { border-color: var(--color-hairline-strong); }
+.connect-trigger.compact.open { border-color: var(--color-accent); }
+.connect-trigger.compact.operating { border-color: #b8d5c6; }
+.connect-trigger.compact.warn { border-color: var(--color-amber-line); }
+.connect-mini-stack { display: inline-flex; align-items: center; flex: none; }
+.connect-mini-stack.multi .connect-avatar.sm + .connect-avatar.sm { margin-left: -5px; }
+.connect-compact-meta { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.connect-compact-label { font-size: 12px; font-weight: 500; color: var(--color-ink); white-space: nowrap; }
+
+/* ——— Drawer External Agents & Recent Operations (flat, hairline-divided) ——— */
+.connect-section-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.connect-section-head .caption { margin: 0; display: inline-flex; align-items: center; gap: 6px; }
+.connect-ops-count { font-size: 11px; font-weight: 500; color: var(--color-meta); font-variant-numeric: tabular-nums; }
+.connect-count-pill {
+  display: inline-flex; align-items: center; gap: 5px; padding: 1px 7px; border-radius: 999px;
+  font-size: 11px; font-weight: 600; background: var(--color-well); color: var(--color-meta);
+}
+.connect-count-pill.operating { background: var(--color-verified-soft); color: var(--color-verified-text); }
+.connect-count-pill.verified { background: var(--color-accent-soft); color: var(--color-accent-strong); }
+.connect-count-pill.warn { background: var(--color-amber-soft); color: var(--color-amber-text); }
+
+.connect-agent-list { display: flex; flex-direction: column; margin: 0 -6px; padding: 0; list-style: none; }
+.connect-agent-row {
+  display: flex; align-items: center; gap: 10px; padding: 9px 6px;
+  border-top: 1px solid var(--color-divider); border-radius: 7px;
+}
+.connect-agent-row:first-child { border-top: 0; }
+.connect-agent-row.state-operating { background: color-mix(in srgb, var(--color-verified-soft) 45%, transparent); }
+.connect-agent-row.state-rejected { background: color-mix(in srgb, var(--color-amber-soft) 50%, transparent); }
+.connect-agent-row.state-ended { opacity: .65; }
+.connect-row-icon {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 8px; background: var(--color-well);
+  border: 1px solid var(--color-hairline);
+}
+.connect-row-icon.state-operating { background: var(--color-surface); border-color: var(--color-verified); }
+.connect-row-icon.state-rejected { background: var(--color-surface); border-color: var(--color-amber); }
+.connect-row-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.connect-row-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.connect-row-top strong { font-size: 13px; font-weight: 600; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connect-row-status {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  font-size: 11px; font-weight: 550; color: var(--color-meta);
+}
+.connect-row-status .status-dot { width: 5px; height: 5px; }
+.connect-row-status .pulse-dot { width: 6px; height: 6px; }
+.connect-row-status.operating { color: var(--color-verified-text); }
+.connect-row-status.verified { color: var(--color-accent-strong); }
+.connect-row-status.verified .status-dot { background: var(--color-verified); }
+.connect-row-status.warn { color: var(--color-amber-text); }
+.connect-row-status.warn .status-dot { background: var(--color-amber); }
+.connect-row-detail {
+  margin: 0; font-size: 11.5px; color: var(--color-meta); line-height: 1.35;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.connect-row-detail code { font-size: 10.5px; color: var(--color-muted); }
+.connect-row-end { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+.connect-row-time { font-size: 11px; color: var(--color-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.connect-row-link { min-height: 0; padding: 1px 4px; font-size: 11.5px; font-weight: 550; color: var(--color-accent-strong); }
+.connect-empty-note { margin: 0; font-size: 12px; line-height: 1.5; color: var(--color-meta); }
+.connect-actions-row { display: flex; align-items: center; gap: 8px; padding-top: 4px; }
+.connect-manage-link { min-height: 0; padding: 2px 4px; font-size: 12px; color: var(--color-muted); }
+
+/* Flat hairline recent operations timeline */
+.connect-ops-feed {
+  display: flex; flex-direction: column; margin: 0 -4px; padding: 0; list-style: none;
+  max-height: 240px; overflow-y: auto; scrollbar-width: thin;
+}
+.connect-op-item {
+  display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 8px;
+  padding: 7px 6px; border-top: 1px solid var(--color-divider); border-left: 2px solid transparent;
+}
+.connect-op-item:first-child { border-top: 0; }
+.connect-op-item.live { border-left-color: var(--color-verified); }
+.connect-op-item.rejected { border-left-color: var(--color-amber); background: color-mix(in srgb, var(--color-amber-soft) 45%, transparent); }
+.connect-op-mark { display: inline-flex; align-items: center; justify-content: center; }
+.connect-op-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.connect-op-title { font-size: 12px; line-height: 1.3; color: var(--color-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connect-op-title strong { font-weight: 550; }
+.connect-op-link { display: inline; min-height: 0; padding: 0; font-size: inherit; color: var(--color-ink); text-align: left; }
+.connect-op-link:hover strong { color: var(--color-accent-strong); text-decoration: underline; }
+.connect-op-err { font-style: normal; font-size: 11px; color: var(--color-amber-text); }
+.connect-op-sub { font-size: 11px; color: var(--color-meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.connect-op-sub code { font-size: 10.5px; color: var(--color-muted); }
+.connect-op-time { font-size: 10.5px; color: var(--color-meta); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.connect-ops-more { align-self: flex-start; min-height: 0; padding: 2px 2px; font-size: 11.5px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .connect-service-strip.connecting .connect-service-mark svg, .connect-signal-icon.connecting svg { animation: none; }
+}
+@media (max-width: 640px) {
+  .connect-compact-label { display: none; }
+}

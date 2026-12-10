@@ -9,7 +9,7 @@ export interface WorkSession {
   id: string; title: string; agent: string; state: string; lastAt: string; version: string;
   owned?: Owned; external?: Summary;
 }
-export const workAgent = (name: string) => name === 'dsh' ? 'DeepSeek Harness' : name === 'codex' ? 'Codex' : name === 'claude-code' ? 'Claude Code' : name === 'acp' ? 'Agent' : name;
+export const workAgent = (name: string) => name === 'dsh' ? 'DeepSeek Harness' : name === 'codex' ? 'Codex' : name === 'claude-code' ? 'Claude Code' : name === 'antigravity' ? 'Antigravity' : name === 'acp' ? 'Agent' : name;
 
 // A native session continued here is one session, not an outside copy beside a Rho copy.
 // Trashed conversations do not reappear through their native records.
@@ -42,7 +42,7 @@ export function workCards(sessions: readonly WorkRead[], boarded: boolean): Arra
 
 const json = (text: string): Record<string, any> | null => { try { const v = JSON.parse(text); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
 const bytes = (text: string) => new TextEncoder().encode(text).length;
-const rhoCall = (name: string) => name === 'kernel.run' || /^mcp__[\w.-]+__rho_call$/.test(name);
+const rhoCall = (name: string) => name === 'kernel.run' || /^mcp__?[\w.-]+__?rho_call$/.test(name);
 export function externalTurnAt(turn: Read['turns'][number], at: number | null): Read['turns'][number] | null {
   if (at === null) return turn;
   if (Date.parse(turn.at) > at) return null;
@@ -68,16 +68,19 @@ export function externalWork(read: Read, project: PathScope & { id: string }): G
     const steps: ConversationStep[] = t.tools.map(tool => {
       const input = json(tool.detail), cell = cellOf(tool.name, input, tool.output);
       if (cell) cells.push(cell);
-      const fileTool = /^(?:read|read_file|read_image|view_image|write|write_file|edit|apply_patch)$/i.test(tool.name);
-      const candidate = input?.file_path ?? input?.path ?? (fileTool ? tool.paths[0] : null);
+      const fileTool = /^(?:read|read_file|view_file|read_image|view_image|write|write_file|write_to_file|edit|edit_file|replace_file_content|multi_replace_file_content|apply_patch)$/i.test(tool.name);
+      const candidate = input?.file_path ?? input?.path ?? input?.Path ?? input?.TargetFile ?? input?.AbsolutePath ?? input?.FilePath ?? (fileTool ? tool.paths[0] : null);
       const location = typeof candidate === 'string' ? projectPath(candidate, project) : null;
-      const toolName = /^(?:read_image|read_file)$/i.test(tool.name) ? 'read' : tool.name === 'write_file' ? 'write' : tool.name;
+      const toolName = /^(?:read_image|read_file|view_file)$/i.test(tool.name) ? 'read'
+        : /^(?:write_file|write_to_file)$/i.test(tool.name) ? 'write'
+        : /^(?:edit_file|replace_file_content|multi_replace_file_content)$/i.test(tool.name) ? 'edit'
+        : tool.name;
       return { kind: 'tool', id: tool.id, at: tool.at, tool: cell ? 'mcp__rho__rho_call' : toolName,
         // Older native projections kept the call time but not the result time. Do not
         // invent a duration or show that result before the cut which retained it.
         outcomeAt: t.endedAt ?? read.session.observedAt,
         ...(cell || tool.name === 'kernel.run' ? { operation: 'kernel.run' } : {}),
-        ...(fileTool ? { detail: location ?? '' } : { detail: typeof input?.command === 'string' ? input.command : tool.detail }),
+        ...(fileTool ? { detail: location ?? '' } : { detail: typeof input?.command === 'string' ? input.command : typeof input?.CommandLine === 'string' ? input.CommandLine : tool.detail }),
         ...(input?.purpose && typeof input.purpose === 'string' ? { purpose: input.purpose } : {}),
         outcome: tool.outcome === 'failed' ? 'returned' : tool.outcome, ...(tool.outcome === 'failed' ? { failed: true } : {}),
         ...(tool.exitCode !== undefined ? { exitCode: tool.exitCode } : {}),

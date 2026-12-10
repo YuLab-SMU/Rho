@@ -1,16 +1,18 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contract.generated.js';
 import { conversationBlocks, type Activity } from '../src/conversation-presentation.js';
 import { commandFiles, projectPath, type GraphTurn } from '../src/work-graph.js';
 import { externalWork, workSessions } from '../src/external-work.js';
 
-// What the Agent in this project is doing now, from the conversation record Rho keeps:
-// whether a turn is running, whether it waits for the person, and the files its actions
-// named. These are the Agent's own reports; the bytes are read by their owners when shown.
-export interface FileAction { key: string; path: string; action: 'read' | 'edit' | 'write' | 'run'; verb: string; outcome: Activity['outcome'] }
+// What the Agents in this project are doing now, from the conversation records Rho keeps:
+// whether turns are running, whether any waits for the person, and the files their actions
+// named. These are the Agents' own reports; the bytes are read by their owners when shown.
+export interface FileAction { key: string; path: string; action: 'read' | 'edit' | 'write' | 'run'; verb: string; outcome: Activity['outcome']; lines?: [number, number] }
 export interface AgentNow {
   conversationId: string; title: string; agent: string; running: boolean;
+  external?: boolean;
+  lastAt?: string;
   // The title of a native permission request waiting for the person, if any.
   waiting: string | null;
   // The newest action of the running turn, and every action in it that named a project file.
@@ -19,39 +21,111 @@ export interface AgentNow {
 
 export const agentName = (client?: string | null) => client === 'codex' ? 'Codex' : client === 'claude-code' ? 'Claude Code' : 'Agent';
 export { commandFiles, projectPath };
-export function useAgentNow(client: BrowserClient, snapshot: WorkspaceSnapshot | null, outside: RhoOutput<'agent.sessions.list'>['sessions'] = []): AgentNow | null {
-  const list = workSessions(snapshot?.conversations ?? [], outside);
-  // The running conversation if there is one; otherwise the latest, so its ending stays visible.
-  const chosen = [...list].sort((a, b) => Number(b.state === 'running') - Number(a.state === 'running') || b.lastAt.localeCompare(a.lastAt))[0];
-  const [read, setRead] = useState<GraphTurn | null>(null);
-  const projectId = snapshot?.project.id;
-  useEffect(() => {
-    if (!projectId || !chosen) { setRead(null); return; }
-    let live = true;
-    const pending = chosen.external
-      ? client.call('agent.sessions.read', { projectId, session: chosen.id, limit: 1 }).then(value => externalWork(value, snapshot!.project)[0] ?? null)
-      : client.call('conversation.read', { projectId, conversationId: chosen.id, limit: 1 }).then(value => value.turns[0] ? { conversationId: chosen.id, conversationTitle: chosen.title, agent: chosen.agent, turn: value.turns[0], observation: value.observation } : null);
-    pending.then(value => { if (live) setRead(value); }, () => undefined);
-    return () => { live = false; };
-  }, [client, projectId, chosen?.id, chosen?.version]);
-  if (!snapshot || !chosen || read?.conversationId !== chosen.id) return null;
+
+const MAX_TRACKED_RUNNING = 6;
+
+function buildAgentNow(
+  session: ReturnType<typeof workSessions>[number],
+  read: GraphTurn | null | undefined,
+  snapshot: WorkspaceSnapshot,
+): AgentNow | null {
+  if (!read || read.conversationId !== session.id) return null;
   const turn = read.turn;
-  const running = chosen.state === 'running' && turn?.state === 'running';
-  const activities = turn ? conversationBlocks(turn, read.observation ?? null, snapshot.project.root).flatMap(block => block.kind === 'activity' ? block.activities : []) : [];
+  const running = session.state === 'running' && turn?.state === 'running';
+  const activities = turn
+    ? conversationBlocks(turn, read.observation ?? null, snapshot.project.root).flatMap(block => block.kind === 'activity' ? block.activities : [])
+    : [];
   const files: FileAction[] = [];
   for (const activity of activities) {
     if (activity.action === 'execute') {
       // A command names the files it works on: the script it runs, the table it prints.
-      for (const path of commandFiles(activity.step.detail ?? '', snapshot.project)) files.push({ key: activity.key + ':' + path, path, action: 'run', verb: 'Ran', outcome: activity.outcome });
+      for (const path of commandFiles(activity.step.detail ?? '', snapshot.project)) {
+        files.push({ key: activity.key + ':' + path, path, action: 'run', verb: 'Ran', outcome: activity.outcome });
+      }
       continue;
     }
     if (activity.action !== 'read' && activity.action !== 'edit' && activity.action !== 'write') continue;
     const path = projectPath(activity.location ?? activity.step.detail ?? '', snapshot.project);
-    if (path) files.push({ key: activity.key, path, action: activity.action, verb: activity.verb, outcome: activity.outcome });
+    if (path) {
+      const detail = activity.step.detail ?? '';
+      const lineMatch = /\bL(\d+)(?:[-–](\d+))?\b/i.exec(detail) ?? /\blines?\s+(\d+)(?:\s*[-–to]+\s*(\d+))?/i.exec(detail);
+      const lines: [number, number] | undefined = lineMatch
+        ? [Number(lineMatch[1]), Number(lineMatch[2] ?? lineMatch[1])]
+        : undefined;
+      files.push({ key: activity.key, path, action: activity.action, verb: activity.verb, outcome: activity.outcome, ...(lines ? { lines } : {}) });
+    }
   }
   return {
-    conversationId: chosen.id, title: chosen.title, agent: chosen.agent, running,
+    conversationId: session.id,
+    title: session.title,
+    agent: session.agent,
+    running,
+    external: !!session.external,
+    lastAt: session.lastAt,
     waiting: running ? turn?.permissions?.find(p => p.state === 'pending')?.title ?? null : null,
-    latest: activities.at(-1) ?? null, files,
+    latest: activities.at(-1) ?? null,
+    files,
   };
+}
+
+export function useAgentSessionsNow(
+  client: BrowserClient,
+  snapshot: WorkspaceSnapshot | null,
+  outside: RhoOutput<'agent.sessions.list'>['sessions'] = [],
+): { primary: AgentNow | null; all: AgentNow[] } {
+  const list = useMemo(() => workSessions(snapshot?.conversations ?? [], outside), [snapshot?.conversations, outside]);
+  // Track all concurrently running conversations (up to MAX_TRACKED_RUNNING), else the latest completed one.
+  const tracked = useMemo(() => {
+    const sorted = [...list].sort((a, b) => Number(b.state === 'running') - Number(a.state === 'running') || b.lastAt.localeCompare(a.lastAt));
+    const running = sorted.filter(s => s.state === 'running').slice(0, MAX_TRACKED_RUNNING);
+    return running.length > 0 ? running : sorted.slice(0, 1);
+  }, [list]);
+
+  const [reads, setReads] = useState<Record<string, { version: string; turn: GraphTurn | null }>>({});
+  const readsRef = useRef(reads);
+  readsRef.current = reads;
+  const projectId = snapshot?.project.id;
+  const trackedKey = tracked.map(s => `${s.id}@${s.version}`).join('|');
+
+  useEffect(() => {
+    if (!projectId || !tracked.length) {
+      setReads(prev => Object.keys(prev).length ? {} : prev);
+      return;
+    }
+    let live = true;
+    for (const item of tracked) {
+      const cacheKey = `${projectId}:${item.id}`;
+      const cached = readsRef.current[cacheKey];
+      if (cached && cached.version === String(item.version)) continue;
+      const pending = item.external
+        ? client.call('agent.sessions.read', { projectId, session: item.id, limit: 1 }).then(value => externalWork(value, snapshot!.project)[0] ?? null)
+        : client.call('conversation.read', { projectId, conversationId: item.id, limit: 1 }).then(value => value.turns[0]
+          ? { conversationId: item.id, conversationTitle: item.title, agent: item.agent, turn: value.turns[0], observation: value.observation }
+          : null);
+      pending.then(
+        turn => {
+          if (!live) return;
+          setReads(prev => ({ ...prev, [cacheKey]: { version: String(item.version), turn } }));
+        },
+        () => undefined,
+      );
+    }
+    return () => { live = false; };
+  }, [client, projectId, trackedKey]);
+
+  return useMemo(() => {
+    if (!snapshot || !tracked.length) return { primary: null, all: [] };
+    const all: AgentNow[] = [];
+    for (const item of tracked) {
+      const entry = reads[`${snapshot.project.id}:${item.id}`];
+      const built = buildAgentNow(item, entry?.turn, snapshot);
+      if (built) all.push(built);
+    }
+    const primary = all[0] ?? null;
+    return { primary, all };
+  }, [snapshot, tracked, reads]);
+}
+
+export function useAgentNow(client: BrowserClient, snapshot: WorkspaceSnapshot | null, outside: RhoOutput<'agent.sessions.list'>['sessions'] = []): AgentNow | null {
+  return useAgentSessionsNow(client, snapshot, outside).primary;
 }

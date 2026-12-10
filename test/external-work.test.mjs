@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { externalTurnAt, externalWork, workSessions } from '../dist/external-work.js';
+import { externalTurnAt, externalWork, workAgent, workSessions } from '../dist/external-work.js';
 import { buildWorkGraph } from '../dist/work-graph.js';
 import { answerBoard } from '../dist/answer-board.js';
 import { studioFiles } from '../dist/studio-layout.js';
@@ -105,4 +105,30 @@ test('Harness setup distinguishes scoped conversation observation from a tools-o
   assert.deepEqual(entries.dsh.workspace.mergeConfig, { command: '/node', args: ['/rho/cli.js'], connectionFiles: ['/private/grant.json'] });
   assert.equal(entries.dsh.workspace.plugin, 'dsh-rho');
   assert.match(entries.dsh.workspace.instructions, /does not observe Harness conversations/);
+});
+
+test('Antigravity external work maps file edits, commands and agent label into the Work Graph', () => {
+  assert.equal(workAgent('antigravity'), 'Antigravity');
+  const agySummary = { ...summary, id: 'x-agy', producer: 'antigravity', title: 'Antigravity analysis', where: 'Antigravity' };
+  const projected = externalWork({
+    session: agySummary,
+    first: 0,
+    turns: [{
+      id: 'step-0', at: at(0), endedAt: at(25), state: 'completed',
+      prompt: 'Update analysis.R and rerun', reply: 'Updated [results/means.csv](results/means.csv).',
+      messages: [], results: [], omittedTools: 0, omittedChars: 0,
+      tools: [
+        tool('s-0', 'read_file', '/work/means/data/input.csv', 2, { paths: ['/work/means/data/input.csv'] }),
+        tool('s-1', 'edit_file', '/work/means/analysis.R', 4, { paths: ['/work/means/analysis.R'] }),
+        tool('s-2', 'run_command', 'Rscript analysis.R data/input.csv', 6, { output: 'ok', exitCode: 0 }),
+        tool('s-3', 'read_file', '/outside/secret.csv', 8, { paths: ['/outside/secret.csv'] }),
+      ]
+    }]
+  }, project);
+  assert.equal(projected[0].agent, 'Antigravity');
+  const graph = graphOf(projected);
+  assert.equal(graph.nodes.filter(n => n.kind === 'run').length, 1);
+  assert.ok(graph.edges.some(e => e.label === 'read' && e.from === 'f:data/input.csv'));
+  assert.ok(graph.edges.some(e => e.label === 'edited' && e.to === 'f:analysis.R'));
+  assert.ok(!graph.nodes.some(n => n.path?.includes('secret.csv')));
 });

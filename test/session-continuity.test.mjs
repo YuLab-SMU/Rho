@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import { pathToFileURL } from 'node:url';
+import Database from 'better-sqlite3';
 import { RhoService } from '../dist/server.js';
 import { BrowserClient } from '../dist/browser.js';
 import { RhoClient } from '../dist/client.js';
@@ -29,8 +31,8 @@ const claudeId = '0f1e2d3c-4b5a-4968-8776-655443322110', codexId = '01a1b242-000
 
 async function setup(t) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(shortTemp, 'rho-continue-')));
-  const config = path.join(root, 'claude'), codex = path.join(root, 'codex');
-  process.env.CLAUDE_CONFIG_DIR = config; process.env.CODEX_HOME = codex; process.env.PEER_LOG = path.join(root, 'requests.jsonl');
+  const config = path.join(root, 'claude'), codex = path.join(root, 'codex'), antigravity = path.join(root, 'antigravity');
+  process.env.CLAUDE_CONFIG_DIR = config; process.env.CODEX_HOME = codex; process.env.ANTIGRAVITY_DATA_DIR = antigravity; process.env.PEER_LOG = path.join(root, 'requests.jsonl');
   await fs.writeFile(path.join(root, 'peer.mjs'), peer); await fs.mkdir(path.join(root, 'project'));
   const command = { command: { file: process.execPath, args: [path.join(root, 'peer.mjs')] } };
   const service = await new RhoService({ root, stateDir: path.join(root, '.service'), rscript: '/missing', claudeAcp: command, codexAcp: command }).start();
@@ -60,7 +62,7 @@ async function setup(t) {
   ].map(r => JSON.stringify(r)).join('\n') + '\n');
   const call = (m, b = {}) => person.call(m, { projectId: p.id, ...b });
   const requests = async () => (await fs.readFile(process.env.PEER_LOG, 'utf8').catch(() => '')).split('\n').filter(Boolean).map(l => JSON.parse(l));
-  return { root, config, p, call, requests, admin, person };
+  return { root, config, antigravity, p, call, requests, admin, person };
 }
 async function answered(call, conversationId) {
   for (let i = 0; i < 300; i++) {
@@ -175,4 +177,57 @@ test('a session held open by the Agent the conversation\'s adapter started is th
   await call('conversation.send', { conversationId: id, changeId: 'next', text: 'More.' });
   const read = await answered(call, id);
   assert.deepEqual(read.turns.map(turn => turn.state), ['completed', 'completed']);
+});
+
+test('Antigravity sessions in the project folder are listed and read via agent.sessions.*, isolated per project, and stay read-only', async t => {
+  const { root, antigravity, p, call, requests, admin, person } = await setup(t);
+  const agyId = 'a1b2c3d4-1111-4222-8333-444455556666';
+  await fs.mkdir(path.join(antigravity, 'brain', agyId, '.system_generated', 'logs'), { recursive: true });
+  const db = new Database(path.join(antigravity, 'conversation_summaries.db'));
+  try {
+    db.exec(`CREATE TABLE conversation_summaries (
+      conversation_id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT "", preview TEXT NOT NULL DEFAULT "",
+      step_count INTEGER NOT NULL DEFAULT 0, last_modified_time DATETIME NOT NULL, workspace_uris TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT "", source TEXT NOT NULL DEFAULT "", parent_conversation_id TEXT NOT NULL DEFAULT "", nesting_depth INTEGER NOT NULL DEFAULT 0
+    )`);
+    db.prepare(`INSERT INTO conversation_summaries (conversation_id, title, preview, step_count, last_modified_time, workspace_uris, status, source, parent_conversation_id, nesting_depth)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`).run(
+      agyId, 'Antigravity Ozone Review', 'Check ozone.png', 4, '2026-12-10 15:00:00+00:00', JSON.stringify([pathToFileURL(p.root).href]), 'CASCADE_RUN_STATUS_IDLE', '', '', 0
+    );
+  } finally {
+    db.close();
+  }
+  const at = s => new Date(Date.now() - 3600_000 + s * 1000).toISOString();
+  const transcriptFile = path.join(antigravity, 'brain', agyId, '.system_generated', 'logs', 'transcript_full.jsonl');
+  await fs.writeFile(transcriptFile, [
+    { step_index: 0, source: 'USER_EXPLICIT', type: 'USER_INPUT', status: 'DONE', created_at: at(0), content: '<USER_REQUEST>\nSummarize ozone results.\n</USER_REQUEST>' },
+    { step_index: 1, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: at(1), tool_calls: [
+      { name: 'run_command', args: { CommandLine: '"Rscript summary.R"' } }
+    ] },
+    { step_index: 2, source: 'MODEL', type: 'GENERIC', status: 'DONE', created_at: at(2), content: 'Created At: 2026-12-10\nCompleted At: 2026-12-10\nCommand exited with code 0.\n\nCommand output:\nmean=42.1' },
+    { step_index: 3, source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', created_at: at(3), content: 'Mean ozone is 42.1.' }
+  ].map(r => JSON.stringify(r)).join('\n') + '\n');
+  const past = new Date(Date.now() - 3600_000);
+  await fs.utimes(transcriptFile, past, past);
+
+  const { sessions } = await call('agent.sessions.list');
+  const agy = sessions.find(s => s.producer === 'antigravity');
+  assert.ok(agy, 'Antigravity session appears in agent.sessions.list');
+  assert.deepEqual({ title: agy.title, where: agy.where, continueWith: agy.continueWith, open: agy.open, state: agy.state, resume: agy.resume },
+    { title: 'Antigravity Ozone Review', where: 'Antigravity', continueWith: null, open: null, state: 'completed', resume: '' });
+
+  const read = await call('agent.sessions.read', { session: agy.id });
+  assert.deepEqual(read.turns.map(turn => ({ prompt: turn.prompt, reply: turn.reply, state: turn.state, tools: turn.tools.map(x => [x.name, x.detail, x.exitCode]) })),
+    [{ prompt: 'Summarize ozone results.', reply: 'Mean ozone is 42.1.', state: 'completed', tools: [['run_command', 'Rscript summary.R', 0]] }]);
+  assert.deepEqual(await requests(), [], 'listing or reading Antigravity starts no Agent');
+
+  // Continuing an Antigravity session in Rho is explicitly refused as read-only.
+  await assert.rejects(call('conversation.start', { changeId: 'agy-no-continue', text: 'Continue.', continue: { session: agy.id } }),
+    e => e.error?.kind === 'condition' && /Antigravity/.test(e.message));
+
+  // Project isolation: a second project cannot list or read the Antigravity session.
+  await fs.mkdir(path.join(root, 'other-agy'));
+  const second = await admin.call('project.open', { path: 'other-agy' });
+  assert.equal((await person.call('agent.sessions.list', { projectId: second.id })).sessions.some(s => s.producer === 'antigravity'), false);
+  await assert.rejects(person.call('agent.sessions.read', { projectId: second.id, session: agy.id }), /not in this project/);
 });
