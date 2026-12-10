@@ -57,8 +57,8 @@ test('one-use pairing grants a narrowed root, never operator/native/session auth
     const direct = new RhoClient({ url: f.service.url, token: grant.token });
     // U2 grants identity-bearing edits and saves, without global undo or execution.
     assert.ok(grant.principalId.startsWith('browser:'));
-    for (const method of ['document.edit', 'document.save', 'document.undoOwn', 'document.revert', 'data.page', 'interaction.selection.set', 'context.create', 'document.open', 'annotation.create']) assert.ok(grant.methods.includes(method), method);
-    for (const method of ['session.grant', 'session.browser.pair', 'session.browser.revoke', 'action.retry', 'action.lookup', 'capability.configure', 'document.abandonSave', 'document.undo', 'annotation.reply', 'composition.put', 'view.close']) await assert.rejects(direct.call(method, {}), e => e.error.kind === 'unauthorized', method);
+    for (const method of ['document.edit', 'document.save', 'document.undoOwn', 'document.revert', 'data.page', 'interaction.selection.set', 'context.create', 'document.open', 'annotation.create', 'annotation.reply', 'annotation.update', 'annotation.delete']) assert.ok(grant.methods.includes(method), method);
+    for (const method of ['session.grant', 'session.browser.pair', 'session.browser.revoke', 'action.retry', 'action.lookup', 'capability.configure', 'document.abandonSave', 'document.undo', 'workspace.preview.set', 'composition.put', 'view.close']) await assert.rejects(direct.call(method, {}), e => e.error.kind === 'unauthorized', method);
     assert.equal((await browser.call('observation.snapshot', { projectId: p.id })).host.exitCode, 3);
     assert.equal(f.service.bridge.owned.size, 0);
     await assert.rejects(fs.stat(path.join(p.root, '.rho/host.sock')), { code: 'ENOENT' });

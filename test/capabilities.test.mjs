@@ -62,8 +62,9 @@ const applicationExtensions = new Set([
   // names the format fields a declaration may carry; the owner's schema stops at the
   // fields its own operation returns.
   'resource.list', 'resource.read', 'resource.register', 'artifact.check', 'data.page', 'data.compare', 'data.plot', 'media.describe', 'object.read',
-  // The execution bridge's retained-run report and the application's context package.
-  'action.submit', 'requirements.prepare', 'context.create', 'context.read'
+  // The execution bridge's retained-run report, the application's context package,
+  // and open sticky-note hints piggybacked on read responses.
+  'action.submit', 'requirements.prepare', 'context.create', 'context.read', 'document.read', 'figure.read'
 ]);
 
 test('all loaded operation declarations match v2 business schemas and dependency-disabled projects reject entry calls', async () => {
