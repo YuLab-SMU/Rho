@@ -85,8 +85,8 @@ RHO_UI_EXTENSIONS=/absolute/path/notes-view/rho-selection.json npm run build:web
 `check` validates the manifest and runs TypeScript. `build` also emits the compiled
 entry and records its digest. The application build checks the selected package
 name/version, resolves the named export and generates its registry entry. No edit
-to `web/entries/`, `ui-entries.json` or generated operation contracts is needed.
-Rho's own `ui-extensions.json` selects its first-party extensions (the Markdown
+to `web/entries/`, `web/ui-entries.json` or generated operation contracts is needed.
+Rho's own `web/ui-extensions.json` selects its first-party extensions (the Markdown
 reader) in every build; `RHO_UI_EXTENSIONS` adds to them, and a component may be
 selected once.
 

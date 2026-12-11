@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
-import type { RhoOutput } from '../src/contract.generated.js';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { Icon, type IconName } from './icons.js';
 import { AgentMarkdown } from './markdown.js';
 import { failure } from './skills-work.js';

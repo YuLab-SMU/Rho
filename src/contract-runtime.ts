@@ -1,6 +1,6 @@
 import { Ajv, type ValidateFunction } from 'ajv';
 import { operations, responses, errorEnvelope, protocol } from './protocol.js';
-import type { RhoInput, RhoMethod, RhoOutput } from './contract.generated.js';
+import type { RhoInput, RhoMethod, RhoOutput } from './contracts/contract.generated.js';
 import { isNativeTime } from './native-time.js';
 
 // The one place an untrusted value becomes a typed value.

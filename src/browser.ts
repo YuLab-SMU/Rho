@@ -8,14 +8,14 @@ export interface SourceFolder { id: string; root: string; name: string }
 export interface FolderSelection extends SourceFolder { selectionId: string }
 export type ProjectSummary = RhoOutput<'project.list'>[number];
 import type { EntryPresentation, PluginPresentation } from '@rho-workspace/plugin-contracts';
-import type { RhoInput, RhoMethod, RhoOperationError, RhoOutput } from './contract.generated.js';
+import type { RhoInput, RhoMethod, RhoOperationError, RhoOutput } from './contracts/contract.generated.js';
 import type { TaskMapState } from './task-frame.js';
 export type { TaskMapState } from './task-frame.js';
 export type { EntryPresentation, PluginPresentation } from '@rho-workspace/plugin-contracts';
 export interface NativeAvailability { state: 'present' | 'missing' | 'unknown'; tool: string; scope: string; checkedAt: string; methods: string[]; title?: string; body?: string }
 export interface PluginSkill { id: string; version: string; digest: string; presentation?: EntryPresentation }
 // These were hand-written copies of the wire contract. They are derived from the one
-// generated contract (src/contract.generated.ts), so the shell cannot compile against
+// generated contract (src/contracts/contract.generated.ts), so the shell cannot compile against
 // a field the service does not return. Only genuinely local view-model shapes stay
 // hand-written here (project bootstrap, folder selection, presentation hints).
 type Catalog = RhoOutput<'capability.list'>;

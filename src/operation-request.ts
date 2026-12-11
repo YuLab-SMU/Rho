@@ -1,4 +1,4 @@
-import type { RhoInput, RhoMethod } from './contract.generated.js';
+import type { RhoInput, RhoMethod } from './contracts/contract.generated.js';
 import { isRhoMethod, readRequest, type ContractProblem } from './contract-runtime.js';
 
 // A request that has passed the published schema, as a discriminated union.

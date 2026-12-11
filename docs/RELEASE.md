@@ -191,7 +191,7 @@ more than documentation; the pages the package ships and the Status and ledger a
 commit (macOS arm64; static musl Linux x64 and arm64; MSVC Windows x64), reusing a Core commit it
 has already built, runs Rho's suite on macOS
 arm64, Linux x64 and Windows x64, and packs one candidate with all four Cores. Each of the four
-platforms installs it offline with an empty npm cache and runs `scripts/ci-install-check.mjs`: the
+platforms installs it offline with an empty npm cache and runs `scripts/ci/ci-install-check.mjs`: the
 launcher with its own Core and the shipped project, then the packaged recovery and ordinary-project
 acceptances. The composition names the run that packed it. What the first runs found is in the
 [CI episode](records/CI-EPISODE.md).
@@ -201,7 +201,7 @@ public. A `v*` tag naming the version in `package.json` runs
 [`release.yml`](../.github/workflows/release.yml). It takes the candidate of the successful CI run on
 `main` for the tagged commit and builds nothing; only when no such run kept its candidate (a
 documentation-only commit, or past GitHub's artifact retention) does it run CI first.
-[`release-check.mjs`](../scripts/release-check.mjs) verifies the digest, that run and commit, the four
+[`release-check.mjs`](../scripts/ci/release-check.mjs) verifies the digest, that run and commit, the four
 installation reports, the name and the tag's version. Then `npm publish --provenance` runs with the
 repository secret `NPM_TOKEN`,
 which no other job names and GitHub does not give to pull requests from forks. The

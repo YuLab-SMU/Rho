@@ -581,7 +581,7 @@ npm run pack:local -- --core darwin-arm64=/absolute/mac/rho-core \
   --core linux-x64=/absolute/linux-x64/rho-core --core linux-arm64=/absolute/linux-arm64/rho-core \
   --core win32-x64=/absolute/win32-x64/rho-core.exe \
   --core-source /absolute/Rho-core --plugins /absolute/Rho-plugins
-node scripts/ci-install-check.mjs /absolute/candidate-dir /absolute/ordinary-project
+node scripts/ci/ci-install-check.mjs /absolute/candidate-dir /absolute/ordinary-project
 ```
 
 The same packaged acceptance runner reads an explicit project specification and

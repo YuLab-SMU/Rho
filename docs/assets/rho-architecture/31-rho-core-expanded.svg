@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1030" viewBox="0 0 1600 1030" role="img" aria-labelledby="title-core-expanded desc-core-expanded">
+  <title id="title-core-expanded">Rho-core detail</title>
+  <desc id="desc-core-expanded">Expanded line drawing of request identity, execution facts and independent lifetimes.</desc>
+  <defs>
+    <marker id="arrow-core-expanded" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#111"/></marker>
+    <pattern id="hatch-core-expanded" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" stroke="#d0d0d0" stroke-width="2"/></pattern>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Noto Sans CJK SC", "PingFang SC", "Helvetica Neue", Arial, sans-serif; fill:#111; }
+      .canvas { fill:#fff; }
+      .rule { stroke:#111; stroke-width:2; }
+      .kicker { font-size:14px; font-weight:700; letter-spacing:2px; }
+      .title { font-size:36px; font-weight:800; }
+      .subtitle { font-size:17px; fill:#4b4b4b; }
+      .section { font-size:22px; font-weight:800; }
+      .box { fill:#fff; stroke:#111; stroke-width:2; }
+      .boxSoft { fill:#f5f5f5; stroke:#111; stroke-width:2; }
+      .boxHatch { fill:url(#hatch-core-expanded); stroke:#111; stroke-width:2; }
+      .boxDark { fill:#111; stroke:#111; stroke-width:2; }
+      .boxDarkText { fill:#fff; }
+      .boxTitle { font-size:19px; font-weight:800; }
+      .body { font-size:15px; }
+      .small { font-size:13px; }
+      .note { font-size:12px; fill:#595959; }
+      .lane { fill:#fafafa; stroke:#111; stroke-width:2; }
+      .laneTitle { font-size:20px; font-weight:800; }
+      .laneSubtitle { font-size:14px; fill:#4b4b4b; }
+      .connector { stroke:#111; stroke-width:2; fill:none; }
+      .arrow { marker-end:url(#arrow-core-expanded); }
+      .optional { stroke-dasharray:9 7; }
+      .observe { stroke-dasharray:2 8; stroke-linecap:round; }
+      .thin { stroke-width:1.3; }
+      .dot { fill:#111; }
+      .badge { fill:#111; }
+      .badgeText { fill:#fff; font-size:12px; font-weight:700; letter-spacing:1px; }
+      .legendSolid { stroke:#111; stroke-width:2; }
+      .legendOptional { stroke:#111; stroke-width:2; stroke-dasharray:9 7; }
+      .legendObserve { stroke:#111; stroke-width:2; stroke-dasharray:2 8; stroke-linecap:round; }
+      .legendText { font-size:12px; fill:#4b4b4b; }
+      .center { text-anchor:middle; }
+      .right { text-anchor:end; }
+    </style>
+  </defs>
+  <g id="background"><rect class="canvas" x="0" y="0" width="1600" height="1030"/></g>
+  <g id="content">
+    <text x="64" y="48" class="kicker" text-anchor="start">RHO / ARCHITECTURE</text>
+    <text x="64" y="92" class="title" text-anchor="start">Rho-core detail</text>
+    <text x="64" y="126" class="subtitle" text-anchor="start">Expanded line drawing of request identity, execution facts and independent lifetimes.</text>
+    <line x1="64" y1="156" x2="1536" y2="156" class="rule"/><text x="64" y="194" class="section" text-anchor="start">One logical request</text><rect x="100" y="232" width="170" height="80" rx="12" class="boxSoft"/><text x="118" y="264" class="boxTitle" text-anchor="start">Mint</text><text x="118" y="296" class="body" text-anchor="start"><tspan x="118" dy="0">caller + request id</tspan></text><line x1="270" y1="272" x2="310" y2="272" class="connector arrow"/><rect x="310" y="232" width="170" height="80" rx="12" class="boxSoft"/><text x="328" y="264" class="boxTitle" text-anchor="start">Submit</text><text x="328" y="296" class="body" text-anchor="start"><tspan x="328" dy="0">same identity</tspan></text><line x1="480" y1="272" x2="520" y2="272" class="connector arrow"/><rect x="520" y="232" width="170" height="80" rx="12" class="boxSoft"/><text x="538" y="264" class="boxTitle" text-anchor="start">Accept</text><text x="538" y="296" class="body" text-anchor="start"><tspan x="538" dy="0">Core records request</tspan></text><line x1="690" y1="272" x2="730" y2="272" class="connector arrow"/><rect x="730" y="232" width="170" height="80" rx="12" class="boxSoft"/><text x="748" y="264" class="boxTitle" text-anchor="start">Dispatch</text><text x="748" y="296" class="body" text-anchor="start"><tspan x="748" dy="0">native call</tspan></text><line x1="900" y1="272" x2="940" y2="272" class="connector arrow"/><rect x="940" y="232" width="170" height="80" rx="12" class="boxHatch"/><text x="958" y="264" class="boxTitle" text-anchor="start">Retain</text><text x="958" y="296" class="body" text-anchor="start"><tspan x="958" dy="0">output / status</tspan></text><line x1="1110" y1="272" x2="1150" y2="272" class="connector arrow"/><rect x="1150" y="232" width="170" height="80" rx="12" class="boxSoft"/><text x="1168" y="264" class="boxTitle" text-anchor="start">Lookup</text><text x="1168" y="296" class="body" text-anchor="start"><tspan x="1168" dy="0">reconnect by id</tspan></text><path d="M 730 312 L 730 360 L 290 360 L 290 404" class="connector arrow optional"/><text x="316" y="352" class="note" text-anchor="start"><tspan x="316" dy="0">not delivered / busy / protocol mismatch</tspan><tspan x="316" dy="18">retry later with the same identity</tspan></text><path d="M 940 312 L 940 360 L 862 360 L 862 404" class="connector arrow observe"/><text x="882" y="352" class="note" text-anchor="start"><tspan x="882" dy="0">sent but no reply</tspan><tspan x="882" dy="18">unknown until lookup provides facts</tspan></text><text x="64" y="470" class="section" text-anchor="start">Separate lifetimes</text><rect x="64" y="504" width="440" height="298" rx="16" class="lane"/><text x="86" y="536" class="laneTitle" text-anchor="start">Task</text><text x="86" y="561" class="laneSubtitle" text-anchor="start">request and outcome</text><rect x="100" y="568" width="368" height="74" rx="12" class="boxSoft"/><text x="118" y="600" class="boxTitle" text-anchor="start">Execution state</text><text x="118" y="632" class="body" text-anchor="start"><tspan x="118" dy="0">accepted · running · completed</tspan><tspan x="118" dy="22">error · partial · unknown</tspan></text><rect x="100" y="668" width="368" height="74" rx="12" class="boxHatch"/><text x="118" y="700" class="boxTitle" text-anchor="start">Cancellation</text><text x="118" y="732" class="body" text-anchor="start"><tspan x="118" dy="0">request cancel ≠ confirmed stop</tspan><tspan x="118" dy="22">release is separately observed</tspan></text><rect x="580" y="504" width="440" height="298" rx="16" class="lane"/><text x="602" y="536" class="laneTitle" text-anchor="start">Host</text><text x="602" y="561" class="laneSubtitle" text-anchor="start">resident process and native work</text><rect x="616" y="568" width="368" height="74" rx="12" class="boxSoft"/><text x="634" y="600" class="boxTitle" text-anchor="start">Host lifecycle</text><text x="634" y="632" class="body" text-anchor="start"><tspan x="634" dy="0">observe existing · start owned</tspan><tspan x="634" dy="22">shutdown only with authority</tspan></text><rect x="616" y="668" width="368" height="74" rx="12" class="boxHatch"/><text x="634" y="700" class="boxTitle" text-anchor="start">Runtime boundary</text><text x="634" y="732" class="body" text-anchor="start"><tspan x="634" dy="0">read never starts or recovers</tspan><tspan x="634" dy="22">native process keeps OS authority</tspan></text><rect x="1096" y="504" width="440" height="298" rx="16" class="lane"/><text x="1118" y="536" class="laneTitle" text-anchor="start">View / observation</text><text x="1118" y="561" class="laneSubtitle" text-anchor="start">rendering and bounded reads</text><rect x="1132" y="568" width="368" height="74" rx="12" class="boxSoft"/><text x="1150" y="600" class="boxTitle" text-anchor="start">View close</text><text x="1150" y="632" class="body" text-anchor="start"><tspan x="1150" dy="0">release subscription and renderer</tspan><tspan x="1150" dy="22">does not stop the task</tspan></text><rect x="1132" y="668" width="368" height="74" rx="12" class="boxHatch"/><text x="1150" y="700" class="boxTitle" text-anchor="start">Retained stream</text><text x="1150" y="732" class="body" text-anchor="start"><tspan x="1150" dy="0">offset · next offset · lossy</tspan><tspan x="1150" dy="22">prefix stays visible when bounded</tspan></text><line x1="504" y1="650" x2="580" y2="650" class="connector arrow observe"/><line x1="1020" y1="650" x2="1096" y2="650" class="connector arrow observe"/><text x="64" y="870" class="section" text-anchor="start">Facts Core keeps separate</text><rect x="100" y="906" width="238" height="54" rx="12" class="boxSoft"/><text x="118" y="939" class="boxTitle" text-anchor="start">Request identity</text><rect x="366" y="906" width="238" height="54" rx="12" class="boxSoft"/><text x="384" y="939" class="boxTitle" text-anchor="start">Native effect</text><rect x="632" y="906" width="238" height="54" rx="12" class="boxSoft"/><text x="650" y="939" class="boxTitle" text-anchor="start">Retained output</text><rect x="898" y="906" width="238" height="54" rx="12" class="boxSoft"/><text x="916" y="939" class="boxTitle" text-anchor="start">Artifact integrity</text><rect x="1164" y="906" width="312" height="54" rx="12" class="boxSoft"/><text x="1182" y="939" class="boxTitle" text-anchor="start">Domain check / model explanation</text><line x1="930" y1="982" x2="970" y2="982" class="legendSolid"/><text x="982" y="987" class="legendText" text-anchor="start">owned path</text><line x1="1080" y1="982" x2="1120" y2="982" class="legendOptional"/><text x="1132" y="987" class="legendText" text-anchor="start">optional / selected</text><line x1="1280" y1="982" x2="1320" y2="982" class="legendObserve"/><text x="1332" y="987" class="legendText" text-anchor="start">observation</text>
+  </g>
+</svg>

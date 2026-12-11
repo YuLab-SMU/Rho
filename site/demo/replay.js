@@ -1,6 +1,6 @@
 // The website demo has no backend. This script runs before the application and answers its
 // API requests from demo-data/recording.json, the answers a real Rho service gave while
-// scripts/demo-tour.mjs walked the shipped city bike-share project. A request the recording does not hold
+// scripts/site/demo-tour.mjs walked the shipped city bike-share project. A request the recording does not hold
 // is refused as unavailable: nothing is computed, saved or sent anywhere.
 (function () {
   var realFetch = window.fetch.bind(window);

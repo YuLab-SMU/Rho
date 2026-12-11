@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
-import type { RhoOutput } from '../src/contract.generated.js';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
 import { openInWorkspace } from './canvas.js';

@@ -699,7 +699,7 @@ records from the Console plugin's `./ui` (`useCommands`, `useCommandLine`, `Comm
 The live sessions' views come from the Kernel plugin's `./ui` (Rho-plugins, Notebook 0.4.0):
 the Notebook, Variables, Plots, Data flow, Servers and a value's view (`rho.notebook`,
 `rho.variables`, `rho.plots`, `rho.flow`, `rho.servers`, `rho.object` at version 1), registered
-in `ui-entries.json` and drawn through the registry like the other plugin views.
+in `web/ui-entries.json` and drawn through the registry like the other plugin views.
 `web/entries/kernel.tsx` hands them the page's services from `web/shell/workspace-views.ts`:
 opening a value or a server's file as a view, code waiting for the Notebook's line, saving the
 Notebook's form with the page, which views the page has, and a conversation's share of the

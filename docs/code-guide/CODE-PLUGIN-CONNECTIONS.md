@@ -55,7 +55,7 @@ protocol.ts
   ├─ 读取 ownerContracts.selected
   ├─ 给 owner input 加 projectId
   ├─ 合并 Rho 自己的 operation
-  └─ 生成 protocol 和 contract.generated.ts
+  └─ 生成 protocol 和 src/contracts/contract.generated.ts
 ```
 
 `src/contracts/owners.generated.ts` 是构建时从 owner contract 生成的 snapshot。业务 schema 仍由 owner 包拥有，Rho 只增加项目范围、认证和应用级关系检查。

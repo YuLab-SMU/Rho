@@ -1,4 +1,4 @@
-import type { RhoOutput } from './contract.generated.js';
+import type { RhoOutput } from './contracts/contract.generated.js';
 
 // The item frame: Rho's shared interaction layer for the whole-task view.
 // DOM-free and dependency-free so the service, the shell and any plugin entry

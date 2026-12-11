@@ -33,7 +33,7 @@ Updated: 2026-12-11.
 ## Verification
 
 - **Current 0.5.14 candidate (2026-12-10)**: local Rho suite **424/427** (3 Windows-only skips, `check:contracts` green, `docs:build` & `docs:check` 28 docs covered), Plugins full suite **249/254** (5 platform/optional skips) + `test/figures.test.mjs` **12/12**; prior `0.5.13` release (`3fcfcad`) passed full CI `47865670863` (18/18) and published via release `47868286657`.
-- **Automated ledger baseline**: the checked-in [verification ledger](VERIFICATION.json) retains the machine-written `scripts/verification.mjs` snapshot (`Rho 275/277`, `Plugins 165/166` from CI run 7, checked by `test/verification-ledger.test.mjs`) until regenerated on a full cross-repo `npm run verify` pass.
+- **Automated ledger baseline**: the checked-in [verification ledger](../test/verification-ledger.json) retains the machine-written `scripts/ci/verification.mjs` snapshot (`Rho 275/277`, `Plugins 165/166` from CI run 7, checked by `test/verification-ledger.test.mjs`) until regenerated on a full cross-repo `npm run verify` pass.
 - **Selected historical milestones**: [backend acceptance 0.1](records/BACKEND-ACCEPTANCE.md), [base-R integrated flow](records/BASE-R-EPISODE.md), [five-paper literature reproduction](records/LITERATURE-REPRO-EPISODE.md) (2 of 5 finished in one turn, 3 needed 2–4 turns; approval load and guessed paths motivated `rho.analysis-run` and Auto mode), and [CI & npm delivery](records/CI-EPISODE.md). Superseded per-iteration episodes remain in Git history.
 
 ## Scope and open work

@@ -2,7 +2,7 @@
 
 Start with [Status](STATUS.md) for current behavior, verification and open work, or [Tutorial](TUTORIAL.md) for an end-to-end Agent + browser walkthrough.
 
-These files are assembled into <https://yulab-smu.top/Rho/docs/> by `scripts/docs-site.mjs`. Run `npm run docs:build && npm run docs:check` to verify coverage and links.
+These files are assembled into <https://yulab-smu.top/Rho/docs/> by `scripts/site/docs-site.mjs`. Run `npm run docs:build && npm run docs:check` to verify coverage and links.
 
 ## Core reference & product specs
 

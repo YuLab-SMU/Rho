@@ -25,7 +25,7 @@ const stampFiles = [
   'package.json',
   'dist/server.js',
   'dist/cli.js',
-  'dist/contract.generated.js',
+  'dist/contracts/contract.generated.js',
   'dist/web/composition.json',
 ];
 

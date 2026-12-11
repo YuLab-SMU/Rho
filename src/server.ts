@@ -32,7 +32,7 @@ import { presentationSchemas } from './presentation-contracts.js';
 import { isNativeTime } from './native-time.js';
 import { readOperation, type OperationRequest } from './operation-request.js';
 import { explainSchema, isRhoMethod } from './contract-runtime.js';
-import type { RhoMethod, RhoOutput } from './contract.generated.js';
+import type { RhoMethod, RhoOutput } from './contracts/contract.generated.js';
 import { TaskRouting } from './task-routing.js';
 import { seedExampleProject, type ExampleSeed } from './example-project.js';
 import { exitWords, stopState } from './execution-facts.js';

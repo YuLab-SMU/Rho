@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
-import type { RhoOutput } from '../src/contract.generated.js';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { agentTurnLimit, conversationBlocks, type Activity } from '../src/conversation-presentation.js';
 import { commandFiles, projectPath } from './agent-now.js';
 import { kindOf } from './sources.js';

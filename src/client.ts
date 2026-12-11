@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { canonical, requireThat } from '@rho-workspace/plugin-contracts';
-import type { RhoInput, RhoMethod, RhoOutput } from './contract.generated.js';
-import type { RhoOperationError } from './contract.generated.js';
+import type { RhoInput, RhoMethod, RhoOutput } from './contracts/contract.generated.js';
+import type { RhoOperationError } from './contracts/contract.generated.js';
 
 // The envelope is the wire form of the contract: an accepted value of the method's
 // declared output type, or the published error object. There is no caller-chosen

@@ -39,7 +39,7 @@ test('the wire vocabulary is the committed owner snapshot, not a second definiti
 test('a stale owner snapshot fails the generation check instead of drifting silently', async () => {
   // `--check` writes nothing; it compares the committed snapshot with the selected
   // owner entries and reports every difference it finds.
-  const { stdout } = await run(process.execPath, ['scripts/contract-owners.mjs', '--check'], { cwd: fileURLToPath(new URL('..', import.meta.url)) });
+  const { stdout } = await run(process.execPath, ['scripts/build/contract-owners.mjs', '--check'], { cwd: fileURLToPath(new URL('..', import.meta.url)) });
   assert.match(stdout, /Owner contract snapshot is current/);
 });
 

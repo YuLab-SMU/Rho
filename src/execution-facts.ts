@@ -1,4 +1,4 @@
-import type { RhoOutput } from './contract.generated.js';
+import type { RhoOutput } from './contracts/contract.generated.js';
 
 // Rho's own reading of what a project actually executed and produced. Nothing here
 // interprets the Agent: these are the execution, artifact and check facts the owners

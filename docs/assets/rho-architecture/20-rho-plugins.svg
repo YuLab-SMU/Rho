@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title-plugins desc-plugins">
+  <title id="title-plugins">Rho-plugins module</title>
+  <desc id="desc-plugins">A coarse view of reusable capability owners and their entries.</desc>
+  <defs>
+    <marker id="arrow-plugins" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#111"/></marker>
+    <pattern id="hatch-plugins" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" stroke="#d0d0d0" stroke-width="2"/></pattern>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Noto Sans CJK SC", "PingFang SC", "Helvetica Neue", Arial, sans-serif; fill:#111; }
+      .canvas { fill:#fff; }
+      .rule { stroke:#111; stroke-width:2; }
+      .kicker { font-size:14px; font-weight:700; letter-spacing:2px; }
+      .title { font-size:36px; font-weight:800; }
+      .subtitle { font-size:17px; fill:#4b4b4b; }
+      .section { font-size:22px; font-weight:800; }
+      .box { fill:#fff; stroke:#111; stroke-width:2; }
+      .boxSoft { fill:#f5f5f5; stroke:#111; stroke-width:2; }
+      .boxHatch { fill:url(#hatch-plugins); stroke:#111; stroke-width:2; }
+      .boxDark { fill:#111; stroke:#111; stroke-width:2; }
+      .boxDarkText { fill:#fff; }
+      .boxTitle { font-size:19px; font-weight:800; }
+      .body { font-size:15px; }
+      .small { font-size:13px; }
+      .note { font-size:12px; fill:#595959; }
+      .lane { fill:#fafafa; stroke:#111; stroke-width:2; }
+      .laneTitle { font-size:20px; font-weight:800; }
+      .laneSubtitle { font-size:14px; fill:#4b4b4b; }
+      .connector { stroke:#111; stroke-width:2; fill:none; }
+      .arrow { marker-end:url(#arrow-plugins); }
+      .optional { stroke-dasharray:9 7; }
+      .observe { stroke-dasharray:2 8; stroke-linecap:round; }
+      .thin { stroke-width:1.3; }
+      .dot { fill:#111; }
+      .badge { fill:#111; }
+      .badgeText { fill:#fff; font-size:12px; font-weight:700; letter-spacing:1px; }
+      .legendSolid { stroke:#111; stroke-width:2; }
+      .legendOptional { stroke:#111; stroke-width:2; stroke-dasharray:9 7; }
+      .legendObserve { stroke:#111; stroke-width:2; stroke-dasharray:2 8; stroke-linecap:round; }
+      .legendText { font-size:12px; fill:#4b4b4b; }
+      .center { text-anchor:middle; }
+      .right { text-anchor:end; }
+    </style>
+  </defs>
+  <g id="background"><rect class="canvas" x="0" y="0" width="1600" height="1000"/></g>
+  <g id="content">
+    <text x="64" y="48" class="kicker" text-anchor="start">RHO / ARCHITECTURE</text>
+    <text x="64" y="92" class="title" text-anchor="start">Rho-plugins module</text>
+    <text x="64" y="126" class="subtitle" text-anchor="start">A coarse view of reusable capability owners and their entries.</text>
+    <line x1="64" y1="156" x2="1536" y2="156" class="rule"/><rect x="64" y="188" width="1472" height="144" rx="16" class="lane"/><text x="86" y="220" class="laneTitle" text-anchor="start">Rho-plugins</text><text x="86" y="245" class="laneSubtitle" text-anchor="start">Functional components own behavior, native conditions, resources, results and checks.</text><rect x="104" y="242" width="300" height="62" rx="12" class="box"/><text x="122" y="274" class="boxTitle" text-anchor="start">Owner package</text><text x="122" y="306" class="body" text-anchor="start"><tspan x="122" dy="0">descriptor · version · dependencies</tspan></text><rect x="454" y="242" width="300" height="62" rx="12" class="boxSoft"/><text x="472" y="274" class="boxTitle" text-anchor="start">Public entries</text><text x="472" y="306" class="body" text-anchor="start"><tspan x="472" dy="0">operation · CLI · Skill · MCP · UI</tspan></text><rect x="804" y="242" width="300" height="62" rx="12" class="boxSoft"/><text x="822" y="274" class="boxTitle" text-anchor="start">Shared concepts</text><text x="822" y="306" class="body" text-anchor="start"><tspan x="822" dy="0">action · resource · selection · view</tspan></text><rect x="1154" y="242" width="328" height="62" rx="12" class="boxHatch"/><text x="1172" y="274" class="boxTitle" text-anchor="start">Native state and facts</text><text x="1172" y="306" class="body" text-anchor="start"><tspan x="1172" dy="0">files · sessions · artifacts · checks</tspan></text><line x1="404" y1="273" x2="454" y2="273" class="connector arrow"/><line x1="754" y1="273" x2="804" y2="273" class="connector arrow"/><line x1="1104" y1="273" x2="1154" y2="273" class="connector arrow"/><rect x="64" y="372" width="904" height="364" rx="16" class="lane"/><text x="86" y="404" class="laneTitle" text-anchor="start">Capability families</text><text x="86" y="429" class="laneSubtitle" text-anchor="start">Several views can share one state owner. The catalog remains reusable across workflows.</text><rect x="98" y="432" width="244" height="112" rx="12" class="boxSoft"/><text x="116" y="464" class="boxTitle" text-anchor="start">Agent + sessions</text><text x="116" y="496" class="body" text-anchor="start"><tspan x="116" dy="0">context · binding · feedback</tspan><tspan x="116" dy="22">Claude / Codex / ACP surfaces</tspan></text><rect x="364" y="432" width="244" height="112" rx="12" class="boxSoft"/><text x="382" y="464" class="boxTitle" text-anchor="start">Documents + files</text><text x="382" y="496" class="body" text-anchor="start"><tspan x="382" dy="0">buffers · resources · artifacts</tspan><tspan x="382" dy="22">provenance and version</tspan></text><rect x="630" y="432" width="244" height="112" rx="12" class="boxSoft"/><text x="648" y="464" class="boxTitle" text-anchor="start">Kernel + requirements</text><text x="648" y="496" class="body" text-anchor="start"><tspan x="648" dy="0">R / Python sessions</tspan><tspan x="648" dy="22">native prerequisites</tspan></text><rect x="98" y="574" width="244" height="112" rx="12" class="boxSoft"/><text x="116" y="606" class="boxTitle" text-anchor="start">Tables + charts + figures</text><text x="116" y="638" class="body" text-anchor="start"><tspan x="116" dy="0">pages · plots · selections</tspan><tspan x="116" dy="22">exact resource bindings</tspan></text><rect x="364" y="574" width="244" height="112" rx="12" class="boxSoft"/><text x="382" y="606" class="boxTitle" text-anchor="start">Console + annotations</text><text x="382" y="638" class="body" text-anchor="start"><tspan x="382" dy="0">terminal · notes · receipts</tspan><tspan x="382" dy="22">read / reply / decide</tspan></text><rect x="630" y="574" width="244" height="112" rx="12" class="boxSoft"/><text x="648" y="606" class="boxTitle" text-anchor="start">Skills + extensions</text><text x="648" y="638" class="body" text-anchor="start"><tspan x="648" dy="0">instructions · UI entries</tspan><tspan x="648" dy="22">declared delegation</tspan></text><rect x="1004" y="372" width="532" height="364" rx="16" class="lane"/><text x="1026" y="404" class="laneTitle" text-anchor="start">Rho assembly boundary</text><text x="1026" y="429" class="laneSubtitle" text-anchor="start">Rho places views and routes actions through the selected owner.</text><rect x="1038" y="432" width="218" height="112" rx="12" class="box"/><text x="1056" y="464" class="boxTitle" text-anchor="start">Props + bindings</text><text x="1056" y="496" class="body" text-anchor="start"><tspan x="1056" dy="0">component id / version</tspan><tspan x="1056" dy="22">schema-checked references</tspan></text><rect x="1280" y="432" width="218" height="112" rx="12" class="box"/><text x="1298" y="464" class="boxTitle" text-anchor="start">Action routing</text><text x="1298" y="496" class="body" text-anchor="start"><tspan x="1298" dy="0">scope · availability</tspan><tspan x="1298" dy="22">native preconditions</tspan></text><rect x="1038" y="574" width="460" height="112" rx="12" class="boxHatch"/><text x="1056" y="606" class="boxTitle" text-anchor="start">One resource version</text><text x="1056" y="638" class="body" text-anchor="start"><tspan x="1056" dy="0">views, Agent context and headless callers</tspan><tspan x="1056" dy="22">see the same owner-provided identity</tspan></text><line x1="968" y1="554" x2="1004" y2="554" class="connector arrow"/><line x1="1256" y1="488" x2="1280" y2="488" class="connector arrow"/><line x1="1256" y1="630" x2="1280" y2="630" class="connector arrow observe"/><text x="64" y="820" class="section" text-anchor="start">Dependency examples</text><rect x="98" y="846" width="360" height="62" rx="12" class="boxSoft"/><text x="116" y="878" class="boxTitle" text-anchor="start">Files → Tables → Charts</text><text x="116" y="910" class="body" text-anchor="start"><tspan x="116" dy="0">tables read file versions; charts bind table selections</tspan></text><rect x="482" y="846" width="360" height="62" rx="12" class="boxSoft"/><text x="500" y="878" class="boxTitle" text-anchor="start">Documents → Annotations</text><text x="500" y="910" class="body" text-anchor="start"><tspan x="500" dy="0">notes attach to the shared document state</tspan></text><rect x="866" y="846" width="300" height="62" rx="12" class="boxSoft"/><text x="884" y="878" class="boxTitle" text-anchor="start">Kernel → Figures</text><text x="884" y="910" class="body" text-anchor="start"><tspan x="884" dy="0">plots read live session outputs</tspan></text><rect x="1190" y="846" width="312" height="62" rx="12" class="boxSoft"/><text x="1208" y="878" class="boxTitle" text-anchor="start">Owners → Agent context</text><text x="1208" y="910" class="body" text-anchor="start"><tspan x="1208" dy="0">exact refs and bounded summaries</tspan></text><text x="64" y="960" class="note" text-anchor="start">Native work stays native. Observation does not turn an external action into a managed run.</text>
+  </g>
+</svg>

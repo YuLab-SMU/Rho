@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { canExplore, explorableTable, languageNames, type Language } from './explore.js';
 import { ExploreIn } from './explore-in.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
-import type { RhoOutput } from '../src/contract.generated.js';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { buildWorkGraph, foldVersions, type GraphNode, type WorkGraph } from '../src/work-graph.js';
 import { boardThreads, commandGist, type BoardItem } from '../src/answer-board.js';
 import { askText, askedAbout, type Asking } from '../src/asking.js';

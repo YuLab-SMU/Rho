@@ -35,7 +35,7 @@ const post = (url, headers) => new Promise((resolve, reject) => {
   request.on('error', reject); request.end('{}');
 });
 async function dev(folders) {
-  const child = spawn(process.execPath, ['scripts/dev.mjs', ...folders, '--port', '0'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+  const child = spawn(process.execPath, ['scripts/build/dev.mjs', ...folders, '--port', '0'], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
   let printed = '';
   for (const stream of [child.stdout, child.stderr]) stream.on('data', chunk => { printed += chunk; });
   const url = await new Promise((resolve, reject) => {

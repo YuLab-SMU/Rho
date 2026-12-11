@@ -1,4 +1,4 @@
-import type { RhoOutput } from './contract.generated.js';
+import type { RhoOutput } from './contracts/contract.generated.js';
 import { workAgent } from './external-work.js';
 
 export type SnapshotAgent = NonNullable<RhoOutput<'observation.snapshot'>['agents']>[number];

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
-import type { RhoOutput } from '../src/contract.generated.js';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { AgentActivity } from './agent-activity.js';
 import { projectName } from './home.js';
 import { Icon } from './icons.js';

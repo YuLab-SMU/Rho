@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { SessionProgress } from '@rho-workspace/plugin-agent/ui';
 import { Icon, type IconName } from './icons.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
-import type { RhoOutput } from '../src/contract.generated.js';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { workAgent, workCards } from '../src/external-work.js';
 
 export type Work = RhoOutput<'project.work.read'>;

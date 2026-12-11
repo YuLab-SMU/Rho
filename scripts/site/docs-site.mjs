@@ -1,0 +1,326 @@
+#!/usr/bin/env node
+// Assemble the public documentation site from docs/ and check its coverage.
+//
+// docs/ stays the single source of truth. This script discovers Markdown files in
+// docs/ and its published subdirectories (code-guide/, records/), copies
+// each page into site/content/<section>/, rewrites relative links using real file
+// resolution, records the exact source of every published page, and fails when a
+// document is neither published nor explicitly withheld.
+//
+//   node scripts/site/docs-site.mjs            assemble site/content
+//   node scripts/site/docs-site.mjs --check    verify coverage without writing
+//
+// A rewritten link is recorded in site/.vitepress/generated/links.json so the
+// release record can say which source line produced which target.
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const docsDir = join(repo, 'docs');
+const contentDir = join(repo, 'site', 'content');
+const docsAssetsDir = join(docsDir, 'assets');
+const publicAssetsDir = join(contentDir, 'docs-assets');
+const navFile = join(repo, 'site', '.vitepress', 'generated', 'navigation.json');
+const linkFile = join(repo, 'site', '.vitepress', 'generated', 'links.json');
+const blobBase = 'https://github.com/YuLab-SMU/Rho/blob/main';
+// An image is fetched from the file itself: a blob URL answers with GitHub's page, not the image.
+const rawBase = 'https://raw.githubusercontent.com/YuLab-SMU/Rho/main';
+
+// Section of every published document. A document appears once: the section is
+// where a reader should meet it first, not every place it is relevant.
+const SECTIONS = {
+  concepts: [
+    'ARCHITECTURE',
+    'COLLABORATION',
+    'EXECUTION',
+    'TECHSTACK',
+    'DEVELOPMENT',
+    'ROADMAP',
+    'AGENT-ACTIVITY',
+    'CODE-GUIDE',
+    'CODE-ARCHITECTURE',
+  ],
+  reference: [
+    'STATUS',
+    'HEADLESS',
+    'FRONTEND',
+    'TUTORIAL',
+    'RELEASE',
+    'PLUGIN-AUTHORING',
+    'THIRD-PARTY-PLUGINS',
+    'DEEPSEEK-HARNESS',
+    'SKILLS-MAP',
+    'CODE-PLUGIN-CONNECTIONS',
+    'CODE-AGENT-PERSON',
+    'CODE-PLUGIN-AUTHORING',
+  ],
+};
+
+// Withheld on purpose: docs/README.md is replaced by the site's own navigation,
+// and reports/ holds standalone multi-part technical reports linked on GitHub.
+const WITHHELD = new Set(['README.md']);
+const WITHHELD_DIRS = new Set(['assets', 'reports']);
+
+const SECTION_TITLES = {
+  concepts: 'Concepts',
+  reference: 'Reference',
+  records: 'Records',
+};
+
+const SECTION_INTROS = {
+  concepts:
+    'Who owns what, how work advances, and which guarantees hold. These pages describe Rho as it is implemented.',
+  reference:
+    'Contracts, operations, tutorials and current state. Reference pages are checked against the code in this repository.',
+  records:
+    'Selected milestone episodes and acceptance records kept with their observations, failures and limits. Earlier per-iteration records remain in Git history.',
+};
+
+const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+const toPosix = (p) => p.split('\\').join('/');
+
+// GitHub anchors that differ from VitePress IDs, translated only in site copies.
+const SITE_ANCHORS = {};
+
+function walk(dir, out = []) {
+  for (const entry of readdirSync(dir).sort()) {
+    const full = join(dir, entry);
+    if (statSync(full).isDirectory()) {
+      if (WITHHELD_DIRS.has(entry)) continue;
+      walk(full, out);
+    } else if (entry.endsWith('.md')) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+function sectionOf(relPath, name) {
+  for (const [section, names] of Object.entries(SECTIONS)) {
+    if (names.includes(name)) return section;
+  }
+  if (relPath.startsWith('records/') || /-EPISODE$/.test(name) || /-ACCEPTANCE$/.test(name)) {
+    return 'records';
+  }
+  return null;
+}
+
+function titleOf(markdown, fallback) {
+  const match = /^#\s+(.+)$/m.exec(markdown);
+  if (!match) return fallback;
+  return match[1].replace(/`/g, '').trim();
+}
+
+// A record opens with the date it was updated and then the question it answers.
+// The index shows that first sentence, not a truncated line.
+function summaryOf(markdown) {
+  const body = markdown.replace(/^#[^\n]*\n+/, '');
+  const paragraphs = body.split(/\n\s*\n/);
+  for (const paragraph of paragraphs) {
+    const text = paragraph
+      .split('\n')
+      .filter((line) => !line.trim().startsWith('|') && !line.trim().startsWith('```'))
+      .join(' ')
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+      .replace(/[`*_]/g, '')
+      .replace(/\s+/g, ' ')
+      .replace(/^(\d{4}-\d{2}-\d{2}\.?\s*)+/, '')
+      .trim();
+    if (text.length < 40 || /^Updated:?\s/.test(text)) continue;
+    const sentence = /^(.{40,200}?[.!?])\s/.exec(text);
+    const candidate = sentence ? sentence[1] : text;
+    return candidate.length > 170 ? `${candidate.slice(0, 167).trimEnd()}…` : candidate;
+  }
+  return '';
+}
+
+function updatedOf(markdown) {
+  const match = /^Updated:?\s*(\d{4}-\d{2}-\d{2})/m.exec(markdown) ?? /(\d{4}-\d{2}-\d{2})/.exec(markdown.slice(0, 600));
+  return match ? match[1] : null;
+}
+
+const files = walk(docsDir);
+const published = new Map(); // name -> {file, relPath, section, url, title}
+const publishedByFile = new Map(); // absolute file path -> entry
+const problems = [];
+
+for (const file of files) {
+  const relPath = toPosix(relative(docsDir, file));
+  if (WITHHELD.has(relPath)) continue;
+  const name = relPath.replace(/\.md$/, '').split('/').pop();
+  const section = sectionOf(relPath, name);
+  if (!section) {
+    problems.push(`${toPosix(relative(repo, file))}: no section. Add it to SECTIONS, records/ or WITHHELD.`);
+    continue;
+  }
+  if (published.has(name)) {
+    problems.push(`${toPosix(relative(repo, file))}: duplicate page slug "${name}" (already used by ${published.get(name).relPath}).`);
+    continue;
+  }
+  const markdown = readFileSync(file, 'utf8');
+  const entry = {
+    file,
+    relPath,
+    section,
+    url: `/${section}/${slug(name)}`,
+    title: titleOf(markdown, name),
+  };
+  published.set(name, entry);
+  publishedByFile.set(file, entry);
+}
+
+if (problems.length) {
+  console.error(problems.join('\n'));
+  process.exit(1);
+}
+
+// Link targets that resolve to a published doc become site routes; images in
+// docs/assets/ become local /docs-assets/ paths; everything else resolves on GitHub.
+const rewritten = [];
+
+function rewriteLinks(markdown, name, sourceFile) {
+  const sourceDir = dirname(sourceFile);
+  return markdown.replace(/(!?)\[([^\]]*)\]\(([^)\s]+)(\s+"[^"]*")?\)/g, (whole, bang, text, target, title) => {
+    if (/^(https?:|mailto:|#)/.test(target)) return whole;
+    const [rawTarget, anchor] = target.split('#');
+    if (!rawTarget) return whole;
+    const resolved = resolve(sourceDir, rawTarget);
+    const assetRel = toPosix(relative(docsAssetsDir, resolved));
+    if (bang && !assetRel.startsWith('..')) {
+      const url = `/docs-assets/${assetRel}${anchor ? `#${anchor}` : ''}`;
+      rewritten.push({ from: name, target, url });
+      return `${bang}[${text}](${url}${title ?? ''})`;
+    }
+    const hit = publishedByFile.get(resolved);
+    if (hit) {
+      const siteAnchor = SITE_ANCHORS[hit.relPath]?.[anchor] ?? anchor;
+      const url = `${hit.url}${siteAnchor ? `#${siteAnchor}` : ''}`;
+      rewritten.push({ from: name, target, url });
+      return `${bang}[${text}](${url}${title ?? ''})`;
+    }
+    const repoRel = toPosix(relative(repo, resolved));
+    const url = bang ? `${rawBase}/${repoRel}` : `${blobBase}/${repoRel}${anchor ? `#${anchor}` : ''}`;
+    rewritten.push({ from: name, target, url });
+    return `${bang}[${text}](${url}${title ?? ''})`;
+  });
+}
+
+const navigation = Object.fromEntries(Object.keys(SECTION_TITLES).map((key) => [key, []]));
+const assembled = [];
+
+for (const [name, entry] of published) {
+  const markdown = readFileSync(entry.file, 'utf8');
+  const body = rewriteLinks(markdown, name, entry.file);
+  const banner =
+    entry.section === 'records'
+      ? `::: warning Historical record\nThis page records what happened on a date, with its observed failures and limits. It is not a requirement for the current implementation. Current behaviour is in [Status](/reference/status).\n:::\n\n`
+      : '';
+  const out = join(contentDir, entry.section, `${slug(name)}.md`);
+  const content = `${banner}${body}`;
+  assembled.push({ out, content, entry, name });
+  navigation[entry.section].push({
+    text: entry.title,
+    link: entry.url,
+    summary: summaryOf(markdown),
+    source: toPosix(relative(repo, entry.file)),
+    updated: updatedOf(markdown),
+  });
+}
+
+// Section indexes are generated so they cannot drift from what is published.
+const generated = [];
+for (const [section, items] of Object.entries(navigation)) {
+  const sorted = items.sort((a, b) => {
+    if (section === 'records') {
+      const left = a.updated ?? '';
+      const right = b.updated ?? '';
+      if (left !== right) return right.localeCompare(left);
+      return a.text.localeCompare(b.text);
+    }
+    if (section === 'reference') {
+      const rank = (x) => (x.link.endsWith('/status') ? 0 : 1);
+      if (rank(a) !== rank(b)) return rank(a) - rank(b);
+    }
+    return a.text.localeCompare(b.text);
+  });
+  navigation[section] = sorted;
+  const lines = [
+    `# ${SECTION_TITLES[section]}`,
+    '',
+    SECTION_INTROS[section],
+    '',
+    ...sorted.map(
+      (item) =>
+        `- ${item.updated ? `\`${item.updated}\` ` : ''}[${item.text}](${item.link}) — ${item.summary || 'Record.'}`,
+    ),
+    '',
+  ];
+  generated.push({ out: join(contentDir, section, 'index.md'), content: lines.join('\n') });
+}
+
+const linksReport = {
+  generated_at: new Date().toISOString(),
+  documents: assembled
+    .map(({ entry }) => ({
+      source: toPosix(relative(repo, entry.file)),
+      page: entry.url,
+      section: entry.section,
+    }))
+    .sort((a, b) => a.page.localeCompare(b.page)),
+  rewritten_links: rewritten.sort((a, b) => a.from.localeCompare(b.from) || a.target.localeCompare(b.target)),
+};
+
+const withheld = [
+  ...files.map((file) => toPosix(relative(docsDir, file))).filter((relPath) => WITHHELD.has(relPath)),
+  ...[...WITHHELD_DIRS].filter((dir) => existsSync(join(docsDir, dir))).map((dir) => `${dir}/`),
+];
+
+if (process.argv.includes('--check')) {
+  const existing = existsSync(navFile) ? JSON.parse(readFileSync(navFile, 'utf8')) : null;
+  if (!existing) {
+    console.error('No generated navigation. Run `npm run docs:assemble` first.');
+    process.exit(1);
+  }
+  const count = Object.values(existing.sections ?? {}).reduce((sum, list) => sum + list.length, 0);
+  if (count !== published.size) {
+    console.error(`Generated navigation covers ${count} pages, docs/ publishes ${published.size}.`);
+    process.exit(1);
+  }
+  console.log(`docs-site: ${published.size} documents covered, ${rewritten.length} links rewritten.`);
+  process.exit(0);
+}
+
+mkdirSync(contentDir, { recursive: true });
+for (const section of Object.keys(SECTION_TITLES)) {
+  rmSync(join(contentDir, section), { recursive: true, force: true });
+  mkdirSync(join(contentDir, section), { recursive: true });
+}
+rmSync(publicAssetsDir, { recursive: true, force: true });
+if (existsSync(docsAssetsDir)) cpSync(docsAssetsDir, publicAssetsDir, { recursive: true });
+mkdirSync(dirname(navFile), { recursive: true });
+
+for (const { out, content } of [...assembled, ...generated]) {
+  mkdirSync(dirname(out), { recursive: true });
+  writeFileSync(out, content);
+}
+writeFileSync(
+  navFile,
+  `${JSON.stringify(
+    {
+      sections: navigation,
+      withheld,
+      titles: SECTION_TITLES,
+      intros: SECTION_INTROS,
+      documents: linksReport.documents.length,
+    },
+    null,
+    2,
+  )}\n`,
+);
+writeFileSync(linkFile, `${JSON.stringify(linksReport, null, 2)}\n`);
+
+console.log(
+  `docs-site: published ${published.size} documents in ${Object.keys(SECTION_TITLES).length} sections, ` +
+    `rewrote ${rewritten.length} links, withheld ${withheld.length} entries.`,
+);

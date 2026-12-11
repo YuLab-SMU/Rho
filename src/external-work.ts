@@ -1,4 +1,4 @@
-import type { RhoOutput } from './contract.generated.js';
+import type { RhoOutput } from './contracts/contract.generated.js';
 import type { ConversationStep, ConversationTurn } from './conversation-presentation.js';
 import { projectPath, type GraphTurn, type PathScope } from './work-graph.js';
 

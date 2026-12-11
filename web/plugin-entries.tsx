@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BrowserClient, CapabilityCatalog, ViewDescription, WorkspaceSnapshot } from '../src/browser.js';
-import type { RhoOutput } from '../src/contract.generated.js';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { viewSubject, type pluginEntries } from '../src/plugin-presentation.js';
 import { canCapture, viewFor, type ResourceTarget } from './canvas.js';
 import { Icon } from './icons.js';

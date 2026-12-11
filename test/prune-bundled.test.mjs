@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { pruneBundled } from '../scripts/prune-bundled.mjs';
+import { pruneBundled } from '../scripts/ci/prune-bundled.mjs';
 
 async function tree(files) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-prune-'));

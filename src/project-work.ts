@@ -2,7 +2,7 @@ import type { Conversations } from './conversations.js';
 import { projectNotesPath } from './project-notes.js';
 import type { Project } from './state.js';
 import type { observeSessionFiles, readAgentActivity, readExternalAcp, listExternalSessions, readExternalSession } from '@rho-workspace/plugin-agent';
-import type { RhoOutput } from './contract.generated.js';
+import type { RhoOutput } from './contracts/contract.generated.js';
 
 // An application read model linking owner identities. The cursor invalidates
 // observations; it is not a transaction or a shared resource revision.

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title-continuity desc-continuity">
+  <title id="title-continuity">Shared work-state continuity</title>
+  <desc id="desc-continuity">Cross-module line drawing for how people and Agents continue the same work.</desc>
+  <defs>
+    <marker id="arrow-continuity" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#111"/></marker>
+    <pattern id="hatch-continuity" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" stroke="#d0d0d0" stroke-width="2"/></pattern>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Noto Sans CJK SC", "PingFang SC", "Helvetica Neue", Arial, sans-serif; fill:#111; }
+      .canvas { fill:#fff; }
+      .rule { stroke:#111; stroke-width:2; }
+      .kicker { font-size:14px; font-weight:700; letter-spacing:2px; }
+      .title { font-size:36px; font-weight:800; }
+      .subtitle { font-size:17px; fill:#4b4b4b; }
+      .section { font-size:22px; font-weight:800; }
+      .box { fill:#fff; stroke:#111; stroke-width:2; }
+      .boxSoft { fill:#f5f5f5; stroke:#111; stroke-width:2; }
+      .boxHatch { fill:url(#hatch-continuity); stroke:#111; stroke-width:2; }
+      .boxDark { fill:#111; stroke:#111; stroke-width:2; }
+      .boxDarkText { fill:#fff; }
+      .boxTitle { font-size:19px; font-weight:800; }
+      .body { font-size:15px; }
+      .small { font-size:13px; }
+      .note { font-size:12px; fill:#595959; }
+      .lane { fill:#fafafa; stroke:#111; stroke-width:2; }
+      .laneTitle { font-size:20px; font-weight:800; }
+      .laneSubtitle { font-size:14px; fill:#4b4b4b; }
+      .connector { stroke:#111; stroke-width:2; fill:none; }
+      .arrow { marker-end:url(#arrow-continuity); }
+      .optional { stroke-dasharray:9 7; }
+      .observe { stroke-dasharray:2 8; stroke-linecap:round; }
+      .thin { stroke-width:1.3; }
+      .dot { fill:#111; }
+      .badge { fill:#111; }
+      .badgeText { fill:#fff; font-size:12px; font-weight:700; letter-spacing:1px; }
+      .legendSolid { stroke:#111; stroke-width:2; }
+      .legendOptional { stroke:#111; stroke-width:2; stroke-dasharray:9 7; }
+      .legendObserve { stroke:#111; stroke-width:2; stroke-dasharray:2 8; stroke-linecap:round; }
+      .legendText { font-size:12px; fill:#4b4b4b; }
+      .center { text-anchor:middle; }
+      .right { text-anchor:end; }
+    </style>
+  </defs>
+  <g id="background"><rect class="canvas" x="0" y="0" width="1600" height="1000"/></g>
+  <g id="content">
+    <text x="64" y="48" class="kicker" text-anchor="start">RHO / ARCHITECTURE</text>
+    <text x="64" y="92" class="title" text-anchor="start">Shared work-state continuity</text>
+    <text x="64" y="126" class="subtitle" text-anchor="start">Cross-module line drawing for how people and Agents continue the same work.</text>
+    <line x1="64" y1="156" x2="1536" y2="156" class="rule"/><rect x="64" y="188" width="1472" height="120" rx="16" class="lane"/><text x="86" y="220" class="laneTitle" text-anchor="start">Shared work-state continuity</text><text x="86" y="245" class="laneSubtitle" text-anchor="start">The person and an external Agent enter the same work through different surfaces.</text><rect x="100" y="232" width="280" height="52" rx="12" class="boxSoft"/><text x="118" y="263" class="boxTitle" text-anchor="start">Person</text><text x="118" y="296" class="body" text-anchor="start"><tspan x="118" dy="0">edit · inspect · decide</tspan></text><rect x="450" y="232" width="280" height="52" rx="12" class="boxSoft"/><text x="468" y="263" class="boxTitle" text-anchor="start">External Agent</text><text x="468" y="296" class="body" text-anchor="start"><tspan x="468" dy="0">read context · propose · act</tspan></text><rect x="800" y="232" width="280" height="52" rx="12" class="box"/><text x="818" y="263" class="boxTitle" text-anchor="start">Rho surfaces</text><text x="818" y="296" class="body" text-anchor="start"><tspan x="818" dy="0">views · graph · notes · console</tspan></text><rect x="1150" y="232" width="330" height="52" rx="12" class="boxSoft"/><text x="1168" y="263" class="boxTitle" text-anchor="start">Native tools</text><text x="1168" y="296" class="body" text-anchor="start"><tspan x="1168" dy="0">R / Python · files · own client</tspan></text><line x1="380" y1="258" x2="800" y2="258" class="connector arrow observe"/><line x1="730" y1="258" x2="800" y2="258" class="connector arrow observe"/><line x1="1150" y1="258" x2="1080" y2="258" class="connector arrow observe"/><text x="64" y="374" class="section" text-anchor="start">One work-state chain</text><rect x="100" y="422" width="220" height="106" rx="12" class="boxSoft"/><text x="118" y="454" class="boxTitle" text-anchor="start">Goal</text><text x="118" y="486" class="body" text-anchor="start"><tspan x="118" dy="0">what matters</tspan></text><line x1="320" y1="475" x2="344" y2="475" class="connector arrow"/><rect x="344" y="422" width="220" height="106" rx="12" class="boxHatch"/><text x="362" y="454" class="boxTitle" text-anchor="start">Progress</text><text x="362" y="486" class="body" text-anchor="start"><tspan x="362" dy="0">what changed</tspan></text><line x1="564" y1="475" x2="588" y2="475" class="connector arrow"/><rect x="588" y="422" width="220" height="106" rx="12" class="boxSoft"/><text x="606" y="454" class="boxTitle" text-anchor="start">Resources</text><text x="606" y="486" class="body" text-anchor="start"><tspan x="606" dy="0">files · buffers · tables</tspan></text><line x1="808" y1="475" x2="832" y2="475" class="connector arrow"/><rect x="832" y="422" width="220" height="106" rx="12" class="boxHatch"/><text x="850" y="454" class="boxTitle" text-anchor="start">Actions</text><text x="850" y="486" class="body" text-anchor="start"><tspan x="850" dy="0">who did what</tspan></text><line x1="1052" y1="475" x2="1076" y2="475" class="connector arrow"/><rect x="1076" y="422" width="220" height="106" rx="12" class="boxSoft"/><text x="1094" y="454" class="boxTitle" text-anchor="start">Results</text><text x="1094" y="486" class="body" text-anchor="start"><tspan x="1094" dy="0">outputs · checks</tspan></text><line x1="1296" y1="475" x2="1320" y2="475" class="connector arrow"/><rect x="1320" y="422" width="220" height="106" rx="12" class="boxHatch"/><text x="1338" y="454" class="boxTitle" text-anchor="start">Open questions</text><text x="1338" y="486" class="body" text-anchor="start"><tspan x="1338" dy="0">what remains uncertain</tspan></text><text x="64" y="610" class="section" text-anchor="start">Continue without rewriting reality</text><rect x="100" y="650" width="300" height="110" rx="12" class="boxSoft"/><text x="118" y="682" class="boxTitle" text-anchor="start">Exact resource identity</text><text x="118" y="714" class="body" text-anchor="start"><tspan x="118" dy="0">each resource owns its version</tspan><tspan x="118" dy="22">selection points to stable entities</tspan></text><rect x="470" y="650" width="300" height="110" rx="12" class="boxSoft"/><text x="488" y="682" class="boxTitle" text-anchor="start">Original request identity</text><text x="488" y="714" class="body" text-anchor="start"><tspan x="488" dy="0">reconnect queries the same request</tspan><tspan x="488" dy="22">lost acknowledgement stays visible</tspan></text><rect x="840" y="650" width="300" height="110" rx="12" class="boxHatch"/><text x="858" y="682" class="boxTitle" text-anchor="start">Partial and unknown</text><text x="858" y="714" class="body" text-anchor="start"><tspan x="858" dy="0">obtained output is preserved</tspan><tspan x="858" dy="22">uncertainty remains explicit</tspan></text><rect x="1210" y="650" width="266" height="110" rx="12" class="boxSoft"/><text x="1228" y="682" class="boxTitle" text-anchor="start">Independent lifetimes</text><text x="1228" y="714" class="body" text-anchor="start"><tspan x="1228" dy="0">view · task · Host · session</tspan><tspan x="1228" dy="22">close one without stopping all</tspan></text><line x1="400" y1="705" x2="470" y2="705" class="connector arrow"/><line x1="770" y1="705" x2="840" y2="705" class="connector arrow"/><line x1="1140" y1="705" x2="1210" y2="705" class="connector arrow"/><rect x="64" y="830" width="1472" height="86" rx="16" class="lane"/><text x="86" y="862" class="laneTitle" text-anchor="start">What does not change by observation</text><text x="86" y="887" class="laneSubtitle" text-anchor="start">Native permissions stay native. Reading a state does not start or recover a runtime.</text><text x="100" y="884" class="body" text-anchor="start">Rho connects the work state while ownership and evidence stay with the component or execution owner.</text><line x1="930" y1="954" x2="970" y2="954" class="legendSolid"/><text x="982" y="959" class="legendText" text-anchor="start">owned path</text><line x1="1080" y1="954" x2="1120" y2="954" class="legendOptional"/><text x="1132" y="959" class="legendText" text-anchor="start">optional / selected</text><line x1="1280" y1="954" x2="1320" y2="954" class="legendObserve"/><text x="1332" y="959" class="legendText" text-anchor="start">observation</text>
+  </g>
+</svg>

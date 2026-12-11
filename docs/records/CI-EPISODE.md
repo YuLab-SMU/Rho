@@ -19,7 +19,7 @@ documentation, [`ci.yml`](../../.github/workflows/ci.yml):
 | Test | macos-15, ubuntu-24.04, windows-2022 | Builds the selected Plugins and Rho, runs Rho's suite with that platform's Core |
 | Figure describers | macos-15, ubuntu-24.04, windows-2022 | Installs ggplot2, svglite, gridGraphics, ComplexHeatmap and their companions in R, matplotlib, pandas, scipy and seaborn in Python (and XQuartz on macOS), and runs the selected Plugins' figure describer checks; a skipped check fails the job |
 | Pack | ubuntu-24.04 | `pack:local` with all four Cores; checks the platforms, Linux linkage, clean inputs and commit |
-| Install | all four | [`ci-install-check.mjs`](../../scripts/ci-install-check.mjs): digest, offline install with an empty npm cache, the launcher, the packaged recovery and ordinary-project acceptances |
+| Install | all four | [`ci-install-check.mjs`](../../scripts/ci/ci-install-check.mjs): digest, offline install with an empty npm cache, the launcher, the packaged recovery and ordinary-project acceptances |
 
 A `v*` tag runs [`release.yml`](../../.github/workflows/release.yml) instead:
 
@@ -27,7 +27,7 @@ A `v*` tag runs [`release.yml`](../../.github/workflows/release.yml) instead:
 | --- | --- |
 | Find | The successful CI run on `main` for the tagged commit that still keeps its candidate |
 | CI | Only when Find found none: `ci.yml` as above, in this run |
-| Verify | [`release-check.mjs`](../../scripts/release-check.mjs): digest, the commit and run that packed it, the four installation reports, name and the tag's version |
+| Verify | [`release-check.mjs`](../../scripts/ci/release-check.mjs): digest, the commit and run that packed it, the four installation reports, name and the tag's version |
 | Publish | Environment `npm`: `npm publish --provenance` of that candidate |
 
 The installed check verifies the tarball against `SHA256SUMS` and its composition, installs it
@@ -393,7 +393,7 @@ against 91 to 134 s on the runner.
 The published 0.5.2 tarball holds 5,250 files, 4,688 of them bundled dependencies: 1,722 JavaScript
 files, 1,261 type declarations, 645 source maps, 454 TypeScript sources (332 of them zod's), 186
 Markdown files and 59 tool configurations; the MCP SDK also ships 208 example files.
-[`prune-bundled.mjs`](../../scripts/prune-bundled.mjs) now runs in the packer after the production install. In
+[`prune-bundled.mjs`](../../scripts/ci/prune-bundled.mjs) now runs in the packer after the production install. In
 third-party packages it removes declarations, source maps, TypeScript sources, tests, examples,
 documentation and dotfiles. Licenses and first-party packages stay, as do the declarations reached from
 Rho's own (`@agentclientprotocol/sdk`, `ajv`, `fast-deep-equal`, `fast-uri` and zod, 533 files). A file

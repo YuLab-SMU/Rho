@@ -7,7 +7,7 @@
 // the types are usable, not merely restrictive.
 import { RhoClient } from '../../src/client.js';
 import { BrowserClient } from '../../src/browser.js';
-import type { RhoInput, RhoMethod, RhoOutput } from '../../src/contract.generated.js';
+import type { RhoInput, RhoMethod, RhoOutput } from '../../src/contracts/contract.generated.js';
 import { readOperation } from '../../src/operation-request.js';
 
 const client = new RhoClient({ url: 'http://127.0.0.1:1', token: 't' });

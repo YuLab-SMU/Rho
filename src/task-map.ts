@@ -2,7 +2,7 @@ import path from 'node:path';
 import { atomicJson, canonical, digest, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
 import type { Project } from './state.js';
 import { emptyTaskMap, type PresentationRecord, type TaskMapState } from './task-frame.js';
-import type { RhoInput } from './contract.generated.js';
+import type { RhoInput } from './contracts/contract.generated.js';
 
 // Protected resource for agentFormIntervalMs: layout stability and the person's
 // attention. An Agent form change inside the interval is not applied; it is

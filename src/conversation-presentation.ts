@@ -1,4 +1,4 @@
-import type { RhoOutput } from './contract.generated.js';
+import type { RhoOutput } from './contracts/contract.generated.js';
 import { installText, readInstall, type Installed } from './installs.js';
 
 // Only an explicit Agent limit report qualifies; an unknown outcome never does.

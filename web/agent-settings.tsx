@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { BrowserApiError, type BrowserClient } from '../src/browser.js';
-import type { RhoOutput } from '../src/contract.generated.js';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { Icon } from './icons.js';
 import { agentDisplayName, BrandMark, brandOf, ProviderMark } from './brand-marks.js';
 

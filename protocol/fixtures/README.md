@@ -22,7 +22,7 @@ These files are inert display/test data with `readOnly:true` and
 `replay:"forbidden"`. Native journals, executable source, machine paths and
 credentials are omitted. They do not establish browser input, layout or rendering
 acceptance. A new capture must select retained actual experiment records
-explicitly with `scripts/capture-fixtures.mjs`; builds do not regenerate evidence
+explicitly with `scripts/ci/capture-fixtures.mjs`; builds do not regenerate evidence
 or overwrite the retained capture.
 
 The application package includes `states.json` and this README under `protocol/fixtures/`.

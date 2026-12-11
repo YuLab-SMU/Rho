@@ -2,7 +2,7 @@ import { storeAgentTab, storedAgentTab, type AgentTab } from './agent-tab.js';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
-import type { RhoOutput } from '../src/contract.generated.js';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { commandText, commandWords, effortSetting, isBackend, modelSetting, ModelPicker, ordered, otherAcp, refreshAgentSettings, SettingSelect, split, useAgentSettings, valueName, when, type AgentSettingsState, type Backend, type InstalledAgent, type SettingOption, type SettingValue } from './agent-settings.js';
 import { ConversationTurns, day } from './agent-work.js';
 import { abilities } from './agents.js';

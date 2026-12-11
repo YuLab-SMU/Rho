@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title-rho-expanded desc-rho-expanded">
+  <title id="title-rho-expanded">Rho application detail</title>
+  <desc id="desc-rho-expanded">Expanded line drawing of the local service, shared resources and view lifetimes.</desc>
+  <defs>
+    <marker id="arrow-rho-expanded" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" fill="#111"/></marker>
+    <pattern id="hatch-rho-expanded" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="10" stroke="#d0d0d0" stroke-width="2"/></pattern>
+    <style>
+      text { font-family: -apple-system, BlinkMacSystemFont, "Noto Sans CJK SC", "PingFang SC", "Helvetica Neue", Arial, sans-serif; fill:#111; }
+      .canvas { fill:#fff; }
+      .rule { stroke:#111; stroke-width:2; }
+      .kicker { font-size:14px; font-weight:700; letter-spacing:2px; }
+      .title { font-size:36px; font-weight:800; }
+      .subtitle { font-size:17px; fill:#4b4b4b; }
+      .section { font-size:22px; font-weight:800; }
+      .box { fill:#fff; stroke:#111; stroke-width:2; }
+      .boxSoft { fill:#f5f5f5; stroke:#111; stroke-width:2; }
+      .boxHatch { fill:url(#hatch-rho-expanded); stroke:#111; stroke-width:2; }
+      .boxDark { fill:#111; stroke:#111; stroke-width:2; }
+      .boxDarkText { fill:#fff; }
+      .boxTitle { font-size:19px; font-weight:800; }
+      .body { font-size:15px; }
+      .small { font-size:13px; }
+      .note { font-size:12px; fill:#595959; }
+      .lane { fill:#fafafa; stroke:#111; stroke-width:2; }
+      .laneTitle { font-size:20px; font-weight:800; }
+      .laneSubtitle { font-size:14px; fill:#4b4b4b; }
+      .connector { stroke:#111; stroke-width:2; fill:none; }
+      .arrow { marker-end:url(#arrow-rho-expanded); }
+      .optional { stroke-dasharray:9 7; }
+      .observe { stroke-dasharray:2 8; stroke-linecap:round; }
+      .thin { stroke-width:1.3; }
+      .dot { fill:#111; }
+      .badge { fill:#111; }
+      .badgeText { fill:#fff; font-size:12px; font-weight:700; letter-spacing:1px; }
+      .legendSolid { stroke:#111; stroke-width:2; }
+      .legendOptional { stroke:#111; stroke-width:2; stroke-dasharray:9 7; }
+      .legendObserve { stroke:#111; stroke-width:2; stroke-dasharray:2 8; stroke-linecap:round; }
+      .legendText { font-size:12px; fill:#4b4b4b; }
+      .center { text-anchor:middle; }
+      .right { text-anchor:end; }
+    </style>
+  </defs>
+  <g id="background"><rect class="canvas" x="0" y="0" width="1600" height="1000"/></g>
+  <g id="content">
+    <text x="64" y="48" class="kicker" text-anchor="start">RHO / ARCHITECTURE</text>
+    <text x="64" y="92" class="title" text-anchor="start">Rho application detail</text>
+    <text x="64" y="126" class="subtitle" text-anchor="start">Expanded line drawing of the local service, shared resources and view lifetimes.</text>
+    <line x1="64" y1="156" x2="1536" y2="156" class="rule"/><rect x="64" y="188" width="1472" height="102" rx="16" class="lane"/><text x="86" y="220" class="laneTitle" text-anchor="start">Rho request boundary</text><text x="86" y="245" class="laneSubtitle" text-anchor="start">The browser and headless callers use the same scoped service operations.</text><rect x="100" y="226" width="260" height="44" rx="12" class="boxSoft"/><text x="118" y="254" class="boxTitle" text-anchor="start">Browser / Agent / CLI</text><rect x="420" y="226" width="300" height="44" rx="12" class="box"/><text x="438" y="254" class="boxTitle" text-anchor="start">HTTP / SSE service</text><rect x="780" y="226" width="300" height="44" rx="12" class="box"/><text x="798" y="254" class="boxTitle" text-anchor="start">dispatch + contract checks</text><rect x="1140" y="226" width="330" height="44" rx="12" class="boxHatch"/><text x="1158" y="254" class="boxTitle" text-anchor="start">owner port or public Core CLI</text><line x1="360" y1="248" x2="420" y2="248" class="connector arrow"/><line x1="720" y1="248" x2="780" y2="248" class="connector arrow"/><line x1="1080" y1="248" x2="1140" y2="248" class="connector arrow"/><text x="64" y="350" class="section" text-anchor="start">Application-owned state</text><rect x="100" y="386" width="306" height="116" rx="12" class="boxSoft"/><text x="118" y="418" class="boxTitle" text-anchor="start">Project and caller scope</text><text x="118" y="450" class="body" text-anchor="start"><tspan x="118" dy="0">project id · folder containment</tspan><tspan x="118" dy="22">caller visibility · selected providers</tspan></text><rect x="446" y="386" width="306" height="116" rx="12" class="boxSoft"/><text x="464" y="418" class="boxTitle" text-anchor="start">Composition record</text><text x="464" y="450" class="body" text-anchor="start"><tspan x="464" dy="0">component id + version</tspan><tspan x="464" dy="22">props · bindings · availability</tspan></text><rect x="792" y="386" width="306" height="116" rx="12" class="boxSoft"/><text x="810" y="418" class="boxTitle" text-anchor="start">Shared resources</text><text x="810" y="450" class="body" text-anchor="start"><tspan x="810" dy="0">document buffer · file version</tspan><tspan x="810" dy="22">table · plot · task · selection</tspan></text><rect x="1138" y="386" width="338" height="116" rx="12" class="boxSoft"/><text x="1156" y="418" class="boxTitle" text-anchor="start">Work graph</text><text x="1156" y="450" class="body" text-anchor="start"><tspan x="1156" dy="0">conversation / talk / claim / file</tspan><tspan x="1156" dy="22">runtime observedFiles + static named links</tspan></text><line x1="406" y1="444" x2="446" y2="444" class="connector arrow"/><line x1="752" y1="444" x2="792" y2="444" class="connector arrow"/><line x1="1098" y1="444" x2="1138" y2="444" class="connector arrow"/><text x="64" y="574" class="section" text-anchor="start">View and lifecycle boundary</text><rect x="100" y="610" width="260" height="116" rx="12" class="boxSoft"/><text x="118" y="642" class="boxTitle" text-anchor="start">View</text><text x="118" y="674" class="body" text-anchor="start"><tspan x="118" dy="0">render · focus · cursor</tspan><tspan x="118" dy="22">subscription release</tspan></text><rect x="408" y="610" width="260" height="116" rx="12" class="boxHatch"/><text x="426" y="642" class="boxTitle" text-anchor="start">Logical owner</text><text x="426" y="674" class="body" text-anchor="start"><tspan x="426" dy="0">one unsaved buffer</tspan><tspan x="426" dy="22">undo · conflict check</tspan></text><rect x="716" y="610" width="260" height="116" rx="12" class="boxSoft"/><text x="734" y="642" class="boxTitle" text-anchor="start">Action</text><text x="734" y="674" class="body" text-anchor="start"><tspan x="734" dy="0">existing authorization</tspan><tspan x="734" dy="22">native condition at owner</tspan></text><rect x="1024" y="610" width="220" height="116" rx="12" class="boxSoft"/><text x="1042" y="642" class="boxTitle" text-anchor="start">Observation</text><text x="1042" y="674" class="body" text-anchor="start"><tspan x="1042" dy="0">bounded read</tspan><tspan x="1042" dy="22">no runtime start</tspan></text><rect x="1292" y="610" width="184" height="116" rx="12" class="boxSoft"/><text x="1310" y="642" class="boxTitle" text-anchor="start">Release</text><text x="1310" y="674" class="body" text-anchor="start"><tspan x="1310" dy="0">close view</tspan><tspan x="1310" dy="22">release renderer</tspan></text><line x1="360" y1="668" x2="408" y2="668" class="connector arrow"/><line x1="668" y1="668" x2="716" y2="668" class="connector arrow"/><line x1="976" y1="668" x2="1024" y2="668" class="connector arrow"/><line x1="1244" y1="668" x2="1292" y2="668" class="connector arrow"/><text x="64" y="802" class="section" text-anchor="start">Outbound selection</text><rect x="100" y="838" width="400" height="64" rx="12" class="box"/><text x="118" y="870" class="boxTitle" text-anchor="start">Rho-plugins</text><text x="118" y="902" class="body" text-anchor="start"><tspan x="118" dy="0">typed owner ports, component views and native entries</tspan></text><rect x="600" y="838" width="400" height="64" rx="12" class="boxHatch"/><text x="618" y="870" class="boxTitle" text-anchor="start">Rho-core (optional)</text><text x="618" y="902" class="body" text-anchor="start"><tspan x="618" dy="0">public CLI for selected managed work</tspan></text><rect x="1100" y="838" width="376" height="64" rx="12" class="boxSoft"/><text x="1118" y="870" class="boxTitle" text-anchor="start">Ordinary files and native tools</text><text x="1118" y="902" class="body" text-anchor="start"><tspan x="1118" dy="0">owner-provided artifacts and results</tspan></text><line x1="500" y1="870" x2="600" y2="870" class="connector arrow"/><line x1="1000" y1="870" x2="1100" y2="870" class="connector arrow observe"/><line x1="930" y1="952" x2="970" y2="952" class="legendSolid"/><text x="982" y="957" class="legendText" text-anchor="start">owned path</text><line x1="1080" y1="952" x2="1120" y2="952" class="legendOptional"/><text x="1132" y="957" class="legendText" text-anchor="start">optional / selected</text><line x1="1280" y1="952" x2="1320" y2="952" class="legendObserve"/><text x="1332" y="957" class="legendText" text-anchor="start">observation</text>
+  </g>
+</svg>

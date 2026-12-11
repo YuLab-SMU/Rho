@@ -227,7 +227,7 @@ plugins/my-owner/
 3. 如果 owner 依赖其他资源，通过 `plugin.requires` 和 `ProjectPlugins` 的构造参数连接，不在 Rho 中复制业务逻辑。
 4. 如果需要 view，声明 component 的 `bindings`、`propsSchema` 和 package UI entry。
 5. 为 Skill 生成 digest、intent、example、failureRecipes 和 verify。
-6. 运行 `npm run build:contracts`，让 `owners.generated.ts`、protocol artifact 和 `contract.generated.ts` 与新 owner 一致。
+6. 运行 `npm run build:contracts`，让 `src/contracts/owners.generated.ts`、protocol artifact 和 `src/contracts/contract.generated.ts` 与新 owner 一致。
 7. 在 `Rho-plugins` 运行该 owner 的 focused tests，再在 Rho 中运行组合检查。单个 owner 的测试只证明 owner scope。
 
 ## 运行限制

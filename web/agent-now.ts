@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
-import type { RhoOutput } from '../src/contract.generated.js';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { conversationBlocks, type Activity } from '../src/conversation-presentation.js';
 import { commandFiles, projectPath, type GraphTurn } from '../src/work-graph.js';
 import { externalWork, workSessions } from '../src/external-work.js';

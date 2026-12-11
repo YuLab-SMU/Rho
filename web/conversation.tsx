@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { BrowserApiError, type BrowserClient, type WorkspaceSnapshot } from '../src/browser.js';
-import type { RhoOutput } from '../src/contract.generated.js';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import type { UiLocation } from '../src/ui-context.js';
 import { agentTurnLimit, activitySummary, conversationBlocks, currentPlanEntry, durationText, shortPath, stepDuration, type Activity, type AgentAction, type Block } from '../src/conversation-presentation.js';
 import { projectName } from './home.js';
@@ -13,7 +13,7 @@ import { money, tokens } from './agent-manage.js';
 import { Icon, type IconName } from './icons.js';
 import { spendAmount, spendBasis, spendOf } from './holds.js';
 import type { Spend } from '../src/file-describer.js';
-import { stepFocus, useOutside } from './popover.js';
+import { stepFocus, useOutside } from './ui/index.js';
 import { turnAt } from '../src/replay.js';
 import { externalTurnAt } from '../src/external-work.js';
 import { clock as clockAt } from './timeline-kinds.js';

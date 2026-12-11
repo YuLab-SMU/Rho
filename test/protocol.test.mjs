@@ -4,7 +4,7 @@ import * as fs from 'node:fs/promises';
 import { Ajv } from 'ajv';
 import { protocol, operations, responses, errorEnvelope, responseEnvelope } from '../dist/protocol.js';
 import { baseProtocol } from '../dist/protocol-base.js';
-import { protocolArtifacts } from '../scripts/protocol-artifact.mjs';
+import { protocolArtifacts } from '../scripts/build/protocol-artifact.mjs';
 test('the published artifact is exactly the one served contract, regenerated from source', async () => {
   // The artifact is derived, so the on-disk bytes are checked against its generator
   // instead of being kept as a second hand-maintained copy.

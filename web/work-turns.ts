@@ -3,7 +3,7 @@ import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { externalWork, workSessions, type WorkSession } from '../src/external-work.js';
 import { notebookWork } from '../src/kernel-work.js';
 import type { GraphTurn } from '../src/work-graph.js';
-import type { RhoOutput } from '../src/contract.generated.js';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { useExternalConversations } from './external-conversations.js';
 import { notebookNames } from './explore.js';
 import { terminalName } from './terminal-turns.js';

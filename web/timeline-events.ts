@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
-import type { RhoOutput } from '../src/contract.generated.js';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { eventMarks, type EventMark, type LaneOwner, type SourcedEvent } from '../src/timeline-events.js';
 import { agentName } from './agent-now.js';
 import { agentDisplayName } from './brand-marks.js';

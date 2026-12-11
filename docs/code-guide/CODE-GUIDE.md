@@ -45,7 +45,7 @@ Rho 自己启动的 Agent ───────┘       │  │
 
 - 服务入口在 `src/cli.ts`。`rho open` 负责启动后台服务、打开项目和打开浏览器，`rho connect` 负责给外部 Agent 生成项目范围的 MCP 连接，`rho --mcp` 启动 stdio MCP 端点，`rho plugin ...` 管理独立扩展。
 - HTTP 服务在 `src/server.ts`。`start()` 加载插件、读取 UI build manifest、建立 operator 和本机浏览器 principal、监听 `127.0.0.1`，然后写入 service connection file。
-- 浏览器入口在 `web/main.tsx`，请求类型来自 `src/contract.generated.ts`，实际 HTTP 客户端是 `src/browser.ts` 的 `BrowserClient`。
+- 浏览器入口在 `web/main.tsx`，请求类型来自 `src/contracts/contract.generated.ts`，实际 HTTP 客户端是 `src/browser.ts` 的 `BrowserClient`。
 - Agent 客户端通过 `Rho-plugins/plugins/agent/src/mcp.ts` 暴露四个 MCP 工具。工具再调用 Rho 的 `/api/v2/*`，而不是直接读取项目状态文件。
 - 内置插件的公开 contract 来自各插件的 `operations.ts` 和 `src/index.ts`。`src/protocol.ts` 将这些 contract 加上项目范围后形成唯一的 API schema。
 
@@ -54,7 +54,7 @@ Rho 自己启动的 Agent ───────┘       │  │
 1. 从 `src/cli.ts` 看服务如何启动、连接和退出。
 2. 从 `src/server.ts` 的 `handle()` 看 HTTP、认证、schema、项目队列和 `dispatch()`。
 3. 从 `src/plugins.ts` 看内置插件选择、依赖和每个项目的 owner 实例。
-4. 从 `src/protocol.ts`、`src/contract.generated.ts` 看操作和响应的版本化形状。
+4. 从 `src/protocol.ts`、`src/contracts/contract.generated.ts` 看操作和响应的版本化形状。
 5. 从 `src/workspace.ts`、`src/composition.ts` 看视图、资源绑定和条件写入。
 6. 从 `src/agent-connect.ts`、`src/connect-cli.ts` 和 Agent 的 `mcp.ts` 看外部 Agent 连接。
 7. 从 `src/extensions.ts`、`src/extension-contract.ts` 和 `src/extension-worker.ts` 看独立插件。

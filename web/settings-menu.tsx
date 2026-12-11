@@ -3,8 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { agentLabel, effortSetting, modelSetting, ModelList, NotAsked, split, valueName, type AgentSettingsState, type Backend, type SettingOption, type SettingValue } from './agent-settings.js';
 import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
-import { stepFocus, useOutside } from './popover.js';
-import { directionalSlideVariants, popoverVariants } from './ui/index.js';
+import { directionalSlideVariants, popoverVariants, stepFocus, useOutside } from './ui/index.js';
 import './settings-menu.css';
 
 const menuSlide = directionalSlideVariants(26);

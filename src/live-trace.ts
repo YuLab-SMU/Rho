@@ -1,7 +1,7 @@
 // Public snapshot observations -> the same expression facts as the recorded replay.
 // Metadata reads are not reconstructed calls. Missing identities/times stay unknown.
 import type { WorkspaceSnapshot, ViewDescription, CompositionSummary } from './browser.js';
-import type { RhoOutput } from './contract.generated.js';
+import type { RhoOutput } from './contracts/contract.generated.js';
 import type { ArtifactRef, DeclaredItem, Effect, Fact, Trace } from './expression.js';
 export type RunSummary = RhoOutput<'project.runs'>['runs'][number];
 export type TaskMap = RhoOutput<'task.map.read'>;
