@@ -1,9 +1,13 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { agentLabel, effortSetting, modelSetting, ModelList, NotAsked, split, valueName, type AgentSettingsState, type Backend, type SettingOption, type SettingValue } from './agent-settings.js';
 import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
 import { stepFocus, useOutside } from './popover.js';
+import { directionalSlideVariants, popoverVariants } from './ui/index.js';
 import './settings-menu.css';
+
+const menuSlide = directionalSlideVariants(26);
 
 // The settings of the next message, under the message box: one chip that names the model,
 // effort and what is switched on, and a short menu with a row per setting. A row opens its
@@ -19,7 +23,7 @@ export function SettingsMenu({ agent, options, values, allowDefault, disabled, d
   checking?: boolean; checkProblem?: string; onCheck?: () => void;
   onChoose: (id: string, value: SettingValue | null) => void; describe: string;
 }) {
-  const [open, setOpen] = useState(false), [view, setView] = useState<View>({ kind: 'root' });
+  const [open, setOpen] = useState(false), [view, setView] = useState<View>({ kind: 'root' }), [dir, setDir] = useState(0);
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null), from = useRef('');
   const model = modelSetting(options), effort = effortSetting(options);
   const rest = (options ?? []).filter(option => option !== model && option !== effort);
@@ -37,9 +41,9 @@ export function SettingsMenu({ agent, options, values, allowDefault, disabled, d
       : menu.current.querySelector<HTMLElement>('[data-item][aria-checked="true"], [data-item][aria-selected="true"]');
     (target ?? menu.current.querySelector<HTMLElement>('[data-item]:not(.menu-back)') ?? menu.current.querySelector<HTMLElement>('[data-item]'))?.focus({ preventScroll: true });
   }, [open, view]);
-  function show(next: boolean) { setOpen(next); setView({ kind: 'root' }); from.current = ''; if (!next) trigger.current?.focus({ preventScroll: true }); }
-  function go(next: View, row: string) { from.current = row; setView(next); }
-  function back() { setView({ kind: 'root' }); }
+  function show(next: boolean) { setOpen(next); setDir(0); setView({ kind: 'root' }); from.current = ''; if (!next) trigger.current?.focus({ preventScroll: true }); }
+  function go(next: View, row: string) { from.current = row; setDir(1); setView(next); }
+  function back() { setDir(-1); setView({ kind: 'root' }); }
   function pick(option: SettingOption, value: SettingValue | null) { if (value !== chosen(option)) onChoose(option.id, value); show(false); }
   // Escape and the arrows stay in the menu: Escape steps back, then closes, and never closes
   // the panel or sheet around it.
@@ -82,39 +86,66 @@ export function SettingsMenu({ agent, options, values, allowDefault, disabled, d
       </span>
       <Icon name="chevron" size={11} />
     </button>
-    {open && <div ref={menu} className={'menu-pop' + (option === model && model ? ' wide' : '')} role="dialog" aria-label={describe} onKeyDown={key}>
-      {view.kind === 'root' ? <>
-        {agents && <><button data-item data-row="agent" data-opens="1" className="menu-row" onClick={() => go({ kind: 'agent' }, 'agent')}>
-          <span className="menu-label">Agent</span><span className="menu-value">{mark && <ProviderMark name={mark} size={13} />}<span>{agent}</span></span><Icon name="chevron" size={12} />
-        </button><div className="menu-divider" role="separator" /></>}
-        {options?.length ? <>
-          {model && row(model)}
-          {effort && row(effort)}
-          {rest.length > 0 && (model || effort) && <div className="menu-divider" role="separator" />}
-          {rest.map(row)}
-        </> : offersNone ? <div className="model-unknown"><p>{agent} offers no model or setting to choose here; it uses its own.</p></div>
-          : <NotAsked agent={agent} checking={checking} checkProblem={checkProblem} onCheck={onCheck} />}
-      </> : <>
-        <div className="menu-head"><button data-item className="menu-back" aria-label="Back" title="Back" onClick={back}><Icon name="back" size={14} /></button><span>{view.kind === 'agent' ? 'Agent' : option ? labelOf(option) : ''}</span></div>
-        {view.kind === 'agent' && agents ? <div className="menu-choices" role="radiogroup" aria-label="Agent">{agents.offered.map(which => <button key={which} data-item role="radio" aria-checked={which === agents.current} className="menu-choice"
-          onClick={() => { if (which !== agents.current) agents.choose(which); back(); }}>
-          <ProviderMark name={agents.name?.(which) ?? agentLabel(which)} size={14} /><span className="menu-choice-text">{agents.name?.(which) ?? agentLabel(which)}</span>{which === agents.current && <Icon name="check" size={14} />}
-        </button>)}</div>
-          : option && option === model && model.values?.length ? <ModelList option={model} value={chosen(model) as string | null ?? (allowDefault ? null : model.current as string)} agent={agent} allowDefault={allowDefault}
-            onChoose={value => pick(model, value)} onEscape={back} />
-          : option ? <div className="menu-choices" role="radiogroup" aria-label={labelOf(option)}>
-            {allowDefault && <button data-item role="radio" aria-checked={chosen(option) === null} className="menu-choice" onClick={() => pick(option, null)}>
-              <span className="menu-choice-text">Not chosen<small>{agent} uses {valueName(option, option.current)}</small></span>{chosen(option) === null && <Icon name="check" size={14} />}
-            </button>}
-            {(option.values ?? []).map(v => {
-              const selected = (chosen(option) ?? (allowDefault ? null : option.current)) === v.value;
-              return <button key={v.value} data-item role="radio" aria-checked={selected} className="menu-choice" onClick={() => pick(option, v.value)}>
-                <span className="menu-choice-text">{split(v.name).name}{v.description && <small>{v.description}</small>}</span>{selected && <Icon name="check" size={14} />}
-              </button>;
-            })}
-          </div> : null}
-      </>}
-    </div>}
+    <AnimatePresence>
+      {open && <motion.div
+        ref={menu}
+        className={'menu-pop' + (option === model && model ? ' wide' : '')}
+        role="dialog"
+        aria-label={describe}
+        variants={popoverVariants}
+        initial="hidden"
+        animate="visible"
+        exit="exit"
+        style={{ transformOrigin: '24px 100%' }}
+        onKeyDown={key}
+      >
+        <div className="menu-pop-viewport">
+          <AnimatePresence mode="popLayout" initial={false} custom={dir}>
+            <motion.div
+              key={view.kind === 'option' ? 'opt:' + view.id : view.kind}
+              className="menu-pop-pane"
+              custom={dir}
+              variants={menuSlide}
+              initial="enter"
+              animate="center"
+              exit="exit"
+            >
+              {view.kind === 'root' ? <>
+                {agents && <><button data-item data-row="agent" data-opens="1" className="menu-row" onClick={() => go({ kind: 'agent' }, 'agent')}>
+                  <span className="menu-label">Agent</span><span className="menu-value">{mark && <ProviderMark name={mark} size={13} />}<span>{agent}</span></span><Icon name="chevron" size={12} />
+                </button><div className="menu-divider" role="separator" /></>}
+                {options?.length ? <>
+                  {model && row(model)}
+                  {effort && row(effort)}
+                  {rest.length > 0 && (model || effort) && <div className="menu-divider" role="separator" />}
+                  {rest.map(row)}
+                </> : offersNone ? <div className="model-unknown"><p>{agent} offers no model or setting to choose here; it uses its own.</p></div>
+                  : <NotAsked agent={agent} checking={checking} checkProblem={checkProblem} onCheck={onCheck} />}
+              </> : <>
+                <div className="menu-head"><button data-item className="menu-back" aria-label="Back" title="Back" onClick={back}><Icon name="back" size={14} /></button><span>{view.kind === 'agent' ? 'Agent' : option ? labelOf(option) : ''}</span></div>
+                {view.kind === 'agent' && agents ? <div className="menu-choices" role="radiogroup" aria-label="Agent">{agents.offered.map(which => <button key={which} data-item role="radio" aria-checked={which === agents.current} className="menu-choice"
+                  onClick={() => { if (which !== agents.current) agents.choose(which); back(); }}>
+                  <ProviderMark name={agents.name?.(which) ?? agentLabel(which)} size={14} /><span className="menu-choice-text">{agents.name?.(which) ?? agentLabel(which)}</span>{which === agents.current && <Icon name="check" size={14} />}
+                </button>)}</div>
+                  : option && option === model && model.values?.length ? <ModelList option={model} value={chosen(model) as string | null ?? (allowDefault ? null : model.current as string)} agent={agent} allowDefault={allowDefault}
+                    onChoose={value => pick(model, value)} onEscape={back} />
+                  : option ? <div className="menu-choices" role="radiogroup" aria-label={labelOf(option)}>
+                    {allowDefault && <button data-item role="radio" aria-checked={chosen(option) === null} className="menu-choice" onClick={() => pick(option, null)}>
+                      <span className="menu-choice-text">Not chosen<small>{agent} uses {valueName(option, option.current)}</small></span>{chosen(option) === null && <Icon name="check" size={14} />}
+                    </button>}
+                    {(option.values ?? []).map(v => {
+                      const selected = (chosen(option) ?? (allowDefault ? null : option.current)) === v.value;
+                      return <button key={v.value} data-item role="radio" aria-checked={selected} className="menu-choice" onClick={() => pick(option, v.value)}>
+                        <span className="menu-choice-text">{split(v.name).name}{v.description && <small>{v.description}</small>}</span>{selected && <Icon name="check" size={14} />}
+                      </button>;
+                    })}
+                  </div> : null}
+              </>}
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </motion.div>}
+    </AnimatePresence>
   </div>;
 }
 

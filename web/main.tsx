@@ -1,6 +1,7 @@
 const Reviews = lazy(() => import('./review.js'));
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { BrowserClient, type BrowserConnection, type BrowserProcessReport, type ProjectSummary, type WorkspaceSnapshot } from '../src/browser.js';
 import { Home, projectName as name, trapTab } from './home.js';
 import { AgentRequest } from './agents.js';
@@ -35,7 +36,9 @@ import { ProjectList, ProjectSwitcher, listedProjects, useProjectStates } from '
 import { shortcut } from './platform.js';
 import { ShellContext, shellServices } from './shell-services.js';
 import type { FigureAsk, FigureTableDataset } from '@rho-workspace/plugin-figures/ui';
+import { ActionButton, AnchoredPopover, easings, HoldButton, RollingNumber, springs } from './ui/index.js';
 import './theme.css';
+import './ui/ui.css';
 import './plugins.css';
 import './access.css';
 
@@ -343,9 +346,7 @@ function App() {
   useEffect(() => { if (!narrow && (agentOpen || notesOpen) && matchMedia('(max-width: 1120px)').matches) setNavigation(false); }, [agentOpen, notesOpen, narrow]);
   useEffect(() => {
     function close(event: KeyboardEvent) {
-      if (event.key !== 'Escape' || commands || confirming) return;
-      if (toolsMenuRef.current?.open) { toolsMenuRef.current.open = false; return; }
-      if (topbarOpenRef.current?.open) { topbarOpenRef.current.open = false; return; }
+      if (event.defaultPrevented || event.key !== 'Escape' || commands || confirming) return;
       if (context) { setContext(false); contextTrigger.current?.focus(); }
       else if (agentOpen) { setAgentOpen(false); agentReturn(); }
       else if (notesOpen) { showNotes(false); notesTrigger.current?.focus(); }
@@ -970,8 +971,10 @@ function App() {
       onNotebook={() => notebookOn(targetViews) ? newNotebookOnPage(pageId, into) : notebookOnPage(pageId, into)} onSessionView={kind => sessionViewOnPage(pageId, kind, into)} onFile={path => openIn(pageId, path, into)} onAll={row => { setFilesFilter(row); toolOnPage(pageId, 'files', into); }} />;
   };
   const pageAdd = addMenu();
-  const topbarOpenRef = useRef<HTMLDetailsElement>(null);
-  const toolsMenuRef = useRef<HTMLDetailsElement>(null);
+  const topbarOpenBtnRef = useRef<HTMLButtonElement>(null);
+  const toolsBtnRef = useRef<HTMLButtonElement>(null);
+  const [topbarMenuOpen, setTopbarMenuOpen] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
   const [captureExport, setCaptureExport] = useState<{
     busy: boolean;
     label: string;
@@ -983,20 +986,13 @@ function App() {
   } | null>(null);
   useEffect(() => {
     setCaptureExport(null);
-    if (toolsMenuRef.current) toolsMenuRef.current.open = false;
+    setToolsMenuOpen(false);
+    setTopbarMenuOpen(false);
   }, [project?.id]);
-  useEffect(() => {
-    function outsideOpen(event: MouseEvent) {
-      if (topbarOpenRef.current?.open && !topbarOpenRef.current.contains(event.target as Node)) topbarOpenRef.current.open = false;
-      if (toolsMenuRef.current?.open && !toolsMenuRef.current.contains(event.target as Node)) toolsMenuRef.current.open = false;
-    }
-    document.addEventListener('pointerdown', outsideOpen);
-    return () => document.removeEventListener('pointerdown', outsideOpen);
-  }, []);
   const canExportCapture = !link && !!snapshot?.catalog.operations.some(o => o.method === 'capture.export' && o.authorized && o.state === 'available');
   async function runCaptureExport(kind: 'shot' | 'stage' | 'replay-gif' | 'replay-mp4') {
     if (!project || !snapshot || !client) return;
-    if (toolsMenuRef.current) toolsMenuRef.current.open = false;
+    setToolsMenuOpen(false);
     const labels = {
       shot: 'Snapshot (PNG)',
       stage: 'Clean stage (PNG)',
@@ -1086,7 +1082,7 @@ function App() {
   // The sidebar says where the person is and what is going on there: the projects, then the open
   // project's tasks and its files. The pages of the project are the tabs above the work.
   const processAttn = (processSummary?.staleBuild ?? 0) + (processSummary?.orphaned ?? 0) + (processSummary?.staleRecords ?? 0) + (processSummary?.orphanSockets ?? 0);
-  const closeTools = (run: () => void) => () => { if (toolsMenuRef.current) toolsMenuRef.current.open = false; pick(run)(); };
+  const closeTools = (run: () => void) => () => { setToolsMenuOpen(false); pick(run)(); };
   const toolsActive = screen === 'plugins' || screen === 'processes' || (screen === 'project' && (section === 'rho-skills' || (overview && section === 'settings')));
   const navigationContents = <>
     <div className="side-head">
@@ -1096,7 +1092,7 @@ function App() {
     {inProject && project && <ProjectSwitcher project={project} projects={projectList} total={projects.length} states={projectStates} onHome={pick(goHome)} onProject={next => pick(() => switchProject(next))()} />}
     <div className="side-scroll">
       {!inProject && <ProjectList projects={projectList} total={projects.length} current={project?.id ?? null} home={!inProject} states={projectStates} onHome={pick(goHome)} onProject={next => pick(() => switchProject(next))()} onRemove={link ? undefined : removeProject} />}
-      {project && inProject && (screen === 'plugins' ? <div className="nav-section"><button className="nav-row" onClick={pick(showOverview)}><Icon name="back" size={14} /><span>Back to project</span></button><PluginNavigation catalog={snapshot?.catalog} pluginId={pluginId} onSelect={id => pick(() => choosePlugin(id))()} /></div>
+      {project && inProject && (screen === 'plugins' ? <div className="plugin-nav-sections"><button className="nav-row" onClick={pick(showOverview)}><Icon name="back" size={14} /><span>Back to project</span></button><PluginNavigation catalog={snapshot?.catalog} pluginId={pluginId} onSelect={id => pick(() => choosePlugin(id))()} /></div>
       : <ProjectNavigation project={project} snapshot={snapshot} current={here} sources={sources} filesCount={files.readAt ? files.files.filter(f => !f.path.toLowerCase().startsWith('exports/captures/')).length : null} filesFilter={filesFilter} partial={files.truncated} adding={addingSource}
           places={narrow ? placeTabs.map(p => ({ ...p, run: pick(p.run) })) : undefined}
           sessions={shownConversations().map(c => {
@@ -1113,14 +1109,23 @@ function App() {
           onSection={next => pick(() => go(next))()} onSources={next => pick(() => showSources(next))()} onFile={(row, item) => pick(() => showFile(row, item))()} onVariables={pick(showVariables)} values={readsValues ? values : null} onValue={(language, valueName, notebook) => pick(() => openObject(language, valueName, notebook))()} onAddSource={() => void addSource()} />)}
     </div>
     <div className="navigation-footer">
-      {(inProject || !link) && <details ref={toolsMenuRef} className="nav-tools" onKeyDown={e => { if (e.key === 'Escape' && toolsMenuRef.current?.open) { e.preventDefault(); e.stopPropagation(); toolsMenuRef.current.open = false; } }}>
-        <summary className={'nav-row nav-tools-trigger' + (toolsActive ? ' active' : '')} aria-label="Settings and tools">
+      {(inProject || !link) && <div className="nav-tools">
+        <button ref={toolsBtnRef} type="button" className={'nav-row nav-tools-trigger' + (toolsActive ? ' active' : '')} aria-haspopup="menu" aria-expanded={toolsMenuOpen} aria-label="Settings and tools" onClick={() => setToolsMenuOpen(v => !v)}>
           <Icon name="tool" size={16} />
           <span className="nav-row-name">Settings &amp; tools</span>
-          {processAttn > 0 && <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')} title={`${processAttn} process issue(s) need attention`}>{processAttn}</span>}
+          {processAttn > 0 && <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')} title={`${processAttn} process issue(s) need attention`}><RollingNumber value={processAttn} /></span>}
           <span className="nav-tools-caret" aria-hidden="true"><Icon name="chevron" size={12} /></span>
-        </summary>
-        <div className="nav-tools-pop" role="menu" aria-label="Settings and tools">
+        </button>
+        <AnchoredPopover
+          open={toolsMenuOpen}
+          anchor={toolsBtnRef.current}
+          placement="top-start"
+          matchWidth
+          role="menu"
+          label="Settings and tools"
+          className="nav-tools-pop"
+          onClose={refocus => { setToolsMenuOpen(false); if (refocus) toolsBtnRef.current?.focus({ preventScroll: true }); }}
+        >
           {inProject && <>
             <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'settings' ? 'page' : undefined} onClick={closeTools(() => showSection('settings'))}><Icon name="context" size={15} /><span>Project settings</span></button>
             <button role="menuitem" className="nav-tools-item" aria-current={screen === 'plugins' ? 'page' : undefined} onClick={closeTools(plugins)}><Icon name="plugins" size={15} /><span>Plugins</span></button>
@@ -1128,7 +1133,7 @@ function App() {
           </>}
           {!link && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'processes' ? 'page' : undefined} onClick={closeTools(openProcesses)}>
             <Icon name="server" size={15} /><span>Local processes</span>
-            {processAttn > 0 && <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')}>{processAttn}</span>}
+            {processAttn > 0 && <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')}><RollingNumber value={processAttn} /></span>}
           </button>}
           {projectVisible && snapshot && canExportCapture && <>
             <div className="nav-tools-sep" role="separator" />
@@ -1140,8 +1145,8 @@ function App() {
               <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void runCaptureExport('replay-mp4')}><Icon name="monitor" size={15} /><span>Replay MP4</span></button>
             </>}
           </>}
-        </div>
-      </details>}
+        </AnchoredPopover>
+      </div>}
       <div className="nav-status"><ConnectTrigger buttonRef={contextTrigger} phase={phase} connectionNote={connectionNote} summary={connectSummary} open={context && !feedbackContext} onToggle={pick(toggleConnect)} /></div>
     </div>
   </>;
@@ -1172,6 +1177,11 @@ function App() {
   const followingHere = following && shownId === followTarget.current;
   const stageChrome = chrome === 'stage';
   const appPage = screen === 'processes' ? 'processes' : studioOpen ? 'studio' : screen === 'plugins' ? 'plugins' : screen === 'home' ? 'home' : section;
+  const placeOrder = ['home', 'overview', 'studio', 'graph', 'console', 'notebook', 'skills', 'review', 'plugins', 'processes'];
+  const currentPlaceIdx = Math.max(0, placeOrder.indexOf(appPage));
+  const prevPlaceIdx = useRef(currentPlaceIdx);
+  const pageDir = currentPlaceIdx === prevPlaceIdx.current ? 0 : currentPlaceIdx > prevPlaceIdx.current ? 1 : -1;
+  useEffect(() => { prevPlaceIdx.current = currentPlaceIdx; }, [currentPlaceIdx]);
   return <ExternalConversationsContext.Provider value={snapshot && !link ? { projectId: snapshot.project.id, value: externalConversations } : null}><ShellContext.Provider value={shell}><StudioToolsContext.Provider value={studioTools}><StudioCollabContext.Provider value={studioCollab}><div className="application"
     data-rho-phase={phase} data-rho-screen={screen} data-rho-page={appPage} data-rho-project-id={project?.id ?? ''}
     data-rho-snapshot-loaded={snapshot && snapshot.project.id === project?.id ? 'true' : 'false'}
@@ -1187,7 +1197,10 @@ function App() {
           <button ref={navigationTrigger} className="icon-button" aria-label={navigation ? 'Hide navigation' : 'Open navigation'} aria-expanded={navigation} onClick={() => setNavigation(v => { const next = !v; if (next && !narrow && matchMedia('(max-width: 1120px)').matches) setSide(null); return next; })}><Icon name="sidebar" size={18} /></button>
           {!navigation && !narrow && <button className="icon-button command-trigger" aria-label="Commands · Type a command" aria-keyshortcuts="Meta+K Control+K" title={'Search & commands · ' + shortcut} onClick={() => setCommands(true)}><Icon name="search" size={17} /></button>}
           {inProject && !narrow ? <nav className="place-tabs" aria-label="Project places">
-            {placeTabs.map(p => <button key={p.key} className="place-tab" aria-label={p.label} title={p.label} aria-current={p.current ? 'page' : undefined} onClick={p.run}><Icon name={p.icon} size={16} /><span>{p.label}</span>{p.count ? <span className="place-count" aria-hidden="true">{p.count}</span> : null}</button>)}
+            {placeTabs.map(p => <button key={p.key} className="place-tab" aria-label={p.label} title={p.label} aria-current={p.current ? 'page' : undefined} onClick={p.run}>
+              {p.current && <motion.span layoutId="rho-place-tab-pill" className="place-tab-pill" transition={springs.pill} aria-hidden="true" />}
+              <Icon name={p.icon} size={16} /><span>{p.label}</span>{p.count ? <span className="place-count" aria-hidden="true"><RollingNumber value={p.count} /></span> : null}
+            </button>)}
             {elsewhere && <span className="place-tab place-here" aria-current="page" title={elsewhere.label}><Icon name={elsewhere.icon} size={16} /><span className="location-name">{elsewhere.label}</span></span>}
           </nav>
           : <nav className="location" aria-label="Location"><span className="location-name" aria-current="page">{placeName}</span></nav>}
@@ -1235,18 +1248,27 @@ function App() {
                   ))}
                 </span>
                 <span className="pulse-dot" aria-hidden="true" />
-                <strong>{operating.length} active</strong>
+                <strong><RollingNumber value={operating.length} /> active</strong>
               </button>;
             })()}
             {/* With the sidebar away, the connection and connected Agent marks are shown here. */}
             {!navigation && <ConnectTrigger compact buttonRef={contextTrigger} phase={phase} connectionNote={connectionNote} summary={connectSummary} open={context && !feedbackContext} onToggle={toggleConnect} />}
-            {projectVisible && studioOpen && snapshot && arrangeable && <details ref={topbarOpenRef} className="topbar-open" onKeyDown={e => { if (e.key === 'Escape' && topbarOpenRef.current?.open) { e.preventDefault(); e.stopPropagation(); topbarOpenRef.current.open = false; } }}>
-              <summary className="side-toggle topbar-open-trigger" aria-label="Open view" title="Open Notebook, Terminal, Plots, Variables or a file in Studio"><Icon name="plus" size={15} /><span>Views</span></summary>
-              <div className="topbar-open-pop" role="menu" aria-label="Open a view in Studio">
-                <div className="topbar-open-head"><span>Open in Studio</span><button className="text-button" onClick={() => { if (topbarOpenRef.current) topbarOpenRef.current.open = false; newWorkspace(); }}><Icon name="plus" size={13} />New workspace</button></div>
+            {projectVisible && studioOpen && snapshot && arrangeable && <div className="topbar-open">
+              <button ref={topbarOpenBtnRef} type="button" className="side-toggle topbar-open-trigger" aria-haspopup="menu" aria-expanded={topbarMenuOpen} aria-label="Open view" title="Open Notebook, Terminal, Plots, Variables or a file in Studio" onClick={() => setTopbarMenuOpen(v => !v)}><Icon name="plus" size={15} /><span>Views</span></button>
+              <AnchoredPopover
+                open={topbarMenuOpen}
+                anchor={topbarOpenBtnRef.current}
+                placement="bottom-end"
+                role="menu"
+                label="Open a view in Studio"
+                className="topbar-open-pop"
+                onClose={refocus => { setTopbarMenuOpen(false); if (refocus) topbarOpenBtnRef.current?.focus({ preventScroll: true }); }}
+                onClick={e => { if ((e.target as HTMLElement).closest('button')) setTopbarMenuOpen(false); }}
+              >
+                <div className="topbar-open-head"><span>Open in Studio</span><button className="text-button" onClick={() => { setTopbarMenuOpen(false); newWorkspace(); }}><Icon name="plus" size={13} />New workspace</button></div>
                 {addMenu(undefined, sharedWorkspace())}
-              </div>
-            </details>}
+              </AnchoredPopover>
+            </div>}
             {/* The two things the panel beside the work can hold, above where it opens: the project's notes and the Agent. */}
             {projectVisible && !link && <button ref={notesTrigger} className="side-toggle" aria-expanded={notesOpen} aria-label="Project notes" title={notesOpen ? 'Hide the project notes' : 'Show the project notes'} onClick={() => { showNotes(!notesOpen); setContext(false); }}><Icon name="document" size={16} /><span>Notes</span></button>}
             {projectVisible && <button ref={agentTrigger} className="agent-toggle" aria-expanded={agentOpen} aria-label="Agent panel" title={agentOpen ? 'Hide the Agent panel' : 'Talk to the Agent beside this page'} onClick={() => { setAgentOpen(v => !v); setContext(false); }}><Icon name="chat" size={16} /><span>Agent</span></button>}
@@ -1254,19 +1276,28 @@ function App() {
         </header>}
         <div className="content-row">
           <main id="main" tabIndex={-1} className={(studioOpen || (screen === 'project' && (section === 'file' || section === 'graph'))) && snapshot ? 'main project-main workspace-main' : 'main'}>
-            {notice && <div className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{notice}</p><button onClick={() => setNotice('')}>Dismiss</button></div>}
-            {captureExport && <div className={'offline-bar ' + (captureExport.error ? '' : 'notice-bar capture-export-bar')} role={captureExport.error ? 'alert' : 'status'}>
-              <Icon name={captureExport.error ? 'offline' : captureExport.busy ? 'refresh' : 'check'} size={17} />
-              <p>{captureExport.busy ? `Exporting ${captureExport.label}…`
-                : captureExport.error ? `${captureExport.label} failed: ${captureExport.error}`
-                : <>Exported {captureExport.label} to <code>{captureExport.primaryPath ?? captureExport.destination}</code>{captureExport.partialReason ? ` (${captureExport.partialReason})` : ''}</>}</p>
-              {!captureExport.busy && captureExport.primaryPath && captureExport.format === 'png' && <button onClick={() => showPath(captureExport.primaryPath!)}>Open</button>}
-              {!captureExport.busy && <button onClick={() => setCaptureExport(null)}>Dismiss</button>}
-            </div>}
-            {closedWorkspace && closedWorkspace.projectId === project?.id && <div className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{compositionName(closedWorkspace.id, closedWorkspace.projectId)} is closed. Its files, sessions and conversations are unchanged.</p><button onClick={reopenWorkspace}>Undo</button><button className="shell-quiet" aria-label="Dismiss" onClick={() => setClosedWorkspace(null)}><Icon name="close" size={14} /></button></div>}
-            {removedProject && <div className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{name(removedProject.project)} is removed from Rho{runningWords(removedProject.stopped) ? ', with ' + runningWords(removedProject.stopped) + ' stopped' : ''}. Its folder and files are as they were.</p><button onClick={restoreProject}>Undo</button><button className="shell-quiet" aria-label="Dismiss" onClick={() => setRemovedProject(null)}><Icon name="close" size={14} /></button></div>}
+            <AnimatePresence initial={false}>
+              {notice && <motion.div key="notice" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{notice}</p><button onClick={() => setNotice('')}>Dismiss</button></motion.div>}
+              {captureExport && <motion.div key="capture" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className={'offline-bar ' + (captureExport.error ? '' : 'notice-bar capture-export-bar')} role={captureExport.error ? 'alert' : 'status'}>
+                <Icon name={captureExport.error ? 'offline' : captureExport.busy ? 'refresh' : 'check'} size={17} />
+                <p>{captureExport.busy ? `Exporting ${captureExport.label}…`
+                  : captureExport.error ? `${captureExport.label} failed: ${captureExport.error}`
+                  : <>Exported {captureExport.label} to <code>{captureExport.primaryPath ?? captureExport.destination}</code>{captureExport.partialReason ? ` (${captureExport.partialReason})` : ''}</>}</p>
+                {!captureExport.busy && captureExport.primaryPath && captureExport.format === 'png' && <button onClick={() => showPath(captureExport.primaryPath!)}>Open</button>}
+                {!captureExport.busy && <button onClick={() => setCaptureExport(null)}>Dismiss</button>}
+              </motion.div>}
+              {closedWorkspace && closedWorkspace.projectId === project?.id && <motion.div key="closed-ws" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{compositionName(closedWorkspace.id, closedWorkspace.projectId)} is closed. Its files, sessions and conversations are unchanged.</p><button onClick={reopenWorkspace}>Undo</button><button className="shell-quiet" aria-label="Dismiss" onClick={() => setClosedWorkspace(null)}><Icon name="close" size={14} /></button></motion.div>}
+              {removedProject && <motion.div key="removed-proj" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{name(removedProject.project)} is removed from Rho{runningWords(removedProject.stopped) ? ', with ' + runningWords(removedProject.stopped) + ' stopped' : ''}. Its folder and files are as they were.</p><button onClick={restoreProject}>Undo</button><button className="shell-quiet" aria-label="Dismiss" onClick={() => setRemovedProject(null)}><Icon name="close" size={14} /></button></motion.div>}
+            </AnimatePresence>
             {screen === 'project' && snapshot?.presentation?.pending && <div className="offline-bar" role="status"><p>New output is ready. Your current views are kept.</p><button onClick={() => showSection('files')}>Show files</button></div>}
-            {(phase === 'offline' || reconnecting) && <div className="offline-bar" role="alert"><Icon name="offline" size={17} /><p>{reconnecting ? 'Reconnecting. ' : "Can't reach Rho. "}{seen}</p><button disabled={reconnecting} onClick={reread}>Reconnect</button></div>}
+            {(phase === 'offline' || reconnecting) && <div className="offline-bar" role="alert"><Icon name="offline" size={17} /><p>{reconnecting ? 'Reconnecting. ' : "Can't reach Rho. "}{seen}</p><ActionButton loading={reconnecting} loadingLabel="Reconnecting…" onClick={reread}>Reconnect</ActionButton></div>}
+            <motion.div
+              key={appPage + ':' + (project?.id ?? '')}
+              className="rho-view-stage"
+              initial={pageDir !== 0 ? { opacity: 0.72, x: pageDir > 0 ? 18 : -18 } : false}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.18, ease: easings.outExpo }}
+            >
             {screen === 'processes' && !link ? <Suspense fallback={<Loading text="Reading local processes…" />}><ProcessesPage client={client!} onReport={r => setProcessSummary(r.summary)} back={project ? { label: 'Back to ' + name(project), run: () => { setScreen('project'); setMainFocus(true); } } : { label: 'Back to projects', run: goHome }} /></Suspense>
               : screen === 'home' || !project ? <Home client={client!} projects={projects} folder={folder} focusRequest={homeFocus} onFocused={() => setHomeFocus(false)} onChoose={chooseProject} onOpened={opened} onRemove={link ? undefined : removeProject} onAccessEnded={() => useLocalAccess('That access has ended. This tab uses this machine.')} />
               : !snapshot ? (projectLoadError || phase === 'offline' || project.missingRoot ? <div className="studio-empty project-error-state" role="alert">
@@ -1349,10 +1380,13 @@ function App() {
               : section === 'graph' ? <Suspense fallback={<Loading text="Opening the graph…" />}><WorkGraph initialResource={graphResource} client={client!} snapshot={snapshot} files={files} agentNow={agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
                   onFollow={() => follow()} onStopFollowing={() => setFollowing(false)} onStudio={layout} workspace={sharedWorkspace} onAbout={about} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense>
               : <Suspense fallback={<Loading text="Opening project…" />}><ProjectOverview key={project.id} section={section} notesText={notes.text} workspace={sharedWorkspace} onExplore={exploreFile} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
+            </motion.div>
           </main>
-          {projectVisible && agentOpen && !narrow && <SidePanel label="Agent panel">{agentContents}</SidePanel>}
-          {projectVisible && notesOpen && !narrow && notesContents && <SidePanel label="Notes panel">{notesContents}</SidePanel>}
-          {context && !narrow && <aside id="project-context" className="context-drawer inspector-pane" aria-label={feedbackContext ? 'Your question' : 'Context and access'}><div className="drawer-heading"><h2>{feedbackContext ? 'Your question' : 'Connection & access'}</h2><button className="icon-button" aria-label="Close context" onClick={() => { setContext(false); contextTrigger.current?.focus(); }}><Icon name="close" size={18} /></button></div>{contextSections}</aside>}
+          <AnimatePresence initial={false}>
+            {projectVisible && agentOpen && !narrow && <SidePanel key="side-agent" label="Agent panel">{agentContents}</SidePanel>}
+            {projectVisible && notesOpen && !narrow && notesContents && <SidePanel key="side-notes" label="Notes panel">{notesContents}</SidePanel>}
+            {context && !narrow && <motion.aside key="side-context" id="project-context" className="context-drawer inspector-pane" aria-label={feedbackContext ? 'Your question' : 'Context and access'} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} transition={{ duration: 0.2, ease: easings.outExpo }}><div className="drawer-heading"><h2>{feedbackContext ? 'Your question' : 'Connection & access'}</h2><button className="icon-button" aria-label="Close context" onClick={() => { setContext(false); contextTrigger.current?.focus(); }}><Icon name="close" size={18} /></button></div>{contextSections}</motion.aside>}
+          </AnimatePresence>
         </div>
       </div>
     </div>
@@ -1365,7 +1399,7 @@ function App() {
       {removing && <><h2 id="remove-title">Remove {name(removing.project)} from Rho?</h2>
         <p id="remove-body">Rho is running work in it: {runningWords(removing.running)}. Removing the project stops {removing.running.conversations + removing.running.sessions + removing.running.terminals + removing.running.commands === 1 ? 'it' : 'each'}{removing.running.sessions ? ', and the values in a stopped session are gone' : ''}. The folder and its files are not touched.</p>
         {removing.problem && <p className="inline-error" role="alert">{removing.problem}</p>}
-        <div className="dialog-actions"><button disabled={removing.busy} onClick={() => setRemoving(null)}>Cancel</button><button className="danger" disabled={removing.busy} onClick={() => removeProject(removing.project, true)}>{removing.busy ? 'Stopping…' : 'Stop and remove'}</button></div></>}
+        <div className="dialog-actions"><button disabled={removing.busy} onClick={() => setRemoving(null)}>Cancel</button><HoldButton className="danger" durationMs={700} holdHint="Hold to stop & remove…" loading={removing.busy} loadingLabel="Stopping…" onConfirm={() => removeProject(removing.project, true)}>Hold to stop &amp; remove</HoldButton></div></>}
     </dialog>
     <dialog ref={confirmDialog} className="confirm" aria-labelledby="disconnect-title" aria-describedby="disconnect-body" onCancel={() => setConfirming(false)} onClose={() => { setConfirming(false); confirmReturn.current?.focus(); }}>
       <h2 id="disconnect-title">Use this machine's access?</h2><p id="disconnect-body">This tab stops using its link and keeps working as this machine. Open projects, unsaved edits and running work are unchanged.</p><div className="dialog-actions"><button onClick={() => setConfirming(false)}>Cancel</button><button className="danger" onClick={() => useLocalAccess('This tab now uses this machine.')}>Use this machine</button></div>
@@ -1384,7 +1418,7 @@ function doing(now: AgentNow, root?: string) {
 function StudioEmpty({ root, agent, operatingCount = 0, operatingNames = [], following, onAgent, onFiles, add }: { root: string; agent: AgentNow | null; operatingCount?: number; operatingNames?: readonly string[]; following: boolean; onAgent: () => void; onFiles: () => void; add?: ReactNode }) {
   const working = !!agent?.running || operatingCount > 0;
   // A workspace the person may arrange offers its views, as an empty one does.
-  if (add && !working) return <div className="studio-empty page-empty"><span className="empty-symbol"><Icon name="layout" size={26} stroke={1.5} /></span><h2>This workspace is empty</h2><p>Put the Notebook here to work in the live R and Python sessions, or a project file to look at it beside them.</p>{add}</div>;
+  if (add && !working) return <div className="studio-empty page-empty rho-grid-crosshair"><span className="empty-symbol"><Icon name="layout" size={26} stroke={1.5} /></span><h2>This workspace is empty</h2><p>Put the Notebook here to work in the live R and Python sessions, or a project file to look at it beside them.</p>{add}</div>;
   const heading = operatingCount > 1
     ? `${operatingCount} Agents are working`
     : agent?.running
@@ -1399,7 +1433,7 @@ function StudioEmpty({ root, agent, operatingCount = 0, operatingNames = [], fol
       : operatingCount === 1
         ? 'Click the active Agent above to inspect its recent calls or open files here.'
         : 'Files the Agent reads or changes open here while you follow it. You can also open files from Sources.';
-  return <div className="studio-empty">
+  return <div className="studio-empty rho-grid-crosshair">
     <span className="empty-symbol">{working ? <span className="pulse-dot large" aria-hidden="true" /> : <Icon name="layout" size={26} stroke={1.5} />}</span>
     <h2>{heading}</h2>
     <p>{body}</p>
@@ -1425,12 +1459,12 @@ function SidePanel({ label, children }: { label: string; children: ReactNode }) 
     handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', stop); handle.addEventListener('pointercancel', stop);
   }
   const shown = Math.min(width, widest());
-  return <aside className="inspector-pane side-panel" aria-label={label} style={{ flexBasis: shown, width: shown }}>
+  return <motion.aside className="inspector-pane side-panel" aria-label={label} style={{ flexBasis: shown, width: shown }} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} transition={{ duration: 0.2, ease: easings.outExpo }}>
     <div className="panel-resizer" role="separator" aria-orientation="vertical" aria-label={'Resize ' + label} tabIndex={0} aria-valuemin={panelWidths.min} aria-valuemax={widest()} aria-valuenow={shown}
       onPointerDown={drag} onDoubleClick={() => set(panelWidths.initial)}
       onKeyDown={event => { const step = event.key === 'ArrowLeft' ? panelWidths.step : event.key === 'ArrowRight' ? -panelWidths.step : 0; if (step) { event.preventDefault(); set(shown + step); } }} />
     <div className="side-panel-body">{children}</div>
-  </aside>;
+  </motion.aside>;
 }
 
 // A modal overlay below 768. Focus stays inside; Escape, the backdrop or its own button closes it,
@@ -1447,4 +1481,4 @@ function Overlay({ className, label, returnFocus, onClose, children }: { classNa
   return <dialog ref={ref} className={className} aria-label={label} onClose={onClose}
     onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>{children}</dialog>;
 }
-createRoot(document.getElementById('root')!).render(<App />);
+createRoot(document.getElementById('root')!).render(<MotionConfig reducedMotion="user"><App /></MotionConfig>);

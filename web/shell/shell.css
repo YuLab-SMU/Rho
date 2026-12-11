@@ -16,15 +16,17 @@
 /* Tabs and + stay on one fixed 40px strip; pane actions (Split, Maximize) stay permanently
    anchored on the right edge instead of wrapping to a second row in split panes. */
 .shell-tabstrip { --tabs: 1; display: flex; align-self: stretch; align-items: stretch; flex: 1 1 auto; min-width: 0; }
-.shell-tabs { display: flex; align-items: stretch; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.shell-tabs { display: flex; align-items: stretch; flex: 0 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 8px; }
 /* A strip that scrolls fades where tabs go on, instead of a scrollbar that would add to its height. */
 .shell-tabs:has(> .shell-tab + .shell-tab)[data-overflow=end] { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
 .shell-tabs:has(> .shell-tab + .shell-tab)[data-overflow=start] { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
 .shell-tabs:has(> .shell-tab + .shell-tab)[data-overflow=both] { -webkit-mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 /* Tabs keep readable names and scroll horizontally when numerous, with a compact tab-picker menu beside them. */
-.shell-tab { position: relative; display: flex; align-items: stretch; flex: 0 0 auto; min-width: 0; max-width: 220px; border-bottom: 2px solid transparent; }
+.shell-tab { position: relative; display: flex; align-items: stretch; flex: 0 0 auto; min-width: 0; max-width: 220px; border-bottom: 2px solid transparent; scroll-snap-align: start; transition: margin-left var(--dur-fast) var(--ease-out-expo), background-color var(--dur-fast) var(--ease-out-expo); }
+.shell-tab.is-making-room { margin-left: 10px; }
 .shell-tab:only-child { flex: 0 1 auto; }
-.shell-tab:has([aria-selected=true]), .shell-tab:has(.shell-tab-editing) { flex: 0 0 auto; border-bottom-color: var(--color-accent); }
+.shell-tab:has([aria-selected=true]), .shell-tab:has(.shell-tab-editing) { flex: 0 0 auto; border-bottom-color: transparent; }
+.shell-tab:has(.shell-tab-editing) { border-bottom-color: var(--color-accent); }
 .shell-tab:only-child:has([aria-selected=true]):not(:has(.shell-tab-editing)) { flex: 0 1 auto; }
 .shell-tab:hover { background: var(--color-hover); }
 .shell-tab > [role=tab] { flex: 1 1 auto; justify-content: flex-start; min-width: 0; min-height: 38px; padding: 0 11px; border: 0; border-radius: 0; background: transparent; font-size: 13px; font-weight: 400; color: var(--color-meta); white-space: nowrap; }
@@ -75,7 +77,7 @@
 .shell-tab[data-drop=before]::before { content: ''; position: absolute; top: 7px; bottom: 7px; left: -1px; width: 2px; border-radius: 1px; background: var(--color-accent); pointer-events: none; }
 .shell-tabstrip[data-drop=end] > .shell-tabs::after { content: ''; position: sticky; right: 0; flex: none; width: 2px; margin: 7px 0 7px 1px; border-radius: 1px; background: var(--color-accent); pointer-events: none; }
 .shell-drop { position: absolute; inset: 0; z-index: 6; }
-.shell-drop-preview { position: absolute; inset: 0; opacity: 0; border: 2px solid var(--color-accent); border-radius: 6px; background: color-mix(in srgb, var(--color-accent) 12%, transparent); pointer-events: none; transition: inset 0.08s ease, opacity 0.08s ease; }
+.shell-drop-preview { position: absolute; inset: 0; opacity: 0; border: 2px solid var(--color-accent); border-radius: 6px; background: color-mix(in srgb, var(--color-accent) 12%, transparent); pointer-events: none; transition: inset 0.16s var(--ease-out-expo), opacity 0.14s var(--ease-out-expo); }
 .shell-drop[data-zone] .shell-drop-preview { opacity: 1; }
 .shell-drop[data-zone=center] .shell-drop-preview { inset: 6px; }
 .shell-drop[data-zone=left] .shell-drop-preview { inset: 6px 50% 6px 6px; }

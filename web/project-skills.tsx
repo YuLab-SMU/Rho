@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { motion } from 'motion/react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contract.generated.js';
 import { when } from './home.js';
@@ -6,6 +7,7 @@ import { Icon } from './icons.js';
 import { AgentMarkdown } from './markdown.js';
 import { askCell } from '@rho-workspace/plugin-kernel/ui';
 import { didWhat, failure, headline, skillPath, skillTitle, askedSkill, answeredSkill, useAuthor, useSkillList, type Author, type SkillList } from './skills-work.js';
+import { ActionButton, easings, RollingNumber, springs } from './ui/index.js';
 import './skills.css';
 
 // How work is done in this project: the skills every Agent here reads, as the person and their
@@ -37,28 +39,38 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
   const choose = (next: string) => { setChosen(next); setShowing(true); };
   const latest = newest?.last;
   return <section className="project-page skills-page" aria-labelledby="skills-title">
-    <header className="page-heading"><div><h1 id="skills-title">Skills</h1>
+    <header className="page-heading skills-page-heading"><div><h1 id="skills-title">Skills</h1>
       {list && skills.length === 0 && <p>How work is done in this project, read by every Agent here</p>}
-      {list && skills.length > 0 && <p>{skills.length} {skills.length === 1 ? 'skill' : 'skills'} every Agent here reads{latest ? ` · ${latest.kind === 'outside' ? skillTitle(newest!.name) + ' was changed outside Rho' : author(latest.by).name + ' ' + subtitleVerb[latest.kind] + ' ' + skillTitle(newest!.name)} ${when(latest.at).text.toLowerCase()}` : ''}</p>}
+      {list && skills.length > 0 && <p><RollingNumber value={skills.length} /> {skills.length === 1 ? 'skill' : 'skills'} every Agent here reads{latest ? ` · ${latest.kind === 'outside' ? skillTitle(newest!.name) + ' was changed outside Rho' : author(latest.by).name + ' ' + subtitleVerb[latest.kind] + ' ' + skillTitle(newest!.name)} ${when(latest.at).text.toLowerCase()}` : ''}</p>}
     </div>
     {onRhoSkills && <div className="skills-head-links"><button className="small-button" onClick={onRhoSkills}><Icon name="tool" size={14} />Built-in Rho Skills</button></div>}
     </header>
     {problem && <div className="inline-error" role="alert"><p>The skills could not be read. {problem}</p><button onClick={() => void again()}>Try again</button></div>}
     {!list && !problem ? <p className="quiet-empty" role="status">Reading the skills…</p>
-      : list && <div className={'skills-layout' + (showing && name ? ' showing' : '') + (name ? '' : ' none-yet')}>
-        <nav className="skills-index" aria-label="Skills">
-          {skills.length > 0 ? <ul className="skills-list">{skills.map(s => <li key={s.name}><SkillRow skill={s} current={s.name === name} author={author} onChoose={() => choose(s.name)} /></li>)}</ul>
-            : <div className="skills-empty">
+      : list && !name ? <div className="skills-empty rho-grid-crosshair">
+          <div className="skills-empty-head">
+            <span className="skills-empty-mark" aria-hidden="true"><Icon name="book" size={18} /></span>
+            <div>
               <h2>No project skills yet</h2>
-              <p>When you correct how your Agent works, or it finds why something failed, it records that here, and the next conversation starts from it. You can also tell it directly:</p>
-              <ul>{['For this project we report proportions as percentages.', 'Remember how we filter the cells, so the next analysis does the same.'].map(t => <li key={t}>“{t}”</li>)}</ul>
-              {onAskAgent && <div className="skills-empty-actions"><button className="primary small-button" onClick={onAskAgent}><Icon name="chat" size={14} />Tell the Agent a convention</button>{onRhoSkills && <button className="small-button" onClick={onRhoSkills}><Icon name="tool" size={14} />Browse built-in Rho Skills</button>}</div>}
-              <small>Skills are kept as SKILL.md files in .claude/skills in the project folder. Claude Code reads them by itself; other Agents read them through Rho.</small>
-            </div>}
-          {removed.length > 0 && <details className="skills-removed" open={removed.some(s => s.name === name)}>
-            <summary><Twisty />Removed <span className="section-count">{removed.length}</span></summary>
-            <ul className="skills-list">{removed.map(s => <li key={s.name}><SkillRow skill={s} current={s.name === name} author={author} onChoose={() => choose(s.name)} /></li>)}</ul>
-          </details>}
+              <p>When you correct how your Agent works, or it finds why something failed, it records that here so the next conversation starts from it.</p>
+            </div>
+          </div>
+          <ul className="skills-empty-examples" aria-label="Example conventions to tell the Agent">
+            {['For this project we report proportions as percentages.', 'Remember how we filter the cells, so the next analysis does the same.'].map(t => <li key={t}><Icon name="prompt" size={13} /><span>“{t}”</span></li>)}
+          </ul>
+          {onAskAgent && <div className="skills-empty-actions"><button className="primary small-button" onClick={onAskAgent}><Icon name="chat" size={14} />Tell the Agent a convention</button></div>}
+          <small>Saved as <code>SKILL.md</code> files under <code>.claude/skills/</code>. Claude Code loads them natively; other Agents read them through Rho.</small>
+        </div>
+      : list && <div className={'skills-layout' + (showing && name ? ' showing' : '')}>
+        <nav className="skills-index" aria-label="Skills">
+          <div className="skills-index-sticky">
+            <div className="skills-index-head"><h2>Project skills</h2><span><RollingNumber value={skills.length} /></span></div>
+            {skills.length > 0 && <ul className="skills-list">{skills.map(s => <li key={s.name}><SkillRow skill={s} current={s.name === name} author={author} onChoose={() => choose(s.name)} /></li>)}</ul>}
+            {removed.length > 0 && <details className="skills-removed" open={removed.some(s => s.name === name)}>
+              <summary><Twisty />Removed <span className="section-count"><RollingNumber value={removed.length} /></span></summary>
+              <ul className="skills-list">{removed.map(s => <li key={s.name}><SkillRow skill={s} current={s.name === name} author={author} onChoose={() => choose(s.name)} /></li>)}</ul>
+            </details>}
+          </div>
         </nav>
         {name && <SkillDetail key={name} client={client} snapshot={snapshot} name={name} summary={[...skills, ...removed].find(s => s.name === name)!} author={author}
           onBack={() => setShowing(false)} onPath={onPath} onConversation={onConversation} onNotebook={onNotebook} onChanged={() => void again()} />}
@@ -69,6 +81,7 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
 function SkillRow({ skill, current, author, onChoose }: { skill: Summary; current: boolean; author: (by: string) => Author; onChoose: () => void }) {
   const last = skill.last;
   return <button className="skills-row" aria-current={current ? 'true' : undefined} onClick={onChoose} title={skillPath(skill.name)}>
+    {current && <motion.span layoutId="project-skills-active-bar" className="skills-row-bar" transition={springs.snappy} aria-hidden="true" />}
     <strong>{skillTitle(skill.name)}</strong>
     {skill.description && <span className="skills-row-desc">{skill.description}</span>}
     <small>{skill.problem ? <span className="skills-row-problem">{skill.problem}</span>
@@ -99,7 +112,13 @@ function SkillDetail({ client, snapshot, name, summary, author, onBack, onPath, 
     return a.conversationId ? <button className="text-button skills-who" onClick={() => onConversation(a.conversationId!)} title="Open the conversation">{name}</button> : name; };
   const conversations = new Set((snapshot.conversations ?? []).map(c => c.conversationId));
   const evidence = (e: Evidence) => <EvidenceChip key={e.kind + e.ref} evidence={e} known={conversations.has(e.ref)} onPath={onPath} onConversation={onConversation} onNotebook={onNotebook} />;
-  return <article className="skills-detail" aria-labelledby="skill-title">
+  return <motion.article
+    className="skills-detail"
+    aria-labelledby="skill-title"
+    initial={{ opacity: 0, x: 18 }}
+    animate={{ opacity: 1, x: 0 }}
+    transition={{ duration: 0.2, ease: easings.outExpo }}
+  >
     <button className="text-button skills-back" onClick={onBack}><Icon name="back" size={14} />All skills</button>
     <header className="skills-detail-head">
       <div><h2 id="skill-title">{skillTitle(name)}</h2>{(read?.skill?.description ?? summary.description) && <p>{read?.skill?.description ?? summary.description}</p>}</div>
@@ -109,7 +128,7 @@ function SkillDetail({ client, snapshot, name, summary, author, onBack, onPath, 
     {!read && !problem && <p className="quiet-empty" role="status">Reading {skillTitle(name)}…</p>}
     {summary.problem && <p className="skills-note" role="status">{summary.problem}</p>}
     {read?.outside && (read.outside.since === null && !newest
-      ? <p className="skills-note" role="status">Written outside Rho. Agents read it as it is; Rho records its changes from the first one made here.</p>
+      ? <div className="skills-banner" role="status"><Icon name="info" size={14} /><span>Written outside Rho. Agents read it as it is; Rho records changes starting from the first edit made here.</span></div>
       : <section className="skills-change outside" aria-label="Changed outside Rho">
         <p className="skills-change-reason">Changed outside Rho since the last recorded change</p>
         <p className="skills-change-meta"><Counts added={read.outside.added} removed={read.outside.removed} /> · Agents read it as it is now; the next change recorded here starts from it</p>
@@ -121,11 +140,11 @@ function SkillDetail({ client, snapshot, name, summary, author, onBack, onPath, 
       {newest.evidence.length > 0 && <div className="skills-evidence">{newest.evidence.map(evidence)}</div>}
       <ChangeDiff change={newest} />
       {(undoable || undoProblem) && <div className="skills-change-actions">
-        {undoable && <button onClick={() => void undo(newest)} disabled={busy}>{busy ? 'Undoing…' : newest.kind === 'removed' ? 'Bring it back' : newest.kind === 'undone' ? 'Put the change back' : 'Undo this change'}</button>}
+        {undoable && <ActionButton loading={busy} loadingLabel="Undoing…" onClick={() => void undo(newest)}>{newest.kind === 'removed' ? 'Bring it back' : newest.kind === 'undone' ? 'Put the change back' : 'Undo this change'}</ActionButton>}
         {undoProblem && <p role="alert">{undoProblem}</p>}
       </div>}
     </section>}
-    {read?.skill ? <section className="skills-text" aria-labelledby="skills-text-title"><h3 id="skills-text-title">What Agents read</h3><AgentMarkdown text={withoutTitle(read.skill.body, name)} streaming={false} /></section>
+    {read?.skill ? <section className="skills-text" aria-labelledby="skills-text-title"><h3 id="skills-text-title">What Agents read</h3><div className="skills-md"><AgentMarkdown text={withoutTitle(read.skill.body, name)} streaming={false} /></div></section>
       : read && <p className="skills-note">This skill was removed. Its changes are kept below.</p>}
     {earlier.length > 0 && <section className="skills-history" aria-labelledby="skills-history-title">
       <h3 id="skills-history-title">Earlier changes</h3>
@@ -143,7 +162,7 @@ function SkillDetail({ client, snapshot, name, summary, author, onBack, onPath, 
       </li>)}</ol>
       {(read?.omitted ?? 0) > 0 && <p className="quiet-empty">{read!.omitted} older {read!.omitted === 1 ? 'change' : 'changes'} kept</p>}
     </section>}
-  </article>;
+  </motion.article>;
 }
 
 const Twisty = () => <span className="skills-twisty" aria-hidden="true"><Icon name="chevron" size={11} stroke={2} /></span>;

@@ -1,5 +1,7 @@
 import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type DragStartEvent } from '@dnd-kit/core';
+import { AnimatePresence, motion } from 'motion/react';
 import type { BrowserClient, CompositionSummary, WorkspaceSnapshot } from '../../src/browser.js';
 import { addBeside, closeView, dockView, groupNode, groupOf, moveGroup, moveTab, moveToEdge, moveView, placeView, regions, resizeSplit, selectionScope, setViewProps, splitView, tabGroups, viewOrder, type LayoutNode, type LayoutTree, type Region, type Side } from '../../src/shell-layout.js';
 import type { Command, CommandGroup } from '../commands.js';
@@ -30,6 +32,7 @@ import { boundResource } from '../executions.js';
 import { AddButton, Slot, Split, TabGroup, place, unplace, useTabOverflow, type Dragged, type DropTarget, type GhostTabItem, type TabDrag, type TabRender, type TabTools } from './regions.js';
 import { useStudioCollab } from '../studio-collab.js';
 import { FloatingMenu, MenuItems, under, type MenuItem, type MenuPoint } from './menu.js';
+import { hudVariants, RollingNumber, springs } from '../ui/index.js';
 import './shell.css';
 
 type Tabs = Extract<Region, { kind: 'tabs' }>;
@@ -267,14 +270,55 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     if (tree && allowed('composition.apply')) resizing.current = setTimeout(() => { const now = treeNow(); void writeLayout(now && resizeSplit(now, splitId, values)); }, 600);
   }
   useEffect(() => () => clearTimeout(resizing.current), []);
-  // A tab or a whole group dragged to another place: the same one conditional write as a layout
-  // command, so the person and the Agent keep arranging one saved layout and either can undo.
+  // A tab or a whole group dragged to another place via dnd-kit pointer sensor:
+  // lifts a crisp floating ghost, leaves a dashed slot at the origin, lets sibling tabs
+  // smoothly make room, and writes the same one conditional layout update on drop.
   const [dragging, setDragging] = useState<{ item: Dragged; target: DropTarget | null } | null>(null);
-  function dropDragged(target: DropTarget) {
-    const item = dragging?.item;
-    setDragging(null);
+  const pointerStart = useRef<{ x: number; y: number } | null>(null);
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
+
+  const hitTestDropTarget = useCallback((item: Dragged, clientX: number, clientY: number): DropTarget | null => {
+    const stageEl = stage.current;
+    if (!stageEl || narrow) return null;
+    const stageRect = stageEl.getBoundingClientRect();
+    if (clientX >= stageRect.left && clientX <= stageRect.right && clientY >= stageRect.top && clientY <= stageRect.bottom) {
+      if (clientX - stageRect.left < 18) return { edge: 'left' };
+      if (stageRect.right - clientX < 18) return { edge: 'right' };
+      if (clientY - stageRect.top < 18) return { edge: 'top' };
+      if (stageRect.bottom - clientY < 18) return { edge: 'bottom' };
+    }
+    const strips = [...stageEl.querySelectorAll<HTMLElement>('[data-tabstrip-group]')];
+    for (const strip of strips) {
+      const groupId = strip.dataset.tabstripGroup;
+      if (!groupId || (item.kind === 'group' && item.id === groupId)) continue;
+      const box = strip.getBoundingClientRect();
+      if (clientX >= box.left && clientX <= box.right && clientY >= box.top - 6 && clientY <= box.bottom + 6) {
+        const tabs = [...strip.querySelectorAll<HTMLElement>('.shell-tab[data-view-id]')];
+        const beforeEl = tabs.find(tab => {
+          const r = tab.getBoundingClientRect();
+          return clientX < r.left + r.width / 2;
+        });
+        return { group: groupId, zone: 'tab', before: beforeEl?.dataset.viewId ?? null };
+      }
+    }
+    const bodies = [...stageEl.querySelectorAll<HTMLElement>('[data-body-group]')];
+    for (const bodyEl of bodies) {
+      const groupId = bodyEl.dataset.bodyGroup;
+      if (!groupId || (item.kind === 'group' && item.id === groupId)) continue;
+      const box = bodyEl.getBoundingClientRect();
+      if (clientX >= box.left && clientX <= box.right && clientY >= box.top && clientY <= box.bottom) {
+        const rx = (clientX - box.left) / Math.max(1, box.width);
+        const ry = (clientY - box.top) / Math.max(1, box.height);
+        const [side, dist] = ([['left', rx], ['right', 1 - rx], ['top', ry], ['bottom', 1 - ry]] as Array<[Side, number]>).sort((a, b) => a[1] - b[1])[0];
+        return { group: groupId, zone: dist < 0.25 ? side : 'center' };
+      }
+    }
+    return null;
+  }, [narrow]);
+
+  function dropDragged(item: Dragged, target: DropTarget) {
     const now = treeNow();
-    if (!item || !now) return;
+    if (!now) return;
     let next: LayoutTree | null = null, bringing: string | undefined;
     if (item.kind === 'group') {
       const region = groups.find(g => g.id === item.id), from = groupNode(item.id);
@@ -295,11 +339,47 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     if (!next) return;
     onPersonMoved?.(); if (bringing) show(bringing); void writeLayout(next);
   }
+
+  function onDndStart(event: DragStartEvent) {
+    const item = event.active.data.current as Dragged | undefined;
+    if (!item) return;
+    const ev = event.activatorEvent as MouseEvent | TouchEvent | null;
+    if (ev && 'clientX' in ev) pointerStart.current = { x: ev.clientX, y: ev.clientY };
+    else if (ev && 'touches' in ev && ev.touches[0]) pointerStart.current = { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
+    else pointerStart.current = null;
+    setMaximized(null);
+    setDragging({ item, target: null });
+  }
+
+  function onDndMove(event: DragMoveEvent) {
+    const item = event.active.data.current as Dragged | undefined;
+    const start = pointerStart.current;
+    if (!item || !start) return;
+    const next = hitTestDropTarget(item, start.x + event.delta.x, start.y + event.delta.y);
+    setDragging(prev => {
+      if (!prev) return prev;
+      if (JSON.stringify(prev.target) === JSON.stringify(next)) return prev;
+      return { ...prev, target: next };
+    });
+  }
+
+  function onDndEnd(_event: DragEndEvent) {
+    const currentDrag = dragging;
+    setDragging(null);
+    pointerStart.current = null;
+    if (currentDrag?.item && currentDrag.target) {
+      dropDragged(currentDrag.item, currentDrag.target);
+    }
+  }
+
+  function onDndCancel() {
+    setDragging(null);
+    pointerStart.current = null;
+  }
+
   const canArrange = !!tree && allowed('composition.apply');
   const drag: TabDrag | undefined = canArrange ? {
     dragging: dragging?.item ?? null, target: dragging?.target ?? null,
-    start: item => { setMaximized(null); setDragging({ item, target: null }); }, end: () => setDragging(null),
-    over: target => setDragging(d => d && { ...d, target }), drop: dropDragged
   } : undefined;
   // Closing a view the person chose: its node leaves the saved layout and its records, input and
   // runs stay with their owners. Undo is offered until the layout changes again.
@@ -615,7 +695,8 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     <Interruption live={live} items={unhidden} onHide={key => setHidden(h => [...h, key])} />
     {layoutProblem && <div className="shell-interruption problem" data-rho-layer="transient" data-rho-interruption="" role="alert"><span className="shell-interruption-text">{layoutProblem}</span><button className="shell-quiet" onClick={() => setLayoutProblem('')}>Dismiss</button></div>}
     <Digest live={live} />
-    <div ref={stage} className="shell-stage" onPointerDownCapture={event => live.hold((event.target as HTMLElement).closest<HTMLElement>('[data-owner-view]')?.dataset.ownerView ?? focused)} onKeyDownCapture={event => { live.hold(focused); if (!event.metaKey && !event.ctrlKey && event.key.length === 1) onPersonMoved?.(); }} onCompositionStartCapture={() => live.hold(focused)}>
+    <DndContext sensors={sensors} onDragStart={onDndStart} onDragMove={onDndMove} onDragEnd={onDndEnd} onDragCancel={onDndCancel}>
+    <div ref={stage} className="shell-stage rho-grid-surface" onPointerDownCapture={event => live.hold((event.target as HTMLElement).closest<HTMLElement>('[data-owner-view]')?.dataset.ownerView ?? focused)} onKeyDownCapture={event => { live.hold(focused); if (!event.metaKey && !event.ctrlKey && event.key.length === 1) onPersonMoved?.(); }} onCompositionStartCapture={() => live.hold(focused)}>
       {contextTarget && feedbackContextActive && feedbackSource && feedbackAllowed && feedbackEntry && snapshot.feedback?.draftDocumentId && createPortal(feedbackLimit ? <section className="unavailable" role="status"><h3>Close a view before opening feedback</h3><p>Existing views and input are kept within this layout's view limit.</p></section> : <feedbackEntry.View key={[snapshot.project.id, snapshot.feedback.taskId, feedbackSource, principalId].join(':')} viewId={'feedback:' + feedbackSource} view={{ id: 'feedback:' + feedbackSource, component: feedbackEntry.component, version: feedbackEntry.componentVersion, props: { title: 'Your question', taskId: snapshot.feedback.taskId, sourceSelectionScope: byId.get(feedbackSource) ? selectionScope(byId.get(feedbackSource)!) : { kind: 'shared', id: feedbackSource } }, bindings: { draft: { kind: 'live-document', documentId: snapshot.feedback.draftDocumentId } } }} projectId={snapshot.project.id} snapshot={snapshot} client={client} active principalId={principalId} contextTarget={null} feedbackConfiguration={{ ...snapshot.feedback, draftDocumentId: snapshot.feedback.draftDocumentId }} />, contextTarget)}
       {!root ? empty ?? <div className="empty"><h2>No views in this layout</h2><p>The saved layout is empty. No view is created automatically.</p></div>
         : narrow ? <section className="shell-group">
@@ -638,12 +719,13 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
                     onDoubleClick={renamable ? event => { event.preventDefault(); event.stopPropagation(); show(id); startNarrowRename(id); } : undefined}
                     onKeyDown={event => { if (event.key === 'F2' && renamable) { event.preventDefault(); startNarrowRename(id); } else if (event.key === 'Delete' && canArrange) { event.preventDefault(); closeTab(id); } }}>{render.title(id)}</button>
                   {canArrange && id === focused && <button className="shell-tab-close" tabIndex={-1} aria-hidden="true" title={'Close ' + title(byId.get(id)!)} onClick={() => closeTab(id)}><Icon name="close" size={12} stroke={2} /></button>}
+                  {id === focused && <motion.span layoutId="rho-shell-tab-bar-narrow" className="shell-tab-indicator" transition={springs.pill} aria-hidden="true" />}
                 </>}
               </div>;
             })}
           </div>
           {order.length > 1 && (narrowOverflow || order.length > 4) && <button ref={narrowMoreBtn} className="shell-tab-more" aria-label={'All ' + order.length + ' tabs'} title={'Switch tab (' + order.length + ')'} aria-haspopup="menu" aria-expanded={!!narrowMoreAt}
-            onClick={event => setNarrowMoreAt(narrowMoreAt ? null : under(event.currentTarget))}><span>{order.length}</span><Icon name="chevron" size={11} /></button>}
+            onClick={event => setNarrowMoreAt(narrowMoreAt ? null : under(event.currentTarget))}><RollingNumber value={order.length} /><Icon name="chevron" size={11} /></button>}
           {canArrange && addView && <AddButton name="Views" content={() => addView(groupNode(groupOf(root, focused)?.id ?? root.id))} />}</div></div>
           {narrowMoreAt && <FloatingMenu at={narrowMoreAt} anchor={narrowMoreBtn.current} label="All tabs" onClose={refocus => { setNarrowMoreAt(null); if (refocus) narrowMoreBtn.current?.focus(); }}>
             <MenuItems items={order.map(id => ({ id: 'ntab-' + id, label: title(byId.get(id)!), icon: id === focused ? 'check' : 'file', run: () => { if (id !== focused) onPersonMoved?.(); show(id); } }))} />
@@ -654,14 +736,27 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
         : draw(alone ?? root)}
       {/* While something is dragged, each side of the whole page takes it as a column or a row. */}
       {drag?.dragging && !narrow && <div className="shell-edges" aria-hidden="true">
-        {(['left', 'right', 'top', 'bottom'] as Side[]).map(side => <div key={side} className="shell-edge" data-side={side} data-over={drag.target && 'edge' in drag.target && drag.target.edge === side ? '' : undefined}
-          onDragOver={event => { event.preventDefault(); event.dataTransfer.dropEffect = 'move'; if (!(drag.target && 'edge' in drag.target && drag.target.edge === side)) drag.over({ edge: side }); }}
-          onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) drag.over(null); }}
-          onDrop={event => { event.preventDefault(); drag.drop({ edge: side }); }} />)}
+        {(['left', 'right', 'top', 'bottom'] as Side[]).map(side => <div key={side} className="shell-edge" data-side={side} data-over={drag.target && 'edge' in drag.target && drag.target.edge === side ? '' : undefined} />)}
         {drag.target && 'edge' in drag.target && <div className="shell-edge-preview" data-side={drag.target.edge} />}
       </div>}
-      {closed && canArrange && <div className="shell-closed" role="status"><span>Closed {closed.label}</span><button className="shell-link" onClick={() => void undoClose()}>Undo</button><button className="shell-quiet" aria-label="Dismiss" onClick={() => setClosed(null)}><Icon name="close" size={13} /></button></div>}
+      <AnimatePresence>
+        {closed && canArrange && <motion.div key={closed.version + closed.label} className="shell-closed" role="status" variants={hudVariants} initial="hidden" animate="visible" exit="exit"><span>Closed {closed.label}</span><button className="shell-link" onClick={() => void undoClose()}>Undo</button><button className="shell-quiet" aria-label="Dismiss" onClick={() => setClosed(null)}><Icon name="close" size={13} /></button></motion.div>}
+      </AnimatePresence>
       {[...seen.current].filter(id => byId.has(id)).map(id => createPortal(body(id), container(id), id))}
     </div>
+    <DragOverlay dropAnimation={{ duration: 190, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}>
+      {dragging?.item.kind === 'view' && byId.has(dragging.item.id) ? (
+        <div className="rho-drag-tab-ghost">
+          {render.icon?.(dragging.item.id)}
+          <span>{title(byId.get(dragging.item.id)!)}</span>
+        </div>
+      ) : dragging?.item.kind === 'group' ? (
+        <div className="rho-drag-tab-ghost">
+          <Icon name="layout" size={14} stroke={2} />
+          <span>{groups.find(g => g.id === dragging.item.id)?.views.length ?? 1} views</span>
+        </div>
+      ) : null}
+    </DragOverlay>
+    </DndContext>
   </section></WorkspaceViewsContext.Provider></ShellContext.Provider>;
 }

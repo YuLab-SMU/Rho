@@ -17,7 +17,7 @@
 .project-switcher-trigger:hover, .project-switcher-trigger[aria-expanded=true] { border-color: var(--color-hairline-strong); background: var(--color-surface); }
 .project-switcher-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .project-switcher-caret { flex: none; display: inline-flex; color: var(--color-meta); }
-.project-switcher-pop { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 45; display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--color-hairline); border-radius: 11px; background: var(--color-surface); box-shadow: 0 14px 36px rgba(20, 30, 25, 0.16); }
+.project-switcher-pop { z-index: 60; display: flex; flex-direction: column; width: 224px; max-width: calc(100vw - 24px); padding: 6px; border: 1px solid var(--color-hairline); border-radius: 11px; background: var(--color-surface); box-shadow: 0 14px 36px rgba(20, 30, 25, 0.16); }
 .project-switcher-head { display: flex; align-items: center; justify-content: space-between; padding: 3px 8px 6px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--color-meta); }
 .project-switcher-list { display: flex; flex-direction: column; gap: 1px; max-height: 260px; overflow-y: auto; }
 .project-switcher-item { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 32px; padding: 5px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--color-muted); font-size: 13px; font-weight: 400; text-align: left; }

@@ -3,6 +3,7 @@ import { shortFileName } from '../src/connection-activity.js';
 import type { StudioAgentItem, StudioAgentsSummary } from '../src/studio-agents.js';
 import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
+import { AnchoredPopover, RollingNumber, ScrollSnapRail } from './ui/index.js';
 import './studio.css';
 
 function relativeTime(iso: string | null, now: number): string {
@@ -68,29 +69,16 @@ export function StudioAgentsBar({
 }) {
   const barRef = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [popLeft, setPopLeft] = useState<number>(14);
+  const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
-  useEffect(() => { setSelectedId(null); }, [projectId]);
+  useEffect(() => { setSelectedId(null); setAnchorEl(null); }, [projectId]);
 
   const visibleAgents = summary.attentionItems;
   const selected = selectedId ? visibleAgents.find(a => a.id === selectedId) ?? null : null;
 
   useEffect(() => {
-    if (!selected) return;
-    setNow(Date.now());
-    const onDown = (event: MouseEvent) => {
-      if (barRef.current && !barRef.current.contains(event.target as Node)) setSelectedId(null);
-    };
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSelectedId(null);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
+    if (selected) setNow(Date.now());
   }, [selected]);
 
   if (!shouldShowStudioAgentsBar(summary, shownProcess)) return null;
@@ -102,17 +90,10 @@ export function StudioAgentsBar({
   function toggleAgent(agent: StudioAgentItem, button: HTMLButtonElement) {
     if (selectedId === agent.id) {
       setSelectedId(null);
+      setAnchorEl(null);
       return;
     }
-    const bar = barRef.current;
-    if (bar) {
-      const barRect = bar.getBoundingClientRect();
-      const btnRect = button.getBoundingClientRect();
-      const popWidth = Math.min(340, Math.max(240, barRect.width - 24));
-      const ideal = btnRect.left - barRect.left;
-      const clamped = Math.max(12, Math.min(ideal, barRect.width - popWidth - 12));
-      setPopLeft(Math.round(clamped));
-    }
+    setAnchorEl(button);
     setNow(Date.now());
     setSelectedId(agent.id);
   }
@@ -126,14 +107,14 @@ export function StudioAgentsBar({
         {operatingCount > 0 ? <span className="pulse-dot" aria-hidden="true" /> : <span className={'status-dot ' + (rejectedCount > 0 ? 'warn' : 'live')} aria-hidden="true" />}
         <span>
           {operatingCount > 0
-            ? `${operatingCount} operating`
+            ? <><RollingNumber value={operatingCount} /> operating</>
             : rejectedCount > 0
-              ? `${rejectedCount} refused`
-              : `${summary.items.length} ${summary.items.length === 1 ? 'Agent' : 'Agents'}`}
+              ? <><RollingNumber value={rejectedCount} /> refused</>
+              : <><RollingNumber value={summary.items.length} /> {summary.items.length === 1 ? 'Agent' : 'Agents'}</>}
         </span>
       </div>
 
-      <div className="studio-agents-rail" role="list" aria-label="Agents operating on this project">
+      <ScrollSnapRail className="studio-agents-rail" snap="proximity" align="center" role="list" aria-label="Agents operating on this project">
         {visibleAgents.map(agent => {
           const isCurrent = !!(shownProcess && agent.conversationId === shownProcess);
           const isSelected = selected?.id === agent.id;
@@ -160,25 +141,29 @@ export function StudioAgentsBar({
             </button>
           );
         })}
-      </div>
+      </ScrollSnapRail>
 
       <button
         type="button"
         className="text-button studio-agents-more"
         title="Open Connection & access drawer to see all external Agents and recent operations"
-        onClick={() => { setSelectedId(null); onOpenConnect(); }}
+        onClick={() => { setSelectedId(null); setAnchorEl(null); onOpenConnect(); }}
       >
-        <span>Activity{totalOps > 0 ? ` (${totalOps})` : ''}</span>
+        <span>Activity{totalOps > 0 ? <> (<RollingNumber value={totalOps} />)</> : ''}</span>
         <Icon name="chevron" size={12} />
       </button>
 
-      {selected && (
-        <div
-          className="studio-agent-pop"
-          role="dialog"
-          aria-label={`${selected.name} activity in Studio`}
-          style={{ left: popLeft }}
-        >
+      <AnchoredPopover
+        open={!!selected}
+        anchor={anchorEl}
+        placement="bottom-start"
+        sideOffset={6}
+        className="studio-agent-pop"
+        role="dialog"
+        label={selected ? `${selected.name} activity in Studio` : 'Agent activity in Studio'}
+        onClose={refocus => { setSelectedId(null); if (refocus) anchorEl?.focus({ preventScroll: true }); }}
+      >
+        {selected && (<>
           <div className="studio-agent-pop-head">
             <span className={'studio-agent-pop-icon state-' + selected.status} aria-hidden="true">
               <ProviderMark name={selected.markName} size={20} />
@@ -332,8 +317,8 @@ export function StudioAgentsBar({
               All connections
             </button>
           </div>
-        </div>
-      )}
+        </>)}
+      </AnchoredPopover>
     </div>
   );
 }

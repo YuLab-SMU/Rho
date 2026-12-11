@@ -1,0 +1,251 @@
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
+import { autoUpdate, computePosition, flip, offset, shift, size, type Placement, type VirtualElement } from '@floating-ui/dom';
+import { AnimatePresence, motion } from 'motion/react';
+import { popoverVariants } from './motion.js';
+
+export type AnchorTarget = Element | VirtualElement | null | undefined;
+
+export interface AnchoredPosition {
+  x: number;
+  y: number;
+  placement: Placement;
+  transformOrigin: string;
+  maxHeight?: number;
+  ready: boolean;
+}
+
+/**
+ * Compute CSS transform-origin so the floating layer expands directly from
+ * the anchor button or point, even after flip() or shift() keeps it in view.
+ */
+export function computeTransformOrigin(
+  placement: Placement,
+  anchorRect: DOMRect | { left: number; top: number; width: number; height: number; right: number; bottom: number },
+  popX: number,
+  popY: number,
+  popWidth: number,
+  popHeight: number,
+): string {
+  const [side] = placement.split('-') as ['top' | 'bottom' | 'left' | 'right'];
+  const anchorCx = anchorRect.left + anchorRect.width / 2;
+  const anchorCy = anchorRect.top + anchorRect.height / 2;
+  const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
+  if (side === 'top' || side === 'bottom') {
+    const ox = popWidth > 0 ? clamp(Math.round(anchorCx - popX), 12, Math.max(12, popWidth - 12)) : 0;
+    return `${ox}px ${side === 'bottom' ? '0%' : '100%'}`;
+  }
+  const oy = popHeight > 0 ? clamp(Math.round(anchorCy - popY), 12, Math.max(12, popHeight - 12)) : 0;
+  return `${side === 'right' ? '0%' : '100%'} ${oy}px`;
+}
+
+export function virtualPoint(x: number, y: number, width = 0, height = 0): VirtualElement {
+  return {
+    getBoundingClientRect() {
+      return {
+        x,
+        y,
+        left: x,
+        top: y,
+        right: x + width,
+        bottom: y + height,
+        width,
+        height,
+        toJSON() { return this; },
+      } as DOMRect;
+    },
+  };
+}
+
+export function useAnchoredFloating({
+  open,
+  anchor,
+  floatingRef,
+  placement = 'bottom-start',
+  sideOffset = 6,
+  padding = 8,
+  matchWidth = false,
+  maxHeightCap = 520,
+}: {
+  open: boolean;
+  anchor: AnchorTarget;
+  floatingRef: React.RefObject<HTMLElement | null>;
+  placement?: Placement;
+  sideOffset?: number;
+  padding?: number;
+  matchWidth?: boolean;
+  maxHeightCap?: number;
+}): AnchoredPosition {
+  const [pos, setPos] = useState<AnchoredPosition>({
+    x: 0,
+    y: 0,
+    placement,
+    transformOrigin: placement.startsWith('top') ? '50% 100%' : '50% 0%',
+    ready: false,
+  });
+
+  useLayoutEffect(() => {
+    const floating = floatingRef.current;
+    if (!open || !anchor || !floating) {
+      if (!open) setPos(prev => (prev.ready ? { ...prev, ready: false } : prev));
+      return;
+    }
+
+    let alive = true;
+    const update = () => {
+      if (!alive || !floatingRef.current) return;
+      void computePosition(anchor, floatingRef.current, {
+        strategy: 'fixed',
+        placement,
+        middleware: [
+          offset(sideOffset),
+          flip({ padding }),
+          shift({ padding }),
+          size({
+            padding,
+            apply({ availableHeight, rects, elements }) {
+              const capped = Math.max(120, Math.min(maxHeightCap, Math.floor(availableHeight)));
+              elements.floating.style.maxHeight = `${capped}px`;
+              if (matchWidth && rects.reference.width > 0) {
+                elements.floating.style.minWidth = `${Math.round(rects.reference.width)}px`;
+              }
+            },
+          }),
+        ],
+      }).then(({ x, y, placement: actual }) => {
+        if (!alive || !floatingRef.current) return;
+        const anchorRect = anchor.getBoundingClientRect();
+        const popW = floatingRef.current.offsetWidth;
+        const popH = floatingRef.current.offsetHeight;
+        const origin = computeTransformOrigin(actual, anchorRect, x, y, popW, popH);
+        setPos({
+          x: Math.round(x),
+          y: Math.round(y),
+          placement: actual,
+          transformOrigin: origin,
+          ready: true,
+        });
+      });
+    };
+
+    if (anchor instanceof Element) {
+      return autoUpdate(anchor, floating, update);
+    }
+    update();
+    addEventListener('resize', update);
+    addEventListener('scroll', update, true);
+    return () => {
+      alive = false;
+      removeEventListener('resize', update);
+      removeEventListener('scroll', update, true);
+    };
+  }, [open, anchor, placement, sideOffset, padding, matchWidth, maxHeightCap]);
+
+  return pos;
+}
+
+export function AnchoredPopover({
+  open,
+  anchor,
+  placement = 'bottom-start',
+  sideOffset = 6,
+  matchWidth = false,
+  maxHeightCap = 520,
+  role = 'dialog',
+  label,
+  className,
+  portal = true,
+  onClose,
+  onKeyDown,
+  onClick,
+  autoFocusFirst = false,
+  style,
+  children,
+}: {
+  open: boolean;
+  anchor: AnchorTarget;
+  placement?: Placement;
+  sideOffset?: number;
+  matchWidth?: boolean;
+  maxHeightCap?: number;
+  role?: 'menu' | 'dialog' | 'listbox';
+  label: string;
+  className?: string;
+  portal?: boolean;
+  onClose: (refocus: boolean) => void;
+  onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
+  onClick?: (event: React.MouseEvent<HTMLDivElement>) => void;
+  autoFocusFirst?: boolean;
+  style?: CSSProperties;
+  children: ReactNode;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const pos = useAnchoredFloating({
+    open,
+    anchor,
+    floatingRef: ref,
+    placement,
+    sideOffset,
+    matchWidth,
+    maxHeightCap,
+  });
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (event: PointerEvent) => {
+      const target = event.target as Node;
+      const inAnchor = anchor instanceof Element && anchor.contains(target);
+      if (!ref.current?.contains(target) && !inAnchor) onClose(false);
+    };
+    const onEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape' && !event.defaultPrevented) {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose(true);
+      }
+    };
+    document.addEventListener('pointerdown', onPointer, true);
+    document.addEventListener('keydown', onEscape);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer, true);
+      document.removeEventListener('keydown', onEscape);
+    };
+  }, [open, anchor, onClose]);
+
+  useEffect(() => {
+    if (open && pos.ready && autoFocusFirst) {
+      ref.current?.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]')?.focus({ preventScroll: true });
+    }
+  }, [open, pos.ready, autoFocusFirst]);
+
+  const content = (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          ref={ref}
+          className={'rho-anchored-pop' + (className ? ' ' + className : '')}
+          role={role}
+          aria-label={label}
+          data-placement={pos.placement}
+          variants={popoverVariants}
+          initial="hidden"
+          animate={pos.ready ? 'visible' : 'hidden'}
+          exit="exit"
+          style={{
+            position: 'fixed',
+            left: pos.x,
+            top: pos.y,
+            transformOrigin: pos.transformOrigin,
+            ...style,
+          }}
+          onKeyDown={onKeyDown}
+          onClick={onClick}
+        >
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
+  return portal && typeof document !== 'undefined' ? createPortal(content, document.body) : content;
+}

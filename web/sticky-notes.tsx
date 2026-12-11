@@ -407,10 +407,15 @@ export function StickyNoteCard({
         const vh = typeof window !== 'undefined' ? window.innerHeight : 900;
         const w = cardRef.current?.offsetWidth || 276;
         const h = cardRef.current?.offsetHeight || 180;
+        const left = Math.max(10, Math.min(vw - w - 10, basePos.left + dragOffset.dx));
+        const top = Math.max(46, Math.min(vh - Math.min(h, vh - 58) - 10, basePos.top + dragOffset.dy));
+        const originX = spot ? Math.max(0, Math.min(w, Math.round((spot.left + spot.right) / 2 - left))) : 0;
+        const originY = spot ? Math.max(0, Math.min(h, Math.round((spot.top + spot.bottom) / 2 - top))) : 0;
         return {
           position: 'fixed',
-          left: Math.max(10, Math.min(vw - w - 10, basePos.left + dragOffset.dx)),
-          top: Math.max(46, Math.min(vh - Math.min(h, vh - 58) - 10, basePos.top + dragOffset.dy)),
+          left,
+          top,
+          transformOrigin: `${originX}px ${originY}px`,
           zIndex: dragging ? 72 : pinnedOnScreen ? 64 : 66,
           ...style,
         };

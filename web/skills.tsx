@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
+import { motion } from 'motion/react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contract.generated.js';
 import { Icon, type IconName } from './icons.js';
 import { AgentMarkdown } from './markdown.js';
 import { failure } from './skills-work.js';
+import { ActionButton, easings, RollingNumber, ScrollSnapRail, springs } from './ui/index.js';
 import './skills.css';
 
 type OperationSummary = NonNullable<WorkspaceSnapshot['catalog']['skills']>[number];
@@ -96,33 +98,47 @@ export function RhoSkillsPage({ client, snapshot, onProjectSkills, onPlugins }: 
   const selected = visible.find(item => item.key === selectedKey) ?? visible[0] ?? null;
   const choose = (key: string) => { setSelectedKey(key); setShowing(true); };
   const loading = servers.loading || extensions.loading;
+  const filtered = layer !== 'all' || query.trim().length > 0;
+
   return <section className="project-page skills-page rho-skills-page" aria-labelledby="rho-skills-title">
     <header className="page-heading skills-page-heading">
       <div>
         <h1 id="rho-skills-title">Rho Skills</h1>
-        <p>{loading ? 'Indexing built-in and connected guidance…' : `Built-in operations, server skills and Agent integration (${items.length} ${items.length === 1 ? 'entry' : 'entries'})`}</p>
+        <p>{loading ? 'Indexing built-in and connected guidance…' : <>Built-in operations, server skills and Agent integration · <RollingNumber value={items.length} /> {items.length === 1 ? 'entry' : 'entries'}</>}</p>
       </div>
       <div className="skills-head-links">
         {onProjectSkills && <button className="small-button" onClick={onProjectSkills}><Icon name="book" size={14} />Project Skills</button>}
         {onPlugins && <button className="small-button" onClick={onPlugins}><Icon name="plugins" size={14} />Plugin Skills</button>}
       </div>
     </header>
-    <div className="skills-controls-bar">
+    <div className="skills-bar">
       <SkillOverview items={items} selected={layer} onSelect={setLayer} visibleLayers={['operation', 'server', 'extension', 'agent-local']} />
-      <div className="skills-toolbar">
-        <label className="skills-search"><Icon name="search" size={15} /><span className="visually-hidden">Search Rho Skills</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by name, description or source…" /></label>
-        <span className="skills-result-count">{visible.length} of {items.length}</span>
-      </div>
+      <label className="skills-search">
+        <Icon name="search" size={15} />
+        <span className="visually-hidden">Search Rho Skills</span>
+        <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Filter skills…" />
+        {query && <button type="button" className="icon-button skills-search-clear" aria-label="Clear search" onClick={() => setQuery('')}><Icon name="close" size={13} /></button>}
+      </label>
     </div>
-    {(servers.problem || extensions.problem) && <div className="skills-source-note" role="status"><Icon name="info" size={14} /><span>{[servers.problem && `Server inventory: ${servers.problem}`, extensions.problem && `Extension inventory: ${extensions.problem}`].filter(Boolean).join(' ')}</span><button onClick={() => { if (servers.problem) servers.again(); if (extensions.problem) extensions.again(); }}>Retry sources</button></div>}
+    {(servers.problem || extensions.problem) && <div className="skills-source-note" role="status"><Icon name="info" size={14} /><span>{[servers.problem && `Server inventory: ${servers.problem}`, extensions.problem && `Extension inventory: ${extensions.problem}`].filter(Boolean).join(' ')}</span><ActionButton className="small-button" loading={loading} loadingLabel="Retrying…" onClick={() => { if (servers.problem) servers.again(); if (extensions.problem) extensions.again(); }}>Retry sources</ActionButton></div>}
     {loading && <p className="skills-index-loading" role="status">Reading Server and Extension sources…</p>}
     <div className={'skills-layout' + (showing && selected ? ' showing' : '') + (selected ? '' : ' none-yet')}>
       <nav className="skills-index" aria-label="Rho Skill inventory">
-        <div className="skills-index-head"><h2>Inventory</h2><span>{items.length}</span></div>
-        {visible.length > 0 ? <ul className="skills-list">{visible.map(item => <li key={item.key}><SkillRow item={item} current={item.key === selected?.key} onChoose={() => choose(item.key)} /></li>)}</ul>
-          : <div className="skills-empty"><h2>No matching Rho Skills</h2><p>Try a different search or choose another system layer above.</p></div>}
+        <div className="skills-index-sticky">
+          <div className="skills-index-head">
+            <h2>{layer === 'all' ? 'All skills' : layerLabels[layer]}</h2>
+            <span><RollingNumber value={visible.length} />{filtered && <> / {items.length}</>}</span>
+          </div>
+          {visible.length > 0 ? <ul className="skills-list">{visible.map(item => <li key={item.key}><SkillRow item={item} current={item.key === selected?.key} showLayer={layer === 'all'} onChoose={() => choose(item.key)} /></li>)}</ul>
+            : <div className="skills-index-empty"><p>No matching skills</p>{filtered && <button className="text-button" onClick={() => { setLayer('all'); setQuery(''); }}>Reset filter</button>}</div>}
+        </div>
       </nav>
-      {selected && <SystemSkillDetail key={selected.key} client={client} snapshot={snapshot} item={selected} onBack={() => setShowing(false)} />}
+      {selected ? <SystemSkillDetail key={selected.key} client={client} snapshot={snapshot} item={selected} onBack={() => setShowing(false)} />
+        : <div className="skills-detail-empty rho-grid-crosshair">
+            <h2>No matching Rho Skills</h2>
+            <p>Try a different keyword or switch back to all sources.</p>
+            {filtered && <button className="small-button" onClick={() => { setLayer('all'); setQuery(''); }}>Show all skills</button>}
+          </div>}
     </div>
   </section>;
 }
@@ -151,40 +167,50 @@ function ownerLabel(snapshot: WorkspaceSnapshot, owner: string) {
 
 function SkillOverview({ items, selected, onSelect, visibleLayers = Object.keys(layerLabels) as SkillLayer[] }: { items: UnifiedSkill[]; selected: SkillLayer | 'all'; onSelect: (layer: SkillLayer | 'all') => void; visibleLayers?: SkillLayer[] }) {
   const count = (layer: SkillLayer | 'all') => layer === 'all' ? items.length : items.filter(item => item.layer === layer).length;
-  return <div className="skills-layer-cards" role="group" aria-label="Filter by source layer">
-    <LayerCard layer="all" label="All sources" description="Every system skill" count={count('all')} selected={selected === 'all'} onSelect={onSelect} />
-    {visibleLayers.map(layer => <LayerCard key={layer} layer={layer} label={layerLabels[layer]} description={layerDescriptions[layer]} count={count(layer)} selected={selected === layer} onSelect={onSelect} />)}
-  </div>;
+  const entries: Array<{ layer: SkillLayer | 'all'; label: string; description: string; count: number }> = [
+    { layer: 'all', label: 'All', description: 'Every system skill', count: count('all') },
+    ...visibleLayers.map(layer => ({ layer, label: layerLabels[layer], description: layerDescriptions[layer], count: count(layer) })),
+  ];
+  return <ScrollSnapRail className="skills-layer-pills" role="group" aria-label="Filter by source layer">
+    {entries.map(entry => {
+      const isSelected = selected === entry.layer;
+      const isEmpty = entry.layer !== 'all' && entry.count === 0;
+      return <button
+        key={entry.layer}
+        type="button"
+        title={entry.description}
+        className={'skills-layer-pill' + (entry.layer !== 'all' ? ' layer-' + entry.layer : '') + (isSelected ? ' selected' : '') + (isEmpty ? ' empty' : '')}
+        aria-pressed={isSelected}
+        onClick={() => onSelect(entry.layer)}
+      >
+        {isSelected && <motion.span layoutId="rho-skill-layer-pill" className="skills-layer-pill-bg" transition={springs.pill} aria-hidden="true" />}
+        <span className="skills-layer-pill-content">
+          <Icon name={entry.layer === 'all' ? 'grid' : layerIcons[entry.layer]} size={13} />
+          <span>{entry.label}</span>
+          <em><RollingNumber value={entry.count} /></em>
+        </span>
+      </button>;
+    })}
+  </ScrollSnapRail>;
 }
 
-function LayerCard({ layer, label, description, count, selected, onSelect }: { layer: SkillLayer | 'all'; label: string; description: string; count: number; selected: boolean; onSelect: (layer: SkillLayer | 'all') => void }) {
-  return <button className={'skills-layer-card' + (layer !== 'all' ? ' layer-' + layer : '') + (selected ? ' selected' : '')} aria-pressed={selected} onClick={() => onSelect(layer)}>
-    <span className="skills-layer-card-icon"><Icon name={layer === 'all' ? 'grid' : layerIcons[layer]} size={15} /></span>
-    <span className="skills-layer-card-text"><strong><span>{label}</span><em>{count}</em></strong><small>{description}</small></span>
-  </button>;
-}
-
-function SkillRow({ item, current, onChoose }: { item: UnifiedSkill; current: boolean; onChoose: () => void }) {
+function SkillRow({ item, current, showLayer, onChoose }: { item: UnifiedSkill; current: boolean; showLayer: boolean; onChoose: () => void }) {
   return <button className={'skills-row layer-' + item.layer} aria-current={current ? 'true' : undefined} onClick={onChoose} title={item.source}>
-    <span className="skills-row-head"><Icon name={layerIcons[item.layer]} size={14} /><strong>{item.title}</strong><span className="skills-row-layer">{layerLabels[item.layer]}</span></span>
+    {current && <motion.span layoutId="rho-skills-active-bar" className="skills-row-bar" transition={springs.snappy} aria-hidden="true" />}
+    <span className="skills-row-head">
+      <span className={'skills-row-icon layer-' + item.layer} aria-hidden="true"><Icon name={layerIcons[item.layer]} size={13} /></span>
+      <strong>{item.title}</strong>
+      {showLayer && <span className="skills-row-layer">{layerLabels[item.layer]}</span>}
+    </span>
     {item.description && <span className="skills-row-desc">{item.description}</span>}
-    <small className="skills-row-meta">{item.ownerLabel} · {item.status}</small>
   </button>;
 }
 
 function SkillIdentity({ item }: { item: UnifiedSkill }) {
-  const version = item.operation?.version ?? item.extension?.plugin.version;
   const digest = item.operation?.digest ?? item.extension?.plugin.digest;
-  const mutability = item.mutable ? 'Mutable' : 'Versioned';
   const sameOwner = item.ownerLabel.toLowerCase() === item.owner.toLowerCase();
   const hasTech = !!(digest || item.access.list.length || item.access.read.length || item.access.write?.length);
   return <section className="skills-identity" aria-label="Skill identity">
-    <div className="skills-identity-badges">
-      <span className={'skills-layer-badge layer-' + item.layer}><Icon name={layerIcons[item.layer]} size={12} />{layerLabels[item.layer]}</span>
-      <span className="skills-identity-state">{mutability}</span>
-      {item.status && item.status !== mutability && <span className="skills-identity-state">{item.status}</span>}
-      {version && <span className="skills-identity-state">v{version}</span>}
-    </div>
     <dl className="skills-metadata">
       <dt>Owner</dt><dd>{item.ownerLabel}{!sameOwner && <> <code>{item.owner}</code></>}</dd>
       <dt>Source</dt><dd><code>{item.source}</code></dd>
@@ -208,6 +234,8 @@ function SystemSkillDetail({ client, snapshot, item, onBack }: { client: Browser
   const [title, setTitle] = useState(item.title);
   const [problem, setProblem] = useState('');
   const [loading, setLoading] = useState(item.layer !== 'agent-local' && !(item.layer === 'operation' && item.operation?.content));
+  const version = item.operation?.version ?? item.extension?.plugin.version;
+  const mutability = item.mutable ? 'Mutable' : 'Versioned';
   const read = async () => {
     if (item.layer === 'agent-local') return;
     setLoading(true); setProblem('');
@@ -219,21 +247,42 @@ function SystemSkillDetail({ client, snapshot, item, onBack }: { client: Browser
     finally { setLoading(false); }
   };
   useEffect(() => { if (item.layer !== 'agent-local' && !(item.layer === 'operation' && item.operation?.content)) void read(); }, [client, projectId, item.key, snapshot.cursor]);
-  return <article className="skills-detail" aria-labelledby="skill-title"><button className="text-button skills-back" onClick={onBack}><Icon name="back" size={14}/>All skills</button>
-    <header className="skills-detail-head"><div><div className="skills-detail-kicker"><span className={'skills-layer-badge layer-' + item.layer}><Icon name={layerIcons[item.layer]} size={12}/>{layerLabels[item.layer]}</span><span>{item.ownerLabel}</span></div><h2 id="skill-title">{title}</h2>{item.description && <p>{item.description}</p>}</div></header>
-    <SkillIdentity item={item}/>
-    {problem && <div className="inline-error" role="alert"><p>{problem}</p><button onClick={() => void read()}>Try again</button></div>}
+  return <motion.article
+    className="skills-detail"
+    aria-labelledby="skill-title"
+    initial={{ opacity: 0, x: 14 }}
+    animate={{ opacity: 1, x: 0 }}
+    transition={{ duration: 0.2, ease: easings.outExpo }}
+  >
+    <button className="text-button skills-back" onClick={onBack}><Icon name="back" size={14} />All skills</button>
+    <header className="skills-detail-head">
+      <div>
+        <div className="skills-detail-kicker">
+          <span className={'skills-layer-badge layer-' + item.layer}><Icon name={layerIcons[item.layer]} size={12} />{layerLabels[item.layer]}</span>
+          <span className="skills-identity-state">{mutability}</span>
+          {item.status && item.status !== mutability && <span className="skills-identity-state">{item.status}</span>}
+          {version && <span className="skills-identity-state">v{version}</span>}
+        </div>
+        <h2 id="skill-title">{title}</h2>
+        {item.description && <p>{item.description}</p>}
+      </div>
+    </header>
+    <SkillIdentity item={item} />
+    {problem && <div className="inline-error" role="alert"><p>{problem}</p><ActionButton loading={loading} loadingLabel="Retrying…" onClick={() => void read()}>Try again</ActionButton></div>}
     {loading && <p className="quiet-empty" role="status">Reading {item.title}…</p>}
-    {!loading && !problem && item.layer !== 'agent-local' && body && <section className="skills-text" aria-labelledby="skills-text-title"><h3 id="skills-text-title">What Agents read</h3><AgentMarkdown text={withoutFrontmatter(body, title)} streaming={false}/></section>}
+    {!loading && !problem && item.layer !== 'agent-local' && body && <section className="skills-text" aria-labelledby="skills-text-title"><h3 id="skills-text-title">What Agents read</h3><div className="skills-md"><AgentMarkdown text={withoutFrontmatter(body, title)} streaming={false} /></div></section>}
     {!loading && !problem && item.layer !== 'agent-local' && !body && <p className="skills-note">The metadata is available, but the Skill text was not returned by this source.</p>}
-    {item.layer === 'operation' && item.operation && <OperationProvenance skill={item.operation}/>} {item.layer === 'extension' && item.extension && <p className="skills-note">This Skill is read from the installed extension digest <code>{item.extension.plugin.digest}</code>. Read it again after an extension update.</p>} {item.layer === 'server' && <p className="skills-note">The server owns this file. Rho observes its current bytes through serverctl and does not add project history to it.</p>} {item.layer === 'agent-local' && <AgentLocalGuide/>}
-  </article>;
+    {item.layer === 'operation' && item.operation && <OperationProvenance skill={item.operation} />}
+    {item.layer === 'extension' && item.extension && <p className="skills-note">This Skill is read from the installed extension digest <code>{item.extension.plugin.digest}</code>. Read it again after an extension update.</p>}
+    {item.layer === 'server' && <p className="skills-note">The server owns this file. Rho observes its current bytes through serverctl and does not add project history to it.</p>}
+    {item.layer === 'agent-local' && <AgentLocalGuide />}
+  </motion.article>;
 }
 
 function OperationProvenance({ skill }: { skill: OperationSummary }) {
   const hasDetails = !!(skill.intent || skill.requires?.length || skill.example || skill.failureRecipes?.length || skill.verify);
   if (!hasDetails) return null;
-  return <details className="skills-provenance"><summary>Requirements and provenance</summary>{skill.intent && <p>{skill.intent}</p>}{skill.requires && skill.requires.length > 0 && <p>Requires {skill.requires.map(method => <code key={method}>{method} </code>)}</p>}{skill.example && <><h3>Example operation</h3><pre>{JSON.stringify(skill.example, null, 2)}</pre></>}{skill.failureRecipes && skill.failureRecipes.length > 0 && <><h3>Failure guidance</h3>{skill.failureRecipes.map((recipe, index) => <p key={index}><strong>{recipe.kind}: </strong>{recipe.message} {recipe.next}</p>)}</>}{skill.verify && <><h3>Verification command</h3><code>{skill.verify.command}</code><p>{skill.verify.description}</p></>}</details>;
+  return <details className="skills-provenance"><summary><Icon name="chevron" size={11} />Requirements and provenance</summary>{skill.intent && <p>{skill.intent}</p>}{skill.requires && skill.requires.length > 0 && <p>Requires {skill.requires.map(method => <code key={method}>{method} </code>)}</p>}{skill.example && <><h3>Example operation</h3><pre>{JSON.stringify(skill.example, null, 2)}</pre></>}{skill.failureRecipes && skill.failureRecipes.length > 0 && <><h3>Failure guidance</h3>{skill.failureRecipes.map((recipe, index) => <p key={index}><strong>{recipe.kind}: </strong>{recipe.message} {recipe.next}</p>)}</>}{skill.verify && <><h3>Verification command</h3><code>{skill.verify.command}</code><p>{skill.verify.description}</p></>}</details>;
 }
 
 function AgentLocalGuide() {

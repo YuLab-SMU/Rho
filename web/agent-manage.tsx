@@ -1,5 +1,6 @@
 import { storeAgentTab, storedAgentTab, type AgentTab } from './agent-tab.js';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contract.generated.js';
 import { commandText, commandWords, effortSetting, isBackend, modelSetting, ModelPicker, ordered, otherAcp, refreshAgentSettings, SettingSelect, split, useAgentSettings, valueName, when, type AgentSettingsState, type Backend, type InstalledAgent, type SettingOption, type SettingValue } from './agent-settings.js';
@@ -8,6 +9,7 @@ import { abilities } from './agents.js';
 import { agentDisplayName, BrandMark, brandOf, ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
 import { OutsideAgents } from './outside-agents.js';
+import { ActionButton, HoldButton, listRowVariants, RollingNumber, springs } from './ui/index.js';
 import './agent-manage.css';
 import { SessionRow, useExternalConversations, type ExternalSummary } from './external-conversations.js';
 
@@ -69,8 +71,14 @@ export function AgentPage({ client, snapshot, exists, onContinue, onPath, onNew,
   const count = (snapshot.conversations?.length ?? 0) + external.sessions.filter(s => !s.conversationId).length;
   return <div className="agent-page">
     <div className="agent-tabs" role="tablist" aria-label="Agent page">
-      <button role="tab" aria-selected={tab === 'conversations'} onClick={() => choose('conversations')}>Conversations{count > 0 && <span className="tab-count">{count}</span>}</button>
-      <button role="tab" aria-selected={tab === 'agents'} onClick={() => choose('agents')}>Agents</button>
+      <button role="tab" aria-selected={tab === 'conversations'} onClick={() => choose('conversations')}>
+        Conversations{count > 0 && <span className="tab-count"><RollingNumber value={count} /></span>}
+        {tab === 'conversations' && <motion.span layoutId="rho-agent-tab-bar" className="agent-tab-indicator" transition={springs.pill} aria-hidden="true" />}
+      </button>
+      <button role="tab" aria-selected={tab === 'agents'} onClick={() => choose('agents')}>
+        Agents
+        {tab === 'agents' && <motion.span layoutId="rho-agent-tab-bar" className="agent-tab-indicator" transition={springs.pill} aria-hidden="true" />}
+      </button>
     </div>
     {tab === 'conversations' ? <>
       <Conversations client={client} snapshot={snapshot} settings={settings} exists={exists} onContinue={onContinue} onPath={onPath} onNew={onNew} external={external} />
@@ -124,9 +132,10 @@ function Conversations({ client, snapshot, settings, exists, onContinue, onPath,
       <label className="conv-search"><Icon name="search" size={15} /><input type="search" placeholder="Search conversations" aria-label="Search conversations" value={query} onChange={event => setQuery(event.target.value)} /></label>
       {Object.values(counts).filter(n => n > 0).length > 1 && <div className="agent-choice conv-filter" role="radiogroup" aria-label="Agent">
         {(['all', ...agentKeys] as const).filter(which => which === 'all' || counts[which] > 0).map(which => <button key={which} role="radio" aria-checked={agent === which} className={agent === which ? 'selected' : ''} onClick={() => setAgent(which)}>
-          {which !== 'all' && <BrandMark brand={which === 'other' ? 'deepseek-harness' : which} size={14} />}{which === 'all' ? 'All' : agentNames[which]}<span className="tab-count">{which === 'all' ? all.length : counts[which]}</span></button>)}
+          {agent === which && <motion.span layoutId="rho-conv-filter-pill" className="agent-choice-pill" transition={springs.pill} aria-hidden="true" />}
+          {which !== 'all' && <BrandMark brand={which === 'other' ? 'deepseek-harness' : which} size={14} />}{which === 'all' ? 'All' : agentNames[which]}<span className="tab-count"><RollingNumber value={which === 'all' ? all.length : counts[which]} /></span></button>)}
       </div>}
-      <button className={'conv-trash-toggle' + (showTrash ? ' selected' : '')} aria-pressed={showTrash} onClick={() => setShowTrash(v => !v)}><Icon name="trash" size={15} />Trash{trash && trash.length > 0 && <span className="tab-count">{trash.length}</span>}</button>
+      <button className={'conv-trash-toggle' + (showTrash ? ' selected' : '')} aria-pressed={showTrash} onClick={() => setShowTrash(v => !v)}><Icon name="trash" size={15} />Trash{trash && trash.length > 0 && <span className="tab-count"><RollingNumber value={trash.length} /></span>}</button>
     </div>
     {notice && <p className="conv-notice" role="status">{notice.text}{notice.undo && <button className="text-button" onClick={() => { notice.undo!(); setNotice(null); }}>Undo</button>}</p>}
     {problem && <p className="inline-error" role="alert">{problem}</p>}
@@ -135,8 +144,8 @@ function Conversations({ client, snapshot, settings, exists, onContinue, onPath,
     {showTrash ? <TrashList trash={trash} settings={settings} onRestore={summary => void act('conversation.restore', summary)} onDelete={summary => void act('conversation.delete', summary)} />
       : groups.length ? groups.map(group => <div key={group.label} className="conv-day">
         <h3 className="conv-day-label">{group.label}</h3>
-        <ul className="conv-rows">{group.rows.map(summary => 'producer' in summary ? <SessionRow key={summary.id} summary={summary} onOpen={() => onContinue(summary.id)} /> : <ConversationRow key={summary.conversationId} client={client} snapshot={snapshot} summary={summary} settings={settings} expanded={open === summary.conversationId}
-          onToggle={() => setOpen(id => id === summary.conversationId ? null : summary.conversationId)} exists={exists} onContinue={onContinue} onPath={onPath} onTrash={() => void act('conversation.trash', summary)} onProblem={setProblem} />)}</ul>
+        <ul className="conv-rows"><AnimatePresence mode="popLayout" initial={false}>{group.rows.map((summary, idx) => 'producer' in summary ? <SessionRow key={summary.id} summary={summary} onOpen={() => onContinue(summary.id)} /> : <ConversationRow key={summary.conversationId} index={idx} client={client} snapshot={snapshot} summary={summary} settings={settings} expanded={open === summary.conversationId}
+          onToggle={() => setOpen(id => id === summary.conversationId ? null : summary.conversationId)} exists={exists} onContinue={onContinue} onPath={onPath} onTrash={() => void act('conversation.trash', summary)} onProblem={setProblem} />)}</AnimatePresence></ul>
       </div>)
       : problem || external.problem ? null : <div className="empty-state compact"><p>{all.length ? 'No conversation matches “' + query.trim() + '”.' : 'Every conversation is in the trash.'}</p>{query && <button onClick={() => setQuery('')}>Clear search</button>}</div>}
   </section>;
@@ -152,8 +161,8 @@ function Usage({ summary }: { summary: Summary | Listed }) {
   </div>;
 }
 
-function ConversationRow({ client, snapshot, summary, settings, expanded, onToggle, exists, onContinue, onPath, onTrash, onProblem }: {
-  client: BrowserClient; snapshot: WorkspaceSnapshot; summary: Summary; settings: AgentSettingsState; expanded: boolean; onToggle: () => void;
+function ConversationRow({ index, client, snapshot, summary, settings, expanded, onToggle, exists, onContinue, onPath, onTrash, onProblem }: {
+  index: number; client: BrowserClient; snapshot: WorkspaceSnapshot; summary: Summary; settings: AgentSettingsState; expanded: boolean; onToggle: () => void;
   exists: (path: string) => boolean; onContinue: (id: string) => void; onPath: (path: string) => void; onTrash: () => void; onProblem: (text: string) => void;
 }) {
   const named = names(summary, settings), running = summary.state === 'running', title = summary.agentTitle || summary.title;
@@ -163,7 +172,7 @@ function ConversationRow({ client, snapshot, summary, settings, expanded, onTogg
     setExporting(true);
     try { await exportMarkdown(client, snapshot, summary, named.modelFull); } catch (error) { onProblem(error instanceof Error ? error.message : 'The conversation could not be exported.'); } finally { setExporting(false); }
   }
-  return <li className={'conv-row' + (expanded ? ' open' : '') + (running ? ' running' : '')}>
+  return <motion.li layout="position" custom={index} variants={listRowVariants} initial="initial" animate="animate" exit="exit" transition={{ layout: springs.snappy }} className={'conv-row' + (expanded ? ' open' : '') + (running ? ' running' : '')}>
     <div className="conv-line">
       <button className="conv-toggle" onClick={() => onContinue(summary.conversationId)}>
         <AgentMark summary={summary} size={20} />
@@ -176,8 +185,10 @@ function ConversationRow({ client, snapshot, summary, settings, expanded, onTogg
       <Usage summary={summary} />
       <div className="conv-actions">
         <button className="conv-continue" onClick={() => onContinue(summary.conversationId)}>{running ? 'Follow' : 'Open'}</button>
-        <button className="icon-button" aria-label={'Export ' + title + ' as Markdown'} title="Export as Markdown" disabled={exporting} onClick={() => void exportIt()}><Icon name="download" size={16} /></button>
-        <button className="icon-button" aria-label={'Move ' + title + ' to the trash'} title={running ? 'Stop the Agent before moving this to the trash' : 'Move to the trash'} disabled={running} onClick={onTrash}><Icon name="trash" size={16} /></button>
+        <span className={'conv-actions-reveal' + (expanded || exporting ? ' pinned' : '')}>
+          <ActionButton className="icon-button" aria-label={'Export ' + title + ' as Markdown'} title="Export as Markdown" loading={exporting} loadingLabel="Exporting…" onClick={() => void exportIt()}><Icon name="download" size={16} /></ActionButton>
+          <button className="icon-button" aria-label={'Move ' + title + ' to the trash'} title={running ? 'Stop the Agent before moving this to the trash' : 'Move to the trash'} disabled={running} onClick={onTrash}><Icon name="trash" size={16} /></button>
+        </span>
         <button className="icon-button conv-chevron" aria-label={(expanded ? 'Hide' : 'Show') + ' details of ' + title} aria-expanded={expanded} onClick={onToggle}><Icon name="chevron" size={15} /></button>
       </div>
     </div>
@@ -185,7 +196,7 @@ function ConversationRow({ client, snapshot, summary, settings, expanded, onTogg
       <Facts summary={summary} modelFull={named.modelFull} settings={settings} />
       <div className="conv-work"><h4>What it did</h4><ConversationTurns client={client} snapshot={snapshot} summary={summary} exists={exists} onContinue={onContinue} onPath={onPath} /></div>
     </div>}
-  </li>;
+  </motion.li>;
 }
 
 function Copyable({ text, label }: { text: string; label: string }) {
@@ -220,22 +231,22 @@ function TrashList({ trash, settings, onRestore, onDelete }: { trash: Listed[] |
   if (!trash.length) return <div className="empty-state compact"><p>The trash is empty.</p></div>;
   return <div className="conv-trash">
     <p className="conv-trash-note">Conversations here are kept whole and can be restored. Deleting removes Rho's record; the Agent keeps its own copy of the session.</p>
-    <ul className="conv-rows">{trash.map(summary => {
+    <ul className="conv-rows"><AnimatePresence mode="popLayout" initial={false}>{trash.map((summary, idx) => {
       const named = names(summary, settings), title = summary.agentTitle || summary.title;
-      return <li key={summary.conversationId} className="conv-row trashed">
+      return <motion.li layout="position" custom={idx} variants={listRowVariants} initial="initial" animate="animate" exit="exit" transition={{ layout: springs.snappy }} key={summary.conversationId} className="conv-row trashed">
         <div className="conv-line">
           <div className="conv-toggle static"><AgentMark summary={summary} size={20} /><span className="conv-text"><span className="conv-title">{title}</span>
             <span className="conv-meta">{['Moved here ' + (summary.trashedAt ? ago(summary.trashedAt) : ''), named.model, summary.turns + (summary.turns === 1 ? ' message' : ' messages')].filter(Boolean).map((part, i) => <span key={i}>{part}</span>)}</span></span></div>
           <Usage summary={summary} />
           <div className="conv-actions">
             {confirm === summary.conversationId ? <span className="conv-confirm" role="group" aria-label={'Delete ' + title}>
-              <span>Delete for good?</span><button className="danger" onClick={() => { setConfirm(null); onDelete(summary); }}>Delete</button><button onClick={() => setConfirm(null)}>Cancel</button></span>
+              <span>Delete for good?</span><HoldButton className="danger" durationMs={680} holdHint="Hold to delete…" onConfirm={() => { setConfirm(null); onDelete(summary); }}>Hold to delete</HoldButton><button onClick={() => setConfirm(null)}>Cancel</button></span>
               : <><button onClick={() => onRestore(summary)}><Icon name="restore" size={15} />Restore</button>
                 <button className="icon-button" aria-label={'Delete ' + title} title="Delete" onClick={() => setConfirm(summary.conversationId)}><Icon name="close" size={15} /></button></>}
           </div>
         </div>
-      </li>;
-    })}</ul>
+      </motion.li>;
+    })}</AnimatePresence></ul>
   </div>;
 }
 

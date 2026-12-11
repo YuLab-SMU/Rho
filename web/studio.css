@@ -177,8 +177,8 @@
 
 /* Floating per-Agent detail & jump popover anchored under the Studio Agents bar. */
 .studio-agent-pop {
-  position: absolute; top: calc(100% + 6px); z-index: 40;
-  width: min(340px, calc(100% - 24px)); padding: 12px;
+  z-index: 60;
+  width: min(340px, calc(100vw - 24px)); padding: 12px;
   border: 1px solid var(--color-hairline); border-radius: 12px;
   background: var(--color-surface);
   box-shadow: 0 14px 36px rgb(20 30 26 / 16%);

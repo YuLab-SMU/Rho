@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { RollingNumber } from './ui/index.js';
 import type { GraphEvent, GraphNode, WorkGraph as Graph } from '../src/work-graph.js';
 import { personPrincipal } from '../src/terminal-work.js';
 import { plainAsk } from '../src/asking.js';
@@ -291,9 +292,9 @@ export function Timeline({ graph, marks = [], cursor, playing, running, speed, o
         <span>{cursor !== null ? `Step ${index} of ${blocks.length} · ${summary}` : summary}</span>
       </div>
       <div className="tl-legend" role="group" aria-label="Show one kind of action">
-        {counts.map(k => k.key === 'ask' || k.key === 'answer' ? <span key={k.key} className={'tl-kind static ' + k.key}><span>{k.label}</span><small>{k.count.toLocaleString()}</small></span>
-          : <button key={k.key} className={'tl-kind filterable ' + k.key} title={only === k.key ? `Clear ${k.label.toLowerCase()} filter` : `Filter timeline by ${k.label.toLowerCase()}`} aria-pressed={only === k.key} onClick={() => setOnly(only === k.key ? null : k.key)}><i aria-hidden="true" /><span>{k.label}</span><small>{k.count.toLocaleString()}</small></button>)}
-        {refused > 0 && <button className="tl-kind filterable failed" title={only === 'failed' ? 'Clear failed filter' : 'Filter timeline by failed, refused or unknown steps'} aria-pressed={only === 'failed'} onClick={() => setOnly(only === 'failed' ? null : 'failed')}><i aria-hidden="true" /><span>Failed, refused or unknown</span><small>{refused.toLocaleString()}</small></button>}
+        {counts.map(k => k.key === 'ask' || k.key === 'answer' ? <span key={k.key} className={'tl-kind static ' + k.key}><span>{k.label}</span><small><RollingNumber value={k.count} /></small></span>
+          : <button key={k.key} className={'tl-kind filterable ' + k.key} title={only === k.key ? `Clear ${k.label.toLowerCase()} filter` : `Filter timeline by ${k.label.toLowerCase()}`} aria-pressed={only === k.key} onClick={() => setOnly(only === k.key ? null : k.key)}><i aria-hidden="true" /><span>{k.label}</span><small><RollingNumber value={k.count} /></small></button>)}
+        {refused > 0 && <button className="tl-kind filterable failed" title={only === 'failed' ? 'Clear failed filter' : 'Filter timeline by failed, refused or unknown steps'} aria-pressed={only === 'failed'} onClick={() => setOnly(only === 'failed' ? null : 'failed')}><i aria-hidden="true" /><span>Failed, refused or unknown</span><small><RollingNumber value={refused} /></small></button>}
       </div>
       {!compact && <>
         {onToggleFollowSteps && <button type="button" className={'tl-follow-btn' + (followSteps ? ' on' : '')} aria-pressed={followSteps} title={followSteps ? 'Auto-expand active lines during replay' : 'Keep lines collapsed during replay'} onClick={onToggleFollowSteps}>

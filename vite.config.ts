@@ -30,7 +30,20 @@ export default defineConfig({
   base: '/',
   oxc: { jsx: { runtime: 'automatic' } },
   // Linked owner UI entries must share the shell's single React/CodeMirror/grid instance.
-  resolve: { dedupe: ['react', 'react-dom', '@codemirror/state', '@codemirror/view', '@codemirror/language', '@lezer/common', '@lezer/highlight', 'ag-grid-community', 'ag-grid-react'] },
+  resolve: { dedupe: ['react', 'react-dom', 'motion', '@dnd-kit/core', '@codemirror/state', '@codemirror/view', '@codemirror/language', '@lezer/common', '@lezer/highlight', 'ag-grid-community', 'ag-grid-react'] },
   // Fonts stay files: the page's policy loads fonts only from the service.
-  build: { assetsInlineLimit: (file: string) => /\.(woff2?|ttf)$/.test(file) ? false : undefined, outDir: process.env.RHO_WEB_OUTPUT ? path.resolve(process.env.RHO_WEB_OUTPUT) : '../dist/web', emptyOutDir: true, manifest: true, sourcemap: false, license: { fileName: 'licenses.md' } },
+  build: {
+    assetsInlineLimit: (file: string) => /\.(woff2?|ttf)$/.test(file) ? false : undefined,
+    outDir: process.env.RHO_WEB_OUTPUT ? path.resolve(process.env.RHO_WEB_OUTPUT) : '../dist/web',
+    emptyOutDir: true,
+    manifest: true,
+    sourcemap: false,
+    license: { fileName: 'licenses.md' },
+    rolldownOptions: {
+      onwarn(warning, defaultHandler) {
+        if (warning.code === 'MODULE_LEVEL_DIRECTIVE' && /use client/.test(warning.message)) return;
+        defaultHandler(warning);
+      },
+    },
+  },
 });

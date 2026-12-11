@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { BrowserClient, ProjectSummary } from '../src/browser.js';
 import { projectHue, projectName } from './home.js';
 import { Icon } from './icons.js';
+import { AnchoredPopover, RollingNumber } from './ui/index.js';
 import './project-list.css';
 
 // The sidebar names at most this many projects, the most recently opened, so the tasks and
@@ -94,29 +95,30 @@ export function ProjectSwitcher({ project, projects, total, states, onHome, onPr
   onHome: () => void; onProject: (project: ProjectSummary) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const wrap = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const marks = projectMarks(projects.some(p => p.id === project.id) ? projects : [project, ...projects]);
   const currentName = projectName(project);
   const currentState = states[project.id];
   const otherBusy = projects.some(p => p.id !== project.id && states[p.id]);
-  useEffect(() => {
-    if (!open) return;
-    const onPointer = (event: MouseEvent) => { if (wrap.current && !wrap.current.contains(event.target as Node)) setOpen(false); };
-    const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') { event.stopPropagation(); setOpen(false); } };
-    document.addEventListener('pointerdown', onPointer);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('pointerdown', onPointer); document.removeEventListener('keydown', onKey); };
-  }, [open]);
-  return <div ref={wrap} className="project-switcher">
-    <button className="project-switcher-trigger" aria-haspopup="menu" aria-expanded={open} title={currentName + ' · Switch project'} onClick={() => setOpen(v => !v)}>
+  return <div className="project-switcher">
+    <button ref={triggerRef} className="project-switcher-trigger" aria-haspopup="menu" aria-expanded={open} title={currentName + ' · Switch project'} onClick={() => setOpen(v => !v)}>
       <span className={'project-avatar tiny ' + projectHue(project.id + currentName)} aria-hidden="true">{marks.get(project.id)}</span>
       <span className="project-switcher-name">{currentName}</span>
       {currentState ? <span className={currentState === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />
         : otherBusy ? <span className="state-dot other" title="Agent active in another project" aria-hidden="true" /> : null}
       <span className="project-switcher-caret" aria-hidden="true"><Icon name="updown" size={14} /></span>
     </button>
-    {open && <div className="project-switcher-pop" role="menu" aria-label="Switch project">
-      <div className="project-switcher-head"><span>Projects</span><small>{total}</small></div>
+    <AnchoredPopover
+      open={open}
+      anchor={triggerRef.current}
+      placement="bottom-start"
+      matchWidth
+      role="menu"
+      label="Switch project"
+      className="project-switcher-pop"
+      onClose={refocus => { setOpen(false); if (refocus) triggerRef.current?.focus({ preventScroll: true }); }}
+    >
+      <div className="project-switcher-head"><span>Projects</span><small><RollingNumber value={total} /></small></div>
       <div className="project-switcher-list">
         {projects.map(item => {
           const itemName = projectName(item), state = states[item.id], active = item.id === project.id;
@@ -138,6 +140,6 @@ export function ProjectSwitcher({ project, projects, total, states, onHome, onPr
           <Icon name="folder" size={14} /><span>All projects &amp; open folder…</span>
         </button>
       </div>
-    </div>}
+    </AnchoredPopover>
   </div>;
 }

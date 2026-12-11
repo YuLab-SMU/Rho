@@ -1,6 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
+import { useDraggable } from '@dnd-kit/core';
+import { motion } from 'motion/react';
 import { resize, type Region, type Side } from '../../src/shell-layout.js';
 import { Icon } from '../icons.js';
+import { RollingNumber, springs } from '../ui/index.js';
 import { FloatingMenu, MenuItems, under, type MenuItem, type MenuPoint } from './menu.js';
 
 type Tabs = Extract<Region, { kind: 'tabs' }>;
@@ -21,16 +24,8 @@ export interface GhostTabItem {
 // group, into a pane of its own on one side of it, or along one side of the whole page.
 export type DropTarget = { group: string; zone: 'tab'; before: string | null } | { group: string; zone: 'center' | Side } | { edge: Side };
 export type Dragged = { kind: 'view' | 'group'; id: string };
-export interface TabDrag { dragging: Dragged | null; target: DropTarget | null; start(dragged: Dragged): void; end(): void; over(target: DropTarget | null): void; drop(target: DropTarget): void }
-const dragType = 'application/x-rho-view';
-const same = (a: DropTarget | null, b: DropTarget) => JSON.stringify(a) === JSON.stringify(b);
+export interface TabDrag { dragging: Dragged | null; target: DropTarget | null }
 export const groupOfTarget = (target: DropTarget | null) => target && 'group' in target ? target.group : null;
-// The side nearest the pointer when it is within a quarter of the panel from that edge.
-function zoneAt(event: DragEvent<HTMLElement>): 'center' | Side {
-  const box = event.currentTarget.getBoundingClientRect(), x = (event.clientX - box.left) / box.width, y = (event.clientY - box.top) / box.height;
-  const [side, distance] = ([['left', x], ['right', 1 - x], ['top', y], ['bottom', 1 - y]] as Array<[Side, number]>).sort((a, b) => a[1] - b[1])[0];
-  return distance < 0.25 ? side : 'center';
-}
 
 // Where an owner view's element is attached while it shows. The element itself lives for
 // as long as the view is in the layout, so moving it between groups, splits and the narrow
@@ -64,19 +59,187 @@ export function useTabOverflow(ref: RefObject<HTMLElement | null>, selected: str
   const [overflowing, setOverflowing] = useState(false);
   useLayoutEffect(() => {
     const list = ref.current; if (!list) return;
-    const update = () => {
-      const start = list.scrollLeft > 1, end = list.scrollLeft + list.clientWidth < list.scrollWidth - 1;
+    let raf = 0;
+    const measure = () => {
+      const start = list.scrollLeft > 2, end = list.scrollLeft + list.clientWidth < list.scrollWidth - 2;
       if (start || end) list.dataset.overflow = start && end ? 'both' : start ? 'start' : 'end'; else delete list.dataset.overflow;
       setOverflowing(start || end);
+    };
+    const update = () => {
+      measure();
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(measure);
     };
     update();
     const resized = new ResizeObserver(update), changed = new MutationObserver(update);
     resized.observe(list); changed.observe(list, { childList: true, subtree: true, characterData: true });
-    list.addEventListener('scroll', update, { passive: true });
-    return () => { resized.disconnect(); changed.disconnect(); list.removeEventListener('scroll', update); };
-  }, [ref, shown]);
+    list.addEventListener('scroll', measure, { passive: true });
+    const settleTimer = setTimeout(measure, 240);
+    return () => { cancelAnimationFrame(raf); clearTimeout(settleTimer); resized.disconnect(); changed.disconnect(); list.removeEventListener('scroll', measure); };
+  }, [ref, shown, selected]);
   useEffect(() => { ref.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [ref, selected]);
   return overflowing;
+}
+
+function DraggableTab({
+  id,
+  groupId,
+  index,
+  base,
+  selected,
+  editing,
+  renamable,
+  draft,
+  setDraft,
+  editInput,
+  cancelled,
+  list,
+  dragging,
+  dropBefore,
+  makeRoom,
+  canDrag,
+  render,
+  tools,
+  onSelect,
+  startRename,
+  commitRename,
+  tabKey,
+  tabMenu,
+}: {
+  id: string;
+  groupId: string;
+  index: number;
+  base: string;
+  selected: boolean;
+  editing: boolean;
+  renamable: boolean;
+  draft: string;
+  setDraft: (v: string) => void;
+  editInput: RefObject<HTMLInputElement | null>;
+  cancelled: RefObject<boolean>;
+  list: RefObject<HTMLDivElement | null>;
+  dragging: boolean;
+  dropBefore: boolean;
+  makeRoom: boolean;
+  canDrag: boolean;
+  render: TabRender;
+  tools?: TabTools;
+  onSelect: (id: string) => void;
+  startRename: (id: string) => void;
+  commitRename: (id: string) => void;
+  tabKey: (event: KeyboardEvent<HTMLButtonElement>, id: string) => void;
+  tabMenu: (event: MouseEvent<HTMLButtonElement>, id: string) => void;
+}) {
+  const { setNodeRef, listeners } = useDraggable({
+    id: 'view:' + id,
+    data: { kind: 'view', id } satisfies Dragged,
+    disabled: !canDrag || editing,
+  });
+
+  return (
+    <motion.div
+      ref={setNodeRef}
+      layout="position"
+      transition={springs.snappy}
+      className={'shell-tab' + (makeRoom ? ' is-making-room' : '')}
+      data-view-id={id}
+      data-dragging={dragging ? '' : undefined}
+      data-drop={dropBefore ? 'before' : undefined}
+      data-closable={tools?.close && !editing ? '' : undefined}
+    >
+      {editing ? (
+        <div className="shell-tab-editing" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+          {render.icon?.(id)}
+          <input
+            ref={el => { if (el && editInput.current !== el) { editInput.current = el; el.focus(); el.select(); } }}
+            className="shell-tab-input"
+            style={{ '--chars': Math.max(6, draft.length) } as CSSProperties}
+            value={draft}
+            maxLength={60}
+            aria-label={'Rename ' + render.label(id)}
+            onChange={e => setDraft(e.target.value)}
+            onBlur={() => { if (!cancelled.current) commitRename(id); else cancelled.current = false; }}
+            onKeyDown={e => {
+              e.stopPropagation();
+              if (e.key === 'Enter') { e.preventDefault(); commitRename(id); }
+              else if (e.key === 'Escape') { e.preventDefault(); cancelled.current = true; editInput.current = null; commitRename(''); requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()); }
+            }}
+          />
+        </div>
+      ) : (
+        <>
+          <button
+            id={base + '-tab-' + index}
+            role="tab"
+            aria-selected={selected}
+            aria-controls={base + '-panel'}
+            tabIndex={selected ? 0 : -1}
+            title={render.label(id) + (renamable ? ' · Double-click to rename' : '')}
+            aria-label={render.name?.(id)}
+            onClick={() => onSelect(id)}
+            onDoubleClick={renamable ? event => { event.preventDefault(); event.stopPropagation(); onSelect(id); startRename(id); } : undefined}
+            onKeyDown={event => tabKey(event, id)}
+            onContextMenu={event => tabMenu(event, id)}
+            aria-keyshortcuts={tools?.close ? 'Delete' : undefined}
+            onMouseDown={event => { if (event.button === 1 && tools?.close) event.preventDefault(); }}
+            onAuxClick={event => { if (event.button === 1 && tools?.close) { event.preventDefault(); tools.close(id); } }}
+            {...(canDrag ? listeners : {})}
+          >
+            {render.title(id)}
+          </button>
+          {tools?.close && selected && (
+            <button
+              className="shell-tab-close"
+              tabIndex={-1}
+              aria-hidden="true"
+              title={'Close ' + render.label(id)}
+              onPointerDown={e => e.stopPropagation()}
+              onClick={() => tools.close!(id)}
+            >
+              <Icon name="close" size={12} stroke={2} />
+            </button>
+          )}
+          {selected && !dragging && (
+            <motion.span
+              layoutId={'rho-shell-tab-bar-' + groupId}
+              className="shell-tab-indicator"
+              transition={springs.pill}
+              aria-hidden="true"
+            />
+          )}
+        </>
+      )}
+    </motion.div>
+  );
+}
+
+function DraggableGroupFill({
+  groupId,
+  movable,
+  maximized,
+  onMaximize,
+}: {
+  groupId: string;
+  movable: boolean;
+  maximized?: boolean;
+  onMaximize?: () => void;
+}) {
+  const { setNodeRef, listeners } = useDraggable({
+    id: 'group:' + groupId,
+    data: { kind: 'group', id: groupId } satisfies Dragged,
+    disabled: !movable,
+  });
+  return (
+    <div
+      ref={setNodeRef}
+      className="shell-tabs-fill"
+      aria-hidden="true"
+      data-movable={movable ? '' : undefined}
+      title={movable ? 'Drag to move these views together. Double-click to maximize.' : maximized ? 'Double-click to show every group' : undefined}
+      onDoubleClick={() => (movable || maximized) && onMaximize?.()}
+      {...(movable ? listeners : {})}
+    />
+  );
 }
 
 // A tab group: arrows, Home and End move the selection and focus together (WAI-ARIA tabs);
@@ -104,7 +267,7 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
     const value = draft.trim();
     setEditingId(null);
     editInput.current = null;
-    if (value && value !== render.label(id)) tools?.rename?.(id, value);
+    if (id && value && value !== render.label(id)) tools?.rename?.(id, value);
   }
   function move(event: KeyboardEvent<HTMLDivElement>) {
     if (editingId) return;
@@ -126,58 +289,59 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
   const closeMenu = (refocus: boolean) => { const from = menu?.from; setMenu(null); if (refocus && from?.isConnected) from.focus(); };
   // A group cannot be dropped on itself.
   const self = drag?.dragging?.kind === 'group' && drag.dragging.id === group.id;
-  // Among the tabs, the drop goes before the first tab whose middle is past the pointer.
-  function overTabs(event: DragEvent<HTMLDivElement>) {
-    if (!drag?.dragging || self) return;
-    event.preventDefault(); event.dataTransfer.dropEffect = 'move';
-    const tabs = [...(list.current?.querySelectorAll<HTMLElement>('.shell-tab') ?? [])];
-    const at = tabs.findIndex(tab => { const box = tab.getBoundingClientRect(); return event.clientX < box.left + box.width / 2; });
-    const target: DropTarget = { group: group.id, zone: 'tab', before: at < 0 ? null : group.views[at] };
-    if (!same(drag.target, target)) drag.over(target);
-  }
-  function overPanel(event: DragEvent<HTMLDivElement>) {
-    if (!drag?.dragging || self) return;
-    event.preventDefault(); event.dataTransfer.dropEffect = 'move';
-    const target: DropTarget = { group: group.id, zone: zoneAt(event) };
-    if (!same(drag.target, target)) drag.over(target);
-  }
-  const drop = (event: DragEvent<HTMLElement>) => { if (!drag?.dragging || !drag.target || groupOfTarget(drag.target) !== group.id) return; event.preventDefault(); drag.drop(drag.target); };
   const here = drag?.target && 'group' in drag.target && drag.target.group === group.id ? drag.target : null;
   const draggingView = drag?.dragging?.kind === 'view' ? drag.dragging.id : null;
+  const dropBeforeIdx = here?.zone === 'tab' && here.before ? group.views.indexOf(here.before) : -1;
   // The strip beside the tabs carries the whole group: drag it to move the group, double-click
   // it to maximize the group or bring the others back.
   const movable = !!drag && !!tools?.movable;
   return <section className="shell-group" data-group={group.id} data-dragging={self ? '' : undefined} data-maximized={tools?.maximized ? '' : undefined}>
     <div className="shell-tabbar">
-      <div className="shell-tabstrip" style={{ '--tabs': group.views.length } as CSSProperties} onDragOver={overTabs} onDrop={drop} data-drop={here?.zone === 'tab' && here.before === null ? 'end' : undefined}>
-        <div ref={list} className="shell-tabs" role="tablist" aria-label={name} onKeyDown={move}>
-          {group.views.map((id, i) => {
-            const renamable = isRenamable(id), editing = editingId === id;
-            return <div key={id} className="shell-tab" data-dragging={draggingView === id ? '' : undefined} data-drop={here?.zone === 'tab' && here.before === id ? 'before' : undefined} data-closable={tools?.close && !editing ? '' : undefined}>
-              {editing ? <div className="shell-tab-editing" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
-                {render.icon?.(id)}
-                <input ref={el => { if (el && editInput.current !== el) { editInput.current = el; el.focus(); el.select(); } }} className="shell-tab-input" style={{ '--chars': Math.max(6, draft.length) } as CSSProperties}
-                  value={draft} maxLength={60} aria-label={'Rename ' + render.label(id)}
-                  onChange={e => setDraft(e.target.value)}
-                  onBlur={() => { if (!cancelled.current) commitRename(id); else cancelled.current = false; }}
-                  onKeyDown={e => {
-                    e.stopPropagation();
-                    if (e.key === 'Enter') { e.preventDefault(); commitRename(id); }
-                    else if (e.key === 'Escape') { e.preventDefault(); cancelled.current = true; setEditingId(null); editInput.current = null; requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()); }
-                  }} />
-              </div> : <>
-                <button id={base + '-tab-' + i} role="tab" aria-selected={id === selected} aria-controls={base + '-panel'} tabIndex={id === selected ? 0 : -1} title={render.label(id) + (renamable ? ' · Double-click to rename' : '')} aria-label={render.name?.(id)} onClick={() => onSelect(id)}
-                  onDoubleClick={renamable ? event => { event.preventDefault(); event.stopPropagation(); onSelect(id); startRename(id); } : undefined}
-                  onKeyDown={event => tabKey(event, id)} onContextMenu={event => tabMenu(event, id)} aria-keyshortcuts={tools?.close ? 'Delete' : undefined}
-                  onMouseDown={event => { if (event.button === 1 && tools?.close) event.preventDefault(); }} onAuxClick={event => { if (event.button === 1 && tools?.close) { event.preventDefault(); tools.close(id); } }}
-                  draggable={!!drag} onDragStart={event => { if (!drag) return; event.stopPropagation(); event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData(dragType, id); drag.start({ kind: 'view', id }); }} onDragEnd={() => drag?.end()}>{render.title(id)}</button>
-                {tools?.close && id === selected && <button className="shell-tab-close" tabIndex={-1} aria-hidden="true" title={'Close ' + render.label(id)} draggable={false} onClick={() => tools.close!(id)}><Icon name="close" size={12} stroke={2} /></button>}
-              </>}
-            </div>;
-          })}
+      <div className="shell-tabstrip" data-tabstrip-group={group.id} style={{ '--tabs': group.views.length } as CSSProperties} data-drop={here?.zone === 'tab' && here.before === null ? 'end' : undefined}>
+        <div
+          ref={list}
+          className="shell-tabs"
+          role="tablist"
+          aria-label={name}
+          onKeyDown={move}
+          onWheel={event => {
+            const el = list.current;
+            if (el && el.scrollWidth > el.clientWidth + 2 && Math.abs(event.deltaY) > Math.abs(event.deltaX)) {
+              el.scrollLeft += event.deltaY;
+            }
+          }}
+        >
+          {group.views.map((id, i) => (
+            <DraggableTab
+              key={id}
+              id={id}
+              groupId={group.id}
+              index={i}
+              base={base}
+              selected={id === selected}
+              editing={editingId === id}
+              renamable={isRenamable(id)}
+              draft={draft}
+              setDraft={setDraft}
+              editInput={editInput}
+              cancelled={cancelled}
+              list={list}
+              dragging={draggingView === id}
+              dropBefore={here?.zone === 'tab' && here.before === id}
+              makeRoom={dropBeforeIdx >= 0 && i >= dropBeforeIdx && draggingView !== id}
+              canDrag={!!drag}
+              render={render}
+              tools={tools}
+              onSelect={onSelect}
+              startRename={startRename}
+              commitRename={commitRename}
+              tabKey={tabKey}
+              tabMenu={tabMenu}
+            />
+          ))}
         </div>
         {group.views.length > 1 && (overflowing || group.views.length > 4) && <button ref={moreButton} className="shell-tab-more" aria-label={'All ' + group.views.length + ' tabs in ' + name} title={'Switch tab (' + group.views.length + ')'} aria-haspopup="menu" aria-expanded={!!moreAt}
-          onClick={event => setMoreAt(moreAt ? null : under(event.currentTarget))}><span>{group.views.length}</span><Icon name="chevron" size={11} /></button>}
+          onClick={event => setMoreAt(moreAt ? null : under(event.currentTarget))}><RollingNumber value={group.views.length} /><Icon name="chevron" size={11} /></button>}
         {ghostTabs && ghostTabs.map(g => (
           <div
             key={'ghost-' + g.previewId}
@@ -201,9 +365,7 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
           </div>
         ))}
         {tools?.add && <AddButton name={name} content={tools.add} />}
-        <div className="shell-tabs-fill" aria-hidden="true" data-movable={movable ? '' : undefined} title={movable ? 'Drag to move these views together. Double-click to maximize.' : tools?.maximized ? 'Double-click to show every group' : undefined}
-          draggable={movable} onDoubleClick={() => (movable || tools?.maximized) && tools?.onMaximize?.()}
-          onDragStart={event => { if (!movable) return; event.dataTransfer.effectAllowed = 'move'; event.dataTransfer.setData(dragType, group.id); if (list.current) event.dataTransfer.setDragImage(list.current, 16, 16); drag!.start({ kind: 'group', id: group.id }); }} onDragEnd={() => drag?.end()} />
+        <DraggableGroupFill groupId={group.id} movable={movable} maximized={tools?.maximized} onMaximize={tools?.onMaximize} />
       </div>
       <div className="shell-pane-actions">
         {tools?.menu && selected && <button ref={paneMenuButton} className="shell-pane-action" aria-label={'Split or arrange ' + name} title="Split pane or manage tabs" aria-haspopup="menu" aria-expanded={menu?.from === paneMenuButton.current}
@@ -214,10 +376,9 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
       </div>
     </div>
     <div className="shell-header-slot" ref={onHeader} />
-    <div className="shell-body">
+    <div className="shell-body" data-body-group={group.id}>
       <Slot key={selected} container={render.container(selected)} id={base + '-panel'} labelledBy={base + '-tab-' + index} />
-      {drag?.dragging && !self && <div className="shell-drop" data-zone={here && here.zone !== 'tab' ? here.zone : undefined} onDragOver={overPanel} onDrop={drop} aria-hidden="true"
-        onDragLeave={event => { if (here && !event.currentTarget.contains(event.relatedTarget as Node | null)) drag.over(null); }}><div className="shell-drop-preview" /></div>}
+      {drag?.dragging && !self && <div className="shell-drop" data-zone={here && here.zone !== 'tab' ? here.zone : undefined} aria-hidden="true"><div className="shell-drop-preview" /></div>}
     </div>
     {menu && tools?.menu && <FloatingMenu at={menu.at} anchor={menu.from} label={render.label(menu.id)} onClose={closeMenu}><MenuItems items={[...(isRenamable(menu.id) ? [{ id: 'rename', label: 'Rename', icon: 'pencil' as const, keys: 'F2', run: () => { onSelect(menu.id); startRename(menu.id); } }] : []), ...tools.menu(menu.id)]} /></FloatingMenu>}
     {moreAt && <FloatingMenu at={moreAt} anchor={moreButton.current} label={'Tabs in ' + name} onClose={refocus => { setMoreAt(null); if (refocus) moreButton.current?.focus(); }}>

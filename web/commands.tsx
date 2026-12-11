@@ -1,5 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
+import { motion } from 'motion/react';
 import { Icon, type IconName } from './icons.js';
+import { springs } from './ui/index.js';
 
 export interface Command { id: string; label: string; icon: IconName; meta?: string; danger?: boolean; run: () => void }
 export interface CommandGroup { label: string; commands: Command[] }
@@ -30,6 +32,7 @@ export function CommandPalette({ groups, onRun }: { groups: CommandGroup[]; onRu
           const position = flat.indexOf(c);
           return <div key={c.id} id={'command-' + c.id} role="option" aria-selected={position === current} className={'command-item' + (c.danger ? ' command-danger' : '')}
             onMouseMove={() => setActive(position)} onClick={() => onRun(c)}>
+            {position === current && <motion.span layoutId="rho-cmd-active" className="command-active-pill" transition={springs.snappy} aria-hidden="true" />}
             <Icon name={c.icon} size={16} stroke={1.7} />
             <span className="command-label">{c.label}</span>
             {c.meta && <span className="command-meta">{c.meta}</span>}

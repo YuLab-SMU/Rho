@@ -1,0 +1,742 @@
+/* Rho motion, interaction primitives, dark frosted HUD, and architectural grid surfaces. */
+
+:root {
+  --ease-out-expo: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-quint: cubic-bezier(0.19, 1, 0.22, 1);
+  --ease-in-out-smooth: cubic-bezier(0.4, 0, 0.2, 1);
+  --ease-spring-ui: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --dur-instant: 90ms;
+  --dur-fast: 150ms;
+  --dur-normal: 220ms;
+  --dur-slow: 320ms;
+  --hud-glass-bg: rgba(20, 30, 26, 0.88);
+  --hud-glass-border: rgba(255, 255, 255, 0.14);
+  --hud-glass-ink: #eef3f0;
+  --hud-glass-muted: #a4b5ad;
+  --hud-glass-hover: rgba(255, 255, 255, 0.09);
+  --hud-glass-selected: rgba(255, 255, 255, 0.14);
+  --grid-line: rgba(32, 41, 39, 0.055);
+  --grid-cross: rgba(30, 107, 82, 0.22);
+}
+
+/* ---------------------------------------------------------------------------
+ * 1 & 5. Crisp easing & tactile press feedback across interactive controls
+ * --------------------------------------------------------------------------- */
+button {
+  transition:
+    background-color var(--dur-fast) var(--ease-out-expo),
+    border-color var(--dur-fast) var(--ease-out-expo),
+    color var(--dur-fast) var(--ease-out-expo),
+    box-shadow var(--dur-fast) var(--ease-out-expo),
+    transform var(--dur-fast) var(--ease-out-expo),
+    opacity var(--dur-fast) var(--ease-out-expo);
+}
+
+button:active:not(:disabled):not(.project-row):not(.nav-row):not(.nav-file):not(.source-row):not(.result-row):not(.file-open):not(.conv-toggle):not(.board-name):not(.review-thread):not(.rho-hold-btn) {
+  transform: scale(0.972);
+  transition-duration: var(--dur-instant);
+}
+
+.figure-card,
+.workspace-card,
+.notes-card,
+.plugin-card,
+.studio-agent-pill,
+.agent-chip,
+.connect-trigger,
+.place-tab {
+  transition:
+    background-color var(--dur-fast) var(--ease-out-expo),
+    border-color var(--dur-fast) var(--ease-out-expo),
+    color var(--dur-fast) var(--ease-out-expo),
+    box-shadow var(--dur-normal) var(--ease-out-expo),
+    transform var(--dur-fast) var(--ease-out-expo);
+}
+
+.figure-card:hover,
+.workspace-card:hover,
+.plugin-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px -6px rgba(24, 42, 34, 0.12), 0 1px 3px rgba(24, 42, 34, 0.06);
+}
+
+.figure-card:active:not(:disabled),
+.workspace-card:active:not(:disabled),
+.plugin-card:active:not(:disabled) {
+  transform: translateY(0) scale(0.988);
+}
+
+/* ---------------------------------------------------------------------------
+ * 6. Shared-element spring indicators (place tabs, Studio tabs, Agent tabs)
+ * --------------------------------------------------------------------------- */
+.place-tabs {
+  position: relative;
+}
+
+.place-tab {
+  position: relative;
+  z-index: 1;
+}
+
+.place-tab[aria-current=page] {
+  background: transparent;
+  box-shadow: none;
+}
+
+.place-tab-pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 7px;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-hairline), 0 1px 3px rgba(32, 57, 43, 0.08);
+  pointer-events: none;
+}
+
+.shell-tab-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--color-accent);
+  pointer-events: none;
+}
+
+.agent-tabs button {
+  position: relative;
+}
+
+.agent-tabs button[aria-selected=true] {
+  border-bottom-color: transparent;
+}
+
+.agent-tab-indicator {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--color-accent);
+  pointer-events: none;
+}
+
+.agent-choice button {
+  position: relative;
+  z-index: 1;
+}
+
+.agent-choice button.selected {
+  background: transparent;
+  box-shadow: none;
+}
+
+.agent-choice-pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 6px;
+  background: var(--color-surface);
+  box-shadow: 0 1px 3px rgba(20, 30, 25, 0.12);
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------------
+ * 7. Anchored origin-scaling popovers
+ * --------------------------------------------------------------------------- */
+.rho-anchored-pop {
+  z-index: 60;
+  will-change: transform, opacity;
+}
+
+/* ---------------------------------------------------------------------------
+ * 8. Smooth hover-reveal list actions (accessible on focus-within & touch)
+ * --------------------------------------------------------------------------- */
+.nav-close,
+.project-row-remove {
+  transform: translateY(-50%) scale(0.88);
+  transition:
+    opacity var(--dur-fast) var(--ease-out-expo),
+    transform var(--dur-fast) var(--ease-out-expo),
+    background-color var(--dur-fast) var(--ease-out-expo),
+    color var(--dur-fast) var(--ease-out-expo);
+}
+
+.nav-closing.closable:is(:hover, :focus-within) > .nav-close,
+.project-row-line.removable:is(:hover, :focus-within) > .project-row-remove {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+}
+
+.conv-actions-reveal {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+  transform: translateX(6px);
+  pointer-events: none;
+  transition:
+    opacity var(--dur-fast) var(--ease-out-expo),
+    transform var(--dur-normal) var(--ease-out-expo);
+}
+
+.conv-row:is(:hover, :focus-within, .open) .conv-actions-reveal,
+.conv-actions-reveal.pinned {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+.plugin-prompts li button {
+  opacity: 0.55;
+  transform: translateX(4px);
+  transition:
+    opacity var(--dur-fast) var(--ease-out-expo),
+    transform var(--dur-normal) var(--ease-out-expo),
+    background-color var(--dur-fast) var(--ease-out-expo),
+    border-color var(--dur-fast) var(--ease-out-expo);
+}
+
+.plugin-prompts li:is(:hover, :focus-within) button {
+  opacity: 1;
+  transform: translateX(0);
+}
+
+@media (hover: none) {
+  .nav-close,
+  .project-row-remove {
+    opacity: 1;
+    transform: translateY(-50%) scale(1);
+  }
+  .conv-actions-reveal,
+  .plugin-prompts li button {
+    opacity: 1;
+    transform: none;
+    pointer-events: auto;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 9. Width-locked async loading button (.rho-action-btn)
+ * --------------------------------------------------------------------------- */
+.rho-action-btn {
+  position: relative;
+}
+
+.rho-action-btn-content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  transition: opacity var(--dur-fast) var(--ease-out-expo), transform var(--dur-fast) var(--ease-out-expo);
+}
+
+.rho-action-btn.is-loading .rho-action-btn-content {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.92);
+}
+
+.rho-action-btn-spinner {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.rho-spinner {
+  width: 14px;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: rho-spin 0.68s linear infinite;
+}
+
+@keyframes rho-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * 14. Long-press confirmation button (.rho-hold-btn)
+ * --------------------------------------------------------------------------- */
+.rho-hold-btn {
+  --hold-progress: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  isolation: isolate;
+}
+
+.rho-hold-stack {
+  position: relative;
+  z-index: 1;
+  display: inline-grid;
+  align-items: center;
+  justify-items: center;
+}
+
+.rho-hold-stack > .rho-action-btn-content,
+.rho-hold-stack > .rho-hold-hint {
+  grid-area: 1 / 1;
+}
+
+.rho-hold-btn .rho-action-btn-content.is-hinting {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.95);
+}
+
+.rho-hold-hint {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.96);
+  pointer-events: none;
+  transition: opacity var(--dur-fast) var(--ease-out-expo), transform var(--dur-fast) var(--ease-out-expo);
+}
+
+.rho-hold-btn.is-holding:not(.is-loading) .rho-hold-hint {
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1);
+}
+
+.rho-hold-btn .rho-action-btn-spinner {
+  z-index: 2;
+}
+
+.rho-hold-fill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  transform-origin: left center;
+  transform: scaleX(var(--hold-progress));
+  background: color-mix(in srgb, var(--color-failed) 20%, transparent);
+  pointer-events: none;
+  transition: transform 140ms var(--ease-out-expo);
+}
+
+.rho-hold-btn.primary .rho-hold-fill {
+  background: rgba(255, 255, 255, 0.24);
+}
+
+.rho-hold-btn.danger .rho-hold-fill {
+  background: color-mix(in srgb, var(--color-failed) 24%, transparent);
+}
+
+.rho-hold-btn.is-holding {
+  transform: scale(0.975);
+  border-color: var(--color-failed);
+}
+
+.rho-hold-btn.is-holding .rho-hold-fill {
+  transition: none;
+}
+
+.rho-hold-btn.is-aborted {
+  animation: rho-hold-cancel 280ms var(--ease-out-expo);
+}
+
+@keyframes rho-hold-cancel {
+  0% { transform: translateX(0); }
+  25% { transform: translateX(-3px); }
+  55% { transform: translateX(2.5px); }
+  80% { transform: translateX(-1px); }
+  100% { transform: translateX(0); }
+}
+
+/* ---------------------------------------------------------------------------
+ * 11. Drag lift ghost overlay & dashed original slot placeholder
+ * --------------------------------------------------------------------------- */
+.shell-tab[data-dragging] {
+  opacity: 1;
+  border-radius: 6px;
+  border: 1.5px dashed color-mix(in srgb, var(--color-accent) 62%, var(--color-hairline-strong));
+  background: color-mix(in srgb, var(--color-accent-soft) 55%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--color-accent) 62%, var(--color-hairline-strong));
+}
+
+.shell-tab[data-dragging] > * {
+  opacity: 0.28;
+}
+
+.rho-drag-tab-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  max-width: 220px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 50%, var(--color-hairline));
+  border-radius: 8px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow:
+    0 14px 32px -6px rgba(20, 34, 27, 0.24),
+    0 4px 10px -2px rgba(20, 34, 27, 0.12);
+  transform: scale(1.045);
+  cursor: grabbing;
+  pointer-events: none;
+}
+
+.rho-drag-tab-ghost > svg {
+  flex: none;
+  color: var(--color-accent);
+}
+
+.shell-tab[data-drop=before]::before {
+  width: 2.5px;
+  top: 6px;
+  bottom: 6px;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-accent) 18%, transparent);
+}
+
+/* ---------------------------------------------------------------------------
+ * 12. Horizontal scroll-snap rails
+ * --------------------------------------------------------------------------- */
+.rho-snap-rail {
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+  scroll-padding-inline: 14px;
+}
+
+.rho-snap-rail::-webkit-scrollbar {
+  display: none;
+}
+
+.rho-snap-rail[data-snap=mandatory] {
+  scroll-snap-type: x mandatory;
+}
+
+.rho-snap-rail[data-snap=proximity] {
+  scroll-snap-type: x proximity;
+}
+
+.rho-snap-rail[data-snap-align=center] > * {
+  scroll-snap-align: center;
+}
+
+.rho-snap-rail[data-snap-align=start] > * {
+  scroll-snap-align: start;
+}
+
+/* ---------------------------------------------------------------------------
+ * 13. Rolling numbers
+ * --------------------------------------------------------------------------- */
+.rho-rolling-num {
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: baseline;
+}
+
+/* ---------------------------------------------------------------------------
+ * Architectural 1px fine grid + micro-crosshairs (subtle canvas precision)
+ * --------------------------------------------------------------------------- */
+.rho-grid-surface {
+  background-color: var(--color-surface);
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px),
+    radial-gradient(circle at 0 0, var(--grid-cross) 1px, transparent 1.2px);
+  background-size: 32px 32px, 32px 32px, 32px 32px;
+  background-position: -0.5px -0.5px, -0.5px -0.5px, 0 0;
+}
+
+.rho-grid-crosshair {
+  position: relative;
+}
+
+.rho-grid-crosshair::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M40 0H0V40' fill='none' stroke='%23183024' stroke-opacity='0.055' stroke-width='1'/%3E%3Cpath d='M0 3.5V0H3.5M40 3.5V0H36.5M0 36.5V40H3.5M40 36.5V40H36.5' fill='none' stroke='%23183024' stroke-opacity='0.18' stroke-width='1'/%3E%3C/svg%3E");
+  background-size: 40px 40px;
+  mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, #000 40%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, #000 40%, transparent 100%);
+}
+
+.rho-grid-crosshair > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------------------------------------------------------------------------
+ * Dark frosted-glass floating HUD (Command Palette & Studio Undo Pill)
+ * Pure white is reserved strictly for the single primary action.
+ * --------------------------------------------------------------------------- */
+.rho-hud-glass {
+  background: var(--hud-glass-bg);
+  color: var(--hud-glass-ink);
+  border: 1px solid var(--hud-glass-border);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+  box-shadow:
+    0 24px 64px -12px rgba(10, 18, 14, 0.48),
+    0 4px 16px rgba(10, 18, 14, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.rho-hud-primary {
+  background: #ffffff;
+  color: #16211c;
+  border: 0;
+  font-weight: 600;
+}
+
+.rho-hud-primary:hover:not(:disabled) {
+  background: #eef4f1;
+  color: #111a16;
+}
+
+/* Command palette dark frosted-glass craft */
+dialog.commands {
+  background: var(--hud-glass-bg);
+  color: var(--hud-glass-ink);
+  border: 1px solid var(--hud-glass-border);
+  border-radius: 14px;
+  backdrop-filter: blur(20px) saturate(150%);
+  -webkit-backdrop-filter: blur(20px) saturate(150%);
+  box-shadow:
+    0 28px 80px -12px rgba(9, 16, 13, 0.56),
+    0 6px 20px rgba(9, 16, 13, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  animation: rho-dialog-pop 180ms var(--ease-out-expo);
+}
+
+dialog.commands::backdrop {
+  background: rgba(14, 22, 18, 0.34);
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+dialog.commands .command-filter {
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+  color: var(--hud-glass-muted);
+}
+
+dialog.commands .command-filter input {
+  color: var(--hud-glass-ink);
+  background: transparent;
+}
+
+dialog.commands .command-filter input::placeholder {
+  color: var(--hud-glass-muted);
+}
+
+dialog.commands .command-heading {
+  color: var(--hud-glass-muted);
+}
+
+dialog.commands .command-item {
+  position: relative;
+  z-index: 1;
+  color: var(--hud-glass-ink);
+  transition: color var(--dur-fast) var(--ease-out-expo);
+}
+
+dialog.commands .command-item[aria-selected=true] {
+  background: transparent;
+  color: #ffffff;
+}
+
+dialog.commands .command-active-pill {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 7px;
+  background: var(--hud-glass-selected);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  pointer-events: none;
+}
+
+dialog.commands .command-meta,
+dialog.commands .command-none,
+dialog.commands .command-footer {
+  color: var(--hud-glass-muted);
+}
+
+dialog.commands .command-footer {
+  border-top-color: rgba(255, 255, 255, 0.1);
+}
+
+dialog.commands .command-enter {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 6px;
+  border-radius: 5px;
+  background: #ffffff;
+  color: #16211c;
+}
+
+dialog.commands kbd {
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--hud-glass-ink);
+}
+
+dialog.commands .command-danger {
+  color: #fda4af;
+}
+
+/* Native dialogs & sheets crisp spring-like entrance */
+dialog.sheet,
+dialog.confirm,
+dialog.run-dialog {
+  animation: rho-dialog-pop 200ms var(--ease-out-expo);
+}
+
+dialog.drawer {
+  animation: rho-drawer-left 220ms var(--ease-out-expo);
+}
+
+dialog.context-sheet {
+  animation: rho-drawer-right 220ms var(--ease-out-expo);
+}
+
+@keyframes rho-dialog-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes rho-drawer-left {
+  from {
+    opacity: 0.4;
+    transform: translateX(-24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes rho-drawer-right {
+  from {
+    opacity: 0.4;
+    transform: translateX(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+/* Studio closed-view undo HUD upgraded to frosted dark glass with pure white primary Undo */
+.shell-closed {
+  background: var(--hud-glass-bg);
+  color: var(--hud-glass-ink);
+  border: 1px solid var(--hud-glass-border);
+  backdrop-filter: blur(16px) saturate(145%);
+  -webkit-backdrop-filter: blur(16px) saturate(145%);
+  border-radius: 10px;
+  box-shadow:
+    0 18px 42px -8px rgba(10, 18, 14, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.shell-closed .shell-link {
+  min-height: 26px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #16211c;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.shell-closed .shell-link:hover {
+  background: #eaf1ed;
+  text-decoration: none;
+}
+
+.shell-closed .shell-quiet {
+  color: var(--hud-glass-muted);
+}
+
+.shell-closed .shell-quiet:hover {
+  color: #ffffff;
+  background: var(--hud-glass-hover);
+}
+
+/* Smooth page/subview stage container */
+.rho-view-stage {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.rho-subview-stage {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+}
+
+/* Directional animation inside SettingsMenu popover */
+.menu-pop-viewport {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+}
+
+.menu-pop-pane {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+/* Reduced motion: obey OS preference strictly */
+@media (prefers-reduced-motion: reduce) {
+  .rho-spinner {
+    animation: none;
+    border-right-color: currentColor;
+    opacity: 0.65;
+  }
+  .rho-hold-btn.is-aborted,
+  dialog.commands,
+  dialog.sheet,
+  dialog.confirm,
+  dialog.run-dialog,
+  dialog.drawer,
+  dialog.context-sheet {
+    animation: none;
+  }
+  .rho-hold-fill {
+    transition: none;
+  }
+  .figure-card:hover,
+  .workspace-card:hover,
+  .plugin-card:hover {
+    transform: none;
+  }
+}

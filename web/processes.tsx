@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import type {
   BrowserClient,
   BrowserProcessEntry,
@@ -6,6 +7,7 @@ import type {
   BrowserProcessReport,
 } from '../src/browser.js';
 import { Icon } from './icons.js';
+import { ActionButton, easings, HoldButton, listRowVariants, RollingNumber, springs, staggerDelay } from './ui/index.js';
 import './processes.css';
 
 function formatUptime(ms: number | undefined): string {
@@ -228,29 +230,47 @@ export function ProcessesPage({
         <p>Local Rho services, supervised R/Python kernels, and Core hosts on this machine. Reading here never starts a session or Host.</p>
       </div>
       <div className="processes-header-actions">
-        <button disabled={loading || !!busyKey} onClick={() => void refresh()}>
+        <ActionButton loading={loading} loadingLabel="Reading processes…" disabled={!!busyKey} onClick={() => void refresh()}>
           <Icon name="refresh" size={14} />
-          <span>{loading ? 'Reading…' : 'Refresh'}</span>
-        </button>
-        {cleanableCount > 0 && <button className="danger" disabled={!!busyKey} onClick={() => void pruneAllOrphans()}>
+          <span>Refresh</span>
+        </ActionButton>
+        {cleanableCount > 0 && <HoldButton
+          className="danger"
+          durationMs={650}
+          holdHint="Keep holding…"
+          loading={busyKey === 'prune-all'}
+          loadingLabel="Cleaning orphaned items…"
+          disabled={!!busyKey}
+          onConfirm={() => void pruneAllOrphans()}
+        >
           <Icon name="trash" size={14} />
-          <span>{busyKey === 'prune-all' ? 'Cleaning…' : `Clean up orphaned (${cleanableCount})`}</span>
-        </button>}
-        {currentIsStale && <button className="primary" disabled={!!busyKey} onClick={() => setConfirmRestart(true)}>
+          <span>Hold to clean up (<RollingNumber value={cleanableCount} />)</span>
+        </HoldButton>}
+        {currentIsStale && <ActionButton className="primary" loading={busyKey === 'restart'} loadingLabel="Restarting…" disabled={!!busyKey} onClick={() => setConfirmRestart(true)}>
           <Icon name="refresh" size={14} />
-          <span>{busyKey === 'restart' ? 'Restarting…' : 'Restart to update'}</span>
-        </button>}
+          <span>Restart to update</span>
+        </ActionButton>}
       </div>
     </header>
 
-    {status && <div className={'process-banner ' + status.kind} role={status.kind === 'error' ? 'alert' : 'status'}>
-      <Icon name={status.kind === 'error' ? 'offline' : status.kind === 'ok' ? 'check' : 'refresh'} size={17} />
-      <div className="process-banner-body">
-        <strong>{status.title}</strong>
-        {status.detail && <p>{status.detail}</p>}
-      </div>
-      <button className="small-button" onClick={() => setStatus(null)}>Dismiss</button>
-    </div>}
+    <AnimatePresence initial={false}>
+      {status && <motion.div
+        key={status.kind + status.title}
+        initial={{ opacity: 0, y: -6, scale: 0.99 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: -6, scale: 0.99 }}
+        transition={{ duration: 0.18, ease: easings.outExpo }}
+        className={'process-banner ' + status.kind}
+        role={status.kind === 'error' ? 'alert' : 'status'}
+      >
+        <Icon name={status.kind === 'error' ? 'offline' : status.kind === 'ok' ? 'check' : 'refresh'} size={17} />
+        <div className="process-banner-body">
+          <strong>{status.title}</strong>
+          {status.detail && <p>{status.detail}</p>}
+        </div>
+        <button className="small-button" onClick={() => setStatus(null)}>Dismiss</button>
+      </motion.div>}
+    </AnimatePresence>
 
     {currentIsStale && !status && <div className="process-banner" role="status">
       <Icon name="info" size={17} />
@@ -258,27 +278,28 @@ export function ProcessesPage({
         <strong>This Rho service is serving an older build</strong>
         <p>Running PID {currentService?.pid} ({currentService?.buildId ?? 'pre-stamp'}) while disk holds {currentService?.currentBuildId}. Restarting keeps supervised R/Python sessions alive and reconnects on the same port.</p>
       </div>
-      <button className="primary small-button" disabled={!!busyKey} onClick={() => setConfirmRestart(true)}>Restart Rho</button>
+      <ActionButton className="primary small-button" loading={busyKey === 'restart'} loadingLabel="Restarting…" disabled={!!busyKey} onClick={() => setConfirmRestart(true)}>Restart Rho</ActionButton>
     </div>}
 
     {report && <>
       <div className="processes-summary" role="region" aria-label="Process summary">
-        <div className="process-stat">
-          <span className="process-stat-label">Live processes</span>
-          <span className="process-stat-value">{report.summary.total}</span>
-        </div>
-        <div className={'process-stat' + (report.summary.staleBuild ? ' warn' : '')}>
-          <span className="process-stat-label">Older build</span>
-          <span className="process-stat-value">{report.summary.staleBuild}</span>
-        </div>
-        <div className="process-stat">
-          <span className="process-stat-label">Detached kernels</span>
-          <span className="process-stat-value">{report.summary.detached}</span>
-        </div>
-        <div className={'process-stat' + (cleanableCount ? ' alert' : '')}>
-          <span className="process-stat-label">Orphaned / stale</span>
-          <span className="process-stat-value">{cleanableCount}</span>
-        </div>
+        {([
+          { key: 'total', label: 'Live processes', value: report.summary.total, tone: '' },
+          { key: 'stale', label: 'Older build', value: report.summary.staleBuild, tone: report.summary.staleBuild ? ' warn' : '' },
+          { key: 'detached', label: 'Detached kernels', value: report.summary.detached, tone: '' },
+          { key: 'cleanable', label: 'Orphaned / stale', value: cleanableCount, tone: cleanableCount ? ' alert' : '' },
+        ] as const).map((stat, idx) => (
+          <motion.div
+            key={stat.key}
+            className={'process-stat' + stat.tone}
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.22, ease: easings.outExpo, delay: staggerDelay(idx, 0.032) }}
+          >
+            <span className="process-stat-label">{stat.label}</span>
+            <span className="process-stat-value"><RollingNumber value={stat.value} /></span>
+          </motion.div>
+        ))}
       </div>
 
       <section className="process-section" aria-labelledby="live-processes-heading">
@@ -290,11 +311,18 @@ export function ProcessesPage({
         </div>
         <div className="process-list">
           {!report.processes.length ? <div className="process-empty">No live Rho processes found.</div>
-            : report.processes.map(entry => {
+            : <AnimatePresence mode="popLayout" initial={false}>{report.processes.map((entry, idx) => {
               const isCurrent = entry.pid === report.currentPid;
               const target = entry.role === 'rho-service' ? (entry.stateDir ?? entry.url) : (entry.projectRoot ?? entry.stateDir);
               const canStop = !isCurrent && (entry.health === 'orphaned' || (entry.health === 'detached' && entry.role === 'kernel-supervisor'));
-              return <div
+              return <motion.div
+                layout="position"
+                custom={idx}
+                variants={listRowVariants}
+                initial="initial"
+                animate="animate"
+                exit="exit"
+                transition={{ layout: springs.snappy }}
                 key={`${entry.role}-${entry.pid}`}
                 className={'process-row' + (entry.health === 'stale-build' ? ' is-stale' : entry.health === 'orphaned' ? ' is-orphaned' : '')}
               >
@@ -315,24 +343,26 @@ export function ProcessesPage({
                   {entry.health !== 'healthy' && <p className="process-reason">{entry.reason}</p>}
                 </div>
                 <div className="process-row-actions">
-                  {isCurrent && entry.staleBuild && <button className="small-button primary" disabled={!!busyKey} onClick={() => setConfirmRestart(true)}>Restart</button>}
-                  {canStop && <button
+                  {isCurrent && entry.staleBuild && <ActionButton className="small-button primary" loading={busyKey === 'restart'} loadingLabel="Restarting…" disabled={!!busyKey} onClick={() => setConfirmRestart(true)}>Restart</ActionButton>}
+                  {canStop && <ActionButton
                     className={'small-button' + (entry.health === 'orphaned' ? ' danger' : '')}
+                    loading={busyKey === `pid:${entry.pid}`}
+                    loadingLabel="Stopping…"
                     disabled={!!busyKey}
                     onClick={() => entry.health === 'orphaned' ? void stopEntry(entry) : setConfirmStop(entry)}
                   >
-                    {busyKey === `pid:${entry.pid}` ? 'Stopping…' : 'Stop'}
-                  </button>}
+                    Stop
+                  </ActionButton>}
                 </div>
-              </div>;
-            })}
+              </motion.div>;
+            })}</AnimatePresence>}
         </div>
       </section>
 
       {(report.staleRecords.length > 0 || report.orphanSockets.length > 0) && <section className="process-section" aria-labelledby="stale-artifacts-heading">
         <div className="process-section-head">
           <h2 id="stale-artifacts-heading">Stale records &amp; dead sockets</h2>
-          <button className="small-button danger" disabled={!!busyKey} onClick={() => void pruneAllOrphans()}>Remove all</button>
+          <HoldButton className="small-button danger" durationMs={600} holdHint="Hold to remove…" loading={busyKey === 'prune-all'} loadingLabel="Removing…" disabled={!!busyKey} onConfirm={() => void pruneAllOrphans()}>Hold to remove all</HoldButton>
         </div>
         <div className="process-residual-list">
           {report.staleRecords.map(rec => <div key={rec.path} className="process-residual-row">
@@ -359,7 +389,7 @@ export function ProcessesPage({
         </p>
         <div className="dialog-actions">
           <button onClick={() => setConfirmStop(null)}>Cancel</button>
-          <button className="danger" onClick={() => void stopEntry(confirmStop)}>Stop session</button>
+          <HoldButton className="danger" durationMs={650} holdHint="Hold to stop…" onConfirm={() => void stopEntry(confirmStop)}>Hold to stop session</HoldButton>
         </div>
       </>}
     </dialog>
@@ -371,7 +401,7 @@ export function ProcessesPage({
       </p>
       <div className="dialog-actions">
         <button onClick={() => setConfirmRestart(false)}>Cancel</button>
-        <button className="primary" onClick={() => void restartThisService(false)}>Restart Rho</button>
+        <HoldButton className="primary" durationMs={620} holdHint="Hold to restart…" onConfirm={() => void restartThisService(false)}>Hold to restart Rho</HoldButton>
       </div>
     </dialog>
   </section>;

@@ -18,6 +18,7 @@ import './board.css';
 import { useMeaning } from './meaning.js';
 import { ChoiceOptions } from './choices.js';
 import { ShellContext } from './shell-services.js';
+import { ActionButton, AnchoredPopover, RollingNumber } from './ui/index.js';
 
 // The answer to one message, laid out by what each file is to it: the result that answers it
 // largest, the results beside it, then the script and the command that made them and the data
@@ -131,7 +132,7 @@ function AskBox({ about, onSend, onCancel }: { about: Asking | { kind: 'changes'
     <textarea ref={input} rows={2} value={question} aria-label={about.kind === 'changes' ? 'What needs to change' : 'Your question'} placeholder={about.kind === 'changes' ? 'Say what is wrong or missing' : 'What do you want to know or change?'}
       onChange={event => setQuestion(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send(); } }} />
     {problem && <p className="inline-error" role="alert">{problem}</p>}
-    <div className="board-ask-actions"><button type="button" onClick={onCancel}>Cancel</button><button type="submit" className="primary" disabled={busy || !question.trim()}>{busy ? 'Sending…' : about.kind === 'changes' ? 'Send to the Agent' : 'Ask the Agent'}</button></div>
+    <div className="board-ask-actions"><button type="button" onClick={onCancel}>Cancel</button><ActionButton type="submit" className="primary" loading={busy} loadingLabel="Sending…" disabled={!question.trim()}>{about.kind === 'changes' ? 'Send to the Agent' : 'Ask the Agent'}</ActionButton></div>
   </form>;
 }
 
@@ -188,7 +189,7 @@ function Verdict({ record, graph, shown, onDecide, onNeedsChanges }: { record: T
     </> : <>
       <p className="board-meta">Will you use this answer?</p>
       <div className="board-verdict-actions">
-        <button className="primary" disabled={busy} onClick={() => void accept()}>{busy ? 'Saving…' : 'Use this answer'}</button>
+        <ActionButton className="primary" loading={busy} loadingLabel="Saving…" onClick={() => void accept()}>Use this answer</ActionButton>
         <button disabled={busy} onClick={() => setWriting(true)}>Needs changes</button>
         {changing && <button className="text-button" onClick={() => setChanging(false)}>Cancel</button>}
       </div>
@@ -212,12 +213,8 @@ function FollowUp({ id, node, running, at, onOpen }: { id: string; node?: GraphN
 }
 
 function TurnSwitcher({ threads, shownId, graph, onChoose }: { threads: ReturnType<typeof boardThreads>; shownId: string; graph: WorkGraph; onChoose: (id: string) => void }) {
-  const ref = useRef<HTMLDetailsElement>(null);
-  useEffect(() => {
-    function outside(event: MouseEvent) { if (ref.current?.open && !ref.current.contains(event.target as Node)) ref.current.open = false; }
-    document.addEventListener('pointerdown', outside);
-    return () => document.removeEventListener('pointerdown', outside);
-  }, []);
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const index = Math.max(0, threads.findIndex(t => t.turn.id === shownId));
   const total = threads.length, number = total - index;
   const shownTurn = threads[index]?.turn;
@@ -228,20 +225,28 @@ function TurnSwitcher({ threads, shownId, graph, onChoose }: { threads: ReturnTy
       {threads.map(({ turn: t }) => <option key={t.id} value={t.id}>{timeOf(t.start)} · {graph.nodes.find(n => n.id === 'q:' + t.id)?.title ?? 'A message'}</option>)}
     </select>
     <button type="button" className="icon-button board-turn-step" aria-label="Earlier answer" title="Earlier answer" disabled={index >= total - 1} onClick={() => onChoose(threads[index + 1]!.turn.id)}><span className="flip"><Icon name="chevron" size={13} /></span></button>
-    <details ref={ref} className="board-turn-picker" onKeyDown={e => { if (e.key === 'Escape' && ref.current?.open) { e.preventDefault(); e.stopPropagation(); ref.current.open = false; } }}>
-      <summary aria-label="Choose answer turn" title="Switch between answers">
-        <span className="board-turn-count">Answer {number} of {total}</span>
+    <div className="board-turn-picker">
+      <button ref={triggerRef} type="button" className="board-turn-trigger" aria-haspopup="listbox" aria-expanded={open} aria-label="Choose answer turn" title="Switch between answers" onClick={() => setOpen(v => !v)}>
+        <span className="board-turn-count">Answer <RollingNumber value={number} /> of <RollingNumber value={total} /></span>
         {shownTurn && <span className="board-turn-time">{timeOf(shownTurn.start)}</span>}
         <span className="board-turn-caret"><Icon name="chevron" size={11} /></span>
-      </summary>
-      <div className="board-turn-pop" role="listbox" aria-label="Recorded answers">
-        <div className="board-turn-pop-head"><span>Recorded answers</span><span>{total}</span></div>
+      </button>
+      <AnchoredPopover
+        open={open}
+        anchor={triggerRef.current}
+        placement="bottom-end"
+        role="listbox"
+        label="Recorded answers"
+        className="board-turn-pop"
+        onClose={refocus => { setOpen(false); if (refocus) triggerRef.current?.focus({ preventScroll: true }); }}
+      >
+        <div className="board-turn-pop-head"><span>Recorded answers</span><span><RollingNumber value={total} /></span></div>
         {threads.map(({ turn: t }, i) => {
           const q = graph.nodes.find(n => n.id === 'q:' + t.id);
           const current = t.id === shownId;
           const stateLabel = ended[q?.state ?? ''] ?? q?.state ?? 'Answered';
           return <button type="button" role="option" aria-selected={current} key={t.id} className={'board-turn-option' + (current ? ' current' : '')}
-            onClick={() => { onChoose(t.id); if (ref.current) ref.current.open = false; }}>
+            onClick={() => { onChoose(t.id); setOpen(false); }}>
             <span className="board-turn-num">#{total - i}</span>
             <span className="board-turn-body">
               <strong>{q?.title ?? 'A message'}</strong>
@@ -250,8 +255,8 @@ function TurnSwitcher({ threads, shownId, graph, onChoose }: { threads: ReturnTy
             {current && <span className="board-turn-check"><Icon name="check" size={14} /></span>}
           </button>;
         })}
-      </div>
-    </details>
+      </AnchoredPopover>
+    </div>
     <button type="button" className="icon-button board-turn-step" aria-label="Newer answer" title="Newer answer" disabled={index <= 0} onClick={() => onChoose(threads[index - 1]!.turn.id)}><Icon name="chevron" size={13} /></button>
   </div>;
 }

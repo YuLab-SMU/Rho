@@ -1,12 +1,16 @@
 import { ThirdPartyPlugins } from './extensions.js';
 import type { BrowserClient } from '../src/browser.js';
 import { useLayoutEffect, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { CapabilityCatalog, CapabilityPlugin, EntryPresentation } from '../src/browser.js';
 import { pluginEntries, pluginGroups, pluginKinds, pluginMatches, pluginPresentation, type PluginKind } from '../src/plugin-presentation.js';
 import { Icon, type IconName } from './icons.js';
 import { PluginMcp, PluginSkill, PluginViews, type LiveContext } from './plugin-entries.js';
 import { renders } from './rendered.js';
 import { viewPreview } from './view-previews.js';
+import { directionalSlideVariants, easings, RollingNumber, springs, staggerDelay } from './ui/index.js';
+
+const pluginSlide = directionalSlideVariants(28);
 
 function Markers({ presentation }: { presentation?: EntryPresentation }) {
   return <span className="plugin-markers">
@@ -23,13 +27,15 @@ export function Kinds({ kinds, detailed = false }: { kinds: PluginKind[]; detail
   </span>)}</span>;
 }
 interface Problem { installed: boolean; title: string; body: string; about?: CapabilityPlugin }
-function PluginSymbol({ plugin, size = '' }: { plugin: CapabilityPlugin; size?: string }) {
+function PluginSymbol({ plugin, size = '', shared = false }: { plugin: CapabilityPlugin; size?: string; shared?: boolean }) {
   const icon = plugin.presentation?.icon;
-  return <span className={'plugin-symbol ' + size} aria-hidden="true" style={icon ? { background: icon.background, color: icon.color } : undefined}>
-    {icon?.text ? <span className="plugin-symbol-text">{icon.text}</span> : icon?.paths ? <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
-      {icon.paths.map((d, index) => <path key={index} d={d} />)}{icon.dots?.map(([cx, cy], index) => <circle key={index} cx={cx} cy={cy} r="1.8" fill="currentColor" stroke="none" />)}
-    </svg> : <Icon name="plugins" />}
-  </span>;
+  const content = icon?.text ? <span className="plugin-symbol-text">{icon.text}</span> : icon?.paths ? <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+    {icon.paths.map((d, index) => <path key={index} d={d} />)}{icon.dots?.map(([cx, cy], index) => <circle key={index} cx={cx} cy={cy} r="1.8" fill="currentColor" stroke="none" />)}
+  </svg> : <Icon name="plugins" />;
+  if (shared) {
+    return <motion.span layoutId={'rho-plugin-symbol-' + plugin.id} transition={springs.snappy} className={'plugin-symbol ' + size} aria-hidden="true" style={icon ? { background: icon.background, color: icon.color } : undefined}>{content}</motion.span>;
+  }
+  return <span className={'plugin-symbol ' + size} aria-hidden="true" style={icon ? { background: icon.background, color: icon.color } : undefined}>{content}</span>;
 }
 // A usable plugin shows no state. An unusable one says the first reason and who can change it (U1-06c).
 function problem(plugin: CapabilityPlugin, plugins: CapabilityPlugin[], project: string): Problem | null {
@@ -60,12 +66,18 @@ export function PluginNavigation({ catalog, pluginId, onSelect }: { catalog?: Ca
     <PluginSymbol plugin={plugin} size="small" /><span className="nav-row-name">{pluginPresentation(plugin).displayName}</span>
   </button>;
   return <>
-    <div className="project-heading"><strong>Plugins</strong>{catalog && <span>{installed.length} built-in plugins</span>}</div>
-    <button className="nav-row" aria-current={!pluginId ? 'page' : undefined} onClick={() => onSelect('')}><Icon name="grid" size={16} stroke={1.8} /><span className="nav-row-name">All plugins</span></button>
-    {installed.length > 0 && <><span className="section-label" id="nav-installed">Installed</span>
-      <div role="group" aria-labelledby="nav-installed" className="nav-group">{installed.map(row)}</div></>}
-    {absent.length > 0 && <><span className="section-label" id="nav-absent">Not installed</span>
-      <div role="group" aria-labelledby="nav-absent" className="nav-group">{absent.map(row)}</div></>}
+    <div className="nav-section plugin-nav-header">
+      <div className="project-heading"><strong>Plugins</strong>{catalog && <span>{installed.length} built-in plugins</span>}</div>
+      <button className="nav-row" aria-current={!pluginId ? 'page' : undefined} onClick={() => onSelect('')}><Icon name="grid" size={16} stroke={1.8} /><span className="nav-row-name">All plugins</span></button>
+    </div>
+    {installed.length > 0 && <section className="nav-section" aria-labelledby="nav-installed">
+      <div className="nav-heading"><span className="section-label" id="nav-installed">Installed</span></div>
+      <div role="group" aria-labelledby="nav-installed" className="nav-group">{installed.map(row)}</div>
+    </section>}
+    {absent.length > 0 && <section className="nav-section" aria-labelledby="nav-absent">
+      <div className="nav-heading"><span className="section-label" id="nav-absent">Not installed</span></div>
+      <div role="group" aria-labelledby="nav-absent" className="nav-group">{absent.map(row)}</div>
+    </section>}
   </>;
 }
 
@@ -84,6 +96,7 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
   const [query, setQuery] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
   const cards = useRef(new Map<string, HTMLButtonElement>()), shown = useRef(pluginId);
+  const dir = pluginId && !shown.current ? 1 : !pluginId && shown.current ? -1 : 0;
   const selected = catalog.plugins.find(p => p.id === pluginId);
   // Opening a plugin focuses its title; returning to the catalog, by any route, focuses the card it came from.
   useLayoutEffect(() => {
@@ -97,17 +110,25 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
     try { await navigator.clipboard.writeText(prompt); setCopied(index); }
     catch { setCopyError('Could not copy. Select and copy the prompt text instead.'); }
   }
-  if (selected) {
+  const detailView = selected ? (() => {
     const p = pluginPresentation(selected), entries = pluginEntries(catalog, selected.id), state = problem(selected, catalog.plugins, project);
     const use = inProject(selected, state), native = selected.listing?.claudeCode;
     const readSkills = catalog.operations.some(o => o.method === 'skill.read' && o.state === 'available' && o.authorized);
     const jump = (id: string) => { const target = document.getElementById(id); target?.focus({ preventScroll: true }); target?.scrollIntoView({ block: 'start' }); };
     const needs = p.dependencies ?? (selected.requires ?? []).map(pluginId => ({ pluginId, purpose: '' }));
-    return <section className="page-section plugin-page plugin-detail">
+    return <motion.section
+      key={'plugin-' + selected.id}
+      className="page-section plugin-page plugin-detail"
+      custom={dir || 1}
+      variants={pluginSlide}
+      initial="enter"
+      animate="center"
+      exit="exit"
+    >
       {/* Below 768 the sidebar is in the drawer, so the page offers its own way back. */}
       {leave ? <button className="plugin-back" onClick={leave.run}>{leave.label}</button> : <button className="plugin-back" onClick={() => setPluginId('')}>All plugins</button>}
       <header className="plugin-detail-heading">
-        <PluginSymbol plugin={selected} size="large" />
+        <PluginSymbol plugin={selected} size="large" shared />
         <div className="plugin-detail-title">
           <div><h1 ref={heading} tabIndex={-1}>{p.displayName}</h1>{p.tagline && <p className="plugin-tagline">{p.tagline}</p>}</div>
           <Installed problem={state} />
@@ -118,14 +139,14 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
         {state.about && <button className="plugin-about" onClick={() => setPluginId(state.about!.id)}><PluginSymbol plugin={state.about} size="small" />About {pluginPresentation(state.about).displayName}</button>}
       </div>}
       <nav className="plugin-sections" aria-label="Plugin entries">
-        <button onClick={() => jump('plugin-views-title')}>Views <strong>{entries.views.length}</strong></button>
-        <button onClick={() => jump('plugin-skills-title')}>Skills <strong>{entries.skills.length}</strong></button>
-        <button onClick={() => jump('plugin-actions-title')}>Operations <strong>{entries.operations.length}</strong></button>
+        <button onClick={() => jump('plugin-views-title')}>Views <strong><RollingNumber value={entries.views.length} /></strong></button>
+        <button onClick={() => jump('plugin-skills-title')}>Skills <strong><RollingNumber value={entries.skills.length} /></strong></button>
+        <button onClick={() => jump('plugin-actions-title')}>Operations <strong><RollingNumber value={entries.operations.length} /></strong></button>
       </nav>
       {p.description && <p className="plugin-description">{p.description}</p>}
       <PluginViews entries={entries} note={p.viewNote} live={live} />
       <section className="plugin-entry-section plugin-skills" aria-labelledby="plugin-skills-title">
-        <h2 id="plugin-skills-title" tabIndex={-1}>Skills <span className="plugin-count">{entries.skills.length}</span></h2>
+        <h2 id="plugin-skills-title" tabIndex={-1}>Skills <span className="plugin-count"><RollingNumber value={entries.skills.length} /></span></h2>
         <p className="plugin-section-note">Guidance shipped by this plugin, separate from the Skills your project keeps.</p>
         {!entries.skills.length && <p className="plugin-empty">No Skill is declared by this plugin.</p>}
         <ul>{entries.skills.map(skill => <PluginSkill key={projectId + ':' + skill.id + ':' + skill.digest} skill={skill} client={client} projectId={projectId}
@@ -143,7 +164,7 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
         <p className="plugin-copy-status" role="status">{copyError || (copied !== null ? 'Prompt copied.' : '')}</p>
       </section>}
       <section className="plugin-entry-section plugin-actions" aria-labelledby="plugin-actions-title">
-        <h2 id="plugin-actions-title" tabIndex={-1}>Operations <span className="plugin-count">{entries.operations.length}</span></h2>
+        <h2 id="plugin-actions-title" tabIndex={-1}>Operations <span className="plugin-count"><RollingNumber value={entries.operations.length} /></span></h2>
         <p className="plugin-section-note">The plugin’s capabilities, grouped by what they do. A connected Agent receives its granted subset.</p>
         <ul>{entries.actions.map(entry => <li key={entry.displayName}>
           <span className="plugin-entry-symbol" aria-hidden="true"><Icon name={entry.runsCode ? 'run' : entry.readOnly ? 'eye' : 'prompt'} size={16} stroke={1.7} /></span>
@@ -172,35 +193,54 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
           {p.links?.filter(link => { try { return new URL(link.url).protocol === 'https:'; } catch { return false; } }).map(link => <div className="plugin-link-row" key={link.label}><dt>{link.label}</dt><dd><a href={link.url} target="_blank" rel="noreferrer">{link.label}<span aria-hidden="true"> ↗</span></a></dd></div>)}
         </dl>
       </section>
-    </section>;
-  }
+    </motion.section>;
+  })() : null;
+
   const visible = catalog.plugins.filter(p => pluginMatches(catalog, p, query));
   const absent = visible.filter(p => problem(p, catalog.plugins, project)?.installed === false);
-  return <section className="page-section plugin-page">
+  const catalogView = <motion.section
+    key="plugin-catalog"
+    className="page-section plugin-page"
+    custom={dir || -1}
+    variants={pluginSlide}
+    initial="enter"
+    animate="center"
+    exit="exit"
+  >
     <header className="plugin-page-heading"><h1>Plugins</h1><p>Discover the views, Skills and operations your plugins provide.</p></header>
     <div className="plugin-search"><label htmlFor="plugin-search">Find a plugin or capability</label><input id="plugin-search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Try data flow, Markdown, a Skill or an operation name" maxLength={256} /></div>
     {!visible.length && <p className="plugin-empty" role="status">No built-in plugins match “{query}”. <button onClick={() => setQuery('')}>Clear search</button></p>}
     {/* Plugins that are not part of this installation form their own group, last. */}
     {[...pluginGroups(visible.filter(p => !absent.includes(p))), { category: 'Not installed', plugins: absent }].filter(group => group.plugins.length).map(group => <section className="plugin-group" key={group.category}>
       {group.category && <h2>{group.category}</h2>}
-      <div className="plugin-grid">{group.plugins.map(plugin => {
+      <div className="plugin-grid">{group.plugins.map((plugin, idx) => {
         const p = pluginPresentation(plugin), state = problem(plugin, catalog.plugins, project);
         const entries = pluginEntries(catalog, plugin.id), kinds = pluginKinds(plugin, entries);
         // The card leads with the view itself: the first captured picture of one of its views.
         const pictured = entries.views.map(v => ({ v, preview: viewPreview(v.id, v.version) })).find(x => x.preview);
-        return <button className={'plugin-card' + (state?.installed === false ? ' absent' : '')} key={plugin.id} ref={element => { if (element) cards.current.set(plugin.id, element); else cards.current.delete(plugin.id); }} onClick={() => setPluginId(plugin.id)}>
+        return <motion.button
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22, ease: easings.outExpo, delay: staggerDelay(idx, 0.024, 0.16) }}
+          className={'plugin-card' + (state?.installed === false ? ' absent' : '')}
+          key={plugin.id}
+          ref={element => { if (element) cards.current.set(plugin.id, element); else cards.current.delete(plugin.id); }}
+          onClick={() => setPluginId(plugin.id)}
+        >
           <span className="plugin-card-figure">{pictured ? <img src={pictured.preview!.url} alt={`${pictured.v.displayName} view showing ${pictured.preview!.shows}`} loading="lazy" />
             : <span className="plugin-card-nofigure"><PluginSymbol plugin={plugin} size="large" /><span>{kinds[0].kind !== 'ui' ? kinds[0].detail : entries.views.some(v => renders(v.id, v.version)) ? 'No picture of its view yet' : 'Its view is not in this browser build'}</span></span>}</span>
           <span className="plugin-card-body">
-            <span className="plugin-card-head"><PluginSymbol plugin={plugin} size="small" /><strong>{p.displayName}</strong></span>
+            <span className="plugin-card-head"><PluginSymbol plugin={plugin} size="small" shared /><strong>{p.displayName}</strong></span>
             {state ? <span className="plugin-card-state">{state.title}</span> : <span className="plugin-tagline">{p.tagline}</span>}
             <Kinds kinds={kinds} />
           </span>
-        </button>;
+        </motion.button>;
       })}</div>
     </section>)}
     {catalog.operations.some(o => o.method === 'extension.list' && o.state === 'available' && o.authorized)
       ? <ThirdPartyPlugins client={client} projectId={projectId} canManage={canManage} query={query} onOpenInStudio={live?.onOpenInStudio} />
       : <p className="plugin-empty">Third-party plugin information is not granted to this tab.</p>}
-  </section>;
+  </motion.section>;
+
+  return <AnimatePresence mode="wait" initial={false} custom={dir}>{detailView ?? catalogView}</AnimatePresence>;
 }

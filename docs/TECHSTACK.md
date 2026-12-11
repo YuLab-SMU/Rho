@@ -8,7 +8,7 @@ framework. [Architecture](ARCHITECTURE.md) defines source ownership.
 | --- | --- |
 | Local service and launcher | Node 22.22.x (24 and 26 also checked), TypeScript 5.9.3, built-in HTTP, Ajv 8.20.0 |
 | Public API | Generated JSON Schema request/response contracts; authenticated JSON and SSE |
-| Browser application | React/React DOM 19.3.1, Vite 8.3.4, TypeScript |
+| Browser application | React/React DOM 19.3.1, Vite 8.3.4, TypeScript; motion/shared-element transitions via `motion` 15.0.2, trigger-anchored popovers via `@floating-ui/dom` 1.8.0, rolling numeric counters via `@number-flow/react` 0.6.2, and Studio tab drag/reorder via `@dnd-kit/core` 6.3.1 |
 | Workspace | Rho renders the owner's conditional composition tree as tabs and splits |
 | Documents | Documents owner with a CodeMirror 6 view; Rho adds Python (lang-python), R (legacy mode) and Markdown (lang-markdown) by file name, each loaded on first use |
 | Markdown | Markdown reader (UI extension over Documents) with markdown-it 14.3.2 and KaTeX 0.16.47, loaded when a Markdown view first shows |

@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
+import { motion } from 'motion/react';
 import type { Language } from './explore.js';
 import type { BrowserClient, CompositionSummary, ProjectSummary, WorkspaceSnapshot } from '../src/browser.js';
 import { regions, type Region } from '../src/shell-layout.js';
@@ -20,6 +21,7 @@ import { NotebookWorkSection, useNotebookWork } from '@rho-workspace/plugin-kern
 import { SkillsWorkSection, useSkillList } from './skills-work.js';
 import { AnswerBoard } from './answer-board.js';
 import { readPreview, type Preview } from './previews.js';
+import { ActionButton, easings, RollingNumber, staggerDelay } from './ui/index.js';
 import './overview.css';
 
 // The Graph's record, drawn small on the Overview; loaded with the Graph's own code.
@@ -214,13 +216,13 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
         <button onClick={() => onLayout(workspace())}><Icon name="layout" size={15} /><span>Open Workspace</span></button>
         <button className="primary" onClick={() => onNewConversation ? onNewConversation() : onAgent()}><Icon name="chat" size={15} /><span>Ask Agent</span></button>
       </div>}
-      {isFiles && <button onClick={() => void listFolder(folder?.path)} disabled={reading}><Icon name="refresh" size={15} />Refresh</button>}
-      {section === 'sources' && files && <button onClick={files.refresh} disabled={files.reading}><Icon name="refresh" size={15} />Refresh</button>}
+      {isFiles && <ActionButton loading={reading} loadingLabel="Refreshing files…" onClick={() => void listFolder(folder?.path)}><Icon name="refresh" size={15} />Refresh</ActionButton>}
+      {section === 'sources' && files && <ActionButton loading={files.reading} loadingLabel="Refreshing sources…" onClick={files.refresh}><Icon name="refresh" size={15} />Refresh</ActionButton>}
     </header>
     {section === 'sources' && files && onFile && <SourceList category={category ?? 'data'} files={files} items={sources?.[category ?? 'data'] ?? null} artifacts={artifacts} onFile={onFile} />}
     {section === 'overview' && workAllowed && <WorkSessions state={work} boarded={boarded} openConversation={onAgent} openActivity={() => onSection('agent')} />}
     {section === 'overview' && fileError && <p role="alert">{fileError}</p>}
-    {emptyProject && <div className="empty-project">
+    {emptyProject && <div className="empty-project rho-grid-crosshair">
       <span className="empty-symbol"><Icon name="grid" size={26} stroke={1.5} /></span>
       <h2>No work yet</h2>
       <div className="empty-actions">{nextSteps.map(step => <button key={step.key} className={step.primary ? 'primary' : undefined} onClick={step.run}><Icon name={step.icon} size={17} stroke={1.6} /><span>{step.label}</span></button>)}</div>
@@ -233,12 +235,17 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
           {/* What was done over time: the Agents' conversations and the person's cells and commands. */}
           {files && <Suspense fallback={null}><WorkStrip client={client} snapshot={snapshot} files={files} onOpen={() => onSection('graph')} onConversations={() => onSection('agent')} /></Suspense>}
           {/* With conversations, the board above shows each answer's results; Files keeps them all. */}
-          {(!boarded || (!figures.length && artifacts.length > 0)) && <section className="project-section figures-section"><div className="section-heading"><h2>Results &amp; figures{figures.length > 0 && <span className="section-count">{figures.length}</span>}</h2><button className="text-button" onClick={() => onSection('files')}>All files <Icon name="chevron" size={12} /></button></div>
-            {figures.length ? <ul className={'figure-grid count-' + shownFigures + (shownFigures >= 3 ? ' featured' : '')}>{figures.slice(0, shownFigures).map(item => <li key={item.key}>
+          {(!boarded || (!figures.length && artifacts.length > 0)) && <section className="project-section figures-section"><div className="section-heading"><h2>Results &amp; figures{figures.length > 0 && <span className="section-count"><RollingNumber value={figures.length} /></span>}</h2><button className="text-button" onClick={() => onSection('files')}>All files <Icon name="chevron" size={12} /></button></div>
+            {figures.length ? <ul className={'figure-grid count-' + shownFigures + (shownFigures >= 3 ? ' featured' : '')}>{figures.slice(0, shownFigures).map((item, idx) => <motion.li
+              key={item.key}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.22, ease: easings.outExpo, delay: staggerDelay(idx, 0.032) }}
+            >
               <button className="figure-card" onClick={() => onFile?.('results', item)} title={item.path}>
                 <Thumb client={client} snapshot={snapshot} item={item} modifiedAt={modified.get(item.path)} />
                 <span className="figure-name"><strong>{item.name}</strong><small>{item.resource && item.path.startsWith('.rho/') ? 'Run output' : item.folder}{modified.get(item.path) ? ' · ' + when(modified.get(item.path)!).text : ''}</small></span>
-              </button></li>)}</ul>
+              </button></motion.li>)}</ul>
               : artifacts.length ? resultList : <p className="quiet-empty">No results or figures yet.</p>}
             {figures.length > shownFigures && <button className="text-button figures-more" onClick={() => onSection('files')}>{figures.length - shownFigures} more in Files <Icon name="chevron" size={12} /></button>}
           </section>}
@@ -285,7 +292,7 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
       return linked ? extra : <AgentPage client={client} snapshot={snapshot} exists={path => !!files?.files.some(file => file.path === path)} onContinue={id => onAgent(id)} onPath={path => onPath?.(path)} onNew={() => onNewConversation?.()} onOpened={onOpened} extra={extra} tab={agentTab} onTab={onAgentTab} />;
     })()}
     {section === 'settings' && <div className="settings-sections"><section className="project-section"><h2>Source folders</h2><SourceFolders folders={project.sources ?? [{ id: project.id, root: project.root, name: projectName(project) }]} busy={adding} onAdd={() => void add()} />{error(sourceError, () => void add())}</section>
-      <section className="project-section"><div className="section-heading"><h2>Project health</h2><button disabled={diagnosing} onClick={() => void diagnose()}>{diagnosing ? 'Checking…' : 'Check project'}</button></div>{doctor ? <ul className="health-list">{doctor.map(c => { const optional = c.state === 'ok' && /\bnot selected\b/i.test(c.detail); return <li key={c.id}><span className={'state ' + (optional ? 'optional' : c.state)}>{optional ? 'Optional' : c.state === 'ok' ? 'Ready' : c.state === 'fail' ? 'Blocked' : 'Check'}</span><div><p>{c.detail}</p>{c.remedy && <small>{c.remedy}</small>}</div></li>; })}</ul> : <p className="muted">Check the tools and capabilities available to this project.</p>}{error(doctorError, () => void diagnose())}</section></div>}
+      <section className="project-section"><div className="section-heading"><h2>Project health</h2><ActionButton loading={diagnosing} loadingLabel="Checking project…" onClick={() => void diagnose()}>Check project</ActionButton></div>{doctor ? <ul className="health-list">{doctor.map(c => { const optional = c.state === 'ok' && /\bnot selected\b/i.test(c.detail); return <li key={c.id}><span className={'state ' + (optional ? 'optional' : c.state)}>{optional ? 'Optional' : c.state === 'ok' ? 'Ready' : c.state === 'fail' ? 'Blocked' : 'Check'}</span><div><p>{c.detail}</p>{c.remedy && <small>{c.remedy}</small>}</div></li>; })}</ul> : <p className="muted">Check the tools and capabilities available to this project.</p>}{error(doctorError, () => void diagnose())}</section></div>}
     {inspecting && <dialog ref={runDialog} className="run-dialog" aria-label={inspecting} onClose={() => setInspecting(null)} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}><button className="icon-button run-dialog-close" aria-label="Close" onClick={() => runDialog.current?.close()}><Icon name="close" size={18} /></button><RunView key={inspecting} snapshot={snapshot} client={client} operationId={inspecting} runs={runs} readRuns={readAgain} onOpenRun={setInspecting} opener={ref => { const spot = places.get(ref.id + '@' + ref.version); return spot ? () => onLayout(spot.compositionId, spot.viewId) : null; }} /></dialog>}
   </section>;
 }

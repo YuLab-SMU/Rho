@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import { beneath, lastSegment, type BrowserClient, type FolderSelection, type ProjectSummary, type SourceFolder } from '../src/browser.js';
 import { onPlatform } from './platform.js';
 import { Icon } from './icons.js';
+import { ActionButton, listRowVariants, springs } from './ui/index.js';
 
 export function projectName(project: ProjectSummary) { return project.name ?? (lastSegment(project.root) || 'Project'); }
 // Today at 05:47 / Yesterday / Oct 9; the full date and time go in the tooltip.
@@ -93,7 +95,7 @@ export function Home({ client, projects, folder, focusRequest, onFocused, onOpen
       from?.focus();
     } finally { refocus.current = from; setPicking(false); }
   }
-  const openFolder = <button ref={openButton} disabled={picking} onClick={e => void pickFolder(e.currentTarget)}><Icon name="folder" size={16} stroke={1.6} />Open folder…</button>;
+  const openFolder = <ActionButton ref={openButton} loading={picking} loadingLabel="Choosing folder…" onClick={e => void pickFolder(e.currentTarget)}><Icon name="folder" size={16} stroke={1.6} />Open folder…</ActionButton>;
   const newProject = <button className="primary" disabled={picking} onClick={e => { trigger.current = e.currentTarget; setSheet(true); }}><Icon name="plus" size={15} stroke={1.7} />New project</button>;
   return <section className="home">
     <div className="home-column">
@@ -106,19 +108,31 @@ export function Home({ client, projects, folder, focusRequest, onFocused, onOpen
       </div>}
       {projects.length ? <div className="project-list" role="group" aria-label="Projects">
         {!sorted.length && <div className="empty-state compact"><p>No projects match “{query}”.</p><button onClick={() => setQuery('')}>Clear search</button></div>}
-        {sorted.map((project, index) => {
-          const opened = when(project.openedAt), where = place(project);
-          return <div className={'project-row-line' + (onRemove ? ' removable' : '')} key={project.id}>
-            <button ref={index === 0 ? firstRow : undefined} className="project-row" onClick={() => onChoose(project)}>
-              <span className={'project-symbol ' + projectHue(project.id + projectName(project))}><Icon name="folder" size={20} stroke={1.6} /></span>
-              <span className="project-row-name"><strong>{projectName(project)}</strong><small title={where.full}>{where.text}{project.missingRoot ? ' · Folder not found' : ''}</small></span>
-              <span className="project-row-time" title={opened.full}>{opened.text && <span className="visually-hidden">Opened </span>}{opened.text}</span>
-              <span className="project-row-chevron"><Icon name="chevron" size={16} stroke={1.5} /></span>
-            </button>
-            {onRemove && <button className="icon-button project-row-remove" aria-label={'Remove ' + projectName(project) + ' from Rho'} title="Remove from Rho · its folder stays as it is" onClick={() => onRemove(project)}><Icon name="close" size={15} /></button>}
-          </div>;
-        })}
-      </div> : <div className="home-empty">
+        <AnimatePresence mode="popLayout" initial={false}>
+          {sorted.map((project, index) => {
+            const opened = when(project.openedAt), where = place(project);
+            return <motion.div
+              layout="position"
+              custom={index}
+              variants={listRowVariants}
+              initial="initial"
+              animate="animate"
+              exit="exit"
+              transition={{ layout: springs.snappy }}
+              className={'project-row-line' + (onRemove ? ' removable' : '')}
+              key={project.id}
+            >
+              <button ref={index === 0 ? firstRow : undefined} className="project-row" onClick={() => onChoose(project)}>
+                <span className={'project-symbol ' + projectHue(project.id + projectName(project))}><Icon name="folder" size={20} stroke={1.6} /></span>
+                <span className="project-row-name"><strong>{projectName(project)}</strong><small title={where.full}>{where.text}{project.missingRoot ? ' · Folder not found' : ''}</small></span>
+                <span className="project-row-time" title={opened.full}>{opened.text && <span className="visually-hidden">Opened </span>}{opened.text}</span>
+                <span className="project-row-chevron"><Icon name="chevron" size={16} stroke={1.5} /></span>
+              </button>
+              {onRemove && <button className="icon-button project-row-remove" aria-label={'Remove ' + projectName(project) + ' from Rho'} title="Remove from Rho · its folder stays as it is" onClick={() => onRemove(project)}><Icon name="close" size={15} /></button>}
+            </motion.div>;
+          })}
+        </AnimatePresence>
+      </div> : <div className="home-empty rho-grid-crosshair">
         <span className="empty-symbol"><Icon name="folder-plus" size={26} stroke={1.5} /></span>
         <h2>No projects yet</h2>
         <p>A project gathers the folders you work in.</p>
@@ -193,7 +207,7 @@ function ProjectSheet({ client, onClose, onOpened, onAccessEnded }: {
       <div className="sheet-footer">
         <p className="sheet-hint" role="status">{blocked}</p>
         <button type="button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
-        <button type="submit" className="primary" disabled={busy || !name || !folders.length || !!problem?.blocks}>Create project</button>
+        <ActionButton type="submit" className="primary" loading={busy} loadingLabel="Creating project…" disabled={!name || !folders.length || !!problem?.blocks}>Create project</ActionButton>
       </div>
     </form>
   </dialog>;
@@ -205,6 +219,6 @@ export function SourceFolders({ folders, busy, onAdd, onRemove }: { folders: Sou
       <Icon name="folder" size={18} /><span className="source-folder-name"><strong>{folder.name}</strong><small>{folder.root}</small></span>
       {onRemove && <button type="button" className="icon-button" disabled={busy} aria-label={'Remove ' + folder.name} onClick={() => onRemove(folder.id)}><Icon name="close" size={16} /></button>}
     </li>)}</ul> : <p className="source-empty"><Icon name="folder" size={18} stroke={1.6} /><span>No folder chosen</span></p>}
-    <button type="button" className="source-add" disabled={busy} onClick={e => onAdd(e.currentTarget)}><Icon name="folder-plus" size={16} stroke={1.6} />{busy ? 'Choosing folder…' : 'Add folder…'}</button>
+    <ActionButton className="source-add" loading={busy} loadingLabel="Choosing folder…" onClick={e => onAdd(e.currentTarget)}><Icon name="folder-plus" size={16} stroke={1.6} />Add folder…</ActionButton>
   </div>;
 }
