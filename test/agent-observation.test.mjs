@@ -37,15 +37,19 @@ test('browser observes only its project and selected caller; reads never create 
     const ready = JSON.parse(String((await once(host.stdout, 'data'))[0]).split('\n')[0]).ready;
     // A Windows Host serves the named pipe its ready line names, not a socket in its state folder.
     if (process.platform === 'win32') socket = ready.socket;
-    const core = (caller, method, args = [], value) => {
-      const r = spawnSync(binary, [method, '--socket', socket, '--caller', caller, ...args], { input: value ? JSON.stringify(value) : undefined, encoding: 'utf8' });
+    const core = async (caller, method, args = [], value) => {
+      let r = spawnSync(binary, [method, '--socket', socket, '--caller', caller, ...args], { input: value ? JSON.stringify(value) : undefined, encoding: 'utf8' });
+      for (let attempt = 1; process.platform === 'win32' && attempt < 5 && r.status === 3; attempt++) {
+        await new Promise(resolve => setTimeout(resolve, 25 * attempt));
+        r = spawnSync(binary, [method, '--socket', socket, '--caller', caller, ...args], { input: value ? JSON.stringify(value) : undefined, encoding: 'utf8' });
+      }
       assert.equal(r.status, 0, r.stdout); return JSON.parse(r.stdout).value;
     };
-    for (const caller of ['rho-agent-observe', 'someone-else']) core(caller, 'activity-open', ['--source-file', '-'], { stream_id: caller, producer: 'claude', session_id: 'native', metadata: { normalizer: 'rho-agent-activity/1' } });
-    core('rho-agent-observe', 'activity-append', ['--id', 'rho-agent-observe', '--events-file', '-'], [{ sequence: 0, kind: 'tool.requested', data: { call_id: 'call', tool: 'Bash', input: { command: 'python3 analysis.py' } } }]);
+    for (const caller of ['rho-agent-observe', 'someone-else']) await core(caller, 'activity-open', ['--source-file', '-'], { stream_id: caller, producer: 'claude', session_id: 'native', metadata: { normalizer: 'rho-agent-activity/1' } });
+    await core('rho-agent-observe', 'activity-append', ['--id', 'rho-agent-observe', '--events-file', '-'], [{ sequence: 0, kind: 'tool.requested', data: { call_id: 'call', tool: 'Bash', input: { command: 'python3 analysis.py' } } }]);
     const read = await call('agent.activity.read', { streamId: 'rho-agent-observe', after: 0 });
     assert.equal(read.streams.length, 1); assert.equal(read.page.entries.length, 1);
-    assert.deepEqual(core('rho-agent-observe', 'list').runs, []);
+    assert.deepEqual((await core('rho-agent-observe', 'list')).runs, []);
     await assert.rejects(call('agent.activity.read', { streamId: 'someone-else' }), /not available/);
     await fs.mkdir(path.join(project.root, 'outputs'));
     const csv = 'id,value\n001,NA\n'; await fs.writeFile(path.join(project.root, 'outputs/a.csv'), csv);
