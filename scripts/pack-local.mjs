@@ -46,7 +46,7 @@ process.env.RHO_UI_PLUGINS = selected.join(',');
 run('npm', ['run', 'build'], root);
 const runtimeIds = (await import(pathToFileURL(path.join(root, 'dist/plugins.js')).href)).pluginIds;
 if ([...runtimeIds].sort().join() !== [...pluginIds].sort().join()) throw new Error('The packed plugins differ from the application selection: ' + runtimeIds.join(','));
-const application = await source(root, ['assets', 'src', 'web', 'scripts', 'protocol', 'fixtures', 'package.json', 'package-lock.json', 'tsconfig.json', 'tsconfig.web.json', 'vite.config.ts', 'ui-entries.json', 'ui-extensions.json', 'README.md', 'LICENSE', 'docs/HEADLESS.md', 'docs/COLLABORATION.md', 'docs/FRONTEND.md', 'docs/PLUGIN-AUTHORING.md']);
+const application = await source(root, ['assets', 'src', 'web', 'scripts', 'protocol', 'package.json', 'package-lock.json', 'tsconfig.json', 'tsconfig.web.json', 'vite.config.ts', 'ui-entries.json', 'ui-extensions.json', 'README.md', 'LICENSE', 'docs/HEADLESS.md', 'docs/COLLABORATION.md', 'docs/FRONTEND.md', 'docs/PLUGIN-AUTHORING.md']);
 const uiSources=[...new Set((await import('./ui-selection.mjs')).selectedUiEntries().filter(e=>e.extension&&e.directory).map(e=>path.relative(pluginRoot,e.directory)).filter(p=>p&&!p.startsWith('..')&&!path.isAbsolute(p)))];
 const plugins = await source(pluginRoot, ['packages/contracts', ...uiSources, ...selected.map(id => 'plugins/' + id), 'scripts', 'package.json', 'package-lock.json', 'LICENSE']);
 // The descriptive inventory contains all reviewed owners, including owners
@@ -130,7 +130,7 @@ const composition = { schemaVersion: 2, platforms: cores.map(c => c.platform), p
 await fs.writeFile(path.join(stage, 'vendor/composition.json'), JSON.stringify(composition, null, 2) + '\n');
 const result = JSON.parse(run('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', destination], stage))[0];
 if (result.files.some(f => path.isAbsolute(f.path) || f.path.split('/').includes('..'))) throw new Error('Package contains a path outside the assembled root.');
-for (const required of [...cores.map(c => c.record.path), ...cores.map(c => 'node_modules/better-sqlite3/prebuilds/' + c.platform + '.node'), 'assets/grammars/MANIFEST.json', 'assets/grammars/tree-sitter-r.wasm', 'assets/grammars/tree-sitter-python.wasm', 'README.md', 'skills/rho/SKILL.md', 'protocol/index.json', 'fixtures/states.json', 'dist/web/index.html', 'dist/web/composition.json', 'dist/web/licenses.md', ...web.assets.map(a => 'dist/web/' + a.path), ...pluginPacks.packages.map(p => 'node_modules/' + p.package + '/dist/index.js')]) if (!result.files.some(f => f.path === required)) throw new Error('Package is missing ' + required);
+for (const required of [...cores.map(c => c.record.path), ...cores.map(c => 'node_modules/better-sqlite3/prebuilds/' + c.platform + '.node'), 'assets/grammars/MANIFEST.json', 'assets/grammars/tree-sitter-r.wasm', 'assets/grammars/tree-sitter-python.wasm', 'assets/example/example.json', 'README.md', 'skills/rho/SKILL.md', 'protocol/index.json', 'protocol/fixtures/states.json', 'dist/web/index.html', 'dist/web/composition.json', 'dist/web/licenses.md', ...web.assets.map(a => 'dist/web/' + a.path), ...pluginPacks.packages.map(p => 'node_modules/' + p.package + '/dist/index.js')]) if (!result.files.some(f => f.path === required)) throw new Error('Package is missing ' + required);
 for (const [id, dependency] of [['tables', 'csv-parse'], ['agent', '@modelcontextprotocol/sdk'], ['agent', '@agentclientprotocol/sdk'], ['agent', '@agentclientprotocol/claude-agent-acp'], ['agent', '@agentclientprotocol/codex-acp'], ['agent', '@openai/codex']]) {
   if (result.files.some(f => f.path === 'node_modules/' + dependency + '/package.json') !== selected.includes(id)) throw new Error('Optional dependency did not follow its plugin: ' + dependency);
 }
@@ -142,9 +142,9 @@ for (const c of cores) {
   if (!sqliteTarget || sqliteTarget.platform + '-' + sqliteTarget.arch !== c.platform) throw new Error('Bundled better-sqlite3 prebuild does not match ' + c.platform + '.');
 }
 const firstParty = file => !file.startsWith('node_modules/') || file.startsWith('node_modules/@rho-workspace/');
-// The project Rho ships (example/) is an ordinary project with its own R scripts; besides it only
+// The project Rho ships (assets/example/) is an ordinary project with its own R scripts; besides it only
 // the Notebook's runner and the R file its sessions source to describe plots enter.
-const shippedR = file => ['node_modules/@rho-workspace/plugin-kernel/runners/runner.R', 'node_modules/@rho-workspace/plugin-figures/r/figures.R'].includes(file) || file.startsWith('example/');
+const shippedR = file => ['node_modules/@rho-workspace/plugin-kernel/runners/runner.R', 'node_modules/@rho-workspace/plugin-figures/r/figures.R'].includes(file) || file.startsWith('assets/example/');
 if (result.files.some(f => (firstParty(f.path) && /(^|\/)examples\//.test(f.path)) || (/\.R$/.test(f.path) && !shippedR(f.path)) || f.path.includes('@rho-workspace/headless'))) throw new Error('An aggregate package or project recipe leaked into the application.');
 const artifact = path.join(destination, result.filename);
 const report = { ...composition, artifact: { filename: result.filename, bytes: result.size, sha256: sha(await fs.readFile(artifact)), integrity: result.integrity, files: result.entryCount } };

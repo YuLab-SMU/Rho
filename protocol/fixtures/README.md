@@ -1,7 +1,7 @@
 # Read-only state fixtures
 
 [states.json](states.json) contains eleven inert states for the
-[served contract](../protocol/index.json): empty, loading, completed, failed,
+[served contract](../index.json): empty, loading, completed, failed,
 partial, unknown, unavailable, stale, conflict, limit and partial-retained.
 Completed output comes from the ordinary R project; partial/unknown from actual
 base-R execution and owned Host loss; failed from a retained original-analysis
@@ -25,8 +25,4 @@ acceptance. A new capture must select retained actual experiment records
 explicitly with `scripts/capture-fixtures.mjs`; builds do not regenerate evidence
 or overwrite the retained capture.
 
-The application package includes only `states.json` and this README from this
-directory. The neighboring `base-r-airquality/` project and its
-`scripts/base-r-episode.mjs` driver are source-checkout acceptance inputs. They
-remain available in the repository and are excluded from the application package,
-whose no-project-recipe check stays in effect.
+The application package includes `states.json` and this README under `protocol/fixtures/`.

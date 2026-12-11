@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url';
 import { atomicJson, readJson } from '@rho-workspace/plugin-contracts';
 import type { Project, State } from './state.js';
 
-// The bundled example sits beside the compiled service, like the browser files it serves.
-export const exampleRoot = fileURLToPath(new URL('../example/', import.meta.url));
+// The bundled example sits beside the compiled service under assets/, like the grammar assets it loads.
+export const exampleRoot = fileURLToPath(new URL('../assets/example/', import.meta.url));
 export const exampleName = 'City bike-share demand';
 export interface ExampleSeed { version: string; projectId?: string; root?: string; name?: string; at: string; skipped?: string; problem?: string }
 const marker = (state: State) => path.join(state.directory, 'example.json');

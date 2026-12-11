@@ -29,12 +29,9 @@
   "files": [
     "assets",
     "dist",
-    "example",
     "skills/README.md",
     "skills/rho",
     "protocol",
-    "fixtures/states.json",
-    "fixtures/README.md",
     "vendor",
     "LICENSE",
     "scripts/acceptance.mjs",

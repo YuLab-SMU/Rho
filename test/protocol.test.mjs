@@ -22,7 +22,7 @@ test('the published artifact is exactly the one served contract, regenerated fro
   assert.equal('errorEnvelope' in baseProtocol, false);
 });
 test('inert response states conform to the served contract and retain real failure/unknown facts', async () => {
-  const fixtures = JSON.parse(await fs.readFile(new URL('../fixtures/states.json', import.meta.url), 'utf8'));
+  const fixtures = JSON.parse(await fs.readFile(new URL('../protocol/fixtures/states.json', import.meta.url), 'utf8'));
   assert.equal(fixtures.apiVersion, '2.0'); assert.equal(fixtures.readOnly, true); assert.equal(fixtures.replay, 'forbidden');
   const ajv = new Ajv({ strict: false, allowUnionTypes: true, allErrors: true });
   for (const fixture of fixtures.cases) {

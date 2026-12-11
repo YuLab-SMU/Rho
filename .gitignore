@@ -10,20 +10,18 @@ __pycache__/
 /.scratch/
 /vendor/
 # Regenerable local reports; selected evidence is retained under docs/.
-/output/third-party-plugins/
-/output/viz/
+/output/
 *.tgz
 .worktrees/
 .rho/
 # The study Rho ships keeps the state its Agent work was recorded in: that is the
 # project. Every other .rho folder is a machine's own service and workspace state.
-!example/pa14-qs/.rho/
-!example/bike-share-demand/.rho/
-example/bike-share-demand/.rho/*
-!example/bike-share-demand/.rho/rho/
-example/bike-share-demand/.rho/rho/*
-!example/bike-share-demand/.rho/rho/conversations/
-!example/bike-share-demand/.rho/rho/conversations/*.json
+!assets/example/bike-share-demand/.rho/
+assets/example/bike-share-demand/.rho/*
+!assets/example/bike-share-demand/.rho/rho/
+assets/example/bike-share-demand/.rho/rho/*
+!assets/example/bike-share-demand/.rho/rho/conversations/
+!assets/example/bike-share-demand/.rho/rho/conversations/*.json
 .Rproj.user/
 .Rhistory
 .RData

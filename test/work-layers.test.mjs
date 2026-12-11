@@ -155,7 +155,7 @@ test('lines of work: a section of the notes names one, shared files join convers
 });
 
 test('the shipped example: 3 lines of work over every recorded step, each finding tied to the steps that made its files', () => {
-  const project = path.resolve('example/bike-share-demand'), dir = path.join(project, '.rho/rho/conversations');
+  const project = path.resolve('assets/example/bike-share-demand'), dir = path.join(project, '.rho/rho/conversations');
   const turns = [], files = [];
   (function walk(d, rel) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.name === '.rho' || e.name === '.git') continue; const r = rel ? rel + '/' + e.name : e.name; if (e.isDirectory()) walk(path.join(d, e.name), r); else files.push({ path: r, bytes: fs.statSync(path.join(d, e.name)).size, category: /^data\//.test(r) ? 'data' : kindOf(r) }); } })(project, '');
   let recorded = 0;

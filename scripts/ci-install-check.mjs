@@ -77,7 +77,7 @@ try {
   });
   assert.equal(await fs.realpath(ready.startup.core), await fs.realpath(path.join(pkg, core.path)));
   assert.ok(['127.0.0.1', 'localhost'].includes(new URL(ready.url).hostname), 'The service binds loopback only');
-  const example = JSON.parse(await fs.readFile(path.join(pkg, 'example/example.json'), 'utf8'));
+  const example = JSON.parse(await fs.readFile(path.join(pkg, 'assets/example/example.json'), 'utf8'));
   const { RhoClient } = await import(pathToFileURL(path.join(pkg, 'dist/client.js')).href);
   const listed = await (await RhoClient.fromFile(ready.connectionFile)).call('project.list', {});
   assert.ok((await fs.stat(path.join(projects, example.name))).isDirectory(), 'The shipped project was not copied in');

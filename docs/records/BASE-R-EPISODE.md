@@ -9,7 +9,7 @@ that decides what the next run should show.
 
 ## Question and objects
 
-The [project fixture](../../fixtures/base-r-airquality/README.md) uses
+The project fixture (`fixtures/base-r-airquality` in Git history, now mirrored as a benchmark task in `../Rho-research`) uses
 `datasets::airquality`. The initial script selects complete observations across
 all variables and calculates monthly sample counts and mean ozone. It produces
 `monthly-ozone.csv`, with stable keys `month-05` through `month-09`, and a base-R

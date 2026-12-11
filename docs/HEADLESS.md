@@ -586,7 +586,7 @@ node scripts/ci-install-check.mjs /absolute/candidate-dir /absolute/ordinary-pro
 
 The same packaged acceptance runner reads an explicit project specification and
 scripts. Neither example is bundled. Trial outputs use disposable projects and
-owned Hosts. [Read-only fixtures](../fixtures/README.md) cannot be replayed.
+owned Hosts. [Read-only fixtures](../protocol/fixtures/README.md) cannot be replayed.
 
 The packer rejects dirty selected build inputs unless explicitly recording
 `--allow-dirty`, builds the Node owners, stages production dependencies and

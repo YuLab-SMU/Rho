@@ -82,7 +82,7 @@ original request remained failed. Each new operation had one native dispatch.
 Local evidence is retained in ignored `work/` experiment directories. It includes
 reports, operation records, code snapshots, native artifacts, failure records and
 private MCP transcripts. Credentials/transcripts are not source artifacts or a
-permanent remote archive. [Fixtures](../../fixtures/README.md) project captured owner
+permanent remote archive. [Fixtures](../../protocol/fixtures/README.md) project captured owner
 facts into read-only consumer states; they contain no replayable request or code.
 
 ## Accepted installation candidate
