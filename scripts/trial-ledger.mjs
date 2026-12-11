@@ -1,7 +1,7 @@
 // Deterministic token, prefix-cache, process, boundary-attention, and quality-gated
 // efficiency ledger for Rho Agent trials (scripts/agent-trials.mjs).
 //
-// Aligns with the continuity & efficiency modeling protocol in Rho-paper/systems:
+// Aligns with the continuity & efficiency modeling protocol in Rho-paper/systems-article:
 // - Per-request U / R / O token accounting (deduplicated across multi-block assistant
 //   JSONL rows sharing one message.id / requestId) and prefix-cache stability checks;
 // - Action-strip timelines, reconstruction-action counts, stale-file read counts, and
