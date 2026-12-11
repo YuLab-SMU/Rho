@@ -1,4 +1,4 @@
 {
   "core": { "repository": "https://github.com/YuLab-SMU/Rho-core", "commit": "8bed8ef5dbb841c61845317b330e2e7f755d8f50" },
-  "plugins": { "repository": "https://github.com/YuLab-SMU/Rho-plugins", "commit": "a2ab8131803a58e02fac1a39d021c5f82779329f" }
+  "plugins": { "repository": "https://github.com/YuLab-SMU/Rho-plugins", "commit": "37b0c9e35931741b63a370199f4cec6e0ee44ee4" }
 }
