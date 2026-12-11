@@ -4,8 +4,8 @@
 // is a figure or a picture, whether the answer board can preview each CSV, and the time taken.
 // Runs of a case go in parallel, so a question about the Agent's behaviour gets a rate, not one run.
 //
-//   npm run build && node scripts/agent-trials.mjs <case.json> [--runs 3] [--arm B0|B1|B2|B3|all] [--model ROUTE] [--out DIR]
-//   node scripts/agent-trials.mjs --retally DIR     counts finished runs again, without the Agent
+//   npm run build && node scripts/agent-trials.mjs <case.json> [--runs 3] [--arm B0|B1|B2|B3|all] [--model ROUTE] [--margin 0.05] [--weights 1,0.2,4] [--bootstrap 5000] [--out DIR]
+//   node scripts/agent-trials.mjs --retally DIR [--margin 0.05] [--weights 1,0.2,4] [--bootstrap 5000]  counts finished runs again, without the Agent
 //
 // A case is JSON: { "name", "prompt", "files": { "project/path": "/absolute/source", ... },
 // "readme": "text of the project's README.md", "path": ["/dir/first/on/PATH"], "minutes": 25 }.
@@ -20,12 +20,21 @@ import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import {
+  DEFAULT_TOKEN_WEIGHTS,
+  collectDeliverableTexts,
+  computeBoundaryAttention,
+  evaluateArmComparison,
+  parseTranscriptLedger,
+} from './trial-ledger.mjs';
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => { const i = args.indexOf('--' + name); return i >= 0 ? args[i + 1] : fallback; };
+const hasFlag = (name) => args.includes('--' + name);
 const casePath = args.find(a => a.endsWith('.json'));
 const retally = option('retally');
-if (!casePath && !retally) { console.error('usage: node scripts/agent-trials.mjs <case.json> [--runs N] [--model ROUTE] [--out DIR] | --retally DIR'); process.exit(2); }
+if (!casePath && !retally) { console.error('usage: node scripts/agent-trials.mjs <case.json> [--runs N] [--arm B0|B1|B2|B3|all] [--model ROUTE] [--margin EPS] [--weights u,c,o] [--bootstrap N] [--out DIR] | --retally DIR'); process.exit(2); }
 const trial = retally ? JSON.parse(await fs.readFile(path.join(retally, 'trial.json'), 'utf8')) : JSON.parse(await fs.readFile(casePath, 'utf8'));
 const runs = Number(option('runs', '3'));
 const armOption = option('arm');
@@ -34,13 +43,30 @@ const selectedArms = armOption === 'all' ? validArms : armOption ? [armOption] :
 if (!selectedArms.every(a => validArms.includes(a))) { console.error('Choose --arm B0, B1, B2, B3 or all.'); process.exit(2); }
 const model = retally ? trial.model : option('model', process.env.MODEL ?? 'westlakehpc/glm-5.3-flash');
 const out = retally ? path.resolve(retally) : path.resolve(option('out', path.join(os.tmpdir(), 'rho-trials', `${trial.name}-${new Date().toISOString().replace(/[:.]/g, '-')}`)));
+const marginArg = option('margin', trial.margin !== undefined ? String(trial.margin) : undefined);
+const margin = marginArg !== undefined ? Number(marginArg) : null;
+if (margin !== null && (!Number.isFinite(margin) || margin <= 0 || margin >= 1)) {
+  console.error('--margin must be a finite number in (0, 1), e.g. 0.05.'); process.exit(2);
+}
+const weightsArg = option('weights');
+const tokenWeights = (() => {
+  if (!weightsArg) return trial.weights ?? DEFAULT_TOKEN_WEIGHTS;
+  const parts = weightsArg.split(',').map(Number);
+  if (parts.length !== 3 || parts.some(v => !Number.isFinite(v) || v < 0)) {
+    console.error('--weights must be three non-negative numbers: alphaU,alphaC,alphaO'); process.exit(2);
+  }
+  return { alphaU: parts[0], alphaC: parts[1], alphaO: parts[2] };
+})();
+const bootstrapResamples = Number(option('bootstrap', '5000'));
+const forceHeuristicTokens = hasFlag('heuristic-tokens');
 const minutes = Number(trial.minutes ?? 25);
 const claude = process.env.RHO_TRIAL_CLAUDE ?? path.join(os.homedir(), '.local/bin/claude');
 const settingsFile = path.join(os.homedir(), '.claude/settings.json');
-const repo = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const { RhoClient } = await import(path.join(repo, 'dist/client.js'));
+const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const { RhoClient } = retally ? { RhoClient: null } : await import(pathToFileURL(path.join(repo, 'dist/client.js')).href);
 const projectName = trial.project ?? 'trial';
 const images = /\.(png|jpe?g|svg|pdf|tiff?|bmp)$/i;
+const LEDGER_VERSION = '2026-12-11.v2';
 
 // Paired two-sided McNemar p-value (exact binomial on discordant pairs b + c) & Wilcoxon signed-rank with Holm-Bonferroni correction.
 function binomialTwoSidedP(k, n) {
@@ -87,7 +113,13 @@ async function oneRun(n, arm = 'B3') {
   const home = path.join(run, 'home'), project = path.join(run, 'projects', projectName);
   await fs.mkdir(path.join(home, '.claude'), { recursive: true, mode: 0o700 });
   await fs.mkdir(project, { recursive: true });
-  for (const [to, from] of Object.entries(trial.files ?? {})) { await fs.mkdir(path.dirname(path.join(project, to)), { recursive: true }); await fs.copyFile(from, path.join(project, to)); }
+  const baselineFileHashes = [];
+  for (const [to, from] of Object.entries(trial.files ?? {})) {
+    const dest = path.join(project, to);
+    await fs.mkdir(path.dirname(dest), { recursive: true });
+    await fs.copyFile(from, dest);
+    baselineFileHashes.push(createHash('sha256').update(await fs.readFile(dest)).digest('hex'));
+  }
   if (trial.readme) await fs.writeFile(path.join(project, 'README.md'), trial.readme);
   // 4-Arm Paired Blocked Ablation configuration:
   // B0: bare workspace (no HANDOFF.md, no SessionStart digest, no rho_graph_read)
@@ -146,7 +178,8 @@ child.on('exit', code => process.exit(code ?? 1));
     const turn = read.turns.at(-1);
     const words = (turn?.steps ?? []).filter(s => s.kind === 'text').map(s => s.text ?? '').join('\n').trim();
     result.answer = words.slice(-600);
-    Object.assign(result, await tally(run, project, rel => client.call('agent.activity.capture', { projectId, path: rel })));
+    result.baselineFileHashes = baselineFileHashes;
+    Object.assign(result, await tally(run, project, rel => client.call('agent.activity.capture', { projectId, path: rel }), { arm, baselineFileHashes }));
   } catch (error) { result.error = String(error?.message ?? error).slice(0, 300); }
   finally {
     service.kill('SIGTERM'); await new Promise(r => setTimeout(r, 1500)); if (service.exitCode === null) service.kill('SIGKILL');
@@ -157,14 +190,20 @@ child.on('exit', code => process.exit(code ?? 1));
 }
 
 // What the run's transcript and project hold.
-async function tally(run, project, capture) {
+async function tally(run, project, capture, opts = {}) {
   const shell = { scripts: [], probes: 0, other: 0 }, session = { scripts: [], cells: 0 };
   const transcripts = [];
-  for (const dir of await fs.readdir(path.join(run, 'home/.claude/projects')).catch(() => [])) for (const f of await fs.readdir(path.join(run, 'home/.claude/projects', dir))) if (f.endsWith('.jsonl')) transcripts.push(path.join(run, 'home/.claude/projects', dir, f));
+  for (const dir of (await fs.readdir(path.join(run, 'home/.claude/projects')).catch(() => [])).sort()) {
+    for (const f of (await fs.readdir(path.join(run, 'home/.claude/projects', dir)).catch(() => [])).sort()) {
+      if (f.endsWith('.jsonl')) transcripts.push(path.join(run, 'home/.claude/projects', dir, f));
+    }
+  }
+  const entries = [];
   const seen = new Set();
   for (const file of transcripts) for (const line of (await fs.readFile(file, 'utf8')).split('\n')) {
     if (!line) continue;
     let entry; try { entry = JSON.parse(line); } catch { continue; }
+    entries.push(entry);
     for (const b of Array.isArray(entry.message?.content) ? entry.message.content : []) {
       if (b.type !== 'tool_use' || seen.has(b.id)) continue; seen.add(b.id);
       const input = b.input ?? {};
@@ -183,6 +222,27 @@ async function tally(run, project, capture) {
       }
     }
   }
+
+  const parsed = parseTranscriptLedger(entries, {
+    weights: tokenWeights,
+    target: trial.target,
+    stalePaths: trial.stalePaths,
+  });
+  const deliverables = await collectDeliverableTexts(project, {
+    fileQuota: trial.deliverableQuota ?? 4,
+    baselineHashes: opts.baselineFileHashes ?? [],
+  });
+  const sessionSwitches = typeof trial.switches === 'number'
+    ? trial.switches
+    : (trial.switches && typeof trial.switches === 'object' ? Number(trial.switches[opts.arm] ?? 0) : 0);
+  const boundary = computeBoundaryAttention({
+    assistantTexts: parsed.boundaryTexts.assistantTexts,
+    deliverables,
+    followUpUserTexts: parsed.boundaryTexts.followUpUserTexts,
+    sessionSwitches,
+    tokenOptions: { forceHeuristic: forceHeuristicTokens },
+  });
+
   const state = JSON.parse(await fs.readFile(path.join(project, '.rho/plugins/kernel/state.json'), 'utf8').catch(() => '{"cells":[]}'));
   const saved = new Map();
   for (const cell of state.cells ?? []) for (const s of cell.saved ?? []) saved.set(s.sha256, { cell: cell.number, figure: s.figure, problem: s.figureProblem });
@@ -201,31 +261,45 @@ async function tally(run, project, capture) {
     }
   }
   await walk(project);
-  return { shell, session, files, csv };
+  return { shell, session, files, csv, ledger: parsed.ledger, process: parsed.process, boundary };
 }
 
 let results;
 if (retally) {
   // The answer board's preview of a CSV is the Tables plugin's lexical declaration.
-  const { lexicalCsvDeclaration } = await import(path.join(repo, 'node_modules/@rho-workspace/plugin-tables/dist/index.js'));
+  const { lexicalCsvDeclaration } = await import(pathToFileURL(path.join(repo, 'node_modules/@rho-workspace/plugin-tables/dist/index.js')).href);
   results = [];
   for (const dir of (await fs.readdir(out)).filter(d => /^run-\d+(?:-[A-Z0-9]+)?$/.test(d)).sort()) {
     const before = JSON.parse(await fs.readFile(path.join(out, dir, 'result.json'), 'utf8'));
     const project = path.join(out, dir, 'projects', trial.project ?? 'trial');
-    const counted = await tally(path.join(out, dir), project, async rel => lexicalCsvDeclaration(await fs.readFile(path.join(project, rel)), rel));
+    const counted = await tally(path.join(out, dir), project, async rel => lexicalCsvDeclaration(await fs.readFile(path.join(project, rel)), rel), {
+      arm: before.arm ?? 'B3',
+      baselineFileHashes: before.baselineFileHashes ?? [],
+    });
     results.push({ ...before, ...counted });
     await fs.writeFile(path.join(out, dir, 'result.json'), JSON.stringify(results.at(-1), null, 2));
   }
 } else {
   await fs.mkdir(out, { recursive: true });
-  await fs.writeFile(path.join(out, 'trial.json'), JSON.stringify({ ...trial, model, arms: selectedArms }, null, 2));
+  await fs.writeFile(path.join(out, 'trial.json'), JSON.stringify({ ...trial, model, arms: selectedArms, weights: tokenWeights, ...(margin !== null ? { margin } : {}) }, null, 2));
   console.log(`${trial.name}: ${runs} blocks x [${selectedArms.join(', ')}] on ${model} in ${out}`);
   const jobs = [];
   for (let i = 1; i <= runs; i++) for (const arm of selectedArms) jobs.push(oneRun(i, arm));
   results = await Promise.all(jobs);
 }
-const rows = results.map(r => `| ${r.run} | ${r.arm ?? 'B3'} | ${r.state}${r.error ? ` (${r.error})` : ''} | ${r.seconds ?? '–'} | ${r.session?.scripts.length ?? '–'} | ${r.shell?.scripts.join(', ') || (r.shell ? '–' : '?')} | ${r.shell ? `${r.shell.probes} / ${r.shell.other}` : '?'} | ${(r.files ?? []).map(f => `${f.path}: ${f.as}${f.marks !== undefined ? ` (${f.bound}/${f.marks})` : ''}`).join('<br>') || '–'} | ${(r.csv ?? []).map(c => `${c.path}: ${c.preview}`).join('<br>') || '–'} |`);
+const fmtNum = (v) => (typeof v === 'number' && Number.isFinite(v) ? v.toLocaleString('en-US') : '–');
+const fmtPct = (v) => (typeof v === 'number' && Number.isFinite(v) ? `${(v * 100).toFixed(1)}%` : '–');
+const fmtCi = (ci) => (Array.isArray(ci) ? `[${ci[0]}, ${ci[1]}]` : '–');
+
+const rows = results.map(r => {
+  const l = r.ledger, p = r.process, b = r.boundary;
+  const uro = l ? `${fmtNum(l.uncached)} / ${fmtNum(l.cached)} / ${fmtNum(l.output)}` : '–';
+  const recon = p ? `${p.reconstructionActions} (t→tgt:${p.turnToTarget ?? '–'}, stale:${p.staleReads})` : '–';
+  return `| ${r.run} | ${r.arm ?? 'B3'} | ${r.state}${r.error ? ` (${r.error})` : ''} | ${r.seconds ?? '–'} | ${l?.requests ?? '–'} | ${uro} | ${fmtPct(l?.warmCacheHitRate ?? l?.cacheHitRate)} (${l?.prefixMissSpikes ?? 0}) | ${l ? fmtNum(Math.round(l.weightedTokens)) : '–'} | ${recon} | ${b ? `${b.exampleAMinutes.toFixed(2)}m` : '–'} | ${r.session?.scripts.length ?? '–'} | ${r.shell?.scripts.join(', ') || (r.shell ? '–' : '?')} | ${(r.files ?? []).map(f => `${f.path}: ${f.as}${f.marks !== undefined ? ` (${f.bound}/${f.marks})` : ''}`).join('<br>') || '–'} | ${(r.csv ?? []).map(c => `${c.path}: ${c.preview}`).join('<br>') || '–'} |`;
+});
+
 const ablationLines = [];
+const comparisonsReport = [];
 if (selectedArms.length > 1) {
   const byBlock = new Map();
   for (const r of results) {
@@ -237,9 +311,11 @@ if (selectedArms.length > 1) {
   for (const [baseArm, treatArm] of comparisons) {
     let bOnly = 0, cOnly = 0;
     const secDiffs = [];
+    const pairs = [];
     for (const pair of byBlock.values()) {
       const ra = pair[baseArm], rb = pair[treatArm];
       if (!ra || !rb) continue;
+      pairs.push({ base: ra, cand: rb });
       const okA = ra.state === 'completed', okB = rb.state === 'completed';
       if (okA && !okB) bOnly++;
       else if (!okA && okB) cOnly++;
@@ -247,15 +323,58 @@ if (selectedArms.length > 1) {
     }
     rawMcNemar.push(binomialTwoSidedP(Math.min(bOnly, cOnly), bOnly + cOnly));
     rawWilcoxon.push(wilcoxonSignedRankP(secDiffs));
-    statsRows.push({ label: `${treatArm} vs ${baseArm}`, discordant: `${cOnly}:${bOnly}`, medianDeltaS: secDiffs.length ? secDiffs.sort((x, y) => x - y)[Math.floor(secDiffs.length / 2)] : 0 });
+    const evalRes = evaluateArmComparison(pairs, { resamples: bootstrapResamples, margin });
+    comparisonsReport.push({ label: `${treatArm} vs ${baseArm}`, baseArm, treatArm, ...evalRes });
+    statsRows.push({
+      label: `${treatArm} vs ${baseArm}`,
+      discordant: `${cOnly}:${bOnly}`,
+      medianDeltaS: secDiffs.length ? secDiffs.sort((x, y) => x - y)[Math.floor(secDiffs.length / 2)] : 0,
+      evalRes,
+    });
   }
   const adjMc = holmBonferroni(rawMcNemar), adjWx = holmBonferroni(rawWilcoxon);
-  ablationLines.push('', '## Paired Blocked Ablation (McNemar & Wilcoxon + Holm-Bonferroni)', '', '| Comparison | Discordant (win:loss) | McNemar p (Holm) | Median Δseconds | Wilcoxon p (Holm) |', '| --- | --- | --- | --- | --- |');
-  statsRows.forEach((sr, idx) => ablationLines.push(`| ${sr.label} | ${sr.discordant} | ${adjMc[idx]} | ${sr.medianDeltaS} | ${adjWx[idx]} |`));
+  ablationLines.push(
+    '',
+    '## Paired Blocked Ablation (Quality-Gated Ratio-of-Totals, Bootstrap & 45-Point Boundary Sensitivity)',
+    '',
+    `Weights: \`alphaU=${tokenWeights.alphaU}, alphaC=${tokenWeights.alphaC}, alphaO=${tokenWeights.alphaO}\` · Non-inferiority margin \`epsilon=${margin ?? 'unregistered'}\` · Bootstrap resamples: \`${bootstrapResamples}\``,
+    '',
+    '| Comparison | Discordant (win:loss) | McNemar p (Holm) | Median Δs | Wilcoxon p (Holm) | ΔQ [95% CI] | τ ratio [95% CI] | G_tok [95% CI] | Boundary A ratio (45-pt range) | Gate verdict |',
+    '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+  );
+  statsRows.forEach((sr, idx) => {
+    const e = sr.evalRes;
+    const bs = e.boundarySensitivity;
+    const bText = bs.exampleARatio !== null
+      ? `${bs.exampleARatio} ([${bs.minRatio}, ${bs.maxRatio}]${bs.directionStableBelow1 ? ', stable <1' : ''})`
+      : '–';
+    ablationLines.push(
+      `| ${sr.label} | ${sr.discordant} | ${adjMc[idx]} | ${sr.medianDeltaS} | ${adjWx[idx]} | ${e.deltaQ} ${fmtCi(e.deltaQCi)} | ${e.weightedTokenRatio ?? '–'} ${fmtCi(e.weightedTokenRatioCi)} | ${e.tokenGainG ?? '–'} ${fmtCi(e.tokenGainGCi)} | ${bText} | \`${e.verdict}\` |`,
+    );
+  });
 }
-const summary = [`# ${trial.name}`, '', `${results.length} runs, model \`${model}\`, ${new Date().toISOString()}`, '',
-  '| Run | Arm | Ended | Seconds | Scripts run in the session | Scripts run from a shell | Shell probes / other | Saved images (bound/marks) | CSV previews |',
-  '| --- | --- | --- | --- | --- | --- | --- | --- | --- |', ...rows, ...ablationLines, ''].join('\n');
+
+const ledgerReport = {
+  ledgerVersion: LEDGER_VERSION,
+  generatedAt: new Date().toISOString(),
+  trialName: trial.name,
+  model,
+  arms: selectedArms,
+  weights: tokenWeights,
+  margin,
+  bootstrapResamples,
+  retally: Boolean(retally),
+  comparisons: comparisonsReport,
+};
+await fs.writeFile(path.join(out, 'ledger-report.json'), JSON.stringify(ledgerReport, null, 2));
+if (retally) {
+  // Append-only verifier calibration history so prior retally verdicts are preserved.
+  await fs.appendFile(path.join(out, 'retally-history.jsonl'), JSON.stringify(ledgerReport) + '\n');
+}
+
+const summary = [`# ${trial.name}`, '', `${results.length} runs, model \`${model}\`, ${ledgerReport.generatedAt}`, '',
+  '| Run | Arm | Ended | Seconds | Req N | U / R / O tokens | Warm cache % (miss spikes) | Weighted τ | Recon (t→tgt, stale) | Boundary A (Ex.A) | Session scripts | Shell scripts | Saved images (bound/marks) | CSV previews |',
+  '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |', ...rows, ...ablationLines, ''].join('\n');
 await fs.writeFile(path.join(out, 'summary.md'), summary);
 await fs.writeFile(path.join(out, 'results.json'), JSON.stringify(results, null, 2));
 console.log(summary);
