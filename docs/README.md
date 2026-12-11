@@ -37,13 +37,13 @@ Organized directly from the `Rho`, `Rho-core` and `Rho-plugins` source tree for 
 | [Agent and person](code-guide/CODE-AGENT-PERSON.md) | Browser, Rho-started conversations, external Agent connections and permissions |
 | [Plugin authoring](code-guide/CODE-PLUGIN-AUTHORING.md) | Independent plugin generation, UI extensions, built-in owners and checks |
 
-## Technical reports & research planning
+## Technical reports
 
 | Document | Purpose |
 | --- | --- |
 | [Layered Work Graph v2 reports](reports/layered-work-graph/README.md) | Six-part architecture, protocol, clustering/provenance model and systematic rebuild report |
-| [M5 research evaluation pilot](research/M5-RESEARCH-PLAN.md) | Internal capability comparison pilot and native-workflow study gate |
-| [Bioscience research roadmap](research/BIOSCI-RESEARCH-ROADMAP.md) | Near/mid/long-term research directions and benchmark alignment |
+
+Scientific evaluation plans, literature evaluation packages, benchmark orchestrators and parallel trial harnesses live in the dedicated sibling repository `../Rho-research` (paired with manuscripts in [Rho-paper](https://github.com/YuLab-SMU/Rho-paper)).
 
 ## Selected milestone records (`docs/records/`)
 
@@ -57,4 +57,4 @@ Earlier per-iteration episodes, withdrawn design commissions and superseded acce
 | [Literature reproduction](records/LITERATURE-REPRO-EPISODE.md) | Five open-data papers reproduced in the shared Notebook |
 | [Graph as linked levels](records/GRAPH-LAYERS-EPISODE.md) | Multi-level Graph folding and timeline foundation preceding v2.0 |
 
-Repository policies cover [contributions](../CONTRIBUTING.md), [privacy](../PRIVACY.md), [security](../SECURITY.md) and [artifact trust](../CODE_SIGNING_POLICY.md). Execution belongs to [Rho-core](https://github.com/YuLab-SMU/Rho-core); functional component APIs belong to [Rho-plugins](https://github.com/YuLab-SMU/Rho-plugins); the research paper and related-work positioning belong to [Rho-paper](https://github.com/YuLab-SMU/Rho-paper).
+Repository policies cover [contributions](../CONTRIBUTING.md), [privacy](../PRIVACY.md), [security](../SECURITY.md) and [artifact trust](../CODE_SIGNING_POLICY.md). Execution belongs to [Rho-core](https://github.com/YuLab-SMU/Rho-core); functional component APIs belong to [Rho-plugins](https://github.com/YuLab-SMU/Rho-plugins); scientific paper experiments and evaluation harnesses belong to `../Rho-research`; the research paper and related-work positioning belong to [Rho-paper](https://github.com/YuLab-SMU/Rho-paper).

@@ -2,7 +2,7 @@
 // Assemble the public documentation site from docs/ and check its coverage.
 //
 // docs/ stays the single source of truth. This script discovers Markdown files in
-// docs/ and its published subdirectories (code-guide/, research/, records/), copies
+// docs/ and its published subdirectories (code-guide/, records/), copies
 // each page into site/content/<section>/, rewrites relative links using real file
 // resolution, records the exact source of every published page, and fails when a
 // document is neither published nor explicitly withheld.
@@ -40,7 +40,6 @@ const SECTIONS = {
     'AGENT-ACTIVITY',
     'CODE-GUIDE',
     'CODE-ARCHITECTURE',
-    'BIOSCI-RESEARCH-ROADMAP',
   ],
   reference: [
     'STATUS',
@@ -55,7 +54,6 @@ const SECTIONS = {
     'CODE-PLUGIN-CONNECTIONS',
     'CODE-AGENT-PERSON',
     'CODE-PLUGIN-AUTHORING',
-    'M5-RESEARCH-PLAN',
   ],
 };
 

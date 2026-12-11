@@ -36,12 +36,7 @@ vocabularies or visual values ahead of those results.
 
 ### Research evaluation track
 
-The current research track is the [M5 research evaluation pilot](research/M5-RESEARCH-PLAN.md),
-organized within the [Rho bioscience research roadmap](research/BIOSCI-RESEARCH-ROADMAP.md).
-It begins with an internal capability comparison on two task families and uses the
-pilot review to decide whether the native workflow comparison is ready. The three
-evidence layers remain separate while this work moves from system observations toward
-researcher-use and scientific-quality evidence.
+The empirical research track (the M5 research evaluation pilot, bioscience research roadmap, benchmark runners and `B0`–`B3` multi-arm trial harness) lives in the dedicated sibling repository `../Rho-research`, paired with manuscripts in [Rho-paper](https://github.com/YuLab-SMU/Rho-paper). It begins with an internal capability comparison on two task families and uses the pilot review to decide whether the native workflow comparison is ready. The three evidence layers remain separate while this work moves from system observations toward researcher-use and scientific-quality evidence.
 
 ### Now: can a person read the answer?
 

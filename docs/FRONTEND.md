@@ -843,8 +843,8 @@ cases and the refused origin.
 exercises browser state, Studio composition, conversation and ACP turns, source
 browsing, work-graph folds, deterministic paint-settled capture, and multi-viewport
 layout checks (`390x844`–`1440x900`) in headless Chrome without substituting fake
-service contracts. For multi-session live Agent runs, use `npm run trial:agent`
-(`scripts/agent-trials.mjs`).
+service contracts. For multi-session live Agent trials and controlled ablations, use the
+dedicated sibling research repository `../Rho-research` (`npm run trial:agent`).
 
 Only executed checks in [Status](STATUS.md) are current evidence. Native physical
 IME behavior and human usability require their own evidence; functional browser

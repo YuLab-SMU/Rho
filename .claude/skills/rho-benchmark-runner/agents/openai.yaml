@@ -1,3 +1,0 @@
-interface:
-  display_name: "Rho Benchmark Runner"
-  short_description: "Orchestrate isolated container benchmarks for Rho M5 evaluations"

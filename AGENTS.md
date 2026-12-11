@@ -31,7 +31,9 @@ Rho owns application selection, assembly, windows, layout and shared interaction
 `../Rho-plugins` owns actual functional components and optional CLI, Skills, MCP
 and UI entries. `../Rho-paper` owns the research proposal and the paper: its claims,
 its scenario and its related-work judgments, with the sources it read and what they
-do not establish. Read each owner's AGENTS.md before editing there. Keep the four
+do not establish. `../Rho-research` owns scientific paper experiments, benchmark
+orchestration, evaluation skills, literature evaluation ledgers and trial/retally
+harnesses. Read each owner's AGENTS.md before editing there. Keep the five
 independent repositories and use documented public capabilities at selected
 versions. Component semantics and results stay with their source owner.
 
@@ -74,7 +76,7 @@ change that addresses it and run the same episode again. Record observations,
 decisions and their evidence in the episode record and Status. Match rigor to the
 stage: explore quickly while a question is open, and harden with tests and written
 guidance only what results have confirmed. Ask what Agents do with several parallel
-runs of `scripts/agent-trials.mjs` rather than one hand-driven run. Take up a
+runs of `../Rho-research/harness/agent-trials.mjs` rather than one hand-driven run. Take up a
 capability's gaps when a real run hits them; until then they are open work in Status. Do not write specifications, design
 values or acceptance criteria for screens or plugins that have not been built and
 observed.

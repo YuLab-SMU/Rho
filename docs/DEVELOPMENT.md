@@ -250,7 +250,7 @@ needs regression tests. Only executed checks count, each for its recorded scope.
   suites supply bounded evidence; read their assertions before claiming coverage.
   Deterministic consumers and real Agent runs are different evidence. Record the
   command, the selected source/composition, the result, failures and limits.
-- **Agent trials**: `node scripts/agent-trials.mjs <case.json> --runs N` gives one
+- **Agent trials**: `node ../Rho-research/harness/agent-trials.mjs <case.json> --runs N` gives one
   case's prompt to a real Agent through the Agent panel's own operation N times in
   parallel, each run with an owned service and a disposable project, and tallies where
   scripts ran, the shell commands, which saved images are figures and which CSVs the
