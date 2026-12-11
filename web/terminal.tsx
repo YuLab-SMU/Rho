@@ -4,6 +4,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { BrowserApiError, type BrowserClient } from '../src/browser.js';
 import { Icon } from './icons.js';
+import { getThemeState, subscribeTheme } from './theme.js';
 import './terminal.css';
 
 // A shell on a terminal, in the project folder: a real pseudo-terminal the Console plugin keeps
@@ -25,13 +26,23 @@ const terminalFont = '"MesloLGS NF", "MesloLGS Nerd Font Mono", "JetBrainsMono N
 const decode = (base64: string) => Uint8Array.from(atob(base64), c => c.charCodeAt(0));
 const kindOf = (error: unknown) => error instanceof BrowserApiError ? error.error.kind : '';
 const said = (error: unknown) => error instanceof Error ? error.message : 'The terminal could not be reached.';
-// The page's own colours, so the terminal reads as part of the workspace; the sixteen named
-// colours are the ones a light terminal is usually given.
+// The page's own colours, so the terminal reads as part of the workspace; ANSI 16-color
+// palettes adapt automatically between light and dark schemes.
 function theme(element: HTMLElement) {
   const style = getComputedStyle(element), token = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
-  const ink = token('--color-ink', '#1f2328'), surface = token('--color-surface', '#ffffff');
+  const dark = getThemeState().resolvedScheme === 'dark';
+  const ink = token('--color-ink', dark ? '#e6efe9' : '#1f2328');
+  const surface = token('--color-surface', dark ? '#17211d' : '#ffffff');
+  const selectionBackground = token('--color-accent-soft', dark ? '#1f4436' : '#cfe3d8');
+  if (dark) {
+    return {
+      background: surface, foreground: ink, cursor: ink, cursorAccent: surface, selectionBackground,
+      black: '#48525d', red: '#f47067', green: '#57ab5a', yellow: '#c69026', blue: '#539bf5', magenta: '#b083f0', cyan: '#39c5cf', white: '#cdd9e5',
+      brightBlack: '#636e7b', brightRed: '#ff938a', brightGreen: '#6bc46d', brightYellow: '#daaa3f', brightBlue: '#6cb6ff', brightMagenta: '#dcbdfb', brightCyan: '#56d4dd', brightWhite: '#f0f6fc',
+    };
+  }
   return {
-    background: surface, foreground: ink, cursor: ink, cursorAccent: surface, selectionBackground: token('--color-accent-soft', '#cfe3d8'),
+    background: surface, foreground: ink, cursor: ink, cursorAccent: surface, selectionBackground,
     black: '#24292f', red: '#cf222e', green: '#116329', yellow: '#7d4e00', blue: '#0969da', magenta: '#8250df', cyan: '#1b7c83', white: '#6e7781',
     brightBlack: '#57606a', brightRed: '#a40e26', brightGreen: '#1a7f37', brightYellow: '#633c01', brightBlue: '#218bff', brightMagenta: '#a475f9', brightCyan: '#3192aa', brightWhite: '#8c959f',
   };
@@ -93,6 +104,9 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
     });
     const observer = new ResizeObserver(fitted);
     observer.observe(element);
+    const unsubTheme = subscribeTheme(() => {
+      requestAnimationFrame(() => { term.options.theme = theme(element); });
+    });
     const pause = (ms: number) => new Promise<void>(resolve => { const t = setTimeout(resolve, ms); stop.signal.addEventListener('abort', () => { clearTimeout(t); resolve(); }, { once: true }); });
 
     void (async () => {
@@ -130,7 +144,7 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
         }
       } catch (error) { if (!stop.signal.aborted) setState({ kind: 'refused', why: said(error), others: [] }); }
     })();
-    return () => { stop.abort(); clearTimeout(timer); clearTimeout(sized); observer.disconnect(); keys.dispose(); resized.dispose(); term.dispose(); };
+    return () => { stop.abort(); clearTimeout(timer); clearTimeout(sized); unsubTheme(); observer.disconnect(); keys.dispose(); resized.dispose(); term.dispose(); };
   }, [client, projectId, round]);
 
   useEffect(() => {

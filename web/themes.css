@@ -1,0 +1,615 @@
+/* Rho theme presets: 4 palettes (Sage, Warm Paper, Graphite, Obsidian) × Light & Dark schemes.
+ * Default light tokens live in web/theme.css :root (Sage Light); this sheet defines every
+ * dark scheme and alternative preset, plus theme-calibrated surfaces for grid crosshairs,
+ * sticky notes, shadows, and embedded plugin views. */
+
+/* ---------------------------------------------------------------------------
+ * 1. Sage — Dark (Forest Night; also acts as the base dark fallback)
+ * --------------------------------------------------------------------------- */
+:root[data-rho-scheme="dark"] {
+  color-scheme: dark;
+  --color-chrome: #0d1311;
+  --color-chrome-hover: #192420;
+  --color-chrome-pressed: #22312b;
+  --color-canvas: #121a17;
+  --color-surface: #17211d;
+  --color-surface-subtle: #1b2722;
+  --color-surface-glass: rgba(23, 33, 29, 0.92);
+  --color-well: #1e2b26;
+  --color-table-odd: #1a2621;
+  --color-ink: #e6efe9;
+  --color-muted: #9eb0a7;
+  --color-meta: #7e9288;
+  --color-hairline: #283831;
+  --color-divider: #202e28;
+  --color-control-border: #354940;
+  --color-hairline-strong: #455e53;
+  --color-hover: #21302a;
+  --color-selected: #1c3a2e;
+  --color-pressed: #25493a;
+  --color-accent: #34a87e;
+  --color-accent-hover: #42bd90;
+  --color-accent-strong: #6fd9b2;
+  --color-accent-soft: #163329;
+  --color-accent-line: #285c48;
+  --color-on-accent: #071912;
+  --color-verified: #45b884;
+  --color-verified-text: #7ae0b0;
+  --color-verified-soft: #153024;
+  --color-offline: #7f9188;
+  --color-failed: #e86b63;
+  --color-failed-strong: #f5958e;
+  --color-failed-soft: #361a19;
+  --color-failed-line: #5e2c2a;
+  --color-amber: #dfa03a;
+  --color-amber-text: #f0bf6c;
+  --color-amber-soft: #2f2414;
+  --color-amber-line: #57411f;
+  --color-hue-moss: #1a2e20;
+  --color-hue-moss-ink: #89cc94;
+  --color-hue-iris: #23203b;
+  --color-hue-iris-ink: #b2a8f0;
+  --color-hue-sky: #192838;
+  --color-hue-sky-ink: #84baf0;
+  --color-hue-clay: #302218;
+  --color-hue-clay-ink: #e4a97a;
+  --color-hue-rose: #331c24;
+  --color-hue-rose-ink: #eb93a6;
+  --color-diff-del-bg: rgba(232, 107, 99, 0.22);
+  --color-diff-ins-bg: rgba(69, 184, 132, 0.20);
+  --color-dot-grid: #273730;
+  --color-edge: #5d7268;
+  --color-edge-flow: #53a07e;
+  --color-edge-observed: #64b691;
+  --color-edge-declared: #d4a36a;
+  --color-backdrop: rgba(4, 9, 7, 0.64);
+  --color-shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.36);
+  --color-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.48);
+  --color-shadow-lg: 0 22px 64px rgba(0, 0, 0, 0.64);
+  --hud-glass-bg: rgba(11, 17, 14, 0.90);
+  --hud-glass-border: rgba(255, 255, 255, 0.14);
+  --grid-line: rgba(230, 239, 233, 0.05);
+  --grid-cross: rgba(111, 217, 178, 0.22);
+}
+
+/* ---------------------------------------------------------------------------
+ * 2. Warm Paper — Light (Parchment) & Dark (Warm Umber / Espresso)
+ * --------------------------------------------------------------------------- */
+:root[data-rho-theme="warm-paper"][data-rho-scheme="light"] {
+  --color-chrome: #f1ece3;
+  --color-chrome-hover: #e6dfd3;
+  --color-chrome-pressed: #dcd3c4;
+  --color-canvas: #f8f5ee;
+  --color-surface: #fffdf9;
+  --color-surface-subtle: #fcf9f3;
+  --color-surface-glass: rgba(255, 253, 249, 0.94);
+  --color-well: #f2ede3;
+  --color-table-odd: #faf7f0;
+  --color-ink: #2a231c;
+  --color-muted: #65594c;
+  --color-meta: #7a6d5e;
+  --color-hairline: #e4dcd0;
+  --color-divider: #efe9df;
+  --color-control-border: #d0c6b7;
+  --color-hairline-strong: #bfb2a0;
+  --color-hover: #eee8dd;
+  --color-selected: #f2e4d8;
+  --color-pressed: #e8d5c4;
+  --color-accent: #9c4f24;
+  --color-accent-hover: #83401b;
+  --color-accent-strong: #733716;
+  --color-accent-soft: #f5e6dc;
+  --color-accent-line: #dfbfa8;
+  --color-on-accent: #ffffff;
+  --color-verified: #2f7d55;
+  --color-verified-text: #226040;
+  --color-verified-soft: #e6f2ea;
+  --color-offline: #81766a;
+  --color-failed: #b53d34;
+  --color-failed-strong: #963028;
+  --color-failed-soft: #fbece9;
+  --color-failed-line: #ebbcb5;
+  --color-amber: #a86812;
+  --color-amber-text: #7d4e0d;
+  --color-amber-soft: #fdf2dc;
+  --color-amber-line: #e8ce9c;
+  --color-dot-grid: #dfd7ca;
+  --color-edge: #a79a8c;
+  --color-edge-flow: #9c6240;
+  --color-edge-observed: #6c8f73;
+  --color-edge-declared: #c28d52;
+  --hud-glass-bg: rgba(34, 26, 20, 0.90);
+  --grid-line: rgba(42, 35, 28, 0.055);
+  --grid-cross: rgba(156, 79, 36, 0.22);
+}
+
+:root[data-rho-theme="warm-paper"][data-rho-scheme="dark"] {
+  --color-chrome: #14110e;
+  --color-chrome-hover: #211c17;
+  --color-chrome-pressed: #2b241e;
+  --color-canvas: #1b1713;
+  --color-surface: #221d18;
+  --color-surface-subtle: #27221c;
+  --color-surface-glass: rgba(34, 29, 24, 0.92);
+  --color-well: #2c2620;
+  --color-table-odd: #26211b;
+  --color-ink: #f0e8dc;
+  --color-muted: #b1a393;
+  --color-meta: #8f8070;
+  --color-hairline: #362e26;
+  --color-divider: #2c261f;
+  --color-control-border: #473d33;
+  --color-hairline-strong: #5a4e42;
+  --color-hover: #302922;
+  --color-selected: #3b291d;
+  --color-pressed: #493324;
+  --color-accent: #db8650;
+  --color-accent-hover: #e69866;
+  --color-accent-strong: #f0b289;
+  --color-accent-soft: #382418;
+  --color-accent-line: #613d27;
+  --color-on-accent: #1c0f07;
+  --color-verified: #50b67e;
+  --color-verified-text: #85daa9;
+  --color-verified-soft: #1a3023;
+  --color-offline: #8c7e70;
+  --color-failed: #ea7167;
+  --color-failed-strong: #f69a92;
+  --color-failed-soft: #3a1d1b;
+  --color-failed-line: #63312d;
+  --color-amber: #e2a442;
+  --color-amber-text: #f2c376;
+  --color-amber-soft: #332614;
+  --color-amber-line: #5c4520;
+  --color-dot-grid: #383028;
+  --color-edge: #77695b;
+  --color-edge-flow: #c98658;
+  --color-edge-observed: #74b087;
+  --color-edge-declared: #dfab68;
+  --hud-glass-bg: rgba(20, 16, 12, 0.92);
+  --grid-line: rgba(240, 232, 220, 0.05);
+  --grid-cross: rgba(240, 178, 137, 0.22);
+}
+
+/* ---------------------------------------------------------------------------
+ * 3. Graphite — Light (Cool Slate) & Dark (Precision Graphite)
+ * --------------------------------------------------------------------------- */
+:root[data-rho-theme="graphite"][data-rho-scheme="light"] {
+  --color-chrome: #eceff4;
+  --color-chrome-hover: #e1e6ef;
+  --color-chrome-pressed: #d5dce8;
+  --color-canvas: #f5f7fa;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #fafbfd;
+  --color-surface-glass: rgba(255, 255, 255, 0.94);
+  --color-well: #eef1f6;
+  --color-table-odd: #f8fafc;
+  --color-ink: #1b222c;
+  --color-muted: #546072;
+  --color-meta: #677487;
+  --color-hairline: #dfe4ec;
+  --color-divider: #edf0f5;
+  --color-control-border: #c8d0dd;
+  --color-hairline-strong: #b6c1d1;
+  --color-hover: #eaeef5;
+  --color-selected: #e1ebfa;
+  --color-pressed: #d2e1f7;
+  --color-accent: #2558b8;
+  --color-accent-hover: #1d4798;
+  --color-accent-strong: #193d82;
+  --color-accent-soft: #e6eefc;
+  --color-accent-line: #b8ccf2;
+  --color-on-accent: #ffffff;
+  --color-verified: #2a855e;
+  --color-verified-text: #1f6748;
+  --color-verified-soft: #e6f3ec;
+  --color-offline: #737f91;
+  --color-failed: #bc3d44;
+  --color-failed-strong: #9c2f36;
+  --color-failed-soft: #fcedee;
+  --color-failed-line: #efc0c3;
+  --color-amber: #a86a14;
+  --color-amber-text: #7d4f0f;
+  --color-amber-soft: #fef4e2;
+  --color-amber-line: #ebd2a4;
+  --color-dot-grid: #dadfe9;
+  --color-edge: #9aa5b6;
+  --color-edge-flow: #4f79c4;
+  --color-edge-observed: #5a9c7e;
+  --color-edge-declared: #c4945e;
+  --hud-glass-bg: rgba(18, 24, 34, 0.90);
+  --grid-line: rgba(27, 34, 44, 0.055);
+  --grid-cross: rgba(37, 88, 184, 0.22);
+}
+
+:root[data-rho-theme="graphite"][data-rho-scheme="dark"] {
+  --color-chrome: #101319;
+  --color-chrome-hover: #1a202b;
+  --color-chrome-pressed: #232b39;
+  --color-canvas: #151921;
+  --color-surface: #1b202b;
+  --color-surface-subtle: #202633;
+  --color-surface-glass: rgba(27, 32, 43, 0.92);
+  --color-well: #232a37;
+  --color-table-odd: #1f2531;
+  --color-ink: #e6ebf4;
+  --color-muted: #98a4b8;
+  --color-meta: #7b889e;
+  --color-hairline: #2b3444;
+  --color-divider: #222936;
+  --color-control-border: #3a4559;
+  --color-hairline-strong: #4b5870;
+  --color-hover: #252c3a;
+  --color-selected: #1e2d48;
+  --color-pressed: #25385a;
+  --color-accent: #5e97f6;
+  --color-accent-hover: #78a9f8;
+  --color-accent-strong: #9ec2fa;
+  --color-accent-soft: #1a2942;
+  --color-accent-line: #2d4975;
+  --color-on-accent: #091324;
+  --color-verified: #43b581;
+  --color-verified-text: #7adba9;
+  --color-verified-soft: #152f24;
+  --color-offline: #7c899e;
+  --color-failed: #ef6e75;
+  --color-failed-strong: #f7999e;
+  --color-failed-soft: #381b1e;
+  --color-failed-line: #612e33;
+  --color-amber: #e3a23b;
+  --color-amber-text: #f3c171;
+  --color-amber-soft: #302514;
+  --color-amber-line: #594320;
+  --color-dot-grid: #2c3545;
+  --color-edge: #627087;
+  --color-edge-flow: #6697e8;
+  --color-edge-observed: #62b890;
+  --color-edge-declared: #d4a36a;
+  --hud-glass-bg: rgba(14, 18, 25, 0.92);
+  --grid-line: rgba(230, 235, 244, 0.05);
+  --grid-cross: rgba(158, 194, 250, 0.22);
+}
+
+/* ---------------------------------------------------------------------------
+ * 4. Obsidian — Light (Alabaster) & Dark (OLED Obsidian + Indigo)
+ * --------------------------------------------------------------------------- */
+:root[data-rho-theme="obsidian"][data-rho-scheme="light"] {
+  --color-chrome: #ededf0;
+  --color-chrome-hover: #e3e3e9;
+  --color-chrome-pressed: #d7d7e0;
+  --color-canvas: #f7f7f9;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #fafafc;
+  --color-surface-glass: rgba(255, 255, 255, 0.94);
+  --color-well: #f1f1f5;
+  --color-table-odd: #f9f9fb;
+  --color-ink: #16161c;
+  --color-muted: #555564;
+  --color-meta: #6b6b7b;
+  --color-hairline: #e2e2e8;
+  --color-divider: #eeeef2;
+  --color-control-border: #ccccd6;
+  --color-hairline-strong: #b8b8c6;
+  --color-hover: #ececf2;
+  --color-selected: #eae8fc;
+  --color-pressed: #dcd9fa;
+  --color-accent: #4f46e5;
+  --color-accent-hover: #4338ca;
+  --color-accent-strong: #3730a3;
+  --color-accent-soft: #ecebfd;
+  --color-accent-line: #c7c3f8;
+  --color-on-accent: #ffffff;
+  --color-verified: #1e8759;
+  --color-verified-text: #176945;
+  --color-verified-soft: #e5f4ec;
+  --color-offline: #777787;
+  --color-failed: #c23548;
+  --color-failed-strong: #9f2737;
+  --color-failed-soft: #fcebef;
+  --color-failed-line: #f0bcc4;
+  --color-amber: #a86812;
+  --color-amber-text: #7d4d0c;
+  --color-amber-soft: #fef4e2;
+  --color-amber-line: #ebd2a4;
+  --color-dot-grid: #dcdce4;
+  --color-edge: #9d9dae;
+  --color-edge-flow: #665ee0;
+  --color-edge-observed: #549c7c;
+  --color-edge-declared: #c4945e;
+  --hud-glass-bg: rgba(16, 16, 22, 0.90);
+  --grid-line: rgba(22, 22, 28, 0.055);
+  --grid-cross: rgba(79, 70, 229, 0.22);
+}
+
+:root[data-rho-theme="obsidian"][data-rho-scheme="dark"] {
+  --color-chrome: #090a0e;
+  --color-chrome-hover: #141721;
+  --color-chrome-pressed: #1d212e;
+  --color-canvas: #0e1016;
+  --color-surface: #141720;
+  --color-surface-subtle: #181c27;
+  --color-surface-glass: rgba(20, 23, 32, 0.92);
+  --color-well: #1b1f2b;
+  --color-table-odd: #181b25;
+  --color-ink: #f1f3f8;
+  --color-muted: #989fb0;
+  --color-meta: #798194;
+  --color-hairline: #262b38;
+  --color-divider: #1d212d;
+  --color-control-border: #353c4f;
+  --color-hairline-strong: #485168;
+  --color-hover: #1e2330;
+  --color-selected: #232245;
+  --color-pressed: #2c2b57;
+  --color-accent: #818cf8;
+  --color-accent-hover: #97a1fa;
+  --color-accent-strong: #b4bbfc;
+  --color-accent-soft: #1e1e3d;
+  --color-accent-line: #37366e;
+  --color-on-accent: #0d0d1f;
+  --color-verified: #3cc084;
+  --color-verified-text: #75e0ae;
+  --color-verified-soft: #112c20;
+  --color-offline: #7c8296;
+  --color-failed: #f26c7c;
+  --color-failed-strong: #f898a3;
+  --color-failed-soft: #36171d;
+  --color-failed-line: #5f2832;
+  --color-amber: #e6a63e;
+  --color-amber-text: #f5c674;
+  --color-amber-soft: #2e2311;
+  --color-amber-line: #57411d;
+  --color-dot-grid: #272c3a;
+  --color-edge: #62697d;
+  --color-edge-flow: #818cf8;
+  --color-edge-observed: #5cc494;
+  --color-edge-declared: #daa96a;
+  --hud-glass-bg: rgba(10, 11, 16, 0.92);
+  --grid-line: rgba(241, 243, 248, 0.05);
+  --grid-cross: rgba(180, 187, 252, 0.24);
+}
+
+/* ---------------------------------------------------------------------------
+ * Dark-scheme adaptations for special surfaces
+ * --------------------------------------------------------------------------- */
+
+/* Crisp translucent light 1px grid + micro-crosshairs in dark mode */
+:root[data-rho-scheme="dark"] .rho-grid-crosshair::before {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M40 0H0V40' fill='none' stroke='%23ffffff' stroke-opacity='0.055' stroke-width='1'/%3E%3Cpath d='M0 3.5V0H3.5M40 3.5V0H36.5M0 36.5V40H3.5M40 36.5V40H36.5' fill='none' stroke='%23ffffff' stroke-opacity='0.18' stroke-width='1'/%3E%3C/svg%3E");
+}
+
+/* Tactile floating Post-it sticky notes calibrated for dark mode (readable, warm/indigo, never blinding) */
+:root[data-rho-scheme="dark"] .rho-sticky-pin {
+  border-color: #7c5c22;
+  background: linear-gradient(180deg, #3a2d15 0%, #2f2411 100%);
+  color: #f6ce74;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+:root[data-rho-scheme="dark"] .rho-sticky-pin:hover,
+:root[data-rho-scheme="dark"] .rho-sticky-pin.is-open {
+  border-color: #d99b2e;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+}
+
+:root[data-rho-scheme="dark"] .rho-sticky-pin.is-agent {
+  border-color: #3f4b82;
+  background: linear-gradient(180deg, #212844 0%, #1b2038 100%);
+  color: #a8b8ff;
+}
+
+:root[data-rho-scheme="dark"] .rho-sticky-pin.is-agent:hover,
+:root[data-rho-scheme="dark"] .rho-sticky-pin.is-agent.is-open {
+  border-color: #6b7de6;
+}
+
+:root[data-rho-scheme="dark"] .rho-sticky-pin-read {
+  border-color: var(--color-surface);
+}
+
+:root[data-rho-scheme="dark"] .rho-postit {
+  --postit-bg: linear-gradient(180deg, #322715 0%, #271f13 34px, #231c12 100%);
+  --postit-strip: rgba(245, 208, 97, 0.14);
+  --postit-border: #6e5320;
+  --postit-ink: #f7eedc;
+  --postit-muted: #c8b285;
+  --postit-rule: rgba(245, 208, 97, 0.18);
+  --postit-btn-bg: #d98c24;
+  --postit-btn-fg: #191003;
+  --postit-shadow: 0 18px 40px -8px rgba(0, 0, 0, 0.62), 0 4px 12px -2px rgba(0, 0, 0, 0.42);
+}
+
+:root[data-rho-scheme="dark"] .rho-postit.is-agent {
+  --postit-bg: linear-gradient(180deg, #1d233a 0%, #181d30 34px, #15192a 100%);
+  --postit-strip: rgba(148, 168, 255, 0.14);
+  --postit-border: #3c487c;
+  --postit-ink: #e8edff;
+  --postit-muted: #a4b1db;
+  --postit-rule: rgba(148, 168, 255, 0.18);
+  --postit-btn-bg: #7183ef;
+  --postit-btn-fg: #0b0e1e;
+}
+
+/* Plugin Table collaboration pills & sticky pins in dark mode */
+:root[data-rho-scheme="dark"] .rho-table-pin {
+  border-color: #7c5c22;
+  background: linear-gradient(180deg, #3a2d15 0%, #2f2411 100%);
+  color: #f6ce74;
+}
+
+:root[data-rho-scheme="dark"] .rho-table-pin.is-agent {
+  border-color: #3f4b82;
+  background: linear-gradient(180deg, #212844 0%, #1b2038 100%);
+  color: #a8b8ff;
+}
+
+:root[data-rho-scheme="dark"] .rho-table-agent-filter {
+  border-color: #3f4b82;
+  background: #1f2540;
+  color: #b4c2ff;
+}
+
+:root[data-rho-scheme="dark"] .rho-table-planned-chip {
+  border-color: #4f5ea3;
+  background: #1d233c;
+  color: #b4c2ff;
+}
+
+:root[data-rho-scheme="dark"] .rho-table-planned-card {
+  border-color: #4f5ea3;
+  background: #1a2036;
+  color: #e6ebff;
+}
+
+:root[data-rho-scheme="dark"] .rho-table-col-note-pop {
+  border-color: #6e5320;
+  background: linear-gradient(180deg, #322715 0%, #251d11 100%);
+  color: #f6ebd5;
+}
+
+/* Keep scientific raster figures legible even when transparent PNGs have dark axes */
+:root[data-rho-scheme="dark"] .figure-thumb.image {
+  background: #ffffff;
+  border-bottom: 1px solid var(--color-hairline);
+}
+
+/* Plugin card symbol subtle toning on dark surfaces */
+:root[data-rho-scheme="dark"] .plugin-symbol {
+  filter: saturate(0.92) brightness(0.92);
+}
+
+/* Crisp dark ink on luminous pastel project avatars in dark mode */
+:root[data-rho-scheme="dark"] .project-avatar {
+  color: var(--color-on-accent);
+}
+
+/* ---------------------------------------------------------------------------
+ * Theme Switcher UI inside Settings & tools popover
+ * --------------------------------------------------------------------------- */
+.theme-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 6px 4px 4px;
+}
+
+.theme-mode-seg {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 8px;
+  background: var(--color-canvas);
+}
+
+.theme-mode-btn {
+  position: relative;
+  min-height: 26px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  isolation: isolate;
+}
+
+.theme-mode-btn:hover:not(.active) {
+  color: var(--color-ink);
+  background: transparent;
+}
+
+.theme-mode-btn.active {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.theme-mode-pill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: 6px;
+  background: var(--color-surface);
+  box-shadow: 0 0 0 1px var(--color-hairline), var(--color-shadow-sm);
+  pointer-events: none;
+}
+
+.theme-mode-label {
+  position: relative;
+  z-index: 1;
+}
+
+.theme-preset-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.theme-preset-btn {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 7px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 8px;
+  background: var(--color-canvas);
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.theme-preset-btn:hover {
+  background: var(--color-hover);
+  color: var(--color-ink);
+  border-color: var(--color-hairline-strong);
+}
+
+.theme-preset-btn.active {
+  background: var(--color-selected);
+  color: var(--color-ink);
+  border-color: var(--color-accent);
+  font-weight: 600;
+}
+
+.theme-swatch {
+  position: relative;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-ink) 16%, transparent);
+  display: grid;
+  grid-template-columns: 7px 1fr;
+}
+
+.theme-swatch-side {
+  display: block;
+}
+
+.theme-swatch-main {
+  position: relative;
+  display: block;
+}
+
+.theme-swatch-dot {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.theme-preset-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

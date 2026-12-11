@@ -11,7 +11,7 @@
 .shell-split[data-axis=vertical] > .shell-divider::after { height: 2px; top: 4px; left: 12px; right: 12px; }
 .shell-divider:hover::after, .shell-divider:focus-visible::after { background: var(--color-accent); }
 .shell-divider:focus-visible { outline-offset: -2px; }
-.shell-group { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: white; border: 1px solid var(--color-hairline); border-radius: 8px; }
+.shell-group { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--color-surface); border: 1px solid var(--color-hairline); border-radius: 8px; }
 .shell-tabbar { display: flex; flex-wrap: nowrap; align-items: center; flex: none; height: 40px; min-height: 40px; padding: 0 8px; border-bottom: 1px solid var(--color-hairline); background: var(--color-surface); }
 /* Tabs and + stay on one fixed 40px strip; pane actions (Split, Maximize) stay permanently
    anchored on the right edge instead of wrapping to a second row in split panes. */
@@ -112,7 +112,7 @@
 .shell-closed .shell-link { color: #9fdcbf; font-weight: 600; }
 .shell-closed .shell-quiet { color: #c9d3ce; }
 /* Menus over the page: a tab's commands, and what can be added into a group. */
-.floating-menu { position: fixed; z-index: 40; min-width: 200px; max-width: min(360px, calc(100vw - 16px)); overflow: auto; padding: 6px; background: white; border: 1px solid var(--color-hairline); border-radius: 9px; box-shadow: 0 8px 28px #20392b1a; }
+.floating-menu { position: fixed; z-index: 40; min-width: 200px; max-width: min(360px, calc(100vw - 16px)); overflow: auto; padding: 6px; background: var(--color-surface); border: 1px solid var(--color-hairline); border-radius: 9px; box-shadow: var(--color-shadow-md); }
 .floating-menu[role=menu] > button { width: 100%; justify-content: flex-start; gap: 9px; min-height: 32px; padding: 5px 9px; border: 0; background: transparent; font-size: 13px; font-weight: 400; }
 .floating-menu[role=menu] > button:hover, .floating-menu[role=menu] > button:focus-visible { background: var(--color-hover); }
 .floating-menu[role=menu] > button > span { flex: 1; text-align: left; }
@@ -158,7 +158,7 @@
 .shell-run-status, .shell-run-clock, .shell-run-checks, .shell-action-identity { font-size: 12px; color: var(--color-meta); overflow-wrap: anywhere; }
 .shell-run-status .shell-state { font-weight: 600; }
 .shell-run-elapsed { font-size: 24px; font-variant-numeric: tabular-nums; color: var(--color-ink); }
-.shell-run-error { padding: 14px 16px; border-left: 3px solid var(--color-failed); background: #fdf1ef; color: var(--color-failed-strong); font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
+.shell-run-error { padding: 14px 16px; border-left: 3px solid var(--color-failed); background: var(--color-failed-soft); color: var(--color-failed-strong); font-family: var(--font-mono); font-size: 12px; overflow-wrap: anywhere; }
 .shell-run-error.superseded { color: var(--color-meta); background: var(--color-well); border-color: var(--color-control-border); }
 .shell-run-files { list-style: none; padding: 0; margin: 0; }
 .shell-run-file { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--color-divider); font-size: 13px; }
@@ -171,7 +171,7 @@ button.shell-run-file-name { justify-content: flex-start; text-align: left; bord
 .shell-run-chain { padding-top: 14px; border-top: 1px solid var(--color-hairline); }
 .shell-run-output { background: var(--color-well); padding: 16px; border: 1px solid var(--color-hairline); border-radius: 8px; font-size: 12px; }
 .shell-run-output section + section { margin-top: 20px; }
-.shell-run-output pre { max-height: 300px; padding: 12px; background: white; }
+.shell-run-output pre { max-height: 300px; padding: 12px; background: var(--color-surface); }
 .shell-run-export { padding: 20px; border: 1px solid var(--color-hairline); border-radius: 8px; display: flex; flex-direction: column; gap: 14px; }
 .shell-run-export ul { padding-left: 16px; }
 .shell-action form { max-width: 720px; display: flex; flex-direction: column; gap: 20px; }
@@ -184,7 +184,7 @@ button.shell-run-file-name { justify-content: flex-start; text-align: left; bord
 .shell-field-json { font-family: var(--font-mono); font-size: 12px; }
 .shell-field-problem { color: var(--color-failed); font-size: 12px; }
 .shell-action-submit { display: flex; align-items: center; gap: 12px; }
-.shell-action-submit button { background: var(--color-accent); color: white; border-color: var(--color-accent); padding-inline: 24px; }
+.shell-action-submit button { background: var(--color-accent); color: var(--color-on-accent); border-color: var(--color-accent); padding-inline: 24px; }
 .agent-column { display: flex; flex-direction: column; outline: none; }
 .agent-card { padding: 20px; border-bottom: 1px solid var(--color-hairline); }
 .agent-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; flex-wrap: wrap; font-size: 13px; }

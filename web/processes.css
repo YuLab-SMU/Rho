@@ -59,7 +59,7 @@
 }
 
 .process-stat.alert {
-  border-color: rgba(177, 63, 56, 0.28);
+  border-color: var(--color-failed-line);
   background: var(--color-hue-rose);
 }
 
@@ -87,13 +87,13 @@
 }
 
 .process-banner.ok {
-  border-color: rgba(50, 131, 97, 0.25);
+  border-color: color-mix(in srgb, var(--color-verified) 32%, transparent);
   background: var(--color-verified-soft);
   color: var(--color-verified-text);
 }
 
 .process-banner.error {
-  border-color: rgba(177, 63, 56, 0.28);
+  border-color: var(--color-failed-line);
   background: var(--color-hue-rose);
   color: var(--color-hue-rose-ink);
 }

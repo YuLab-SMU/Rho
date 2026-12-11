@@ -37,10 +37,15 @@ import { shortcut } from './platform.js';
 import { ShellContext, shellServices } from './shell-services.js';
 import type { FigureAsk, FigureTableDataset } from '@rho-workspace/plugin-figures/ui';
 import { ActionButton, AnchoredPopover, easings, HoldButton, RollingNumber, springs } from './ui/index.js';
+import { initTheme, themeModes, themePresets, useTheme } from './theme.js';
+import { ThemeSwitcher } from './theme-switcher.js';
 import './theme.css';
 import './ui/ui.css';
+import './themes.css';
 import './plugins.css';
 import './access.css';
+
+initTheme();
 
 const Workspace = lazy(() => import('./shell/workspace.js').then(module => ({ default: module.Workspace })));
 const ProjectOverview = lazy(() => import('./overview.js').then(module => ({ default: module.ProjectOverview })));
@@ -829,6 +834,7 @@ function App() {
   // Reconnecting keeps the notice until a read succeeds; the last read stays on screen meanwhile.
   const reconnecting = phase === 'connecting' && offlineAt !== null;
   const seen = readAt ? `You're seeing what was read at ${clock(readAt)}.` : 'Nothing has been read yet.';
+  const theme = useTheme();
   const groups: CommandGroup[] = [
     { label: 'Go to', commands: [
       { id: 'home', label: 'Home', icon: 'home', run: () => setScreen('home') },
@@ -867,6 +873,22 @@ function App() {
     ...(project && files.files.length > 0 ? [{ label: 'Project files', commands: files.files.slice(0, 40).map(f => ({ id: 'file-' + f.path, label: f.path.split('/').at(-1) ?? f.path, icon: 'file' as IconName, meta: f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : undefined, run: () => showPath(f.path) })) }] : []),
     // After navigation, so the default choice is never a change to the layout.
     ...(screen === 'project' && composition && layoutCommands ? [layoutCommands] : []),
+    { label: 'Appearance', commands: [
+      ...themeModes.map(m => ({
+        id: 'theme-mode-' + m.id,
+        label: m.id === 'system' ? 'Appearance: System (match OS)' : `Appearance: ${m.label} mode`,
+        icon: (m.id === 'dark' ? 'moon' : m.id === 'light' ? 'sun' : 'monitor') as IconName,
+        meta: theme.mode === m.id ? 'Active' : undefined,
+        run: () => theme.setMode(m.id),
+      })),
+      ...themePresets.map(p => ({
+        id: 'theme-preset-' + p.id,
+        label: `Theme: ${p.label}`,
+        icon: 'palette' as IconName,
+        meta: theme.preset === p.id ? 'Active · ' + p.tagline : p.tagline,
+        run: () => theme.setPreset(p.id),
+      })),
+    ] },
     { label: 'Connection', commands: [
       { id: 'read', label: phase === 'offline' ? 'Reconnect' : 'Refresh', icon: 'refresh', meta: 'Reads again · starts nothing', run: reread },
       ...(!link ? [{ id: 'processes', label: 'Processes', icon: 'server' as IconName, meta: 'This machine · services & kernels', run: openProcesses }] : []),
@@ -1109,7 +1131,7 @@ function App() {
           onSection={next => pick(() => go(next))()} onSources={next => pick(() => showSources(next))()} onFile={(row, item) => pick(() => showFile(row, item))()} onVariables={pick(showVariables)} values={readsValues ? values : null} onValue={(language, valueName, notebook) => pick(() => openObject(language, valueName, notebook))()} onAddSource={() => void addSource()} />)}
     </div>
     <div className="navigation-footer">
-      {(inProject || !link) && <div className="nav-tools">
+      <div className="nav-tools">
         <button ref={toolsBtnRef} type="button" className={'nav-row nav-tools-trigger' + (toolsActive ? ' active' : '')} aria-haspopup="menu" aria-expanded={toolsMenuOpen} aria-label="Settings and tools" onClick={() => setToolsMenuOpen(v => !v)}>
           <Icon name="tool" size={16} />
           <span className="nav-row-name">Settings &amp; tools</span>
@@ -1135,6 +1157,9 @@ function App() {
             <Icon name="server" size={15} /><span>Local processes</span>
             {processAttn > 0 && <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')}><RollingNumber value={processAttn} /></span>}
           </button>}
+          {(inProject || !link) && <div className="nav-tools-sep" role="separator" />}
+          <div className="nav-tools-label">Appearance</div>
+          <ThemeSwitcher />
           {projectVisible && snapshot && canExportCapture && <>
             <div className="nav-tools-sep" role="separator" />
             <div className="nav-tools-label">Export capture</div>
@@ -1146,7 +1171,7 @@ function App() {
             </>}
           </>}
         </AnchoredPopover>
-      </div>}
+      </div>
       <div className="nav-status"><ConnectTrigger buttonRef={contextTrigger} phase={phase} connectionNote={connectionNote} summary={connectSummary} open={context && !feedbackContext} onToggle={pick(toggleConnect)} /></div>
     </div>
   </>;

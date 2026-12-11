@@ -54,7 +54,7 @@
 }
 /* Quiet 0-Agent sidebar row */
 .connect-trigger.quiet { display: flex; align-items: center; justify-content: space-between; min-height: 32px; padding: 4px 6px 4px 9px; }
-.connect-trigger.quiet:hover { background: #e4e9e6; color: var(--color-ink); }
+.connect-trigger.quiet:hover { background: var(--color-chrome-hover); color: var(--color-ink); }
 .connect-trigger.quiet.open { background: var(--color-surface); border-color: var(--color-hairline); color: var(--color-ink); }
 .connect-quiet-lead { display: flex; align-items: center; gap: 7px; font-size: 12px; color: var(--color-meta); }
 .connect-trigger.quiet.offline .connect-quiet-lead { color: var(--color-amber-text); }
@@ -121,7 +121,7 @@
 }
 .connect-trigger.compact:hover { border-color: var(--color-hairline-strong); }
 .connect-trigger.compact.open { border-color: var(--color-accent); }
-.connect-trigger.compact.operating { border-color: #b8d5c6; }
+.connect-trigger.compact.operating { border-color: var(--color-accent-line); }
 .connect-trigger.compact.warn { border-color: var(--color-amber-line); }
 .connect-mini-stack { display: inline-flex; align-items: center; flex: none; }
 .connect-mini-stack.multi .connect-avatar.sm + .connect-avatar.sm { margin-left: -5px; }
