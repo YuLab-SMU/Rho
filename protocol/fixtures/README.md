@@ -25,4 +25,4 @@ acceptance. A new capture must select retained actual experiment records
 explicitly with `scripts/ci/capture-fixtures.mjs`; builds do not regenerate evidence
 or overwrite the retained capture.
 
-The application package includes `states.json` and this README under `protocol/fixtures/`.
+`states.json` and this README remain in the source repository under `protocol/fixtures/` for contract verification (`test/protocol.test.mjs`) and are omitted from the published npm runtime package.
