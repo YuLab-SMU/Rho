@@ -3,10 +3,6 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "language": {
         "enum": [
           "r",
@@ -19,6 +15,10 @@
       },
       "notebook": {
         "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$",
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       }
     },

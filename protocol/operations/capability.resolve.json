@@ -1,51 +1,50 @@
 {
   "method": "capability.resolve",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "catalogRef": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
-      },
-      "selected": {
-        "type": "array",
-        "items": {
-          "type": "string",
-          "minLength": 1,
-          "maxLength": 128
-        },
-        "maxItems": 16,
-        "minItems": 1
-      },
-      "knownRefs": {
-        "type": "array",
-        "items": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        },
-        "maxItems": 128,
-        "minItems": 0
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
       },
       "cursor": {
         "anyOf": [
           {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+            "type": "string"
           },
           {
             "type": "null"
           }
         ]
       },
+      "knownRefs": {
+        "items": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "maxItems": 128,
+        "minItems": 0,
+        "type": "array"
+      },
       "maxBytes": {
-        "type": "integer",
+        "maximum": 65536,
         "minimum": 1024,
-        "maximum": 65536
+        "type": "integer"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "selected": {
+        "items": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 16,
+        "minItems": 1,
+        "type": "array"
       }
     },
     "required": [
@@ -55,25 +54,25 @@
       "knownRefs",
       "cursor",
       "maxBytes"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
       "bundleRef": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "complete": {
+        "type": "boolean"
       },
       "items": {
-        "type": "array",
         "items": {
-          "type": "object",
           "additionalProperties": false,
           "properties": {
-            "ref": {
-              "type": "string",
-              "pattern": "^[a-f0-9]{64}$"
+            "content": {
+              "type": "object"
             },
             "kind": {
               "enum": [
@@ -81,47 +80,47 @@
                 "contract"
               ]
             },
-            "content": {
-              "type": "object"
+            "ref": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
             }
           },
           "required": [
             "ref",
             "kind",
             "content"
-          ]
+          ],
+          "type": "object"
         },
         "maxItems": 32,
-        "minItems": 0
-      },
-      "omittedKnownRefs": {
-        "type": "array",
-        "items": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        },
-        "maxItems": 128,
-        "minItems": 0
+        "minItems": 0,
+        "type": "array"
       },
       "next": {
         "anyOf": [
           {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+            "type": "string"
           },
           {
             "type": "null"
           }
         ]
       },
-      "complete": {
-        "type": "boolean"
+      "omittedKnownRefs": {
+        "items": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "maxItems": 128,
+        "minItems": 0,
+        "type": "array"
       },
       "requiredBytes": {
         "anyOf": [
           {
-            "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "type": "integer"
           },
           {
             "type": "null"
@@ -136,7 +135,8 @@
       "next",
       "complete",
       "requiredBytes"
-    ]
+    ],
+    "type": "object"
   },
   "description": "Fetch selected relevant Skills with complete owner contracts, whole objects only. Pages pin catalog/bundle/caller; knownRefs only reuse currently available immutable bodies."
 }

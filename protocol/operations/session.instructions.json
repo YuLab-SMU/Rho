@@ -1,35 +1,25 @@
 {
   "method": "session.instructions",
   "inputSchema": {
-    "type": "object",
-    "additionalProperties": false,
-    "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      }
-    },
-    "required": [
-      "projectId"
-    ]
+    "$ref": "shared.json#/definitions/listInput_5e97e688"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
-      "request": {
-        "type": "string",
-        "minLength": 1
+      "command": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
       },
       "prompt": {
-        "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "type": "string"
       },
-      "command": {
-        "type": "array",
-        "items": {
-          "type": "string",
-          "minLength": 1
-        }
+      "request": {
+        "minLength": 1,
+        "type": "string"
       }
     },
     "required": [
@@ -37,7 +27,7 @@
       "prompt",
       "command"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime."
 }

@@ -1,16 +1,11 @@
 {
   "method": "workspace.export",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "destination": {
-        "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "type": "string"
       },
       "format": {
         "enum": [
@@ -18,33 +13,38 @@
           2,
           3
         ]
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [
       "projectId",
       "destination"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
       "destination": {
-        "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "type": "string"
+      },
+      "files": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "manifestDigest": {
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
       },
       "state": {
         "const": "complete"
       },
-      "files": {
-        "type": "integer",
-        "minimum": 1
-      },
       "writeCondition": {
         "const": "new-directory"
-      },
-      "manifestDigest": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
       }
     },
     "required": [
@@ -54,7 +54,7 @@
       "writeCondition",
       "manifestDigest"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": null
 }

@@ -1,64 +1,64 @@
 {
   "method": "graph.read",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      "before": {
+        "maxLength": 64,
+        "minLength": 1,
+        "type": "string"
+      },
+      "claimId": {
+        "maxLength": 256,
+        "minLength": 1,
+        "type": "string"
+      },
+      "cursor": {
+        "maxLength": 512,
+        "minLength": 1,
+        "type": "string"
+      },
+      "limit": {
+        "maximum": 200,
+        "minimum": 1,
+        "type": "integer"
       },
       "mode": {
-        "type": "string",
         "enum": [
           "overview",
           "node",
           "support",
           "search"
-        ]
+        ],
+        "type": "string"
       },
       "nodeId": {
-        "type": "string",
+        "maxLength": 256,
         "minLength": 1,
-        "maxLength": 256
-      },
-      "claimId": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 256
+        "type": "string"
       },
       "path": {
-        "type": "string",
+        "maxLength": 1024,
         "minLength": 1,
-        "maxLength": 1024
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
       "query": {
-        "type": "string",
+        "maxLength": 200,
         "minLength": 1,
-        "maxLength": 200
-      },
-      "before": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 64
-      },
-      "limit": {
-        "type": "integer",
-        "minimum": 1,
-        "maximum": 200
-      },
-      "cursor": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 512
+        "type": "string"
       }
     },
     "required": [
       "projectId"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
       "mode": {
         "enum": [
@@ -68,12 +68,19 @@
           "search"
         ]
       },
-      "revision": {
-        "type": "string",
-        "minLength": 1
+      "nextCursor": {
+        "anyOf": [
+          {
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "paths": {
-        "type": "object",
+        "additionalProperties": true,
         "properties": {
           "kind": {
             "enum": [
@@ -82,64 +89,29 @@
             ]
           },
           "root": {
-            "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "type": "string"
           },
           "sources": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "alias": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "name": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "root": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "required": [
-                "id",
-                "alias",
-                "name",
-                "root"
-              ],
-              "additionalProperties": true
-            }
+            "$ref": "shared.json#/definitions/sources_7ce3c19e"
           }
         },
         "required": [
           "kind",
           "root"
         ],
-        "additionalProperties": true
+        "type": "object"
+      },
+      "revision": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "topology": {
+        "minLength": 1,
+        "type": "string"
       },
       "truncated": {
         "type": "boolean"
-      },
-      "nextCursor": {
-        "anyOf": [
-          {
-            "type": "string",
-            "minLength": 1
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "topology": {
-        "type": "string",
-        "minLength": 1
       }
     },
     "required": [
@@ -149,7 +121,7 @@
       "nextCursor",
       "topology"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": "Read the project's layered work graph across Rho conversations, external Claude Code/Codex/ACP sessions, Notebook cells, terminal commands, static script lineage and project-notes.md claims: overview (lines, flows, stale claims, open to-dos), node (drill-down with cursor pagination), support (backward multi-hop provenance and staleness attribution for a claimId or path), or search (Chinese/English/symbol BM25 + substring index). Starts no runtime."
 }

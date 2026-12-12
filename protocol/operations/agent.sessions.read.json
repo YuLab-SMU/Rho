@@ -3,10 +3,6 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "before": {
         "minimum": 0,
         "type": "integer"
@@ -15,6 +11,10 @@
         "maximum": 50,
         "minimum": 1,
         "type": "integer"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
       "session": {
         "pattern": "^x-[a-f0-9]{64}$",
@@ -35,123 +35,7 @@
         "type": "integer"
       },
       "session": {
-        "additionalProperties": false,
-        "properties": {
-          "bytes": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "continueWith": {
-            "anyOf": [
-              {
-                "enum": [
-                  "claude-acp",
-                  "codex-acp",
-                  "acp",
-                  null
-                ]
-              },
-              {
-                "pattern": "^acp:[a-z0-9][a-z0-9-]{0,39}$",
-                "type": "string"
-              }
-            ]
-          },
-          "conversationId": {
-            "type": "string"
-          },
-          "id": {
-            "pattern": "^x-[a-f0-9]{64}$",
-            "type": "string"
-          },
-          "inputOwner": {
-            "const": "external"
-          },
-          "lastAt": {
-            "type": "string"
-          },
-          "observedAt": {
-            "type": "string"
-          },
-          "omittedTurns": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "open": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "pid": {
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "since": {
-                    "type": "string"
-                  },
-                  "where": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "where"
-                ],
-                "type": "object"
-              }
-            ]
-          },
-          "problem": {
-            "type": "string"
-          },
-          "producer": {
-            "type": "string"
-          },
-          "resume": {
-            "type": "string"
-          },
-          "sessionId": {
-            "type": "string"
-          },
-          "sourceCursor": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "state": {
-            "enum": [
-              "running",
-              "completed",
-              "failed",
-              "stopped",
-              "unknown"
-            ]
-          },
-          "title": {
-            "type": "string"
-          },
-          "turns": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "where": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "producer",
-          "sessionId",
-          "title",
-          "lastAt",
-          "observedAt",
-          "state",
-          "turns",
-          "sourceCursor",
-          "omittedTurns"
-        ],
-        "type": "object"
+        "$ref": "shared.json#/definitions/sessionItem_16ed0377"
       },
       "turns": {
         "items": {

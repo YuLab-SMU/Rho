@@ -3,10 +3,6 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "contextId": {
         "pattern": "^[a-f0-9]{64}$",
         "type": "string"
@@ -19,42 +15,12 @@
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
       "query": {
-        "additionalProperties": false,
-        "properties": {
-          "after": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "cursor": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "limit": {
-            "maximum": 100,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "maxBytes": {
-            "maximum": 65536,
-            "minimum": 1024,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "after",
-          "cursor",
-          "limit",
-          "maxBytes"
-        ],
-        "type": "object"
+        "$ref": "shared.json#/definitions/query_b243e1c0"
       },
       "taskId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
@@ -86,105 +52,10 @@
             "additionalProperties": false,
             "properties": {
               "anchor": {
-                "oneOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "documentId": {
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "from": {
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "kind": {
-                        "const": "document"
-                      },
-                      "to": {
-                        "minimum": 0,
-                        "type": "integer"
-                      },
-                      "version": {
-                        "minimum": 1,
-                        "type": "integer"
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "documentId",
-                      "version",
-                      "from",
-                      "to"
-                    ],
-                    "type": "object"
-                  },
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "entities": {
-                        "items": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "maxItems": 1024,
-                        "minItems": 1,
-                        "type": "array",
-                        "uniqueItems": true
-                      },
-                      "kind": {
-                        "const": "table"
-                      },
-                      "resource": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "id": {
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "version": {
-                            "pattern": "^[a-f0-9]{64}$",
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "version"
-                        ],
-                        "type": "object"
-                      }
-                    },
-                    "required": [
-                      "kind",
-                      "resource",
-                      "entities"
-                    ],
-                    "type": "object"
-                  }
-                ]
+                "$ref": "shared.json#/definitions/anchor_a1bd5a2e"
               },
               "annotation": {
-                "additionalProperties": false,
-                "properties": {
-                  "annotationId": {
-                    "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-                    "type": "string"
-                  },
-                  "messageId": {
-                    "pattern": "^[a-f0-9]{64}$",
-                    "type": "string"
-                  },
-                  "submittedVersion": {
-                    "minimum": 1,
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "annotationId",
-                  "submittedVersion",
-                  "messageId"
-                ],
-                "type": "object"
+                "$ref": "shared.json#/definitions/annotation_19c1a437"
               },
               "author": {
                 "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
@@ -217,22 +88,7 @@
                         "type": "string"
                       },
                       "resource": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "id": {
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "version": {
-                            "pattern": "^[a-f0-9]{64}$",
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "id",
-                          "version"
-                        ],
-                        "type": "object"
+                        "$ref": "shared.json#/definitions/resource_1056da89"
                       },
                       "rows": {
                         "items": {
@@ -275,36 +131,7 @@
                         "type": "string"
                       },
                       "source": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "dirty": {
-                            "type": "boolean"
-                          },
-                          "documentId": {
-                            "pattern": "^[a-f0-9]{64}$",
-                            "type": "string"
-                          },
-                          "kind": {
-                            "const": "buffer"
-                          },
-                          "path": {
-                            "maxLength": 4096,
-                            "minLength": 1,
-                            "type": "string"
-                          },
-                          "version": {
-                            "minimum": 1,
-                            "type": "integer"
-                          }
-                        },
-                        "required": [
-                          "kind",
-                          "documentId",
-                          "version",
-                          "path",
-                          "dirty"
-                        ],
-                        "type": "object"
+                        "$ref": "shared.json#/definitions/source_a20f97c5"
                       },
                       "text": {
                         "maxLength": 1048576,
@@ -344,66 +171,7 @@
         ]
       },
       "fetchReceipt": {
-        "additionalProperties": false,
-        "properties": {
-          "at": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "bindingId": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          },
-          "contextId": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          },
-          "deliveryId": {
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-            "type": "string"
-          },
-          "fetchId": {
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-            "type": "string"
-          },
-          "nativeToolUseId": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "observation": {
-            "enum": [
-              "owner-served",
-              "client-tool-returned"
-            ]
-          },
-          "principal": {
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-            "type": "string"
-          },
-          "receiptId": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "receiptId",
-          "fetchId",
-          "deliveryId",
-          "contextId",
-          "bindingId",
-          "principal",
-          "observation",
-          "nativeToolUseId",
-          "at"
-        ],
-        "type": "object"
+        "$ref": "shared.json#/definitions/fetchReceipt_dd6bd4ea"
       },
       "next": {
         "anyOf": [

@@ -3,13 +3,13 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "data": {
         "maxLength": 65536,
         "minLength": 1,
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       },
       "terminalId": {

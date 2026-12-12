@@ -1,19 +1,13 @@
 {
   "method": "session.grant",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "externalSessionId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
       "methods": {
-        "type": "array",
         "items": {
           "enum": [
             "action.cancel",
@@ -153,50 +147,56 @@
             "workspace.save"
           ]
         },
-        "maxItems": 64
+        "maxItems": 64,
+        "type": "array"
       },
       "profile": {
         "enum": [
           "layered-business",
           "layered-presentation"
         ]
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [
       "projectId",
       "externalSessionId"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
       "connectionFile": {
-        "type": "string",
-        "minLength": 1
-      },
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "methods": {
-        "type": "array",
-        "items": {
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "transport": {
-        "const": "stdio-mcp"
+        "minLength": 1,
+        "type": "string"
       },
       "externalSessionId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "methods": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
       },
       "profile": {
         "enum": [
           "layered-business",
           "layered-presentation"
         ]
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "transport": {
+        "const": "stdio-mcp"
       }
     },
     "required": [
@@ -206,7 +206,7 @@
       "transport",
       "externalSessionId"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": null
 }

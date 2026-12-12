@@ -3,10 +3,6 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "commandId": {
         "pattern": "^c-[a-f0-9]{16}$",
         "type": "string"
@@ -19,6 +15,10 @@
       "offset": {
         "minimum": 0,
         "type": "integer"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [

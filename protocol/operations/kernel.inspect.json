@@ -3,10 +3,6 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "language": {
         "enum": [
           "r",
@@ -42,22 +38,12 @@
       "picture": {
         "type": "boolean"
       },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
       "sort": {
-        "additionalProperties": false,
-        "properties": {
-          "column": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "descending": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "column",
-          "descending"
-        ],
-        "type": "object"
+        "$ref": "shared.json#/definitions/sort_2fa04ee9"
       }
     },
     "required": [
@@ -294,21 +280,7 @@
                   "sort": {
                     "anyOf": [
                       {
-                        "additionalProperties": false,
-                        "properties": {
-                          "column": {
-                            "minimum": 0,
-                            "type": "integer"
-                          },
-                          "descending": {
-                            "type": "boolean"
-                          }
-                        },
-                        "required": [
-                          "column",
-                          "descending"
-                        ],
-                        "type": "object"
+                        "$ref": "shared.json#/definitions/sort_2fa04ee9"
                       },
                       {
                         "type": "null"

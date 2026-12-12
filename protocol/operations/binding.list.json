@@ -1,62 +1,11 @@
 {
   "method": "binding.list",
   "inputSchema": {
-    "additionalProperties": false,
-    "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      }
-    },
-    "required": [
-      "projectId"
-    ],
-    "type": "object"
+    "$ref": "shared.json#/definitions/listInput_5e97e688"
   },
   "outputSchema": {
     "items": {
-      "additionalProperties": true,
-      "properties": {
-        "adapter": {
-          "const": "claude-code-mcp"
-        },
-        "at": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "externalSessionId": {
-          "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^[a-f0-9]{64}$",
-          "type": "string"
-        },
-        "principal": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "projectId": {
-          "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-          "type": "string"
-        },
-        "status": {
-          "enum": [
-            "connected",
-            "disconnected"
-          ]
-        }
-      },
-      "required": [
-        "id",
-        "projectId",
-        "principal",
-        "externalSessionId",
-        "adapter",
-        "status",
-        "at"
-      ],
-      "type": "object"
+      "$ref": "shared.json#/definitions/closeOutput_c24cddfb"
     },
     "type": "array"
   },

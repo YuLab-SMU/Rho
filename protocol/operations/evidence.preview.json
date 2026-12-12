@@ -1,54 +1,39 @@
 {
   "method": "evidence.preview",
   "inputSchema": {
-    "type": "object",
-    "additionalProperties": false,
-    "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "annotationId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      }
-    },
-    "required": [
-      "projectId",
-      "annotationId"
-    ]
+    "$ref": "shared.json#/definitions/readInput_5ddd5cec"
   },
   "outputSchema": {
-    "type": "object",
     "additionalProperties": true,
+    "properties": {
+      "bytes": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "digest": {
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "files": {
+        "items": {
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "gaps": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      }
+    },
     "required": [
       "digest",
       "files",
       "gaps",
       "bytes"
     ],
-    "properties": {
-      "digest": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
-      },
-      "files": {
-        "type": "array",
-        "items": {
-          "type": "object"
-        }
-      },
-      "gaps": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        }
-      },
-      "bytes": {
-        "type": "integer",
-        "minimum": 0
-      }
-    }
+    "type": "object"
   },
   "description": null
 }

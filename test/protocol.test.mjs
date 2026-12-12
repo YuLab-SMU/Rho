@@ -21,6 +21,30 @@ test('the published artifact is exactly the one served contract, regenerated fro
   assert.equal(baseProtocol.transport, undefined);
   assert.equal('errorEnvelope' in baseProtocol, false);
 });
+
+test('every published disk operation compiles standalone with Ajv once shared.json is added', async () => {
+  const index = JSON.parse(await fs.readFile(new URL('../protocol/index.json', import.meta.url), 'utf8'));
+  const shared = JSON.parse(await fs.readFile(new URL('../protocol/' + index.shared.path, import.meta.url), 'utf8'));
+  assert.equal(shared.$id, 'shared.json');
+  const ajv = new Ajv({ strict: false, allowUnionTypes: true, allErrors: true });
+  ajv.addSchema(shared);
+  for (const [method, entry] of Object.entries(index.operations)) {
+    const doc = JSON.parse(await fs.readFile(new URL('../protocol/' + entry.path, import.meta.url), 'utf8'));
+    assert.equal(doc.method, method);
+    assert.equal(typeof ajv.compile(doc.inputSchema), 'function', method + ' inputSchema');
+    assert.equal(typeof ajv.compile(doc.outputSchema), 'function', method + ' outputSchema');
+  }
+  const fixtures = JSON.parse(await fs.readFile(new URL('../protocol/fixtures/states.json', import.meta.url), 'utf8'));
+  for (const fixture of fixtures.cases) {
+    if (!fixture.envelope.ok) {
+      assert.ok(ajv.validate(shared.errorEnvelope, fixture.envelope), fixture.state);
+      continue;
+    }
+    const opDoc = JSON.parse(await fs.readFile(new URL('../protocol/' + index.operations[fixture.operation].path, import.meta.url), 'utf8'));
+    const envelopeSchema = { type: 'object', additionalProperties: false, required: ['apiVersion', 'ok', 'value'], properties: { apiVersion: { const: '2.0' }, ok: { const: true }, value: opDoc.outputSchema } };
+    assert.ok(ajv.validate(envelopeSchema, fixture.envelope), fixture.state + ': ' + JSON.stringify(ajv.errors));
+  }
+});
 test('inert response states conform to the served contract and retain real failure/unknown facts', async () => {
   const fixtures = JSON.parse(await fs.readFile(new URL('../protocol/fixtures/states.json', import.meta.url), 'utf8'));
   assert.equal(fixtures.apiVersion, '2.0'); assert.equal(fixtures.readOnly, true); assert.equal(fixtures.replay, 'forbidden');

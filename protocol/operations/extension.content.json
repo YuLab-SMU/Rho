@@ -1,20 +1,15 @@
 {
   "method": "extension.content",
   "inputSchema": {
-    "type": "object",
+    "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 1024
-      },
-      "pluginId": {
-        "type": "string",
-        "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
+      "entryId": {
+        "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$",
+        "type": "string"
       },
       "expectedDigest": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
       },
       "kind": {
         "enum": [
@@ -22,9 +17,14 @@
           "view"
         ]
       },
-      "entryId": {
-        "type": "string",
-        "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
+      "pluginId": {
+        "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$",
+        "type": "string"
+      },
+      "projectId": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
       }
     },
     "required": [
@@ -34,22 +34,14 @@
       "kind",
       "entryId"
     ],
-    "additionalProperties": false
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": false,
     "properties": {
-      "pluginId": {
-        "type": "string",
-        "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
-      },
-      "packageDigest": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
-      },
       "entryId": {
-        "type": "string",
-        "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
+        "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$",
+        "type": "string"
       },
       "kind": {
         "enum": [
@@ -57,10 +49,18 @@
           "view"
         ]
       },
-      "title": {
+      "packageDigest": {
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "pluginId": {
+        "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$",
         "type": "string"
       },
       "text": {
+        "type": "string"
+      },
+      "title": {
         "type": "string"
       }
     },
@@ -72,7 +72,7 @@
       "title",
       "text"
     ],
-    "additionalProperties": false
+    "type": "object"
   },
   "description": "Read one installed plugin Skill or standalone HTML view at its selected package digest. Reading starts no plugin or runtime."
 }

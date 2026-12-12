@@ -1,48 +1,28 @@
 {
   "method": "project.graph.read",
   "inputSchema": {
-    "type": "object",
-    "additionalProperties": false,
-    "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      }
-    },
-    "required": [
-      "projectId"
-    ]
+    "$ref": "shared.json#/definitions/listInput_5e97e688"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
-      "revision": {
-        "type": "string",
-        "minLength": 1
-      },
-      "turns": {
-        "type": "array",
+      "cells": {
         "items": {
           "type": "object"
-        }
+        },
+        "type": "array"
+      },
+      "claims": {
+        "items": {
+          "type": "object"
+        },
+        "type": "array"
       },
       "files": {
-        "type": "array",
         "items": {
           "type": "object"
-        }
-      },
-      "cells": {
-        "type": "array",
-        "items": {
-          "type": "object"
-        }
-      },
-      "scriptAst": {
-        "type": "object"
-      },
-      "notesText": {
-        "type": "string"
+        },
+        "type": "array"
       },
       "notesModifiedAt": {
         "anyOf": [
@@ -54,11 +34,21 @@
           }
         ]
       },
-      "claims": {
-        "type": "array",
+      "notesText": {
+        "type": "string"
+      },
+      "revision": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "scriptAst": {
+        "type": "object"
+      },
+      "turns": {
         "items": {
           "type": "object"
-        }
+        },
+        "type": "array"
       }
     },
     "required": [
@@ -71,7 +61,7 @@
       "notesModifiedAt",
       "claims"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": "Person at this machine only: read the unified server-computed work graph projection across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host."
 }

@@ -1,70 +1,62 @@
 {
   "method": "project.runs",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "limit": {
-        "type": "integer",
+        "maximum": 50,
         "minimum": 1,
-        "maximum": 50
+        "type": "integer"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [
       "projectId"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
       "runs": {
-        "type": "array",
         "items": {
-          "type": "object",
+          "additionalProperties": true,
           "properties": {
-            "operationId": {
-              "type": "string",
-              "minLength": 1
+            "acceptedAt": {
+              "minLength": 1,
+              "type": "string"
             },
             "action": {
-              "type": "string",
-              "minLength": 1
-            },
-            "execution": {
-              "type": "string",
-              "minLength": 1
-            },
-            "delivery": {
-              "type": "string",
-              "minLength": 1
-            },
-            "acceptedAt": {
-              "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "type": "string"
             },
             "author": {
-              "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "type": "string"
+            },
+            "completion": {
+              "enum": [
+                "present",
+                "absent"
+              ]
             },
             "declared": {
-              "type": "array",
               "items": {
-                "type": "object",
+                "additionalProperties": true,
                 "properties": {
+                  "bytes": {
+                    "minimum": 0,
+                    "type": "integer"
+                  },
                   "path": {
-                    "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "type": "string"
                   },
                   "present": {
                     "type": "boolean"
-                  },
-                  "bytes": {
-                    "type": "integer",
-                    "minimum": 0
                   }
                 },
                 "required": [
@@ -72,21 +64,37 @@
                   "present",
                   "bytes"
                 ],
-                "additionalProperties": true
-              }
+                "type": "object"
+              },
+              "type": "array"
             },
-            "missing": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              }
+            "delivery": {
+              "minLength": 1,
+              "type": "string"
             },
-            "completion": {
+            "domain": {
               "enum": [
-                "present",
-                "absent"
+                "unchecked",
+                "checked"
               ]
+            },
+            "endedAt": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "execution": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "hasStderr": {
+              "type": "boolean"
             },
             "integrity": {
               "enum": [
@@ -97,17 +105,33 @@
                 "not-applicable"
               ]
             },
-            "domain": {
-              "enum": [
-                "unchecked",
-                "checked"
+            "missing": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "operationId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "repairOf": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
               ]
             },
             "script": {
               "anyOf": [
                 {
-                  "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "type": "string"
                 },
                 {
                   "type": "null"
@@ -117,33 +141,19 @@
             "sourceKey": {
               "anyOf": [
                 {
-                  "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "type": "string"
                 },
                 {
                   "type": "null"
                 }
               ]
-            },
-            "hasStderr": {
-              "type": "boolean"
             },
             "startedAt": {
               "anyOf": [
                 {
-                  "type": "string",
-                  "minLength": 1
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "endedAt": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "type": "string"
                 },
                 {
                   "type": "null"
@@ -156,15 +166,26 @@
                   "type": "null"
                 },
                 {
-                  "type": "object",
+                  "additionalProperties": true,
                   "properties": {
-                    "requestedAt": {
-                      "type": "string",
-                      "minLength": 1
-                    },
                     "by": {
-                      "type": "string",
-                      "minLength": 1
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "exit": {
+                      "anyOf": [
+                        {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "requestedAt": {
+                      "minLength": 1,
+                      "type": "string"
                     },
                     "state": {
                       "enum": [
@@ -174,17 +195,6 @@
                         "finished-first",
                         "unconfirmed"
                       ]
-                    },
-                    "exit": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
                     }
                   },
                   "required": [
@@ -193,18 +203,7 @@
                     "state",
                     "exit"
                   ],
-                  "additionalProperties": true
-                }
-              ]
-            },
-            "repairOf": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "minLength": 1
-                },
-                {
-                  "type": "null"
+                  "type": "object"
                 }
               ]
             }
@@ -229,12 +228,13 @@
             "stop",
             "repairOf"
           ],
-          "additionalProperties": true
-        }
+          "type": "object"
+        },
+        "type": "array"
       },
       "total": {
-        "type": "integer",
-        "minimum": 0
+        "minimum": 0,
+        "type": "integer"
       },
       "truncated": {
         "type": "boolean"
@@ -245,7 +245,7 @@
       "total",
       "truncated"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": "Report what this project has run and what it is running: one bounded summary per operation with its execution state, accepted time, author kind, the artifact paths its plan declared, whether each of those files is on disk now, whether the producer wrote a completion inventory, and the recorded integrity and domain states. A declaration, a file on disk and a verified artifact are separate facts. It carries no request body, no code and no output text, and starts nothing."
 }

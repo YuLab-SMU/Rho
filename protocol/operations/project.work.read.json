@@ -1,613 +1,46 @@
 {
   "method": "project.work.read",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "limit": {
-        "type": "integer",
+        "maximum": 8,
         "minimum": 1,
-        "maximum": 8
+        "type": "integer"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [
       "projectId"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string"
-      },
       "cursor": {
-        "type": "integer",
-        "minimum": 0
-      },
-      "observedAt": {
-        "type": "string"
-      },
-      "notes": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "path": {
-            "type": "string"
-          },
-          "documentId": {
-            "type": "string"
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "dirty": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "path"
-        ]
-      },
-      "sessions": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "id": {
-              "type": "string"
-            },
-            "source": {
-              "enum": [
-                "acp",
-                "claude-cli",
-                "native-transcript",
-                "external-acp",
-                "external-session"
-              ]
-            },
-            "sessionId": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "title": {
-              "type": "string"
-            },
-            "agent": {
-              "type": "string"
-            },
-            "connected": {
-              "type": "boolean"
-            },
-            "lastMessage": {
-              "type": "string"
-            },
-            "omittedMessageChars": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "pendingPermissions": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "state": {
-              "type": "string"
-            },
-            "conversationId": {
-              "type": "string"
-            },
-            "streamId": {
-              "type": "string"
-            },
-            "principal": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "version": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "cursor": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "droppedEvents": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "retainedFrom": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "observation": {
-              "anyOf": [
-                {
-                  "additionalProperties": false,
-                  "properties": {
-                    "at": {
-                      "type": "string"
-                    },
-                    "config": {
-                      "anyOf": [
-                        {
-                          "additionalProperties": false,
-                          "properties": {
-                            "at": {
-                              "type": "string"
-                            },
-                            "omitted": {
-                              "minimum": 0,
-                              "type": "integer"
-                            },
-                            "options": {
-                              "items": {
-                                "additionalProperties": false,
-                                "properties": {
-                                  "category": {
-                                    "type": "string"
-                                  },
-                                  "current": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string"
-                                      },
-                                      {
-                                        "type": "boolean"
-                                      }
-                                    ]
-                                  },
-                                  "description": {
-                                    "type": "string"
-                                  },
-                                  "id": {
-                                    "type": "string"
-                                  },
-                                  "name": {
-                                    "type": "string"
-                                  },
-                                  "type": {
-                                    "enum": [
-                                      "select",
-                                      "boolean"
-                                    ]
-                                  },
-                                  "values": {
-                                    "items": {
-                                      "additionalProperties": false,
-                                      "properties": {
-                                        "description": {
-                                          "type": "string"
-                                        },
-                                        "group": {
-                                          "type": "string"
-                                        },
-                                        "name": {
-                                          "type": "string"
-                                        },
-                                        "value": {
-                                          "type": "string"
-                                        }
-                                      },
-                                      "required": [
-                                        "value",
-                                        "name"
-                                      ],
-                                      "type": "object"
-                                    },
-                                    "maxItems": 256,
-                                    "type": "array"
-                                  }
-                                },
-                                "required": [
-                                  "id",
-                                  "name",
-                                  "type",
-                                  "current"
-                                ],
-                                "type": "object"
-                              },
-                              "maxItems": 12,
-                              "type": "array"
-                            },
-                            "origin": {
-                              "enum": [
-                                "initial",
-                                "history",
-                                "live"
-                              ]
-                            }
-                          },
-                          "required": [
-                            "at",
-                            "origin",
-                            "options",
-                            "omitted"
-                          ],
-                          "type": "object"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "connected": {
-                      "type": "boolean"
-                    },
-                    "historyUpdates": {
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "info": {
-                      "anyOf": [
-                        {
-                          "additionalProperties": false,
-                          "properties": {
-                            "at": {
-                              "type": "string"
-                            },
-                            "origin": {
-                              "enum": [
-                                "initial",
-                                "history",
-                                "live"
-                              ]
-                            },
-                            "title": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "updatedAt": {
-                              "anyOf": [
-                                {
-                                  "type": "string"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            }
-                          },
-                          "required": [
-                            "at",
-                            "origin"
-                          ],
-                          "type": "object"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "omitted": {
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "plan": {
-                      "anyOf": [
-                        {
-                          "additionalProperties": false,
-                          "properties": {
-                            "at": {
-                              "type": "string"
-                            },
-                            "entries": {
-                              "items": {
-                                "additionalProperties": false,
-                                "properties": {
-                                  "content": {
-                                    "type": "string"
-                                  },
-                                  "priority": {
-                                    "enum": [
-                                      "high",
-                                      "medium",
-                                      "low"
-                                    ]
-                                  },
-                                  "status": {
-                                    "enum": [
-                                      "pending",
-                                      "in_progress",
-                                      "completed"
-                                    ]
-                                  }
-                                },
-                                "required": [
-                                  "content",
-                                  "status",
-                                  "priority"
-                                ],
-                                "type": "object"
-                              },
-                              "maxItems": 64,
-                              "type": "array"
-                            },
-                            "omitted": {
-                              "minimum": 0,
-                              "type": "integer"
-                            },
-                            "origin": {
-                              "enum": [
-                                "initial",
-                                "history",
-                                "live"
-                              ]
-                            }
-                          },
-                          "required": [
-                            "at",
-                            "origin",
-                            "entries",
-                            "omitted"
-                          ],
-                          "type": "object"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    },
-                    "sequence": {
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "sessionId": {
-                      "type": "string"
-                    },
-                    "source": {
-                      "const": "acp"
-                    },
-                    "tools": {
-                      "items": {
-                        "additionalProperties": false,
-                        "properties": {
-                          "at": {
-                            "type": "string"
-                          },
-                          "id": {
-                            "type": "string"
-                          },
-                          "locations": {
-                            "items": {
-                              "additionalProperties": false,
-                              "properties": {
-                                "line": {
-                                  "minimum": 0,
-                                  "type": "integer"
-                                },
-                                "path": {
-                                  "type": "string"
-                                }
-                              },
-                              "required": [
-                                "path"
-                              ],
-                              "type": "object"
-                            },
-                            "maxItems": 16,
-                            "type": "array"
-                          },
-                          "operation": {
-                            "type": "string"
-                          },
-                          "origin": {
-                            "enum": [
-                              "initial",
-                              "history",
-                              "live"
-                            ]
-                          },
-                          "outcome": {
-                            "enum": [
-                              "requested",
-                              "returned",
-                              "rejected",
-                              "unknown"
-                            ]
-                          },
-                          "tool": {
-                            "type": "string"
-                          }
-                        },
-                        "required": [
-                          "at",
-                          "origin",
-                          "id",
-                          "locations"
-                        ],
-                        "type": "object"
-                      },
-                      "maxItems": 64,
-                      "type": "array"
-                    },
-                    "unrepresented": {
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "updates": {
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "usage": {
-                      "anyOf": [
-                        {
-                          "additionalProperties": false,
-                          "properties": {
-                            "at": {
-                              "type": "string"
-                            },
-                            "cost": {
-                              "anyOf": [
-                                {
-                                  "additionalProperties": false,
-                                  "properties": {
-                                    "amount": {
-                                      "type": "number"
-                                    },
-                                    "currency": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "required": [
-                                    "amount",
-                                    "currency"
-                                  ],
-                                  "type": "object"
-                                },
-                                {
-                                  "type": "null"
-                                }
-                              ]
-                            },
-                            "origin": {
-                              "enum": [
-                                "initial",
-                                "history",
-                                "live"
-                              ]
-                            },
-                            "size": {
-                              "minimum": 0,
-                              "type": "integer"
-                            },
-                            "used": {
-                              "minimum": 0,
-                              "type": "integer"
-                            }
-                          },
-                          "required": [
-                            "at",
-                            "origin",
-                            "used",
-                            "size"
-                          ],
-                          "type": "object"
-                        },
-                        {
-                          "type": "null"
-                        }
-                      ]
-                    }
-                  },
-                  "required": [
-                    "source",
-                    "sessionId",
-                    "sequence",
-                    "at",
-                    "connected",
-                    "updates",
-                    "historyUpdates",
-                    "omitted",
-                    "unrepresented",
-                    "plan",
-                    "usage",
-                    "info",
-                    "tools"
-                  ],
-                  "type": "object"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "operationIds": {
-              "type": "array",
-              "items": {
-                "type": "string"
-              },
-              "maxItems": 256
-            },
-            "resourceRefs": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  },
-                  "version": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id",
-                  "version"
-                ]
-              },
-              "maxItems": 256
-            }
-          },
-          "required": [
-            "id",
-            "source",
-            "sessionId",
-            "title",
-            "state",
-            "observation",
-            "operationIds",
-            "resourceRefs"
-          ]
-        },
-        "maxItems": 88
+        "minimum": 0,
+        "type": "integer"
       },
       "files": {
-        "type": "array",
         "items": {
-          "type": "object",
           "additionalProperties": false,
           "properties": {
-            "path": {
-              "type": "string"
-            },
-            "state": {
-              "enum": [
-                "observed",
-                "missing",
-                "unavailable",
-                "changed",
-                "file-byte-limit"
-              ]
+            "bytes": {
+              "minimum": 0,
+              "type": "integer"
             },
             "observedAt": {
               "type": "string"
             },
-            "bytes": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "sha256": {
+            "path": {
               "type": "string"
             },
             "references": {
-              "type": "array",
               "items": {
-                "type": "object",
                 "additionalProperties": false,
                 "properties": {
                   "session": {
@@ -620,9 +53,23 @@
                 "required": [
                   "session",
                   "tool"
-                ]
+                ],
+                "type": "object"
               },
-              "maxItems": 32
+              "maxItems": 32,
+              "type": "array"
+            },
+            "sha256": {
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "observed",
+                "missing",
+                "unavailable",
+                "changed",
+                "file-byte-limit"
+              ]
             }
           },
           "required": [
@@ -630,51 +77,208 @@
             "state",
             "observedAt",
             "references"
-          ]
+          ],
+          "type": "object"
         },
-        "maxItems": 16
+        "maxItems": 16,
+        "type": "array"
       },
       "native": {
-        "type": "object",
         "additionalProperties": false,
         "properties": {
+          "message": {
+            "type": "string"
+          },
           "state": {
             "enum": [
               "available",
               "unavailable"
             ]
-          },
-          "message": {
-            "type": "string"
           }
         },
         "required": [
           "state",
           "message"
-        ]
+        ],
+        "type": "object"
+      },
+      "notes": {
+        "additionalProperties": false,
+        "properties": {
+          "dirty": {
+            "type": "boolean"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string"
+          },
+          "version": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "observedAt": {
+        "type": "string"
       },
       "omitted": {
-        "type": "object",
         "additionalProperties": false,
         "properties": {
           "conversations": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "fileReferences": {
-            "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "type": "integer"
           },
           "external": {
-            "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "type": "integer"
+          },
+          "fileReferences": {
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
           "conversations",
           "fileReferences",
           "external"
-        ]
+        ],
+        "type": "object"
+      },
+      "projectId": {
+        "type": "string"
+      },
+      "sessions": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "agent": {
+              "type": "string"
+            },
+            "connected": {
+              "type": "boolean"
+            },
+            "conversationId": {
+              "type": "string"
+            },
+            "cursor": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "droppedEvents": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "id": {
+              "type": "string"
+            },
+            "lastMessage": {
+              "type": "string"
+            },
+            "observation": {
+              "$ref": "shared.json#/definitions/observation_beae38dc"
+            },
+            "omittedMessageChars": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "operationIds": {
+              "items": {
+                "type": "string"
+              },
+              "maxItems": 256,
+              "type": "array"
+            },
+            "pendingPermissions": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "principal": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "resourceRefs": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "version"
+                ],
+                "type": "object"
+              },
+              "maxItems": 256,
+              "type": "array"
+            },
+            "retainedFrom": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "sessionId": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "source": {
+              "enum": [
+                "acp",
+                "claude-cli",
+                "native-transcript",
+                "external-acp",
+                "external-session"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "streamId": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "version": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "id",
+            "source",
+            "sessionId",
+            "title",
+            "state",
+            "observation",
+            "operationIds",
+            "resourceRefs"
+          ],
+          "type": "object"
+        },
+        "maxItems": 88,
+        "type": "array"
       }
     },
     "required": [
@@ -686,7 +290,8 @@
       "files",
       "native",
       "omitted"
-    ]
+    ],
+    "type": "object"
   },
   "description": "Person at this machine only: read linked Agent sessions, retained native activity identities, current referenced files and the shared notes document. Source cursors and resource versions remain independent. Does not start an Agent, collector or Host."
 }

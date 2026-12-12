@@ -1,21 +1,20 @@
 {
   "method": "action.export",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      "destination": {
+        "maxLength": 240,
+        "minLength": 1,
+        "type": "string"
       },
       "operationId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
-      "destination": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 240
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
       "unsaved": {
         "enum": [
@@ -27,34 +26,44 @@
     "required": [
       "projectId",
       "operationId"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
       "destination": {
-        "type": "string",
-        "minLength": 1
-      },
-      "state": {
-        "const": "complete"
-      },
-      "partial": {
-        "type": "boolean"
+        "minLength": 1,
+        "type": "string"
       },
       "exported": {
-        "type": "integer",
-        "minimum": 0
-      },
-      "provenanceDigest": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
+        "minimum": 0,
+        "type": "integer"
       },
       "files": {
-        "type": "array",
         "items": {
-          "type": "object",
+          "additionalProperties": true,
           "properties": {
+            "bytes": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "check": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "file": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "path": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "reason": {
+              "minLength": 1,
+              "type": "string"
+            },
             "role": {
               "enum": [
                 "script",
@@ -62,9 +71,9 @@
                 "output"
               ]
             },
-            "path": {
-              "type": "string",
-              "minLength": 1
+            "sha256": {
+              "minLength": 1,
+              "type": "string"
             },
             "state": {
               "enum": [
@@ -74,26 +83,6 @@
                 "not-retained",
                 "left-out"
               ]
-            },
-            "file": {
-              "type": "string",
-              "minLength": 1
-            },
-            "bytes": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "sha256": {
-              "type": "string",
-              "minLength": 1
-            },
-            "check": {
-              "type": "string",
-              "minLength": 1
-            },
-            "reason": {
-              "type": "string",
-              "minLength": 1
             }
           },
           "required": [
@@ -101,8 +90,19 @@
             "path",
             "state"
           ],
-          "additionalProperties": true
-        }
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "partial": {
+        "type": "boolean"
+      },
+      "provenanceDigest": {
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "state": {
+        "const": "complete"
       }
     },
     "required": [
@@ -113,7 +113,7 @@
       "provenanceDigest",
       "files"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": "Write one run as ordinary files in a new project folder (default exports/<operationId>): the script that ran, from the run's own record; each declared output as the run left it; and provenance.json with PROVENANCE.md, saying where each file came from and what was checked. A declared file that was not written, or no longer matches the inventory the run wrote, is named and left out. When the script has unsaved changes, unsaved must be \"include\" or \"leave\". Runs nothing and never writes into an existing folder."
 }

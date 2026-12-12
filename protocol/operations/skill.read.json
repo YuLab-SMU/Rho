@@ -1,111 +1,36 @@
 {
   "method": "skill.read",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "skillId": {
-        "type": "string",
-        "minLength": 1
-      },
       "expectedDigest": {
         "anyOf": [
           {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
           },
           {
             "type": "null"
           }
         ]
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "skillId": {
+        "minLength": 1,
+        "type": "string"
       }
     },
     "required": [
       "projectId",
       "skillId"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
-    "properties": {
-      "id": {
-        "type": "string",
-        "minLength": 1
-      },
-      "version": {
-        "type": "string",
-        "minLength": 1
-      },
-      "digest": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
-      },
-      "content": {
-        "type": "string",
-        "minLength": 1
-      },
-      "owner": {
-        "type": "string",
-        "minLength": 1
-      },
-      "name": {
-        "type": "string",
-        "minLength": 1
-      },
-      "kind": {
-        "const": "operation"
-      },
-      "mutable": {
-        "const": false
-      },
-      "source": {
-        "type": "string",
-        "minLength": 1
-      },
-      "access": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "list": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            },
-            "maxItems": 2
-          },
-          "read": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            },
-            "maxItems": 2
-          }
-        },
-        "required": [
-          "list",
-          "read"
-        ]
-      }
-    },
-    "required": [
-      "id",
-      "version",
-      "digest",
-      "content",
-      "owner",
-      "name",
-      "kind",
-      "mutable",
-      "source",
-      "access"
-    ],
-    "additionalProperties": true
+    "$ref": "shared.json#/definitions/listOutputItem_6afc9fb0"
   },
   "description": "Read one versioned shipped Skill after checking its digest. A stale digest requires rereading instead of applying cached instructions."
 }

@@ -1,12 +1,11 @@
 {
   "method": "project.remove",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
       "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
       "stop": {
         "type": "boolean"
@@ -14,92 +13,33 @@
     },
     "required": [
       "projectId"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
       "project": {
-        "type": "object",
-        "additionalProperties": true,
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-          },
-          "root": {
-            "type": "string",
-            "minLength": 1
-          },
-          "openedAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1
-          },
-          "sources": {
-            "type": "array",
-            "maxItems": 32,
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-                },
-                "root": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "name": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
-              "required": [
-                "id",
-                "root",
-                "name"
-              ]
-            }
-          },
-          "workspace": {
-            "type": "boolean"
-          },
-          "nativeSelected": {
-            "type": "boolean"
-          },
-          "missingRoot": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "root",
-          "openedAt"
-        ]
+        "$ref": "shared.json#/definitions/createOutput_4af08682"
       },
       "stopped": {
-        "type": "object",
+        "additionalProperties": true,
         "properties": {
+          "commands": {
+            "minimum": 0,
+            "type": "integer"
+          },
           "conversations": {
-            "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "type": "integer"
           },
           "sessions": {
-            "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "type": "integer"
           },
           "terminals": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "commands": {
-            "type": "integer",
-            "minimum": 0
+            "minimum": 0,
+            "type": "integer"
           }
         },
         "required": [
@@ -108,14 +48,14 @@
           "terminals",
           "commands"
         ],
-        "additionalProperties": true
+        "type": "object"
       }
     },
     "required": [
       "project",
       "stopped"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": "Person at this machine or operator only: take a project off Rho's list. Its folder, its files and the records Rho keeps in it are not touched, and opening the folder again lists it as it was. Rho leaves nothing of its own running in a folder it no longer lists: while an Agent answers there, or a live session, terminal or command of the person runs there, the request is refused with their counts, and with stop: true each is stopped by its owner's own stop, as the person's, before the project is removed; an Agent's idle connection to the project ends with it. No file of the project is read, so one whose folder is gone from disk is removed too. Managed runs belong to Core and are not stopped."
 }

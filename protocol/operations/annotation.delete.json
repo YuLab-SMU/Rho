@@ -3,10 +3,6 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "annotationId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
@@ -18,6 +14,10 @@
       "expectedVersion": {
         "minimum": 1,
         "type": "integer"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [

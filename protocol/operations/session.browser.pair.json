@@ -1,33 +1,33 @@
 {
   "method": "session.browser.pair",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
       "path": {
-        "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "type": "string"
       }
     },
-    "required": []
+    "required": [],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
       "code": {
-        "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "type": "string"
       },
       "expiresAt": {
-        "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "type": "string"
       }
     },
     "required": [
       "code",
       "expiresAt"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": null
 }

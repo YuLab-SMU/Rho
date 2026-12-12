@@ -1,98 +1,13 @@
 {
   "method": "skill.list",
   "inputSchema": {
-    "type": "object",
-    "additionalProperties": false,
-    "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      }
-    },
-    "required": [
-      "projectId"
-    ]
+    "$ref": "shared.json#/definitions/listInput_5e97e688"
   },
   "outputSchema": {
-    "type": "array",
     "items": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string",
-          "minLength": 1
-        },
-        "version": {
-          "type": "string",
-          "minLength": 1
-        },
-        "digest": {
-          "type": "string",
-          "pattern": "^[a-f0-9]{64}$"
-        },
-        "content": {
-          "type": "string",
-          "minLength": 1
-        },
-        "owner": {
-          "type": "string",
-          "minLength": 1
-        },
-        "name": {
-          "type": "string",
-          "minLength": 1
-        },
-        "kind": {
-          "const": "operation"
-        },
-        "mutable": {
-          "const": false
-        },
-        "source": {
-          "type": "string",
-          "minLength": 1
-        },
-        "access": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "list": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "maxItems": 2
-            },
-            "read": {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "minLength": 1
-              },
-              "maxItems": 2
-            }
-          },
-          "required": [
-            "list",
-            "read"
-          ]
-        }
-      },
-      "required": [
-        "id",
-        "version",
-        "digest",
-        "content",
-        "owner",
-        "name",
-        "kind",
-        "mutable",
-        "source",
-        "access"
-      ],
-      "additionalProperties": true
-    }
+      "$ref": "shared.json#/definitions/listOutputItem_6afc9fb0"
+    },
+    "type": "array"
   },
   "description": "List the application and enabled provider Skills shipped in the selected package. Skills guide discovery but do not grant authorization."
 }

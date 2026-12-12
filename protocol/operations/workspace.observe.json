@@ -1,57 +1,22 @@
 {
   "method": "workspace.observe",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "taskId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "compositionId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
       "query": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "after": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "cursor": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 100
-          },
-          "maxBytes": {
-            "type": "integer",
-            "minimum": 1024,
-            "maximum": 65536
-          }
-        },
-        "required": [
-          "after",
-          "cursor",
-          "limit",
-          "maxBytes"
-        ]
+        "$ref": "shared.json#/definitions/query_b243e1c0"
+      },
+      "taskId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [
@@ -59,196 +24,51 @@
       "taskId",
       "compositionId",
       "query"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "taskVersion": {
-        "type": "integer",
-        "minimum": 1
+      "basisWitness": {
+        "$ref": "shared.json#/definitions/witness_2daf78e6"
       },
-      "presenterGeneration": {
-        "type": "integer",
-        "minimum": 1
+      "complete": {
+        "type": "boolean"
       },
       "composition": {
-        "type": "object",
         "additionalProperties": false,
         "properties": {
           "compositionId": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+            "type": "string"
           },
           "version": {
-            "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
           "compositionId",
           "version"
-        ]
+        ],
+        "type": "object"
       },
-      "basisWitness": {
-        "anyOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "witnessId": {
-                "type": "string",
-                "pattern": "^[a-f0-9]{64}$"
-              },
-              "projectId": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-              },
-              "taskId": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-              },
-              "compositionId": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-              },
-              "compositionVersion": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "sourceEvent": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "adapterId": {
-                    "type": "string",
-                    "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-                  },
-                  "adapterEpoch": {
-                    "type": "string",
-                    "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-                  },
-                  "sourceSeq": {
-                    "type": "integer",
-                    "minimum": 0
-                  }
-                },
-                "required": [
-                  "adapterId",
-                  "adapterEpoch",
-                  "sourceSeq"
-                ]
-              },
-              "policyRef": {
-                "type": "string",
-                "pattern": "^[a-f0-9]{64}$"
-              },
-              "views": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "viewId": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-                    },
-                    "component": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 128
-                    },
-                    "componentVersion": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 128
-                    },
-                    "resource": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "version": {
-                          "type": "string",
-                          "pattern": "^[a-f0-9]{64}$"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "version"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "viewId",
-                    "component",
-                    "componentVersion",
-                    "resource"
-                  ]
-                },
-                "maxItems": 8,
-                "minItems": 1
-              },
-              "dataValidation": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "integrity": {
-                    "const": "hash-verified"
-                  },
-                  "shape": {
-                    "const": "typed-table-read"
-                  },
-                  "domain": {
-                    "const": "not-judged"
-                  }
-                },
-                "required": [
-                  "integrity",
-                  "shape",
-                  "domain"
-                ]
-              },
-              "at": {
-                "type": "string",
-                "format": "date-time"
-              }
-            },
-            "required": [
-              "witnessId",
-              "projectId",
-              "taskId",
-              "compositionId",
-              "compositionVersion",
-              "sourceEvent",
-              "policyRef",
-              "views",
-              "dataValidation",
-              "at"
-            ]
-          },
-          {
-            "type": "null"
-          }
-        ]
+      "gap": {
+        "type": "boolean"
       },
       "latestVisibility": {
         "anyOf": [
           {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
-              "observationId": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+              "clientId": {
+                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
               },
               "compositionVersion": {
-                "type": "integer",
-                "minimum": 1
+                "minimum": 1,
+                "type": "integer"
               },
               "evidence": {
                 "enum": [
@@ -258,9 +78,9 @@
                   "unavailable"
                 ]
               },
-              "clientId": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+              "observationId": {
+                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                "type": "string"
               }
             },
             "required": [
@@ -268,58 +88,8 @@
               "compositionVersion",
               "evidence",
               "clientId"
-            ]
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "ownerSummary": {
-        "anyOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "resource": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "version": {
-                    "type": "string",
-                    "pattern": "^[a-f0-9]{64}$"
-                  }
-                },
-                "required": [
-                  "id",
-                  "version"
-                ]
-              },
-              "totalRows": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "entityKey": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              },
-              "namespace": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              }
-            },
-            "required": [
-              "resource",
-              "totalRows",
-              "entityKey",
-              "namespace"
-            ]
+            ],
+            "type": "object"
           },
           {
             "type": "null"
@@ -329,19 +99,57 @@
       "next": {
         "anyOf": [
           {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+            "type": "string"
           },
           {
             "type": "null"
           }
         ]
       },
-      "complete": {
-        "type": "boolean"
+      "ownerSummary": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "entityKey": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "namespace": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "resource": {
+                "$ref": "shared.json#/definitions/resource_1056da89"
+              },
+              "totalRows": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "resource",
+              "totalRows",
+              "entityKey",
+              "namespace"
+            ],
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
-      "gap": {
-        "type": "boolean"
+      "presenterGeneration": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "taskVersion": {
+        "minimum": 1,
+        "type": "integer"
       }
     },
     "required": [
@@ -354,7 +162,8 @@
       "next",
       "complete",
       "gap"
-    ]
+    ],
+    "type": "object"
   },
   "description": "Assigned presenter only: bounded layout/basis/owner summary/visibility projection. No feedback, full documents or native trace. Reading starts no model or renderer."
 }

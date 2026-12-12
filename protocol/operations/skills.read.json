@@ -3,10 +3,6 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "limit": {
         "maximum": 50,
         "minimum": 1,
@@ -14,6 +10,10 @@
       },
       "name": {
         "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       }
     },
@@ -28,186 +28,7 @@
     "properties": {
       "changes": {
         "items": {
-          "additionalProperties": false,
-          "properties": {
-            "added": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "after": {
-              "anyOf": [
-                {
-                  "pattern": "^[a-f0-9]{64}$",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "at": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "before": {
-              "anyOf": [
-                {
-                  "pattern": "^[a-f0-9]{64}$",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "by": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "changeId": {
-              "anyOf": [
-                {
-                  "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "diff": {
-              "additionalProperties": false,
-              "properties": {
-                "cut": {
-                  "type": "boolean"
-                },
-                "lines": {
-                  "items": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "op": {
-                        "enum": [
-                          " ",
-                          "+",
-                          "-",
-                          "…"
-                        ]
-                      },
-                      "text": {
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "op",
-                      "text"
-                    ],
-                    "type": "object"
-                  },
-                  "type": "array"
-                }
-              },
-              "required": [
-                "lines",
-                "cut"
-              ],
-              "type": "object"
-            },
-            "evidence": {
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "kind": {
-                    "enum": [
-                      "cell",
-                      "conversation",
-                      "file",
-                      "annotation",
-                      "place",
-                      "note"
-                    ]
-                  },
-                  "label": {
-                    "maxLength": 200,
-                    "type": "string"
-                  },
-                  "ref": {
-                    "maxLength": 256,
-                    "minLength": 1,
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "kind",
-                  "ref"
-                ],
-                "type": "object"
-              },
-              "type": "array"
-            },
-            "id": {
-              "pattern": "^sc-[a-f0-9]{16}$",
-              "type": "string"
-            },
-            "kind": {
-              "enum": [
-                "recorded",
-                "removed",
-                "undone",
-                "outside"
-              ]
-            },
-            "reason": {
-              "type": "string"
-            },
-            "removed": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "skill": {
-              "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
-              "type": "string"
-            },
-            "undoes": {
-              "anyOf": [
-                {
-                  "pattern": "^sc-[a-f0-9]{16}$",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "undoneBy": {
-              "anyOf": [
-                {
-                  "pattern": "^sc-[a-f0-9]{16}$",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
-          },
-          "required": [
-            "id",
-            "changeId",
-            "skill",
-            "kind",
-            "by",
-            "at",
-            "reason",
-            "evidence",
-            "before",
-            "after",
-            "undoes",
-            "undoneBy",
-            "added",
-            "removed",
-            "diff"
-          ],
-          "type": "object"
+          "$ref": "shared.json#/definitions/change_9fd4ba71"
         },
         "type": "array"
       },
@@ -225,41 +46,7 @@
                 "type": "integer"
               },
               "diff": {
-                "additionalProperties": false,
-                "properties": {
-                  "cut": {
-                    "type": "boolean"
-                  },
-                  "lines": {
-                    "items": {
-                      "additionalProperties": false,
-                      "properties": {
-                        "op": {
-                          "enum": [
-                            " ",
-                            "+",
-                            "-",
-                            "…"
-                          ]
-                        },
-                        "text": {
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "op",
-                        "text"
-                      ],
-                      "type": "object"
-                    },
-                    "type": "array"
-                  }
-                },
-                "required": [
-                  "lines",
-                  "cut"
-                ],
-                "type": "object"
+                "$ref": "shared.json#/definitions/diff_1bea8d28"
               },
               "removed": {
                 "minimum": 0,
@@ -291,100 +78,7 @@
         ]
       },
       "skill": {
-        "anyOf": [
-          {
-            "additionalProperties": false,
-            "properties": {
-              "access": {
-                "additionalProperties": false,
-                "properties": {
-                  "list": {
-                    "items": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "maxItems": 2,
-                    "type": "array"
-                  },
-                  "read": {
-                    "items": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "maxItems": 2,
-                    "type": "array"
-                  },
-                  "write": {
-                    "items": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "maxItems": 2,
-                    "type": "array"
-                  }
-                },
-                "required": [
-                  "list",
-                  "read",
-                  "write"
-                ],
-                "type": "object"
-              },
-              "body": {
-                "type": "string"
-              },
-              "bytes": {
-                "minimum": 0,
-                "type": "integer"
-              },
-              "description": {
-                "type": "string"
-              },
-              "kind": {
-                "const": "project"
-              },
-              "modifiedAt": {
-                "minLength": 1,
-                "type": "string"
-              },
-              "mutable": {
-                "const": true
-              },
-              "name": {
-                "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
-                "type": "string"
-              },
-              "owner": {
-                "const": "project"
-              },
-              "source": {
-                "minLength": 1,
-                "type": "string"
-              },
-              "version": {
-                "pattern": "^[a-f0-9]{64}$",
-                "type": "string"
-              }
-            },
-            "required": [
-              "kind",
-              "owner",
-              "mutable",
-              "source",
-              "access",
-              "name",
-              "description",
-              "body",
-              "version",
-              "bytes",
-              "modifiedAt"
-            ],
-            "type": "object"
-          },
-          {
-            "type": "null"
-          }
-        ]
+        "$ref": "shared.json#/definitions/skill_34ecb45f"
       }
     },
     "required": [

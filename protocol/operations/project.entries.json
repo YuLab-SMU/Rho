@@ -1,38 +1,36 @@
 {
   "method": "project.entries",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "path": {
-        "type": "string",
+        "maxLength": 1024,
         "minLength": 1,
-        "maxLength": 1024
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [
       "projectId"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
       "entries": {
-        "type": "array",
         "items": {
-          "type": "object",
+          "additionalProperties": true,
           "properties": {
-            "path": {
-              "type": "string",
-              "minLength": 1
+            "bytes": {
+              "minimum": 0,
+              "type": "integer"
             },
-            "name": {
-              "type": "string",
-              "minLength": 1
+            "hidden": {
+              "type": "boolean"
             },
             "kind": {
               "enum": [
@@ -40,16 +38,17 @@
                 "folder"
               ]
             },
-            "bytes": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "hidden": {
-              "type": "boolean"
-            },
             "modifiedAt": {
-              "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "type": "string"
+            },
+            "name": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "path": {
+              "minLength": 1,
+              "type": "string"
             }
           },
           "required": [
@@ -59,61 +58,34 @@
             "bytes",
             "hidden"
           ],
-          "additionalProperties": true
-        }
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "path": {
+        "maxLength": 1024,
+        "type": "string"
+      },
+      "projectRoot": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "roots": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "sources": {
+        "$ref": "shared.json#/definitions/sources_7ce3c19e"
       },
       "total": {
-        "type": "integer",
-        "minimum": 0
+        "minimum": 0,
+        "type": "integer"
       },
       "truncated": {
         "type": "boolean"
-      },
-      "roots": {
-        "type": "array",
-        "items": {
-          "type": "string",
-          "minLength": 1
-        }
-      },
-      "path": {
-        "type": "string",
-        "maxLength": 1024
-      },
-      "projectRoot": {
-        "type": "string",
-        "minLength": 1
-      },
-      "sources": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "id": {
-              "type": "string",
-              "minLength": 1
-            },
-            "alias": {
-              "type": "string",
-              "minLength": 1
-            },
-            "name": {
-              "type": "string",
-              "minLength": 1
-            },
-            "root": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "required": [
-            "id",
-            "alias",
-            "name",
-            "root"
-          ],
-          "additionalProperties": true
-        }
       }
     },
     "required": [
@@ -123,7 +95,7 @@
       "roots",
       "path"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": "List one level of a folder in this project: ordinary files and folders, bounded and confined to that folder, excluding owner state. At the project root, attached external source folders appear as @<sourceId> entries alongside projectRoot and sources metadata, and descend like any other folder. Listing reads no file contents and starts no runtime."
 }

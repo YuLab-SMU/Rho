@@ -1,79 +1,56 @@
 {
   "method": "task.routing.put",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "taskId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "expectedVersion": {
-        "type": "integer",
-        "minimum": 0
-      },
       "changeId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
       "compositionId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
-      "participants": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "bindingId": {
-              "type": "string",
-              "pattern": "^[a-f0-9]{64}$"
-            },
-            "role": {
-              "enum": [
-                "business",
-                "presentation"
-              ]
-            }
-          },
-          "required": [
-            "bindingId",
-            "role"
-          ]
-        },
-        "maxItems": 2,
-        "minItems": 1
+      "expectedVersion": {
+        "minimum": 0,
+        "type": "integer"
       },
       "feedbackOwnerBindingId": {
         "anyOf": [
           {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
           },
           {
             "type": "null"
           }
         ]
+      },
+      "participants": {
+        "$ref": "shared.json#/definitions/participants_8de0a453"
+      },
+      "policyRef": {
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
       },
       "presenterBindingId": {
         "anyOf": [
           {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
           },
           {
             "type": "null"
           }
         ]
       },
-      "policyRef": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "taskId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [
@@ -86,96 +63,73 @@
       "feedbackOwnerBindingId",
       "presenterBindingId",
       "policyRef"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
       "current": {
-        "type": "object",
         "additionalProperties": false,
         "properties": {
-          "projectId": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-          },
-          "taskId": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 1
-          },
           "compositionId": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-          },
-          "participants": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "bindingId": {
-                  "type": "string",
-                  "pattern": "^[a-f0-9]{64}$"
-                },
-                "role": {
-                  "enum": [
-                    "business",
-                    "presentation"
-                  ]
-                }
-              },
-              "required": [
-                "bindingId",
-                "role"
-              ]
-            },
-            "maxItems": 2,
-            "minItems": 1
+            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+            "type": "string"
           },
           "feedbackOwnerBindingId": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^[a-f0-9]{64}$"
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
               },
               {
                 "type": "null"
               }
             ]
           },
+          "participants": {
+            "$ref": "shared.json#/definitions/participants_8de0a453"
+          },
+          "policyRef": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
           "presenter": {
             "anyOf": [
               {
-                "type": "object",
                 "additionalProperties": false,
                 "properties": {
                   "bindingId": {
-                    "type": "string",
-                    "pattern": "^[a-f0-9]{64}$"
+                    "pattern": "^[a-f0-9]{64}$",
+                    "type": "string"
                   },
                   "generation": {
-                    "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "type": "integer"
                   }
                 },
                 "required": [
                   "bindingId",
                   "generation"
-                ]
+                ],
+                "type": "object"
               },
               {
                 "type": "null"
               }
             ]
           },
-          "policyRef": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
+          "projectId": {
+            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+            "type": "string"
+          },
+          "taskId": {
+            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+            "type": "string"
+          },
+          "version": {
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
@@ -187,46 +141,18 @@
           "feedbackOwnerBindingId",
           "presenter",
           "policyRef"
-        ]
+        ],
+        "type": "object"
       },
       "receipt": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "changeId": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-          },
-          "requestDigest": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          },
-          "author": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "changeId",
-          "requestDigest",
-          "author",
-          "version",
-          "at"
-        ]
+        "$ref": "shared.json#/definitions/receipt_68ad445c"
       }
     },
     "required": [
       "current",
       "receipt"
-    ]
+    ],
+    "type": "object"
   },
   "description": "Control plane only: conditionally assign one task and business binding to this project without starting a native session."
 }

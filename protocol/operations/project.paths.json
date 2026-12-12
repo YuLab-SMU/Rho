@@ -1,28 +1,31 @@
 {
   "method": "project.paths",
   "inputSchema": {
-    "type": "object",
-    "additionalProperties": false,
-    "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      }
-    },
-    "required": [
-      "projectId"
-    ]
+    "$ref": "shared.json#/definitions/listInput_5e97e688"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "minLength": 1
-      },
-      "name": {
-        "type": "string",
-        "minLength": 1
+      "conventions": {
+        "additionalProperties": true,
+        "properties": {
+          "notesLinksBase": {
+            "const": "root"
+          },
+          "outputsGoIn": {
+            "const": "root"
+          },
+          "sourceAddressing": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "outputsGoIn",
+          "notesLinksBase",
+          "sourceAddressing"
+        ],
+        "type": "object"
       },
       "kind": {
         "enum": [
@@ -30,37 +33,92 @@
           "managed-workspace"
         ]
       },
+      "name": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "notesPath": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "projectId": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "remotePlaces": {
+        "items": {
+          "additionalProperties": true,
+          "properties": {
+            "defaultFor": {
+              "items": {
+                "enum": [
+                  "r",
+                  "python"
+                ]
+              },
+              "type": "array"
+            },
+            "destination": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "folder": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "label": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "placeId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "via": {
+              "enum": [
+                "ssh",
+                "serverctl"
+              ]
+            }
+          },
+          "required": [
+            "placeId",
+            "label",
+            "via",
+            "destination",
+            "folder",
+            "defaultFor"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
       "root": {
-        "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "type": "string"
       },
       "rootExists": {
         "type": "boolean"
       },
-      "notesPath": {
-        "type": "string",
-        "minLength": 1
-      },
       "sources": {
-        "type": "array",
         "items": {
-          "type": "object",
+          "additionalProperties": true,
           "properties": {
-            "id": {
-              "type": "string",
-              "minLength": 1
-            },
             "alias": {
-              "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "type": "string"
+            },
+            "id": {
+              "minLength": 1,
+              "type": "string"
             },
             "name": {
-              "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "type": "string"
             },
             "root": {
-              "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "type": "string"
             },
             "status": {
               "enum": [
@@ -77,77 +135,9 @@
             "root",
             "status"
           ],
-          "additionalProperties": true
-        }
-      },
-      "remotePlaces": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "placeId": {
-              "type": "string",
-              "minLength": 1
-            },
-            "label": {
-              "type": "string",
-              "minLength": 1
-            },
-            "via": {
-              "enum": [
-                "ssh",
-                "serverctl"
-              ]
-            },
-            "destination": {
-              "type": "string",
-              "minLength": 1
-            },
-            "folder": {
-              "type": "string",
-              "minLength": 1
-            },
-            "defaultFor": {
-              "type": "array",
-              "items": {
-                "enum": [
-                  "r",
-                  "python"
-                ]
-              }
-            }
-          },
-          "required": [
-            "placeId",
-            "label",
-            "via",
-            "destination",
-            "folder",
-            "defaultFor"
-          ],
-          "additionalProperties": true
-        }
-      },
-      "conventions": {
-        "type": "object",
-        "properties": {
-          "outputsGoIn": {
-            "const": "root"
-          },
-          "notesLinksBase": {
-            "const": "root"
-          },
-          "sourceAddressing": {
-            "type": "string",
-            "minLength": 1
-          }
+          "type": "object"
         },
-        "required": [
-          "outputsGoIn",
-          "notesLinksBase",
-          "sourceAddressing"
-        ],
-        "additionalProperties": true
+        "type": "array"
       }
     },
     "required": [
@@ -161,7 +151,7 @@
       "remotePlaces",
       "conventions"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": "Read the canonical path map for this project without starting any runtime: working root directory (where generated scripts, results, Notebook sessions and project-notes.md belong), project kind (folder vs managed-workspace), attached external source folders (@<sourceId> aliases, real disk roots and availability status), configured remote compute places, and addressing conventions."
 }

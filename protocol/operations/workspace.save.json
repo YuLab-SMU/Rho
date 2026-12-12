@@ -1,55 +1,110 @@
 {
   "method": "workspace.save",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "format": {
         "enum": [
           1,
           2,
           3
         ]
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [
       "projectId"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
     "additionalProperties": true,
     "properties": {
+      "acknowledgedAt": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "annotations": {
+        "maxItems": 128,
+        "type": "array"
+      },
+      "capabilities": {
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "receipts": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "schemaVersion": {
+            "const": 1
+          },
+          "version": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schemaVersion",
+          "version",
+          "enabled",
+          "receipts"
+        ],
+        "type": "object"
+      },
+      "compositions": {
+        "maxItems": 64,
+        "type": "array"
+      },
+      "contexts": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "context": {
+              "type": "object"
+            },
+            "contextId": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "contextId",
+            "context"
+          ],
+          "type": "object"
+        },
+        "maxItems": 128,
+        "type": "array"
+      },
+      "documents": {
+        "maxItems": 64,
+        "type": "array"
+      },
+      "interactions": {
+        "$ref": "shared.json#/definitions/interactions_70479a06"
+      },
+      "resources": {
+        "maxItems": 1024,
+        "type": "array"
+      },
       "schemaVersion": {
         "enum": [
           1,
           2,
           3
         ]
-      },
-      "sourceProjectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "acknowledgedAt": {
-        "type": "string",
-        "format": "date-time"
-      },
-      "documents": {
-        "type": "array",
-        "maxItems": 64
-      },
-      "resources": {
-        "type": "array",
-        "maxItems": 1024
-      },
-      "compositions": {
-        "type": "array",
-        "maxItems": 64
       },
       "selection": {
         "anyOf": [
@@ -61,281 +116,9 @@
           }
         ]
       },
-      "capabilities": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "schemaVersion": {
-            "const": 1
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "enabled": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "receipts": {
-            "type": "array",
-            "items": {
-              "type": "object"
-            }
-          }
-        },
-        "required": [
-          "schemaVersion",
-          "version",
-          "enabled",
-          "receipts"
-        ]
-      },
-      "interactions": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "key": {
-              "type": "string",
-              "pattern": "^[a-f0-9]{64}$"
-            },
-            "scope": {
-              "oneOf": [
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "kind": {
-                      "const": "caller"
-                    }
-                  },
-                  "required": [
-                    "kind"
-                  ]
-                },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "kind": {
-                      "enum": [
-                        "view",
-                        "shared"
-                      ]
-                    },
-                    "id": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-                    }
-                  },
-                  "required": [
-                    "kind",
-                    "id"
-                  ]
-                }
-              ]
-            },
-            "version": {
-              "type": "integer",
-              "minimum": 0
-            },
-            "selection": {
-              "oneOf": [
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "document": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "documentId": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "version": {
-                          "type": "integer",
-                          "minimum": 1
-                        },
-                        "from": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "to": {
-                          "type": "integer",
-                          "minimum": 0
-                        }
-                      },
-                      "required": [
-                        "documentId",
-                        "version",
-                        "from",
-                        "to"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "document"
-                  ]
-                },
-                {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "resource": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "version": {
-                          "type": "string",
-                          "pattern": "^[a-f0-9]{64}$"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "version"
-                      ]
-                    },
-                    "entities": {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "minLength": 1
-                      },
-                      "minItems": 1,
-                      "maxItems": 1024
-                    }
-                  },
-                  "required": [
-                    "resource",
-                    "entities"
-                  ]
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "author": {
-              "type": "string",
-              "minLength": 1
-            },
-            "receipts": {
-              "type": "array",
-              "items": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "changeId": {
-                    "type": "string",
-                    "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-                  },
-                  "requestDigest": {
-                    "type": "string",
-                    "pattern": "^[a-f0-9]{64}$"
-                  },
-                  "version": {
-                    "type": "integer",
-                    "minimum": 1
-                  },
-                  "author": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "at": {
-                    "type": "string",
-                    "format": "date-time"
-                  }
-                },
-                "required": [
-                  "changeId",
-                  "requestDigest",
-                  "version",
-                  "author",
-                  "at"
-                ]
-              },
-              "maxItems": 256
-            },
-            "retainedFromVersion": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "receipt": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "changeId": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-                },
-                "requestDigest": {
-                  "type": "string",
-                  "pattern": "^[a-f0-9]{64}$"
-                },
-                "version": {
-                  "type": "integer",
-                  "minimum": 1
-                },
-                "author": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "at": {
-                  "type": "string",
-                  "format": "date-time"
-                }
-              },
-              "required": [
-                "changeId",
-                "requestDigest",
-                "version",
-                "author",
-                "at"
-              ]
-            }
-          },
-          "required": [
-            "key",
-            "scope",
-            "version",
-            "selection"
-          ]
-        },
-        "maxItems": 128
-      },
-      "annotations": {
-        "type": "array",
-        "maxItems": 128
-      },
-      "contexts": {
-        "type": "array",
-        "maxItems": 128,
-        "items": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "contextId": {
-              "type": "string",
-              "pattern": "^[a-f0-9]{64}$"
-            },
-            "context": {
-              "type": "object"
-            }
-          },
-          "required": [
-            "contextId",
-            "context"
-          ]
-        }
+      "sourceProjectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [
@@ -346,7 +129,8 @@
       "resources",
       "compositions",
       "selection"
-    ]
+    ],
+    "type": "object"
   },
   "description": null
 }

@@ -1,22 +1,7 @@
 {
   "method": "document.read",
   "inputSchema": {
-    "additionalProperties": false,
-    "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "documentId": {
-        "pattern": "^[a-f0-9]{64}$",
-        "type": "string"
-      }
-    },
-    "required": [
-      "projectId",
-      "documentId"
-    ],
-    "type": "object"
+    "$ref": "shared.json#/definitions/historyInput_b6143807"
   },
   "outputSchema": {
     "additionalProperties": false,
@@ -47,113 +32,7 @@
         ]
       },
       "history": {
-        "items": {
-          "additionalProperties": false,
-          "properties": {
-            "afterDigest": {
-              "pattern": "^[a-f0-9]{64}$",
-              "type": "string"
-            },
-            "at": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "author": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "beforeDigest": {
-              "pattern": "^[a-f0-9]{64}$",
-              "type": "string"
-            },
-            "changeId": {
-              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-              "type": "string"
-            },
-            "edits": {
-              "items": {
-                "additionalProperties": false,
-                "properties": {
-                  "from": {
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  "insert": {
-                    "type": "string"
-                  },
-                  "removed": {
-                    "type": "string"
-                  },
-                  "to": {
-                    "minimum": 0,
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "from",
-                  "to",
-                  "insert",
-                  "removed"
-                ],
-                "type": "object"
-              },
-              "type": "array"
-            },
-            "groupId": {
-              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-              "type": "string"
-            },
-            "kind": {
-              "enum": [
-                "edit",
-                "undo",
-                "undo-own",
-                "revert"
-              ]
-            },
-            "requestDigest": {
-              "pattern": "^[a-f0-9]{64}$",
-              "type": "string"
-            },
-            "reverts": {
-              "items": {
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-                "type": "string"
-              },
-              "type": "array",
-              "uniqueItems": true
-            },
-            "revision": {
-              "minimum": 1,
-              "type": "integer"
-            },
-            "undoGroup": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "version": {
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          "required": [
-            "changeId",
-            "requestDigest",
-            "author",
-            "kind",
-            "undoGroup",
-            "groupId",
-            "version",
-            "revision",
-            "at",
-            "beforeDigest",
-            "afterDigest",
-            "reverts",
-            "edits"
-          ],
-          "type": "object"
-        },
-        "type": "array"
+        "$ref": "shared.json#/definitions/history_3eb38c4b"
       },
       "historyRetainedFromVersion": {
         "minimum": 1,
@@ -163,168 +42,21 @@
         "pattern": "^[a-f0-9]{64}$",
         "type": "string"
       },
+      "openAnnotations": {
+        "$ref": "shared.json#/definitions/openAnnotations_4d82402f"
+      },
       "path": {
         "minLength": 1,
         "type": "string"
       },
       "pendingSave": {
-        "additionalProperties": false,
-        "properties": {
-          "at": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "author": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "change": {
-            "additionalProperties": false,
-            "properties": {
-              "changeId": {
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-                "type": "string"
-              },
-              "expectedRevision": {
-                "minimum": 0,
-                "type": "integer"
-              }
-            },
-            "required": [
-              "changeId",
-              "expectedRevision"
-            ],
-            "type": "object"
-          },
-          "contentDigest": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          },
-          "expectedDiskDigest": {
-            "anyOf": [
-              {
-                "pattern": "^[a-f0-9]{64}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "requestDigest": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "requestDigest",
-          "author",
-          "expectedDiskDigest",
-          "contentDigest",
-          "at"
-        ],
-        "type": "object"
+        "$ref": "shared.json#/definitions/pendingSave_2cf24fda"
       },
       "receipt": {
-        "additionalProperties": false,
-        "properties": {
-          "at": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "author": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "changeId": {
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "edit",
-              "undo",
-              "save",
-              "abandon-save",
-              "undo-own",
-              "revert"
-            ]
-          },
-          "requestDigest": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          },
-          "revision": {
-            "minimum": 1,
-            "type": "integer"
-          },
-          "version": {
-            "minimum": 1,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "changeId",
-          "requestDigest",
-          "kind",
-          "author",
-          "revision",
-          "version",
-          "at"
-        ],
-        "type": "object"
+        "$ref": "shared.json#/definitions/receipt_e93a170b"
       },
       "receipts": {
-        "items": {
-          "additionalProperties": false,
-          "properties": {
-            "at": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "author": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "changeId": {
-              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-              "type": "string"
-            },
-            "kind": {
-              "enum": [
-                "edit",
-                "undo",
-                "save",
-                "abandon-save",
-                "undo-own",
-                "revert"
-              ]
-            },
-            "requestDigest": {
-              "pattern": "^[a-f0-9]{64}$",
-              "type": "string"
-            },
-            "revision": {
-              "minimum": 1,
-              "type": "integer"
-            },
-            "version": {
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          "required": [
-            "changeId",
-            "requestDigest",
-            "kind",
-            "author",
-            "revision",
-            "version",
-            "at"
-          ],
-          "type": "object"
-        },
-        "type": "array"
+        "$ref": "shared.json#/definitions/receipts_51ca73f3"
       },
       "retainedFromRevision": {
         "minimum": 1,
@@ -335,87 +67,11 @@
         "type": "integer"
       },
       "undo": {
-        "items": {
-          "additionalProperties": false,
-          "properties": {
-            "author": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "changeIds": {
-              "items": {
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "content": {
-              "type": "string"
-            },
-            "group": {
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          "required": [
-            "content",
-            "group",
-            "author"
-          ],
-          "type": "object"
-        },
-        "type": "array"
+        "$ref": "shared.json#/definitions/undo_582b8a18"
       },
       "version": {
         "minimum": 1,
         "type": "integer"
-      },
-      "openAnnotations": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "properties": {
-            "annotationId": {
-              "type": "string",
-              "minLength": 1
-            },
-            "version": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "kind": {
-              "type": "string",
-              "minLength": 1
-            },
-            "anchorSummary": {
-              "type": "string",
-              "minLength": 1
-            },
-            "author": {
-              "type": "string",
-              "minLength": 1
-            },
-            "preview": {
-              "type": "string",
-              "minLength": 1
-            },
-            "unread": {
-              "type": "boolean"
-            },
-            "handedOff": {
-              "type": "boolean"
-            }
-          },
-          "required": [
-            "annotationId",
-            "version",
-            "anchorSummary",
-            "preview",
-            "unread"
-          ],
-          "additionalProperties": true
-        },
-        "maxItems": 16
       }
     },
     "required": [

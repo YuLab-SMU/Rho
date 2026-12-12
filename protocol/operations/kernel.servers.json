@@ -1,17 +1,7 @@
 {
   "method": "kernel.servers",
   "inputSchema": {
-    "additionalProperties": false,
-    "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      }
-    },
-    "required": [
-      "projectId"
-    ],
-    "type": "object"
+    "$ref": "shared.json#/definitions/listInput_5e97e688"
   },
   "outputSchema": {
     "additionalProperties": false,
@@ -33,30 +23,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "access": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "list": {
-                        "items": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "maxItems": 1,
-                        "type": "array"
-                      },
-                      "read": {
-                        "items": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "maxItems": 1,
-                        "type": "array"
-                      }
-                    },
-                    "required": [
-                      "list",
-                      "read"
-                    ],
-                    "type": "object"
+                    "$ref": "shared.json#/definitions/access_3bdb02e1"
                   },
                   "description": {
                     "type": "string"

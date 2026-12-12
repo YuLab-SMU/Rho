@@ -1,52 +1,48 @@
 {
   "method": "protocol.validate",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "method": {
-        "type": "string",
-        "minLength": 1
-      },
       "body": {
         "type": "object"
+      },
+      "method": {
+        "minLength": 1,
+        "type": "string"
       }
     },
     "required": [
       "method",
       "body"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
       "method": {
-        "type": "string",
-        "minLength": 1
-      },
-      "valid": {
-        "type": "boolean"
+        "minLength": 1,
+        "type": "string"
       },
       "problems": {
-        "type": "array",
         "items": {
-          "type": "object",
+          "additionalProperties": true,
           "properties": {
-            "path": {
-              "type": "string",
-              "minLength": 1
+            "fix": {
+              "minLength": 1,
+              "type": "string"
             },
             "keyword": {
-              "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "type": "string"
             },
             "message": {
-              "type": "string",
-              "minLength": 1
+              "minLength": 1,
+              "type": "string"
             },
-            "fix": {
-              "type": "string",
-              "minLength": 1
+            "path": {
+              "minLength": 1,
+              "type": "string"
             }
           },
           "required": [
@@ -55,15 +51,19 @@
             "message",
             "fix"
           ],
-          "additionalProperties": true
-        }
+          "type": "object"
+        },
+        "type": "array"
       },
       "requires": {
-        "type": "array",
         "items": {
-          "type": "string",
-          "minLength": 1
-        }
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "valid": {
+        "type": "boolean"
       }
     },
     "required": [
@@ -72,7 +72,7 @@
       "problems",
       "requires"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": "Check one operation body against its versioned schema without executing it: the same checks the server applies, reported with the edit each problem needs. Use it before a write whose shape is uncertain; it changes nothing and starts nothing."
 }

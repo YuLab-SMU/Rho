@@ -1,14 +1,15 @@
 {
   "method": "project.create",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "name": {
-        "type": "string",
+      "changeId": {
         "minLength": 1,
+        "type": "string"
+      },
+      "folderName": {
         "maxLength": 80,
-        "pattern": "^[^/\\\\]+$",
+        "minLength": 1,
         "not": {
           "enum": [
             ".",
@@ -16,110 +17,49 @@
             ".rho",
             ".git"
           ]
-        }
+        },
+        "pattern": "^[^/\\\\]+$",
+        "type": "string"
+      },
+      "name": {
+        "maxLength": 80,
+        "minLength": 1,
+        "not": {
+          "enum": [
+            ".",
+            "..",
+            ".rho",
+            ".git"
+          ]
+        },
+        "pattern": "^[^/\\\\]+$",
+        "type": "string"
       },
       "parentSelectionId": {
-        "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "type": "string"
+      },
+      "sourceSelectionIds": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 32,
+        "minItems": 1,
+        "type": "array",
+        "uniqueItems": true
       },
       "useSelectedFolder": {
         "type": "boolean"
-      },
-      "folderName": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 80,
-        "pattern": "^[^/\\\\]+$",
-        "not": {
-          "enum": [
-            ".",
-            "..",
-            ".rho",
-            ".git"
-          ]
-        }
-      },
-      "sourceSelectionIds": {
-        "type": "array",
-        "items": {
-          "type": "string",
-          "minLength": 1
-        },
-        "minItems": 1,
-        "maxItems": 32,
-        "uniqueItems": true
-      },
-      "changeId": {
-        "type": "string",
-        "minLength": 1
       }
     },
     "required": [
       "name"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
-    "additionalProperties": true,
-    "properties": {
-      "id": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "root": {
-        "type": "string",
-        "minLength": 1
-      },
-      "openedAt": {
-        "type": "string",
-        "format": "date-time"
-      },
-      "name": {
-        "type": "string",
-        "minLength": 1
-      },
-      "sources": {
-        "type": "array",
-        "maxItems": 32,
-        "items": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "id": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-            },
-            "root": {
-              "type": "string",
-              "minLength": 1
-            },
-            "name": {
-              "type": "string",
-              "minLength": 1
-            }
-          },
-          "required": [
-            "id",
-            "root",
-            "name"
-          ]
-        }
-      },
-      "workspace": {
-        "type": "boolean"
-      },
-      "nativeSelected": {
-        "type": "boolean"
-      },
-      "missingRoot": {
-        "type": "boolean"
-      }
-    },
-    "required": [
-      "id",
-      "root",
-      "openedAt"
-    ]
+    "$ref": "shared.json#/definitions/createOutput_4af08682"
   },
   "description": null
 }

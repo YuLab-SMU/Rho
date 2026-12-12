@@ -1,181 +1,13 @@
 {
   "method": "media.describe",
   "inputSchema": {
-    "additionalProperties": false,
-    "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "resource": {
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "version": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "version"
-        ],
-        "type": "object"
-      }
-    },
-    "required": [
-      "projectId",
-      "resource"
-    ],
-    "type": "object"
+    "$ref": "shared.json#/definitions/describeInput_bfa93716"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
-      "resource": {
-        "type": "object",
-        "additionalProperties": true,
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "version": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          },
-          "projectId": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-          },
-          "owner": {
-            "type": "string",
-            "minLength": 1
-          },
-          "kind": {
-            "enum": [
-              "file",
-              "table",
-              "media",
-              "object",
-              "plot",
-              "model"
-            ]
-          },
-          "path": {
-            "type": "string",
-            "minLength": 1
-          },
-          "bytes": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "provenance": {
-            "type": "object"
-          },
-          "coverage": {
-            "type": "object"
-          },
-          "availability": {
-            "enum": [
-              "available",
-              "partial",
-              "missing",
-              "unknown"
-            ]
-          },
-          "format": {
-            "anyOf": [
-              {
-                "type": "object",
-                "properties": {
-                  "mimeType": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "encoding": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "observation": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "columns": {
-                    "type": "array",
-                    "items": {
-                      "type": "object"
-                    }
-                  },
-                  "key": {
-                    "anyOf": [
-                      {
-                        "type": "object"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "classes": {
-                    "type": "array",
-                    "items": {
-                      "type": "string",
-                      "minLength": 1
-                    }
-                  },
-                  "pages": {
-                    "type": "integer",
-                    "minimum": 1
-                  },
-                  "width": {
-                    "type": "number"
-                  },
-                  "height": {
-                    "type": "number"
-                  }
-                },
-                "additionalProperties": true
-              },
-              {
-                "type": "string"
-              }
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "version",
-          "projectId",
-          "owner",
-          "kind",
-          "path",
-          "bytes",
-          "provenance",
-          "coverage",
-          "availability"
-        ]
-      },
-      "original": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "id": {
-            "type": "string",
-            "minLength": 1
-          },
-          "version": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          }
-        },
-        "required": [
-          "id",
-          "version"
-        ]
+      "height": {
+        "type": "number"
       },
       "mimeType": {
         "enum": [
@@ -185,18 +17,21 @@
           "application/pdf"
         ]
       },
+      "original": {
+        "$ref": "shared.json#/definitions/resource_1056da89"
+      },
       "pages": {
-        "type": "integer",
-        "minimum": 1
-      },
-      "width": {
-        "type": "number"
-      },
-      "height": {
-        "type": "number"
+        "minimum": 1,
+        "type": "integer"
       },
       "rendering": {
         "const": "unobserved"
+      },
+      "resource": {
+        "$ref": "shared.json#/definitions/resource"
+      },
+      "width": {
+        "type": "number"
       }
     },
     "required": [
@@ -205,7 +40,7 @@
       "mimeType",
       "rendering"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": null
 }

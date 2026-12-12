@@ -3,1036 +3,1037 @@
   "apiVersion": "2.0",
   "schemaVersion": 2,
   "shared": {
+    "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 75457,
-    "sha256": "2f3fc00309444df5708c4cb62b598956c2a2b62671523361d231e698345783cd"
+    "bytes": 300621,
+    "sha256": "0e8a44a419c43ad163f61e1777e1cf62a14595b8c9f6a5f4065155ad4b892b47"
   },
   "operations": {
     "action.cancel": {
       "summary": "action.cancel",
       "path": "operations/action.cancel.json",
-      "bytes": 39688,
-      "sha256": "5a4dbc31008268e795bc286c92c6924f6b0fbe386c51ac380177c76068d03aae"
+      "bytes": 207,
+      "sha256": "2ec477358cd4c44cd4a90b0f351869a5eee05395479a44b9de4b359311814c6b"
     },
     "action.export": {
       "summary": "Write one run as ordinary files in a new project folder (default exports/<operationId>): the script that ran, from the run's own record; each declared output as the run left it; and provenance.json with PROVENANCE.md, saying where each file came from and what was checked. A declared file that was not written, or no longer matches the inventory the run wrote, is named and left out. When the script has unsaved changes, unsaved must be \"include\" or \"leave\". Runs nothing and never writes into an existing folder.",
       "path": "operations/action.export.json",
       "bytes": 3017,
-      "sha256": "7bc6398b62948ae42aa6ad2408be3aad150c2768b3837e4821db44851a58da25"
+      "sha256": "3cd8254b2d2bd42d9f2044bf78f4aa84107a6b484f7cde58555aeba4a20dddeb"
     },
     "action.list": {
       "summary": "action.list",
       "path": "operations/action.list.json",
-      "bytes": 42144,
-      "sha256": "33ff9da364eb8f9db8dba34d6f4be10dbc168c580bdd734e5746979bdeb5c05d"
+      "bytes": 219,
+      "sha256": "167cec4e9877bf4126bbceed498cd9f53e4184c390b0e2b53876c8198c6c2f9b"
     },
     "action.lookup": {
       "summary": "Read the original accepted operation. Missing acknowledgement is not permission for a new identity.",
       "path": "operations/action.lookup.json",
-      "bytes": 39785,
-      "sha256": "fcb3e481e15924b8ac0580828e7774e7b1f99e17dcc14e3c74369888a3e5c1b5"
+      "bytes": 304,
+      "sha256": "4a668d24f07e5aa992893b21ce93af841a917283a6f3e4e38c809bdf92c0a0c2"
     },
     "action.observe": {
       "summary": "Observe original Core facts. Never starts or recovers a Host.",
       "path": "operations/action.observe.json",
-      "bytes": 39748,
-      "sha256": "96b087ce7ee0005d07f2de695cfc3aaa0a6230911497ad2203f1e0d93258adcf"
+      "bytes": 267,
+      "sha256": "922543c57a08bd8488f97ae11b5688e4dc2fe76f2c63dc2ce66e1f04afde5477"
     },
     "action.output": {
       "summary": "action.output",
       "path": "operations/action.output.json",
       "bytes": 1024,
-      "sha256": "6c2dcae95622037bc543d8dd8eafc56a728cc04e4600d9a9acce95e0ec07c44b"
+      "sha256": "81b8cfc1018658a4cec0b61bd6fbea1b2ddb8877fbe2e784c76018845fb0ae8d"
     },
     "action.retry": {
       "summary": "action.retry",
       "path": "operations/action.retry.json",
-      "bytes": 39687,
-      "sha256": "6b937efea37d8940eddaf85f194b2712346ade221070a36ab1fd1b72829a8e82"
+      "bytes": 206,
+      "sha256": "9966ef1cb960afdbbcfb0f6b206e092776b489a16ba72ec7bfd4e5832917a45a"
     },
     "action.submit": {
       "summary": "Execute the explicitly selected project R script snapshot and requirements. Persist operationId before delivery; identical retries retain the original Core identity. Output directory is the first R argument, followed by explicit args or frozen resource paths. Artifact paths are output-relative; completion is run-directory-relative, returned as plan.completion, so an inventory can remain beside immutable producer artifacts.",
       "path": "operations/action.submit.json",
-      "bytes": 51950,
-      "sha256": "58e7774f5780cbb4db7408f1b4517dca2988cd1f7c646b3d50e29d9b6cc36544"
+      "bytes": 1280,
+      "sha256": "957e01b2ce4eaedccc5c8543a1ad986d233c747c37db105e72a2f792fae9a99c"
     },
     "agent.activity.capture": {
       "summary": "agent.activity.capture",
       "path": "operations/agent.activity.capture.json",
       "bytes": 1042,
-      "sha256": "0cda2defcd9c329a92e020f9637da75c89b362bd408f8efd9e1d8e9faea314ba"
+      "sha256": "c64d06458126ae1928c61408abaf4ba738f2bce9a0a70e84a5d86fd1b495c79f"
     },
     "agent.activity.outputs": {
       "summary": "agent.activity.outputs",
       "path": "operations/agent.activity.outputs.json",
       "bytes": 1718,
-      "sha256": "b0b8c577f8d524c7ce56fc3ad5bc20e7b885f6552855e6a8efe8db31727043f4"
+      "sha256": "32abbbdc129088943b9440abb7d4e75f8d280fdc355199db81f5d12c2febfeb4"
     },
     "agent.activity.read": {
       "summary": "agent.activity.read",
       "path": "operations/agent.activity.read.json",
       "bytes": 3705,
-      "sha256": "64d31b4cefd29c0132bc82223775ada64f974df17216a06e8be5e7ff98461d1e"
+      "sha256": "84c224539e08e700e65f3cd8225d8e69c15c83996397b9207df8cb05d0dec7d7"
     },
     "agent.sessions.list": {
       "summary": "agent.sessions.list",
       "path": "operations/agent.sessions.list.json",
-      "bytes": 3632,
-      "sha256": "0e9e07210fa6acd13d0805e12d9fe8aa87ae4a1c5cf4910e54045937de2f074a"
+      "bytes": 559,
+      "sha256": "71d32f8655213c5d2599d171981e9411f9c3a4ae7dc860afcbb8c0f2ebf85e68"
     },
     "agent.sessions.read": {
       "summary": "agent.sessions.read",
       "path": "operations/agent.sessions.read.json",
-      "bytes": 7745,
-      "sha256": "fea43a16a670bd36eb1fd7c616cc398c2a66bc881ee6b6690e014b2cd5c418ae"
+      "bytes": 5074,
+      "sha256": "db64edfe46c3c1bb76fdeca5ec875a9de7765e35cd38d03f72d022bbcf6b72c2"
     },
     "annotation.create": {
       "summary": "annotation.create",
       "path": "operations/annotation.create.json",
-      "bytes": 42411,
-      "sha256": "82562aeb38a1b1392b523f3ed3a6c3683981d06dbc5e473c4c9a4118b9f43b6e"
+      "bytes": 1429,
+      "sha256": "cf7693749ed27b91ac593be6094b354d1a15ba40aaa423a3c77961f272e2b713"
     },
     "annotation.decide": {
       "summary": "annotation.decide",
       "path": "operations/annotation.decide.json",
-      "bytes": 30314,
-      "sha256": "f78e21fb41c16b1bac1ed279ae6b4f34114699accbf7eec79c5d20d36b090f6c"
+      "bytes": 1412,
+      "sha256": "fa80a1b7a20b9907586dcdc0fe5977082895bf95dcef8236499f4a42cd6b3c3d"
     },
     "annotation.delete": {
       "summary": "Remove a sticky note thread from the workspace. A person in the browser may remove any sticky note; an Agent may remove only an un-replied sticky note it authored itself.",
       "path": "operations/annotation.delete.json",
       "bytes": 1141,
-      "sha256": "17e8eb481f4b3fd6b81be2ac12765c6c6b395fb098e26bf9075fe880db95cdef"
+      "sha256": "d6175494bc4c9e9b7d83f5e7a5345cf1179d7c3fb3d2b3e38d11ce496ead0137"
     },
     "annotation.list": {
       "summary": "annotation.list",
       "path": "operations/annotation.list.json",
-      "bytes": 30828,
-      "sha256": "1097ef8feb65210fe105c9c2904a6bac701d8c6df601450da176c46cf639d82f"
+      "bytes": 269,
+      "sha256": "65b7977c33a8072121fe63d3210a40f5413ea253655ecfef8d642984d19bed09"
     },
     "annotation.read": {
       "summary": "annotation.read",
       "path": "operations/annotation.read.json",
-      "bytes": 28790,
-      "sha256": "4ee8d1ea7d92afa292a1c08a643d932ce62372b1e892749fd46fea3af76489c6"
+      "bytes": 225,
+      "sha256": "3238f5be4e169b5992d196f3e02f8009cfb2b96bc166c5c5f65b314aa0fe594c"
     },
     "annotation.reply": {
       "summary": "annotation.reply",
       "path": "operations/annotation.reply.json",
-      "bytes": 30289,
-      "sha256": "46e9a2e41bf0083c24f1e97462ac86812e27e9fd5befe644409b3ec425d230c6"
+      "bytes": 1279,
+      "sha256": "bfb3a1821218db1831e4feea09318e92a559f1619316f8abf6d22e1c893051d2"
     },
     "annotation.update": {
       "summary": "Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message.",
       "path": "operations/annotation.update.json",
-      "bytes": 30308,
-      "sha256": "0b3689c158100a1287a80ba033a6f2c6ec23dca7fa6802dc68aa9ac0bed970db"
+      "bytes": 2041,
+      "sha256": "0c67e8247de22557dfd498389dc377308c96d5abc82e0f4cc5d47239694dbc2e"
     },
     "artifact.check": {
       "summary": "Verify the selected completion inventory and file bytes only; domain check reports remain project resources.",
       "path": "operations/artifact.check.json",
-      "bytes": 6311,
-      "sha256": "478e874c85983ef450fe728fd007962266a017186eda53020f059b67645bf892"
+      "bytes": 331,
+      "sha256": "4127cde4daf8f87d19e50ada9d06993a7f9daecafd88323b2b313da5559a8872"
     },
     "binding.activity": {
       "summary": "binding.activity",
       "path": "operations/binding.activity.json",
-      "bytes": 21855,
-      "sha256": "4af06c9ea2f68ec3dd4a2fd0c766e807fefac90f633f80d5fe361b70103d6caf"
+      "bytes": 3840,
+      "sha256": "55eedc1ba245e7c17e3433a6bdbc6519c603a8a229c1bf2fa0796626f33901a8"
     },
     "binding.activity.append": {
       "summary": "Registered native adapter only: retain original CLI tool and artifact-ready observations. This does not execute, validate, or present artifacts.",
       "path": "operations/binding.activity.append.json",
-      "bytes": 15618,
-      "sha256": "a0bac910a4b5d199bb65bcccecfe7d53693f40fd7a16a8e512022e69afb895ab"
+      "bytes": 2065,
+      "sha256": "aed0729481c996731b816fddc359e99c9a3af5258c320f53e7b14dff2ae073f8"
     },
     "binding.close": {
       "summary": "binding.close",
       "path": "operations/binding.close.json",
-      "bytes": 1313,
-      "sha256": "0d651fa433fbc5233c99edda96e27a78b5a0f403d1696a973a291303c3fc2df5"
+      "bytes": 530,
+      "sha256": "067f5d327880873a564f73a1451afef46f14ab2f5932b815a3e0ca78a236c004"
     },
     "binding.list": {
       "summary": "binding.list",
       "path": "operations/binding.list.json",
-      "bytes": 1300,
-      "sha256": "0017bf26027c18c2798d4c3e865843a4a5b10931df847d9420cb9844f4d2c0c7"
+      "bytes": 265,
+      "sha256": "8080a3f12da6271e86eac11bf837423cbb54e15d1b32aca74326c856ab754bf3"
     },
     "binding.open": {
       "summary": "Bind this external session to the authenticated project scope. Conversation stays in Claude Code.",
       "path": "operations/binding.open.json",
-      "bytes": 6868,
-      "sha256": "26627e33659c7f9c74ed179d317064722260ddce14b7fdf31558b10bf36dbeea"
+      "bytes": 2029,
+      "sha256": "3eab2da27d0e67ac650456a6e5dc061384b6f98a54053290956b36aba1c1666c"
     },
     "capability.configure": {
       "summary": "Persist the selected project plugins with a conditional version and idempotent changeId. This changes routing only; it installs no package, starts no runtime and cancels no work.",
       "path": "operations/capability.configure.json",
       "bytes": 2078,
-      "sha256": "c44fddfa38f1d6938be29efc217d91cf2a2676e1098e195e02970cdae9e865ec"
+      "sha256": "3e08b44bc823637634b2ddbb68c1b33697f03034eb5e6710084f24164b4ae51a"
     },
     "capability.index": {
       "summary": "Read a small role-narrowed index of currently authorized, enabled operations and immutable Skill/contract references.",
       "path": "operations/capability.index.json",
       "bytes": 6914,
-      "sha256": "27e38af6a816f5ceeab865000c41a641cb625bed4778982a2bcd782bde3727db"
+      "sha256": "a8a5f7fa74efda3f25d26ef4121188084ccdb04de0bc69b9841d002067ca16df"
     },
     "capability.list": {
       "summary": "Read registered actions and components. Does not start R or a Core Host.",
       "path": "operations/capability.list.json",
-      "bytes": 38549,
-      "sha256": "3449b6bb0efead8ce73f19aff936f49d2cfd4c80a4ae60727399cd6640e0fbf3"
+      "bytes": 1476,
+      "sha256": "f06b5c40981a0e17d767cd22dc997af86133f37f16e0c8ba743f450bf24c2916"
     },
     "capability.resolve": {
       "summary": "Fetch selected relevant Skills with complete owner contracts, whole objects only. Pages pin catalog/bundle/caller; knownRefs only reuse currently available immutable bodies.",
       "path": "operations/capability.resolve.json",
       "bytes": 3040,
-      "sha256": "5dff2f12975f4827fcc70a17f615fb77cca27aefbb99468889478a4001347566"
+      "sha256": "3ff5028d90019bee9e091dcdd6404ae9da4a33816c2e2e8daaff423c5f1cfdb1"
     },
     "capture.export": {
       "summary": "Person at this machine only: capture the current Rho screen (PNG) or replay a recorded conversation (GIF, MP4, WebM or PNG) strictly read-only into a new project folder under exports/captures/<exportId> with a redacted capture-manifest.json. Starts no R/Python session or Core Host and never overwrites an existing export folder.",
       "path": "operations/capture.export.json",
       "bytes": 4676,
-      "sha256": "ca620414b42178ac4e84e481d507988f0d9d5e60b04de548d92af71fb8985fb0"
+      "sha256": "35acaeedf21aca0ab07163b04b2b93619a09c02ce73d88a632350bcc5a250c76"
     },
     "composition.apply": {
       "summary": "composition.apply",
       "path": "operations/composition.apply.json",
-      "bytes": 47492,
-      "sha256": "7f7c106b6569c39551c28573f3a5b381f5efcbe6cf93f27f7d90c1750375cd9c"
+      "bytes": 4818,
+      "sha256": "f49eb350754e94d3bf5e140a50a93d3c1c48734c25217096f1e62fff72526e27"
     },
     "composition.delete": {
       "summary": "Delete a Studio workspace layout with its views, as closing each would, never the project directory, documents or their unsaved buffers, resources, conversations or running sessions. Requires its observed expectedVersion and a stable changeId. The same request returns its original receipt without deleting a recreated workspace. Layouts holding a protected view, conversation and active-task layouts are refused. The deleted layout and its history remain readable with composition.read and recoverable with composition.undo; it is omitted from active workspace lists. Recreating it uses a conditional composition.apply replacement at its retained version.",
       "path": "operations/composition.delete.json",
-      "bytes": 26212,
-      "sha256": "08f8ab37afd275c90b63f4d50e21fd1ebc3821bd6228525b81210b32546da09f"
+      "bytes": 883,
+      "sha256": "53e19f4fefbf34652e1ed2ef01423386f47979e3245d8e36d673f03bffcf862a"
     },
     "composition.put": {
       "summary": "composition.put",
       "path": "operations/composition.put.json",
-      "bytes": 7870,
-      "sha256": "a434c39d0d6b437205d0a106adc6d6f052861bb7c79d380eec78b0d0bdbbeef4"
+      "bytes": 791,
+      "sha256": "73ac542ed17e9d28c77465cff1733ee9fcd1bcb53012932abbd299a6b11d6f4d"
     },
     "composition.read": {
       "summary": "composition.read",
       "path": "operations/composition.read.json",
-      "bytes": 33131,
-      "sha256": "adce3928d6b297cdce3963650f2601f52f35444a5f54df375a005687c7f6b4b5"
+      "bytes": 524,
+      "sha256": "a9d8349ada5bcc064ed793d43a429a2a5edefa5da89797cd2ba1fa42dd4f7c44"
     },
     "composition.undo": {
       "summary": "composition.undo",
       "path": "operations/composition.undo.json",
-      "bytes": 25556,
-      "sha256": "7e4f918650943b44784616d154ed1f6a7f355870638a14d8efe7314a8bf30950"
+      "bytes": 227,
+      "sha256": "d64055de05a63ecc59a0926c5bbb33aa4ce30d30f0cfeda2ddf9b7ed72e19212"
     },
     "console.events": {
       "summary": "Who ran each Console command and when, newest first, for the timeline: the folder, how it ended and its first line. No output.",
       "path": "operations/console.events.json",
-      "bytes": 2383,
-      "sha256": "ec13a8f53af030e391d068874c6110e7c62cf4f4368f63595a8fde0659e144f2"
+      "bytes": 350,
+      "sha256": "cfabd7a0e6f28d18f48362a5ba45ac7754b22e14ff8c39085e31175179e13c6f"
     },
     "console.list": {
       "summary": "The commands run from the Console, newest first, with how each ended as Rho observed it: an exit code or signal, a requested stop, still continuing outside Rho, or unknown.",
       "path": "operations/console.list.json",
-      "bytes": 4910,
-      "sha256": "b91a6f00f59bb03f88ae0ef4a56e7934d3466ae64e366d4f66993ade3455b794"
+      "bytes": 965,
+      "sha256": "11bb8523be4afea779821fa8d732434108650a897685357abffea9f51cad8a1e"
     },
     "console.output": {
       "summary": "One bounded page of what a Console command printed. Output past the kept size is counted in a note, not silently dropped.",
       "path": "operations/console.output.json",
       "bytes": 1326,
-      "sha256": "3118419c96dcdf0713ede0a0743bdf1910066af8b4ef617a4acee23579fe0d9f"
+      "sha256": "e44af9eb0615a5d17b5b494eb7949f3e24a1297f26575e601fc78dcd46ff7f12"
     },
     "console.run": {
       "summary": "Person at this machine only: run a typed command with their shell in the project folder (or a folder inside it). The same changeId returns the same record and never runs the command twice. Returns once it has started; read its output with console.output.",
       "path": "operations/console.run.json",
-      "bytes": 4745,
-      "sha256": "9eb538bb3504d9a866cdbce08615368756dd3bcc63e6148451bfa5865600c557"
+      "bytes": 957,
+      "sha256": "43549e10ee3d19a515d9493e75f8a289659c7d32fff4cb5beb94c9868dc63913"
     },
     "console.stop": {
       "summary": "Person at this machine only: ask a running Console command and the processes it started to stop; they are killed after a short grace period.",
       "path": "operations/console.stop.json",
-      "bytes": 4548,
-      "sha256": "e6b356ab63b53b58c76f1c18b6cb5278dbf1f27a4b08b629ded484fb55715c06"
+      "bytes": 760,
+      "sha256": "69f66036ed0a9007c4024d54df124b04121a931a62598a1948655589106ba443"
     },
     "console.terminal.close": {
       "summary": "Hang up the terminal's shell, as closing a terminal window does. An Agent closes only the terminals it opened.",
       "path": "operations/console.terminal.close.json",
-      "bytes": 4036,
-      "sha256": "141beab5dfd7c89ff302d8c94b40894117dba1bef449a44268a436911f5789e8"
+      "bytes": 624,
+      "sha256": "5d41e07799d026f7e56fa648664a6c63a57ec59d2f65c597422801bd0fb0bd1b"
     },
     "console.terminal.commands": {
       "summary": "The commands run in the project's terminals, newest first from offset, as their shell (zsh, bash, fish, sh, dash or ksh93) marked them: who typed each (the person, an Agent or both), the folder, the exit status and the start of what it printed. Kept across restarts of Rho.",
       "path": "operations/console.terminal.commands.json",
       "bytes": 3773,
-      "sha256": "44004fab91ed263d99fa3137ca533fc78a83020f94ceaa9abfcbe4580bdfaa40"
+      "sha256": "8b1b6cd2aa68abf76666145f95a17b0b89391227a130af085064792d43d53c7f"
     },
     "console.terminal.list": {
       "summary": "The open terminals in this project, with who opened each, who else last typed there, each one's size, how much it has printed and whether its shell has ended.",
       "path": "operations/console.terminal.list.json",
-      "bytes": 4306,
-      "sha256": "643f356948761c0996b6286ca8faa46693d707d4376109ae35cb4e0bbdf6e46c"
+      "bytes": 598,
+      "sha256": "78c06de475d26bf3aeacf5f3ad999a5ed9ea7c1ac79432c131af64b8f27098e1"
     },
     "console.terminal.open": {
       "summary": "Start a shell on a pseudo-terminal in the project folder (or a folder inside it), at the size given; the person and Agents may both use it. It lives while Rho runs; a project keeps a few at once. Not available on Windows yet.",
       "path": "operations/console.terminal.open.json",
-      "bytes": 4333,
-      "sha256": "8d48197a75f1d10a77dd3c3c83bd587abaee01dabc442f1a8ea887bae6afef00"
+      "bytes": 921,
+      "sha256": "f3c6d78513eb6b131109c5c335cb7501e3094b8a3fcacf1e03e90a185b71b923"
     },
     "console.terminal.output": {
       "summary": "All a terminal command printed that is kept, in pages from a character offset: its start and its end, with a gap where the middle was not kept, and the last full screens a program drew in it.",
       "path": "operations/console.terminal.output.json",
       "bytes": 2657,
-      "sha256": "795d0c1ca3258316f7256565b7ff7af1e63c7944f4605ef441014597480b2dd9"
+      "sha256": "f9ca82698da5e50f2aafb1eb958bc6641f23d2eb664e8b5ef9d2c88af4baebc9"
     },
     "console.terminal.read": {
       "summary": "Person at this machine only, for the page that draws it: the bytes a terminal printed after an offset, in base64, waiting up to waitMs when there is nothing new. Bytes older than the kept scrollback are counted in dropped.",
       "path": "operations/console.terminal.read.json",
-      "bytes": 4838,
-      "sha256": "37171b5d181213e60e3fa7438f70a2e94efabc25ab6785c5a9e66ee350c6482d"
+      "bytes": 1580,
+      "sha256": "f8f8b8e278c60db7c2f26f3e1d4bc170769ffadf5b66d229ed668aa7e3cb9eb0"
     },
     "console.terminal.resize": {
       "summary": "Person at this machine only: tell the terminal how many columns and rows are shown.",
       "path": "operations/console.terminal.resize.json",
-      "bytes": 4232,
-      "sha256": "94d78a962aee2daffcb256748700928c24ec53ee9efd111855deada2c17f9ecf"
+      "bytes": 820,
+      "sha256": "a098720c1a5eb15f43be0da9c74ae675b40f313742139e24b131f2266aed9bd8"
     },
     "console.terminal.screen": {
       "summary": "What a terminal shows now as text: its last lines, the cursor and whether a full-screen program has the screen. Given after (the offset a write returned) and waitMs, it first waits for the output past it to come and stop.",
       "path": "operations/console.terminal.screen.json",
-      "bytes": 5254,
-      "sha256": "93f669aeee52ea4a01961c43829a44391a5d5ccd29ca52d9cfe20fd2ed414aa2"
+      "bytes": 1996,
+      "sha256": "d7b61e4fae2b872463d75a84dcb4f0ae92ba841fb2416003833df4f725a5e9f8"
     },
     "console.terminal.write": {
       "summary": "Send typed text to the terminal's shell, as if typed there (a command ends with \\r). The person sees it; an Agent's input is recorded as its activity. Returns the offset printed so far.",
       "path": "operations/console.terminal.write.json",
       "bytes": 1157,
-      "sha256": "9df4b35aa8cc96312a240e6cec0bf3376f1a4922c66cc96cbef62cab2e1f4c17"
+      "sha256": "34e48712f04328ef4d56b1ce4710acbccdc043f657d909d2dc174605c1ec178f"
     },
     "context.create": {
       "summary": "context.create",
       "path": "operations/context.create.json",
-      "bytes": 10457,
-      "sha256": "4874532baa7cec0ed4c07fdd5dfa7b985718479e012be928ee70a04d456008d2"
+      "bytes": 4729,
+      "sha256": "fe82061e0f4384a65e515dcc22a718845efea652a8b9352b90f95259693f4bc0"
     },
     "context.read": {
       "summary": "Read an explicit versioned context package. Receipt establishes a tool fetch, not proactive delivery to a conversation.",
       "path": "operations/context.read.json",
-      "bytes": 7719,
-      "sha256": "f3ca05f37c9dc2d272abe2a2f8afbc6445aee8f3f086d7a88a15dbf95290cf3b"
+      "bytes": 2291,
+      "sha256": "a5ed6e4e7cfb9e0b2827f7ade3af6de917702e80e8e276090790cd6a59076392"
     },
     "conversation.agents.add": {
       "summary": "Person at this machine only: add an ACP Agent for new conversations in every project, given its program (on PATH or a path) and arguments, such as [\"hermes\", \"acp\"]. Rho starts it once in this project to read what it offers, then removes that session and ends the process; no message is sent. It is kept only when it answered. Adding the same command again checks it again.",
       "path": "operations/conversation.agents.add.json",
-      "bytes": 8835,
-      "sha256": "64268a3115d3efbee3770db5f76514588d7c367cad677485740489c7cfe94064"
+      "bytes": 1003,
+      "sha256": "89d7d469f4eae7cdbd9dbd8252ca35712bf5a37d29029700379c31694f0d590e"
     },
     "conversation.agents.remove": {
       "summary": "Person at this machine only: remove an added ACP Agent from the Agents new conversations can use. Its conversations stay and continue with the command they started with.",
       "path": "operations/conversation.agents.remove.json",
-      "bytes": 8524,
-      "sha256": "549e4457d67c5a231db7b9e161582d87bdb6e0296d0957eb000485642c56a751"
+      "bytes": 692,
+      "sha256": "74e3b39dead4a0996d9f9cc2ca4affc23bad243bcbd1c9993e78b76396707332"
     },
     "conversation.configure": {
       "summary": "Person at this machine only: change one setting the Agent offers (model, effort, mode…) for the next messages of a conversation started in Rho. An open session changes now; otherwise the choice is applied when the session next opens. Refused while a message is being answered.",
       "path": "operations/conversation.configure.json",
-      "bytes": 20885,
-      "sha256": "8a745fb3600d7ac64fad3812d856f7b135a2d2c3ea2eca65d922cd6d48c1eba7"
+      "bytes": 1557,
+      "sha256": "548498db464332f87dc07cdc019e5f4bc7406146f1163936ec596da567c984af"
     },
     "conversation.decide": {
       "summary": "Person at this machine only: say to use an answer, or that it needs changes and why. The decision holds for the file versions that message kept when it was given and says nothing of later versions. A new decision supersedes the one before; none is removed. Refused while the Agent is still answering.",
       "path": "operations/conversation.decide.json",
-      "bytes": 40716,
-      "sha256": "7a60b8ae3855015f6501d64fe0351066957f8d90170ddac41be81998a3ec4960"
+      "bytes": 1265,
+      "sha256": "f76319f346bfc10df47eec1b3ac9a71f1f1d69e0b50b95c2a6afd43963b94494"
     },
     "conversation.delete": {
       "summary": "Person at this machine only: delete Rho's record of a conversation in the trash. The Agent's own session files are not touched. Repeating the request that started it is then refused.",
       "path": "operations/conversation.delete.json",
-      "bytes": 930,
-      "sha256": "b2b26327829e0655130dc865d6acf6fa6338244f363f033a0a4b7cb0c79178d1"
+      "bytes": 630,
+      "sha256": "0e1cfc44717dac6f56e4f7128f2d4d695d3edd9e9ac0513f6538021ebec20f96"
     },
     "conversation.list": {
       "summary": "Person at this machine only: list the conversations started in Rho in this project, or those in its trash, with each one's Agent, last model, choices and reported usage. Reading starts nothing.",
       "path": "operations/conversation.list.json",
-      "bytes": 7600,
-      "sha256": "2e291ce118cab1c43436e1e5ed22a916923f0089696f32dfa5ead04c99be5ec0"
+      "bytes": 809,
+      "sha256": "c4379018109cbe2825ce912953781fa61d617f408cde249e7fd0c05c79b51260"
     },
     "conversation.permission": {
       "summary": "Person at this machine only: record an offered choice for a pending Agent permission request. The original request identity is retained; repeated identical choices do not respond twice.",
       "path": "operations/conversation.permission.json",
-      "bytes": 40535,
-      "sha256": "717aeec6d208d52171a6f4988c3f3606420b41192836e06da9d2d155731939c9"
+      "bytes": 1084,
+      "sha256": "9b629710cc0c193a3dbe5680ed5ffedfad52877cbf377b1b627bc349d9fefe26"
     },
     "conversation.read": {
       "summary": "Read a conversation started in Rho: the person's messages, the Agent's visible text and tool steps, and how each message ended. Reading starts and resumes nothing.",
       "path": "operations/conversation.read.json",
-      "bytes": 56043,
-      "sha256": "8966d538fd16c513f0bc61bde5cec88bcc996653c60d024f39c9441a98cdffd5"
+      "bytes": 1458,
+      "sha256": "d56dd332466a907c904225e7df6ee35dc41a13f4473589d4e2f4d9d2f9cb0c6f"
     },
     "conversation.restore": {
       "summary": "Person at this machine only: return a conversation from the trash to the project's conversations, within the project's conversation limit.",
       "path": "operations/conversation.restore.json",
-      "bytes": 7036,
-      "sha256": "184780ef30bc8d0a835c94b7617bac9abc1da220e8fc4e1fbaae6a72188e4238"
+      "bytes": 369,
+      "sha256": "6dd4939840afa21baa89fde1cd6990c6fbb33667f55679731341a0793d188aab"
     },
     "conversation.send": {
       "summary": "Person at this machine only: send the next message to a conversation started in Rho. A continuationOf links a new message to the latest confirmed Agent turn-limit stop; the original request is not resent. Refused while the previous message is being answered. A repeated changeId with the same input returns the original message.",
       "path": "operations/conversation.send.json",
-      "bytes": 42566,
-      "sha256": "f8bee7a0fbbc7459976f8c17f5e1e2920dbc37b61e084d311680b8fdaece83db"
+      "bytes": 1463,
+      "sha256": "b9de33a0b314a3ad299d365c9c6b8f35152f229ece450be7db81d09f46175582"
     },
     "conversation.settings.check": {
       "summary": "Person at this machine only: start the chosen Agent in this project to read the settings it offers, then remove that session and end the process. No message is sent; one check per Agent runs at a time.",
       "path": "operations/conversation.settings.check.json",
-      "bytes": 8584,
-      "sha256": "beef9711442ebaf076befbb402fcd288a9156d995073fd4378ce48e13cbe1383"
+      "bytes": 752,
+      "sha256": "e9a7aaee359b13b4cf87db94fe89954c305d023cb0951fc288215a106766bda0"
     },
     "conversation.settings.read": {
       "summary": "Person at this machine only: read the Agent and settings chosen for new conversations and what each Agent last offered. Reading starts nothing.",
       "path": "operations/conversation.settings.read.json",
-      "bytes": 8376,
-      "sha256": "7491b0cf930c244f0573d57ce727bbb552b4b03d117752441e49b44398c5e4c2"
+      "bytes": 374,
+      "sha256": "12f93e01f8cedf3552684ca45330222818635d0f564edac193ab4730873530c6"
     },
     "conversation.settings.update": {
       "summary": "Person at this machine only: choose the Agent and its settings for new conversations, among the values that Agent last offered, and whether a model describes the files a message writes. A stale expectedVersion is refused.",
       "path": "operations/conversation.settings.update.json",
-      "bytes": 9742,
-      "sha256": "91282a4971253c0ebdceb72561e5df9a8524ccac990de7aa24eed688254e0970"
+      "bytes": 1564,
+      "sha256": "dde5ec0bea7e122c5ef437af12d9cef5c0e57ff207c9c5bf7348cd8c65fadfd9"
     },
     "conversation.start": {
       "summary": "Person at this machine only: start a conversation with the selected Claude Code or Codex Agent in this project. Rho selects the Agent plugin backend, attaches this project's MCP grant and records the message before sending it. Without backend or config, the person's saved Agent and settings are used and recorded with the conversation. A repeated changeId with the same text returns the original conversation and starts nothing. With continue, the message continues an Agent session listed by agent.sessions.list (one started in a terminal, an editor or the Agent's own app) through that same session, or through a copy of it with copy; a session another live window holds open is refused unless copied.",
       "path": "operations/conversation.start.json",
-      "bytes": 43592,
-      "sha256": "0d7fd54618d324ffbd332af73ee58f3ccb154ed2d50328c47dae4d858a96d08a"
+      "bytes": 2175,
+      "sha256": "0564c83502dc05d08bdc76681ceb0756d1ba8982fb7d8fb134d0ec79690d0f60"
     },
     "conversation.stop": {
       "summary": "Person at this machine only: ask the original Agent to stop answering one message. ACP cancellation is confirmed by the original prompt response; a lost connection keeps the outcome unknown. Legacy CLI conversations confirm process exit. Steps already taken stay done.",
       "path": "operations/conversation.stop.json",
-      "bytes": 40362,
-      "sha256": "103b3c0717465f84603522be71a37d7fbe3cf7345f8b9defa74abd86a986ea14"
+      "bytes": 911,
+      "sha256": "15efc074e553d76f0081ff71c4ff40c945ebcf450e306ef2d99df7865bd873a9"
     },
     "conversation.trash": {
       "summary": "Person at this machine only: move a conversation that is not being answered to the trash. It is kept whole and not continued until restored; an idle connection to its Agent ends.",
       "path": "operations/conversation.trash.json",
-      "bytes": 7074,
-      "sha256": "643d239b90f97bc69d5f0884b69f51c547f1393ae0cff4a9b9fcf2d9e9763051"
+      "bytes": 407,
+      "sha256": "ff16367ed5e6cdf01bbb944ac3e581559b0dd1fe187851220157fab087c52d16"
     },
     "data.compare": {
       "summary": "Join two explicit table versions using declared keys, namespaces, fields and join policy. Scientific comparability remains the project responsibility.",
       "path": "operations/data.compare.json",
-      "bytes": 6260,
-      "sha256": "5fcd75404322f9bbd7fedaf66ba45ca6ae0fd9a8ea65310b8cc23de460b191de"
+      "bytes": 3105,
+      "sha256": "98605991739ebf1428f6c12fee3845e99380319bdd1f1bd5d94476280347c8d0"
     },
     "data.page": {
       "summary": "data.page",
       "path": "operations/data.page.json",
-      "bytes": 7985,
-      "sha256": "a01832785caa97a954e5cbc8c565f8f1dc30be357d08ba6301be3dc7fc2db54a"
+      "bytes": 3613,
+      "sha256": "b5954553ab1c674d1ab1f1df03ac0858fde3b31a6d8ca1ee33208318ebf86ac9"
     },
     "data.plot": {
       "summary": "data.plot",
       "path": "operations/data.plot.json",
-      "bytes": 4687,
-      "sha256": "c4f2782e80d8653c671aa6ea6a3b1ab9b0426812064fb71e2268c8115e6a9a41"
+      "bytes": 1348,
+      "sha256": "a96c1b985aa7f7590d560aae0e5242afb915b20aa0ae81daf2de68081ee3cb3c"
     },
     "document.abandonSave": {
       "summary": "document.abandonSave",
       "path": "operations/document.abandonSave.json",
-      "bytes": 9593,
-      "sha256": "c9029cd35abd950b4093e1dd5f9b3be55862874f87b2f4e723929b36e03f8249"
+      "bytes": 973,
+      "sha256": "95c2e9f2353ca709656912279a7a1faa8983f62880c1446880389322242bcc59"
     },
     "document.change.read": {
       "summary": "document.change.read",
       "path": "operations/document.change.read.json",
-      "bytes": 3925,
-      "sha256": "fc928b13a756606a0d8c0c6f8a1573e172900b532c45735915248140b544e334"
+      "bytes": 1105,
+      "sha256": "0d7aecf2ede97bb2690e3dc1cd912c4c8c226b7a2c6faa74cf2998bee546b8e6"
     },
     "document.edit": {
       "summary": "Apply conditional UTF-16 text edits to the shared buffer; keep the returned version.",
       "path": "operations/document.edit.json",
-      "bytes": 10361,
-      "sha256": "a6264d9150ea457c08d1bca033ce5ada8cd1d686c9610a6ff2b833ed8b4b1f54"
+      "bytes": 1741,
+      "sha256": "24f76aee458c6a099bbcc7e82d6c14b391010d6c75ff152c87ac0cb096488bc7"
     },
     "document.history": {
       "summary": "document.history",
       "path": "operations/document.history.json",
-      "bytes": 3358,
-      "sha256": "7790283a1288d7efef5cc26d878025f66c7f75cf913b18b3b7004f73d3100563"
+      "bytes": 880,
+      "sha256": "271b4b0bfed0b8a190c9129267af60218305a746f0b7360886f34fad43ab2f5d"
     },
     "document.open": {
       "summary": "document.open",
       "path": "operations/document.open.json",
-      "bytes": 9088,
-      "sha256": "7163896be4fa0da9b1e44713ef11f4c091cbfdbac43c3aed6a8e88ac9d663387"
+      "bytes": 468,
+      "sha256": "ea3a4752f2080b37800b38eb1f6333b5130b195b52639ad358f8ac6ad795ed37"
     },
     "document.read": {
       "summary": "Read the shared acknowledged buffer, including unsaved text and its version.",
       "path": "operations/document.read.json",
-      "bytes": 10324,
-      "sha256": "08b6dc5ddd5a07f162facfa7208088d3c5ec26ea3db841672454083424adb68c"
+      "bytes": 2009,
+      "sha256": "5f1cde7809abaa14794b853126f62962c517c2f57d4499addbb78874c7bc36bf"
     },
     "document.revert": {
       "summary": "document.revert",
       "path": "operations/document.revert.json",
-      "bytes": 9587,
-      "sha256": "b4b4f9496ca8397b741a51e9f8da4675a9cc2c53055ce22d1b0fe7563e59ccdf"
+      "bytes": 967,
+      "sha256": "1a4b3e753fc9428c47f4d6973eecef86c890bf2fe189ae32edb3ddfb350eb3b2"
     },
     "document.save": {
       "summary": "document.save",
       "path": "operations/document.save.json",
-      "bytes": 9791,
-      "sha256": "df936e9e962a08ccd9d91061befa891f8cb544ea8b1bd25dea1c18d5edcf3fb9"
+      "bytes": 1171,
+      "sha256": "06e27bfc0b8a2b0aac47a940345abe9f33be878a317b086c0fe11248cb3e5b43"
     },
     "document.undo": {
       "summary": "document.undo",
       "path": "operations/document.undo.json",
-      "bytes": 9549,
-      "sha256": "2094014206997913f7c26738ce509dd9fab90f43ead61836bc0fa6c9b0bd223f"
+      "bytes": 929,
+      "sha256": "d2186f819897f10da7a22ab0b7f35b42b594ea648db29a38e1a20447b6ffe8d9"
     },
     "document.undoOwn": {
       "summary": "document.undoOwn",
       "path": "operations/document.undoOwn.json",
-      "bytes": 9456,
-      "sha256": "eca65167dd6fd62ba3650f47e4b9727f4ac86d53a3b65c20994714bfe7e7f48c"
+      "bytes": 836,
+      "sha256": "5e13311540f54f760706f9dd7b194c663d9adda280eb780b21aa4bbfae17c5cc"
     },
     "evidence.export": {
       "summary": "evidence.export",
       "path": "operations/evidence.export.json",
       "bytes": 1309,
-      "sha256": "34c8fb1ef1f516fce3d683181b4ae450ea162b34eba7815eecb16dbe16be5f2b"
+      "sha256": "23f1cd5d418807911a8139fe4160be495aa8e6ab9fecf99ab0bd313eed411393"
     },
     "evidence.preview": {
       "summary": "evidence.preview",
       "path": "operations/evidence.preview.json",
-      "bytes": 1004,
-      "sha256": "4fbf03970c525ad073153aad9846ce960da2369b8cb45b4b6aaeef95cd8f19fd"
+      "bytes": 706,
+      "sha256": "2268e4142ecea02a46ff10aa6ca13985c1d7d1ba91d0c178be3186aa1c4b875a"
     },
     "extension.call": {
       "summary": "Call an enabled third-party operation at the described package digest, under the caller and project. The package runs trusted native code. Non-read calls retain the original changeId: repeat observes that invocation, including unknown outcomes, without re-execution. Completion is not scientific validity.",
       "path": "operations/extension.call.json",
-      "bytes": 3054,
-      "sha256": "fef35859de95442313afcf2fb517ab7ec2e30781344e0b77174b904f70e5df3b"
+      "bytes": 1289,
+      "sha256": "069bbc159e1f360426177892d58e0ebe293c3f887763c82b92b859d77b26a316"
     },
     "extension.content": {
       "summary": "Read one installed plugin Skill or standalone HTML view at its selected package digest. Reading starts no plugin or runtime.",
       "path": "operations/extension.content.json",
       "bytes": 1627,
-      "sha256": "fe3542d6f35267766ef5227d9d6cb98009895ac9ec9cdc1355fbed97e07c77d9"
+      "sha256": "c3f689966f431b82339c82ccc55e04843bb30e08826aa0b5d1206127039ada99"
     },
     "extension.describe": {
       "summary": "Read an installed third-party package manifest, operation input schemas, required Rho methods, Skills and views. Read its Skill with extension.content before use. Disabled packages cannot run.",
       "path": "operations/extension.describe.json",
-      "bytes": 5597,
-      "sha256": "570477ac19be996a537ce69da4b5ed534a69960d9a7d161d38f6d45118ca2067"
+      "bytes": 715,
+      "sha256": "cd8909ec849e006f6ae7eb6a9a8522e0b683d8a4aa5688be420f6f0bd73b026b"
     },
     "extension.install": {
       "summary": "Local person/operator: install a trusted prebuilt npm package, local folder, tarball, or Git source. Lifecycle scripts are disabled. Replacement stages and checks the new package before switching; use replace and expectedDigest for updates.",
       "path": "operations/extension.install.json",
-      "bytes": 6286,
-      "sha256": "2bb1282e6afcfae985379bbdb8cfdda841ec8d13add57e6084534c07fca7e295"
+      "bytes": 1404,
+      "sha256": "960eb8e2586c2ef4ad56d68d31aad7b7022305a27ad6a617d5388bec417943b9"
     },
     "extension.list": {
       "summary": "List installed third-party packages, the bundled directory and retained remote market indexes. Listing makes no network request and starts no plugin or runtime. Use extension.describe for installed operation schemas and Skills.",
       "path": "operations/extension.list.json",
-      "bytes": 7672,
-      "sha256": "68e5ef4bbdaeebffa00dc6879f438a95b49980cb6bb157dadba02c24398acbeb"
+      "bytes": 3167,
+      "sha256": "76a0d12beca67ce0f63bea366bf88c991151062bb706fcda0699e8568a647751"
     },
     "extension.manage": {
       "summary": "Local person/operator: enable, disable or remove an installed third-party package at the expected digest. Existing native tasks, R sessions, project files and retained receipts are preserved.",
       "path": "operations/extension.manage.json",
       "bytes": 1207,
-      "sha256": "90a83550840d2d33d3d0c7e5db0dcd09de4752b0b829f65a0cac2f39dbdf5a07"
+      "sha256": "624667a407b51680d5dbf28048828b287a8d371423e8f3a5230eca42083dce72"
     },
     "extension.market.change": {
       "summary": "Local person/operator: add an HTTPS plugin market index, refresh it explicitly, or remove its source. Failed refresh retains the last valid index; removal preserves installed plugins. Listing never refreshes a source.",
       "path": "operations/extension.market.change.json",
-      "bytes": 5453,
-      "sha256": "b6f09b901587d5d028370c3f26ce98ba0fae13d91d60fd09ddc9716db799a9f7"
+      "bytes": 1991,
+      "sha256": "e7fdcb4a2057a195d45f0899151d13398940e1e2434831d48cc99b354a4e8cad"
     },
     "extension.read": {
       "summary": "Observe an original plugin invocation, including pending or unknown outcomes. Never reruns code. Only its original caller can read it.",
       "path": "operations/extension.read.json",
-      "bytes": 2409,
-      "sha256": "81f219ef1ce3aa15a3d7bd5865a97e141ff5db3ab4629a1eef7928dcf9681d40"
+      "bytes": 644,
+      "sha256": "a441b6dc628656a20ef5e323846b405c5223b864e2961f1c5a19513e72eb0e97"
     },
     "feedback.read": {
       "summary": "Original business binding only: fetch one complete frozen feedback object using its original delivery/context and a stable fetchId. relatedDocumentId is a pointer: read its CURRENT version before conditional edit/save and preserve human changes. This owner-served receipt does not prove client return or understanding.",
       "path": "operations/feedback.read.json",
-      "bytes": 13035,
-      "sha256": "0da4b8e4be40f6bccc31ceffefd8faf182ad0c8362c3d101b448de3e5f828cd7"
+      "bytes": 6050,
+      "sha256": "5c83d4f3feaa00851787d8f826328b5e17b2916a04a92b1e7ae52666a80ec9ae"
     },
     "feedback.status": {
       "summary": "Observe original delivery, exact-target fetches and explicitly linked replies. No send, session start or recovery. Keep original identities and unknown outcomes; continuation cursors pin their snapshot.",
       "path": "operations/feedback.status.json",
-      "bytes": 14116,
-      "sha256": "4b372d8485fa8b8f29c14a0787c5c5e48da4aa8acd9167b55a4d279484afe4ff"
+      "bytes": 5734,
+      "sha256": "f1c61ec04102cecfabf034e07831a638ebc055edae8a395e3085a319bd853f44"
     },
     "feedback.submit": {
       "summary": "Teacher browser only: freeze the original draft/anchor, prepare the committed message and retain one original-session delivery. Preserve submissionId across missing acknowledgements; stages are separate durable facts.",
       "path": "operations/feedback.submit.json",
-      "bytes": 9488,
-      "sha256": "4285b03a126e4f7ebd09748e557fc944700d43c804d870142cd84c93653131c1"
+      "bytes": 2021,
+      "sha256": "c0715cfda0b2cc7663a336d902e1018dafd6773b11f0dc4f7cf759adc10ecdcb"
     },
     "figure.read": {
       "summary": "What a plot a cell drew shows: its layers, mappings, panels and data, the rows behind marks, and the marks people and Agents selected.",
       "path": "operations/figure.read.json",
-      "bytes": 7393,
-      "sha256": "51f68b0d577a199e34bd7dc92adb127e80b1853210138da39e2b2f8f069dec8b"
+      "bytes": 3997,
+      "sha256": "652680604004ab0124cc237d61edc1f5fe0a2e3bb593a5ad4937be801baf0ee2"
     },
     "figure.select": {
       "summary": "Keeps a set of a figure's marks with a note, shown highlighted in the plot; the plot and its data do not change.",
       "path": "operations/figure.select.json",
-      "bytes": 3633,
-      "sha256": "a5f2648ad5beeaa71dd39158405d08229fa3e17e78eac6877c5649d9524525d7"
+      "bytes": 1452,
+      "sha256": "120db543ed0dfe363f05dd878ecbf6f81157cdb0ebdc65ac49ab616869f02690"
     },
     "graph.read": {
       "summary": "Read the project's layered work graph across Rho conversations, external Claude Code/Codex/ACP sessions, Notebook cells, terminal commands, static script lineage and project-notes.md claims: overview (lines, flows, stale claims, open to-dos), node (drill-down with cursor pagination), support (backward multi-hop provenance and staleness attribution for a claimId or path), or search (Chinese/English/symbol BM25 + substring index). Starts no runtime.",
       "path": "operations/graph.read.json",
-      "bytes": 3602,
-      "sha256": "681b957cf814ac3ca07472b35cf48998ce600d0a05f96709a776434301475d94"
+      "bytes": 2885,
+      "sha256": "eb36544bbef8b566a5a8e39273ec6d309713b6654a91e783b0a51d19631455b2"
     },
     "interaction.selection.read": {
       "summary": "interaction.selection.read",
       "path": "operations/interaction.selection.read.json",
-      "bytes": 6341,
-      "sha256": "a3f5600623e9d4a717f79d0586c4df39fcebfb9e0d314e5608086734403e57c9"
+      "bytes": 503,
+      "sha256": "fe151cd45d32b07e4a738bcb11a7deb359a3562a1e6035d652aae241e4c4aa15"
     },
     "interaction.selection.set": {
       "summary": "interaction.selection.set",
       "path": "operations/interaction.selection.set.json",
-      "bytes": 8788,
-      "sha256": "eb10497e17d14eca90237d20bde0eaad9296a7c50a39f285b899c06878d73ebc"
+      "bytes": 1587,
+      "sha256": "3c52bb7a057d2cc0195bee43544f07a6f5eb4046542a953df8008b181624c370"
     },
     "kernel.checkpoint": {
       "summary": "Save a bounded checkpoint of an idle local R or Python session's serializable values, attached packages or module aliases, and what was skipped with its reason (oversized, external handle or unserializable), scoped to its notebook so later sessions restore it. The same changeId from the same caller returns the same checkpoint without writing twice. Only the person at this machine discards a saved checkpoint (discard: true).",
       "path": "operations/kernel.checkpoint.json",
-      "bytes": 7811,
-      "sha256": "19c7a71cf79a297b22785e39d0ff2b8e9b8ba72b528691adacfc2d5f640c46f6"
+      "bytes": 1549,
+      "sha256": "02938f793e65f6c6ec4d14af80f88b55cd7c2d8ceaec43b7f0f5e8c94ec41694"
     },
     "kernel.complete": {
       "summary": "The names a live session offers after a line being typed (the project's own session unless notebook names a notebook): its values and the names of its packages, the parts of a value after $ or a dot, a table's columns in quotes, a call's arguments, files. line is the line up to the cursor; from is where the name being completed starts in it. A value named before $ or a dot is read; a call is never run. Never starts a session or waits for a cell: while a cell runs or waits the answer is busy. One that takes too long is interrupted.",
       "path": "operations/kernel.complete.json",
       "bytes": 2693,
-      "sha256": "9b518f0eac21bcf053a81752668824dc02609015b5ecca592c26523a4afa8ec0"
+      "sha256": "199d02e6cf6613e320447615b960ad5a2b2ac313514e40b612bb310190455339"
     },
     "kernel.events": {
       "summary": "Who ran each cell of the live sessions and when, newest first, for the timeline: its language and place, how it ended and its purpose or first line. No code or output.",
       "path": "operations/kernel.events.json",
-      "bytes": 2423,
-      "sha256": "fba1e5d703441d2cb304456a0cca96dc479ca93459b9f23dbec70fa750499d03"
+      "bytes": 390,
+      "sha256": "768e0516dd6dbef7d615f457cab9c7d861e688e2ea075b5d9afa44b5c09fc0e1"
     },
     "kernel.inspect": {
       "summary": "One value of a live session (the project's own unless notebook names a notebook), as its session describes it: what kind of thing it is (a table, a model, a vector, a list, a function or a value), short facts, and one page of its rows, elements or parts, each part with the code that reaches it. Never starts a session or waits for a cell: while a cell runs or waits the answer is busy. A reading that takes too long is interrupted.",
       "path": "operations/kernel.inspect.json",
-      "bytes": 13958,
-      "sha256": "0c8bdb42a795a9db90c1c2e0ca392cfe494cea7b569a72ac372dbce541a97c48"
+      "bytes": 13180,
+      "sha256": "852c93e3e41a772be4c207e1da27e9fb5a8ea8d75058d9088fbad8d1f578c36f"
     },
     "kernel.interrupt": {
       "summary": "Interrupt one cell: a running cell stops and its session and values stay; a waiting cell is not run. A cell that has ended is returned unchanged.",
       "path": "operations/kernel.interrupt.json",
-      "bytes": 10774,
-      "sha256": "39237717fdc04d2d1f98d5c40c0f23038674a07624326bbe3e6f05419a6a591c"
+      "bytes": 787,
+      "sha256": "f530d7bb651cebc860c508b9bf738d2cf0323e78b0c34f72912a946145199f17"
     },
     "kernel.place.check": {
       "summary": "Connect to a place on a server and report its system, machine, the folder after its setup lines, and R and Python there. Runs the place's setup lines; starts no session.",
       "path": "operations/kernel.place.check.json",
-      "bytes": 3189,
-      "sha256": "90fbf4656ca73b7266995c758123e4b592f74925576ecf096db5433a5cd2e920"
+      "bytes": 959,
+      "sha256": "c5b873a01e88e9a00b514f2de0f6f6b85a1123819b5fbe8ef8b54c90cbbe4094"
     },
     "kernel.place.copy": {
       "summary": "Copy one file within a place's folder on its server into the project under remote/<place>/, with its size, time and digest, so it can be opened here. Large files stay on the server.",
       "path": "operations/kernel.place.copy.json",
-      "bytes": 2102,
-      "sha256": "c879d1bc37b29ce44281104c3ee913ffac4e56fe49cfb7bb2998061713d12cf0"
+      "bytes": 957,
+      "sha256": "2c330de5216752f977ce610e64ad7ba86198b049288c6c97cb4b62daee6230cc"
     },
     "kernel.place.list": {
       "summary": "The files in a folder within a place's folder on its server, folders first, with sizes and times. Paths leading out of the place's folder, links among them, are refused.",
       "path": "operations/kernel.place.list.json",
       "bytes": 2273,
-      "sha256": "806ba4b1089066130bbc11568c78494e6b04b626279a4e00cdb087fd76c88e5c"
+      "sha256": "ec6486ab0433751d5a4031540dc11a7ae3a6c2ee5d3474109a25bdd582306515"
     },
     "kernel.place.set": {
       "summary": "Name a place on a remote server for live sessions (reached through serverctl or ssh, with a folder and setup lines), change or remove one, or choose where R or Python starts next. Follow the server's own skill (kernel.servers) for its folder and setup.",
       "path": "operations/kernel.place.set.json",
-      "bytes": 8994,
-      "sha256": "7cfb22601056eb94d1b516b2929ff2538b5af253b8048ded6f8aac5b7689bb47"
+      "bytes": 2102,
+      "sha256": "1e623cce3bcbec117487d012908b62c83e5a882850101874120be1b1aad61959"
     },
     "kernel.places": {
       "summary": "Where live sessions run: this machine and the places named on the person's remote servers (a server, a folder there and the setup lines run before a session, such as module load), where each language's next session starts, and the files copied from them into the project.",
       "path": "operations/kernel.places.json",
-      "bytes": 7551,
-      "sha256": "3f47c6863846fe08a6e713b89ee204da9bfe9f95b6d230fb1688c95bb828c454"
+      "bytes": 489,
+      "sha256": "af96a0ce6147e8a663114c4e357e77d203cb44416da99271f768602f5bbe6706"
     },
     "kernel.plot": {
       "summary": "One plot a cell kept, as PNG bytes.",
       "path": "operations/kernel.plot.json",
       "bytes": 964,
-      "sha256": "61471baff849ddb88fd04c673369869b49a24f7b4391fd137e38e501cb865d05"
+      "sha256": "8bead96bee4b769539316d6091b102f1e40ffc43f68e2dd87350f9b6fdc57e86"
     },
     "kernel.read": {
       "summary": "The live and ended sessions, their cells (oldest first: code, purpose, who ran it, what it printed, its plots and how it ended), each session's variables and any checkpoint it restored from, and the saved checkpoints waiting to restore. Reading never starts a session.",
       "path": "operations/kernel.read.json",
-      "bytes": 26539,
-      "sha256": "dd52713209a6b8c145705dadb8497308cd2e1eea661bd2cac073129fcbf63f3e"
+      "bytes": 1460,
+      "sha256": "bba4a10afd9c7655e87f00e205ec97c9acab42577fcf4ef0d4f63f0c45d29f1e"
     },
     "kernel.run": {
       "summary": "Run a cell of R or Python in a live session of that language: the project's own, where an Agent's cells run, unless notebook names a notebook, whose sessions are its own (each Notebook on a person's workspace has one). What one cell defines stays for the next in that session. Starts the session when none is live, on this machine or at a place on one of the person's servers (place, or where kernel.places says that language runs next); when a saved local checkpoint is waiting for that language and notebook, its values and attached packages or module aliases are restored before the cell runs unless the person passes restore: false. interpreter names the program a session on this machine starts with, in a folder of the project such as .venv/bin/python; the project keeps it for that language's later sessions, and each cell records the program and version that ran it. replaces names an ended cell of the same notebook and language: within the same session a notebook shows the new cell in its place, with the earlier runs under it. If the session has ended, the new run stands in its new session at its actual time and the old session keeps its cells. The same changeId from the same caller returns the same cell and never runs it twice. waitMs waits for the cell to end.",
       "path": "operations/kernel.run.json",
-      "bytes": 20735,
-      "sha256": "fec1cddecd8cd0dc102ad7e73bbb8cc39851e8cc8e64f2a47921fc76da893581"
+      "bytes": 2904,
+      "sha256": "dceb115755433b50ec170190e439bfd10456b0299a392852ab1584e9bceece1f"
     },
     "kernel.server.skill": {
       "summary": "One skill bound to a server, as its file reads now: how that server is used. Read it before naming a place there or running work on it.",
       "path": "operations/kernel.server.skill.json",
-      "bytes": 2335,
-      "sha256": "5884c8c21c9a69ed024d2860e9e6a88c5974418a54c81eebbb36e6a6087a06b6"
+      "bytes": 1854,
+      "sha256": "68f15c54c608db0b86397e1fd3ab6a0ddcab3749e7fb6587ae3088e5c975abd2"
     },
     "kernel.servers": {
       "summary": "The remote servers the person manages with serverctl, read from its registry now (no server is connected to), and the skills bound to each: how that server is used, its modules, data and limits.",
       "path": "operations/kernel.servers.json",
-      "bytes": 4739,
-      "sha256": "ffcd5584f89b1ed9d7488343b3c2047d31d50c632880fb3bfff91df492719ab7"
+      "bytes": 3812,
+      "sha256": "1617abe156387e9495c97f0094b64237f386d44c54c56ec20b4c86069339b68e"
     },
     "kernel.start": {
       "summary": "Person at this machine only: start an R or Python session without a cell (the project's own unless notebook names a notebook), where the place names, else where the project runs that language, restoring any saved local checkpoint unless restore: false asks for a clean session. A live session is returned as it is; one that is stopping is waited for first. An Agent's first cell starts its session.",
       "path": "operations/kernel.start.json",
-      "bytes": 9156,
-      "sha256": "5019d2e6f422409de04d20b7e5a6630b5349642f9a1b2dc69a3e6678cd06bb1f"
+      "bytes": 1157,
+      "sha256": "6070f4ef8705664ee720dabbd97aada0b689beb2498df34c5b28fb77de635406"
     },
     "kernel.stop": {
       "summary": "Person at this machine only: end one live session. When idle on this machine, its serializable values are saved to a scoped checkpoint unless save: false; a running cell ends with an error and waiting cells are not run. A session that has ended is returned unchanged.",
       "path": "operations/kernel.stop.json",
-      "bytes": 8818,
-      "sha256": "6887fff76f143c846791611e6086ad64844430d65c716c4b9ff50b4d30f2fb50"
+      "bytes": 819,
+      "sha256": "9db1ab578f03b5507211439f927646ac76d7bb51011586693ff1f5c3e398ae80"
     },
     "media.describe": {
       "summary": "media.describe",
       "path": "operations/media.describe.json",
-      "bytes": 4825,
-      "sha256": "eac3124491c300816c5b43cb13369f3f77ce3fc5f4d81a8ed849290f58b96ec2"
+      "bytes": 912,
+      "sha256": "4c242856e37e5f02fab41989d17fda9b4f77bb6585787d3fc07659d85e9af193"
     },
     "object.read": {
       "summary": "Read a bounded exported JSON object snapshot, not live R memory.",
       "path": "operations/object.read.json",
-      "bytes": 4167,
-      "sha256": "e33b2625556684a6605a047e53059a73513e90c06feb275be82b477dca1748e1"
+      "bytes": 554,
+      "sha256": "e71d8f30ca6bdba1cf8fa3fd815c7d0b82ff662a595dea5927f72089a426a9f6"
     },
     "observation.snapshot": {
       "summary": "observation.snapshot",
       "path": "operations/observation.snapshot.json",
-      "bytes": 184105,
-      "sha256": "13e668e3bf482583aae364d69562fc65d9fdb7c8e667d5c178c0a9905b0422d6"
+      "bytes": 18278,
+      "sha256": "1aedddb17ae33ef11046b9fd44824620de5e82fa88786fbaeb4e4a8d76e228e8"
     },
     "project.create": {
       "summary": "project.create",
       "path": "operations/project.create.json",
-      "bytes": 2491,
-      "sha256": "045729369eb210faa0c903c889eec0f6b9561fce20f0bd796545814f1ee2837d"
+      "bytes": 1277,
+      "sha256": "0e13491ce84c25fb03835f28de601a204375236e609c646855b554df47f75ab7"
     },
     "project.createWorkspace": {
       "summary": "project.createWorkspace",
       "path": "operations/project.createWorkspace.json",
-      "bytes": 1968,
-      "sha256": "77f80be83395db28c5f5eb43829e2f18ab814e1729dae4148bba996d4a3afdfb"
+      "bytes": 754,
+      "sha256": "a5e7c7f60b34925653b0e066cfc08509da6ad410a1cfdc16ef0b89c65635dd68"
     },
     "project.doctor": {
       "summary": "Report whether this project can actually do work right now: Core binary, Rscript, write access to the project and state folders, plugin selection, Host socket and unfinished runs. Each check carries the next action when it does not pass. It starts no Host and changes nothing.",
       "path": "operations/project.doctor.json",
       "bytes": 2613,
-      "sha256": "51dd63ca5ca48167522a1037c07ed0a312240e4a956636939c1b0129cb19e6a2"
+      "sha256": "00708916cc42b03becbc7eae32892b8bddc939589e7488ac6362eb1ba7bfed91"
     },
     "project.entries": {
       "summary": "List one level of a folder in this project: ordinary files and folders, bounded and confined to that folder, excluding owner state. At the project root, attached external source folders appear as @<sourceId> entries alongside projectRoot and sources metadata, and descend like any other folder. Listing reads no file contents and starts no runtime.",
       "path": "operations/project.entries.json",
-      "bytes": 3008,
-      "sha256": "98bb3b19ad4a46db7b51eb90e62a43000df48dfa62489115ab2b5869ce637aea"
+      "bytes": 2403,
+      "sha256": "f8d965f930a6160cf4d157243e7b55199a7d541645d9581bbc9e297e0f6b5815"
     },
     "project.graph.read": {
       "summary": "Person at this machine only: read the unified server-computed work graph projection across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.",
       "path": "operations/project.graph.read.json",
-      "bytes": 1665,
-      "sha256": "736c1c478bd5685c67d2b8afa41c5418a3125d8915b9a08532486f512aa816c6"
+      "bytes": 1495,
+      "sha256": "cb9c61dcc4e6c69704f76fa79192b25e0ec46731a5c9a181a7e2562fc6b3f226"
     },
     "project.list": {
       "summary": "project.list",
       "path": "operations/project.list.json",
-      "bytes": 1640,
-      "sha256": "deb0083bf057246c02d5c50d07654167e5bd1f1687be3b238838c8e89577ee05"
+      "bytes": 306,
+      "sha256": "3d912f78f0122a7666be1ea9c0b972a5cf39122e2f9be50b022bf50a05edd91f"
     },
     "project.open": {
       "summary": "project.open",
       "path": "operations/project.open.json",
-      "bytes": 2556,
-      "sha256": "01cf93b7726f092752a260c8b6fb564654f1f3892e84f539869ac8aa54b47433"
+      "bytes": 1249,
+      "sha256": "bd7f83c2ddf697b35f16f35e70782cbbb8013cbe3d86bea0bfa8417c4cf907ad"
     },
     "project.openFile": {
       "summary": "Open one text file from the selected project as a document and place it in the person's own layout in one conditional step, so a person can see and edit their own source files without an Agent. Accepts a project-relative path or the @<sourceId>/<path> reference the listing returns; it executes nothing.",
       "path": "operations/project.openFile.json",
-      "bytes": 39589,
-      "sha256": "045659b998a532f8721415f10559695e50c8e65bcd891bc213fda75f1076c586"
+      "bytes": 1475,
+      "sha256": "85522f34ad9ff301db572a9b8db421e70c36e966dc939a68a0944e8d02e66e92"
     },
     "project.paths": {
       "summary": "Read the canonical path map for this project without starting any runtime: working root directory (where generated scripts, results, Notebook sessions and project-notes.md belong), project kind (folder vs managed-workspace), attached external source folders (@<sourceId> aliases, real disk roots and availability status), configured remote compute places, and addressing conventions.",
       "path": "operations/project.paths.json",
-      "bytes": 3910,
-      "sha256": "48a2a7a90548346dea67d7025bfdab5b3a0362c51a820d6668164b9a21df7eb5"
+      "bytes": 3740,
+      "sha256": "a676a552b46149c5a98d7e9072438054d0021df7e2e9b39ce3b85144b31c1031"
     },
     "project.pick": {
       "summary": "project.pick",
       "path": "operations/project.pick.json",
-      "bytes": 2294,
-      "sha256": "e5573c16bd529cb1c899ff918aa0feffb9f94949daec377e81e3b968f9a2892a"
+      "bytes": 260,
+      "sha256": "05389e7e9620770765abcb82ad48124646570785754a044eec1e439d23b983e6"
     },
     "project.remove": {
       "summary": "Person at this machine or operator only: take a project off Rho's list. Its folder, its files and the records Rho keeps in it are not touched, and opening the folder again lists it as it was. Rho leaves nothing of its own running in a folder it no longer lists: while an Agent answers there, or a live session, terminal or command of the person runs there, the request is refused with their counts, and with stop: true each is stopped by its owner's own stop, as the person's, before the project is removed; an Agent's idle connection to the project ends with it. No file of the project is read, so one whose folder is gone from disk is removed too. Managed runs belong to Core and are not stopped.",
       "path": "operations/project.remove.json",
-      "bytes": 3395,
-      "sha256": "bc5dc13f99acc9692f10c6d7595d59869ea20db98b67f6d690e99f9194b6fed1"
+      "bytes": 1941,
+      "sha256": "6fa2a69f06f5073152109e5d71874b3e03c43674ecd1b52a4fb3e53f4c429ca1"
     },
     "project.restore": {
       "summary": "Person at this machine or operator only: list a project removed during this run of the service again, as it was, with the access each tab had to it. It starts nothing; what was stopped stays stopped.",
       "path": "operations/project.restore.json",
-      "bytes": 1806,
-      "sha256": "8fbda5b90281492ec7fd5c53a536b72f133a9a9f3066f7f8fabae7085005db04"
+      "bytes": 422,
+      "sha256": "ef6654b737f5159d4f6d16aeb0a1ea95c127486947131cbd1e738b088306cff4"
     },
     "project.runs": {
       "summary": "Report what this project has run and what it is running: one bounded summary per operation with its execution state, accepted time, author kind, the artifact paths its plan declared, whether each of those files is on disk now, whether the producer wrote a completion inventory, and the recorded integrity and domain states. A declaration, a file on disk and a verified artifact are separate facts. It carries no request body, no code and no output text, and starts nothing.",
       "path": "operations/project.runs.json",
       "bytes": 6582,
-      "sha256": "1d9d565a22db49caf59ad12bcf026ae91fe210aaf55786dc295a0be34726ad40"
+      "sha256": "fc2551a190a1f21f67661e2959dbaf7fa856694b36301c8c432cf7356b7bc15d"
     },
     "project.source.add": {
       "summary": "project.source.add",
       "path": "operations/project.source.add.json",
-      "bytes": 2430,
-      "sha256": "425ceb2eba46fca088181d42b8d32ffbe29ca66d56f5b2d90c9cdc723a7e199b"
+      "bytes": 226,
+      "sha256": "a6294ebc385b7f257a6af8c30494d92c67abf200394395dc1a01668120c72991"
     },
     "project.source.pick": {
       "summary": "project.source.pick",
       "path": "operations/project.source.pick.json",
       "bytes": 1393,
-      "sha256": "082696e10e00e787fd952d16ec90deec22d28a147cbcb48c52081ea4eb361bc5"
+      "sha256": "b87eaccf8c2124185a15d27dad9c879b4547dd57ba9edae54c80738bf0c5bf19"
     },
     "project.work.read": {
       "summary": "Person at this machine only: read linked Agent sessions, retained native activity identities, current referenced files and the shared notes document. Source cursors and resource versions remain independent. Does not start an Agent, collector or Host.",
       "path": "operations/project.work.read.json",
-      "bytes": 22262,
-      "sha256": "51d070968ec8b567765acecb7c8ddc83411fe222c469641b2679cc00a5cb1008"
+      "bytes": 7082,
+      "sha256": "03536eacf32e00c7a28831f2d9f88945c56f49c1709f1221f401c0f2565d74a8"
     },
     "protocol.describe": {
       "summary": "protocol.describe",
       "path": "operations/protocol.describe.json",
       "bytes": 2414,
-      "sha256": "bd603b057836e1d3977dc1d161341f1db32cb4f9f0013a359e190fa5836532de"
+      "sha256": "21f7acc209423d0c7a15b7a6c485f2be8e732c8dc4f4f7bcc9eb36e9168a8d77"
     },
     "protocol.validate": {
       "summary": "Check one operation body against its versioned schema without executing it: the same checks the server applies, reported with the edit each problem needs. Use it before a write whose shape is uncertain; it changes nothing and starts nothing.",
       "path": "operations/protocol.validate.json",
       "bytes": 1751,
-      "sha256": "62462798bd8f3e4bda6b810dab7b1362f68a1f3cd38eb83f2c42f3352c8d8634"
+      "sha256": "d25d2a0f9b7960e4bfe90b3185dfe9381788e6a35ba2a72b31f888403fb49d65"
     },
     "requirements.check": {
       "summary": "Probe only the explicitly declared R packages with bounded base R; no Core Host or project script starts.",
       "path": "operations/requirements.check.json",
-      "bytes": 2497,
-      "sha256": "8745d21033f1ef08d817731c9e72349351a60f90f18652f95841d90fbcd7f6f9"
+      "bytes": 1251,
+      "sha256": "75fa39ee113a09a0eb83b029a7bcc7c6533b4e726431518f5910fa94c8315dde"
     },
     "requirements.prepare": {
       "summary": "requirements.prepare",
       "path": "operations/requirements.prepare.json",
-      "bytes": 40429,
-      "sha256": "7e32b6311269887d49592e86f31fd784977616d0a2c4483004c64a4cf5b2008c"
+      "bytes": 619,
+      "sha256": "9eb71dbb269fc1da12dbf875d82663d58fe9bd4c829c84d3574f6f23120befb6"
     },
     "resource.capture": {
       "summary": "resource.capture",
       "path": "operations/resource.capture.json",
-      "bytes": 8867,
-      "sha256": "5aa9e13c1c40d0907dfc4445dc3458abaab75f2ce77ad1d7b5f57282726b581d"
+      "bytes": 2360,
+      "sha256": "6a22886e89be594d3086614c07042290b9f266c5f6cc2f4c5dbce5929b95f1f3"
     },
     "resource.list": {
       "summary": "resource.list",
       "path": "operations/resource.list.json",
-      "bytes": 6204,
-      "sha256": "3223084d9b4fecd1c8cc0d340c2d3e5986c769ac7a45e4b73b97e8791ae27be8"
+      "bytes": 224,
+      "sha256": "f8f7e36797c0750a97697869fbd33e3d1e535c4461eea9293b60dec3eb3d6de1"
     },
     "resource.read": {
       "summary": "resource.read",
       "path": "operations/resource.read.json",
-      "bytes": 4624,
-      "sha256": "b9512ff634048fee804f198b0cc4177d31e84f5be200022468829687c7b5eeee"
+      "bytes": 1285,
+      "sha256": "8011341885e68c140649e49802b3bd61f743e48903d59bbca1af362867444c47"
     },
     "resource.register": {
       "summary": "Declare scoped existing bytes and their type/schema at the supplied digest. This read and registration starts no runtime.",
       "path": "operations/resource.register.json",
-      "bytes": 9499,
-      "sha256": "55b96d0727e3f8035a8672f2b8718bdd58967046ea9ac7979511aaced9575e55"
+      "bytes": 742,
+      "sha256": "bd17366bf10d87e3f55972a35165091234c6109d6bc2a2bf6bb5682458696464"
     },
     "selection.set": {
       "summary": "selection.set",
       "path": "operations/selection.set.json",
-      "bytes": 1751,
-      "sha256": "668f0747111a2a8cf9021017095cb50149732453f0b2d1280fd0c68abdd54c2e"
+      "bytes": 669,
+      "sha256": "71005c36579c8dc90e7057eb8490ae113c1ff6d64cef6cd4cb9815fb753dbf66"
     },
     "session.browser.pair": {
       "summary": "session.browser.pair",
       "path": "operations/session.browser.pair.json",
       "bytes": 578,
-      "sha256": "357796489b6666de8d2d14f14692c3c01f3650afc3fe8feacd305f38743851d5"
+      "sha256": "83005b8ff0268d6eb9c1d46f0f501b6e19b0bf7056cd356fd1ef6f4cf8ad8e5d"
     },
     "session.browser.revoke": {
       "summary": "session.browser.revoke",
       "path": "operations/session.browser.revoke.json",
       "bytes": 591,
-      "sha256": "87d867bede7a77a4da3552ed3a94eae48b098e0d5355ec7109b9a0dca22bb1a6"
+      "sha256": "5c42396a7a169346cda25c1370d14f7d61c511c5098f0bfd3d1b9d15b88dbe64"
     },
     "session.connect": {
       "summary": "Person at this machine only: give Claude Code or Codex running outside Rho access to this project, then add Rho's MCP server with that Agent's own `mcp add` (Claude Code: for this project folder; Codex: in its user configuration). A grant whose connection still reaches this service is kept, so a connected session keeps working; a new grant the Agent refuses is removed. No message is sent and no Agent session starts.",
       "path": "operations/session.connect.json",
-      "bytes": 1976,
-      "sha256": "cf1e8d1024f68570a8d64d1327c843620b79a8c73e94eaddb6d7269df443c8ac"
+      "bytes": 1419,
+      "sha256": "140ea0e913eacfc16edc5c960448a0125661c632be6059350b59b39ae2ac760f"
     },
     "session.grant": {
       "summary": "session.grant",
       "path": "operations/session.grant.json",
       "bytes": 5822,
-      "sha256": "eec9e1471879351c66ce3b6d86f8406a6641406c740818d1d837f7fd447afdec"
+      "sha256": "133cdc3d0ff163ca430d3cfc049100dab58bf284ab02f9b847f4bc422ac24272"
     },
     "session.instructions": {
       "summary": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.",
       "path": "operations/session.instructions.json",
-      "bytes": 1057,
-      "sha256": "acc5dba3651bdd6db317d7a3062fd0d7f3dff3e1514d6d51c00a017c3d050181"
+      "bytes": 887,
+      "sha256": "f1e19f490c5f42317df7fc1b5ed5aaabce8a7707aa8c38bbd16b7f31abbca857"
     },
     "skill.list": {
       "summary": "List the application and enabled provider Skills shipped in the selected package. Skills guide discovery but do not grant authorization.",
       "path": "operations/skill.list.json",
-      "bytes": 2128,
-      "sha256": "9ff2a16f597b5dbdbffc42e8cda1f53429ee57f63ad0e7f50ba787d9fdfc39e3"
+      "bytes": 400,
+      "sha256": "6575238da04a08499e04a16ca5e9d0e64596adbcfc6f08d0377e2d209e26377f"
     },
     "skill.read": {
       "summary": "Read one versioned shipped Skill after checking its digest. A stale digest requires rereading instead of applying cached instructions.",
       "path": "operations/skill.read.json",
-      "bytes": 2236,
-      "sha256": "c0e968a23e17ed7cc4bbc648ddeba3ac177feb582fc6d9684f147ed91d183bcd"
+      "bytes": 828,
+      "sha256": "6f43e2263c05875d67d6651d1301c6358b4952b54f92012b16a4dc4ef5810479"
     },
     "skills.change": {
       "summary": "Record in a project skill when the person corrects a method or says how they work, or a failure's cause and fix are found: a new skill, a new text with a one-sentence reason and evidence, or its removal. Record how to work, never results. Made on the version read; the same changeId never writes twice.",
       "path": "operations/skills.change.json",
-      "bytes": 9295,
-      "sha256": "8ec590e328748de43d288bcaf15743d5965be2ebb13337ca2bf6dd253e7ac9aa"
+      "bytes": 1728,
+      "sha256": "429afbca9736c3979494df520726153ebf71f952c6266006a199c446cbe811c3"
     },
     "skills.list": {
       "summary": "The project's skills: how work is done here (the methods the person chose, the conventions they keep, the traps its work ran into), each a SKILL.md in .claude/skills that every Agent here reads, with what it is for and its newest change. Read before analysing.",
       "path": "operations/skills.list.json",
-      "bytes": 17145,
-      "sha256": "3d21ee889e3cf997b1460343df678960c349ea362b2acf43a4487e41ea08a456"
+      "bytes": 1215,
+      "sha256": "28218da0a09e5812c1aec359b32252aab5c8cbf73595b95cdf0e623ef94637cb"
     },
     "skills.read": {
       "summary": "One project skill's text and its changes, newest first: who made each, why, from what (cells, conversations, files) and the lines it added and removed, and what changed outside Rho since.",
       "path": "operations/skills.read.json",
-      "bytes": 10315,
-      "sha256": "b498289c5018cb3085db99fb063d960d5a6313d59f5853c6922d6cc6e443c0d9"
+      "bytes": 2188,
+      "sha256": "f0b2b65b341bf75bc39fc7559914f4317e4908607d53e098eda5719ecfe8f1f8"
     },
     "skills.undo": {
       "summary": "Put a project skill back as it was before its newest change, while the file is still as that change left it. The undo is a change of its own.",
       "path": "operations/skills.undo.json",
-      "bytes": 7858,
-      "sha256": "625b3d3f9d49a663e1dc9c1ecb22012ba3b7afdb1227afecc28f52653fb053ba"
+      "bytes": 870,
+      "sha256": "37a8efe1e23d90cfe939d5c563aa58626d742919f984f319312870be7de17354"
     },
     "task.map.declare": {
       "summary": "Agent only: conditionally declare task items, your own kind/state vocabulary (label, tone, optional role) and the next steps you will take. Rho shows next only from this declaration and never infers it.",
       "path": "operations/task.map.declare.json",
-      "bytes": 23679,
-      "sha256": "6016e7b6c3161f190ecea6f4a5bc4d455f596437398039c2fcf865c6a9db6583"
+      "bytes": 5074,
+      "sha256": "12f8f7f312629729ca220805d7cbace8c20411aa2bbc40d47da680188ca296ea"
     },
     "task.map.present": {
       "summary": "Change a map placement or item card form, its parameters (including a subset) or the focus. Shared by the Agent and people. An Agent change to a pinned target, or within agentFormIntervalMs of its last applied form change, is merged into one pending suggestion instead of applied; Agent changes stay attributed and revertible.",
       "path": "operations/task.map.present.json",
-      "bytes": 16174,
-      "sha256": "12bc074ac7b72834b621a72bb039bc47c33d6cde9d39f7a8e9f7f783e6e2946c"
+      "bytes": 1583,
+      "sha256": "431a56c001d0c530b23575ac0ccc568a9cbd3f845da7b6058537b67adc382dc5"
     },
     "task.map.read": {
       "summary": "Observe the task map: declared items, vocabulary, next steps, forms, pins and pending suggestions. Reading starts, resumes or reruns nothing.",
       "path": "operations/task.map.read.json",
-      "bytes": 15124,
-      "sha256": "437dbe43f70d482bf07871339901b6b7e41440a89e0fab4dfbb2cf6f0d1541c9"
+      "bytes": 363,
+      "sha256": "0ac7b34ac648ef37ee13bc52a7388820f86572d8950bce5c0d5dec6d867b4309"
     },
     "task.map.respond": {
       "summary": "Browser person only: pin or unpin what they see, revert an Agent form change (layout only, never the work), or accept/dismiss a pending suggestion.",
       "path": "operations/task.map.respond.json",
-      "bytes": 15954,
-      "sha256": "95b08f848f48a9d528f825cab6e1d6d06888e5d5831463cae267a78302f46e14"
+      "bytes": 1363,
+      "sha256": "ce5e6785505c9abb6155b381060a1da2b45362b207d6090e47f9a9cc14309048"
     },
     "task.routing.put": {
       "summary": "Control plane only: conditionally assign one task and business binding to this project without starting a native session.",
       "path": "operations/task.routing.put.json",
-      "bytes": 5591,
-      "sha256": "62fc9ba2a92c4cf3809eb7ad429cf118aae2b92392225c344ddb8aadad169188"
+      "bytes": 3846,
+      "sha256": "98ffdf79bb56c269f90972bc0ec079468c03da87c815894e28e06a6e13de9c8c"
     },
     "view.close": {
       "summary": "view.close",
       "path": "operations/view.close.json",
-      "bytes": 33452,
-      "sha256": "50be16f1f9f36920447a99c71dbbfc143726aa0edca47fe537954c163dd586ef"
+      "bytes": 845,
+      "sha256": "19a25db76ad8472b96f6ac4519cd9af7d5dd1e89907106ffa7dd95fc25c52635"
     },
     "view.observations.read": {
       "summary": "view.observations.read",
       "path": "operations/view.observations.read.json",
-      "bytes": 15432,
-      "sha256": "3fbae9d8289456f23207ad48c25627805a5bd7f86f8a49f16f15b06bb151c869"
+      "bytes": 2061,
+      "sha256": "23203f17167628273dce5a20193ac8cc6d370309b563b12774e203f0f2ca805b"
     },
     "view.observe": {
       "summary": "view.observe",
       "path": "operations/view.observe.json",
-      "bytes": 9443,
-      "sha256": "6bf52390e21890069dfb6d5b974f9151eaf91808048947ced137ba9ca1886b60"
+      "bytes": 215,
+      "sha256": "0b4560af35ab14b6af79e584ecd44e17222b50d4b39c9dbde3b4256ffb36167c"
     },
     "view.protection.set": {
       "summary": "view.protection.set",
       "path": "operations/view.protection.set.json",
-      "bytes": 25750,
-      "sha256": "46b70dca9e4a11f430f8c809aa70f982ba7bc387139c8668d24068b893089c75"
+      "bytes": 948,
+      "sha256": "316138637df4c08f5328e4717cf233a29ec8e6aa77777dfb731c54699ce142c6"
     },
     "workspace.enhance": {
       "summary": "Assigned presenter only: conditional display emphasis/title/plain Agent note using exact current generation, witness and observation. Does not modify business resources, feedback or protection.",
       "path": "operations/workspace.enhance.json",
-      "bytes": 8073,
-      "sha256": "deff53bb0bbd8503c592f0002e84c9ecc07b38fbb74c9fc6de1dd8a70a69134d"
+      "bytes": 2985,
+      "sha256": "42a2c9de4dc48e2f877c3f52c023f85bb4cf29aa4b7847e900d467fc0763a16d"
     },
     "workspace.export": {
       "summary": "workspace.export",
       "path": "operations/workspace.export.json",
       "bytes": 1108,
-      "sha256": "b5b02094ae51af0826863ba95a238c17f01eb80f0d9685b9cce12d65da0c8710"
+      "sha256": "bc3e5049b38c7026bb4a6930296fb1e9ab24fccddc1e853de19f2c74191193a5"
     },
     "workspace.observe": {
       "summary": "Assigned presenter only: bounded layout/basis/owner summary/visibility projection. No feedback, full documents or native trace. Reading starts no model or renderer.",
       "path": "operations/workspace.observe.json",
-      "bytes": 9612,
-      "sha256": "493d586f2fa42945a650bb8588ea39dcf70950e5aec795ea149283a0309c5063"
+      "bytes": 4070,
+      "sha256": "ceedaefed6328b12fd64d94fb0af0daeb19254e0386f10fd4fff7c07b7c6694a"
     },
     "workspace.preview.clear": {
       "summary": "Clear one or all declared Studio intent previews owned by this principal.",
       "path": "operations/workspace.preview.clear.json",
       "bytes": 812,
-      "sha256": "8cfea5d26014212a6c7141a5a336eced022474304bce5e9b952565cd681338fb"
+      "sha256": "a7346ac6e6f5c8df369d5d8e5cc058ba2863bf0a508fb75d889281f2955bf3d2"
     },
     "workspace.preview.set": {
       "summary": "Declare an explicit, auto-expiring Studio preview (an upcoming view tab, a planned table column, or pending row disposition tags) without modifying underlying files or data.",
       "path": "operations/workspace.preview.set.json",
-      "bytes": 4051,
-      "sha256": "b2bd8f23002617821aebe50aba8693ab5030ee32fb2527154a74483d81bd9140"
+      "bytes": 3751,
+      "sha256": "db55281795328d9f556eeae13d8a9ef04ce71acd48c1fa38cc2899814214b308"
     },
     "workspace.restore": {
       "summary": "workspace.restore",
       "path": "operations/workspace.restore.json",
-      "bytes": 6436,
-      "sha256": "2f2cef22d573e81ceca891790bc169bef238987d315394f341579a77bed69705"
+      "bytes": 6046,
+      "sha256": "f8b586e84b5f6e03e67d5072a2cbef6cf87bfc0d98aa85a22474568c1f86001b"
     },
     "workspace.save": {
       "summary": "workspace.save",
       "path": "operations/workspace.save.json",
-      "bytes": 9213,
-      "sha256": "55e1dd44e3c736da2b8ff761f9fdd245fccb0f7a4d0da72ba4b6b9afad546949"
+      "bytes": 2757,
+      "sha256": "283232ad48a261d9486c9e7683312db99d9af41a484a7fc71cfefebb2ab2db77"
     }
   }
 }

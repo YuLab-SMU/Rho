@@ -1,35 +1,26 @@
 {
   "method": "extension.install",
   "inputSchema": {
-    "type": "object",
+    "additionalProperties": false,
     "properties": {
-      "source": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 1024
-      },
-      "replace": {
-        "type": "string",
-        "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
-      },
       "expectedDigest": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
       },
       "market": {
-        "type": "object",
+        "additionalProperties": false,
         "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
-          },
           "expectedDigest": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "id": {
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$",
+            "type": "string"
           },
           "pluginId": {
-            "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
+            "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$",
+            "type": "string"
           }
         },
         "required": [
@@ -37,224 +28,25 @@
           "expectedDigest",
           "pluginId"
         ],
-        "additionalProperties": false
+        "type": "object"
+      },
+      "replace": {
+        "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$",
+        "type": "string"
+      },
+      "source": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
       }
     },
     "required": [
       "source"
     ],
-    "additionalProperties": false
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
-    "properties": {
-      "id": {
-        "type": "string",
-        "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
-      },
-      "name": {
-        "type": "string"
-      },
-      "version": {
-        "type": "string"
-      },
-      "title": {
-        "type": "string"
-      },
-      "description": {
-        "type": "string"
-      },
-      "digest": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
-      },
-      "source": {
-        "type": "string"
-      },
-      "sourceCommit": {
-        "type": "string"
-      },
-      "market": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
-          },
-          "title": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1024
-          },
-          "url": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 1024
-          },
-          "digest": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          },
-          "keywords": {
-            "type": "array",
-            "maxItems": 16,
-            "items": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 64
-            }
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "url",
-          "digest"
-        ],
-        "additionalProperties": false
-      },
-      "enabled": {
-        "type": "boolean"
-      },
-      "installedAt": {
-        "type": "string"
-      },
-      "manifest": {
-        "type": "object",
-        "properties": {
-          "apiVersion": {
-            "const": 1
-          },
-          "id": {
-            "type": "string",
-            "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
-          },
-          "title": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string"
-          },
-          "host": {
-            "type": "string"
-          },
-          "operations": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
-                },
-                "title": {
-                  "type": "string"
-                },
-                "description": {
-                  "type": "string"
-                },
-                "effect": {
-                  "enum": [
-                    "read",
-                    "native"
-                  ]
-                },
-                "methods": {
-                  "type": "array",
-                  "items": {
-                    "type": "string"
-                  }
-                },
-                "inputSchema": {
-                  "type": "object",
-                  "additionalProperties": true
-                }
-              },
-              "required": [
-                "id",
-                "title",
-                "description",
-                "effect",
-                "methods",
-                "inputSchema"
-              ],
-              "additionalProperties": true
-            }
-          },
-          "skills": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
-                },
-                "title": {
-                  "type": "string"
-                },
-                "file": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "id",
-                "title",
-                "file"
-              ],
-              "additionalProperties": true
-            }
-          },
-          "views": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
-                },
-                "title": {
-                  "type": "string"
-                },
-                "file": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "id",
-                "title",
-                "file"
-              ],
-              "additionalProperties": true
-            }
-          }
-        },
-        "required": [
-          "apiVersion",
-          "id",
-          "title",
-          "description",
-          "operations",
-          "skills",
-          "views"
-        ],
-        "additionalProperties": true
-      }
-    },
-    "required": [
-      "id",
-      "name",
-      "version",
-      "title",
-      "description",
-      "digest",
-      "source",
-      "enabled",
-      "installedAt",
-      "manifest"
-    ],
-    "additionalProperties": false
+    "$ref": "shared.json#/definitions/describeOutput_246ebc2e"
   },
   "description": "Local person/operator: install a trusted prebuilt npm package, local folder, tarball, or Git source. Lifecycle scripts are disabled. Replacement stages and checks the new package before switching; use replace and expectedDigest for updates."
 }

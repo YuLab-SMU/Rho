@@ -1,29 +1,28 @@
 {
   "method": "capability.configure",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "expectedVersion": {
-        "type": "integer",
-        "minimum": 0
-      },
       "changeId": {
-        "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "type": "string"
       },
       "enabled": {
-        "type": "array",
         "items": {
-          "type": "string",
-          "minLength": 1
+          "minLength": 1,
+          "type": "string"
         },
         "maxItems": 32,
+        "type": "array",
         "uniqueItems": true
+      },
+      "expectedVersion": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [
@@ -31,47 +30,44 @@
       "expectedVersion",
       "changeId",
       "enabled"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
-      "version": {
-        "type": "integer",
-        "minimum": 1
-      },
       "enabled": {
-        "type": "array",
         "items": {
-          "type": "string",
-          "minLength": 1
-        }
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
       },
       "receipt": {
-        "type": "object",
+        "additionalProperties": true,
         "properties": {
-          "changeId": {
-            "type": "string",
-            "minLength": 1
+          "at": {
+            "minLength": 1,
+            "type": "string"
           },
           "author": {
-            "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "type": "string"
           },
-          "version": {
-            "type": "integer",
-            "minimum": 1
+          "changeId": {
+            "minLength": 1,
+            "type": "string"
           },
           "enabled": {
-            "type": "array",
             "items": {
-              "type": "string",
-              "minLength": 1
-            }
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
           },
-          "at": {
-            "type": "string",
-            "minLength": 1
+          "version": {
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "required": [
@@ -81,7 +77,11 @@
           "enabled",
           "at"
         ],
-        "additionalProperties": true
+        "type": "object"
+      },
+      "version": {
+        "minimum": 1,
+        "type": "integer"
       }
     },
     "required": [
@@ -89,7 +89,7 @@
       "enabled",
       "receipt"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": "Persist the selected project plugins with a conditional version and idempotent changeId. This changes routing only; it installs no package, starts no runtime and cancels no work."
 }

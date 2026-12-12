@@ -416,7 +416,9 @@ HTTP/SSE parsing and snapshot-first reconnect reconciliation without Node files.
 
 [protocol/index.json](../protocol/index.json) publishes requests, responses, typed
 errors, events and resource declarations, one hashed file per operation under
-`protocol/operations/`. `protocol.describe` returns the same contract. Operations
+`protocol/operations/`. Individual operation files reference shared definitions in
+`protocol/operations/shared.json` (`$id: "shared.json"`), so standalone validators
+load `shared.json` first (`ajv.addSchema(shared)`). `protocol.describe` returns the same contract. Operations
 use authenticated `POST /api/v2/{operation}`, returning
 `{apiVersion:"2.0",ok:true,value}` or `{apiVersion:"2.0",ok:false,error}`.
 Documents, resources, compositions and event cursors have independent versions.

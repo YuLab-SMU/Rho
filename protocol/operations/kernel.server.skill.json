@@ -3,13 +3,13 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "name": {
         "maxLength": 128,
         "minLength": 1,
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       },
       "server": {
@@ -28,30 +28,7 @@
     "additionalProperties": false,
     "properties": {
       "access": {
-        "additionalProperties": false,
-        "properties": {
-          "list": {
-            "items": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 1,
-            "type": "array"
-          },
-          "read": {
-            "items": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 1,
-            "type": "array"
-          }
-        },
-        "required": [
-          "list",
-          "read"
-        ],
-        "type": "object"
+        "$ref": "shared.json#/definitions/access_3bdb02e1"
       },
       "bytes": {
         "minimum": 0,

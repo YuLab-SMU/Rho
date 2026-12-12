@@ -3,10 +3,6 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "cellId": {
         "pattern": "^k-[a-f0-9]{16}$",
         "type": "string"
@@ -38,6 +34,10 @@
         "minimum": 1,
         "type": "integer"
       },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
       "sha256": {
         "pattern": "^[a-f0-9]{64}$",
         "type": "string"
@@ -54,98 +54,7 @@
     "additionalProperties": false,
     "properties": {
       "selection": {
-        "additionalProperties": false,
-        "properties": {
-          "at": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "by": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "cellId": {
-            "pattern": "^k-[a-f0-9]{16}$",
-            "type": "string"
-          },
-          "changeId": {
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-            "type": "string"
-          },
-          "count": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "digest": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          },
-          "layers": {
-            "items": {
-              "additionalProperties": false,
-              "properties": {
-                "geom": {
-                  "type": "string"
-                },
-                "layer": {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "marks": {
-                  "minimum": 0,
-                  "type": "integer"
-                }
-              },
-              "required": [
-                "layer",
-                "geom",
-                "marks"
-              ],
-              "type": "object"
-            },
-            "type": "array"
-          },
-          "marks": {
-            "items": {
-              "pattern": "^\\d{1,4}\\.\\d{1,7}$",
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "note": {
-            "type": "string"
-          },
-          "path": {
-            "maxLength": 512,
-            "minLength": 1,
-            "type": "string"
-          },
-          "plot": {
-            "maximum": 64,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "selectionId": {
-            "pattern": "^f-[a-f0-9]{16}$",
-            "type": "string"
-          },
-          "sha256": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          }
-        },
-        "required": [
-          "selectionId",
-          "cellId",
-          "digest",
-          "by",
-          "at",
-          "changeId",
-          "note",
-          "count",
-          "layers"
-        ],
-        "type": "object"
+        "$ref": "shared.json#/definitions/selectionItem_4f35b9db"
       }
     },
     "required": [

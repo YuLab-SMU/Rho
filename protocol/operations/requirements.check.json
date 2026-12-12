@@ -4,37 +4,11 @@
     "additionalProperties": false,
     "properties": {
       "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
       "requirements": {
-        "items": {
-          "additionalProperties": false,
-          "properties": {
-            "minimumVersion": {
-              "pattern": "^[0-9]+([.-][0-9]+)*$",
-              "type": "string"
-            },
-            "package": {
-              "pattern": "^[A-Za-z][A-Za-z0-9.]*$",
-              "type": "string"
-            },
-            "source": {
-              "enum": [
-                "cran",
-                "bioconductor"
-              ]
-            }
-          },
-          "required": [
-            "package",
-            "source"
-          ],
-          "type": "object"
-        },
-        "maxItems": 64,
-        "type": "array",
-        "uniqueItems": true
+        "$ref": "shared.json#/definitions/requirements"
       }
     },
     "required": [
@@ -61,33 +35,7 @@
         "type": "object"
       },
       "requirements": {
-        "items": {
-          "additionalProperties": false,
-          "properties": {
-            "minimumVersion": {
-              "pattern": "^[0-9]+([.-][0-9]+)*$",
-              "type": "string"
-            },
-            "package": {
-              "pattern": "^[A-Za-z][A-Za-z0-9.]*$",
-              "type": "string"
-            },
-            "source": {
-              "enum": [
-                "cran",
-                "bioconductor"
-              ]
-            }
-          },
-          "required": [
-            "package",
-            "source"
-          ],
-          "type": "object"
-        },
-        "maxItems": 64,
-        "type": "array",
-        "uniqueItems": true
+        "$ref": "shared.json#/definitions/requirements"
       },
       "status": {
         "enum": [

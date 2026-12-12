@@ -1,67 +1,66 @@
 {
   "method": "workspace.enhance",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "taskId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "compositionId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "presenterBindingId": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
-      },
-      "presenterGeneration": {
-        "type": "integer",
-        "minimum": 1
-      },
-      "expectedVersion": {
-        "type": "integer",
-        "minimum": 1
-      },
-      "changeId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      "basisObservationId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
       "basisWitnessId": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
       },
-      "basisObservationId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      "changeId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "compositionId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
       "enhancement": {
-        "type": "object",
         "additionalProperties": false,
         "properties": {
           "emphasisViewId": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-          },
-          "title": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 80
+            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+            "type": "string"
           },
           "note": {
-            "type": "string",
+            "maxLength": 600,
             "minLength": 1,
-            "maxLength": 600
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
           }
         },
         "required": [
           "emphasisViewId"
-        ]
+        ],
+        "type": "object"
+      },
+      "expectedVersion": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "presenterBindingId": {
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "presenterGeneration": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "taskId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [
@@ -75,201 +74,32 @@
       "basisWitnessId",
       "basisObservationId",
       "enhancement"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "compositionId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "commitVersion": {
-        "type": "integer",
-        "minimum": 1
+        "minimum": 1,
+        "type": "integer"
+      },
+      "compositionId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
       "currentVersion": {
-        "type": "integer",
-        "minimum": 1
+        "minimum": 1,
+        "type": "integer"
       },
       "receipt": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "changeId": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-          },
-          "requestDigest": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          },
-          "author": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "changeId",
-          "requestDigest",
-          "author",
-          "version",
-          "at"
-        ]
+        "$ref": "shared.json#/definitions/receipt_68ad445c"
+      },
+      "visibility": {
+        "const": "not-observed-by-this-write"
       },
       "witness": {
-        "anyOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "witnessId": {
-                "type": "string",
-                "pattern": "^[a-f0-9]{64}$"
-              },
-              "projectId": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-              },
-              "taskId": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-              },
-              "compositionId": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-              },
-              "compositionVersion": {
-                "type": "integer",
-                "minimum": 1
-              },
-              "sourceEvent": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "adapterId": {
-                    "type": "string",
-                    "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-                  },
-                  "adapterEpoch": {
-                    "type": "string",
-                    "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-                  },
-                  "sourceSeq": {
-                    "type": "integer",
-                    "minimum": 0
-                  }
-                },
-                "required": [
-                  "adapterId",
-                  "adapterEpoch",
-                  "sourceSeq"
-                ]
-              },
-              "policyRef": {
-                "type": "string",
-                "pattern": "^[a-f0-9]{64}$"
-              },
-              "views": {
-                "type": "array",
-                "items": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "properties": {
-                    "viewId": {
-                      "type": "string",
-                      "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-                    },
-                    "component": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 128
-                    },
-                    "componentVersion": {
-                      "type": "string",
-                      "minLength": 1,
-                      "maxLength": 128
-                    },
-                    "resource": {
-                      "type": "object",
-                      "additionalProperties": false,
-                      "properties": {
-                        "id": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "version": {
-                          "type": "string",
-                          "pattern": "^[a-f0-9]{64}$"
-                        }
-                      },
-                      "required": [
-                        "id",
-                        "version"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "viewId",
-                    "component",
-                    "componentVersion",
-                    "resource"
-                  ]
-                },
-                "maxItems": 8,
-                "minItems": 1
-              },
-              "dataValidation": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "integrity": {
-                    "const": "hash-verified"
-                  },
-                  "shape": {
-                    "const": "typed-table-read"
-                  },
-                  "domain": {
-                    "const": "not-judged"
-                  }
-                },
-                "required": [
-                  "integrity",
-                  "shape",
-                  "domain"
-                ]
-              },
-              "at": {
-                "type": "string",
-                "format": "date-time"
-              }
-            },
-            "required": [
-              "witnessId",
-              "projectId",
-              "taskId",
-              "compositionId",
-              "compositionVersion",
-              "sourceEvent",
-              "policyRef",
-              "views",
-              "dataValidation",
-              "at"
-            ]
-          },
-          {
-            "type": "null"
-          }
-        ]
+        "$ref": "shared.json#/definitions/witness_2daf78e6"
       },
       "witnessState": {
         "enum": [
@@ -277,9 +107,6 @@
           "pending",
           "expired"
         ]
-      },
-      "visibility": {
-        "const": "not-observed-by-this-write"
       }
     },
     "required": [
@@ -290,7 +117,8 @@
       "witness",
       "witnessState",
       "visibility"
-    ]
+    ],
+    "type": "object"
   },
   "description": "Assigned presenter only: conditional display emphasis/title/plain Agent note using exact current generation, witness and observation. Does not modify business resources, feedback or protection."
 }

@@ -1,133 +1,50 @@
 {
   "method": "interaction.selection.set",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "scope": {
-        "oneOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "const": "caller"
-              }
-            },
-            "required": [
-              "kind"
-            ]
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "enum": [
-                  "view",
-                  "shared"
-                ]
-              },
-              "id": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-              }
-            },
-            "required": [
-              "kind",
-              "id"
-            ]
-          }
-        ]
+      "changeId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
       "expectedVersion": {
-        "type": "integer",
-        "minimum": 0
+        "minimum": 0,
+        "type": "integer"
       },
-      "changeId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "scope": {
+        "$ref": "shared.json#/definitions/scope_f9cea6d9"
       },
       "selection": {
         "oneOf": [
           {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "document": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "documentId": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "version": {
-                    "type": "integer",
-                    "minimum": 1
-                  },
-                  "from": {
-                    "type": "integer",
-                    "minimum": 0
-                  },
-                  "to": {
-                    "type": "integer",
-                    "minimum": 0
-                  }
-                },
-                "required": [
-                  "documentId",
-                  "version",
-                  "from",
-                  "to"
-                ]
-              }
-            },
-            "required": [
-              "document"
-            ]
+            "$ref": "shared.json#/definitions/schema_3e53d23d"
           },
           {
-            "type": "object",
             "additionalProperties": false,
             "properties": {
-              "resource": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "version": {
-                    "type": "string",
-                    "pattern": "^[a-f0-9]{64}$"
-                  }
-                },
-                "required": [
-                  "id",
-                  "version"
-                ]
-              },
               "entities": {
-                "type": "array",
                 "items": {
-                  "type": "string",
-                  "minLength": 1
+                  "minLength": 1,
+                  "type": "string"
                 },
-                "minItems": 1,
                 "maxItems": 1024,
+                "minItems": 1,
+                "type": "array",
                 "uniqueItems": true
+              },
+              "resource": {
+                "$ref": "shared.json#/definitions/resource_1056da89"
               }
             },
             "required": [
               "resource",
               "entities"
-            ]
+            ],
+            "type": "object"
           },
           {
             "type": "null"
@@ -141,222 +58,11 @@
       "expectedVersion",
       "changeId",
       "selection"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
-    "additionalProperties": false,
-    "properties": {
-      "key": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
-      },
-      "scope": {
-        "oneOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "const": "caller"
-              }
-            },
-            "required": [
-              "kind"
-            ]
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "enum": [
-                  "view",
-                  "shared"
-                ]
-              },
-              "id": {
-                "type": "string",
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-              }
-            },
-            "required": [
-              "kind",
-              "id"
-            ]
-          }
-        ]
-      },
-      "version": {
-        "type": "integer",
-        "minimum": 0
-      },
-      "selection": {
-        "oneOf": [
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "document": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "documentId": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "version": {
-                    "type": "integer",
-                    "minimum": 1
-                  },
-                  "from": {
-                    "type": "integer",
-                    "minimum": 0
-                  },
-                  "to": {
-                    "type": "integer",
-                    "minimum": 0
-                  }
-                },
-                "required": [
-                  "documentId",
-                  "version",
-                  "from",
-                  "to"
-                ]
-              }
-            },
-            "required": [
-              "document"
-            ]
-          },
-          {
-            "type": "object",
-            "additionalProperties": false,
-            "properties": {
-              "resource": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "minLength": 1
-                  },
-                  "version": {
-                    "type": "string",
-                    "pattern": "^[a-f0-9]{64}$"
-                  }
-                },
-                "required": [
-                  "id",
-                  "version"
-                ]
-              },
-              "entities": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "minItems": 1,
-                "maxItems": 1024
-              }
-            },
-            "required": [
-              "resource",
-              "entities"
-            ]
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "author": {
-        "type": "string",
-        "minLength": 1
-      },
-      "receipts": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "changeId": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-            },
-            "requestDigest": {
-              "type": "string",
-              "pattern": "^[a-f0-9]{64}$"
-            },
-            "version": {
-              "type": "integer",
-              "minimum": 1
-            },
-            "author": {
-              "type": "string",
-              "minLength": 1
-            },
-            "at": {
-              "type": "string",
-              "format": "date-time"
-            }
-          },
-          "required": [
-            "changeId",
-            "requestDigest",
-            "version",
-            "author",
-            "at"
-          ]
-        },
-        "maxItems": 256
-      },
-      "retainedFromVersion": {
-        "type": "integer",
-        "minimum": 1
-      },
-      "receipt": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "changeId": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-          },
-          "requestDigest": {
-            "type": "string",
-            "pattern": "^[a-f0-9]{64}$"
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 1
-          },
-          "author": {
-            "type": "string",
-            "minLength": 1
-          },
-          "at": {
-            "type": "string",
-            "format": "date-time"
-          }
-        },
-        "required": [
-          "changeId",
-          "requestDigest",
-          "version",
-          "author",
-          "at"
-        ]
-      }
-    },
-    "required": [
-      "key",
-      "scope",
-      "version",
-      "selection"
-    ]
+    "$ref": "shared.json#/definitions/readOutput_35c2dfee"
   },
   "description": null
 }

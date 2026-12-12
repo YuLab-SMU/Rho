@@ -1,7 +1,6 @@
 {
   "method": "project.source.pick",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
       "purpose": {
@@ -11,10 +10,11 @@
         ]
       }
     },
-    "required": []
+    "required": [],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
       "cancelled": {
         "type": "boolean"
@@ -22,26 +22,26 @@
       "selection": {
         "anyOf": [
           {
-            "type": "object",
+            "additionalProperties": true,
             "properties": {
-              "selectionId": {
-                "type": "string",
-                "minLength": 1
-              },
-              "id": {
-                "type": "string",
-                "minLength": 1
-              },
-              "root": {
-                "type": "string",
-                "minLength": 1
-              },
-              "name": {
-                "type": "string",
-                "minLength": 1
-              },
               "empty": {
                 "type": "boolean"
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "root": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "selectionId": {
+                "minLength": 1,
+                "type": "string"
               }
             },
             "required": [
@@ -50,7 +50,7 @@
               "root",
               "name"
             ],
-            "additionalProperties": true
+            "type": "object"
           },
           {
             "type": "null"
@@ -62,7 +62,7 @@
       "cancelled",
       "selection"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": null
 }

@@ -1,48 +1,37 @@
 {
   "method": "workspace.restore",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
       "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
       "source": {
-        "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "type": "string"
       }
     },
     "required": [
       "projectId",
       "source"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
     "additionalProperties": true,
     "properties": {
-      "sourceProjectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "execution": {
-        "const": "not-replayed"
-      },
-      "retainedArchive": {
-        "type": "string",
-        "minLength": 1
-      },
-      "documents": {
-        "type": "array",
-        "maxItems": 64,
+      "annotations": {
         "items": {
-          "type": "object",
-          "additionalProperties": true,
+          "additionalProperties": false,
           "properties": {
-            "documentId": {
-              "type": "string",
-              "pattern": "^[a-f0-9]{64}$"
+            "annotationId": {
+              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "type": "string"
+            },
+            "owner": {
+              "minLength": 1,
+              "type": "string"
             },
             "state": {
               "enum": [
@@ -51,71 +40,48 @@
                 "unavailable",
                 "missing"
               ]
-            },
-            "owner": {
-              "type": "string",
-              "minLength": 1
             }
           },
           "required": [
-            "documentId",
+            "annotationId",
             "state"
-          ]
-        }
+          ],
+          "type": "object"
+        },
+        "type": "array"
       },
-      "resources": {
-        "type": "array",
-        "maxItems": 1024,
-        "items": {
-          "type": "object",
-          "additionalProperties": true,
-          "properties": {
-            "resource": {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "version": {
-                  "type": "string",
-                  "pattern": "^[a-f0-9]{64}$"
-                }
-              },
-              "required": [
-                "id",
-                "version"
-              ]
+      "capabilities": {
+        "additionalProperties": false,
+        "properties": {
+          "missing": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
             },
-            "state": {
-              "enum": [
-                "available",
-                "conflict",
-                "unavailable",
-                "missing"
-              ]
-            },
-            "owner": {
-              "type": "string",
-              "minLength": 1
-            }
+            "type": "array"
           },
-          "required": [
-            "state"
-          ]
-        }
+          "state": {
+            "enum": [
+              "available",
+              "conflict",
+              "unavailable",
+              "missing"
+            ]
+          }
+        },
+        "required": [
+          "state",
+          "missing"
+        ],
+        "type": "object"
       },
       "compositions": {
-        "type": "array",
-        "maxItems": 64,
         "items": {
-          "type": "object",
           "additionalProperties": true,
           "properties": {
             "compositionId": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "type": "string"
             },
             "state": {
               "enum": [
@@ -126,77 +92,88 @@
               ]
             },
             "views": {
-              "type": "integer",
-              "minimum": 0
+              "minimum": 0,
+              "type": "integer"
             }
           },
           "required": [
             "compositionId",
             "state"
-          ]
-        }
-      },
-      "selection": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "state": {
-            "enum": [
-              "available",
-              "conflict",
-              "unavailable",
-              "missing"
-            ]
-          },
-          "reference": {
-            "type": [
-              "object",
-              "null"
-            ]
-          },
-          "reason": {
-            "type": "string",
-            "minLength": 1
-          }
+          ],
+          "type": "object"
         },
-        "required": [
-          "state"
-        ]
+        "maxItems": 64,
+        "type": "array"
       },
-      "capabilities": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "state": {
-            "enum": [
-              "available",
-              "conflict",
-              "unavailable",
-              "missing"
-            ]
-          },
-          "missing": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "minLength": 1
+      "contexts": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "contextId": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            "owner": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "available",
+                "conflict",
+                "unavailable",
+                "missing"
+              ]
             }
-          }
+          },
+          "required": [
+            "contextId",
+            "state"
+          ],
+          "type": "object"
         },
-        "required": [
-          "state",
-          "missing"
-        ]
+        "type": "array"
+      },
+      "documents": {
+        "items": {
+          "additionalProperties": true,
+          "properties": {
+            "documentId": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            "owner": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "state": {
+              "enum": [
+                "available",
+                "conflict",
+                "unavailable",
+                "missing"
+              ]
+            }
+          },
+          "required": [
+            "documentId",
+            "state"
+          ],
+          "type": "object"
+        },
+        "maxItems": 64,
+        "type": "array"
+      },
+      "execution": {
+        "const": "not-replayed"
       },
       "interactions": {
-        "type": "array",
         "items": {
-          "type": "object",
           "additionalProperties": false,
           "properties": {
             "key": {
-              "type": "string",
-              "pattern": "^[a-f0-9]{64}$"
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
             },
             "state": {
               "enum": [
@@ -210,18 +187,21 @@
           "required": [
             "key",
             "state"
-          ]
-        }
+          ],
+          "type": "object"
+        },
+        "type": "array"
       },
-      "annotations": {
-        "type": "array",
+      "resources": {
         "items": {
-          "type": "object",
-          "additionalProperties": false,
+          "additionalProperties": true,
           "properties": {
-            "annotationId": {
-              "type": "string",
-              "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+            "owner": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "resource": {
+              "$ref": "shared.json#/definitions/resource_1056da89"
             },
             "state": {
               "enum": [
@@ -230,46 +210,50 @@
                 "unavailable",
                 "missing"
               ]
-            },
-            "owner": {
-              "type": "string",
-              "minLength": 1
             }
           },
           "required": [
-            "annotationId",
             "state"
-          ]
-        }
+          ],
+          "type": "object"
+        },
+        "maxItems": 1024,
+        "type": "array"
       },
-      "contexts": {
-        "type": "array",
-        "items": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "contextId": {
-              "type": "string",
-              "pattern": "^[a-f0-9]{64}$"
-            },
-            "state": {
-              "enum": [
-                "available",
-                "conflict",
-                "unavailable",
-                "missing"
-              ]
-            },
-            "owner": {
-              "type": "string",
-              "minLength": 1
-            }
+      "retainedArchive": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "selection": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "minLength": 1,
+            "type": "string"
           },
-          "required": [
-            "contextId",
-            "state"
-          ]
-        }
+          "reference": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "state": {
+            "enum": [
+              "available",
+              "conflict",
+              "unavailable",
+              "missing"
+            ]
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "type": "object"
+      },
+      "sourceProjectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [
@@ -278,7 +262,8 @@
       "documents",
       "resources",
       "compositions"
-    ]
+    ],
+    "type": "object"
   },
   "description": null
 }

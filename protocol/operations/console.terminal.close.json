@@ -4,8 +4,8 @@
     "additionalProperties": false,
     "properties": {
       "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
       "terminalId": {
         "pattern": "^t-[a-f0-9]{16}$",
@@ -19,156 +19,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "additionalProperties": false,
-    "properties": {
-      "terminal": {
-        "additionalProperties": false,
-        "properties": {
-          "by": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "bytes": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "cols": {
-            "maximum": 500,
-            "minimum": 2,
-            "type": "integer"
-          },
-          "cwd": {
-            "type": "string"
-          },
-          "endedAt": {
-            "anyOf": [
-              {
-                "minLength": 1,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "exit": {
-            "anyOf": [
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "code": {
-                    "anyOf": [
-                      {
-                        "type": "integer"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  },
-                  "signal": {
-                    "anyOf": [
-                      {
-                        "type": "string"
-                      },
-                      {
-                        "type": "null"
-                      }
-                    ]
-                  }
-                },
-                "required": [
-                  "code",
-                  "signal"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "kept": {
-            "minimum": 0,
-            "type": "integer"
-          },
-          "problem": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "recording": {
-            "type": "boolean"
-          },
-          "rows": {
-            "maximum": 300,
-            "minimum": 1,
-            "type": "integer"
-          },
-          "shell": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "startedAt": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "terminalId": {
-            "pattern": "^t-[a-f0-9]{16}$",
-            "type": "string"
-          },
-          "typedBy": {
-            "anyOf": [
-              {
-                "additionalProperties": false,
-                "properties": {
-                  "at": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "by": {
-                    "minLength": 1,
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "by",
-                  "at"
-                ],
-                "type": "object"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "required": [
-          "terminalId",
-          "by",
-          "shell",
-          "cwd",
-          "cols",
-          "rows",
-          "startedAt",
-          "endedAt",
-          "exit",
-          "bytes",
-          "kept",
-          "problem"
-        ],
-        "type": "object"
-      }
-    },
-    "required": [
-      "terminal"
-    ],
-    "type": "object"
+    "$ref": "shared.json#/definitions/closeOutput_5270acc2"
   },
   "description": "Hang up the terminal's shell, as closing a terminal window does. An Agent closes only the terminals it opened."
 }

@@ -1,24 +1,23 @@
 {
   "method": "evidence.export",
   "inputSchema": {
-    "type": "object",
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "annotationId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
-      "exportId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       },
       "expectedDigest": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "exportId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [
@@ -26,31 +25,32 @@
       "annotationId",
       "exportId",
       "expectedDigest"
-    ]
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "type": "object",
+    "additionalProperties": true,
     "properties": {
       "destination": {
-        "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "type": "string"
+      },
+      "files": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "gaps": {
+        "items": {
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "manifestDigest": {
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
       },
       "state": {
         "const": "complete"
-      },
-      "files": {
-        "type": "integer",
-        "minimum": 0
-      },
-      "manifestDigest": {
-        "type": "string",
-        "pattern": "^[a-f0-9]{64}$"
-      },
-      "gaps": {
-        "type": "array",
-        "items": {
-          "type": "string"
-        }
       }
     },
     "required": [
@@ -60,7 +60,7 @@
       "manifestDigest",
       "gaps"
     ],
-    "additionalProperties": true
+    "type": "object"
   },
   "description": null
 }

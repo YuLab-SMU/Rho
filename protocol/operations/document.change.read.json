@@ -3,12 +3,12 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
-      "projectId": {
-        "type": "string",
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
-      },
       "documentId": {
         "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       },
       "targetChangeId": {
@@ -27,136 +27,13 @@
     "additionalProperties": false,
     "properties": {
       "after": {
-        "additionalProperties": false,
-        "properties": {
-          "content": {
-            "type": "string"
-          },
-          "digest": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          },
-          "version": {
-            "minimum": 1,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "digest",
-          "content"
-        ],
-        "type": "object"
+        "$ref": "shared.json#/definitions/after_0642b166"
       },
       "before": {
-        "additionalProperties": false,
-        "properties": {
-          "content": {
-            "type": "string"
-          },
-          "digest": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          },
-          "version": {
-            "minimum": 1,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "version",
-          "digest",
-          "content"
-        ],
-        "type": "object"
+        "$ref": "shared.json#/definitions/after_0642b166"
       },
       "change": {
-        "additionalProperties": false,
-        "properties": {
-          "afterDigest": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          },
-          "at": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "author": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "beforeDigest": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          },
-          "changeId": {
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-            "type": "string"
-          },
-          "groupId": {
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-            "type": "string"
-          },
-          "kind": {
-            "enum": [
-              "edit",
-              "undo",
-              "undo-own",
-              "revert"
-            ]
-          },
-          "requestDigest": {
-            "pattern": "^[a-f0-9]{64}$",
-            "type": "string"
-          },
-          "revertedBy": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "reverts": {
-            "items": {
-              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-              "type": "string"
-            },
-            "type": "array",
-            "uniqueItems": true
-          },
-          "revision": {
-            "minimum": 1,
-            "type": "integer"
-          },
-          "undoGroup": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "version": {
-            "minimum": 1,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "changeId",
-          "requestDigest",
-          "author",
-          "kind",
-          "undoGroup",
-          "groupId",
-          "version",
-          "revision",
-          "at",
-          "beforeDigest",
-          "afterDigest",
-          "reverts",
-          "revertedBy"
-        ],
-        "type": "object"
+        "$ref": "shared.json#/definitions/change_454fd112"
       },
       "documentId": {
         "pattern": "^[a-f0-9]{64}$",
