@@ -589,7 +589,7 @@ export class WorkLayersService {
         for (const snap of rec.snapshots ?? []) {
           const obsAt = Date.parse(snap.observedAt);
           if (!Number.isFinite(obsAt)) continue;
-          keptByPath.set(rec.path, [...(keptByPath.get(rec.path) ?? []), { at: obsAt, resource: snap.resource }]);
+          keptByPath.set(rec.path, [...(keptByPath.get(rec.path) ?? []), { at: obsAt, resource: snap.resource, turn: turnKey }]);
           if (rec.path === projectNotesPath && snap.resource?.id && snap.resource?.version) {
             const snapText = await readCapturedNotesText(snap.resource);
             if (snapText !== null) {
@@ -705,13 +705,24 @@ export class WorkLayersService {
     project: PathScope & { id: string; name?: string },
     maxTokens = 350,
     ports: LiveProjectPorts = {},
-  ): Promise<{ digest: string; revision: string; tokens: number }> {
+  ): Promise<{ digest: string; revision: string; tokens: number; hasPriorWork: boolean }> {
     const { hot } = await this.syncProject(project, ports);
     const openNotes = ports.readOpenNotes
       ? await ports.readOpenNotes()
       : await readOpenAnnotationSummaries(project.root);
+    const rootNode = hot.layers.nodes.get(hot.layers.root);
+    const hasCompletedOrClaimedLine = (rootNode?.children ?? []).some(id => {
+      const l = hot.layers.nodes.get(id);
+      return Boolean(l && (!l.quiet || !l.running || l.steps > 0));
+    });
+    const hasPriorWork = Boolean(
+      hasCompletedOrClaimedLine
+      || (rootNode?.steps ?? 0) > 0
+      || hot.layers.claims.length > 0
+      || openNotes.length > 0,
+    );
     const text = hot.formatDigest(maxTokens, openNotes);
     const { estimateTokens } = await import('./hot-graph.js');
-    return { digest: text, revision: hot.revision, tokens: estimateTokens(text) };
+    return { digest: text, revision: hot.revision, tokens: estimateTokens(text), hasPriorWork };
   }
 }

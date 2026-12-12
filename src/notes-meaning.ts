@@ -499,7 +499,7 @@ function describedAs(statement: Statement, path: string) {
 }
 
 export interface NotesVersion { text: string; at: number; turn: string; conversationId: string; resource: { id: string; version: string } }
-export interface KeptVersion { at: number; resource: { id: string; version: string } }
+export interface KeptVersion { at: number; resource: { id: string; version: string }; turn?: string }
 export interface StaleChangeAttribution {
   stepId: string;
   title: string;

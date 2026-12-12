@@ -215,6 +215,7 @@ export interface ConversationPorts {
   grant(project: Project, conversation: { id: string; title: string; client: string }): Promise<{ file: string; principal: string }>;
   directory(project: Project): Promise<string>;
   changed(project: Project, conversationId: string): Promise<void>;
+  turnSettled?(project: Project, conversationId: string): Promise<void>;
   // Local Claude Code plugin directories a Claude session loads: skills and hooks of the selected plugins.
   claudePlugins?(project: Project): Promise<string[]>;
   // Bounded `<rho_work_state_digest>` summary of project work lines and stale claims for session orientation.
@@ -896,6 +897,7 @@ export class Conversations {
         this.cancelPermissions(project, c);
         const pending = this.flushes.get(project.id + '/' + c.id); if (pending) { clearTimeout(pending); this.flushes.delete(project.id + '/' + c.id); }
         await this.serial(project.id, () => this.write(project, c)).catch(() => {});
+        await this.ports.turnSettled?.(project, c.id).catch(() => {});
         this.live.delete(key);
         const entry = this.drivers.get(project.id + '/' + c.id);
         if (entry) { entry.timer = setTimeout(() => void this.serial('driver-pool', async () => {
@@ -944,7 +946,7 @@ export class Conversations {
         : (await this.ports.workDigest?.(project).catch(() => '') ?? '');
       const notesBlock = process.env.RHO_DISABLE_NOTES_INSTRUCTIONS === '1'
         ? ''
-        : notesInstructions(c.id, { notebook: !!this.ports.notebook?.() });
+        : notesInstructions(c.id, { notebook: !!this.ports.notebook?.(), workGraph: process.env.RHO_DISABLE_WORK_GRAPH !== '1' });
       const instructions = [notesBlock, digestBlock].filter(Boolean).join('\n\n');
       const common = { cwd: project.root, mcpServers, limits: this.limits, sessionId: c.acpSessionId, ...(!c.acpSessionId && c.forkFrom ? { forkFrom: c.forkFrom } : {}), config: c.config, instructions, ...observed };
       // A conversation started before Rho kept its ACP command uses the one named at this start.

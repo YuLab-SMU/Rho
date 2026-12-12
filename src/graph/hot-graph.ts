@@ -352,6 +352,10 @@ export class HotWorkGraph {
     const allLines = root.children
       .map(id => this.layers.nodes.get(id)!)
       .filter(l => l && (cutoff === Infinity || l.start <= cutoff));
+    // Order running & most-recent work lines first so bounded page-1 overviews never drop active/recent stages.
+    const orderedLines = [...allLines].sort(
+      (a, b) => Number(b.running) - Number(a.running) || b.end - a.end || b.start - a.start,
+    );
 
     const claimSummaries = this.layers.claims
       .filter(c => cutoff === Infinity || (c.substantiveAt ?? c.trace?.written?.at ?? 0) <= cutoff)
@@ -448,7 +452,7 @@ export class HotWorkGraph {
       for (const sc of staleItems.slice(0, maxStale)) {
         topoLines.push(`⚠ ${sc.id}: "${clipText(sc.preview, 64)}" <= ${sc.stalePaths.join(', ')}`);
       }
-      const nextCursor = this.encodeCursor(offset + linesSlice.length, allLines.length, 'overview');
+      const nextCursor = this.encodeCursor(offset + linesSlice.length, orderedLines.length, 'overview');
       return {
         mode: 'overview',
         revision: this.revision,
@@ -462,14 +466,14 @@ export class HotWorkGraph {
         },
         openTodos,
         ...(openTodosAll.length > openTodos.length ? { totalOpenTodos: openTodosAll.length } : {}),
-        totalLines: allLines.length,
+        totalLines: orderedLines.length,
         truncated: nextCursor !== null,
         nextCursor,
         topology: topoLines.join('\n'),
       };
     };
 
-    const candidateLines = allLines.slice(offset, offset + limit).map(buildLine);
+    const candidateLines = orderedLines.slice(offset, offset + limit).map(buildLine);
     let payload = buildPayload(candidateLines, 6, 8, 5, 96, true);
     if (!explicitLimit && Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES) {
       // Tighten secondary sections first so all active work lines still fit on page 1 when possible.
@@ -824,39 +828,55 @@ export class HotWorkGraph {
       const end = Math.min(clean.length, start + max);
       return (start > 0 ? '…' : '') + clean.slice(start, end) + (end < clean.length ? '…' : '');
     };
-    const pageHits = combined.slice(offset, offset + limit).map(entry => {
+    const SEARCH_MAX_BYTES = 12288;
+    const allMatchingHits = combined.slice(offset, offset + limit).map(entry => {
       const doc = this.searchDocs.get(entry.id) ?? this.searchDocs.get('file:' + entry.id);
       const fullSnippet = [doc?.claim, doc?.said, doc?.body].filter(Boolean).join(' · ') || doc?.title || '';
       return {
         id: entry.id,
         kind: doc?.docKind ?? 'step',
-        title: doc?.title ?? entry.id,
+        title: clipText(doc?.title ?? entry.id, 96),
         ...(doc?.path ? { path: doc.path } : {}),
         ...(doc?.lineId ? { lineId: doc.lineId } : {}),
-        snippet: snippetAround(fullSnippet, q, 200),
+        snippet: snippetAround(fullSnippet, q, 140),
         score: entry.score,
         at: isoOrNull(doc?.at),
       };
     });
 
-    const nextCursor = this.encodeCursor(offset + limit, combined.length, `search:${q}`);
-    const topo: string[] = [
-      `[WorkGraph Search] query="${redactSecrets(q)}" hits=${combined.length} showing=[${offset}..${offset + pageHits.length}]`,
-    ];
-    for (const h of pageHits) {
-      topo.push(`  ├─ [${h.kind}] ${h.id} "${clipText(h.title, 80)}"${h.lineId ? ` (in ${h.lineId})` : ''} score=${h.score}`);
-    }
-
-    return {
-      mode: 'search',
-      revision: this.revision,
-      query: redactSecrets(q),
-      hits: pageHits,
-      totalHits: combined.length,
-      truncated: nextCursor !== null,
-      nextCursor,
-      topology: topo.join('\n'),
+    const buildSearchPayload = (hitsSlice: typeof allMatchingHits) => {
+      const nextCursor = this.encodeCursor(offset + hitsSlice.length, combined.length, `search:${q}`);
+      const topo: string[] = [
+        `[WorkGraph Search] query="${redactSecrets(q)}" hits=${combined.length} showing=[${offset}..${offset + hitsSlice.length}]`,
+      ];
+      for (const h of hitsSlice.slice(0, 10)) {
+        topo.push(`  ├─ [${h.kind}] ${h.id} "${clipText(h.title, 72)}"${h.lineId ? ` (in ${h.lineId})` : ''} score=${h.score}`);
+      }
+      if (hitsSlice.length > 10) topo.push(`  └─ ... +${hitsSlice.length - 10} more hits in page`);
+      return {
+        mode: 'search',
+        revision: this.revision,
+        query: redactSecrets(q),
+        hits: hitsSlice,
+        totalHits: combined.length,
+        truncated: nextCursor !== null,
+        nextCursor,
+        topology: topo.join('\n'),
+      };
     };
+
+    let searchPayload = buildSearchPayload(allMatchingHits);
+    if (Buffer.byteLength(JSON.stringify(searchPayload)) > SEARCH_MAX_BYTES && allMatchingHits.length > 1) {
+      let lo = 1, hi = allMatchingHits.length;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        const trial = buildSearchPayload(allMatchingHits.slice(0, mid));
+        if (Buffer.byteLength(JSON.stringify(trial)) <= SEARCH_MAX_BYTES) lo = mid;
+        else hi = mid - 1;
+      }
+      searchPayload = buildSearchPayload(allMatchingHits.slice(0, lo));
+    }
+    return searchPayload;
   }
 
   formatDigest(
@@ -891,29 +911,33 @@ export class HotWorkGraph {
 
     // Priority 0: Open sticky notes (handed-off & unread first) so Agents immediately see human comments.
     const rankedNotes = [...openNotes].sort((a, b) => Number(b.handedOff) - Number(a.handedOff) || Number(b.unread) - Number(a.unread));
-    for (const note of rankedNotes.slice(0, 4)) {
+    for (const note of rankedNotes.slice(0, 3)) {
       const tag = note.handedOff ? (note.unread ? '[HANDED-OFF,UNREAD] ' : '[HANDED-OFF] ') : note.unread ? '[UNREAD] ' : '';
       if (!tryAppend(`NOTE ${note.annotationId} ${tag}(${clipText(note.anchorSummary, 40)}): "${clipText(redactSecrets(note.preview), 72)}"`)) break;
     }
 
-    // Priority 1: Stale claims & failed/running warnings
-    for (const sc of staleClaims.slice(0, 4)) {
-      const causes = sc.staleFiles
-        .map(sf => sf.changedByStep ? `${sf.path}<-${sf.changedByStep.stepId}` : `${sf.path}(${sf.reason})`)
-        .join(', ');
-      if (!tryAppend(`STALE ${sc.id}: "${clipText(sc.text, 72)}" [${causes}]`)) break;
-    }
-
-    // Priority 2: Active work lines (most recent first)
+    // Priority 1: Top 3 most recent active work lines (guaranteed orientation on recent outputs before stale list).
     const sortedActive = [...activeLines].sort((a, b) => b.end - a.end);
-    for (const l of sortedActive.slice(0, 5)) {
+    const appendWorkLine = (l: WorkNode): boolean => {
       const lf = lineFiles(this.layers, l.id);
       const outputs = lf.made.slice(-3).map(f => f.path).join(', ');
       const tag = l.running ? '[RUNNING] ' : l.failed > 0 ? `[failed:${l.failed}] ` : '';
-      if (!tryAppend(`Line ${l.id}: ${tag}"${clipText(l.title, 54)}" (${l.steps}s${outputs ? ` -> ${outputs}` : ''})`)) break;
+      return tryAppend(`Line ${l.id}: ${tag}"${clipText(l.title, 54)}" (${l.steps}s${outputs ? ` -> ${outputs}` : ''})`);
+    };
+    for (const l of sortedActive.slice(0, 3)) {
+      if (!appendWorkLine(l)) break;
     }
 
-    // Priority 3: Open To-dos from project-notes.md
+    // Priority 2: Stale claims (compact path pointers; full step attribution is 1 call away via `{ claimId }`).
+    for (const sc of staleClaims.slice(0, 3)) {
+      const causes = sc.staleFiles.slice(0, 3).map(sf => sf.path).join(', ');
+      if (!tryAppend(`STALE ${sc.id}: "${clipText(sc.text, 64)}" [${causes}]`)) break;
+    }
+
+    // Priority 3: Additional recent active work lines & open To-dos from project-notes.md.
+    for (const l of sortedActive.slice(3, 5)) {
+      if (!appendWorkLine(l)) break;
+    }
     for (const l of sortedActive) {
       for (const s of l.section?.statements ?? []) {
         if (s.kind === 'todo' && !s.done) {

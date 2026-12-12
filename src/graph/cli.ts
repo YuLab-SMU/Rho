@@ -139,12 +139,16 @@ export async function graphCli(args: string[]): Promise<number> {
       }
       const res = await service.digest(project, maxTokens, coldPorts);
       if (values['hook-json']) {
-        process.stdout.write(JSON.stringify({
-          hookSpecificOutput: {
-            hookEventName: 'SessionStart',
-            additionalContext: res.digest,
-          },
-        }) + '\n');
+        process.stdout.write(JSON.stringify(
+          res.hasPriorWork
+            ? {
+                hookSpecificOutput: {
+                  hookEventName: 'SessionStart',
+                  additionalContext: res.digest,
+                },
+              }
+            : {},
+        ) + '\n');
       } else if (values.json) {
         process.stdout.write(JSON.stringify(res) + '\n');
       } else {

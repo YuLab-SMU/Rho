@@ -314,25 +314,44 @@ export function reconcileNotesLedger(options: {
 
       // Bind each referenced path to its captured version, content SHA-256 and disk signature
       // at `substantiveAt`, and check for post-`substantiveAt` changes + exact `changedByStep` attribution.
+      const isHexSha256 = (v: string | null | undefined): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
       const nextBound: Record<string, BoundResourceEntry> = {};
       const traceFiles: Trace['files'] = allPaths.map(path => {
         const kept = [...options.keptOf(path)].sort((a, b) => a.at - b.at);
         const priorEntry = boundMap[path];
         const priorBound = priorEntry?.kept ?? null;
-        const bound = priorBound
-          ?? [...kept].reverse().find(k => k.at <= substantiveAt + 1000)
-          ?? (snapHit ? null : kept.at(-1) ?? null);
+        // Co-authored outputs finalized later inside the exact same `substantiveTurn` (after an earlier
+        // in-turn notes edit) belong to the turn's own substantiation, not a post-hoc invalidation.
+        const latestInSubstantiveTurn = substantiveTurn
+          ? [...kept].reverse().find(k => k.turn === substantiveTurn) ?? null
+          : null;
+        const bound = (latestInSubstantiveTurn && (!priorBound || priorBound.turn === substantiveTurn || priorBound.at <= latestInSubstantiveTurn.at))
+          ? latestInSubstantiveTurn
+          : (priorBound
+            ?? [...kept].reverse().find(k => k.at <= substantiveAt + 1000)
+            ?? (snapHit ? null : kept.at(-1) ?? null));
         const currentDiskSig = options.diskSigOf?.(path) ?? null;
         const currentSha256 = options.contentHashOf?.(path) ?? null;
 
         const diskChanged = options.changedAt(path);
         const lastKept = kept.at(-1);
-        const postMakers = (options.makersByPath.get(path) ?? []).filter(m => m.at > substantiveAt + 1000);
+        const baselineAt = Math.max(bound?.at ?? 0, substantiveAt);
+        const postKept = bound
+          ? kept.filter(k => (!substantiveTurn || !k.turn || k.turn !== substantiveTurn) && k.at > baselineAt + 1000 && k.resource.version !== bound.resource.version)
+          : [];
+        const postMakers = (options.makersByPath.get(path) ?? []).filter(m =>
+          (!substantiveTurn || !m.turn || m.turn !== substantiveTurn) && m.at > baselineAt + 1000,
+        );
         const latestMaker = postMakers.at(-1) ?? null;
-        // Prefer deterministic content SHA-256 when available so mtime-only touches (e.g. git checkout)
-        // never trigger false staleness, while rapid sub-second content edits are caught immediately.
-        const hasShaPair = Boolean(priorEntry?.sha256 && currentSha256);
-        const contentHashChanged = hasShaPair && currentSha256 !== priorEntry!.sha256;
+
+        // Prefer deterministic content SHA-256 (including 64-hex `bound.resource.version`) when available
+        // so mtime-only touches or idempotent verification re-runs that produce identical bytes never trigger
+        // false staleness, while any real byte change (<100ms or external) is caught immediately.
+        const boundVersionSha = isHexSha256(bound?.resource?.version) ? bound!.resource.version : null;
+        const promotedSameTurn = Boolean(bound && latestInSubstantiveTurn && bound.resource.version === latestInSubstantiveTurn.resource.version && boundVersionSha);
+        const effectiveBirthSha = promotedSameTurn ? boundVersionSha : (priorEntry?.sha256 ?? boundVersionSha);
+        const hasShaPair = Boolean(effectiveBirthSha && currentSha256);
+        const contentHashChanged = hasShaPair && currentSha256 !== effectiveBirthSha;
         const diskSigChanged = !hasShaPair
           && priorEntry?.diskSig !== undefined
           && priorEntry.diskSig !== null
@@ -340,19 +359,41 @@ export function reconcileNotesLedger(options: {
           && currentDiskSig !== priorEntry.diskSig;
 
         let later: Trace['files'][number]['later'] = false;
-        if (bound) {
-          if (kept.some(k => k.at > Math.max(bound.at, substantiveAt) + 1000 && k.resource.version !== bound.resource.version)) {
+        if (hasShaPair) {
+          if (contentHashChanged) {
+            later = postKept.length > 0 ? 'kept' : 'written';
+          } else {
+            later = false;
+          }
+        } else if (bound) {
+          if (postKept.length > 0) {
             later = 'kept';
-          } else if (latestMaker || contentHashChanged || diskSigChanged || (!hasShaPair && diskChanged !== null && diskChanged > Math.max(lastKept?.at ?? 0, substantiveAt) + settleMs)) {
+          } else if (latestMaker || diskSigChanged || (diskChanged !== null && diskChanged > Math.max(lastKept?.at ?? 0, baselineAt) + settleMs)) {
             later = 'written';
           }
-        } else if (latestMaker || contentHashChanged || diskSigChanged || (!hasShaPair && diskChanged !== null && diskChanged > substantiveAt + settleMs)) {
-          later = 'written';
+        } else {
+          // When a project directory is copied/cloned (`cp -r`, `git clone`, `docker cp`) before the final
+          // turn's claims have ever been materialized in `claims-ledger.json`, both `project-notes.md` and
+          // untouched external input datasets receive the uniform copy mtime (`<= notesModifiedAt + settleMs`).
+          const coldCopyBaseline = (
+            !existing
+            && !bound
+            && !latestMaker
+            && options.notesModifiedAt !== null
+            && (!options.latestNotesStep?.turn || substantiveTurn === options.latestNotesStep.turn)
+          )
+            ? Math.max(baselineAt, options.notesModifiedAt)
+            : baselineAt;
+          if (latestMaker || diskSigChanged || (diskChanged !== null && diskChanged > coldCopyBaseline + settleMs)) {
+            later = 'written';
+          }
         }
 
         // Preserve original birth binding; never bless an already-stale cold file as the birth baseline.
-        const birthDiskSig = priorEntry?.diskSig ?? (later ? null : currentDiskSig);
-        const birthSha256 = priorEntry?.sha256 ?? (later ? null : currentSha256);
+        const birthDiskSig = later
+          ? (priorEntry?.diskSig ?? null)
+          : (promotedSameTurn ? currentDiskSig : (priorEntry?.diskSig ?? currentDiskSig));
+        const birthSha256 = effectiveBirthSha ?? (later ? null : currentSha256);
         nextBound[path] = {
           kept: bound,
           ...(birthDiskSig !== null ? { diskSig: birthDiskSig } : {}),

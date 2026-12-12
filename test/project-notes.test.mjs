@@ -74,4 +74,7 @@ test('WP4 guidance keeps milestone-batched notes, task-proportional figures and 
   assert.match(words, /avoid re-reading your own high-resolution image files/i);
   assert.match(words, /one primary execution surface/i);
   assert.doesNotMatch(words, /right after you write a result.*before your next command/i);
+  assert.match(words, /rho_graph_read/);
+  const noGraph = notesInstructions('c-42', { notebook: true, workGraph: false });
+  assert.doesNotMatch(noGraph, /rho_graph_read/, 'B1 ablation omits rho_graph_read guidance cleanly');
 });

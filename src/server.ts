@@ -449,7 +449,8 @@ export class RhoService {
       // started a conversation is not held up by its own notification.
       claudePlugins: async (project) => {
         const declared = this.plugins.claudeCode();
-        const rhoClaudeSkills = [workGraphSkill, captureSkill, studioLayoutSkill, analysisRunSkillDeclaration].map(s => ({
+        const graphEnabled = process.env.RHO_DISABLE_WORK_GRAPH !== '1';
+        const rhoClaudeSkills = [...(graphEnabled ? [workGraphSkill] : []), captureSkill, studioLayoutSkill, analysisRunSkillDeclaration].map(s => ({
           name: skillFileName(s.id),
           description: (s.intent ?? s.id).replace(/\s+/g, ' ').trim(),
           content: s.content,
@@ -457,7 +458,7 @@ export class RhoService {
         const seenNames = new Set(declared.skills.map(s => s.name));
         const skills = [...declared.skills, ...rhoClaudeSkills.filter(s => !seenNames.has(s.name))];
         const hooks = [...declared.hooks];
-        if (process.env.RHO_DISABLE_WORK_DIGEST !== '1') {
+        if (graphEnabled && process.env.RHO_DISABLE_WORK_DIGEST !== '1') {
           const cliScript = fileURLToPath(new URL('./cli.js', import.meta.url));
           hooks.push({
             event: 'SessionStart',
@@ -471,9 +472,10 @@ export class RhoService {
       },
       workDigest: async (project) => {
         const res = await this.workGraph.digest(project, 350, this.graphPorts(project));
-        return res.digest;
+        return res.hasPriorWork ? res.digest : '';
       },
       changed: async (project, conversationId) => { void this.serial(project.id, () => this.emit(project, 'conversation.changed', conversationId, localBrowserId)).catch(() => {}); },
+      turnSettled: async (project) => { await this.workGraph.syncProject(project, this.graphPorts(project)).catch(() => {}); },
       nativeSession: async (project, producer, sessionId) => (await import('@rho-workspace/plugin-agent/native-sessions')).nativeSession(project.root, producer, sessionId),
       // The person's own Claude Code when one is named, with no tools and in an empty folder of
       // Rho's state, so it reads only what it is given and loads no project instructions. What

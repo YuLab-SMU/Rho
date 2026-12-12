@@ -420,27 +420,32 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
     }
   }
 
+  // Register all existing non-notes project files on disk in `artifacts` so `graph.read({ path })`
+  // and `MiniSearch` accurately report external/staged inputs (`exists: true, unrecordedInputs: [...]`)
+  // even before a recorded step or notes link touches them.
+  for (const disk of input.projectFiles ?? []) {
+    if (isNotes(disk.path)) continue;
+    const known = artifacts.get(disk.path);
+    if (known) {
+      known.exists = true;
+      if (!known.category && disk.category) known.category = disk.category;
+    } else {
+      artifacts.set(disk.path, {
+        path: disk.path,
+        title: disk.path.split('/').pop() ?? disk.path,
+        category: disk.category ?? null,
+        exists: true,
+        nodes: [],
+      });
+    }
+  }
+
   // What the notes conclude, tied to the files each statement names and the step that wrote it.
   const claims: Claim[] = [], made = new Set(touches.filter(t => t.makes).map(t => t.path));
   const evidence = new Map(input.turns.map(t => [t.conversationId + '/' + t.turn.id, t.turn.evidence]));
-  const diskFileMap = new Map((input.projectFiles ?? []).map(f => [f.path, f]));
   for (const [section, id] of lineOfSection) for (const statement of section.statements) {
     if (statement.kind !== 'finding' && statement.kind !== 'choice') continue;
     const trace = traces.get(statement), paths = [...new Set([...statement.links, ...(statement.alternatives ?? []).flatMap(o => o.links)])].filter(p => !isNotes(p));
-    // Ensure existing project files bound to a claim appear in `artifacts` even before any step touches them.
-    for (const p of paths) {
-      if (artifacts.has(p)) continue;
-      const disk = diskFileMap.get(p);
-      if (disk) {
-        artifacts.set(p, {
-          path: p,
-          title: p.split('/').pop() ?? p,
-          category: disk.category ?? null,
-          exists: true,
-          nodes: [],
-        });
-      }
-    }
     let written: string | null = null;
     if (trace?.written) {
       const turn = trace.written.turn, kept = evidence.get(turn)?.records.find(r => isNotes(r.path) && r.snapshots.some(s => time(s.observedAt) === trace.written!.at));
