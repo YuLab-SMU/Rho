@@ -178,6 +178,7 @@ if (problems.length) {
 // Link targets that resolve to a published doc become site routes; images in
 // docs/assets/ become local /docs-assets/ paths; everything else resolves on GitHub.
 const rewritten = [];
+const usedAssets = new Set();
 
 function rewriteLinks(markdown, name, sourceFile) {
   const sourceDir = dirname(sourceFile);
@@ -188,6 +189,7 @@ function rewriteLinks(markdown, name, sourceFile) {
     const resolved = resolve(sourceDir, rawTarget);
     const assetRel = toPosix(relative(docsAssetsDir, resolved));
     if (bang && !assetRel.startsWith('..')) {
+      usedAssets.add(assetRel);
       const url = `/docs-assets/${assetRel}${anchor ? `#${anchor}` : ''}`;
       rewritten.push({ from: name, target, url });
       return `${bang}[${text}](${url}${title ?? ''})`;
@@ -297,7 +299,13 @@ for (const section of Object.keys(SECTION_TITLES)) {
   mkdirSync(join(contentDir, section), { recursive: true });
 }
 rmSync(publicAssetsDir, { recursive: true, force: true });
-if (existsSync(docsAssetsDir)) cpSync(docsAssetsDir, publicAssetsDir, { recursive: true });
+for (const assetRel of [...usedAssets].sort()) {
+  const src = join(docsAssetsDir, assetRel);
+  if (!existsSync(src)) continue;
+  const dest = join(publicAssetsDir, assetRel);
+  mkdirSync(dirname(dest), { recursive: true });
+  cpSync(src, dest);
+}
 mkdirSync(dirname(navFile), { recursive: true });
 
 for (const { out, content } of [...assembled, ...generated]) {

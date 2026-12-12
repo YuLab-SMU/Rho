@@ -42,8 +42,15 @@ try {
     const body = await response.text();
     const method = new URL(request.url()).pathname.slice('/api/v2/'.length);
     const input = request.postData() ? JSON.parse(request.postData()) : {};
+    const parsedBody = JSON.parse(body);
+    // Avoid duplicating identical default-sized resource.read chunks when callers omit vs pass maxBytes.
+    let keyInput = input;
+    if (method === 'resource.read' && typeof input?.maxBytes === 'number' && parsedBody?.ok && parsedBody?.value?.maxReadBytes === input.maxBytes) {
+      const { maxBytes: _, ...rest } = input;
+      keyInput = rest;
+    }
     // The last answer wins: later reads reflect what the walk opened and captured.
-    (calls[method] ??= {})[canonical(input)] = { status: response.status(), body: JSON.parse(body) };
+    (calls[method] ??= {})[canonical(keyInput)] = { status: response.status(), body: parsedBody };
     await route.fulfill({ response, body });
   });
   const settle = network(page);

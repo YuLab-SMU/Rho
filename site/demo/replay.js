@@ -51,6 +51,10 @@
     if (exact) return exact;
     if (method === 'data.page') return page(entries, input);
     if (method === 'document.read') return opened(calls, input.documentId);
+    if (method === 'resource.read' && typeof input.maxBytes === 'number') {
+      var def = entries[without(input, ['maxBytes'])];
+      if (def && def.body && def.body.ok && def.body.value && def.body.value.maxReadBytes === input.maxBytes) return def;
+    }
     // Reads that differ only in how many records they ask for return the recorded list.
     var loose = without(input, ['limit']), found = null;
     Object.keys(entries).forEach(function (key) { if (!found && without(JSON.parse(key), ['limit']) === loose) found = entries[key]; });
