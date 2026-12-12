@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { atomicJson, confined, digest, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
+import { atomicJson, confined, digest, Fault, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
 import type { AddedTo } from './agent-connect.js';
 export interface SourceFolder { id: string; root: string; name: string }
 export interface FolderSelection extends SourceFolder { principalId: string; expiresAt: number }
@@ -130,21 +130,167 @@ export class State {
     // The local person's access does not expire; a linked tab's does.
     requireThat(this.principals.includes(principal) && principal.kind === 'browser' && principal.methods.includes(method) && (!principal.expiresAt || Date.parse(principal.expiresAt) > Date.now()), 'unauthorized', 'This tab no longer has access. No folder was added.');
   }
+  // Reject project internal owner-state (.rho) and Git metadata (.git) directories.
+  // When the service's own projects root is ~/.rho, only segments beneath this.root are checked
+  // so projects inside ~/.rho remain valid while ~/.rho itself and <project>/.rho stay blocked.
+  private isInternalStatePath(target: string): boolean {
+    if (target === this.root) return ['.rho', '.git'].includes(path.basename(target));
+    if (target.startsWith(this.root + path.sep)) {
+      return path.relative(this.root, target).split(path.sep).some(p => ['.rho', '.git'].includes(p));
+    }
+    return target.split(path.sep).some(p => ['.rho', '.git'].includes(p));
+  }
   private async selectedSource(root: string): Promise<SourceFolder> {
     root = await fs.realpath(root);
-    requireThat(!root.split(path.sep).some(p => ['.rho', '.git'].includes(p)) && root !== this.directory && !root.startsWith(this.directory + path.sep) && !this.directory.startsWith(root + path.sep) && (await fs.stat(root)).isDirectory(), 'scope', 'Choose a source folder that does not contain Rho service credentials or internal state.');
+    requireThat(!this.isInternalStatePath(root) && root !== this.directory && !root.startsWith(this.directory + path.sep) && !this.directory.startsWith(root + path.sep) && (await fs.stat(root)).isDirectory(), 'scope', 'Choose a source folder that does not contain Rho service credentials or internal state.');
     return { id: digest(root).slice(0, 32), root, name: path.basename(root) || root };
   }
   async selectFolder(root: string, principal: Principal, ttl: number, maximum: number) {
     this.liveBrowser(principal, 'project.source.pick');
     const source = await this.selectedSource(root);
+    const empty = await fs.readdir(source.root)
+      .then(names => names.filter(n => !['.DS_Store', 'Thumbs.db', 'desktop.ini'].includes(n)).length === 0)
+      .catch(() => false);
     this.folderSelections = this.folderSelections.filter(s => s.expiresAt > Date.now());
     const existing = this.folderSelections.find(s => s.principalId === principal.id && s.root === source.root);
-    if (existing) { existing.expiresAt = Date.now() + ttl; return { selectionId: existing.id, ...source }; }
+    if (existing) { existing.expiresAt = Date.now() + ttl; return { selectionId: existing.id, ...source, empty }; }
     requireThat(this.folderSelections.filter(s => s.principalId === principal.id).length < maximum, 'limit', 'Too many pending folder choices. Existing projects are retained.', { limit: 'nativeFolders.maxSelections', maximum });
     const selection = { ...source, id: randomUUID(), principalId: principal.id, expiresAt: Date.now() + ttl };
     this.folderSelections.push(selection);
-    return { selectionId: selection.id, ...source };
+    return { selectionId: selection.id, ...source, empty };
+  }
+  async createProject(
+    input: { name: string; parentSelectionId?: string; useSelectedFolder?: boolean; folderName?: string; sourceSelectionIds?: string[]; changeId?: string },
+    principal: Principal,
+    maxProjects: number,
+    maxSources: number,
+  ) {
+    const displayName = input.name.trim();
+    const inputDigest = digest(JSON.stringify({
+      name: displayName,
+      parentSelectionId: input.parentSelectionId ?? null,
+      useSelectedFolder: !!input.useSelectedFolder,
+      folderName: input.folderName?.trim() ?? null,
+      sourceSelectionIds: input.sourceSelectionIds ?? [],
+    }));
+    if (input.changeId) {
+      const retained = this.projects.find(p => p.creation?.id === input.changeId && p.creation?.author === principal.id);
+      if (retained) {
+        requireThat(retained.creation?.digest === inputDigest, 'conflict', 'The original project creation has different content.');
+        await atomicJson(path.join(this.directory, 'projects.json'), this.projects);
+        if (retained.nativeSelected) {
+          principal.selectedProjects = [...new Set([...(principal.selectedProjects ?? []), retained.id])];
+          await this.persistPrincipals();
+        }
+        return retained;
+      }
+    }
+    const useSelected = !!input.useSelectedFolder;
+    const folderName = (input.folderName ?? input.name).trim();
+    requireThat(!useSelected || !!input.parentSelectionId, 'invalid', 'Select a folder before using it directly as the project folder.');
+    const usedSelectionIds: string[] = [];
+    let target: string;
+    let nativeSelected = false;
+    let createdDir = false;
+
+    if (input.parentSelectionId) {
+      this.liveBrowser(principal, 'project.create');
+      const selected = this.folderSelections.find(s => s.id === input.parentSelectionId && s.principalId === principal.id && s.expiresAt > Date.now());
+      requireThat(selected, 'stale', 'The folder choice expired. Choose that folder again.');
+      usedSelectionIds.push(selected.id);
+      const parent = (await this.selectedSource(selected.root)).root;
+      nativeSelected = true;
+      const existingSelected = principal.selectedProjects ?? [];
+      if (useSelected) {
+        target = parent;
+        const id = digest(target).slice(0, 32);
+        requireThat(!this.projects.some(p => p.id === id), 'conflict', 'This folder is already a project in Rho; open it from your projects list.', { root: target });
+        requireThat(existingSelected.includes(id) || existingSelected.length < maxProjects, 'limit', 'This tab has reached its selected-project limit. Existing projects remain available.', { limit: 'nativeFolders.maxProjects', maximum: maxProjects });
+      } else {
+        requireThat(!folderName.split(/[\\/]/).some(part => ['.rho', '.git'].includes(part)), 'scope', 'Internal owner state is not a project.');
+        const candidate = await confined(parent, folderName, true);
+        requireThat(!this.isInternalStatePath(candidate) && candidate !== this.directory && !candidate.startsWith(this.directory + path.sep) && !this.directory.startsWith(candidate + path.sep), 'scope', 'Select a project directory that does not contain service credentials or internal state.');
+        const tentativeId = digest(candidate).slice(0, 32);
+        requireThat(existingSelected.includes(tentativeId) || existingSelected.length < maxProjects, 'limit', 'This tab has reached its selected-project limit. Existing projects remain available.', { limit: 'nativeFolders.maxProjects', maximum: maxProjects });
+        await fs.mkdir(candidate).catch(e => {
+          throw e.code === 'EEXIST'
+            ? new Fault('conflict', 'A folder with that name already exists there. Choose another name, or use that folder directly.', { name: folderName })
+            : e;
+        });
+        createdDir = true;
+        target = await fs.realpath(candidate);
+      }
+    } else {
+      const base = principal.projectRoot ?? this.root;
+      requireThat(!folderName.split(/[\\/]/).some(part => ['.rho', '.git'].includes(part)), 'scope', 'Internal owner state is not a project.');
+      const candidate = await confined(base, folderName, true);
+      requireThat(!this.isInternalStatePath(candidate) && candidate !== this.directory && !candidate.startsWith(this.directory + path.sep) && !this.directory.startsWith(candidate + path.sep), 'scope', 'Select a project directory that does not contain service credentials or internal state.');
+      await fs.mkdir(candidate).catch(e => {
+        throw e.code === 'EEXIST'
+          ? new Fault('conflict', 'A folder with that name already exists; open it instead.', { name: folderName })
+          : e;
+      });
+      createdDir = true;
+      target = await fs.realpath(candidate);
+    }
+
+    const sources: SourceFolder[] = [];
+    try {
+      if (input.sourceSelectionIds?.length) {
+        this.liveBrowser(principal, 'project.create');
+        const chosenSources = input.sourceSelectionIds.map(id => this.folderSelections.find(s => s.id === id && s.principalId === principal.id && s.expiresAt > Date.now()));
+        requireThat(chosenSources.every(Boolean), 'stale', 'A source folder choice expired. Choose that folder again.');
+        for (const selected of chosenSources) {
+          usedSelectionIds.push(selected!.id);
+          const source = await this.selectedSource(selected!.root);
+          requireThat(source.root !== target, 'condition', 'An external source folder cannot be the same as the project folder.');
+          if (!sources.some(s => s.id === source.id)) sources.push(source);
+        }
+        requireThat(sources.length <= maxSources, 'limit', 'The project exceeds its source-folder limit. Existing folders are retained.', { limit: 'nativeFolders.maxSources', maximum: maxSources });
+      }
+      requireThat(!this.isInternalStatePath(target), 'scope', 'Internal owner state is not a project.');
+      requireThat(target !== this.directory && !target.startsWith(this.directory + path.sep) && !this.directory.startsWith(target + path.sep) && (await fs.stat(target)).isDirectory(), 'scope', 'Select a project directory that does not contain service credentials or internal state.');
+      const id = digest(target).slice(0, 32);
+      let project = this.projects.find(p => p.id === id);
+      if (!project) {
+        const kept = this.removed.find(r => r.project.id === id);
+        const customName = displayName !== path.basename(target) ? displayName : undefined;
+        project = kept
+          ? {
+              ...kept.project,
+              openedAt: new Date().toISOString(),
+              ...(customName ? { name: customName } : {}),
+              ...(sources.length ? { sources } : {}),
+              ...(input.changeId ? { creation: { id: input.changeId, digest: inputDigest, author: principal.id } } : {}),
+            }
+          : {
+              id,
+              root: target,
+              openedAt: new Date().toISOString(),
+              ...(nativeSelected ? { nativeSelected: true as const } : {}),
+              ...(customName ? { name: customName } : {}),
+              ...(sources.length ? { sources } : {}),
+              ...(input.changeId ? { creation: { id: input.changeId, digest: inputDigest, author: principal.id } } : {}),
+            };
+        await this.acquire(project);
+        this.projects.push(project);
+        await atomicJson(path.join(this.directory, 'projects.json'), this.projects);
+        if (kept) { this.removed = this.removed.filter(r => r !== kept); await this.persistRemoved(); }
+      } else {
+        await this.acquire(project);
+      }
+      if (nativeSelected) {
+        principal.selectedProjects = [...new Set([...(principal.selectedProjects ?? []), project.id])];
+        await this.persistPrincipals();
+      }
+      if (usedSelectionIds.length) {
+        this.folderSelections = this.folderSelections.filter(s => !usedSelectionIds.includes(s.id));
+      }
+      return project;
+    } catch (error) {
+      if (createdDir) await fs.rmdir(target).catch(() => {});
+      throw error;
+    }
   }
   async createWorkspace(name: string, selectionIds: string[], changeId: string, principal: Principal, maximum: number, maxSources: number) {
     this.liveBrowser(principal, 'project.createWorkspace');
@@ -176,7 +322,10 @@ export class State {
   async addSource(project: Project, root: string, principal: Principal, maximum: number) {
     this.liveBrowser(principal, 'project.source.add');
     const source = await this.selectedSource(root);
-    const sources = project.sources ?? [{ id: digest(project.root).slice(0, 32), root: project.root, name: path.basename(project.root) }];
+    // The project's own directory is already its root; mounting it again as @<sourceId>
+    // would duplicate its tree in listings and walks.
+    requireThat(source.root !== project.root, 'condition', 'That folder is already this project’s own folder.');
+    const sources = [...(project.sources ?? []).filter(s => s.root !== project.root)];
     if (!sources.some(s => s.id === source.id)) {
       requireThat(sources.length < maximum, 'limit', 'This project has reached its source-folder limit. Existing folders remain available.', { limit: 'nativeFolders.maxSources', maximum });
       sources.push(source);
@@ -229,7 +378,7 @@ export class State {
     return project;
   }
   private async openRoot(root: string, nativeSelected = false) {
-    requireThat(!root.split(path.sep).some(p => ['.rho', '.git'].includes(p)), 'scope', 'Internal owner state is not a project.');
+    requireThat(!this.isInternalStatePath(root), 'scope', 'Internal owner state is not a project.');
     requireThat(root !== this.directory && !root.startsWith(this.directory + path.sep) && !this.directory.startsWith(root + path.sep) && (await fs.stat(root)).isDirectory(), 'scope', 'Select a project directory that does not contain service credentials or internal state.');
     const id = digest(root).slice(0, 32);
     let project = this.projects.find(p => p.id === id);

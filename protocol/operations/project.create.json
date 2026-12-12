@@ -17,6 +17,41 @@
             ".git"
           ]
         }
+      },
+      "parentSelectionId": {
+        "type": "string",
+        "minLength": 1
+      },
+      "useSelectedFolder": {
+        "type": "boolean"
+      },
+      "folderName": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 80,
+        "pattern": "^[^/\\\\]+$",
+        "not": {
+          "enum": [
+            ".",
+            "..",
+            ".rho",
+            ".git"
+          ]
+        }
+      },
+      "sourceSelectionIds": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        },
+        "minItems": 1,
+        "maxItems": 32,
+        "uniqueItems": true
+      },
+      "changeId": {
+        "type": "string",
+        "minLength": 1
       }
     },
     "required": [

@@ -17,21 +17,38 @@ export function when(iso: string, now = new Date()) {
     : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
   return { text, full: at.toLocaleString('en-US', { dateStyle: 'full', timeStyle: 'short' }) };
 }
-// The folder a project's work comes from, said the way a person names it: the home
-// directory as ~, the last segments only, and every source folder counted rather than
-// listed. A final segment that only repeats the project's name is dropped. The complete
-// paths stay in the tooltip.
-export function place(project: ProjectSummary) {
-  const sources = project.sources ?? [];
-  if (sources.length > 1) return { text: sources.length + ' source folders', full: sources.map(s => s.root).join('\n') };
-  const full = sources[0]?.root ?? project.root;
+// Shorten a filesystem path for compact labels while preserving full paths in tooltips.
+export function shortFolder(full: string, dropTitle?: string) {
   const short = full.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~');
   const home = short.startsWith('~'), parts = short.split(/[\\/]/).filter(Boolean), rest = home ? parts.slice(1) : parts;
-  // A folder named after its project says nothing beside the title, so it comes off.
-  if (rest.length > 1 && rest.at(-1)?.toLocaleLowerCase() === projectName(project).toLocaleLowerCase()) rest.pop();
+  if (dropTitle && rest.length > 1 && rest.at(-1)?.toLocaleLowerCase() === dropTitle.toLocaleLowerCase()) rest.pop();
   const tail = rest.length > 2 ? rest.slice(-2) : rest;
   const text = home ? '~/' + tail.join('/') : (short.startsWith('/') ? (rest.length > 2 ? '…/' : '/') : '') + tail.join('/');
-  return { text: text || short, full };
+  return text || short;
+}
+// The folder where a project's files and results live, honestly distinguishing managed workspaces
+// from real project folders and attached external source folders. The complete paths stay in the tooltip.
+export function place(project: ProjectSummary) {
+  const sources = (project.sources ?? []).filter(s => s.root !== project.root);
+  const title = projectName(project);
+  if (project.workspace) {
+    const srcText = sources.length > 1 ? `${sources.length} source folders` : sources[0] ? shortFolder(sources[0].root, title) : '';
+    const text = srcText ? `Managed workspace · ${srcText}` : 'Managed workspace';
+    const full = [
+      `Working folder (outputs & notes): ${project.root}`,
+      ...(sources.length ? ['Attached source folders:', ...sources.map(s => s.root)] : []),
+    ].join('\n');
+    return { text, full };
+  }
+  const base = shortFolder(project.root, title);
+  if (!sources.length) return { text: base, full: project.root };
+  const extra = `+${sources.length} source ${sources.length === 1 ? 'folder' : 'folders'}`;
+  const full = [
+    `Project folder: ${project.root}`,
+    'Attached source folders:',
+    ...sources.map(s => s.root),
+  ].join('\n');
+  return { text: `${base} · ${extra}`, full };
 }
 // A project keeps one hue wherever it is listed, so the eye can follow it across screens.
 const hues = ['moss', 'iris', 'sky', 'clay', 'rose'];
@@ -144,11 +161,17 @@ export function Home({ client, projects, folder, focusRequest, onFocused, onOpen
     {sheet && <ProjectSheet client={client} folder={folder} onOpened={onOpened} onAccessEnded={onAccessEnded} onClose={() => { setSheet(false); trigger.current?.focus(); }} />}
   </section>;
 }
-function ProjectSheet({ client, onClose, onOpened, onAccessEnded }: {
+const normalizeTitle = (value: string) => value.toLocaleLowerCase().replace(/[\s_-]+/g, '');
+const sameFolderTitle = (a: string, b: string) => !!a && !!b && normalizeTitle(a) === normalizeTitle(b);
+
+function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded }: {
   client: BrowserClient; folder: Folder; onClose: () => void; onOpened: (project: ProjectSummary) => void; onAccessEnded: () => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null), input = useRef<HTMLInputElement>(null);
-  const [value, setValue] = useState(''), [folders, setFolders] = useState<FolderSelection[]>([]);
+  const [value, setValue] = useState('');
+  const [location, setLocation] = useState<FolderSelection | null>(null);
+  const [folderMode, setFolderMode] = useState<'direct' | 'subfolder'>('direct');
+  const [extraSources, setExtraSources] = useState<FolderSelection[]>([]);
   const creation = useRef<{ key: string; changeId: string } | null>(null);
   // A problem names the next step: an alternative action, or what to change before trying again.
   const [failure, setFailure] = useState<Problem | null>(null);
@@ -156,9 +179,19 @@ function ProjectSheet({ client, onClose, onOpened, onAccessEnded }: {
   const refocus = useRefocus<HTMLButtonElement>(busy);
   useEffect(() => { dialog.current?.showModal(); input.current?.focus(); }, []);
   const name = value.trim();
-  const check: Problem | null = name.length > 80 ? { text: 'Use a name of 80 characters or fewer.', blocks: true } : null;
+  const invalidName = !!name && (/[\\/]/.test(name) || ['.', '..', '.rho', '.git'].includes(name));
+  const check: Problem | null = name.length > 80
+    ? { text: 'Use a name of 80 characters or fewer.', blocks: true }
+    : invalidName
+      ? { text: 'Avoid / or \\ and reserved names (. , .. , .rho , .git) in the project name.', blocks: true }
+      : null;
   const problem = check ?? failure;
-  const blocked = problem?.blocks || failure ? '' : !name ? 'Name the project to continue.' : !folders.length ? 'Add a folder to continue.' : '';
+  const hasLocation = !!location || !!folder.root;
+  const blocked = problem?.blocks || failure ? '' : !name ? 'Name the project to continue.' : !hasLocation ? 'Choose a project folder to continue.' : '';
+  const sep = location?.root.includes('\\') && !location.root.includes('/') ? '\\' : '/';
+  const resolvedPath = location
+    ? (folderMode === 'direct' ? location.root : location.root.replace(/[\\/]+$/, '') + sep + (name || 'new-project'))
+    : (folder.label && name ? folder.label.replace(/[\\/]+$/, '') + '/' + name : folder.label || '');
   function change(text: string) { setValue(text); setFailure(null); }
   async function attempt(work: () => Promise<ProjectSummary>, explain: (kind: string, message: string) => Problem) {
     setBusy(true); setFailure(null);
@@ -169,11 +202,39 @@ function ProjectSheet({ client, onClose, onOpened, onAccessEnded }: {
       setFailure(explain(error?.kind ?? '', error?.message ?? (e instanceof Error ? e.message : 'The request could not be confirmed.')));
     } finally { setBusy(false); }
   }
-  async function addFolder(from: HTMLButtonElement) {
+  async function chooseLocation(from: HTMLButtonElement) {
     setBusy(true); setFailure(null);
     try {
-      const { selection } = await client.call('project.source.pick', {}, new AbortController().signal);
-      if (selection) setFolders(previous => previous.some(f => f.root === selection.root) ? previous : [...previous, selection]);
+      const { selection } = await client.call('project.source.pick', { purpose: 'project' }, new AbortController().signal);
+      if (selection) {
+        setLocation(selection);
+        setExtraSources(previous => previous.filter(f => f.root !== selection.root));
+        const currentName = value.trim();
+        if (!currentName && selection.empty) {
+          setValue(selection.name);
+          setFolderMode('direct');
+        } else if (selection.empty || sameFolderTitle(selection.name, currentName)) {
+          setFolderMode('direct');
+        } else {
+          setFolderMode('subfolder');
+        }
+      }
+    } catch (e) {
+      const error = (e as { error?: { kind?: string; message?: string } }).error;
+      if (error?.kind === 'unauthorized') onAccessEnded(); else setFailure({ text: error?.message ?? 'The folder could not be selected. Try Choose folder again.' });
+    } finally { refocus.current = from; setBusy(false); }
+  }
+  async function addExtraSource(from: HTMLButtonElement) {
+    setBusy(true); setFailure(null);
+    try {
+      const { selection } = await client.call('project.source.pick', { purpose: 'source' }, new AbortController().signal);
+      if (selection) {
+        if (location && folderMode === 'direct' && selection.root === location.root) {
+          setFailure({ text: 'That folder is already selected as the project folder.' });
+        } else {
+          setExtraSources(previous => previous.some(f => f.root === selection.root) ? previous : [...previous, selection]);
+        }
+      }
     } catch (e) {
       const error = (e as { error?: { kind?: string; message?: string } }).error;
       if (error?.kind === 'unauthorized') onAccessEnded(); else setFailure({ text: error?.message ?? 'The folder could not be selected. Try Add folder again.' });
@@ -181,10 +242,16 @@ function ProjectSheet({ client, onClose, onOpened, onAccessEnded }: {
   }
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || !name || !folders.length || problem?.blocks) return;
-    const selectionIds = folders.map(f => f.selectionId), key = JSON.stringify({ name, selectionIds });
+    if (busy || !name || !hasLocation || problem?.blocks) return;
+    const sourceSelectionIds = extraSources.filter(f => f.root !== resolvedPath).map(f => f.selectionId);
+    const payload = {
+      name,
+      ...(location ? { parentSelectionId: location.selectionId, useSelectedFolder: folderMode === 'direct' } : {}),
+      ...(sourceSelectionIds.length ? { sourceSelectionIds } : {}),
+    };
+    const key = JSON.stringify(payload);
     if (creation.current?.key !== key) creation.current = { key, changeId: crypto.randomUUID() };
-    void attempt(() => client.call('project.createWorkspace', { name, selectionIds, changeId: creation.current!.changeId }), (_k, message) => ({ text: message }));
+    void attempt(() => client.call('project.create', { ...payload, changeId: creation.current!.changeId }), (_k, message) => ({ text: message }));
   }
   return <dialog ref={dialog} className="sheet project-sheet" aria-labelledby="sheet-title" onKeyDown={trapTab}
     onCancel={e => { if (busy) e.preventDefault(); }} onClose={onClose}
@@ -199,15 +266,43 @@ function ProjectSheet({ client, onClose, onOpened, onAccessEnded }: {
           <label htmlFor="sheet-input">Project name</label>
           <input id="sheet-input" ref={input} placeholder="e.g. Airquality study" value={value} onChange={e => change(e.target.value)} autoComplete="off" spellCheck={false} aria-invalid={!!check} />
         </div>
-        <div className="field"><span id="source-folders-label">Source folders</span>
-          <SourceFolders folders={folders} busy={busy} onAdd={from => void addFolder(from)} onRemove={id => setFolders(previous => previous.filter(f => f.id !== id))} />
+        <div className="field">
+          <span id="project-location-label">Project folder</span>
+          <div className="source-folders" role="group" aria-labelledby="project-location-label">
+            {location ? <ul><li>
+              <Icon name="folder" size={18} /><span className="source-folder-name"><strong>{location.name}</strong><small>{location.root}</small></span>
+              <button type="button" className="icon-button" disabled={busy} aria-label="Clear chosen folder" onClick={() => setLocation(null)}><Icon name="close" size={16} /></button>
+            </li></ul>
+              : folder.root ? <p className="source-empty"><Icon name="folder" size={18} stroke={1.6} /><span>Default: {folder.label}</span></p>
+              : <p className="source-empty"><Icon name="folder" size={18} stroke={1.6} /><span>Choose where this project and its results are saved</span></p>}
+            <ActionButton className="source-add" loading={busy} loadingLabel="Choosing folder…" onClick={e => void chooseLocation(e.currentTarget)}><Icon name="folder-plus" size={16} stroke={1.6} />{location ? 'Change folder…' : 'Choose folder…'}</ActionButton>
+          </div>
+          {location && <div className="project-location-modes" role="radiogroup" aria-label="Folder placement">
+            <label className="project-mode-option">
+              <input type="radio" name="folder-mode" checked={folderMode === 'direct'} onChange={() => setFolderMode('direct')} disabled={busy} />
+              <span>Use this folder directly</span>
+            </label>
+            <label className="project-mode-option">
+              <input type="radio" name="folder-mode" checked={folderMode === 'subfolder'} onChange={() => setFolderMode('subfolder')} disabled={busy} />
+              <span>Create a subfolder inside it</span>
+            </label>
+          </div>}
+          {resolvedPath && <p className="project-path-preview" role="status">
+            <span>Files, scripts, results and notes save to:</span>
+            <code title={resolvedPath}>{resolvedPath}</code>
+          </p>}
         </div>
+        <details className="project-extra-sources">
+          <summary>Additional source folders{extraSources.length ? ` (${extraSources.length})` : ' (optional)'}</summary>
+          <p className="field-hint">Attach external data folders to browse alongside this project without copying them. Scripts and results still save to the project folder above.</p>
+          <SourceFolders folders={extraSources} busy={busy} onAdd={from => void addExtraSource(from)} onRemove={id => setExtraSources(previous => previous.filter(f => f.id !== id))} />
+        </details>
         {problem && <p className="field-hint project-problem" role="alert">{problem.text}</p>}
       </div>
       <div className="sheet-footer">
         <p className="sheet-hint" role="status">{blocked}</p>
         <button type="button" disabled={busy} onClick={() => dialog.current?.close()}>Cancel</button>
-        <ActionButton type="submit" className="primary" loading={busy} loadingLabel="Creating project…" disabled={!name || !folders.length || !!problem?.blocks}>Create project</ActionButton>
+        <ActionButton type="submit" className="primary" loading={busy} loadingLabel="Creating project…" disabled={!name || !hasLocation || !!problem?.blocks}>Create project</ActionButton>
       </div>
     </form>
   </dialog>;

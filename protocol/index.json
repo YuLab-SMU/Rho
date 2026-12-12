@@ -725,8 +725,8 @@
     "project.create": {
       "summary": "project.create",
       "path": "operations/project.create.json",
-      "bytes": 1767,
-      "sha256": "b0cd547bb93a7ac7aaee41e36845ec4e547e370fc871b4704fe9b2d8d7af265e"
+      "bytes": 2491,
+      "sha256": "045729369eb210faa0c903c889eec0f6b9561fce20f0bd796545814f1ee2837d"
     },
     "project.createWorkspace": {
       "summary": "project.createWorkspace",
@@ -803,8 +803,8 @@
     "project.source.pick": {
       "summary": "project.source.pick",
       "path": "operations/project.source.pick.json",
-      "bytes": 1217,
-      "sha256": "f63fe97f1b723bcbc78726ebe3e4ad4988ce677172bca0642364c74f3db6de43"
+      "bytes": 1393,
+      "sha256": "082696e10e00e787fd952d16ec90deec22d28a147cbcb48c52081ea4eb361bc5"
     },
     "project.work.read": {
       "summary": "Person at this machine only: read linked Agent sessions, retained native activity identities, current referenced files and the shared notes document. Source cursors and resource versions remain independent. Does not start an Agent, collector or Host.",

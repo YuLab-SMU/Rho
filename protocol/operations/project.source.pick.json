@@ -3,7 +3,14 @@
   "inputSchema": {
     "type": "object",
     "additionalProperties": false,
-    "properties": {},
+    "properties": {
+      "purpose": {
+        "enum": [
+          "project",
+          "source"
+        ]
+      }
+    },
     "required": []
   },
   "outputSchema": {
@@ -32,6 +39,9 @@
               "name": {
                 "type": "string",
                 "minLength": 1
+              },
+              "empty": {
+                "type": "boolean"
               }
             },
             "required": [

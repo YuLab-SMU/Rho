@@ -3,10 +3,16 @@ import path from 'node:path';
 import { Fault, requireThat } from '@rho-workspace/plugin-contracts';
 
 export const nativeFolderLimits = { timeoutMs: 120000, maxOutputBytes: 16384, maxProjects: 128, maxSources: 32, maxSelections: 64, selectionTtlMs: 600000, maxEntries: 500 };
-const prompt = 'Open a project folder in Rho';
+export type FolderPickerPurpose = 'open' | 'project' | 'source';
+// Fixed allowlisted prompts only; HTTP callers never supply script text.
+const prompts: Record<FolderPickerPurpose, string> = {
+  open: 'Open a project folder in Rho',
+  project: 'Choose a folder for this project in Rho',
+  source: 'Attach an external source folder in Rho',
+};
 // Only the trusted local process supplies this script. HTTP callers supply no
 // path or script: the person selects the folder in the operating system dialog.
-const script = `on run argv
+const appleScript = (prompt: string) => `on run argv
   activate
   try
     set selectedFolder to choose folder with prompt "${prompt}" default location (POSIX file (item 1 of argv))
@@ -18,8 +24,8 @@ end run`;
 // Linux desktops show the chooser through zenity (GNOME and most others) or
 // kdialog (KDE). Both print the folder and exit 0, or exit 1 when cancelled.
 const linuxChoosers = [
-  (initial: string) => ['zenity', ['--file-selection', '--directory', '--title=' + prompt, '--filename=' + path.join(initial, '/')]] as const,
-  (initial: string) => ['kdialog', ['--getexistingdirectory', initial, '--title', prompt]] as const
+  (initial: string, prompt: string) => ['zenity', ['--file-selection', '--directory', '--title=' + prompt, '--filename=' + path.join(initial, '/')]] as const,
+  (initial: string, prompt: string) => ['kdialog', ['--getexistingdirectory', initial, '--title', prompt]] as const
 ];
 // Windows shows its own folder window (IFileOpenDialog picking folders) through Windows
 // PowerShell, which every Windows has. The window is owned by a hidden topmost window so it opens
@@ -27,7 +33,7 @@ const linuxChoosers = [
 // where the person just clicked Open folder. The starting folder comes in an environment
 // variable, and the chosen one goes back as base64 of its UTF-8 bytes, so neither a quote nor the
 // console's code page changes it; nothing back is a cancel.
-const windowsScript = `$ErrorActionPreference = 'Stop'
+const windowsScript = (prompt: string) => `$ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
 Add-Type -TypeDefinition @'
 using System;
@@ -84,22 +90,23 @@ try { $folder = [Rho.Folder]::Choose($owner.Handle, '${prompt}', $env:RHO_FOLDER
 export class NativeFolderPicker {
   private child?: ChildProcess;
   constructor(private limits: typeof nativeFolderLimits) {}
-  async choose(initial: string): Promise<string | null> {
+  async choose(initial: string, purpose: FolderPickerPurpose = 'open'): Promise<string | null> {
+    const prompt = prompts[purpose] ?? prompts.open;
     if (process.platform === 'darwin') {
-      const chosen = await this.run('/usr/bin/osascript', ['-e', script, initial]);
+      const chosen = await this.run('/usr/bin/osascript', ['-e', appleScript(prompt), initial]);
       requireThat(chosen !== undefined, 'unavailable', 'The system folder chooser is unavailable. Open the project from your Agent.');
       return chosen;
     }
     if (process.platform === 'win32') {
       const powershell = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-      const chosen = await this.run(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Sta', '-EncodedCommand', Buffer.from(windowsScript, 'utf16le').toString('base64')], undefined, { RHO_FOLDER_START: initial });
+      const chosen = await this.run(powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Sta', '-EncodedCommand', Buffer.from(windowsScript(prompt), 'utf16le').toString('base64')], undefined, { RHO_FOLDER_START: initial });
       requireThat(chosen !== undefined, 'unavailable', 'The system folder chooser is unavailable. Open the project from your Agent.');
       return chosen && Buffer.from(chosen, 'base64').toString('utf8');
     }
     requireThat(process.platform === 'linux', 'unavailable', 'The system folder chooser is supported on macOS, Windows and Linux desktops. Open the project from your Agent on other systems.');
     requireThat(process.env.DISPLAY || process.env.WAYLAND_DISPLAY, 'unavailable', 'Rho is not running in a desktop session, so it cannot show a folder window. Open the project from your Agent.');
     for (const chooser of linuxChoosers) {
-      const [program, args] = chooser(initial), chosen = await this.run(program, [...args], 1);
+      const [program, args] = chooser(initial, prompt), chosen = await this.run(program, [...args], 1);
       if (chosen !== undefined) return chosen;
     }
     throw new Fault('unavailable', 'No system folder chooser is installed. Install zenity or kdialog, or open the project from your Agent.');

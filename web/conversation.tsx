@@ -4,6 +4,7 @@ import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import type { UiLocation } from '../src/ui-context.js';
 import { agentTurnLimit, activitySummary, conversationBlocks, currentPlanEntry, durationText, shortPath, stepDuration, type Activity, type AgentAction, type Block } from '../src/conversation-presentation.js';
 import { projectName } from './home.js';
+import { isMessageSubmitKey } from './platform.js';
 import { AgentMarkdown, CopyButton } from './markdown.js';
 import { agentLabel, backendOf, otherAcp, modelSetting, split, useAgentSettings, valueName, type Backend, type SettingValue } from './agent-settings.js';
 import { day } from './agent-work.js';
@@ -383,7 +384,7 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
   const [outside, setOutside] = useState<{ id: string; turns: SessionTurn[]; earlier: boolean } | null>(null), [copy, setCopy] = useState(false);
   const agentName = sessionOpen ? (session ? sessionAgent(session) : 'Agent') : openId ? (openClient ? (otherAcp(openBackend) && !settings.available(openBackend)?.found && (summary?.adapter?.name || read?.conversation.adapter?.name)) || settings.name(openBackend) : 'Agent') : settings.name(settings.backend);
   const mark = sessionOpen ? (session ? sessionAgent(session) : null) : agentName === 'Agent' ? null : agentName;
-  const end = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null);
+  const end = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), compositionEndAt = useRef(0);
   useEffect(() => { setDraft(stored(draftKey) ?? ''); }, [draftKey]);
   // 'new' asks for the composer of a new conversation.
   useEffect(() => { if (selectedId) { open(selectedId === 'new' ? null : selectedId); onSelected?.(); if (selectedId === 'new') setTimeout(() => input.current?.focus()); } }, [selectedId]);
@@ -554,14 +555,15 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
         <label htmlFor="conversation-input" className="visually-hidden">{openId ? 'Message ' + agentName : 'Start a conversation'}</label>
         <textarea id="conversation-input" ref={input} rows={2} value={text} readOnly={!!waiting} disabled={blocked && !waiting}
           placeholder={blocked ? (!session?.continueWith ? 'Continue this session in ' + where + '.' : 'Continue it where it is open, or continue a copy.') : attachment && !answering ? 'Ask about the selected marks…' : answering ? agentName + ' is answering. You can write your next message.' : sessionOpen ? 'Continue this session with ' + agentName + '…' : openId ? 'Reply to ' + agentName + '…' : 'What should ' + agentName + ' look at or change?'} onChange={e => edit(e.target.value)}
-          onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !answering && canSend) { e.preventDefault(); send(); } }} />
+          onCompositionEnd={() => { compositionEndAt.current = performance.now(); }}
+          onKeyDown={e => { if (isMessageSubmitKey(e, compositionEndAt.current) && !answering && canSend) { e.preventDefault(); send(); } }} />
         <div className="composer-bar">
           {sessionOpen ? <span /> : openId ? (openClient && <OpenSettings options={read?.observation?.config?.options ?? settings.offered(openBackend)?.options ?? null} values={read?.config ?? {}} agent={agentName}
             disabled={answering || configuring || !read} checking={settings.checking.has(openBackend)} checkProblem={settings.checkProblem[openBackend]} onCheck={() => void settings.check(openBackend)}
             onChoose={(id, value) => void configure(id, value)} />)
             : !waiting && <ComposerSettings state={settings} />}
           {answering ? <button className="composer-send stop" aria-label={last?.stop ? 'Stopping…' : 'Stop'} title={last?.stop ? 'Stopping…' : 'Stop this message'} onClick={() => void stop()} disabled={!!last?.stop}><span className="stop-square" aria-hidden="true" /></button>
-            : <button className="composer-send" aria-label={busy ? 'Sending…' : openId ? 'Send' : 'Start'} title={(openId ? 'Send' : 'Start') + ' (⌘ Enter)'} disabled={!canSend} onClick={send}><Icon name="arrow-up" size={16} stroke={2} /></button>}
+            : <button className="composer-send" aria-label={busy ? 'Sending…' : openId ? 'Send' : 'Start'} title={(openId ? 'Send' : 'Start') + ' (Enter · Shift+Enter for new line)'} disabled={!canSend} onClick={send}><Icon name="arrow-up" size={16} stroke={2} /></button>}
         </div>
       </div>
       {read?.observation && <SessionStrip observation={read.observation} agent={agentName} spend={spendOf(read.turns.map(t => t.descriptionSpend))} describing={settings.describing} onDescribing={enabled => void settings.describeFiles(enabled)} />}

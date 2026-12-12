@@ -1,6 +1,7 @@
 import { useEffect, useState, type KeyboardEvent } from 'react';
 import { motion } from 'motion/react';
 import { Icon, type IconName } from './icons.js';
+import { isImeComposing } from './platform.js';
 import { springs } from './ui/index.js';
 
 export interface Command { id: string; label: string; icon: IconName; meta?: string; danger?: boolean; run: () => void }
@@ -16,7 +17,7 @@ export function CommandPalette({ groups, onRun }: { groups: CommandGroup[]; onRu
     if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && flat.length) {
       event.preventDefault();
       setActive((current + (event.key === 'ArrowDown' ? 1 : flat.length - 1)) % flat.length);
-    } else if (event.key === 'Enter' && selected) { event.preventDefault(); onRun(selected); }
+    } else if (event.key === 'Enter' && !isImeComposing(event) && selected) { event.preventDefault(); onRun(selected); }
   }
   return <>
     <div className="command-filter">

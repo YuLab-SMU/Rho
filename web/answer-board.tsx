@@ -12,6 +12,7 @@ import { kindOf, type ProjectFiles } from './sources.js';
 import { readPreview, readTable, readText, type Preview, type TablePage } from './previews.js';
 import { Answer, day, took, pathIcon } from './agent-work.js';
 import { Icon } from './icons.js';
+import { isMessageSubmitKey } from './platform.js';
 import { HoldsText } from './holds.js';
 import type { Holds } from '../src/file-describer.js';
 import './board.css';
@@ -120,7 +121,7 @@ function AskBox({ about, onSend, onCancel }: { about: Asking | { kind: 'changes'
   const [question, setQuestion] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  const input = useRef<HTMLTextAreaElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null), compositionEndAt = useRef(0);
   useEffect(() => { input.current?.focus(); }, []);
   async function send() {
     if (!question.trim() || busy) return;
@@ -130,7 +131,8 @@ function AskBox({ about, onSend, onCancel }: { about: Asking | { kind: 'changes'
   return <form className="board-ask-box" onSubmit={event => { event.preventDefault(); void send(); }} onKeyDown={event => { if (event.key === 'Escape') onCancel(); }}>
     {about.kind === 'passage' ? <blockquote>{about.text}</blockquote> : about.kind === 'file' ? <p className="board-ask-about">About <strong>{about.title}</strong>{about.resource ? ' as this message left it' : ''}</p> : <p className="board-ask-about"><strong>What needs to change?</strong> The Agent receives your words.</p>}
     <textarea ref={input} rows={2} value={question} aria-label={about.kind === 'changes' ? 'What needs to change' : 'Your question'} placeholder={about.kind === 'changes' ? 'Say what is wrong or missing' : 'What do you want to know or change?'}
-      onChange={event => setQuestion(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); void send(); } }} />
+      onChange={event => setQuestion(event.target.value)} onCompositionEnd={() => { compositionEndAt.current = performance.now(); }}
+      onKeyDown={event => { if (isMessageSubmitKey(event, compositionEndAt.current)) { event.preventDefault(); void send(); } }} />
     {problem && <p className="inline-error" role="alert">{problem}</p>}
     <div className="board-ask-actions"><button type="button" onClick={onCancel}>Cancel</button><ActionButton type="submit" className="primary" loading={busy} loadingLabel="Sending…" disabled={!question.trim()}>{about.kind === 'changes' ? 'Send to the Agent' : 'Ask the Agent'}</ActionButton></div>
   </form>;

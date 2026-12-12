@@ -192,3 +192,44 @@ test('a source folder that moved is reported instead of followed to whatever is 
     assert.deepEqual(listed.entries.map(entry => entry.path), [alias]);
   } finally { await f.cleanup(); }
 });
+
+test('source folders appear only at project root, never inside subfolders or as self-references', async () => {
+  const f = await workspaceFixture();
+  try {
+    const sourceDir = await fs.realpath(await fs.mkdtemp(path.join(f.outside, 'P1-bulkRNA-seq-')));
+    await fs.writeFile(path.join(sourceDir, 'raw.csv'), 'g,c\na,1\n');
+    f.service.folderPicker.choose = async () => sourceDir;
+    const { selection } = await f.browser.call('project.source.pick', {});
+    const project = await f.browser.call('project.createWorkspace', { name: 'P1-bulk RNA-seq', selectionIds: [selection.selectionId], changeId: 'create-nested-sources' });
+    const alias = '@' + project.sources[0].id;
+    // Simulate Agent writing outputs into subfolders of project.root.
+    await fs.mkdir(path.join(project.root, 'analysis'), { recursive: true });
+    await fs.mkdir(path.join(project.root, 'data'), { recursive: true });
+    await fs.writeFile(path.join(project.root, 'analysis', '01_de.R'), '# de\n');
+    await fs.writeFile(path.join(project.root, 'data', 'counts.csv'), 'id,v\n1,2\n');
+
+    const root = await f.browser.call('project.entries', { projectId: project.id });
+    assert.deepEqual(root.entries.map(e => e.path).sort(), [alias, 'analysis', 'data'].sort());
+
+    const analysis = await f.browser.call('project.entries', { projectId: project.id, path: 'analysis' });
+    assert.deepEqual(analysis.entries.map(e => e.path), ['analysis/01_de.R']);
+    assert.ok(!analysis.entries.some(e => e.path.startsWith('@')));
+
+    const data = await f.browser.call('project.entries', { projectId: project.id, path: 'data' });
+    assert.deepEqual(data.entries.map(e => e.path), ['data/counts.csv']);
+    assert.ok(!data.entries.some(e => e.path.startsWith('@')));
+
+    // Adding an external source to an ordinary folder project does not self-mount project.root.
+    const local = new BrowserClient({ url: f.service.url });
+    f.service.folderPicker.choose = async () => f.p.root;
+    await assert.rejects(local.call('project.source.add', { projectId: f.p.id }), e => e.error.kind === 'condition');
+    f.service.folderPicker.choose = async () => sourceDir;
+    const added = await local.call('project.source.add', { projectId: f.p.id });
+    assert.equal(added.project.sources.length, 1);
+    assert.equal(added.project.sources[0].root, sourceDir);
+    const ordinaryRoot = await local.call('project.entries', { projectId: f.p.id });
+    assert.equal(ordinaryRoot.entries.filter(e => e.path.startsWith('@')).length, 1);
+    const ordinarySub = await local.call('project.entries', { projectId: f.p.id, path: 'nested' });
+    assert.deepEqual(ordinarySub.entries.map(e => e.path), ['nested/deeper.txt']);
+  } finally { await f.cleanup(); }
+});

@@ -45,6 +45,19 @@ export function notesInstructions(conversationId: string, options: { notebook?: 
   ].join('\n');
 }
 
+// When a project attaches external source folders (or runs in a managed workspace separate from its
+// source folders), tell the Agent both the actual working directory and every attached source root
+// so it can read external inputs and report file locations accurately.
+export function projectSourcesInstructions(project: { root: string; workspace?: boolean; sources?: Array<{ id: string; name: string; root: string }> }): string {
+  const external = (project.sources ?? []).filter(s => s.root !== project.root);
+  if (!external.length) return '';
+  return [
+    `Project working directory (cwd; write scripts, generated results, figures and ${projectNotesPath} here): ${project.root}`,
+    'Attached external source folders (read inputs from these paths directly; in Rho Files and document APIs they appear as @<sourceId>):',
+    ...external.map(s => `- @${s.id} (${s.name}): ${s.root}`),
+  ].join('\n');
+}
+
 export interface NotesSection { title: string; line: number; conversationId: string | null }
 // A heading as a person reads it, without its Markdown marks.
 const plain = (heading: string) => heading.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`~]/g, '').replace(/\s+#+\s*$/, '').trim();

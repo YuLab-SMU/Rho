@@ -5,7 +5,7 @@ import { ObservationClient, httpObservation, type observationLimits } from './ob
 // request as the local person. `token` is present only for a deliberately narrowed link.
 export interface BrowserConnection { url: string; token?: string; expiresAt?: string; methods?: string[]; principalId?: string; root?: string; rootLabel?: string }
 export interface SourceFolder { id: string; root: string; name: string }
-export interface FolderSelection extends SourceFolder { selectionId: string }
+export interface FolderSelection extends SourceFolder { selectionId: string; empty?: boolean }
 export type ProjectSummary = RhoOutput<'project.list'>[number];
 import type { EntryPresentation, PluginPresentation } from '@rho-workspace/plugin-contracts';
 import type { RhoInput, RhoMethod, RhoOperationError, RhoOutput } from './contracts/contract.generated.js';

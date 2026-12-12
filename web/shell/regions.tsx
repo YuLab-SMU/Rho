@@ -3,6 +3,7 @@ import { useDraggable } from '@dnd-kit/core';
 import { motion } from 'motion/react';
 import { resize, type Region, type Side } from '../../src/shell-layout.js';
 import { Icon } from '../icons.js';
+import { isImeComposing } from '../platform.js';
 import { RollingNumber, springs } from '../ui/index.js';
 import { FloatingMenu, MenuItems, under, type MenuItem, type MenuPoint } from './menu.js';
 
@@ -161,7 +162,7 @@ function DraggableTab({
             onBlur={() => { if (!cancelled.current) commitRename(id); else cancelled.current = false; }}
             onKeyDown={e => {
               e.stopPropagation();
-              if (e.key === 'Enter') { e.preventDefault(); commitRename(id); }
+              if (e.key === 'Enter' && !isImeComposing(e)) { e.preventDefault(); commitRename(id); }
               else if (e.key === 'Escape') { e.preventDefault(); cancelled.current = true; editInput.current = null; commitRename(''); requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()); }
             }}
           />

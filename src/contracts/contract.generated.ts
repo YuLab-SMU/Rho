@@ -13024,6 +13024,15 @@ export interface ObservationSnapshotOutput {
 
 export interface ProjectCreateInput {
   name: string;
+  parentSelectionId?: string;
+  useSelectedFolder?: boolean;
+  folderName?: string;
+  /**
+   * @minItems 1
+   * @maxItems 32
+   */
+  sourceSelectionIds?: string[];
+  changeId?: string;
 }
 
 export interface ProjectCreateOutput {
@@ -13614,7 +13623,9 @@ export interface ProjectSourceAddOutput {
   } | null;
 }
 
-export interface ProjectSourcePickInput {}
+export interface ProjectSourcePickInput {
+  purpose?: 'project' | 'source';
+}
 
 export interface ProjectSourcePickOutput {
   cancelled: boolean;
@@ -13623,6 +13634,7 @@ export interface ProjectSourcePickOutput {
     id: string;
     root: string;
     name: string;
+    empty?: boolean;
   } | null;
 }
 

@@ -291,8 +291,28 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
       </>;
       return linked ? extra : <AgentPage client={client} snapshot={snapshot} exists={path => !!files?.files.some(file => file.path === path)} onContinue={id => onAgent(id)} onPath={path => onPath?.(path)} onNew={() => onNewConversation?.()} onOpened={onOpened} extra={extra} tab={agentTab} onTab={onAgentTab} />;
     })()}
-    {section === 'settings' && <div className="settings-sections"><section className="project-section"><h2>Source folders</h2><SourceFolders folders={project.sources ?? [{ id: project.id, root: project.root, name: projectName(project) }]} busy={adding} onAdd={() => void add()} />{error(sourceError, () => void add())}</section>
-      <section className="project-section"><div className="section-heading"><h2>Project health</h2><ActionButton loading={diagnosing} loadingLabel="Checking project…" onClick={() => void diagnose()}>Check project</ActionButton></div>{doctor ? <ul className="health-list">{doctor.map(c => { const optional = c.state === 'ok' && /\bnot selected\b/i.test(c.detail); return <li key={c.id}><span className={'state ' + (optional ? 'optional' : c.state)}>{optional ? 'Optional' : c.state === 'ok' ? 'Ready' : c.state === 'fail' ? 'Blocked' : 'Check'}</span><div><p>{c.detail}</p>{c.remedy && <small>{c.remedy}</small>}</div></li>; })}</ul> : <p className="muted">Check the tools and capabilities available to this project.</p>}{error(doctorError, () => void diagnose())}</section></div>}
+    {section === 'settings' && (() => {
+      const externalSources = (project.sources ?? []).filter(s => s.root !== project.root);
+      return <div className="settings-sections">
+        <section className="project-section">
+          <h2>{project.workspace ? 'Working folder (managed workspace)' : 'Project folder'}</h2>
+          <p className="muted">{project.workspace
+            ? 'This workspace stores generated scripts, results, Notebook sessions and project-notes.md in a Rho-managed folder separate from the attached source folders below.'
+            : 'Scripts, generated results, Notebook sessions and project-notes.md are saved in this folder.'}</p>
+          <div className="project-working-folder">
+            <Icon name="folder" size={18} />
+            <span className="source-folder-name"><strong>{projectName(project)}</strong><small title={project.root}>{project.root}</small></span>
+          </div>
+        </section>
+        <section className="project-section">
+          <h2>Additional source folders</h2>
+          <p className="muted">External folders attached for browsing alongside this project without copying files.</p>
+          <SourceFolders folders={externalSources} busy={adding} onAdd={() => void add()} />
+          {error(sourceError, () => void add())}
+        </section>
+        <section className="project-section"><div className="section-heading"><h2>Project health</h2><ActionButton loading={diagnosing} loadingLabel="Checking project…" onClick={() => void diagnose()}>Check project</ActionButton></div>{doctor ? <ul className="health-list">{doctor.map(c => { const optional = c.state === 'ok' && /\bnot selected\b/i.test(c.detail); return <li key={c.id}><span className={'state ' + (optional ? 'optional' : c.state)}>{optional ? 'Optional' : c.state === 'ok' ? 'Ready' : c.state === 'fail' ? 'Blocked' : 'Check'}</span><div><p>{c.detail}</p>{c.remedy && <small>{c.remedy}</small>}</div></li>; })}</ul> : <p className="muted">Check the tools and capabilities available to this project.</p>}{error(doctorError, () => void diagnose())}</section>
+      </div>;
+    })()}
     {inspecting && <dialog ref={runDialog} className="run-dialog" aria-label={inspecting} onClose={() => setInspecting(null)} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}><button className="icon-button run-dialog-close" aria-label="Close" onClick={() => runDialog.current?.close()}><Icon name="close" size={18} /></button><RunView key={inspecting} snapshot={snapshot} client={client} operationId={inspecting} runs={runs} readRuns={readAgain} onOpenRun={setInspecting} opener={ref => { const spot = places.get(ref.id + '@' + ref.version); return spot ? () => onLayout(spot.compositionId, spot.viewId) : null; }} /></dialog>}
   </section>;
 }

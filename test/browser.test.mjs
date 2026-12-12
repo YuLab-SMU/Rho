@@ -466,3 +466,92 @@ test('an expired link is refused, never treated as this machine', async () => {
     assert.deepEqual(await new BrowserClient({ url: f.service.url }).call('project.list', {}), []);
   } finally { await f.cleanup(); }
 });
+
+test('project.create works under a ~/.rho default root and creates real folders directly or as subfolders with optional sources', async () => {
+  const base = await fs.mkdtemp(temporary('rho-home-root-'));
+  const dotRhoRoot = path.join(base, '.rho');
+  const stateDir = path.join(base, 'state');
+  const outside = await fs.mkdtemp(temporary('rho-user-projects-'));
+  await fs.mkdir(dotRhoRoot, { recursive: true });
+  let service = await new RhoService({ root: dotRhoRoot, stateDir, coreBinary: '/missing', rscript: '/missing' }).start();
+  let restarted;
+  try {
+    const local = new BrowserClient({ url: service.url });
+    // Creating a project under a ~/.rho service root succeeds without tripping the internal .rho state guard.
+    const inDotRho = await local.call('project.create', { name: 'in-dot-rho' });
+    assert.equal(inDotRho.root, await fs.realpath(path.join(dotRhoRoot, 'in-dot-rho')));
+    // Opening ~/.rho itself or a project's nested .rho directory remains refused.
+    await assert.rejects(local.call('project.open', { path: '.' }), e => e.error.kind === 'scope');
+    await assert.rejects(local.call('project.open', { path: 'in-dot-rho/.rho' }), e => e.error.kind === 'scope');
+
+    // Direct mode: picking an empty folder (like creating P1-bulkRNA-seq in macOS Finder) uses it as project.root.
+    const directDir = await fs.realpath(await fs.mkdtemp(path.join(outside, 'P1-bulkRNA-seq-')));
+    let lastPurpose = null;
+    service.folderPicker.choose = async (_initial, purpose) => { lastPurpose = purpose; return directDir; };
+    const pickedDirect = await local.call('project.source.pick', { purpose: 'project' });
+    assert.equal(lastPurpose, 'project');
+    assert.equal(pickedDirect.selection.empty, true);
+
+    const extraData = await fs.realpath(await fs.mkdtemp(path.join(outside, 'raw-data-')));
+    await fs.writeFile(path.join(extraData, 'counts.csv'), 'g,v\na,1\n');
+    service.folderPicker.choose = async (_initial, purpose) => { lastPurpose = purpose; return extraData; };
+    const pickedExtra = await local.call('project.source.pick', { purpose: 'source' });
+    assert.equal(lastPurpose, 'source');
+    assert.equal(pickedExtra.selection.empty, false);
+
+    const directProject = await local.call('project.create', {
+      name: 'P1-bulk RNA-seq',
+      parentSelectionId: pickedDirect.selection.selectionId,
+      useSelectedFolder: true,
+      sourceSelectionIds: [pickedExtra.selection.selectionId],
+      changeId: 'create-direct-1',
+    });
+    assert.equal(directProject.root, directDir);
+    assert.equal(directProject.name, 'P1-bulk RNA-seq');
+    assert.equal(directProject.workspace, undefined);
+    assert.equal(directProject.sources.length, 1);
+    assert.equal(directProject.sources[0].root, extraData);
+    // Idempotent retry with the same changeId returns the same project.
+    const retried = await local.call('project.create', {
+      name: 'P1-bulk RNA-seq',
+      parentSelectionId: pickedDirect.selection.selectionId,
+      useSelectedFolder: true,
+      sourceSelectionIds: [pickedExtra.selection.selectionId],
+      changeId: 'create-direct-1',
+    });
+    assert.equal(retried.id, directProject.id);
+
+    // Subfolder mode: picking a non-empty parent folder creates the named project folder inside it.
+    service.folderPicker.choose = async () => outside;
+    const pickedParent = await local.call('project.source.pick', { purpose: 'project' });
+    assert.equal(pickedParent.selection.empty, false);
+    const subProject = await local.call('project.create', {
+      name: 'RNA Study 2',
+      parentSelectionId: pickedParent.selection.selectionId,
+      useSelectedFolder: false,
+      changeId: 'create-sub-1',
+    });
+    assert.equal(subProject.root, await fs.realpath(path.join(outside, 'RNA Study 2')));
+    assert.equal(subProject.workspace, undefined);
+
+    // Agent instructions include attached external source folder paths when sources exist.
+    const { projectSourcesInstructions } = await import('../dist/project-notes.js');
+    const sourcePrompt = projectSourcesInstructions(directProject);
+    assert.ok(sourcePrompt.includes(directDir));
+    assert.ok(sourcePrompt.includes(extraData));
+    assert.equal(projectSourcesInstructions(subProject), '');
+
+    // Both natively created projects remain visible to browser:local after a service restart.
+    const port = Number(new URL(service.url).port);
+    await service.close();
+    restarted = await new RhoService({ root: dotRhoRoot, stateDir, port, coreBinary: '/missing', rscript: '/missing' }).start();
+    const afterRestart = await new BrowserClient({ url: restarted.url }).call('project.list', {});
+    assert.ok(afterRestart.some(p => p.id === directProject.id && p.root === directDir));
+    assert.ok(afterRestart.some(p => p.id === subProject.id && p.root === subProject.root));
+  } finally {
+    await restarted?.close();
+    if (service.server.listening) await service.close();
+    await fs.rm(base, { recursive: true, force: true });
+    await fs.rm(outside, { recursive: true, force: true });
+  }
+});

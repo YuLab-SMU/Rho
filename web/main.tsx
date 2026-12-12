@@ -33,7 +33,7 @@ import { CommandPalette, type Command, type CommandGroup } from './commands.js';
 import { PluginCatalog, PluginNavigation } from './plugins.js';
 import { pluginPresentation } from '../src/plugin-presentation.js';
 import { ProjectList, ProjectSwitcher, listedProjects, useProjectStates } from './project-list.js';
-import { shortcut } from './platform.js';
+import { isImeComposing, shortcut } from './platform.js';
 import { ShellContext, shellServices } from './shell-services.js';
 import type { FigureAsk, FigureTableDataset } from '@rho-workspace/plugin-figures/ui';
 import { ActionButton, AnchoredPopover, easings, HoldButton, RollingNumber, springs } from './ui/index.js';
@@ -1356,7 +1356,7 @@ function App() {
                       onBlur={() => { if (!studioTitleCancelled.current && editingStudioTitle.trim()) renameConversationTitle(project.id, shownProcess, editingStudioTitle); studioTitleCancelled.current = false; setEditingStudioTitle(null); studioTitleInput.current = null; }}
                       onKeyDown={e => {
                         e.stopPropagation();
-                        if (e.key === 'Enter') { e.preventDefault(); if (editingStudioTitle.trim()) renameConversationTitle(project.id, shownProcess, editingStudioTitle); setEditingStudioTitle(null); studioTitleInput.current = null; }
+                        if (e.key === 'Enter' && !isImeComposing(e)) { e.preventDefault(); if (editingStudioTitle.trim()) renameConversationTitle(project.id, shownProcess, editingStudioTitle); setEditingStudioTitle(null); studioTitleInput.current = null; }
                         else if (e.key === 'Escape') { e.preventDefault(); studioTitleCancelled.current = true; setEditingStudioTitle(null); studioTitleInput.current = null; }
                       }} /> : <span>{shownTitle}</span>}
                   </h2>

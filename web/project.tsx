@@ -3,6 +3,7 @@ import type { ProjectSummary, ResourceSummary, WorkspaceSnapshot, CompositionSum
 import { compositionName, processConversation } from './canvas.js';
 import { Icon, type IconName } from './icons.js';
 import { when } from './home.js';
+import { isImeComposing } from './platform.js';
 import { ProviderMark } from './brand-marks.js';
 
 export type Section = 'overview' | 'documents' | 'files' | 'agent' | 'settings' | 'sources' | 'file' | 'graph' | 'review' | 'console' | 'notebook' | 'skills' | 'rho-skills';
@@ -120,7 +121,7 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
               onBlur={() => { if (!editCancelled.current) commitEdit(); else editCancelled.current = false; }}
               onKeyDown={e => {
                 e.stopPropagation();
-                if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
+                if (e.key === 'Enter' && !isImeComposing(e)) { e.preventDefault(); commitEdit(); }
                 else if (e.key === 'Escape') { e.preventDefault(); editCancelled.current = true; setEditing(null); editRef.current = null; }
               }} />
           </div>;
@@ -150,7 +151,7 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
                 onBlur={() => { if (!editCancelled.current) commitEdit(); else editCancelled.current = false; }}
                 onKeyDown={e => {
                   e.stopPropagation();
-                  if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
+                  if (e.key === 'Enter' && !isImeComposing(e)) { e.preventDefault(); commitEdit(); }
                   else if (e.key === 'Escape') { e.preventDefault(); editCancelled.current = true; setEditing(null); editRef.current = null; }
                 }} />
             </div> : <button className="nav-row nav-workspace" title={wsName + ' · ' + views(c) + (onRenameLayout ? ' · Double-click to rename' : '')} aria-current={current === 'studio:' + c.compositionId ? 'page' : undefined} onClick={() => onLayout(c.compositionId)}

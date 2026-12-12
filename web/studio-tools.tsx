@@ -87,6 +87,8 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
   const [unfolded, setUnfolded] = useState<string[]>([]);
   const [query, setQuery] = useState(''), [hidden, setHidden] = useState(false);
   const reads = useRef(0);
+  const unfoldedRef = useRef<string[]>(unfolded);
+  unfoldedRef.current = unfolded;
   const filter = tools?.filesFilter ?? 'all';
   async function read(path: string) {
     const mine = reads.current;
@@ -96,9 +98,25 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
       if (mine === reads.current) setListings(now => ({ ...now, [path]: { entries: result.entries as Entry[], truncated: !!result.truncated, total: Number((result as { total?: number }).total ?? result.entries.length) } }));
     } catch (error) { if (mine === reads.current) setListings(now => ({ ...now, [path]: { problem: error instanceof Error ? error.message : 'This folder could not be read.' } })); }
   }
-  // Every folder on show is read again: after Refresh, and when the sidebar's walk found changes.
-  const again = () => { reads.current++; setListings({}); void read(''); for (const path of unfolded) void read(path); };
-  useEffect(again, [projectId, tools?.files.readAt]);
+  // Reset folder state when switching projects.
+  useEffect(() => {
+    reads.current++;
+    setListings({});
+    setUnfolded([]);
+    unfoldedRef.current = [];
+    void read('');
+  }, [projectId]);
+  // Refresh visible folders in place (stale-while-revalidate) when the background walk sees changes
+  // or the person clicks Refresh, without flashing loaded rows back to "Reading…".
+  const again = () => {
+    reads.current++;
+    void read('');
+    for (const path of unfoldedRef.current) void read(path);
+  };
+  useEffect(() => {
+    if (!tools?.files.readAt) return;
+    again();
+  }, [projectId, tools?.files.readAt]);
   function fold(path: string) {
     if (unfolded.includes(path)) { setUnfolded(unfolded.filter(p => p !== path && !p.startsWith(path + '/'))); return; }
     setUnfolded([...unfolded, path]);
@@ -112,14 +130,17 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
     return sourceRowOrder.map(kind => ({ kind, count: tools.sources![kind]?.length ?? 0 })).filter(item => item.count > 0 || item.kind === filter);
   }, [tools?.sources, filter]);
   if (!tools) return outside;
-  const rows = (path: string, depth: number): React.ReactNode[] => {
+  const rows = (path: string, depth: number, ancestors: ReadonlySet<string>): React.ReactNode[] => {
     const listing = listings[path];
-    if (!listing || listing === 'reading') return [<li key={path + ':reading'} className="files-note" style={{ paddingLeft: 12 + depth * 16 }} role="status">Reading…</li>];
-    if ('problem' in listing) return [<li key={path + ':problem'} className="files-note" style={{ paddingLeft: 12 + depth * 16 }} role="alert">{listing.problem} <button className="text-button" onClick={() => void read(path)}>Try again</button></li>];
-    const shown = listing.entries.filter(e => hidden || !e.hidden).sort((a, b) => Number(b.kind === 'folder') - Number(a.kind === 'folder') || a.name.localeCompare(b.name, undefined, { numeric: true }));
+    if (!listing || listing === 'reading') return [<li key=":reading" className="files-note" style={{ paddingLeft: 12 + depth * 16 }} role="status">Reading…</li>];
+    if ('problem' in listing) return [<li key=":problem" className="files-note" style={{ paddingLeft: 12 + depth * 16 }} role="alert">{listing.problem} <button className="text-button" onClick={() => void read(path)}>Try again</button></li>];
+    const seen = new Set<string>();
+    const shown = listing.entries
+      .filter(e => (hidden || !e.hidden) && !seen.has(e.path) && (seen.add(e.path), true))
+      .sort((a, b) => Number(b.kind === 'folder') - Number(a.kind === 'folder') || a.name.localeCompare(b.name, undefined, { numeric: true }));
     const out: React.ReactNode[] = [];
     for (const entry of shown) {
-      const open = entry.kind === 'folder' && unfolded.includes(entry.path);
+      const open = entry.kind === 'folder' && unfolded.includes(entry.path) && !ancestors.has(entry.path);
       out.push(<li key={entry.path}>
         <button className={'files-row' + (entry.hidden ? ' hidden-entry' : '')} style={{ paddingLeft: 8 + depth * 16 }} aria-expanded={entry.kind === 'folder' ? open : undefined} title={entry.path}
           onClick={() => entry.kind === 'folder' ? fold(entry.path) : tools.open(entry.path)}>
@@ -129,11 +150,11 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
           <span className="files-size">{entry.kind === 'file' ? size(entry.bytes) : ''}</span>
           <span className="files-when">{day(entry.modifiedAt)}</span>
         </button>
+        {open && <ul role="group">{rows(entry.path, depth + 1, new Set([...ancestors, entry.path]))}</ul>}
       </li>);
-      if (open) out.push(...rows(entry.path, depth + 1));
     }
-    if (!shown.length) out.push(<li key={path + ':empty'} className="files-note" style={{ paddingLeft: 12 + depth * 16 }}>{listing.entries.length ? 'Only hidden files' : 'Empty'}</li>);
-    if (listing.truncated) out.push(<li key={path + ':more'} className="files-note" style={{ paddingLeft: 12 + depth * 16 }}>Showing {listing.entries.length} of {listing.total} entries.</li>);
+    if (!shown.length) out.push(<li key=":empty" className="files-note" style={{ paddingLeft: 12 + depth * 16 }}>{listing.entries.length ? 'Only hidden files' : 'Empty'}</li>);
+    if (listing.truncated) out.push(<li key=":more" className="files-note" style={{ paddingLeft: 12 + depth * 16 }}>Showing {listing.entries.length} of {listing.total} entries.</li>);
     return out;
   };
   const filteredBody = (() => {
@@ -177,7 +198,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
       {!found.length && <li className="files-note">{tools.files.reading && !tools.files.readAt ? 'Reading the project folders…' : 'No file name has “' + query.trim() + '”.'}</li>}
       {found.length === filesLimits.matches && <li className="files-note">The first {filesLimits.matches} are shown.</li>}
       {tools.files.truncated && <li className="files-note">Deeper folders were not read; open them below to look inside.</li>}
-    </ul> : <ul className="files-list" aria-label="Project files">{rows('', 0)}</ul>}
+    </ul> : <ul className="files-list" aria-label="Project files">{rows('', 0, new Set(['']))}</ul>}
   </div>;
 }
 // A search shows this many matching files.

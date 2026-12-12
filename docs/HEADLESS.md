@@ -355,13 +355,20 @@ client; native transcript collection remains the explicit fallback.
 
 ## Named workspaces and selected source folders
 
-The browser can create a named workspace from one or more natively selected
-source folders. Its random ID and private owner-state/working directory are
-independent of the display name and source locations. Source content stays in
-place. `project.source.pick` returns a caller-bound receipt; `project.createWorkspace`
-consumes receipts with a retained change identity; `project.source.add` adds a
-further native choice to an authorized project. Legacy single-directory APIs and
-original managed operations retain their identities and behavior.
+The browser creates real folder-backed projects directly through `project.create`
+(accepting optional `parentSelectionId`, `useSelectedFolder`, `folderName`,
+`sourceSelectionIds`, and `changeId` alongside the classic `{ name }` form), so
+scripts, outputs, Notebook sessions and `project-notes.md` live in the directory the
+person chose. `project.source.pick` accepts an optional `purpose` (`'project' | 'source'`)
+and returns a caller-bound receipt with an `empty` hint. The service also retains
+`project.createWorkspace` for named multi-source managed workspaces whose random ID and
+private owner-state/working directory are independent of the display name and source
+locations. Source content stays in place; `project.source.add` attaches an external
+folder to an authorized project without self-mounting `project.root`. Legacy
+single-directory APIs and original managed operations retain their identities and
+behavior. When the service's own projects root is `~/.rho`, internal-state guards inspect
+path segments below that root so projects inside `~/.rho` work while `~/.rho` itself and
+nested `.rho`/`.git` folders stay refused.
 
 `project.remove` takes a project off the service's list; its folder, its files and
 the records in `.rho` are not touched. Only the person at this machine or the
@@ -387,16 +394,18 @@ lists it again as it was.
 Source entries have stable IDs and canonical roots. Files resolves references
 `@<sourceId>/<relative-path>` inside the chosen folders; Documents uses that port
 for its existing buffers and actual write conditions. Saved R script snapshots
-can use the same resolver. `project.entries` lists the project's own directory
-together with those source folders as `@<sourceId>` entries, so a project made from
-source folders is not an empty listing; descending one of them lists that folder
-under the same reference, and `project.openFile` accepts it. A source that moved or
-disappeared is reported instead of followed. Plain relative paths and generated
-outputs belong to the workspace directory; no implicit union, file copying, symlinks
-or change of native working directory is performed. Callers must choose explicit
-sources and inputs. The existing macOS socket-path bound still applies to an actual
-execution. Native folder selection is platform-specific; source references do not
-expand scope.
+can use the same resolver. `project.entries` mounts attached external source folders as
+`@<sourceId>` entries at the project root only (never inside subfolders and skipping any
+legacy self-reference to `project.root`), so a project with sources lists them cleanly at
+top level; descending one of them lists that folder under the same reference, and
+`project.openFile` accepts it. When a project has attached external source folders,
+Rho-managed Agent session instructions name both `project.root` and each attached source
+folder's `@<sourceId>` and disk path. A source that moved or disappeared is reported
+instead of followed. Plain relative paths and generated outputs belong to the project's
+working directory; no implicit union, file copying, symlinks or change of native working
+directory is performed. Callers must choose explicit sources and inputs. The existing
+macOS socket-path bound still applies to an actual execution. Native folder selection is
+platform-specific; source references do not expand scope.
 
 ## Public contract and client
 

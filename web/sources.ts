@@ -35,6 +35,8 @@ export const walkLimits = { maxFolders: 48, maxDepth: 5, maxFiles: 4000 };
 async function walk(client: BrowserClient, projectId: string, signal: AbortSignal) {
   const files: ProjectFile[] = [];
   const queue: Array<{ path: string; depth: number }> = [{ path: '', depth: 0 }];
+  const visitedFolders = new Set<string>(['']);
+  const seenFiles = new Set<string>();
   let folders = 0, truncated = false;
   while (queue.length) {
     if (signal.aborted) throw new DOMException('aborted', 'AbortError');
@@ -47,10 +49,14 @@ async function walk(client: BrowserClient, projectId: string, signal: AbortSigna
       if (entry.hidden) continue;
       if (entry.kind === 'folder') {
         if (skipped.has(entry.name)) continue;
+        if (visitedFolders.has(entry.path)) continue;
         if (next.depth + 1 > walkLimits.maxDepth) { truncated = true; continue; }
+        visitedFolders.add(entry.path);
         queue.push({ path: entry.path, depth: next.depth + 1 });
       } else {
+        if (seenFiles.has(entry.path)) continue;
         if (files.length >= walkLimits.maxFiles) { truncated = true; break; }
+        seenFiles.add(entry.path);
         files.push({ ...entry, category: kindOf(entry.path) });
       }
     }

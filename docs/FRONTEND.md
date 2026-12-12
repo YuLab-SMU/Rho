@@ -84,8 +84,11 @@ Project files, unsaved buffers and sessions are separate.
 A person needs to find a project, work on its contents, ask an Agent for help and
 inspect what happened. The application gives those actions direct places:
 
-- **Projects** lists and searches available projects, names the folder each one works
-  in, opens folders and creates a named project from selected source folders. It
+- **Projects** lists and searches available projects, names the working folder each one
+  saves to (explicitly distinguishing legacy managed workspaces from real project folders
+  and attached source folders), opens folders, and creates a real folder-backed project
+  directly at a chosen empty/matching folder or as a new subfolder inside a chosen parent
+  location, with optional external source folders under a collapsed disclosure. It
   opens as one list with one primary action, and with no projects it shows what can
   be started instead of an empty page. A new service state also holds the study Rho
   ships with: the application copies it into the projects folder once, under the name
@@ -431,7 +434,13 @@ inspect what happened. The application gives those actions direct places:
   offers retry. ACP observations and Host activity remain under a disclosure. Conversation rows retain title,
   model, effort, messages, state, usage, cost and their files, commands and answers;
   the trash restores or deletes. Runs follow when present.
-- **Project settings** manages source folders and explicitly checks available tools.
+- **Project settings** shows the project's actual working folder (`project.root`, labelled
+  as a managed workspace when separate from attached sources), manages additional external
+  source folders, and explicitly checks available tools.
+- **Conversation & answer input**: the Agent composer and Overview Answer Board follow-up
+  boxes submit on `Enter` (`Shift+Enter` for a new line, with `⌘/Ctrl+Enter` kept as an
+  alias) and ignore IME composition `Enter` events (`isComposing` / `keyCode 229` /
+  same-tick `compositionend`), matching sticky notes and inline rename inputs.
 - **Work from other windows** feeds the same Graph, Console, answer board
   and session Studio through `agent.sessions.read`. File links in a native answer are
   reported results; current bytes are not labelled historical. A continued native session

@@ -524,7 +524,7 @@ export class RhoService {
     // The folders this person chose in the system dialog stay theirs across restarts: the earlier
     // copy's grants carry over, each naming exactly one project still registered, nothing wider.
     const earlier = this.state.principals.find(p => p.id === localBrowserId);
-    const chosen = (earlier?.selectedProjects ?? []).filter(id => this.state.projects.some(p => p.id === id && p.nativeSelected));
+    const chosen = (earlier?.selectedProjects ?? []).filter(id => this.state.projects.some(p => p.id === id && (p.nativeSelected || p.workspace)));
     this.state.principals = this.state.principals.filter(p => p.id !== localBrowserId);
     await this.state.addPrincipal({ ...localBrowserPrincipal(await fs.realpath(this.config.root)), ...(chosen.length ? { selectedProjects: chosen } : {}) });
     // A person's bookmark and every Agent connection name this service's address. A start that
@@ -1003,7 +1003,14 @@ export class RhoService {
       this.pickingFolder = true;
       try {
         const home = homedir(), root = principal.projectRoot ?? this.state.root;
-        const chosen = await this.folderPicker.choose(root === home || root.startsWith(home + path.sep) ? root : home);
+        // Avoid starting the OS dialog inside a hidden dot-folder such as ~/.rho; prefer ~/Rho/projects when present.
+        let initial = root === home || root.startsWith(home + path.sep) ? root : home;
+        if (path.basename(initial).startsWith('.')) {
+          const visibleDefault = path.join(home, 'Rho', 'projects');
+          initial = await fs.stat(visibleDefault).then(s => s.isDirectory() ? visibleDefault : home, () => home);
+        }
+        const purpose = method === 'project.pick' ? 'open' : method === 'project.source.add' ? 'source' : (b.purpose === 'project' ? 'project' : 'source');
+        const chosen = await this.folderPicker.choose(initial, purpose);
         if (chosen === null) return method === 'project.source.pick' ? { cancelled: true, selection: null } : { cancelled: true, project: null };
         requireThat(!this.closing, 'unavailable', 'Rho is closing. No selected folder was opened.');
         if (method === 'project.source.pick') return { cancelled: false, selection: await this.state.selectFolder(chosen, principal, this.config.nativeFolders?.selectionTtlMs ?? nativeFolderLimits.selectionTtlMs, this.config.nativeFolders?.maxSelections ?? nativeFolderLimits.maxSelections) };
@@ -1030,15 +1037,18 @@ export class RhoService {
       const p = inside ? await this.state.open(path.relative(root, folder) || '.') : await this.state.openForPerson(folder, person!, this.config.nativeFolders?.maxProjects ?? nativeFolderLimits.maxProjects);
       return { ...p, host: await this.bridge.capability(p.root) };
     });
-    if (method === 'project.create' || method === 'project.open') return this.serial('projects', async () => {
+    if (method === 'project.create') return this.serial('projects', async () => {
+      const p = await this.state.createProject(b, principal, this.config.nativeFolders?.maxProjects ?? nativeFolderLimits.maxProjects, this.config.nativeFolders?.maxSources ?? nativeFolderLimits.maxSources);
+      if (p.sources?.length) this.plugins.sourceFolders.set(p.id, p.sources);
+      return p;
+    });
+    if (method === 'project.open') return this.serial('projects', async () => {
       const root = principal.projectRoot ?? this.state.root;
-      const relative = method === 'project.create' ? b.name : b.path;
+      const relative = b.path;
       requireThat(!relative.split(/[\\/]/).some((part: string) => ['.rho', '.git'].includes(part)), 'scope', 'Internal owner state is not a project.');
-      const target = await confined(root, relative, method === 'project.create');
-      // mkdir is not recursive, so an existing folder is reported, never adopted as a new project.
-      if (method === 'project.create') await fs.mkdir(target).catch(e => { throw e.code === 'EEXIST' ? new Fault('conflict', 'A folder with that name already exists; open it instead.', { name: relative }) : e; });
+      const target = await confined(root, relative, false);
       const p = await this.state.open(path.relative(this.state.root, target) || '.');
-      return method === 'project.create' ? p : { ...p, host: await this.bridge.capability(p.root) };
+      return { ...p, host: await this.bridge.capability(p.root) };
     });
     // Removing a project takes it off Rho's list and nothing else: its folder, its files and the
     // records Rho keeps in it stay, and opening the folder again lists it as it was. Rho leaves
@@ -1233,8 +1243,12 @@ export class RhoService {
         entries.push({ path: entryPath, name, kind, bytes: kind === 'file' ? stat.size : 0, hidden: name.startsWith('.'), modifiedAt: stat.mtime.toISOString() });
       }
       // The project's own folder opens with the folders it works in beside its contents, so a
-      // project made from source folders does not read as empty.
-      if (!alias) for (const entry of sources) entries.push({ path: '@' + entry.id, name: entry.name, kind: 'folder', bytes: 0, hidden: false });
+      // project made from source folders does not read as empty. External source folders mount
+      // at the project root only (never inside subfolders), and any legacy self-reference is skipped.
+      if (!alias && !relative) for (const entry of sources) {
+        if (entry.root === p.root) continue;
+        entries.push({ path: '@' + entry.id, name: entry.name, kind: 'folder', bytes: 0, hidden: false });
+      }
       entries.sort((a, c) => a.name.localeCompare(c.name) || a.path.localeCompare(c.path));
       return { entries: entries.slice(0, limit), total: entries.length, truncated: entries.length > limit, roots: [at(relative) || '.'], path: at(relative) };
     }

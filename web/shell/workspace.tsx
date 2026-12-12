@@ -6,6 +6,7 @@ import type { BrowserClient, CompositionSummary, WorkspaceSnapshot } from '../..
 import { addBeside, closeView, dockView, groupNode, groupOf, moveGroup, moveTab, moveToEdge, moveView, placeView, regions, resizeSplit, selectionScope, setViewProps, splitView, tabGroups, viewOrder, type LayoutNode, type LayoutTree, type Region, type Side } from '../../src/shell-layout.js';
 import type { Command, CommandGroup } from '../commands.js';
 import { Icon } from '../icons.js';
+import { isImeComposing } from '../platform.js';
 import { ProviderMark } from '../brand-marks.js';
 import type { ViewAgentPresence } from '../../src/studio-agents.js';
 import { registry } from '../registry.js';
@@ -711,7 +712,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
                     onBlur={() => { if (!narrowCancelled.current) commitNarrowRename(id); else narrowCancelled.current = false; }}
                     onKeyDown={e => {
                       e.stopPropagation();
-                      if (e.key === 'Enter') { e.preventDefault(); commitNarrowRename(id); }
+                      if (e.key === 'Enter' && !isImeComposing(e)) { e.preventDefault(); commitNarrowRename(id); }
                       else if (e.key === 'Escape') { e.preventDefault(); narrowCancelled.current = true; setNarrowEditingId(null); narrowEditInput.current = null; requestAnimationFrame(() => narrowList.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()); }
                     }} />
                 </div> : <>

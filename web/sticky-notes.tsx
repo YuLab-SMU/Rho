@@ -4,6 +4,7 @@ import { describeAnchor } from '@rho-workspace/plugin-annotations/ui';
 import type { BrowserClient } from '../src/browser.js';
 import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
+import { isMessageSubmitKey } from './platform.js';
 import { useStudioCollab } from './studio-collab.js';
 import './sticky-notes.css';
 
@@ -549,7 +550,7 @@ export function StickyNoteCard({
                     value={editDraft}
                     onChange={e => setEditDraft(e.target.value)}
                     onKeyDown={e => {
-                      if (e.key === 'Enter' && (!e.shiftKey || e.metaKey || e.ctrlKey)) {
+                      if (isMessageSubmitKey(e)) {
                         e.preventDefault();
                         void saveEdit(m.id, rawText);
                       }
@@ -610,7 +611,7 @@ export function StickyNoteCard({
               disabled={busy}
               onChange={e => setReplyText(e.target.value)}
               onKeyDown={e => {
-                if (e.key === 'Enter' && (!e.shiftKey || e.metaKey || e.ctrlKey)) {
+                if (isMessageSubmitKey(e)) {
                   e.preventDefault();
                   void sendReply();
                 }
@@ -801,7 +802,7 @@ export function StickyNoteComposer({
           disabled={busy}
           onChange={e => setText(e.target.value)}
           onKeyDown={e => {
-            if (e.key === 'Enter' && (!e.shiftKey || e.metaKey || e.ctrlKey)) {
+            if (isMessageSubmitKey(e)) {
               e.preventDefault();
               void submit(false);
             }
