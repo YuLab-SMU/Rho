@@ -488,13 +488,15 @@ async function shippedRhoSkillFiles(): Promise<{ root: string; files: Map<string
   return { root, files };
 }
 
-async function inspectInstalledRhoSkills(paths: FoundationPaths, manifest: FoundationManifest | null) {
+export async function inspectInstalledRhoSkills(paths: FoundationPaths, manifest: FoundationManifest | null) {
   const shipped = await shippedRhoSkillFiles();
   if (!shipped) return { checked: [] as { dir: string; state: 'current' | 'stale'; missingFiles: string[]; changedFiles: string[] }[], stale: [] as string[] };
   const candidates = new Set<string>([
     path.join(paths.home, '.claude', 'skills', 'rho'),
     path.join(paths.home, '.codex', 'skills', 'rho'),
     path.join(paths.home, '.agents', 'skills', 'rho'),
+    path.join(paths.home, '.gemini', 'antigravity', 'skills', 'rho'),
+    path.join(paths.home, '.cursor', 'skills', 'rho'),
     ...(manifest?.skills ?? []).map(dir => path.resolve(dir)),
   ]);
   const checked: { dir: string; state: 'current' | 'stale'; missingFiles: string[]; changedFiles: string[] }[] = [];
@@ -555,7 +557,7 @@ async function inspectRegisteredProjects(paths: FoundationPaths) {
   return { total: projects.length, missing };
 }
 
-export async function doctorFoundation(paths = foundationPaths(), options: { scan?: boolean; repair?: boolean } = {}) {
+export async function doctorFoundation(paths = foundationPaths(), options: { scan?: boolean; repair?: boolean; checkUpdate?: boolean } = {}) {
   const checks: FoundationCheck[] = [];
   const report = await reportFoundationPaths(paths);
   const manifest = await readFoundationJson<FoundationManifest | null>(paths.manifest, null);
@@ -647,7 +649,7 @@ export async function doctorFoundation(paths = foundationPaths(), options: { sca
       'service-build',
       'warn',
       `${staleBuilds.length} running Rho service(s) are serving an older build than disk (${staleBuilds.map(item => `pid ${item.pid}: ${item.runningBuildId ?? item.runningVersion ?? 'pre-stamp'} != ${item.currentBuildId}`).join('; ')}).`,
-      `Restart Rho (${cmd} --stop --state-dir "${first.stateDirectory}" && ${cmd} --background --state-dir "${first.stateDirectory}") to load the current build.`,
+      `Run ${cmd} restart --if-stale --state-dir "${first.stateDirectory}" (or ${cmd} --stop --state-dir "${first.stateDirectory}" && ${cmd} --background --state-dir "${first.stateDirectory}") to load the current build.`,
       { checked: serviceBuilds },
     ));
   } else if (serviceBuilds.length) {
@@ -678,6 +680,36 @@ export async function doctorFoundation(paths = foundationPaths(), options: { sca
     checks.push(check('agent-skills', 'warn', `${agentSkills.stale.length} installed Agent-local Rho Skill folder(s) lag behind Rho ${identity?.version ?? 'current'}: ${agentSkills.stale.join(', ')}.`, 'Run rho doctor --refresh-skills (or rho --install-skill <dir>) to refresh installed Rho Agent skills.', agentSkills));
   } else if (agentSkills.checked.length) {
     checks.push(check('agent-skills', 'ok', `${agentSkills.checked.length} installed Agent-local Rho Skill folder(s) match Rho ${identity?.version ?? 'current'}.`, undefined, agentSkills));
+  }
+  const { checkForRhoUpdate, detectInstallTarget, readCachedUpdate, recommendedUpgradeCommand } = await import('./update-check.js');
+  if (options.checkUpdate) {
+    const update = await checkForRhoUpdate({ paths, force: true });
+    if (update.updateAvailable && update.latestVersion) {
+      checks.push(check(
+        'rho-update',
+        'warn',
+        `Rho ${update.latestVersion} is available (installed ${update.currentVersion}, ${update.install.mode}).`,
+        `Run \`${update.recommendedCommand ?? 'rho upgrade --apply --restart'}\` (with the person's agreement before restarting a running service).`,
+        update,
+      ));
+    } else if (update.status === 'checked' || update.status === 'cached') {
+      checks.push(check('rho-update', 'ok', `Rho ${update.currentVersion} is up to date with registry ${update.latestVersion ?? update.currentVersion}.`, undefined, update));
+    } else {
+      checks.push(check('rho-update', 'warn', `Could not verify latest Rho version (${update.status}${update.error ? `: ${update.error}` : ''}).`, 'Run `rho upgrade --check` when online.', update));
+    }
+  } else {
+    const cachedUpdate = await readCachedUpdate(paths, identity?.version);
+    if (cachedUpdate?.updateAvailable) {
+      const install = detectInstallTarget(identity?.root ?? null, identity?.name ?? '@rho-workspace/rho', paths.platform);
+      const nextCmd = recommendedUpgradeCommand(install, paths.platform);
+      checks.push(check(
+        'rho-update',
+        'warn',
+        `Cached update check (${cachedUpdate.checkedAt}) saw Rho ${cachedUpdate.latestVersion} (installed ${cachedUpdate.currentVersion}).`,
+        `Run \`rho upgrade --check\` to verify or \`${nextCmd}\` to upgrade.`,
+        cachedUpdate,
+      ));
+    }
   }
   const result = { ok: checks.every(item => !['fail', 'unknown'].includes(item.state)), checks, paths: report, manifest, generatedAt: iso() };
   if (options.repair) await repairFoundation(paths, result);

@@ -63,14 +63,14 @@ test('Agent-surface parity: every operation Skill, MCP tool and Agent CLI verb s
   }
 
   // 3. Every Agent-facing CLI subcommand and `rho tool` verb is documented.
-  for (const cmd of ['rho open', 'rho remove', 'rho connect', 'rho tool', 'rho graph', 'rho capture', 'rho plugin', 'rho doctor', 'rho paths']) {
+  for (const cmd of ['rho open', 'rho remove', 'rho connect', 'rho tool', 'rho graph', 'rho capture', 'rho plugin', 'rho doctor', 'rho paths', 'rho upgrade']) {
     assert.ok(allSkillDocs.includes(cmd), `skills/rho must document "${cmd}"`);
   }
   for (const verb of ['index', 'resolve', 'call', 'read', 'graph_read', 'skills', 'list']) {
     assert.ok(allSkillDocs.includes(verb), `skills/rho must document "rho tool ${verb}"`);
     assert.ok(workbuddySkill.includes(verb), `WorkBuddy SKILL.md must document "rho tool ${verb}"`);
   }
-  for (const cmd of ['rho open', 'rho tool', 'rho graph', 'rho capture', 'rho doctor', 'rho paths', 'rho remove']) {
+  for (const cmd of ['rho open', 'rho tool', 'rho graph', 'rho capture', 'rho doctor', 'rho paths', 'rho upgrade', 'rho remove']) {
     assert.ok(workbuddySkill.includes(cmd), `WorkBuddy SKILL.md must document "${cmd}"`);
   }
 });

@@ -173,8 +173,8 @@
     "capability.index": {
       "summary": "Read a small role-narrowed index of currently authorized, enabled operations and immutable Skill/contract references.",
       "path": "operations/capability.index.json",
-      "bytes": 6590,
-      "sha256": "beb0c7542acd35f6c4c49e0c6ff88cbe8a466cc5aebaaff8b2e06826e3cfd386"
+      "bytes": 6914,
+      "sha256": "27e38af6a816f5ceeab865000c41a641cb625bed4778982a2bcd782bde3727db"
     },
     "capability.list": {
       "summary": "Read registered actions and components. Does not start R or a Core Host.",

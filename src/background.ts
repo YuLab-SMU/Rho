@@ -7,6 +7,7 @@ import { lease } from './state.js';
 import { running } from './running.js';
 import { defaultFoundationBudgets, foundationPaths } from './foundation.js';
 import { checkServiceBuildFreshness } from './build-stamp.js';
+import { readCachedUpdate } from './update-check.js';
 
 // Starting Rho in the background used to be a script each Agent wrote for itself: on Windows a
 // PowerShell file run past the execution policy, with a hidden `Start-Process`, a deleted log and a
@@ -66,11 +67,19 @@ export async function warnIfStaleService(stateDirectory: string): Promise<boolea
   const pid = typeof lock?.pid === 'number' ? lock.pid : (typeof found.pid === 'number' ? found.pid : null);
   if (!lock || pid === null || !processAlive(pid)) return false;
   const freshness = await checkServiceBuildFreshness(state, found, lock);
+  let warned = false;
   if (freshness.staleBuild && freshness.warning) {
     process.stderr.write(`Warning: ${freshness.warning}\n`);
-    return true;
+    warned = true;
   }
-  return false;
+  if (process.env.RHO_SKIP_STALE_WARN !== '1') {
+    const cached = await readCachedUpdate(foundationPaths(), freshness.currentVersion).catch(() => null);
+    if (cached?.updateAvailable) {
+      process.stderr.write(`Note: Rho ${cached.latestVersion} is available (installed ${cached.currentVersion}). Run \`${rhoCommand} upgrade --check\` or \`${rhoCommand} upgrade --apply --restart\`.\n`);
+      warned = true;
+    }
+  }
+  return warned;
 }
 async function lines(file: string) {
   return (await fs.readFile(file, 'utf8').catch(() => '')).split(/\r?\n/).filter(Boolean);
@@ -95,6 +104,7 @@ export async function serviceStatus(stateDirectory: string) {
   let answers = 0;
   if (url) try { answers = (await fetch(url, { signal: AbortSignal.timeout(3000) })).status; } catch {}
   const freshness = up ? await checkServiceBuildFreshness(state, found, lock) : null;
+  const cachedUpdate = await readCachedUpdate(foundationPaths(), freshness?.currentVersion).catch(() => null);
   let note: string;
   if (up) note = answers
     ? (freshness?.staleBuild && freshness.warning ? freshness.warning : 'Running.')
@@ -124,6 +134,7 @@ export async function serviceStatus(stateDirectory: string) {
         currentBuildId: freshness.currentBuildId,
         staleBuild: freshness.staleBuild,
       } : {}),
+      ...(cachedUpdate?.updateAvailable ? { updateAvailable: true, latestVersion: cachedUpdate.latestVersion } : {}),
       ...(log ? { log } : {}),
       note,
     },

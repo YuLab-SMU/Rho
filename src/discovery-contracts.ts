@@ -405,6 +405,9 @@ discoverySchemas.IndexOutput.properties.groups = {
 Object.assign(discoverySchemas.IndexOutput.properties.scopeHint.properties, {
   projectRoot: { type: 'string', minLength: 1, maxLength: 1024 },
   projectKind: { enum: ['folder', 'managed-workspace'] },
+  rhoVersion: { type: 'string', minLength: 1, maxLength: 64 },
+  staleBuild: { type: 'boolean' },
+  updateAvailable: { type: 'string', minLength: 1, maxLength: 64 },
   sources: {
     type: 'array', maxItems: 32,
     items: {

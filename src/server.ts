@@ -48,8 +48,9 @@ import { describeProjectPaths, externalProjectSources } from './project-paths.js
 import { WorkLayersService } from './graph/service.js';
 import { createProjectGraphPorts } from './graph/ports.js';
 import { RuntimeHosts } from './runtime-hosts.js';
-import { checkServiceBuildFreshness, processBuildStamp } from './build-stamp.js';
-import { foundationPathsForState, type FoundationProcessRecord } from './foundation.js';
+import { checkServiceBuildFreshness, currentBuildStamp, processBuildStamp } from './build-stamp.js';
+import { readCachedUpdate } from './update-check.js';
+import { foundationPaths, foundationPathsForState, type FoundationProcessRecord } from './foundation.js';
 import { inspectRhoProcesses, isEphemeralStatePath, pruneRhoProcesses, stopRhoProcessByPid } from './processes.js';
 import { spawn } from 'node:child_process';
 export interface ServiceProcessRegistry {
@@ -1187,6 +1188,19 @@ export class RhoService {
       add('plugins', absent.length ? 'fail' : 'ok',
         absent.length ? `Selected owners are not installed: ${absent.join(', ')}.` : disabled.length ? `Installed owners are disabled for this project: ${disabled.join(', ')}.` : 'Every selected owner is installed and enabled.',
         absent.length ? 'Install the missing owner packages, or select fewer with --plugins.' : disabled.length ? 'Enable them with capability.configure if this project needs them.' : '');
+      const [runningStamp, diskStamp] = await Promise.all([processBuildStamp(), currentBuildStamp()]);
+      const cachedUpdate = await readCachedUpdate(foundationPaths(), runningStamp.version).catch(() => null);
+      if (diskStamp.buildId !== runningStamp.buildId) {
+        add('rho-version', 'warn',
+          `This Rho service is running an older build (${runningStamp.version}/${runningStamp.buildId}) than disk (${diskStamp.version}/${diskStamp.buildId}).`,
+          'Run `rho restart --if-stale` after checking with the person.');
+      } else if (cachedUpdate?.updateAvailable) {
+        add('rho-version', 'warn',
+          `Rho ${cachedUpdate.latestVersion} is available (running ${runningStamp.version}).`,
+          'Run `rho upgrade --check` or `rho upgrade --apply --restart` after checking with the person.');
+      } else {
+        add('rho-version', 'ok', `Rho ${runningStamp.version} matches the build on disk.`);
+      }
       // An intent answers "what do I need to do this here", so a session grant is
       // chosen from the contract instead of assembled by trial and error.
       const needs: Record<string, string[]> = {

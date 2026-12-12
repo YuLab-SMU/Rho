@@ -134,6 +134,19 @@
               "managed-workspace"
             ]
           },
+          "rhoVersion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "staleBuild": {
+            "type": "boolean"
+          },
+          "updateAvailable": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
           "sources": {
             "type": "array",
             "maxItems": 32,

@@ -93,7 +93,7 @@ export async function checkServiceBuildFreshness(
   const cmd = process.platform === 'win32' ? 'rho.cmd' : 'rho';
   const state = path.resolve(stateDirectory);
   const warning = staleBuild
-    ? `Running Rho service${pid ? ` (pid ${pid}` : ' ('}${startedAt ? `${pid ? ', ' : ''}started ${startedAt}` : ''}) is serving an older build (${runningBuildId ?? runningVersion ?? 'pre-stamp'} != disk ${current.buildId}). Restart Rho (${cmd} --stop --state-dir "${state}" && ${cmd} --background --state-dir "${state}") to load current code.`
+    ? `Running Rho service${pid ? ` (pid ${pid}` : ' ('}${startedAt ? `${pid ? ', ' : ''}started ${startedAt}` : ''}) is serving an older build (${runningBuildId ?? runningVersion ?? 'pre-stamp'} != disk ${current.buildId}). Restart Rho (${cmd} restart --if-stale --state-dir "${state}") to load current code.`
     : undefined;
 
   return {

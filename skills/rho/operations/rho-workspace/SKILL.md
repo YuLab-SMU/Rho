@@ -13,6 +13,10 @@ Check `scopeHint` from `rho_index` (`projectRoot`, `projectKind`, `sources`) —
 writing outputs when a project mounts external source folders, runs in a managed workspace,
 or targets a remote server. Write generated outputs and `project-notes.md` inside `projectRoot`
 using project-relative paths, and tell the person plainly if a path they name lies outside it.
+Also note `scopeHint.rhoVersion` (plus optional `staleBuild` / `updateAvailable` and `project.doctor`
+`rho-version`): because Rho updates frequently, when a capability is missing or a stale build / newer
+release is reported, check `rho upgrade --check` and offer `rho upgrade --apply --restart` (always
+asking before restarting a running Rho service the person may be using).
 Use the operation Skill that matches the work. `rho.studio-layout` governs
 `composition.*` and `view.close`, `rho.person-files` governs the person's folder,
 `rho.task-map` governs task-map state, and `rho.analysis-run` governs live-session

@@ -4357,6 +4357,9 @@ export interface CapabilityIndexOutput {
     callerBindingId: string | null;
     projectRoot?: string;
     projectKind?: 'folder' | 'managed-workspace';
+    rhoVersion?: string;
+    staleBuild?: boolean;
+    updateAvailable?: string;
     /**
      * @maxItems 32
      */

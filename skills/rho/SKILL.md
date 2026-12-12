@@ -59,6 +59,20 @@ Without `rho`, or when `rho open` is unknown (versions up to 0.5.7), see
   (`rho open --no-browser` prints it; without the flag it also opens the page). "The notebook"
   alone can read as some other notebook.
 
+## Keep Rho up to date
+
+Rho evolves rapidly — new commands, MCP operations, bugfixes and Skill improvements ship often. Maintain active version awareness instead of working around old bugs:
+
+- **Check proactively** with `rho upgrade --check` (fast, cached, offline-safe, changes nothing) whenever:
+  1. A command, flag or MCP tool seems missing (`rho paths --project`, `rho graph`, `rho capture`, `project.paths`, `rho_graph_read`) or behaves unexpectedly — check for a newer release before debugging workarounds.
+  2. `rho` prints a stale-build warning, `rho_index` returns `scopeHint.staleBuild: true` or `scopeHint.updateAvailable`, or `rho doctor` warns on `service-build`, `agent-skills` or `rho-update`.
+  3. You open Rho after a while or the person mentions a recent Rho fix or capability.
+- **Upgrade cleanly in full** (a package install alone leaves running services and copied Agent Skills stale):
+  1. Run `rho upgrade --check` to see installed vs latest version, install mode (`global-npm`, `local-prefix` or `source-checkout`), stale running services and stale Agent-local Skill copies.
+  2. With the person's agreement before restarting any running Rho service they may be using, run `rho upgrade --apply --restart` (for npm installs: installs `@rho-workspace/rho@latest`, automatically refreshes installed Agent-local Rho Skills via `rho doctor --refresh-skills`, and reloads stale services with `rho restart --if-stale` while preserving projects, notes, default Agent tokens and local supervised R/Python sessions). For a `source-checkout`, follow the exact command `rho upgrade --check` prints (`git pull && npm run build && rho doctor --refresh-skills && rho restart --if-stale`).
+  3. Verify with `rho --version` and `rho --status` (`staleBuild: false`, `answers: 200`), and remind the person to reload their open Rho browser tab.
+- **Keep boundaries intact**: never run `sudo` silently on `EACCES` (see [install](references/install.md#install)), never restart someone else's active Rho without asking, and never let an offline update check block the person's scientific work.
+
 ## Find out where things stand
 
 Before installing, or when `rho open` is unavailable or fails.
@@ -66,7 +80,7 @@ Before installing, or when `rho open` is unavailable or fails.
 | Question | How to check | Next |
 | --- | --- | --- |
 | Is Node in range? | `node -v`: Rho is tested on `>=22.22.0 <27` | A Node 22 below 22.22 is untested: say so and go on. Below 22 or from 27: say how to get Node 22, 24 or 26, and stop. |
-| Is Rho installed, which version? | `rho --version`, or `npm ls -g @rho-workspace/rho` (`npm ls --prefix <folder> @rho-workspace/rho` for an install into a folder). Versions before `--version` exit 2 on it; `rho --help` lists what this install accepts | Not installed: [install](references/install.md) |
+| Is Rho installed, which version? | `rho --version`, `rho upgrade --check`, or `npm ls -g @rho-workspace/rho` (`npm ls --prefix <folder> @rho-workspace/rho` for an install into a folder). Versions before `--version` exit 2 on it; `rho --help` lists what this install accepts | Not installed: [install](references/install.md); outdated or stale: [upgrade](references/install.md#upgrade) |
 | Is a service already running? | `rho --status [--state-dir <state>]` prints one JSON line: whether Rho runs for the platform state folder (`rho paths` shows active config/state/log/projects paths; `rho paths --project [FOLDER]` shows a project's canonical working root, attached sources and configured remote places cold), its `url`, whether it `answers` (`200`), how it last ended, and the `others` running on this machine. Run `rho doctor [--json]` (and `rho doctor --repair`) to diagnose stale locks, stale installed Agent skills, or missing-folder projects (`rho remove`). Legacy installs used `~/Rho/state` or `~/.rho-service`. | Running: use that address. Not running: [start](references/install.md#start) |
 | Are you connected to a project? | You can call `rho_index` (it may be listed as `mcp__rho-<folder>__rho_index`) | Not connected: [connect](references/connect.md) |
 | Were you started from Rho's Agent panel? | Your instructions say "This session was started in Rho as session …" | Yes: you are connected; follow those instructions |

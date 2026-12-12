@@ -62,7 +62,7 @@ with real replies.
   `rho.person-files` covers the person's folder, `rho.task-map` covers task-map state,
   `rho.analysis-run` covers live-session work and `rho.screen-check` covers multi-width layout checks.
   Project Skills use the separate mutable `skills.*` namespace.
-- For lifecycle diagnostics, paths or cleanup, use `rho doctor [--repair]`, `rho paths [--project "<folder>"]` (and `project.paths` via `rho tool call` to inspect working root, attached `@<sourceId>` source folders and remote compute places), `rho remove`, or `rho plugin --help` (`rho --help`).
+- For lifecycle diagnostics, paths, updates or cleanup, use `rho upgrade --check` (and `rho upgrade --apply --restart` with the person's agreement when a newer Rho release, stale service or outdated Skill copy is reported), `rho doctor [--repair] [--check-update]`, `rho paths [--project "<folder>"]` (and `project.paths` via `rho tool call` to inspect working root, attached `@<sourceId>` source folders and remote compute places), `rho remove`, or `rho plugin --help` (`rho --help`). Because Rho updates rapidly, run `rho upgrade --check` first whenever a command, flag or tool appears missing or behaves unexpectedly.
 - **Say where to look** when you report: the project's page in their browser, with its address
   (`rho open "<folder>" --no-browser` prints it). "The notebook" alone can read as some other
   notebook.

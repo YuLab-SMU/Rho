@@ -151,17 +151,29 @@ to checkpoint idle sessions and stop them (values outside checkpoints or scripts
 
 ## Upgrade
 
+Rho updates frequently. Check first (offline-safe, 6-hour cache, changes nothing):
+
 ```sh
-npm install -g @rho-workspace/rho@latest
-rho doctor --refresh-skills   # refreshes installed Agent-local Rho skills without touching host registrations
+rho upgrade --check                    # installed vs latest, install mode, stale services & stale skills
 ```
 
-Then stop and start the service with the same `--root` and `--state-dir` (or default platform state),
-after the person agrees (see Stop). Local supervised R/Python sessions stay alive across normal
-restarts, and default `layered-business` Agent grants inherit newly added operations while keeping
-their existing tokens. Projects, conversations, notes and kept versions stay in their folders. On
-0.5.3 and earlier, a restart can change the port, so connected Agents need a new grant (see
-[connect](connect.md#after-a-restart)).
+Then run a complete upgrade (ask the person before restarting a running Rho service they own):
+
+```sh
+rho upgrade --apply --restart          # upgrades @rho-workspace/rho@latest, refreshes Agent skills, restarts stale services
+```
+
+What `rho upgrade --apply --restart` does in one flow:
+1. Installs `@rho-workspace/rho@latest` into the active global or local `--prefix` npm installation (never uses `sudo`; on `EACCES`, offer the user-prefix options in [Install](#install)).
+2. Runs the newly installed binary's `rho doctor --refresh-skills` so copied Agent-local Rho Skills (`~/.claude/skills/rho`, `~/.codex/skills/rho`, `~/.agents/skills/rho`, `~/.gemini/antigravity/skills/rho`, `~/.cursor/skills/rho`) stay aligned with the new CLI and tools without touching host registrations.
+3. Restarts only stale running services via `rho restart --if-stale` (keeping local supervised R/Python sessions alive, reconciling default `layered-business` Agent grants in place without rotating tokens, and preserving all projects, conversations, notes and kept versions).
+
+Manual / fallback equivalents:
+- Global npm (or versions before `rho upgrade --check`): `npm install -g @rho-workspace/rho@latest && rho doctor --refresh-skills && rho restart --if-stale`
+- User-folder prefix install (`~/.rho-app`): `npm install --prefix ~/.rho-app @rho-workspace/rho@latest` then refresh skills and restart stale services.
+- Source checkout: `git pull && npm run build && rho doctor --refresh-skills && rho restart --if-stale`.
+
+After upgrading, verify `rho --version` and `rho --status` (`staleBuild: false`, `answers: 200`), and remind the person to reload their open Rho browser tab. On 0.5.3 and earlier, a restart can change the port, so connected Agents need a new grant (see [connect](connect.md#after-a-restart)).
 
 ## Where things live
 

@@ -16,6 +16,7 @@ import {
   foundationPaths,
   hostCleanup,
   hostScan,
+  inspectInstalledRhoSkills,
   jsonHostAdapter,
   migrateLegacy,
   packageIdentity,
@@ -43,6 +44,7 @@ import { serviceStatus } from './background.js';
 import { readKernelPlacesCold } from '@rho-workspace/plugin-kernel';
 import { describeProjectPaths } from './project-paths.js';
 import { discoverProjectRecord } from './graph/cli.js';
+import { checkForRhoUpdate, detectInstallTarget, normalizeUpgradeSpec, recommendedUpgradeCommand, writeCachedUpdate } from './update-check.js';
 
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 const fail = (message: string, code = 1) => { process.stderr.write(message.trimEnd() + '\n'); return code; };
@@ -210,27 +212,142 @@ async function versionsCommand(args: string[]) {
   return 0;
 }
 
+const upgradeUsage = `Check for or apply a Rho upgrade cleanly (package + installed Agent Skills + optional stale-service restart):
+  rho upgrade --check [--force] [--json]
+  rho upgrade --dry-run [--package SPEC] [--json]
+  rho upgrade --apply [--restart] [--package SPEC] [--json]
+
+--check queries the npm registry (6h cache, offline-safe) and also checks for stale running
+services and outdated Agent-local Rho Skill folders without changing anything.
+--apply installs @rho-workspace/rho@latest into the active npm prefix, refreshes installed
+Agent-local Rho Skills, and with --restart reloads stale services via \`rho restart --if-stale\`
+(preserving projects, notes, default Agent tokens, and local supervised R/Python sessions).
+`;
+
 async function upgradeCommand(args: string[]) {
-  const parsed = parseArgs({ args, options: { 'dry-run': { type: 'boolean' }, apply: { type: 'boolean' }, restart: { type: 'boolean' }, package: { type: 'string' }, json: { type: 'boolean' } } });
-  const identity = await packageIdentity(), prefix = identity ? await npmPrefixFor(identity.root) : null;
+  const parsed = parseArgs({
+    args,
+    options: {
+      check: { type: 'boolean' },
+      force: { type: 'boolean' },
+      'dry-run': { type: 'boolean' },
+      apply: { type: 'boolean' },
+      restart: { type: 'boolean' },
+      package: { type: 'string' },
+      json: { type: 'boolean' },
+      help: { type: 'boolean', short: 'h' },
+    },
+  });
+  if (parsed.values.help) { process.stdout.write(upgradeUsage); return 0; }
+  const paths = foundationPaths();
+  const identity = await packageIdentity();
+  const install = detectInstallTarget(identity?.root ?? null, identity?.name ?? '@rho-workspace/rho', paths.platform);
+  const cmd = paths.platform === 'win32' ? 'rho.cmd' : 'rho';
+
+  if (parsed.values.check) {
+    const update = await checkForRhoUpdate({ paths, force: Boolean(parsed.values.force) });
+    const manifest = await readFoundationJson<import('./foundation.js').FoundationManifest | null>(paths.manifest, null);
+    const processReport = await inspectRhoProcesses(paths, { scanOs: false, scanOrphanSockets: false });
+    const staleServices = processReport.processes
+      .filter(svc => svc.role === 'rho-service' && svc.health === 'stale-build' && svc.stateDir)
+      .map(svc => ({ pid: svc.pid, stateDir: svc.stateDir! }));
+    const skills = await inspectInstalledRhoSkills(paths, manifest);
+    const nextSteps: string[] = [];
+    if (update.updateAvailable && update.recommendedCommand) {
+      nextSteps.push(update.recommendedCommand);
+    } else {
+      if (skills.stale.length) nextSteps.push(`${cmd} doctor --refresh-skills`);
+      if (staleServices.length) nextSteps.push(`${cmd} restart --if-stale`);
+    }
+    const payload = {
+      upgrade: {
+        check: true,
+        ...update,
+        staleServices,
+        staleSkills: skills.stale,
+        next: nextSteps,
+      },
+    };
+    if (parsed.values.json) {
+      json(payload);
+      return 0;
+    }
+    const lines = [
+      `Installed: ${update.currentVersion} (${update.install.mode}${update.install.packageRoot ? `, ${update.install.packageRoot}` : ''})`,
+      `Latest:    ${update.latestVersion ?? 'unknown'} (${update.status}${update.error ? `: ${update.error}` : ''})`,
+      `Status:    ${update.updateAvailable ? `Update available (${update.currentVersion} -> ${update.latestVersion})` : update.status === 'unknown' || update.status === 'disabled' ? `Could not verify latest release (${update.status})` : 'Up to date'}`,
+    ];
+    if (staleServices.length) {
+      lines.push(`Services:  ${staleServices.length} running service(s) lag behind disk (${staleServices.map(s => `pid ${s.pid}`).join(', ')})`);
+    }
+    if (skills.stale.length) {
+      lines.push(`Skills:    ${skills.stale.length} installed Agent Skill folder(s) lag behind disk (${skills.stale.join(', ')})`);
+    }
+    if (nextSteps.length) {
+      lines.push(`Next:      ${nextSteps.join(' && ')}`);
+      if (update.updateAvailable || staleServices.length) {
+        lines.push('Note:      Normal restart keeps local supervised R/Python sessions, notes, projects and default Agent tokens intact; ask the person before restarting a Rho service they are using.');
+      }
+    }
+    process.stdout.write(lines.join('\n') + '\n');
+    return 0;
+  }
+
+  const prefix = install.prefix ?? (identity ? await npmPrefixFor(identity.root) : null);
+  const spec = normalizeUpgradeSpec(parsed.values.package, identity?.name ?? '@rho-workspace/rho');
   const candidates = await packageCandidates();
-  const plan = { current: identity, prefix, package: parsed.values.package ?? identity?.name ?? '@rho-workspace/rho', candidates, preserve: ['profiles', 'state', 'projects', 'host registrations'] };
-  if (!parsed.values.apply) { const value = { upgrade: { dryRun: true, plan } }; if (parsed.values.json) json(value); else process.stdout.write(JSON.stringify(value, null, 2) + '\n'); return 0; }
-  if (!prefix) return fail('Cannot determine the npm prefix for the active package. Run upgrade from an npm installation or pass an explicit package prefix.');
-  const operation = await beginFoundationOperation(foundationPaths(), 'upgrade', plan);
-  let journal = await addFoundationStage(foundationPaths(), operation, 'discover', 'completed', plan);
-  const packageResult = await runNpm(['install', '--global', '--prefix', prefix, '--ignore-scripts', '--no-audit', '--no-fund', String(parsed.values.package ?? identity?.name ?? '@rho-workspace/rho')], path.dirname(identity?.root ?? process.cwd()));
-  journal = await addFoundationStage(foundationPaths(), journal, 'package', packageResult.code === 0 ? 'completed' : 'failed', { package: packageResult });
+  const plan = {
+    current: identity,
+    install,
+    prefix,
+    package: spec,
+    candidates,
+    preserve: ['profiles', 'state', 'projects', 'host registrations', 'default agent tokens', 'local supervised kernel sessions'],
+  };
+  if (!parsed.values.apply) {
+    const value = { upgrade: { dryRun: true, plan } };
+    if (parsed.values.json) json(value); else process.stdout.write(JSON.stringify(value, null, 2) + '\n');
+    return 0;
+  }
+  if (!prefix) {
+    return fail(`This Rho runs from a ${install.mode} (${identity?.root ?? 'unknown'}), not an npm installation. Update it with: ${recommendedUpgradeCommand(install, paths.platform)}`);
+  }
+  const operation = await beginFoundationOperation(paths, 'upgrade', plan);
+  let journal = await addFoundationStage(paths, operation, 'discover', 'completed', plan);
+  const npmArgs = [
+    'install',
+    ...(install.mode === 'global-npm' ? ['--global'] : []),
+    '--prefix',
+    prefix,
+    '--ignore-scripts',
+    '--no-audit',
+    '--no-fund',
+    spec,
+  ];
+  const packageResult = await runNpm(npmArgs, path.dirname(identity?.root ?? process.cwd()));
+  journal = await addFoundationStage(paths, journal, 'package', packageResult.code === 0 ? 'completed' : 'failed', { package: packageResult });
   let skillsRefresh: { code: number; stdout: string; stderr: string } | null = null;
+  let installedVersion: string | null = null;
   const staleServices: Array<{ pid: number; stateDir: string; restarted?: boolean }> = [];
   if (packageResult.code === 0 && identity?.root) {
+    const updatedPkg = await readPackage(path.join(identity.root, 'package.json'));
+    installedVersion = updatedPkg?.version ?? null;
+    if (installedVersion) {
+      await writeCachedUpdate(paths, {
+        schemaVersion: 1,
+        checkedAt: new Date().toISOString(),
+        packageName: identity.name,
+        latestVersion: installedVersion,
+        registryUrl: process.env.RHO_UPDATE_REGISTRY_URL ?? process.env.npm_config_registry ?? 'https://registry.npmjs.org',
+      });
+    }
     // Run the newly installed Rho binary's `--refresh-skills` so installed Agent-local Skills refresh without touching host registrations.
     const nextCli = path.join(identity.root, 'dist', 'cli.js');
     if (await pathExists(nextCli)) {
       skillsRefresh = await runProgram(process.execPath, [nextCli, 'doctor', '--refresh-skills', '--json']);
-      journal = await addFoundationStage(foundationPaths(), journal, 'refresh-skills', skillsRefresh.code === 0 ? 'completed' : 'failed', { code: skillsRefresh.code });
+      journal = await addFoundationStage(paths, journal, 'refresh-skills', skillsRefresh.code === 0 ? 'completed' : 'failed', { code: skillsRefresh.code });
     }
-    const processReport = await inspectRhoProcesses(foundationPaths(), { scanOrphanSockets: false });
+    const processReport = await inspectRhoProcesses(paths, { scanOrphanSockets: false });
     for (const svc of processReport.processes) {
       if (svc.role !== 'rho-service' || svc.health !== 'stale-build' || !svc.stateDir) continue;
       if (parsed.values.restart && await pathExists(nextCli)) {
@@ -241,16 +358,17 @@ async function upgradeCommand(args: string[]) {
       }
     }
     if (staleServices.length) {
-      journal = await addFoundationStage(foundationPaths(), journal, 'stale-services', staleServices.every(s => !parsed.values.restart || s.restarted) ? 'completed' : 'failed', { staleServices });
+      journal = await addFoundationStage(paths, journal, 'stale-services', staleServices.every(s => !parsed.values.restart || s.restarted) ? 'completed' : 'failed', { staleServices });
     }
   }
-  await updateFoundationOperation(foundationPaths(), journal, { state: packageResult.code === 0 ? 'completed' : 'failed' });
+  await updateFoundationOperation(paths, journal, { state: packageResult.code === 0 ? 'completed' : 'failed' });
   const value = {
     upgrade: {
       operationId: operation.operationId,
       package: packageResult,
+      ...(installedVersion ? { installedVersion } : {}),
       ...(skillsRefresh ? { skillsRefresh: { code: skillsRefresh.code } } : {}),
-      ...(staleServices.length ? { staleServices, ...(parsed.values.restart ? {} : { next: 'Run `rho restart --if-stale` to reload running services onto the upgraded build.' }) } : {}),
+      ...(staleServices.length ? { staleServices, ...(parsed.values.restart ? {} : { next: `Run \`${cmd} restart --if-stale\` to reload running services onto the upgraded build.` }) } : {}),
       plan,
     },
   };
@@ -258,7 +376,7 @@ async function upgradeCommand(args: string[]) {
   else {
     process.stdout.write(JSON.stringify(value, null, 2) + '\n');
     if (staleServices.some(s => !s.restarted)) {
-      process.stderr.write(`Note: ${staleServices.filter(s => !s.restarted).length} running Rho service(s) are still serving the previous build. Run \`rho restart --if-stale\` to reload.\n`);
+      process.stderr.write(`Note: ${staleServices.filter(s => !s.restarted).length} running Rho service(s) are still serving the previous build. Run \`${cmd} restart --if-stale\` to reload.\n`);
     }
   }
   return packageResult.code === 0 ? 0 : 1;
@@ -695,12 +813,13 @@ export async function foundationCli(command: string, args: string[]) {
     if (command === 'service') return serviceCommand(args);
     if (command === 'paths') return pathsCommand(args);
     if (command === 'doctor') {
-      const parsed = parseArgs({ args, options: { repair: { type: 'boolean' }, 'refresh-skills': { type: 'boolean' }, scan: { type: 'boolean' }, json: { type: 'boolean' }, bundle: { type: 'string' } } });
+      const parsed = parseArgs({ args, options: { repair: { type: 'boolean' }, 'refresh-skills': { type: 'boolean' }, 'check-update': { type: 'boolean' }, scan: { type: 'boolean' }, json: { type: 'boolean' }, bundle: { type: 'string' } } });
+      const doctorOpts = { scan: !!parsed.values.scan, checkUpdate: !!parsed.values['check-update'] };
       const result = parsed.values.repair
         ? await (await import('./foundation.js')).repairFoundation(foundationPaths())
         : parsed.values['refresh-skills']
-          ? { refreshed: (await refreshInstalledRhoSkills(foundationPaths())).refreshed, report: await doctorFoundation(foundationPaths(), { scan: !!parsed.values.scan }) }
-          : await doctorFoundation(foundationPaths(), { scan: !!parsed.values.scan });
+          ? { refreshed: (await refreshInstalledRhoSkills(foundationPaths())).refreshed, report: await doctorFoundation(foundationPaths(), doctorOpts) }
+          : await doctorFoundation(foundationPaths(), doctorOpts);
       const diagnosis = 'report' in result ? result.report : result;
       if (parsed.values.bundle) {
         const redact = (value: unknown, key = ''): unknown => {

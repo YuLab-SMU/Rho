@@ -25,6 +25,7 @@ To work in it as an Agent, use Rho's tools rather than these files:
 - \`rho tool index --as NAME\` and \`rho tool skills --as NAME\` (\`rho tool --help\`): call Rho's tools and read canonical operation Skills from your shell now.
 - \`rho connect . --as NAME\`: add Rho as an MCP server to your client for new sessions.
 - \`rho capture --help\`: capture Paint-Settled WebUI screenshots, multi-pane storyboards, motion videos or read-only conversation replays.
+- \`rho upgrade --check\`: check whether a newer Rho release, stale running service or outdated Agent Skill copy needs updating (\`rho upgrade --apply --restart\` after checking with the person).
 Run R and Python in the project's Notebook (\`kernel.run\`), so the person sees each step and figure on the page. When you tell them what you did, tell them where to look: this project's page in their browser, whose address \`rho open --no-browser\` prints (without \`--no-browser\` it also opens the page).
 
 When the person asks for a Rho plugin, use Rho's independent package path. Run

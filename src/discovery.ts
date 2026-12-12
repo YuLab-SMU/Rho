@@ -1,6 +1,9 @@
 import { canonical, digest, requireThat } from '@rho-workspace/plugin-contracts';
 import { Capabilities, rhoSkillsForOperation, rhoWorkspaceSkill } from './capabilities.js';
 import { externalProjectSources, projectKindOf } from './project-paths.js';
+import { currentBuildStamp, processBuildStamp } from './build-stamp.js';
+import { foundationPaths } from './foundation.js';
+import { readCachedUpdate } from './update-check.js';
 import { servedOperationSkill } from './skill-registry.js';
 import { protocol } from './protocol.js';
 import { schemaClosure } from './protocol-discovery.js';
@@ -71,7 +74,9 @@ export class Discovery {
     if (role === 'presentation') requireThat(caller && this.route?.presenter?.bindingId === caller.id, 'scope', 'Only the currently assigned presenter may observe its capability projection.');
     const authorizationRef = digest(canonical({ principal: this.principal.id, methods: [...this.principal.methods].sort(), profile: this.principal.profile ?? null, pluginFilter: this.principal.pluginFilter ?? null, project: this.project.id, configuration: state, route: this.route, callerBindingId: caller?.id ?? null }));
     const externalSources = externalProjectSources(this.project).slice(0, 32);
-    const scopeHint = {
+    const [runningStamp, diskStamp] = await Promise.all([processBuildStamp(), currentBuildStamp()]);
+    const cachedUpdate = await readCachedUpdate(foundationPaths(), runningStamp.version).catch(() => null);
+    const stableScope = {
       projectId: this.project.id,
       taskId: this.route?.taskId ?? null,
       compositionId: this.route?.compositionId ?? null,
@@ -79,6 +84,12 @@ export class Discovery {
       projectRoot: this.project.root,
       projectKind: projectKindOf(this.project),
       ...(externalSources.length ? { sources: externalSources } : {}),
+    };
+    const scopeHint = {
+      ...stableScope,
+      rhoVersion: runningStamp.version,
+      ...(diskStamp.buildId !== runningStamp.buildId ? { staleBuild: true } : {}),
+      ...(cachedUpdate?.updateAvailable ? { updateAvailable: cachedUpdate.latestVersion } : {}),
     };
     const objects = new Map<string, any>(), entries: any[] = [];
     const make = (kind: string, content: any) => { const ref = digest(canonical(content)); objects.set(ref, { ref, kind, content }); return ref; };
@@ -147,7 +158,7 @@ export class Discovery {
       const contractRef = make('contract', content);
       entries.push({ id: operation.method, owner, summary: Array.from(rawCondition).slice(0, 240).join(''), contractRef, skillRefs });
     }
-    const catalogRef = digest(canonical({ authorizationRef, scopeHint, entries }));
+    const catalogRef = digest(canonical({ authorizationRef, scopeHint: stableScope, entries }));
     return { catalogRef, authorizationRef, scopeHint, entries, objects };
   }
   async index(input: any) {
