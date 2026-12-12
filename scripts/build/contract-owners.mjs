@@ -56,6 +56,153 @@ async function composeExecutionInput(selected) {
 
 const sortKeys = value => Array.isArray(value) ? value.map(sortKeys) : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(k => [k, sortKeys(value[k])])) : value;
 
+// Hoist repeated canonical schema subtrees into local JS constants so the emitted
+// TypeScript module and compiled JS bundle share object references instead of
+// serializing identical schemas by value across operations. The exported runtime
+// object stays deeply equal to the un-hoisted snapshot.
+function emitSharedSelected(selected) {
+  const minBytes = 120;
+  const maxInline = 100;
+  const hashCache = new WeakMap();
+  const canonByHash = new Map();
+  const valueByHash = new Map();
+  const rawCounts = new Map();
+
+  const nodeHash = value => {
+    if (!value || typeof value !== 'object') return null;
+    if (hashCache.has(value)) return hashCache.get(value);
+    const canon = JSON.stringify(value);
+    if (canon.length < minBytes) { hashCache.set(value, null); return null; }
+    const full = sha(canon);
+    let len = 10;
+    let id = full.slice(0, len);
+    while (canonByHash.has(id) && canonByHash.get(id) !== canon) { len += 2; id = full.slice(0, len); }
+    canonByHash.set(id, canon);
+    if (!valueByHash.has(id)) valueByHash.set(id, value);
+    hashCache.set(value, id);
+    return id;
+  };
+
+  const walkCount = value => {
+    if (!value || typeof value !== 'object') return;
+    if (Array.isArray(value)) for (const item of value) walkCount(item);
+    else for (const item of Object.values(value)) walkCount(item);
+    const id = nodeHash(value);
+    if (id) rawCounts.set(id, (rawCounts.get(id) ?? 0) + 1);
+  };
+  for (const exports of Object.values(selected)) {
+    for (const value of Object.values(exports)) walkCount(value);
+  }
+
+  // Prune candidates that are only referenced once after their enclosing subtree is hoisted.
+  let hoisted = new Set([...rawCounts.entries()].filter(([, c]) => c >= 2).map(([id]) => id));
+  while (true) {
+    const dagRefs = new Map();
+    const expanded = new Set();
+    const countDag = (value, skipId = null) => {
+      if (!value || typeof value !== 'object') return;
+      const id = nodeHash(value);
+      if (id && id !== skipId && hoisted.has(id)) {
+        dagRefs.set(id, (dagRefs.get(id) ?? 0) + 1);
+        if (!expanded.has(id)) {
+          expanded.add(id);
+          countDag(valueByHash.get(id), id);
+        }
+        return;
+      }
+      if (Array.isArray(value)) for (const item of value) countDag(item);
+      else for (const item of Object.values(value)) countDag(item);
+    };
+    for (const exports of Object.values(selected)) {
+      for (const value of Object.values(exports)) countDag(value);
+    }
+    const next = new Set([...hoisted].filter(id => (dagRefs.get(id) ?? 0) >= 2));
+    if (next.size === hoisted.size) break;
+    hoisted = next;
+  }
+
+  // Emit hoisted definitions in deterministic topological order (dependencies first).
+  const ordered = [];
+  const emitted = new Set();
+  const visitDeps = (value, skipId = null) => {
+    if (!value || typeof value !== 'object') return;
+    const id = nodeHash(value);
+    if (id && id !== skipId && hoisted.has(id)) {
+      if (!emitted.has(id)) {
+        emitted.add(id);
+        visitDeps(valueByHash.get(id), id);
+        ordered.push(id);
+      }
+      return;
+    }
+    if (Array.isArray(value)) for (const item of value) visitDeps(item);
+    else for (const item of Object.values(value)) visitDeps(item);
+  };
+  for (const id of [...hoisted].sort()) {
+    if (!emitted.has(id)) {
+      emitted.add(id);
+      visitDeps(valueByHash.get(id), id);
+      ordered.push(id);
+    }
+  }
+
+  const formatInline = (value, skipId = null) => {
+    if (value === null || typeof value !== 'object') return JSON.stringify(value);
+    const id = nodeHash(value);
+    if (id && id !== skipId && hoisted.has(id)) return `_s_${id}`;
+    if (Array.isArray(value)) {
+      const parts = [];
+      let total = 2;
+      for (const item of value) {
+        const s = formatInline(item);
+        if (s === null) return null;
+        parts.push(s);
+        total += s.length + 2;
+        if (total > maxInline) return null;
+      }
+      return '[' + parts.join(', ') + ']';
+    }
+    const entries = Object.entries(value);
+    if (!entries.length) return '{}';
+    const parts = [];
+    let total = 4;
+    for (const [k, v] of entries) {
+      const s = formatInline(v);
+      if (s === null) return null;
+      const piece = `${JSON.stringify(k)}: ${s}`;
+      parts.push(piece);
+      total += piece.length + 2;
+      if (total > maxInline) return null;
+    }
+    return '{ ' + parts.join(', ') + ' }';
+  };
+
+  const formatLiteral = (value, indent = 0, skipId = null, allowHoist = true) => {
+    if (value === null || typeof value !== 'object') return JSON.stringify(value);
+    if (allowHoist) {
+      const id = nodeHash(value);
+      if (id && id !== skipId && hoisted.has(id)) return `_s_${id}`;
+      const inline = formatInline(value, skipId);
+      if (inline !== null) return inline;
+    }
+    const pad = ' '.repeat(indent), inner = ' '.repeat(indent + 2);
+    if (Array.isArray(value)) {
+      if (!value.length) return '[]';
+      return '[\n' + value.map(item => inner + formatLiteral(item, indent + 2)).join(',\n') + '\n' + pad + ']';
+    }
+    const entries = Object.entries(value);
+    if (!entries.length) return '{}';
+    return '{\n' + entries.map(([k, v]) => `${inner}${JSON.stringify(k)}: ${formatLiteral(v, indent + 2)}`).join(',\n') + '\n' + pad + '}';
+  };
+
+  const decls = ordered.map(id => `const _s_${id}: unknown = ${formatLiteral(valueByHash.get(id), 0, id, true)};`).join('\n');
+  const selectedBody = '{\n' + Object.entries(selected).map(([ownerId, exports]) => {
+    const inner = Object.entries(exports).map(([name, value]) => `      ${JSON.stringify(name)}: ${formatLiteral(value, 6)}`).join(',\n');
+    return `    ${JSON.stringify(ownerId)}: {\n${inner}\n    }`;
+  }).join(',\n') + '\n  }';
+  return { decls, selectedBody, hoistedCount: ordered.length };
+}
+
 async function build() {
   const selected = {}, provenance = {};
   for (const owner of owners) {
@@ -74,9 +221,8 @@ async function build() {
     provenance[owner.id] = { package: owner.package, packageVersion: pkg.version, entry: owner.entry, entryPath: owner.package+'/'+relativeEntry.split(path.sep).join('/'), entrySha256: sha(bytes), exports: Object.fromEntries(owner.take.map(name => [name, sha(JSON.stringify(exports[name]))])) };
   }
   const execution = await composeExecutionInput(selected);
-  selected.execution = { input: execution.schema };
-  provenance.execution = { by: execution.by, entry: './contract', package: '@rho-workspace/plugin-r', packageVersion: provenance['entry-r'].packageVersion, declarationsDigest: execution.declarationsDigest, requirementsDigest: execution.requirementsDigest, exports: { input: sha(JSON.stringify(execution.schema)) } };
-  const snapshot = { format: 'rho.owner-contracts/1', selected, provenance };
+  selected.execution = { input: sortKeys(execution.schema) };
+  provenance.execution = { by: execution.by, entry: './contract', package: '@rho-workspace/plugin-r', packageVersion: provenance['entry-r'].packageVersion, declarationsDigest: execution.declarationsDigest, requirementsDigest: execution.requirementsDigest, exports: { input: sha(JSON.stringify(selected.execution.input)) } };
   const banner = `// Generated by scripts/build/contract-owners.mjs from the selected owner contract entries.
 // Do not edit: run \`npm run build:contracts\` (or \`npm run check:contracts\` to verify).
 // The snapshot records each source package, version and entry digest, so an absent
@@ -96,7 +242,10 @@ export interface OwnerContractSnapshot {
   readonly provenance: Readonly<Record<string, OwnerContractProvenance>>;
 }
 `;
-  return { text: banner + 'export const ownerContracts: OwnerContractSnapshot = ' + JSON.stringify(snapshot, null, 2) + ';\n', count: Object.keys(selected).length };
+  const { decls, selectedBody } = emitSharedSelected(selected);
+  const provenanceBody = JSON.stringify(provenance, null, 2).replace(/\n/g, '\n  ');
+  const body = `${decls ? decls + '\n' : ''}export const ownerContracts: OwnerContractSnapshot = {\n  "format": "rho.owner-contracts/1",\n  "selected": ${selectedBody},\n  "provenance": ${provenanceBody}\n};\n`;
+  return { text: banner + body, count: Object.keys(selected).length };
 }
 
 const { text, count } = await build();
