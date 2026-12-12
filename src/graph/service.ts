@@ -1,7 +1,13 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
+import {
+  readAnnotationThreadCold,
+  readOpenAnnotationSummaries,
+  type ColdAnnotationThread,
+  type OpenAnnotationSummary,
+} from '@rho-workspace/plugin-annotations';
+import { isIgnoredProjectEntry } from '../project-ignore.js';
 import { peekDocument } from '@rho-workspace/plugin-documents';
 
 let consolePluginPromise: Promise<typeof import('@rho-workspace/plugin-console') | null> | null = null;
@@ -47,7 +53,6 @@ export const HOT_GRAPH_IDLE_MS = 5 * 60_000;
 const MAX_WALK_FILES = 2000;
 const MAX_WALK_DEPTH = 6;
 const MAX_CLAIM_HASH_BYTES = 64 * 1024 * 1024;
-const IGNORED_DIRS = new Set(['.rho', '.git', 'node_modules', '.venv', 'venv', '__pycache__', '.Rproj.user', '.pytest_cache']);
 
 export function classifyFileKind(relPath: string): FileKind {
   const clean = relPath.replace(/^@[^/]+\//, '');
@@ -85,7 +90,8 @@ export interface LiveProjectPorts {
   readTerminalCommands?: () => Promise<TerminalCommandRecord[] | null>;
   readConsoleCommands?: () => Promise<ConsoleCommandRecord[] | null>;
   readExternalHarness?: (ownedSessionIds: ReadonlySet<string>) => Promise<GraphTurn[]>;
-  readOpenNotes?: () => Promise<Array<{ annotationId: string; anchorSummary: string; preview: string; unread: boolean; handedOff: boolean }>>;
+  readOpenNotes?: () => Promise<OpenAnnotationSummary[]>;
+  readOpenNoteThread?: (annotationId: string) => Promise<ColdAnnotationThread | null>;
   readCapturedNotesText?: (resource: { id: string; version: string }) => Promise<string | null>;
   readAgentLabels?: () => Promise<Record<string, string>>;
   notebookNames?: () => Promise<Record<string, string>>;
@@ -149,7 +155,7 @@ async function walkProjectFiles(project: PathScope): Promise<Array<GraphFile & {
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
       if (results.length >= MAX_WALK_FILES) break;
-      if (entry.name === '.DS_Store' || IGNORED_DIRS.has(entry.name)) continue;
+      if (isIgnoredProjectEntry(entry.name, entry.isDirectory())) continue;
       if (entry.isSymbolicLink()) continue;
       const absPath = path.join(rootDir, entry.name);
       const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
@@ -455,6 +461,9 @@ export class WorkLayersService {
     const harnessTurns = ports.readExternalHarness ? await ports.readExternalHarness(ownedSessionIds) : [];
     const agentLabels = ports.readAgentLabels ? await ports.readAgentLabels() : {};
     const nbNames = ports.notebookNames ? await ports.notebookNames() : {};
+    const openNotes = ports.readOpenNotes
+      ? await ports.readOpenNotes()
+      : await readOpenAnnotationSummaries(project.root);
 
     // Check fast L2 fingerprint before rebuilding graphology + MiniSearch!
     const cursorSig = store.listCursors().map(c => `${c.sourceKey}:${c.inode}:${c.byteOffset}`).sort().join('|');
@@ -465,8 +474,9 @@ export class WorkLayersService {
     const consoleSig = `${consoleCommands.length}:${consoleCommands.at(-1)?.commandId ?? ''}:${consoleCommands.at(-1)?.state ?? ''}:${consoleCommands.at(-1)?.endedAt ?? ''}`;
     const harnessSig = harnessTurns.map(t => `${t.conversationId}/${t.turn.id}:${t.turn.state}:${t.turn.steps.length}`).join('|');
     const pathSig = `${project.workspace ? 'ws' : 'dir'}:${(project.sources ?? []).map(s => `${s.id}=${s.root}`).join(',')}`;
+    const notesSig = openNotes.map(n => `${n.annotationId}:${n.version ?? 0}:${n.handedOff ? 1 : 0}:${n.unread ? 1 : 0}:${n.preview.length}`).sort().join('|');
     const ledgerSigOf = () => entry.ledger.listClaimLedger().map(r => `${r.anchorHash}:${r.substantiveSig}:${r.substantiveAt}:${r.boundResourcesJson}`).sort().join('|');
-    const buildFingerprint = (ledgerSig: string) => [cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, pathSig, ledgerSig, String(notesText.length), notesText].join('\0');
+    const buildFingerprint = (ledgerSig: string) => [cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, pathSig, notesSig, ledgerSig, String(notesText.length), notesText].join('\0');
     const fingerprint = buildFingerprint(ledgerSigOf());
 
     if (entry.hot && entry.projection && entry.fingerprint === fingerprint && !store.rebuiltOnOpen) {
@@ -676,11 +686,22 @@ export class WorkLayersService {
       .map(c => `${c.id}:${c.substantiveAt ?? ''}:${(c.trace?.files ?? []).map(f => `${f.path}=${f.later || 'ok'}`).join(',')}`)
       .join('|');
     const projectName = project.name ?? path.basename(project.root);
-    const hot = new HotWorkGraph(project.id, projectName, finalLayers, `${postFingerprint}\0${claimsRevisionSig}`, {
-      root: project.root,
-      workspace: project.workspace,
-      sources: project.sources,
-    });
+    const notesTotalLines = notesText ? notesText.replace(/\r\n/g, '\n').split('\n').length : 0;
+    const hot = new HotWorkGraph(
+      project.id,
+      projectName,
+      finalLayers,
+      `${postFingerprint}\0${claimsRevisionSig}`,
+      {
+        root: project.root,
+        workspace: project.workspace,
+        sources: project.sources,
+      },
+      {
+        openNotes,
+        notesTotalLines,
+      },
+    );
     const projection: ProjectGraphProjection = {
       revision: hot.revision,
       turns: mergedWithTerminal,
@@ -704,7 +725,18 @@ export class WorkLayersService {
     ports: LiveProjectPorts = {},
   ): Promise<Record<string, unknown>> {
     const { hot, store } = await this.syncProject(project, ports);
-    return hot.read(input, (q, lim) => store.searchColdTurns(q, lim));
+    let coldNote: ColdAnnotationThread | null = null;
+    if (input.nodeId) {
+      const candidateNoteId = input.nodeId.startsWith('note:')
+        ? input.nodeId.slice(5)
+        : (hot.openNotes.some(n => n.annotationId === input.nodeId) ? input.nodeId : null);
+      if (candidateNoteId) {
+        coldNote = ports.readOpenNoteThread
+          ? await ports.readOpenNoteThread(candidateNoteId)
+          : await readAnnotationThreadCold(project.root, candidateNoteId);
+      }
+    }
+    return hot.read(input, (q, lim) => store.searchColdTurns(q, lim), coldNote);
   }
 
   async projection(
@@ -719,11 +751,10 @@ export class WorkLayersService {
     project: GraphProjectRef,
     maxTokens = 350,
     ports: LiveProjectPorts = {},
+    preseededRefs?: Readonly<Record<string, string>>,
   ): Promise<{ digest: string; revision: string; tokens: number; hasPriorWork: boolean }> {
     const { hot } = await this.syncProject(project, ports);
-    const openNotes = ports.readOpenNotes
-      ? await ports.readOpenNotes()
-      : await readOpenAnnotationSummaries(project.root);
+    const openNotes = hot.openNotes;
     const rootNode = hot.layers.nodes.get(hot.layers.root);
     const hasCompletedOrClaimedLine = (rootNode?.children ?? []).some(id => {
       const l = hot.layers.nodes.get(id);
@@ -735,7 +766,7 @@ export class WorkLayersService {
       || hot.layers.claims.length > 0
       || openNotes.length > 0,
     );
-    const text = hot.formatDigest(maxTokens, openNotes);
+    const text = hot.formatDigest(maxTokens, openNotes, preseededRefs);
     const { estimateTokens } = await import('./hot-graph.js');
     return { digest: text, revision: hot.revision, tokens: estimateTokens(text), hasPriorWork };
   }

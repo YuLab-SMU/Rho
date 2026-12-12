@@ -1,6 +1,7 @@
 import graphologyPkg from 'graphology';
 import MiniSearch from 'minisearch';
 import { redactSecrets } from '@rho-workspace/plugin-agent/native-sessions';
+import type { ColdAnnotationThread, OpenAnnotationSummary } from '@rho-workspace/plugin-annotations';
 import type { Basis, FileKind, GraphNode } from '../work-graph.js';
 import {
   ancestors,
@@ -78,7 +79,7 @@ export function tokenizeGraphText(text: string): string[] {
 
 export interface SearchDoc {
   id: string;
-  docKind: 'line' | 'talk' | 'ask' | 'activity' | 'step' | 'file' | 'claim';
+  docKind: 'line' | 'talk' | 'ask' | 'activity' | 'step' | 'file' | 'claim' | 'note';
   title: string;
   path: string;
   claim: string;
@@ -157,11 +158,40 @@ export interface GraphProjectPathInput {
   sources?: ReadonlyArray<{ id: string; name?: string; root: string }> | null;
 }
 
+export interface HotGraphExtras {
+  openNotes?: ReadonlyArray<OpenAnnotationSummary>;
+  notesTotalLines?: number;
+}
+
+function summarizeInputDataList(paths: readonly string[], maxItems = 5): string[] {
+  // Collapse directories containing >= 4 raw input files (e.g. 90 per-sample .xlsx files) into
+  // a single folder entry while keeping standalone metadata/table files explicitly named.
+  const byDir = new Map<string, string[]>();
+  const topLevel: string[] = [];
+  for (const p of paths) {
+    const slash = p.lastIndexOf('/');
+    if (slash <= 0) {
+      topLevel.push(p);
+    } else {
+      const dir = p.slice(0, slash + 1);
+      byDir.set(dir, [...(byDir.get(dir) ?? []), p]);
+    }
+  }
+  const out: string[] = [...topLevel];
+  for (const [dir, list] of [...byDir.entries()].sort((a, b) => a[0].localeCompare(b[0]))) {
+    if (list.length >= 4) out.push(`${dir} (${list.length} files)`);
+    else out.push(...list);
+  }
+  return out.slice(0, maxItems);
+}
+
 export class HotWorkGraph {
   readonly graph: any;
   readonly searchIndex: MiniSearch<SearchDoc>;
   readonly searchDocs = new Map<string, SearchDoc>();
   readonly revision: string;
+  readonly openNotes: ReadonlyArray<OpenAnnotationSummary>;
+  readonly notesTotalLines: number;
   lastAccessedAt: number;
 
   constructor(
@@ -170,8 +200,11 @@ export class HotWorkGraph {
     readonly layers: WorkLayers,
     revisionSeed: string,
     readonly projectPaths?: GraphProjectPathInput,
+    extras: HotGraphExtras = {},
   ) {
     this.revision = shortHash8(revisionSeed);
+    this.openNotes = extras.openNotes ?? [];
+    this.notesTotalLines = extras.notesTotalLines ?? 0;
     this.lastAccessedAt = Date.now();
     this.graph = new MultiDirectedGraphCtor({ multi: true, type: 'directed' });
     this.searchIndex = new MiniSearch<SearchDoc>({
@@ -333,7 +366,46 @@ export class HotWorkGraph {
       this.searchDocs.set(c.id, doc);
     }
 
+    for (const note of this.openNotes) {
+      const nid = 'note:' + note.annotationId;
+      const doc: SearchDoc = {
+        id: nid,
+        docKind: 'note',
+        title: redactSecrets(note.anchorSummary),
+        path: note.path ?? '',
+        claim: redactSecrets(note.preview),
+        said: note.handedOff ? 'handed-off open note' : 'open note',
+        body: [note.annotationId, note.anchorSummary, note.path ?? '', note.locus ?? '', redactSecrets(note.preview)].filter(Boolean).join(' '),
+        lineId: null,
+        at: Date.now(),
+      };
+      docs.push(doc);
+      this.searchDocs.set(nid, doc);
+    }
+
     this.searchIndex.addAll(docs);
+  }
+
+  // Raw external/input data tables present on disk with zero `makes: true` touches by recorded work.
+  private rawInputDataFiles(): string[] {
+    const madePaths = new Set<string>();
+    for (const t of this.layers.touches) {
+      if (t.makes) madePaths.add(t.path);
+    }
+    const raw: string[] = [];
+    for (const art of this.layers.artifacts.values()) {
+      if (!art.exists || art.category !== 'data' || isNotes(art.path)) continue;
+      if (madePaths.has(art.path)) continue;
+      raw.push(art.path);
+    }
+    return raw.sort();
+  }
+
+  // Input data files present in the workspace that have not been read/used by any recorded work step.
+  private unconsumedInputDataFiles(): string[] {
+    const touchedPaths = new Set<string>();
+    for (const t of this.layers.touches) touchedPaths.add(t.path);
+    return this.rawInputDataFiles().filter(p => !touchedPaths.has(p));
   }
 
   private compactPaths(maxSources = 8): GraphProjectPaths | null {
@@ -366,7 +438,11 @@ export class HotWorkGraph {
     return `${nextOffset}:${shortHash8(`${this.revision}:${scopeKey}`)}`;
   }
 
-  read(rawInput: GraphReadInput = {}, coldFallbackSearch?: (q: string, limit: number) => Array<{ turnPk: string; conversationId: string; conversationTitle: string }>): Record<string, unknown> {
+  read(
+    rawInput: GraphReadInput = {},
+    coldFallbackSearch?: (q: string, limit: number) => Array<{ turnPk: string; conversationId: string; conversationTitle: string }>,
+    coldNoteThread?: ColdAnnotationThread | null,
+  ): Record<string, unknown> {
     this.lastAccessedAt = Date.now();
     const inferredMode: NonNullable<GraphReadInput['mode']> = rawInput.mode
       ?? (rawInput.nodeId ? 'node' : rawInput.claimId || rawInput.path ? 'support' : rawInput.query ? 'search' : 'overview');
@@ -374,7 +450,7 @@ export class HotWorkGraph {
     const beforeMs = rawInput.before ? Date.parse(rawInput.before) : Infinity;
     const cutoff = Number.isFinite(beforeMs) ? beforeMs : Infinity;
 
-    if (inferredMode === 'node') return this.readNode(rawInput.nodeId ?? 'w', limit, rawInput.cursor, cutoff);
+    if (inferredMode === 'node') return this.readNode(rawInput.nodeId ?? 'w', limit, rawInput.cursor, cutoff, coldNoteThread);
     if (inferredMode === 'support') return this.readSupport(rawInput.claimId, rawInput.path, limit, rawInput.cursor, cutoff);
     if (inferredMode === 'search') return this.readSearch(rawInput.query ?? '', limit, rawInput.cursor, coldFallbackSearch);
     return this.readOverview(limit, rawInput.cursor, cutoff, rawInput.limit !== undefined);
@@ -412,6 +488,9 @@ export class HotWorkGraph {
       const talks = talksOf(this.layers, l.id);
       const recentMade = lf.made.slice(-4).map(f => f.path);
       const latestFigure = [...lf.made].reverse().find(f => /\.(png|jpe?g|svg|pdf)$/i.test(f.path))?.path ?? null;
+      const notesLines = l.section
+        ? [l.section.line + 1, (l.section.endLine ?? l.section.line) + 1] as const
+        : null;
       return {
         id: l.id,
         title: clipText(l.title, 72),
@@ -427,11 +506,15 @@ export class HotWorkGraph {
         ...(recentMade.length ? { madeFiles: recentMade } : {}),
         claimCount: lClaims.length,
         staleClaimCount: lClaims.filter(c => c.stale).length,
+        ...(notesLines ? { notesLines } : {}),
         ...(latestFigure ? { latestFigure } : {}),
       };
     };
 
     const allFlows = flows(this.layers);
+    const rankedOpenNotes = [...this.openNotes].sort(
+      (a, b) => Number(b.handedOff) - Number(a.handedOff) || Number(b.unread) - Number(a.unread),
+    );
     const counts = {
       lines: allLines.filter(l => !l.quiet).length,
       quietLines: allLines.filter(l => l.quiet).length,
@@ -442,6 +525,7 @@ export class HotWorkGraph {
       files: this.layers.artifacts.size,
       claims: claimSummaries.length,
       staleClaims: staleClaimsAll.length,
+      ...(rankedOpenNotes.length ? { openNotes: rankedOpenNotes.length } : {}),
     };
 
     const makeStaleItems = (maxItems: number, previewChars: number) =>
@@ -460,9 +544,23 @@ export class HotWorkGraph {
       maxStale: number,
       stalePreviewChars: number,
       includeMadeInTopo: boolean,
+      maxOpenNotes = 3,
+      notePreviewChars = 180,
     ) => {
       const paths = this.compactPaths();
       const staleItems = makeStaleItems(maxStale, stalePreviewChars);
+      const compactNotes = rankedOpenNotes.slice(0, maxOpenNotes).map(n => ({
+        annotationId: n.annotationId,
+        handedOff: n.handedOff,
+        unread: n.unread,
+        anchorSummary: clipText(n.anchorSummary, 96),
+        ...(n.path ? { path: n.path } : {}),
+        ...(n.locus ? { locus: n.locus } : {}),
+        ...(n.resource ? { resource: n.resource } : {}),
+        ...(typeof n.version === 'number' ? { version: n.version } : {}),
+        ...(n.replyTo ? { replyTo: n.replyTo } : {}),
+        preview: clipText(redactSecrets(n.preview), notePreviewChars),
+      }));
       const compactFlows = allFlows.slice(0, maxFlows).map(fl => ({
         from: fl.from,
         to: fl.to,
@@ -470,8 +568,15 @@ export class HotWorkGraph {
         ...(fl.paths.length > 3 ? { more: fl.paths.length - 3 } : {}),
       }));
       const openTodos = openTodosAll.slice(0, maxTodos);
+      const notesIndex = this.notesTotalLines > 0
+        ? {
+            path: 'project-notes.md',
+            totalLines: this.notesTotalLines,
+            tailOffset: Math.max(1, this.notesTotalLines - 25),
+          }
+        : undefined;
       const topoLines: string[] = [
-        `[WorkGraph Overview] project=${this.projectName} rev=${this.revision} lines=${counts.lines}${counts.quietLines ? `+${counts.quietLines}q` : ''} steps=${counts.steps} files=${counts.files} claims=${counts.claims} stale=${counts.staleClaims}`,
+        `[WorkGraph Overview] project=${this.projectName} rev=${this.revision} lines=${counts.lines}${counts.quietLines ? `+${counts.quietLines}q` : ''} steps=${counts.steps} files=${counts.files} claims=${counts.claims} stale=${counts.staleClaims}${rankedOpenNotes.length ? ` notes=${rankedOpenNotes.length}` : ''}`,
       ];
       if (paths && (paths.kind === 'managed-workspace' || (paths.sources?.length ?? 0) > 0)) {
         topoLines.push(formatCompactPathsLine({
@@ -480,12 +585,20 @@ export class HotWorkGraph {
           sources: paths.sources,
         }));
       }
+      if (notesIndex && notesIndex.totalLines > 60) {
+        topoLines.push(`Notes: project-notes.md (${notesIndex.totalLines}L; tail Read offset=${notesIndex.tailOffset})`);
+      }
+      for (const n of compactNotes) {
+        const tag = n.handedOff ? (n.unread ? '[HANDED-OFF,UNREAD] ' : '[HANDED-OFF] ') : n.unread ? '[UNREAD] ' : '';
+        topoLines.push(`★ note:${n.annotationId} ${tag}(${clipText(n.anchorSummary, 64)}): "${clipText(n.preview, 96)}"`);
+      }
       for (const l of linesSlice.slice(0, 12)) {
         const status = l.running ? ' [RUNNING]' : l.staleClaimCount > 0 ? ` [STALE:${l.staleClaimCount}]` : l.quiet ? ' [quiet]' : '';
+        const rangeSuffix = l.notesLines ? ` [L${l.notesLines[0]}-${l.notesLines[1]}]` : '';
         const madeSuffix = includeMadeInTopo && l.madeFiles?.length
           ? ` => ${l.madeFiles.slice(0, 2).join(', ')}${l.madeCount > 2 ? ` (+${l.madeCount - 2})` : ''}`
           : '';
-        topoLines.push(`├─ ${l.id} "${clipText(l.title, 48)}"${status} (${l.steps}s, m:${l.madeCount}, c:${l.claimCount})${madeSuffix}`);
+        topoLines.push(`├─ ${l.id}${rangeSuffix} "${clipText(l.title, 48)}"${status} (${l.steps}s, m:${l.madeCount}, c:${l.claimCount})${madeSuffix}`);
       }
       if (linesSlice.length > 12) topoLines.push(`└─ ... +${linesSlice.length - 12} more in page`);
       for (const fl of compactFlows.slice(0, 4)) {
@@ -499,7 +612,9 @@ export class HotWorkGraph {
         mode: 'overview',
         revision: this.revision,
         ...(paths ? { paths } : {}),
+        ...(notesIndex ? { notesIndex } : {}),
         counts,
+        ...(compactNotes.length ? { openNotes: compactNotes } : {}),
         lines: linesSlice,
         flows: compactFlows,
         staleClaims: {
@@ -517,28 +632,86 @@ export class HotWorkGraph {
     };
 
     const candidateLines = orderedLines.slice(offset, offset + limit).map(buildLine);
-    let payload = buildPayload(candidateLines, 6, 8, 5, 96, true);
+    let payload = buildPayload(candidateLines, 6, 8, 5, 96, true, 3, 180);
     if (!explicitLimit && Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES) {
       // Tighten secondary sections first so all active work lines still fit on page 1 when possible.
-      payload = buildPayload(candidateLines, 4, 5, 5, 64, false);
+      payload = buildPayload(candidateLines, 4, 5, 5, 64, false, 2, 120);
       if (Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES) {
-        payload = buildPayload(candidateLines, 2, 3, 5, 48, false);
+        payload = buildPayload(candidateLines, 2, 3, 5, 48, false, 1, 96);
       }
       if (Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES && candidateLines.length > 1) {
         let lo = 1, hi = candidateLines.length;
         while (lo < hi) {
           const mid = Math.ceil((lo + hi) / 2);
-          const trial = buildPayload(candidateLines.slice(0, mid), 2, 3, 5, 48, false);
+          const trial = buildPayload(candidateLines.slice(0, mid), 2, 3, 5, 48, false, 1, 96);
           if (Buffer.byteLength(JSON.stringify(trial)) <= OVERVIEW_MAX_BYTES) lo = mid;
           else hi = mid - 1;
         }
-        payload = buildPayload(candidateLines.slice(0, lo), 2, 3, 5, 48, false);
+        payload = buildPayload(candidateLines.slice(0, lo), 2, 3, 5, 48, false, 1, 96);
       }
     }
     return payload;
   }
 
-  private readNode(requestedId: string, limit: number, cursor: string | undefined, cutoff: number): Record<string, unknown> {
+  private readNode(
+    requestedId: string,
+    limit: number,
+    cursor: string | undefined,
+    cutoff: number,
+    coldNoteThread?: ColdAnnotationThread | null,
+  ): Record<string, unknown> {
+    // Support cold zero-wakeup inspection of sticky notes via `note:<annotationId>` (or direct annotationId).
+    const noteId = requestedId.startsWith('note:') ? requestedId.slice(5) : requestedId;
+    const matchedOpenNote = this.openNotes.find(n => n.annotationId === noteId);
+    if (coldNoteThread || (requestedId.startsWith('note:') && matchedOpenNote)) {
+      const note = coldNoteThread ?? {
+        ...matchedOpenNote!,
+        status: 'open',
+        kind: 'note',
+        messages: [{ id: matchedOpenNote!.replyTo ?? '', author: 'person', at: '', text: matchedOpenNote!.preview }],
+      };
+      const tag = note.handedOff ? (note.unread ? '[HANDED-OFF,UNREAD]' : '[HANDED-OFF]') : note.unread ? '[UNREAD]' : `[${note.status}]`;
+      const resStr = note.resource ? `${note.resource.id}@${note.resource.version}` : 'none';
+      const topo = [
+        `[WorkGraph Note] note:${note.annotationId} ${tag} (${note.anchorSummary})`,
+        `  path: ${note.path ?? '(none)'} | resource: ${resStr} | version: ${note.version ?? 1} | replyTo: ${note.replyTo ?? '(none)'}`,
+        ...note.messages.map(m => `  [${m.author}] (${m.id.slice(0, 12)}): ${redactSecrets(m.text)}`),
+        ...(note.rows?.length ? [`  anchoredRows (${note.rows.length}): ${JSON.stringify(note.rows.slice(0, 4)).slice(0, 1200)}`] : []),
+      ];
+      return {
+        mode: 'node',
+        revision: this.revision,
+        found: true,
+        nodeId: 'note:' + note.annotationId,
+        node: {
+          id: 'note:' + note.annotationId,
+          level: 'note',
+          title: redactSecrets(note.anchorSummary),
+          annotationId: note.annotationId,
+          status: note.status,
+          handedOff: note.handedOff,
+          unread: note.unread,
+          ...(note.path ? { path: note.path } : {}),
+          ...(note.locus ? { locus: note.locus } : {}),
+          ...(note.resource ? { resource: note.resource } : {}),
+          ...(typeof note.version === 'number' ? { expectedVersion: note.version } : {}),
+          ...(note.replyTo ? { replyTo: note.replyTo } : {}),
+        },
+        note: {
+          ...note,
+          messages: note.messages.map(m => ({ ...m, text: redactSecrets(m.text) })),
+        },
+        breadcrumbs: [{ id: this.layers.root, level: 'workspace', title: 'Workspace' }],
+        children: [],
+        totalChildren: 0,
+        touches: [],
+        claims: [],
+        truncated: false,
+        nextCursor: null,
+        topology: topo.join('\n'),
+      };
+    }
+
     // Allow addressing a talk by `t:<convId>` even on single-conversation lines!
     let node = this.layers.nodes.get(requestedId);
     if (!node && requestedId.startsWith('t:')) {
@@ -650,17 +823,34 @@ export class HotWorkGraph {
       : [];
 
     const stepDetail = node.level === 'step'
-      ? {
-          action: node.action ?? null,
-          outcome: node.outcome ?? null,
-          command: node.run?.command ? redactSecrets(node.run.command) : node.record?.detail ? clipText(node.record.detail, 500) : null,
-          durationMs: node.run?.durationMs ?? null,
-          exit: node.run?.end ?? null,
-          outputExcerpt: node.run?.output?.text ? clipText(node.run.output.text, 1200) : node.record?.output?.text ? clipText(node.record.output.text, 1200) : null,
-        }
+      ? (() => {
+          const rawCmd = node.run?.command ?? node.record?.detail ?? null;
+          const rawOut = node.run?.output ?? node.record?.output ?? null;
+          const outText = rawOut?.text ? redactSecrets(rawOut.text) : null;
+          return {
+            action: node.action ?? null,
+            outcome: node.outcome ?? null,
+            command: rawCmd ? clipText(rawCmd, 4096) : null,
+            durationMs: node.run?.durationMs ?? null,
+            exit: node.run?.end ?? null,
+            outputExcerpt: outText ? (outText.length > 2048 ? outText.slice(0, 2047) + '…' : outText) : null,
+            ...(rawOut && typeof rawOut.cut === 'boolean' ? { outputCut: rawOut.cut, outputLines: rawOut.lines } : {}),
+          };
+        })()
       : undefined;
 
-    const nextCursor = this.encodeCursor(offset + limit, validChildren.length, `node:${node.id}`);
+    // Support text-offset paging for long ask answers (`cursor="text:<offset>"`) without scraping `.rho/`.
+    const ANSWER_PAGE_CHARS = 2400;
+    const textOffsetMatch = /^text:(\d+)$/.exec(cursor ?? '');
+    const answerOffset = textOffsetMatch ? Math.max(0, Number.parseInt(textOffsetMatch[1]!, 10)) : 0;
+    const fullAnswer = node.answer ? redactSecrets(node.answer) : null;
+    const answerSlice = fullAnswer ? fullAnswer.slice(answerOffset, answerOffset + ANSWER_PAGE_CHARS) : null;
+    const answerNextCursor = fullAnswer && answerOffset + ANSWER_PAGE_CHARS < fullAnswer.length
+      ? `text:${answerOffset + ANSWER_PAGE_CHARS}`
+      : null;
+
+    const childNextCursor = this.encodeCursor(offset + limit, validChildren.length, `node:${node.id}`);
+    const nextCursor = textOffsetMatch ? answerNextCursor : (childNextCursor ?? answerNextCursor);
     const topo: string[] = [
       `[WorkGraph Node] ${node.id} (${node.level}) "${redactSecrets(node.title)}" steps=${node.steps} failed=${node.failed} children=${validChildren.length} [${offset}..${offset + pageChildren.length}]`,
       `  path: ${breadcrumbs.map(b => `${b.id}`).join(' > ')}`,
@@ -668,7 +858,10 @@ export class HotWorkGraph {
     for (const ch of pageChildren) {
       topo.push(`  ├─ ${ch.id} (${ch.level}) "${ch.title}"${ch.outcome ? ` [${ch.outcome}]` : ''} (${ch.steps}s)`);
     }
-    if (nextCursor) topo.push(`  └─ ... ${validChildren.length - (offset + pageChildren.length)} more children (nextCursor="${nextCursor}")`);
+    if (childNextCursor) topo.push(`  └─ ... ${validChildren.length - (offset + pageChildren.length)} more children (nextCursor="${childNextCursor}")`);
+    if (stepDetail?.outputExcerpt) {
+      topo.push(`  output: ${stepDetail.outputExcerpt.slice(0, 600)}${stepDetail.outputExcerpt.length > 600 ? '…' : ''}`);
+    }
     if (touchList.length) {
       topo.push(`  files: ${touchList.slice(0, 8).map(t => `${t.path}[${t.verbs.join('/')}:${t.bases.join('/')}]`).join(', ')}`);
     }
@@ -685,8 +878,8 @@ export class HotWorkGraph {
         ...(node.said ? { said: redactSecrets(node.said) } : {}),
         ...(node.conversationId ? { conversationId: node.conversationId } : {}),
         ...(node.agent ? { agent: node.agent } : {}),
-        ...(node.text ? { prompt: clipText(node.text, 1200) } : {}),
-        ...(node.answer ? { answer: clipText(node.answer, 1200) } : {}),
+        ...(node.text ? { prompt: clipText(node.text, 2400) } : {}),
+        ...(answerSlice !== null ? { answer: answerSlice, ...(fullAnswer && fullAnswer.length > ANSWER_PAGE_CHARS ? { answerOffset, answerLength: fullAnswer.length } : {}) } : {}),
         steps: node.steps,
         failed: node.failed,
         running: node.running,
@@ -769,6 +962,10 @@ export class HotWorkGraph {
 
     const nextCursor = this.encodeCursor(offset + limit, allWorkIds.length, `support:${claimId ?? ''}:${targetPath ?? ''}`);
     const claimReport = claim ? this.claimSummary(claim) : null;
+    // Orthogonal scope coverage fact (separate from byte freshness `stale`): workspace raw input
+    // data tables outside this claim/artifact's upstream `support()` closure.
+    const unlinkedInputData = this.rawInputDataFiles().filter(p => !sup.paths.has(p));
+    const summarizedUnlinked = summarizeInputDataList(unlinkedInputData, 6);
 
     const topo: string[] = [
       `[WorkGraph Support] target=${claimId ?? targetPath ?? '(none)'} seeds=[${uniqueSeeds.join(', ')}] steps=${allWorkIds.length} files=${supportingFiles.length} unrecorded=[${sup.open.join(', ')}]`,
@@ -778,6 +975,9 @@ export class HotWorkGraph {
       for (const sf of claimReport.staleFiles) {
         topo.push(`  ⚠ stale file ${sf.path}: ${sf.reason}${sf.changedByStep ? ` by ${sf.changedByStep.stepId} ("${sf.changedByStep.title}")` : ''}`);
       }
+    }
+    if (summarizedUnlinked.length) {
+      topo.push(`  ℹ scope: stale=false checks byte hashes only; workspace input data outside this lineage: [${summarizedUnlinked.join(', ')}]`);
     }
     for (const s of pagedSteps) {
       const made = s.files.filter(f => f.makes).map(f => `${f.path}(${f.verb}:${f.basis})`).join(', ');
@@ -796,6 +996,7 @@ export class HotWorkGraph {
       supportingSteps: pagedSteps,
       totalSupportingSteps: allWorkIds.length,
       unrecordedInputs: sup.open,
+      ...(unlinkedInputData.length ? { unlinkedInputData: unlinkedInputData.slice(0, 24), unlinkedInputSummary: summarizedUnlinked } : {}),
       truncated: nextCursor !== null,
       nextCursor,
       topology: topo.join('\n'),
@@ -924,7 +1125,8 @@ export class HotWorkGraph {
 
   formatDigest(
     maxTokens = 350,
-    openNotes: ReadonlyArray<{ annotationId: string; anchorSummary: string; preview: string; unread: boolean; handedOff: boolean }> = [],
+    openNotes: ReadonlyArray<OpenAnnotationSummary> = this.openNotes,
+    preseededRefs?: Readonly<Record<string, string>>,
   ): string {
     this.lastAccessedAt = Date.now();
     const budget = Math.max(80, Math.min(1200, maxTokens));
@@ -939,8 +1141,9 @@ export class HotWorkGraph {
     const kindAttr = paths?.kind === 'managed-workspace' ? ' kind="managed-workspace"' : '';
     const openTag = `<rho_work_state_digest project="${redactSecrets(this.projectName)}"${rootAttr}${kindAttr} revision="${this.revision}">`;
     const closeTag = '</rho_work_state_digest>';
+    const replyRef = preseededRefs?.['annotation.reply'];
     const pointer = openNotes.length > 0
-      ? 'Tools: Call `rho_graph_read` before re-running scripts; call `annotation.read`/`annotation.reply` to answer OPEN NOTES.'
+      ? `Tools: Call \`rho_graph_read\` (\`{ nodeId: "note:<id>" }\` for full OPEN NOTES & rows); reply via ${replyRef ? `\`rho_call\` on \`annotation.reply\` (contractRef="${replyRef}")` : '`rho_call` on `annotation.reply`'}.`
       : 'Tools: Call `rho_graph_read` (or `graph.read`) with mode="overview"|"node"|"support"|"search" before re-running scripts.';
     const notesPart = openNotes.length > 0 ? `, ${openNotes.length} open notes` : '';
     const summaryHeader = `Summary: ${activeLines.length} work lines (${root.steps} steps, ${this.layers.artifacts.size} files, ${claimSummaries.length} claims, ${staleClaims.length} stale${notesPart}).`;
@@ -964,11 +1167,33 @@ export class HotWorkGraph {
       }));
     }
 
-    // Priority 0: Open sticky notes (handed-off & unread first) so Agents immediately see human comments.
+    // Priority 0b: Open sticky notes (handed-off & unread first) with full relative path, bound
+    // resource version, thread version, and adaptive preview length when token budget has room.
     const rankedNotes = [...openNotes].sort((a, b) => Number(b.handedOff) - Number(a.handedOff) || Number(b.unread) - Number(a.unread));
-    for (const note of rankedNotes.slice(0, 3)) {
+    const shownNotes = rankedNotes.slice(0, 3);
+    const previewSteps = shownNotes.length === 1 ? [800, 600, 480, 380, 300, 220, 140, 96] : [320, 240, 160, 110, 72];
+    for (const note of shownNotes) {
       const tag = note.handedOff ? (note.unread ? '[HANDED-OFF,UNREAD] ' : '[HANDED-OFF] ') : note.unread ? '[UNREAD] ' : '';
-      if (!tryAppend(`NOTE ${note.annotationId} ${tag}(${clipText(note.anchorSummary, 40)}): "${clipText(redactSecrets(note.preview), 72)}"`)) break;
+      const resTag = note.resource ? `, res=${note.resource.id.slice(0, 8)}@${note.resource.version.slice(0, 8)}` : '';
+      const vTag = typeof note.version === 'number' ? `, v=${note.version}` : '';
+      const anchor = `${clipText(note.anchorSummary, 96)}${resTag}${vTag}`;
+      const cleanPreview = redactSecrets(note.preview);
+      let appended = false;
+      for (const maxChars of previewSteps) {
+        if (tryAppend(`NOTE ${note.annotationId} ${tag}(${anchor}): "${clipText(cleanPreview, maxChars)}"`)) {
+          appended = true;
+          break;
+        }
+      }
+      if (!appended) break;
+    }
+
+    // Priority 0c: Notes tail-append pointer when project-notes.md grows beyond a short single section,
+    // eliminating O(K^2) full-file re-reads after digest injection.
+    if (this.notesTotalLines > 60) {
+      const sectionCount = allLines.filter(l => l.section).length;
+      const tailOffset = Math.max(1, this.notesTotalLines - 25);
+      tryAppend(`Notes: project-notes.md (${this.notesTotalLines}L${sectionCount ? `, ${sectionCount} sections` : ''}; Read offset=${tailOffset} limit=35 to append — avoid full re-read).`);
     }
 
     // Priority 1: Top 3 most recent active work lines (guaranteed orientation on recent outputs before stale list).
@@ -977,10 +1202,22 @@ export class HotWorkGraph {
       const lf = lineFiles(this.layers, l.id);
       const outputs = lf.made.slice(-3).map(f => f.path).join(', ');
       const tag = l.running ? '[RUNNING] ' : l.failed > 0 ? `[failed:${l.failed}] ` : '';
-      return tryAppend(`Line ${l.id}: ${tag}"${clipText(l.title, 54)}" (${l.steps}s${outputs ? ` -> ${outputs}` : ''})`);
+      const range = l.section && this.notesTotalLines > 60
+        ? `[L${l.section.line + 1}-${(l.section.endLine ?? l.section.line) + 1}] `
+        : '';
+      return tryAppend(`Line ${l.id}: ${tag}${range}"${clipText(l.title, 54)}" (${l.steps}s${outputs ? ` -> ${outputs}` : ''})`);
     };
     for (const l of sortedActive.slice(0, 3)) {
       if (!appendWorkLine(l)) break;
+    }
+
+    // Priority 1.5: Orthogonal cohort/input-scope warning when workspace contains unconsumed raw
+    // input data files not referenced by prior work lines (distinct from byte-freshness `stale`).
+    if (activeLines.length > 0) {
+      const unconsumed = summarizeInputDataList(this.unconsumedInputDataFiles(), 4);
+      if (unconsumed.length > 0) {
+        tryAppend(`SCOPE: Input data unused by earlier lines: ${unconsumed.join(', ')} — verify sample N & filter scope before reusing stale=false summaries.`);
+      }
     }
 
     // Priority 2: Stale claims (compact path pointers; full step attribution is 1 call away via `{ claimId }`).

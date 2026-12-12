@@ -1,4 +1,5 @@
-import { canonical, digest, requireThat } from '@rho-workspace/plugin-contracts';
+import path from 'node:path';
+import { atomicJson, canonical, digest, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
 import { Capabilities, rhoSkillsForOperation, rhoWorkspaceSkill } from './capabilities.js';
 import { externalProjectSources, projectKindOf } from './project-paths.js';
 import { currentBuildStamp, processBuildStamp } from './build-stamp.js';
@@ -63,6 +64,83 @@ export const applicationEffects: Record<string, string> = Object.fromEntries([
 ]);
 const rhoSummary = 'The project in Rho: its folder\'s entries, managed runs, the views on the person\'s screen and what is selected in them, the task map, and which plugins are on.';
 const metadata = new Set(['capability.index', 'capability.resolve', 'binding.activity.append', 'task.routing.put', 'feedback.submit', 'view.observe', 'view.observations.read']);
+const OWNER_ALIASES: Record<string, string> = {
+  annotation: 'annotations',
+  document: 'documents',
+  figure: 'figures',
+  table: 'tables',
+  file: 'files',
+  skill: 'skills',
+  chart: 'charts',
+  requirement: 'requirements',
+};
+
+const METHOD_PREFIX_ALIASES: Record<string, string> = {
+  annotations: 'annotation',
+  documents: 'document',
+  figures: 'figure',
+  tables: 'data',
+  files: 'resource',
+  charts: 'data',
+};
+
+function suggestOperations(requested: string, entries: ReadonlyArray<{ id: string; owner: string }>): { suggestions: string[]; exactMatch: boolean } {
+  const lower = requested.trim().toLowerCase();
+  if (!lower) return { suggestions: [], exactMatch: false };
+  const scored: Array<{ id: string; score: number }> = [];
+  const dotIdx = lower.indexOf('.');
+  const reqPrefix = dotIdx > 0 ? lower.slice(0, dotIdx) : lower;
+  const reqSuffix = dotIdx > 0 ? lower.slice(dotIdx + 1) : '';
+  const mappedPrefix = METHOD_PREFIX_ALIASES[reqPrefix];
+  const singularPrefix = reqPrefix.endsWith('s') && reqPrefix.length > 2 ? reqPrefix.slice(0, -1) : reqPrefix;
+
+  for (const e of entries) {
+    const idLower = e.id.toLowerCase();
+    let score = 0;
+    if (mappedPrefix && reqSuffix && idLower === `${mappedPrefix}.${reqSuffix}`) score = 100;
+    else if (reqSuffix && idLower === `${singularPrefix}.${reqSuffix}`) score = 95;
+    else if (mappedPrefix && idLower.startsWith(`${mappedPrefix}.`) && reqSuffix && idLower.includes(reqSuffix)) score = 80;
+    else if (reqSuffix && idLower.endsWith(`.${reqSuffix}`) && (e.owner === reqPrefix || e.owner === OWNER_ALIASES[reqPrefix])) score = 75;
+    else if (e.owner === reqPrefix || e.owner === OWNER_ALIASES[reqPrefix]) score = 50;
+    else if (idLower.includes(lower) || lower.includes(idLower)) score = 40;
+    if (score > 0) scored.push({ id: e.id, score });
+  }
+  scored.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  return {
+    suggestions: scored.map(s => s.id).slice(0, 5),
+    exactMatch: (scored[0]?.score ?? 0) >= 95,
+  };
+}
+
+// Pre-seed selected authorized immutable contracts (+ required skills) into the project+profile
+// MCP knowledge cache (`mcp-knowledge-<hash>`) used by `@rho-workspace/plugin-agent/mcp`.
+// Preserves full SHA-256 content verification and server-side `assertContract` enforcement.
+export async function preseedProjectContracts(
+  discovery: Discovery,
+  stateDir: string,
+  methods: readonly string[],
+): Promise<Record<string, string>> {
+  const profile = discovery.principal.profile;
+  if (!profile || !methods.length) return {};
+  const catalog = await discovery.snapshot();
+  const directory = await stateDirectory(stateDir, 'mcp-knowledge-' + digest(canonical([discovery.project.id, profile])));
+  const seeded: Record<string, string> = {};
+  for (const method of methods) {
+    const entry = catalog.entries.find(e => e.id === method);
+    if (!entry) continue;
+    const contractObj = catalog.objects.get(entry.contractRef);
+    if (!contractObj) continue;
+    const refs = [entry.contractRef, ...(Array.isArray(contractObj.content?.requiredSkillRefs) ? contractObj.content.requiredSkillRefs : [])];
+    for (const ref of refs) {
+      const obj = catalog.objects.get(ref);
+      if (!obj || !/^[a-f0-9]{64}$/.test(ref)) continue;
+      await atomicJson(path.join(directory, ref + '.json'), obj).catch(() => {});
+    }
+    seeded[method] = entry.contractRef;
+  }
+  return seeded;
+}
+
 // A projection of the existing selected descriptors and public contracts. No
 // second capability registry, persisted cache or invalidation daemon is created.
 export class Discovery {
@@ -164,7 +242,12 @@ export class Discovery {
   async index(input: any) {
     requireThat(input.role === this.role(), 'scope', 'Requested role cannot expand the authenticated role.');
     const catalog = await this.snapshot(), q = input.query;
-    const entries = catalog.entries.filter(e => (!q.owner || e.owner === q.owner) && (!q.search || (e.id + ' ' + e.summary).toLowerCase().includes(q.search.toLowerCase())));
+    const rawOwner = typeof q.owner === 'string' ? q.owner.trim() : '';
+    const knownOwners = new Set(catalog.entries.map(e => e.owner));
+    const effectiveOwner = rawOwner
+      ? (knownOwners.has(rawOwner) ? rawOwner : (OWNER_ALIASES[rawOwner.toLowerCase()] ?? rawOwner))
+      : '';
+    const entries = catalog.entries.filter(e => (!effectiveOwner || e.owner === effectiveOwner) && (!q.search || (e.id + ' ' + e.summary).toLowerCase().includes(q.search.toLowerCase())));
     if (!q.owner && !q.search) {
       // Each owner says in a line what it is, so an Agent can choose one without listing them all.
       const about = (owner: string) => {
@@ -200,7 +283,14 @@ export class Discovery {
     requireThat(input.catalogRef === catalog.catalogRef, 'stale', 'Catalog or authorization changed. Read the current small index; immutable available bodies can still be reused.');
     const selected = [...new Set<string>(input.selected)], references: string[] = [];
     for (const id of selected) {
-      const entry = catalog.entries.find(e => e.id === id); requireThat(entry, 'scope', `${id} is not in this role's current index. Select operations by their id as the index lists them, such as ${catalog.entries[0]?.id ?? 'project.entries'}.`, { selected: id });
+      const entry = catalog.entries.find(e => e.id === id);
+      if (!entry) {
+        const { suggestions, exactMatch } = suggestOperations(id, catalog.entries);
+        const hint = suggestions.length
+          ? (exactMatch ? ` Did you mean "${suggestions[0]}"?` : ` Did you mean ${suggestions.slice(0, 3).map(s => `"${s}"`).join(' or ')}?`)
+          : ` Select operations by their id as the index lists them, such as ${catalog.entries[0]?.id ?? 'project.entries'}.`;
+        requireThat(false, 'scope', `${id} is not in this role's current index.${hint}`, { selected: id, ...(suggestions.length ? { suggestions } : {}) });
+      }
       for (const ref of [entry.contractRef, ...entry.skillRefs]) if (!references.includes(ref)) references.push(ref);
     }
     // A page's position counts in the bundle's own list, and knownRefs only leave out what the

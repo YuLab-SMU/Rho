@@ -38,7 +38,7 @@ export interface Statement {
   quote?: TextQuoteSelector;
   substantiveSig?: string;
 }
-export interface SessionMeaning { conversationId: string | null; title: string; line: number; statements: Statement[] }
+export interface SessionMeaning { conversationId: string | null; title: string; line: number; endLine?: number; statements: Statement[] }
 
 const mdParser = unified().use(remarkParse).use(remarkGfm);
 
@@ -147,6 +147,7 @@ export function notesMeaning(text: string): SessionMeaning[] {
 
   interface SectionWork {
     section: NotesSection;
+    endLine: number;
     nodes: Content[];
   }
   const sections: SectionWork[] = [];
@@ -154,17 +155,26 @@ export function notesMeaning(text: string): SessionMeaning[] {
   let current: SectionWork | null = null;
   let lookingForMarker = false;
 
+  const closeCurrent = (beforeLine0: number) => {
+    if (!current) return;
+    let end = Math.max(current.section.line, beforeLine0 - 1);
+    while (end > current.section.line && !(lines[end] ?? '').trim()) end--;
+    current.endLine = end;
+  };
+
   for (const node of tree.children) {
     if (node.type === 'heading') {
+      const nodeLine0 = (node.position?.start.line ?? 1) - 1;
       if (node.depth === 1) {
+        closeCurrent(nodeLine0);
         current = null;
         lookingForMarker = false;
         continue;
       }
       if (node.depth === 2) {
+        closeCurrent(nodeLine0);
         const title = headingPlainText(node, normalized).slice(0, notesLimits.titleChars);
-        const line = (node.position?.start.line ?? 1) - 1;
-        current = { section: { title, line, conversationId: null }, nodes: [] };
+        current = { section: { title, line: nodeLine0, conversationId: null }, endLine: nodeLine0, nodes: [] };
         sections.push(current);
         lookingForMarker = true;
         continue;
@@ -183,8 +193,9 @@ export function notesMeaning(text: string): SessionMeaning[] {
     if (node.type !== 'html') lookingForMarker = false;
     current.nodes.push(node);
   }
+  closeCurrent(lines.length);
 
-  return sections.map(({ section, nodes }) => {
+  return sections.map(({ section, endLine, nodes }) => {
     const statements: Statement[] = [];
     const sectionKey = section.conversationId ?? 'notes:' + section.title;
     const seenAnchors = new Map<string, number>();
@@ -458,7 +469,7 @@ export function notesMeaning(text: string): SessionMeaning[] {
     };
 
     for (const node of nodes) visitBlock(node, null, false);
-    return { conversationId: section.conversationId, title: section.title, line: section.line, statements };
+    return { conversationId: section.conversationId, title: section.title, line: section.line, endLine, statements };
   });
 }
 

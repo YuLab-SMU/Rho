@@ -25,7 +25,11 @@ client, so write results as you go instead of holding them until the end.
    normalisation over 90,000 nuclei can take many minutes), or read the cell with
    kernel.read in your own next call.
 4. Load once, build on it. A session keeps what a cell defines, so read the data in one
-   cell and derive in the next. Local sessions stay alive across a normal Rho service
+   cell and derive in the next. When exploring directories with many raw workbooks or
+   compressed tables (e.g. >10 `.xlsx`/`.tsv.gz` files), either load them once into a
+   live `kernel.run` session or consolidate them once into a compact binary/tabular
+   cache (`.parquet`/`.tsv`/`.rds`/`.pkl`) instead of cold-parsing dozens of spreadsheets
+   across repeated shell probes. Local sessions stay alive across a normal Rho service
    restart, and stopping an idle local session (or calling kernel.checkpoint after an
    expensive preprocessing or modeling step) saves serializable objects within the
    checkpoint budget so the next session restores them; oversized values, external

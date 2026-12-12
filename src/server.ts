@@ -2,7 +2,8 @@ import { Extensions, extensionLimits } from './extensions.js';
 import { extensionManagement } from './extension-contract.js';
 import { EvidenceExporter, evidenceExportLimits } from './evidence-export.js';
 import { CaptureError, captureReplay, captureShot, type CaptureFormat } from './capture/index.js';
-import { Discovery, applicationEffects } from './discovery.js';
+import { Discovery, applicationEffects, preseedProjectContracts } from './discovery.js';
+import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
 import * as http from 'node:http';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
@@ -449,14 +450,23 @@ export class RhoService {
       }),
       // Queued behind the project's own writes; it never waits for them, so a write that
       // started a conversation is not held up by its own notification.
-      claudePlugins: async (project) => {
-        const declared = this.plugins.claudeCode();
+      claudePlugins: async (project, options = {}) => {
+        const bareSession = process.env.RHO_DISABLE_NOTES_INSTRUCTIONS === '1';
         const graphEnabled = process.env.RHO_DISABLE_WORK_GRAPH !== '1';
-        const rhoClaudeSkills = [...(graphEnabled ? [workGraphSkill] : []), captureSkill, studioLayoutSkill, analysisRunSkillDeclaration].map(s => ({
-          name: skillFileName(s.id),
-          description: (s.intent ?? s.id).replace(/\s+/g, ' ').trim(),
-          content: s.content,
-        }));
+        const declared = bareSession ? { skills: [], hooks: [] } : this.plugins.claudeCode();
+        // Keep UI-only Skills (capture, studio-layout) on-demand via SEP-2640 skills/list unless the
+        // session explicitly carries active Studio uiContext; in bare ablation mode omit workflow skills.
+        const rhoClaudeSkills = bareSession
+          ? []
+          : [
+              ...(graphEnabled ? [workGraphSkill] : []),
+              ...(options.hasUiContext ? [studioLayoutSkill] : []),
+              ...(this.plugins.availableIds().includes('kernel') ? [analysisRunSkillDeclaration] : []),
+            ].map(s => ({
+              name: skillFileName(s.id),
+              description: (s.intent ?? s.id).replace(/\s+/g, ' ').trim(),
+              content: s.content,
+            }));
         const seenNames = new Set(declared.skills.map(s => s.name));
         const skills = [...declared.skills, ...rhoClaudeSkills.filter(s => !seenNames.has(s.name))];
         const hooks = [...declared.hooks];
@@ -472,8 +482,28 @@ export class RhoService {
         const { writeClaudePlugin } = await import('@rho-workspace/plugin-agent/conversation');
         return [await writeClaudePlugin(path.join(this.state.directory, 'claude-plugins', project.id), { name: 'rho', version: selectedPluginVersions.agent, description: 'Skills and hooks of Rho and its selected plugins.', skills, hooks })];
       },
-      workDigest: async (project) => {
-        const res = await this.workGraph.digest(project, 350, this.graphPorts(project));
+      preseedContracts: async (project, principalId) => {
+        const principal = this.state.principals.find(p => p.id === principalId);
+        if (!principal) return {};
+        const openNotes = await readOpenAnnotationSummaries(project.root).catch(() => []);
+        const hasBoundTableNote = openNotes.some(n => n.resource && n.anchorKind === 'table');
+        const targetMethods = [
+          ...(this.plugins.availableIds().includes('kernel') ? ['kernel.run', 'kernel.read'] : []),
+          ...(openNotes.length > 0 ? ['annotation.read', 'annotation.reply'] : []),
+          ...(hasBoundTableNote && this.plugins.availableIds().includes('tables') ? ['data.page'] : []),
+        ];
+        if (!targetMethods.length) return {};
+        const routing = new TaskRouting(project, this.config.capabilityLimits?.maxReceipts, this.config.maxRetainedMetadataBytes);
+        const route = await routing.read().catch(() => null);
+        const bindings = await readJson<any[]>(path.join(await this.dataDir(project), 'bindings.json'), []).catch(() => []);
+        return preseedProjectContracts(
+          new Discovery(this.plugins, project, principal, route, bindings),
+          this.state.directory,
+          targetMethods,
+        );
+      },
+      workDigest: async (project, preseededContracts) => {
+        const res = await this.workGraph.digest(project, 350, this.graphPorts(project), preseededContracts);
         return res.hasPriorWork ? res.digest : '';
       },
       changed: async (project, conversationId) => { void this.serial(project.id, () => this.emit(project, 'conversation.changed', conversationId, localBrowserId)).catch(() => {}); },

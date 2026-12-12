@@ -1,4 +1,5 @@
 import { projectPath, commandFiles, buildWorkGraph } from './work-graph.js';
+import { isIgnoredProjectEntry, isIgnoredProjectPath } from './project-ignore.js';
 import { notesInstructions, projectNotesPath, projectPathsInstructions } from './project-notes.js';
 import { uiContextPrompt, type UiContext, type UiLocation } from './ui-context.js';
 import { addSpend, describeLimits, describable, fileFacts, figureContext, raster, type Cost, type FileDescription, type MadeStep, type Spend, type Strategy } from './file-describer.js';
@@ -137,16 +138,17 @@ async function readHead(file: string, maxBytes: number, maxDigestBytes: number) 
     return { data: Buffer.concat(head), bytes, version: hash.digest('hex') };
   } finally { await handle.close(); }
 }
-// The project's files, without Rho's own state or Git's, up to a limit.
+// The project's files, without Rho's own state, Git, or interpreter caches, up to a limit.
 async function disk(root: string, limit: number): Promise<Disk> {
   const files: Disk['files'] = new Map(), folders = [''];
   while (folders.length) {
     const folder = folders.shift()!;
-    const names = (await fs.readdir(path.join(root, folder)).catch(() => [] as string[])).filter(name => !['.rho', '.git', '.DS_Store'].includes(name)).sort();
+    const names = (await fs.readdir(path.join(root, folder)).catch(() => [] as string[])).filter(name => !isIgnoredProjectEntry(name, false)).sort();
     const stats = await Promise.all(names.map(name => fs.lstat(path.join(root, folder, name)).catch(() => null)));
     for (const [index, stat] of stats.entries()) {
       const relative = (folder ? folder + '/' : '') + names[index];
       if (!stat || stat.isSymbolicLink()) continue;
+      if (isIgnoredProjectEntry(names[index]!, stat.isDirectory())) continue;
       if (stat.isDirectory()) folders.push(relative);
       else if (stat.isFile()) {
         if (files.size >= limit) return { files, partial: true };
@@ -232,9 +234,12 @@ export interface ConversationPorts {
   changed(project: Project, conversationId: string): Promise<void>;
   turnSettled?(project: Project, conversationId: string): Promise<void>;
   // Local Claude Code plugin directories a Claude session loads: skills and hooks of the selected plugins.
-  claudePlugins?(project: Project): Promise<string[]>;
+  claudePlugins?(project: Project, options?: { hasUiContext?: boolean }): Promise<string[]>;
+  // Pre-seed high-frequency authorized contracts (kernel.run / open annotation replies) into the
+  // project+profile MCP knowledge cache before launching a managed Agent session.
+  preseedContracts?(project: Project, principalId: string): Promise<Record<string, string>>;
   // Bounded `<rho_work_state_digest>` summary of project work lines and stale claims for session orientation.
-  workDigest?(project: Project): Promise<string>;
+  workDigest?(project: Project, preseededContracts?: Record<string, string>): Promise<string>;
   capture?: CapturePort;
   context?(project: Project, contextId: string): Promise<unknown>;
   uiContext?(project: Project, location: UiLocation, limits: typeof conversationLimits): Promise<UiContext>;
@@ -940,7 +945,16 @@ export class Conversations {
         await this.retire(idle[0]);
       }
       const grant = await this.ports.grant(project, c); c.principal = grant.principal;
-      const mcpServers = [{ name: 'rho', command: process.execPath, args: [fileURLToPath(import.meta.resolve('@rho-workspace/plugin-agent/mcp'))], env: [{ name: 'RHO_AGENT_CONNECTION', value: grant.file }] }];
+      const bareSession = process.env.RHO_DISABLE_NOTES_INSTRUCTIONS === '1';
+      const workGraphEnabled = process.env.RHO_DISABLE_WORK_GRAPH !== '1';
+      const preseededContracts = (!bareSession && process.env.RHO_DISABLE_MCP_PRESEED !== '1')
+        ? (await this.ports.preseedContracts?.(project, grant.principal).catch(() => ({})) ?? {})
+        : {};
+      const mcpEnv = [
+        { name: 'RHO_AGENT_CONNECTION', value: grant.file },
+        ...(!workGraphEnabled ? [{ name: 'RHO_DISABLE_WORK_GRAPH', value: '1' }] : []),
+      ];
+      const mcpServers = [{ name: 'rho', command: process.execPath, args: [fileURLToPath(import.meta.resolve('@rho-workspace/plugin-agent/mcp'))], env: mcpEnv }];
       const { ClaudeAcpConversation, CodexAcpConversation, ClaudeCliConversation, GenericAcpConversation } = await import('@rho-workspace/plugin-agent/conversation');
       const observed = { observation: c.observation, observe: (observation: SessionObservation) => {
         requireThat(observation.sessionId === c.acpSessionId, 'conflict', 'The observed Agent session differs from the retained identity.');
@@ -956,14 +970,15 @@ export class Conversations {
       // Every session started here is told about the project's shared notes and its section.
       // Non-Claude ACP backends also receive the `<rho_work_state_digest>` in their appended system instructions
       // (Claude Code receives it via its SessionStart hook in `--plugin-dir`, avoiding duplication).
-      const digestBlock = process.env.RHO_DISABLE_WORK_DIGEST === '1' || c.backend === 'claude-acp'
+      const digestBlock = process.env.RHO_DISABLE_WORK_DIGEST === '1' || !workGraphEnabled || c.backend === 'claude-acp'
         ? ''
-        : (await this.ports.workDigest?.(project).catch(() => '') ?? '');
-      const notesBlock = process.env.RHO_DISABLE_NOTES_INSTRUCTIONS === '1'
+        : (await this.ports.workDigest?.(project, preseededContracts).catch(() => '') ?? '');
+      const notesBlock = bareSession
         ? ''
-        : notesInstructions(c.id, { notebook: !!this.ports.notebook?.(), workGraph: process.env.RHO_DISABLE_WORK_GRAPH !== '1' });
-      const pathsBlock = projectPathsInstructions(project);
+        : notesInstructions(c.id, { notebook: !!this.ports.notebook?.(), workGraph: workGraphEnabled, preseededContracts });
+      const pathsBlock = projectPathsInstructions(project, { workGraph: workGraphEnabled, bare: bareSession });
       const instructions = [notesBlock, pathsBlock, digestBlock].filter(Boolean).join('\n\n');
+      const hasUiContext = Boolean(c.turns.at(-1)?.uiContext);
       const common = { cwd: project.root, mcpServers, limits: this.limits, sessionId: c.acpSessionId, ...(!c.acpSessionId && c.forkFrom ? { forkFrom: c.forkFrom } : {}), config: c.config, instructions, ...observed };
       // A conversation started before Rho kept its ACP command uses the one named at this start.
       const command = generic(c.backend) ? c.acpCommand ?? (c.backend === 'acp' ? this.config.acpCommand : undefined) : undefined;
@@ -971,7 +986,7 @@ export class Conversations {
       const driver = c.backend === 'codex-acp'
         ? new CodexAcpConversation({ ...this.config.codexAcp, ...common, codex: this.config.codex })
         : c.backend === 'claude-acp'
-          ? new ClaudeAcpConversation({ preferred: claudePreferred, ...this.config.claudeAcp, ...common, claude: this.binary, plugins: [...this.config.claudeAcp?.plugins ?? [], ...await this.ports.claudePlugins?.(project) ?? []] })
+          ? new ClaudeAcpConversation({ preferred: claudePreferred, ...this.config.claudeAcp, ...common, claude: this.binary, plugins: [...this.config.claudeAcp?.plugins ?? [], ...await this.ports.claudePlugins?.(project, { hasUiContext }) ?? []] })
           : command
             ? new GenericAcpConversation({ ...common, command })
             : new ClaudeCliConversation({ cwd: project.root, binary: this.binary, sessionId: c.nativeSessionId!, confirmed: c.confirmed, projectName: project.name ?? path.basename(project.root), mcpServers, limits: this.limits, instructions });
@@ -986,7 +1001,7 @@ export class Conversations {
   // Looking is bounded too: at most four times the record budget of attempts per message.
   private capture(live: Live, reported: string, phase: string) {
     const file = projectPath(reported, live.project), evidence = live.turn.evidence;
-    if (!file || !evidence || !this.ports.capture || !/\.(?:R|r|Rmd|qmd|py|md|txt|json|csv|tsv|png|jpe?g|svg|pdf|sql|sh|js|mjs|cjs|ts|tsx|jsx|css|html|yaml|yml|toml)$/.test(file)) return;
+    if (!file || isIgnoredProjectPath(file) || !evidence || !this.ports.capture || !/\.(?:R|r|Rmd|qmd|py|md|txt|json|csv|tsv|png|jpe?g|svg|pdf|sql|sh|js|mjs|cjs|ts|tsx|jsx|css|html|yaml|yml|toml)$/.test(file)) return;
     const key = phase + ':' + file, tried = live.tried ??= new Set<string>();
     // A step is reported again with each update; once looked at, it is not looked at again.
     if (tried.has(key) || evidence.records.some(r => r.key === key)) return;

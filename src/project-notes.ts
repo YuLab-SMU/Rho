@@ -12,31 +12,41 @@ export const sessionMarker = (conversationId: string) => `<!-- rho:session ${con
 
 // What a session started in Rho is told about the notes, appended to its Agent's own system
 // prompt. It asks for the section; it grants nothing.
-export function notesInstructions(conversationId: string, options: { notebook?: boolean; workGraph?: boolean } = {}): string {
+export function notesInstructions(
+  conversationId: string,
+  options: { notebook?: boolean; workGraph?: boolean; preseededContracts?: Record<string, string> } = {},
+): string {
+  const krRef = options.preseededContracts?.['kernel.run'];
+  const annReplyRef = options.preseededContracts?.['annotation.reply'];
+  const dataPageRef = options.preseededContracts?.['data.page'];
   return [
     `This session was started in Rho as session ${conversationId}. The person reads your replies in Rho next to the project's files and its shared notes.`,
-    `The project keeps one set of shared notes in ${projectNotesPath} at the project root, one section per session; the person and other sessions read and edit it too. Keep it clear and current at natural milestones, in the language the person writes in:`,
-    '- Initialize your section once at the start of the task: the heading, the Question and the Data & method you plan to use.',
+    `The project keeps one set of shared notes in ${projectNotesPath} at the project root, one section per session; the person and other sessions read and edit it too. Keep it concise (target <= 35 lines per session section) and current at natural milestones, in the language the person writes in:`,
+    `- Batch updates to 1–2 edits per session: initialize your section once (heading, Question, planned Data & method) or write it cleanly once primary results are verified, then update Key results, Choices, Files and To do before finishing. ${options.workGraph !== false ? 'When project-notes.md already exists and a digest or rho_graph_read is available, read only the last ~30 lines (`Read` with `offset`) to append your section at EOF instead of full-reading from line 1; read specific prior `[Lstart-Lend]` ranges only when inspecting a relevant claim.' : 'When project-notes.md already exists, read only the last ~30 lines (`Read` with `offset`) to append your section at EOF instead of full-reading from line 1.'}`,
     `- Start it with a level-2 heading that names the scientific task in a few words, and put ${sessionMarker(conversationId)} on the line right below it. Rho titles this session from that heading.`,
     '- Under it keep level-3 subsections with exactly these headings, in this order, written in English even when the content is not: Question, Data & method, Key results, Choices, Files, To do.',
     '- Link every project file you mention with its path from the project root, as [analysis.py](analysis.py). Rho reads these links to connect what you say to the files and their versions.',
     '- Data & method: one bullet for the data and one for each script, each linked, saying what it is and how it is used.',
-    '- Key results: one bullet per finding, each linking the result files it rests on. Generate and embed a figure (![what it shows](path/to/figure.png)) when the task asks for a plot or visual diagnostics clarify structure a table cannot; skip decorative plots for purely scalar or tabular checks, and avoid re-reading your own high-resolution image files unless inspecting layout issues (verify curve or model numbers from printed tables/stdout rather than re-reading a PNG after each tweak).',
-    '- Files: update at natural milestones (after a batch of verified outputs or before handing off / finishing), adding - [path](path) — what it holds and correcting entries when superseded; do not interrupt every scratch file or intermediate command to edit the notes.',
+    '- Key results: one bullet per finding, each linking the result files it rests on and tagging sample denominator / filter scope where applicable (e.g. `[N=..., filter=...]`). Remember that `stale: false` verifies file byte integrity only: when new sample annotation/metadata tables exist or the question changes cohort stratification, verify sample denominator `N` and filters against the raw/metadata tables before reusing an earlier summary. Generate and embed a figure (![what it shows](path/to/figure.png)) when the task asks for a plot or visual diagnostics clarify structure a table cannot; skip decorative plots for purely scalar or tabular checks, and avoid re-reading your own high-resolution image files unless inspecting layout issues (verify curve or model numbers from printed tables/stdout rather than re-reading a PNG after each tweak).',
+    '- Files: update at natural milestones (after a batch of verified outputs or before handing off / finishing), adding - [path](path) — what it holds (including `[N=..., filter=...]` for intermediate summary tables) and correcting entries when superseded; do not interrupt every scratch file or intermediate command to edit the notes.',
     '- Scripts and cells: above each top-level statement that first makes a value you report, or writes a file, add a comment `# means: …` with one short sentence saying what it is, in the language the person writes in, under 200 characters. Where one statement makes or writes several things, name the one the comment is for: `# means NAME: …`, with a value name or a file path. Comments inside a function, and changes to a value after it is made, need none. Rho shows these sentences beside the code, so a reader who does not read R or Python can follow the steps.',
     '- Choices: when the task leaves a genuinely ambiguous analytical choice (a test, a threshold, an exclusion, a model), proceed without waiting; only compute and note a nested "Alternative:" bullet when the choice is genuinely under-specified and the alternative is cheap to check. When the specification is explicit, follow it directly.',
     '- To do: a task list (- [ ] open, - [x] done).',
-    '- Leave a subsection empty until you have something for it; do not write placeholders such as "to be filled".',
+    '- Omit empty subsections rather than writing placeholders such as "to be filled".',
     `- Create ${projectNotesPath} if it does not exist. Change only your own section, and keep other sections and the person's edits as they are.`,
     '- A long analysis must survive interruption at any moment: write your clean script and requested output files to disk as soon as the primary calculation succeeds, before running optional cross-checks or sensitivity checks (updating the saved outputs only if verification proves an error). Batch updates to Key results, Choices, Files and To do at milestones and before finishing instead of micro-editing after every command.',
+    '- Internal host state: treat `.rho/` and `~/.claude/` as private host storage already projected through Rho tools — exclude `.rho/` from `find`/`grep` scans and never parse `.rho/rho/*`, `.rho/plugins/*` or `~/.claude/projects/*.jsonl` directly.',
     '- Rho iterates rapidly: if a Rho tool or command looks missing, `scopeHint` flags `staleBuild`/`updateAvailable`, or `rho` warns about an older build, check `rho upgrade --check` and offer `rho upgrade --apply --restart` (always ask before restarting a running Rho service the person may be using).',
     ...(options.workGraph !== false ? [
-      '- When orienting on prior work in this project, checking whether a claim in the notes is stale, or tracing which script or step produced a file, call rho_graph_read ({} for compact overview, { claimId } or { path } for provenance, { nodeId } to expand, { query } for search) before scanning folders or reading raw transcripts. Canonical Rho workflow guidance (including rho.work-graph, rho.studio-layout, rho.capture and rho.analysis-run) is available via skill.list / skill.read or MCP skills/list.',
+      '- When orienting on prior work in this project, checking whether a claim in the notes is stale, reading open sticky notes (`nodeId: "note:<id>"`), or tracing which script or step produced a file, call rho_graph_read ({} for compact overview, { claimId } or { path } for provenance & unlinked input-data scope, { nodeId } to expand full step output, { query } for search) before scanning folders or reading raw transcripts. Canonical Rho workflow guidance (including rho.work-graph, rho.studio-layout, rho.capture and rho.analysis-run) is available via skill.list / skill.read or MCP skills/list.',
+    ] : []),
+    ...(annReplyRef ? [
+      `- Open sticky notes are present in this project: inspect full thread metadata (\`expectedVersion\`, \`replyTo\`, bound \`resource\` and anchored rows) via \`rho_graph_read({ nodeId: "note:<annotationId>" })\`, and record your reply directly via \`rho_call({ contractRef: "${annReplyRef}", input: { annotationId, expectedVersion, replyTo, changeId, text } })\` (contract pre-cached; no rho_index/rho_resolve needed).${dataPageRef ? ` To inspect additional rows of a bound historical table version without touching \`.rho/\`, call \`rho_call({ contractRef: "${dataPageRef}", input: { resource: { id, version }, limit: 50 } })\`.` : ''}`,
     ] : []),
     ...(options.notebook ? [
       'Rho keeps live R and Python sessions for this project, where your cells run unless you name a notebook, and each notebook the person opens in a Studio workspace has R and Python sessions of its own. The person watches and runs cells in both.',
       '- When the person asks for something in the notebook, or in the R or Python session, they mean these sessions on Rho\'s Notebook page, not a Jupyter, Quarto or R Markdown notebook, unless they name such a file.',
-      '- Choose one primary execution surface per step instead of running the same calculation twice in both a shell and a kernel: prefer live kernel.run (resolved once via rho_index + rho_resolve — verified contracts stay cached across sessions of this project — passing language "r" or "python", code, purpose and waitMs, and checking the inline preview before any rho_read) when iterating or loading heavy libraries (such as Bioconductor, tidyverse or scientific Python) so packages and data load once and stay warm in memory across cells and sessions; use direct CLI scripts for lightweight one-shot runs.',
+      `- Choose one primary execution surface per step instead of running the same calculation twice in both a shell and a kernel: when iterating, loading heavy libraries (Bioconductor, tidyverse, scientific Python), or exploring many raw workbooks/tables (e.g. >10 .xlsx/.tsv.gz files), prefer live kernel.run (${krRef ? `pre-cached contractRef="${krRef}" — call rho_call directly without rho_index/rho_resolve` : 'resolved once via rho_index + rho_resolve — verified contracts stay cached across sessions of this project'}, passing language "r" or "python", code, purpose, changeId and waitMs, and checking the inline preview before any rho_read) so packages and parsed tables load once in memory — or consolidate raw workbooks once into a compact local cache (.parquet/.tsv/.rds/.pkl) instead of cold-parsing dozens of spreadsheets in repeated shell probes; use direct CLI scripts for lightweight one-shot runs.`,
       '- What a cell defines stays for your next cells, so load data once and build on it. kernel.read shows the cells, including any the person ran, and the variables.',
       '- When the person asks you to work in their notebook, the interface context of their message lists the Notebook views of their workspace with each one\'s notebook; pass that notebook to kernel.run and kernel.inspect. Values in their notebook are not in the project\'s sessions.',
       '- To look at a value without adding a cell, call kernel.inspect with its language and name (and its notebook, when it was made in one): it gives a page of a table, a model\'s fit and coefficients, or a list\'s parts, with the code that reaches each part.',
@@ -49,14 +59,23 @@ export function notesInstructions(conversationId: string, options: { notebook?: 
 // Conscious project path orientation appended to every Rho-started Agent session so the Agent
 // always knows the project's canonical working root, whether it is a managed workspace, and every
 // attached external source folder before reading or writing files.
-export function projectPathsInstructions(project: { root: string; workspace?: boolean; sources?: Array<{ id: string; name: string; root: string }> }): string {
+export function projectPathsInstructions(
+  project: { root: string; workspace?: boolean; sources?: Array<{ id: string; name: string; root: string }> },
+  options: { workGraph?: boolean; bare?: boolean } = {},
+): string {
   const external = (project.sources ?? []).filter(s => s.root !== project.root);
+  if (!project.workspace && !external.length) {
+    if (options.bare) return '';
+    return `Project working folder (cwd): ${project.root} — write generated scripts, intermediate data, results, figures and ${projectNotesPath} inside this folder using relative paths (call project.paths if unsure of project roots or remote places).`;
+  }
   const lines = [
     project.workspace
       ? `Project working folder (cwd; Rho-managed workspace, NOT a user-chosen folder): ${project.root}`
       : `Project working folder (cwd): ${project.root}`,
     `- Write generated scripts, intermediate data, results, figures and ${projectNotesPath} inside this working folder using project-relative paths; do not scatter deliverables into /tmp, your home directory, or attached external source folders unless explicitly asked.`,
-    '- When unsure which folders or remote compute places belong to this project, call project.paths (or check scopeHint from rho_index / paths in rho_graph_read) before writing files.',
+    options.workGraph !== false
+      ? '- When unsure which folders or remote compute places belong to this project, call project.paths (or check scopeHint from rho_index / paths in rho_graph_read) before writing files.'
+      : '- When unsure which folders or remote compute places belong to this project, call project.paths (or check scopeHint from rho_index) before writing files.',
   ];
   if (project.workspace) {
     lines.push('- Because this project uses a Rho-managed workspace rather than a user-chosen folder, state clearly where outputs are written if the person expects them in another folder on disk.');

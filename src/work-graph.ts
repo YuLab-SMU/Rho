@@ -2,6 +2,7 @@ import { commandEnd, conversationBlocks, displayCommand, segments, stepDuration,
 import { askedAbout, plainAsk } from './asking.js';
 import type { Statement, Trace } from './notes-meaning.js';
 import type { Holds } from './file-describer.js';
+import { isIgnoredProjectPath } from './project-ignore.js';
 
 // What the Agent did in a project, drawn as a graph: each question a person asked, the files
 // its turn read and changed, the commands it ran, and the files that changed on disk while it
@@ -295,7 +296,9 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
     // message ends; while it runs, or for a record without them, a file whose last change falls
     // within the message stands in.
     const recorded = turn.files;
-    const seen = (recorded?.changed ?? []).map(f => ({ path: f.path, at: f.change === 'removed' ? end : time(f.modifiedAt), removed: f.change === 'removed' }));
+    const seen = (recorded?.changed ?? [])
+      .filter(f => !isIgnoredProjectPath(f.path))
+      .map(f => ({ path: f.path, at: f.change === 'removed' ? end : time(f.modifiedAt), removed: f.change === 'removed' }));
     if (!recorded || recorded.partial || recorded.omitted) for (const file of input.files) {
       const modified = time(file.modifiedAt);
       if (modified !== null && modified >= start && modified <= Math.min(end + settleMs, next) && !seen.some(f => f.path === file.path)) seen.push({ path: file.path, at: modified, removed: false });

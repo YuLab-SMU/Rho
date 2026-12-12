@@ -1,4 +1,4 @@
-import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
+import { readAnnotationThreadCold, readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
 import { peekDocument } from '@rho-workspace/plugin-documents';
 import { ProjectPaths, readCapturedText } from '@rho-workspace/plugin-files';
 import { readKernelHistory } from '@rho-workspace/plugin-kernel';
@@ -133,6 +133,8 @@ export function createProjectGraphPorts(
     },
 
     readOpenNotes: async () => readOpenAnnotationSummaries(project.root),
+
+    readOpenNoteThread: async (annotationId) => readAnnotationThreadCold(project.root, annotationId),
 
     readCapturedNotesText: async (resource) => readCapturedText(project.root, resource),
 

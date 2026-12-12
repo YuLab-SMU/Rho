@@ -12,11 +12,12 @@ There are two Skill operation families. `skill.list` and `skill.read` expose imm
 Call `rho_graph_read` first when entering an existing project, resuming across sessions, checking whether a claim in `project-notes.md` is stale, or tracing which script or step produced a file. It is strictly read-only and never wakes a Host, kernel or Agent process:
 
 ```json
-rho_graph_read {}                                 # overview: paths, topology, work lines, staleClaims, openTodos
-rho_graph_read {"nodeId":"l:..."}                 # drill down line -> talk -> ask -> activity -> step
-rho_graph_read {"claimId":"c:..."}                # upstream support & changedByStep staleness attribution
-rho_graph_read {"path":"results/de_genes.csv"}    # upstream provenance for any project file
-rho_graph_read {"query":"padj"}                   # bilingual / code / file search across sessions
+rho_graph_read {}                                 # overview: paths, notesIndex, openNotes, work lines, staleClaims, openTodos
+rho_graph_read {"nodeId":"l:..."}                 # drill down line -> talk -> ask -> activity -> step (full retained stdout)
+rho_graph_read {"nodeId":"note:<annotationId>"}   # inspect open sticky note thread, resource version, expectedVersion & replyTo
+rho_graph_read {"claimId":"c:..."}                # upstream support, changedByStep staleness & unlinkedInputData scope
+rho_graph_read {"path":"results/de_genes.csv"}    # upstream provenance & unlinkedInputData scope for any project file
+rho_graph_read {"query":"padj"}                   # bilingual / code / file / open-note search across sessions
 ```
 
 From a shell without MCP loaded, run `rho graph digest [PROJECT_FOLDER]` (cold ≤ 350-token digest) or `rho tool graph_read '{}' --as NAME`.
@@ -27,7 +28,7 @@ From a shell without MCP loaded, run `rho graph digest [PROJECT_FOLDER]` (cold �
 rho_index {}
 → {"ok":true,"value":{"catalogRef":"0c7e…","scopeHint":{"projectId":"…","projectRoot":"/path/to/project","projectKind":"folder",…},"groups":[{"owner":"kernel","operations":13,"name":"Notebook","summary":"A live R session and a live Python session…"}, …]}}
 
-rho_index {"owner":"kernel"}            # or {"search":"table"}
+rho_index {"owner":"kernel"}            # or {"search":"table"} / {"query":"table"} (singular owner aliases accepted)
 → {"ok":true,"value":{"catalogRef":"0c7e…","entries":[{"id":"kernel.run","summary":"…","contractRef":"cd85…","skillRefs":["…"]}, …],"next":null}}
 ```
 
@@ -59,6 +60,8 @@ session. If your context lost a contract, resolve it again; do not index again.
 rho_call {"operation":"kernel.run","contractRef":"cd85…",
           "input":{"language":"r","code":"nrow(x)","purpose":"Count rows","changeId":"count-rows","waitMs":30000}}
 ```
+
+Once a contract is cached under its `contractRef`, `operation` is optional (derived automatically from the verified contract).
 
 A small reply comes inline:
 

@@ -405,6 +405,6 @@ export async function toolCli(args: string[]): Promise<number> {
   child.kill();
   if (reply.code && !reply.text.startsWith('{')) return fail(1, reply.text);
   process.stdout.write(reply.text + '\n');
-  if (reply.code && /"kind":"invalid"/.test(reply.text) && /discovery, call or result-page schema/.test(reply.text)) process.stderr.write(`The input does not match rho_${tool}'s schema: rho tool list --as ${session} shows it.\n`);
+  if (reply.code && /"kind":"invalid"/.test(reply.text) && /(?:discovery, call or result-page schema|Invalid arguments for rho_)/.test(reply.text)) process.stderr.write(`The input does not match rho_${tool}'s schema: rho tool list --as ${session} shows it.\n`);
   return reply.code;
 }
