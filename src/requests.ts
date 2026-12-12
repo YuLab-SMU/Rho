@@ -23,6 +23,12 @@ export class Requests {
   private key(principal: Principal, operationId: string) { return digest(canonical([principal.id, this.project.id, operationId])); }
   private async file(principal: Principal, operationId: string) { return path.join(await this.directory(), this.key(principal, operationId) + '.json'); }
   private async persist(run: Operation) { await atomicJson(await this.file({ id: run.principal } as Principal, run.operationId), run); }
+  private isTerminal(run: Operation) {
+    return ['completed', 'failed'].includes(run.execution) || Boolean(run.native?.terminal) || Boolean(run.native?.status?.Finished);
+  }
+  private needsReconciliation(run: Operation) {
+    return !this.isTerminal(run) && ['answered', 'sending', 'unknown'].includes(run.delivery);
+  }
   async list(principal: Principal) {
     const d = await this.directory();
     const runs = await Promise.all((await fs.readdir(d)).filter(f => /^[a-f0-9]{64}\.json$/.test(f)).map(f => readJson<Operation>(path.join(d, f))));
@@ -31,7 +37,7 @@ export class Requests {
     // long history never turns one observation into many Host round trips.
     let budget = this.limits.maxReconciled;
     return Promise.all(mine.map(run => {
-      const pending = ['active', 'unobserved'].includes(run.execution) && run.delivery === 'answered';
+      const pending = this.needsReconciliation(run);
       if (!pending || budget <= 0) return run;
       budget--;
       return this.reconcile(run);
@@ -41,7 +47,7 @@ export class Requests {
   // asked must not be shown as still running. Observation never starts a Host: when
   // none answers, the stored facts stay exactly as they were.
   private async reconcile(run: Operation) {
-    if (!['active', 'unobserved'].includes(run.execution) || run.delivery !== 'answered') return run;
+    if (!this.needsReconciliation(run)) return run;
     let result: CliResult;
     try { result = await this.bridge.call(this.project.root, 'lookup', run.core.caller, run.core.requestId, ['--record']); }
     catch { return run; }
@@ -50,9 +56,12 @@ export class Requests {
     if ([3, 4].includes(result.exitCode)) return { ...run, execution: 'unknown' };
     // An owner error is not an answer either; nothing is guessed from it.
     if (result.exitCode !== 0 || !result.reply?.ok) return run;
-    const before = run.execution;
+    const before = run.execution, beforeTerminal = Boolean(run.native?.terminal), beforeDelivery = run.delivery;
     this.apply(run, result, false);
-    if (run.execution !== before) { await this.persist(run); await this.emit('operation.observed', run.operationId); }
+    if (run.delivery !== 'answered') run.delivery = 'answered';
+    if (run.execution !== before || Boolean(run.native?.terminal) !== beforeTerminal || run.delivery !== beforeDelivery) {
+      await this.persist(run); await this.emit('operation.observed', run.operationId);
+    }
     return run;
   }
   // Every run in the project, whoever submitted it, reconciled the same way so a person
@@ -62,29 +71,35 @@ export class Requests {
     const runs = await Promise.all((await fs.readdir(d)).filter(f => /^[a-f0-9]{64}\.json$/.test(f)).map(f => readJson<Operation>(path.join(d, f))));
     let budget = this.limits.maxReconciled;
     return Promise.all(runs.sort((a, b) => b.acceptedAt.localeCompare(a.acceptedAt)).map(run => {
-      const pending = ['active', 'unobserved'].includes(run.execution) && run.delivery === 'answered';
+      const pending = this.needsReconciliation(run);
       if (!pending || budget <= 0) return run;
       budget--;
       return this.reconcile(run);
     }));
+  }
+  private async lookupRaw(principal: Principal, operationId: string, shared = false) {
+    const own = await readJson<Operation | null>(await this.file(principal, operationId), shared ? null : undefined);
+    return own ?? this.findRaw(operationId);
+  }
+  private async findRaw(operationId: string) {
+    const d = await this.directory();
+    const runs = await Promise.all((await fs.readdir(d)).filter(f => /^[a-f0-9]{64}\.json$/.test(f)).map(f => readJson<Operation>(path.join(d, f))));
+    const matches = runs.filter(r => r.operationId === operationId && r.projectId === this.project.id);
+    requireThat(matches.length > 0, 'not_found', 'No run with this operation ID in this project.');
+    requireThat(matches.length === 1, 'conflict', 'More than one submitter used this operation ID; ask the one that submitted the run you mean.');
+    return matches[0]!;
   }
   // A single lookup reports the same reconciled facts as a listing: a caller that asks
   // about one run must not be told a different story than the one who lists them all.
   // A read may reach a run another principal of this project submitted (a person's run
   // from the Agent's proposal); changing a run stays with whoever submitted it.
   async lookup(principal: Principal, operationId: string, shared = false) {
-    const own = await readJson<Operation | null>(await this.file(principal, operationId), shared ? null : undefined);
-    return own ? this.reconcile(own) : this.find(operationId);
+    return this.reconcile(await this.lookupRaw(principal, operationId, shared));
   }
   // The project's run with this operation ID, whoever submitted it. Missing, guessed and
   // another project's IDs get the same answer: there is no such run here.
   async find(operationId: string) {
-    const d = await this.directory();
-    const runs = await Promise.all((await fs.readdir(d)).filter(f => /^[a-f0-9]{64}\.json$/.test(f)).map(f => readJson<Operation>(path.join(d, f))));
-    const matches = runs.filter(r => r.operationId === operationId && r.projectId === this.project.id);
-    requireThat(matches.length > 0, 'not_found', 'No run with this operation ID in this project.');
-    requireThat(matches.length === 1, 'conflict', 'More than one submitter used this operation ID; ask the one that submitted the run you mean.');
-    return this.reconcile(matches[0]!);
+    return this.reconcile(await this.findRaw(operationId));
   }
   async submit(principal: Principal, body: any, preparationAction = false) {
     const file = await this.file(principal, body.operationId);
@@ -93,7 +108,7 @@ export class Requests {
     const existing = await readJson<Operation | null>(file, null);
     if (existing) {
       requireThat(existing.requestDigest === requestDigest, 'conflict', 'This operationId already names different immutable content.', { operationId: body.operationId, requestDigest: existing.requestDigest });
-      return existing; // Explicit action.retry can deliver an accepted not-sent intent.
+      return this.reconcile(existing); // Explicit action.retry can deliver an accepted not-sent intent.
     }
     // A repair is a new identity that names the run it repairs; it never reuses that run's ID.
     if (body.repairOf !== undefined) {
@@ -112,10 +127,29 @@ export class Requests {
     requireThat(all.length < this.limits.maxOperations, 'limit', 'Application operation retention is full; existing identities are retained.', { limit: 'maxOperations', maximum: this.limits.maxOperations });
     const directory = await this.directory();
     const runs = await Promise.all(all.map(f => readJson<Operation>(path.join(directory, f))));
+    const candidates = runs.filter(r => this.needsReconciliation(r));
     let active = 0;
-    for (const run of runs.filter(r => ['active', 'unobserved', 'unknown'].includes(r.execution))) {
-      const observed = await this.bridge.call(this.project.root, 'lookup', run.core.caller, run.core.requestId);
-      if (observed.exitCode !== 0 || !(observed.reply.value?.terminal)) active++;
+    let ensuredHost = false;
+    for (const run of candidates) {
+      let observed = await this.bridge.call(this.project.root, 'lookup', run.core.caller, run.core.requestId, ['--record']);
+      // After a clean service restart, no Host answers until an authorized submit starts one.
+      // Start the owned Host to reconcile Core's durable terminal records before rejecting on budget.
+      if (observed.exitCode === 3 && !ensuredHost && candidates.length >= this.limits.maxConcurrentActions) {
+        ensuredHost = true;
+        try {
+          await this.bridge.ensureOwnedHost(this.project.root);
+          observed = await this.bridge.call(this.project.root, 'lookup', run.core.caller, run.core.requestId, ['--record']);
+        } catch { /* Stale crashed-Host socket or unavailable Core leaves candidate counted as active. */ }
+      }
+      if (observed.exitCode === 0 && observed.reply?.ok) {
+        const before = run.execution, beforeTerminal = Boolean(run.native?.terminal);
+        this.apply(run, observed, false);
+        if (run.delivery !== 'answered') run.delivery = 'answered';
+        if (run.execution !== before || Boolean(run.native?.terminal) !== beforeTerminal) await this.persist(run);
+        if (!run.native?.terminal) active++;
+      } else {
+        active++;
+      }
     }
     requireThat(active < this.limits.maxConcurrentActions, 'limit', 'Concurrent action budget reached; no new operation was accepted.', { limit: 'maxConcurrentActions', maximum: this.limits.maxConcurrentActions });
     const provider = this.owners.assembly.need('requirements');
@@ -144,6 +178,7 @@ export class Requests {
     await this.emit('operation.delivery', run.operationId); return run;
   }
   private apply(run: Operation, result: CliResult, submission: boolean) {
+    const confirmedTerminal = ['completed', 'failed'].includes(run.execution) || Boolean(run.native?.status?.Finished);
     run.lastCli = result;
     if (submission) run.delivery = result.exitCode === 0 || result.exitCode === 1 ? 'answered' : result.exitCode === 3 || result.exitCode === 2 ? 'not-delivered' : 'unknown';
     if (result.exitCode === 0 && result.reply.ok) {
@@ -153,8 +188,10 @@ export class Requests {
       if (status?.Finished) run.execution = status.Finished.exit?.Code === 0 ? 'completed' : 'failed';
       else if (status?.Detached || status?.Gone) run.execution = 'unknown';
       else run.execution = view.terminal ? 'unknown' : 'active';
-    } else if ([3, 4].includes(result.exitCode)) run.execution = 'unknown';
-    // Native errors do not manufacture a terminal outcome or discard old facts.
+    } else if ([3, 4].includes(result.exitCode) && !confirmedTerminal && submission) {
+      run.execution = 'unknown';
+    }
+    // Native errors and offline Host reads never downgrade confirmed terminal facts or discard prior evidence.
   }
   async retry(principal: Principal, operationId: string) {
     const run = await this.lookup(principal, operationId);
@@ -162,9 +199,16 @@ export class Requests {
     return this.deliver(run, run.delivery === 'not-sent');
   }
   async observe(principal: Principal, operationId: string) {
-    const run = await this.lookup(principal, operationId, true);
+    const run = await this.lookupRaw(principal, operationId, true);
     const result = await this.bridge.call(this.project.root, 'lookup', run.core.caller, run.core.requestId, ['--record']);
+    const confirmedTerminal = ['completed', 'failed'].includes(run.execution) || Boolean(run.native?.status?.Finished);
+    // While no Host answers, stored facts remain untouched: confirmed terminal outcomes stay
+    // completed/failed, and non-terminal runs report execution: "unknown" transiently.
+    if ([3, 4].includes(result.exitCode)) {
+      return confirmedTerminal ? { ...run, lastCli: result } : { ...run, lastCli: result, execution: 'unknown' };
+    }
     this.apply(run, result, false);
+    if (result.exitCode === 0 && result.reply?.ok && run.delivery !== 'answered') run.delivery = 'answered';
     if (run.action.startsWith('requirements.prepare:') && run.execution === 'completed' && run.plan.source.requirements && this.owners.assembly.optional('requirements')) run.checks = await this.owners.assembly.need('requirements').checkRequirements(this.project.root, run.plan.source.requirements, this.bridge.rscript);
     await this.persist(run); return run;
   }
@@ -172,9 +216,14 @@ export class Requests {
   // may stop any of its runs; the submitter stays the
   // submitter and the request names who asked.
   async cancel(principal: Principal, operationId: string) {
-    const run = principal.kind === 'browser' ? await this.find(operationId) : await this.lookup(principal, operationId);
+    const run = principal.kind === 'browser' ? await this.findRaw(operationId) : await this.lookupRaw(principal, operationId, false);
     const result = await this.bridge.call(this.project.root, 'cancel', run.core.caller, run.core.requestId);
     run.cancellation = { requestedAt: now(), requestedBy: principal.id, cli: result, confirmation: 'Observe the original native status; request acknowledgement is not confirmed stop.' };
+    const confirmedTerminal = ['completed', 'failed'].includes(run.execution) || Boolean(run.native?.status?.Finished);
+    if ([3, 4].includes(result.exitCode)) {
+      await this.persist(run); await this.emit('operation.cancel-requested', operationId);
+      return confirmedTerminal ? { ...run, lastCli: result } : { ...run, lastCli: result, execution: 'unknown' };
+    }
     this.apply(run, result, false); await this.persist(run); await this.emit('operation.cancel-requested', operationId); return run;
   }
   async output(principal: Principal, operationId: string, stream: string, offset: number, maxBytes = 65536) {

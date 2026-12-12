@@ -44,8 +44,9 @@ import { captureUiContext } from './ui-context.js';
 import { fileURLToPath } from 'node:url';
 import { describeLimits } from './file-describer.js';
 import { projectWork } from './project-work.js';
-import { externalWork, workAgent } from './external-work.js';
-import { WorkLayersService, type LiveProjectPorts } from './graph/service.js';
+import { WorkLayersService } from './graph/service.js';
+import { createProjectGraphPorts } from './graph/ports.js';
+import { RuntimeHosts } from './runtime-hosts.js';
 import { checkServiceBuildFreshness, processBuildStamp } from './build-stamp.js';
 import { foundationPathsForState, type FoundationProcessRecord } from './foundation.js';
 import { inspectRhoProcesses, isEphemeralStatePath, pruneRhoProcesses, stopRhoProcessByPid } from './processes.js';
@@ -210,11 +211,7 @@ export class RhoService {
   private feedbackTransports = new Map<string, FeedbackTransport>();
   // Conversations the local person starts here; Rho holds their input and runs Claude Code.
   conversations: Conversations;
-  private consoles = new Map<string, import('@rho-workspace/plugin-console').ConsoleRunner>();
-  private terminals = new Map<string, import('@rho-workspace/plugin-console').TerminalHost>();
-  private kernels = new Map<string, import('@rho-workspace/plugin-kernel').KernelHost>();
-  private figures = new Map<string, import('@rho-workspace/plugin-figures').Figures>();
-  private skillHosts = new Map<string, import('@rho-workspace/plugin-skills').SkillsHost>();
+  private hosts: RuntimeHosts;
   workGraph = new WorkLayersService();
   private feedback(project: Project, owners = this.plugins.project(project.root, project.id)) {
     const agent = owners.need('agent');
@@ -392,6 +389,11 @@ export class RhoService {
       }).catch(() => {});
     });
     this.browser = new BrowserAccess(this.state, config.browser);
+    this.hosts = new RuntimeHosts(config, this.plugins, this.bridge, {
+      emit: (project, type, subject, principalId) => this.emit(project, type, subject, principalId),
+      serial: (key, execute) => this.serial(key, execute),
+      isClosing: () => this.closing,
+    });
     this.conversations = new Conversations({
       // The same project grant `rho --grant` gives, under this conversation's own principal.
       grant: async (project, conversation) => {
@@ -405,7 +407,7 @@ export class RhoService {
       // observation is frozen, before the conversation is recorded or launched.
       uiContext: (project, location, limits) => captureUiContext(project, location,
         id => new Workspace(project, this.plugins.project(project.root, project.id), this.config.workspace, {}, this.extensions).read(id), limits,
-        this.plugins.optional('figures') ? (ref, selectionId, rows) => this.figuresFor(project).brief(ref, selectionId, rows) : undefined),
+        this.plugins.optional('figures') ? (ref, selectionId, rows) => this.hosts.figuresFor(project).brief(ref, selectionId, rows) : undefined),
       context: async (project, id) => {
         const context = await this.plugins.project(project.root, project.id).need('agent').peekContext(id);
         requireThat(context.projectId === project.id, 'scope', 'The context belongs to another project.');
@@ -559,6 +561,7 @@ export class RhoService {
     // capabilities (such as graph.read and read-only skill.list/skill.read) without rotating tokens.
     if (earlierUrl && earlierUrl !== this.url) await this.followAddress(earlierUrl);
     await this.reconcileAgentGrants();
+    await this.hosts.reattachSupervisedProjects(this.state.projects);
     return this;
     } catch (e) {
       if (this.server.listening) await new Promise<void>(resolve => this.server.close(() => resolve()));
@@ -930,193 +933,16 @@ export class RhoService {
     });
   }
   private async dataDir(p: Project) { return stateDirectory(p.root, '.rho/rho'); }
-  // What Rho itself runs in a project now, read from the hosts this service already holds for
-  // it: the messages being answered, the live sessions, the open terminals and the person's
-  // running commands. Looking starts no host. Managed runs are Core's and are not counted.
-  private async runningIn(p: Project, commandsRead = projectRemovalLimits.commandsRead) {
-    if (this.config.keepSessions && !this.kernels.has(p.id) && this.plugins.optional('kernel')) {
-      const leases = await fs.readdir(path.join(p.root, '.rho/plugins/kernel/leases')).catch(() => [] as string[]);
-      if (leases.some(name => name.endsWith('.json'))) this.kernelFor(p);
-    }
-    return {
-      conversations: this.conversations.answering(p.id),
-      sessions: (await this.kernels.get(p.id)?.read(1))?.sessions.filter(s => s.state !== 'ended') ?? [],
-      terminals: this.terminals.get(p.id)?.list().terminals.filter(t => !t.endedAt) ?? [],
-      commands: (await this.consoles.get(p.id)?.list(commandsRead))?.commands.filter(c => c.state === 'running') ?? [],
-    };
+  private runningIn(p: Project, commandsRead = projectRemovalLimits.commandsRead) {
+    return this.hosts.runningIn(p, this.conversations.answering(p.id), commandsRead);
   }
-  // One Console per project for the life of this service: it holds the commands it started.
-  // Changes reach open pages at most four times a second.
-  private consoleFor(p: Project) {
-    let runner = this.consoles.get(p.id);
-    if (!runner) {
-      const { ConsoleRunner } = this.plugins.need('console');
-      let pending: NodeJS.Timeout | undefined;
-      const changed = () => {
-        if (pending || this.closing) return;
-        pending = setTimeout(() => { pending = undefined; void this.serial(p.id, () => this.emit(p, 'console.changed', p.id, localBrowserId)).catch(() => {}); }, 250);
-      };
-      runner = new ConsoleRunner(p.root, { limits: this.config.console, onChange: changed });
-      this.consoles.set(p.id, runner);
-    }
-    return runner;
-  }
-  // The terminals in a project, for the life of this service: shells the person and Agents use.
-  private terminalsFor(p: Project) {
-    let host = this.terminals.get(p.id);
-    if (!host) {
-      const { TerminalHost } = this.plugins.need('console');
-      // A command started or ended in a terminal reaches open pages at most four times a second.
-      let pending: NodeJS.Timeout | undefined;
-      const changed = () => {
-        if (pending || this.closing) return;
-        pending = setTimeout(() => { pending = undefined; void this.serial(p.id, () => this.emit(p, 'console.changed', p.id, localBrowserId)).catch(() => {}); }, 250);
-      };
-      host = new TerminalHost(p.root, { limits: this.config.terminal, python: this.config.python, shell: this.config.terminalShell, onChange: changed });
-      this.terminals.set(p.id, host);
-    }
-    return host;
-  }
-  // One pair of live sessions per project for the life of this service, shared by the person
-  // and their Agent. Changes reach open pages at most four times a second.
-  private kernelFor(p: Project) {
-    let host = this.kernels.get(p.id);
-    if (!host) {
-      const { KernelHost } = this.plugins.need('kernel');
-      let pending: NodeJS.Timeout | undefined;
-      const changed = () => {
-        if (pending || this.closing) return;
-        pending = setTimeout(() => { pending = undefined; void this.serial(p.id, () => this.emit(p, 'kernel.changed', p.id, localBrowserId)).catch(() => {}); }, 250);
-      };
-      // With the figures plugin, each local R and Python session describes the plots it draws.
-      const figures = this.plugins.optional('figures');
-      const ephemeral = this.config.ephemeralState ?? isEphemeralStatePath(this.config.stateDir);
-      host = new KernelHost(p.root, {
-        limits: this.config.kernel, rscript: this.bridge.rscript, python: this.config.python, ssh: this.config.ssh, serverctl: this.config.serverctl,
-        keepSessions: this.config.keepSessions,
-        ownerStateDir: path.resolve(this.config.stateDir),
-        ephemeralOwnerState: ephemeral,
-        onProcessChange: event => {
-          if (!this.config.processRegistry || !event.supervisorPid) return;
-          if (event.action === 'unregister') return void this.config.processRegistry.unregister(event.supervisorPid).catch(() => {});
-          return void this.config.processRegistry.register({
-            pid: event.supervisorPid,
-            childPid: event.pid,
-            kind: 'worker',
-            role: 'kernel-supervisor',
-            state: path.resolve(this.config.stateDir),
-            projectRoot: path.resolve(event.root),
-            sessionId: event.sessionId,
-            language: event.language,
-            leaseFile: event.leaseFile,
-            socketPath: event.socketPath,
-            detached: Boolean(event.detached),
-            ephemeral,
-            command: process.execPath,
-            parentPid: process.pid,
-            startedAt: event.startedAt,
-          }).catch(() => {});
-        },
-        onChange: changed,
-        ...(figures ? { extensions: { r: [figures.rExtension], python: [figures.pythonExtension] } } : {}),
-      });
-      this.kernels.set(p.id, host);
-    }
-    return host;
-  }
-  // The figures the project's live R session drew, read from the records its cells kept.
-  private figuresFor(p: Project) {
-    let host = this.figures.get(p.id);
-    if (!host) {
-      const { Figures } = this.plugins.need('figures');
-      host = new Figures(p.root, { record: (cellId, plot) => this.kernelFor(p).figureRecord(cellId, plot), saved: sha256 => this.kernelFor(p).savedFigure(sha256) });
-      this.figures.set(p.id, host);
-    }
-    return host;
-  }
-  private graphPorts(p: Project): LiveProjectPorts {
-    const owners = this.plugins.project(p.root, p.id);
-    return {
-      readConversations: async () => {
-        const [active, trashed] = await Promise.all([
-          this.conversations.list(p, {}),
-          this.conversations.list(p, { trashed: true }),
-        ]);
-        const out = [];
-        for (const s of [...active, ...trashed]) {
-          const full = await this.conversations.read(p, { conversationId: s.conversationId, limit: Math.max(200, s.turns || 200) }).catch(() => null);
-          if (!full) continue;
-          out.push({
-            id: s.conversationId,
-            title: s.agentTitle || s.title,
-            agent: workAgent(s.client),
-            principal: s.principal ?? null,
-            sessionId: s.sessionId ?? null,
-            trashed: !!s.trashedAt,
-            turns: full.turns,
-            observation: full.observation ?? null,
-          });
-        }
-        return out;
-      },
-      readNotesBuffer: async () => {
-        if (!owners.documents) return null;
-        const docs = await owners.documents.summaries().catch(() => []);
-        const notesDoc = docs.find((d: any) => d.path === 'project-notes.md');
-        if (!notesDoc) return null;
-        const read = await owners.documents.read(notesDoc.id).catch(() => null);
-        if (!read || typeof read.content !== 'string') return null;
-        return { text: read.content, modifiedAt: Date.parse(read.acknowledgedAt) || Date.now() };
-      },
-      readKernelCells: async () => {
-        // Never instantiate a KernelHost during a read: only query an already-open host.
-        const existing = this.kernels.get(p.id);
-        if (!existing) return null;
-        return (await existing.read().catch(() => ({ cells: [] }))).cells;
-      },
-      readTerminalCommands: async () => {
-        // Never instantiate a TerminalHost during a read: only query an already-open host.
-        const existing = this.terminals.get(p.id);
-        if (!existing) return null;
-        return (await existing.commandList(200, 0)).commands;
-      },
-      readExternalHarness: async () => {
-        const agent = (await new Capabilities(this.plugins, p).state()).enabled.includes('agent') ? this.plugins.optional('agent') : null;
-        if (!agent) return [];
-        const activeConvs = await this.conversations.list(p, {});
-        const trashedConvs = await this.conversations.list(p, { trashed: true });
-        const ownedSessionIds = new Set([...activeConvs, ...trashedConvs].flatMap(c => c.sessionId ? [c.sessionId] : []));
-        const listed = agent.listExternalSessions(p.root).sessions;
-        const turns = [];
-        for (const s of listed) {
-          if (ownedSessionIds.has(s.sessionId)) continue;
-          const read = agent.readExternalSession(p.root, { session: s.id, limit: 200 });
-          if (read) turns.push(...externalWork(read as any, p));
-        }
-        return turns;
-      },
-      readAgentLabels: async () => {
-        const labels: Record<string, string> = {};
-        for (const principal of this.state.principals) {
-          if (principal.projectId === p.id && principal.label) {
-            labels[principal.id] = principal.label;
-          }
-        }
-        return labels;
-      },
-    };
-  }
-  // The project's skills, written by the person and their Agent. A change reaches open pages
-  // once the request that made it has finished.
-  private skillsFor(p: Project) {
-    let host = this.skillHosts.get(p.id);
-    if (!host) {
-      const { SkillsHost } = this.plugins.need('skills');
-      const changed = () => { if (!this.closing) setTimeout(() => { void this.serial(p.id, () => this.emit(p, 'skills.changed', p.id, localBrowserId)).catch(() => {}); }, 0); };
-      host = new SkillsHost(p.root, { limits: this.config.skills, onChange: changed });
-      this.skillHosts.set(p.id, host);
-    }
-    return host;
+  private graphPorts(p: Project) {
+    return createProjectGraphPorts(p, {
+      plugins: this.plugins,
+      hosts: this.hosts,
+      conversations: this.conversations,
+      principals: this.state.principals,
+    });
   }
   // The discriminated union is what gives every branch below a typed body: after the
   // `method` comparison TypeScript narrows `request`, so `b` is that operation's own
@@ -1233,9 +1059,9 @@ export class RhoService {
       if (said(stopped)) {
         requireThat(b.stop === true, 'conflict', `${name} has work running in Rho: ${said(stopped)}. Stop it first, or remove the project with stop to stop each as yours.`, { running: stopped });
         for (const c of found.conversations) await this.conversations.stop(p, principal.id, c);
-        for (const s of found.sessions) await this.kernels.get(p.id)!.stop(s.sessionId, principal.id);
-        for (const t of found.terminals) this.terminals.get(p.id)!.close(t.terminalId);
-        for (const c of found.commands) await this.consoles.get(p.id)!.stop(c.commandId, principal.id);
+        for (const s of found.sessions) await this.hosts.existingKernel(p.id)!.stop(s.sessionId, principal.id);
+        for (const t of found.terminals) this.hosts.existingTerminal(p.id)!.close(t.terminalId);
+        for (const c of found.commands) await this.hosts.existingConsole(p.id)!.stop(c.commandId, principal.id);
         // Each stop is asked of a process; the project stays listed until all have ended.
         const until = Date.now() + limits.stopWaitMs;
         let left = await this.runningIn(p, limits.commandsRead);
@@ -1560,7 +1386,7 @@ export class RhoService {
       const person = principal.id === localBrowserId;
       requireThat(person || !personTerminal.includes(method), 'unauthorized', 'The page that draws a terminal reads its raw output and sizes it. Read what it shows with console.terminal.screen.');
       await capabilities.assertAvailable(method, principal);
-      const host = this.terminalsFor(p);
+      const host = this.hosts.terminalsFor(p);
       if (method === 'console.terminal.open') return host.open({ cols: b.cols, rows: b.rows, cwd: b.cwd, by: principal.id });
       if (method === 'console.terminal.list') return host.list();
       if (method === 'console.terminal.screen') return host.screen(b.terminalId, { after: b.after, waitMs: b.waitMs, lines: b.lines });
@@ -1577,7 +1403,7 @@ export class RhoService {
     if (method.startsWith('console.')) {
       if (method === 'console.run' || method === 'console.stop') requireThat(principal.id === localBrowserId, 'unauthorized', 'Console commands run with the shell of the person at this machine. Open Rho in a browser on this machine.');
       await capabilities.assertAvailable(method, principal);
-      const runner = this.consoleFor(p);
+      const runner = this.hosts.consoleFor(p);
       if (method === 'console.run') return { command: await runner.run({ command: b.command, cwd: b.cwd, changeId: b.changeId, by: principal.id }) };
       if (method === 'console.list') return runner.list(b.limit);
       if (method === 'console.events') return runner.events(b.limit);
@@ -1593,9 +1419,9 @@ export class RhoService {
       if (method === 'kernel.checkpoint' && b.discard) requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine discards a saved checkpoint.');
       if (method === 'kernel.run' && b.restore === false) requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine starts a clean session.');
       await capabilities.assertAvailable(method, principal);
-      const host = this.kernelFor(p);
+      if (method === 'kernel.read') return this.hosts.readKernel(p, b.limit, b.cellId);
+      const host = this.hosts.kernelFor(p);
       if (method === 'kernel.run') return host.run({ language: b.language, code: b.code, purpose: b.purpose, notebook: b.notebook, replaces: b.replaces, changeId: b.changeId, by: principal.id, waitMs: b.waitMs, place: b.place, interpreter: b.interpreter, restore: b.restore });
-      if (method === 'kernel.read') return host.read(b.limit, b.cellId);
       if (method === 'kernel.events') return host.events(b.limit);
       if (method === 'kernel.inspect') return host.inspect({ language: b.language, notebook: b.notebook, name: b.name, path: b.path, offset: b.offset, limit: b.limit, sort: b.sort, picture: b.picture });
       if (method === 'kernel.complete') return host.complete({ language: b.language, notebook: b.notebook, line: b.line });
@@ -1619,7 +1445,7 @@ export class RhoService {
     // Agent read it and keep the marks they point to; a kept selection reaches open pages.
     if (method.startsWith('figure.')) {
       await capabilities.assertAvailable(method, principal);
-      const figures = this.figuresFor(p);
+      const figures = this.hosts.figuresFor(p);
       const ref = { cellId: b.cellId, plot: b.plot, path: b.path, sha256: b.sha256 };
       if (method === 'figure.read') {
         const res = await figures.read({ ...ref, form: b.form, marks: b.marks, selection: b.selection, where: b.where, limit: b.limit });
@@ -1640,7 +1466,7 @@ export class RhoService {
     // undo changes to them, each kept with who made it, why and from what.
     if (method.startsWith('skills.')) {
       await capabilities.assertAvailable(method, principal);
-      const host = this.skillsFor(p);
+      const host = this.hosts.skillsFor(p);
       if (method === 'skills.list') return host.list();
       if (method === 'skills.read') return host.read(b.name, b.limit);
       if (method === 'skills.change') return host.change({ name: b.name, description: b.description, body: b.body, remove: b.remove, reason: b.reason, evidence: b.evidence, expectedVersion: b.expectedVersion, changeId: b.changeId }, principal.id);
@@ -2135,19 +1961,10 @@ export class RhoService {
     // after the next start, and nothing is sent again on its behalf.
     await this.conversations.close();
     // Commands the person started keep running; the next start records how each is found.
-    for (const runner of this.consoles.values()) await runner.close();
-    for (const host of this.terminals.values()) await host.shutdown();
     // With keepSessions, local supervised sessions keep running across a service restart unless
     // stopSessions asks to save idle checkpoints and end them (for example on uninstall).
     const stopSessions = options.stopSessions ?? !this.config.keepSessions;
-    if (stopSessions && this.config.keepSessions && this.plugins.optional('kernel')) {
-      for (const p of this.state.projects) {
-        const leases = await fs.readdir(path.join(p.root, '.rho/plugins/kernel/leases')).catch(() => [] as string[]);
-        if (leases.some(name => name.endsWith('.json'))) this.kernelFor(p);
-      }
-    }
-    for (const host of this.kernels.values()) await host.close({ detach: !stopSessions, save: stopSessions && !!this.config.keepSessions });
-    for (const host of this.skillHosts.values()) await host.close();
+    await this.hosts.closeAll(this.state.projects, stopSessions);
     this.workGraph.close();
     // What the projects' queues already hold is written before their state is released.
     while (this.queues.size) await Promise.allSettled([...this.queues.values()]);

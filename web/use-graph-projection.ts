@@ -42,11 +42,20 @@ export interface ServerGraphSearchHit {
   at?: string | null;
 }
 
+export interface ServerOverviewStaleClaim {
+  id: string;
+  lineId: string;
+  kind: 'finding' | 'choice';
+  preview: string;
+  stalePaths: string[];
+}
+
 export interface ServerGraphOverviewSummary {
   revision: string;
   topology: string;
-  staleClaims: ServerClaimSummary[];
-  openTodos: Array<{ lineId: string; lineTitle: string; text: string }>;
+  staleClaims: ServerOverviewStaleClaim[];
+  staleClaimsTotal: number;
+  openTodos: Array<{ lineId: string; lineTitle?: string; text: string }>;
 }
 
 export interface BrowserGraphProjectionState {
@@ -80,22 +89,43 @@ export function useGraphProjection(
   );
   const [data, setData] = useState<{ projectId: string; value: ServerGraphProjection } | null>(null);
   const [problem, setProblem] = useState('');
-  const inFlight = useRef(false);
-  const pendingRefresh = useRef(false);
+  const requestRefreshRef = useRef<(() => void) | null>(null);
+  const lastCursorRef = useRef<number | undefined>(undefined);
 
+  // Project-scoped request loop: survives SSE cursor updates so an in-flight initial load
+  // renders immediately on arrival and reliably drains any coalesced pending refresh.
   useEffect(() => {
-    if (!supported) return;
+    if (!supported) {
+      requestRefreshRef.current = null;
+      return;
+    }
     let alive = true;
+    let inFlight = false;
+    let pendingRefresh = false;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const projectId = snapshot.project.id;
+
+    const scheduleRefresh = () => {
+      if (!alive) return;
+      if (inFlight) {
+        pendingRefresh = true;
+        return;
+      }
+      if (retryTimer) {
+        clearTimeout(retryTimer);
+        retryTimer = undefined;
+      }
+      void load();
+    };
 
     const load = async () => {
       if (!alive) return;
-      if (inFlight.current) {
-        pendingRefresh.current = true;
+      if (inFlight) {
+        pendingRefresh = true;
         return;
       }
-      inFlight.current = true;
-      pendingRefresh.current = false;
+      inFlight = true;
+      pendingRefresh = false;
       try {
         const value = await client.call('project.graph.read', { projectId });
         if (!alive) return;
@@ -105,23 +135,44 @@ export function useGraphProjection(
         if (!alive) return;
         setProblem(err instanceof Error ? err.message : 'Work graph projection could not be read.');
       } finally {
-        inFlight.current = false;
-        if (alive && pendingRefresh.current) {
-          pendingRefresh.current = false;
-          setTimeout(() => { if (alive) void load(); }, 250);
+        inFlight = false;
+        if (alive && pendingRefresh) {
+          pendingRefresh = false;
+          retryTimer = setTimeout(() => {
+            retryTimer = undefined;
+            if (alive) void load();
+          }, 250);
         }
       }
     };
 
+    requestRefreshRef.current = scheduleRefresh;
+    lastCursorRef.current = snapshot.cursor;
     void load();
-    const timer = agentRunning
-      ? setInterval(() => { if (!document.hidden) void load(); }, 1200)
-      : undefined;
+
     return () => {
       alive = false;
-      if (timer) clearInterval(timer);
+      if (retryTimer) clearTimeout(retryTimer);
+      if (requestRefreshRef.current === scheduleRefresh) requestRefreshRef.current = null;
     };
-  }, [client, supported, snapshot.project.id, snapshot.cursor, agentRunning]);
+  }, [client, supported, snapshot.project.id]);
+
+  // Cursor invalidation trigger: pokes the active project loop without tearing down in-flight loads.
+  useEffect(() => {
+    if (!supported) return;
+    if (lastCursorRef.current === snapshot.cursor) return;
+    lastCursorRef.current = snapshot.cursor;
+    requestRefreshRef.current?.();
+  }, [supported, snapshot.cursor]);
+
+  // Periodic refresh while an Agent is actively running.
+  useEffect(() => {
+    if (!supported || !agentRunning) return;
+    const timer = setInterval(() => {
+      if (!document.hidden) requestRefreshRef.current?.();
+    }, 1200);
+    return () => clearInterval(timer);
+  }, [supported, agentRunning]);
 
   const current = data?.projectId === snapshot.project.id ? data.value : null;
 
@@ -180,10 +231,24 @@ export async function readGraphOverviewServer(
 ): Promise<ServerGraphOverviewSummary | null> {
   const res = await client.call('graph.read', { projectId, mode: 'overview', limit: 50 } as any) as any;
   if (!res || typeof res.topology !== 'string') return null;
+  const rawStale = res.staleClaims;
+  const staleItems: ServerOverviewStaleClaim[] = Array.isArray(rawStale)
+    ? (rawStale as ServerClaimSummary[]).map(c => ({
+        id: c.id,
+        lineId: c.lineId,
+        kind: c.kind,
+        preview: c.text,
+        stalePaths: (c.staleFiles ?? []).map(sf => sf.path),
+      }))
+    : Array.isArray(rawStale?.items)
+      ? (rawStale.items as ServerOverviewStaleClaim[])
+      : [];
+  const staleClaimsTotal = typeof rawStale?.total === 'number' ? rawStale.total : staleItems.length;
   return {
     revision: String(res.revision ?? ''),
     topology: String(res.topology),
-    staleClaims: Array.isArray(res.staleClaims) ? (res.staleClaims as ServerClaimSummary[]) : [],
-    openTodos: Array.isArray(res.openTodos) ? (res.openTodos as Array<{ lineId: string; lineTitle: string; text: string }>) : [],
+    staleClaims: staleItems,
+    staleClaimsTotal,
+    openTodos: Array.isArray(res.openTodos) ? (res.openTodos as Array<{ lineId: string; lineTitle?: string; text: string }>) : [],
   };
 }

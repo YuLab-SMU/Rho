@@ -8,7 +8,8 @@ import {
   type Trace,
 } from '../notes-meaning.js';
 import { diceSimilarity, type TextQuoteSelector } from './hash.js';
-import type { ClaimLedgerRow, WorkGraphSqliteStore } from './sqlite-store.js';
+import type { ClaimLedgerBackend } from './claims-ledger.js';
+import type { ClaimLedgerRow } from './sqlite-store.js';
 
 // Persistent Claim Birth Ledger (G2):
 // Reconciles parsed mdast statements against historical project-notes.md snapshots and
@@ -38,6 +39,7 @@ export interface ReconciledNotesResult {
 interface BoundResourceEntry {
   kept?: KeptVersion | null;
   diskSig?: string | null;
+  sha256?: string | null;
 }
 
 interface BoundResourceMap {
@@ -45,11 +47,12 @@ interface BoundResourceMap {
 }
 
 function normalizeBoundEntry(raw: BoundResourceEntry | KeptVersion | null | undefined): BoundResourceEntry {
-  if (!raw || typeof raw !== 'object') return { kept: null, diskSig: null };
-  if ('resource' in raw && 'at' in raw) return { kept: raw as KeptVersion, diskSig: null };
+  if (!raw || typeof raw !== 'object') return { kept: null, diskSig: null, sha256: null };
+  if ('resource' in raw && 'at' in raw) return { kept: raw as KeptVersion, diskSig: null, sha256: null };
   return {
     kept: (raw as BoundResourceEntry).kept ?? null,
     diskSig: typeof (raw as BoundResourceEntry).diskSig === 'string' ? (raw as BoundResourceEntry).diskSig : null,
+    sha256: typeof (raw as BoundResourceEntry).sha256 === 'string' ? (raw as BoundResourceEntry).sha256 : null,
   };
 }
 
@@ -114,10 +117,11 @@ export function reconcileNotesLedger(options: {
   keptOf: (path: string) => KeptVersion[];
   changedAt: (path: string) => number | null;
   diskSigOf?: (path: string) => string | null;
+  contentHashOf?: (path: string) => string | null;
   knownFiles?: ReadonlySet<string>;
   makersByPath: ReadonlyMap<string, readonly MakerTouchCandidate[]>;
   latestNotesStep?: { stepId: string | null; turn: string | null; at: number } | null;
-  store?: WorkGraphSqliteStore | null;
+  store?: ClaimLedgerBackend | null;
   now: number;
   settleMs?: number;
 }): ReconciledNotesResult {
@@ -308,8 +312,8 @@ export function reconcileNotesLedger(options: {
         substantiveStep = fallbackStep;
       }
 
-      // Bind each referenced path to its captured version and disk signature at `substantiveAt`
-      // and check for post-`substantiveAt` changes + exact `changedByStep` attribution!
+      // Bind each referenced path to its captured version, content SHA-256 and disk signature
+      // at `substantiveAt`, and check for post-`substantiveAt` changes + exact `changedByStep` attribution.
       const nextBound: Record<string, BoundResourceEntry> = {};
       const traceFiles: Trace['files'] = allPaths.map(path => {
         const kept = [...options.keptOf(path)].sort((a, b) => a.at - b.at);
@@ -319,20 +323,18 @@ export function reconcileNotesLedger(options: {
           ?? [...kept].reverse().find(k => k.at <= substantiveAt + 1000)
           ?? (snapHit ? null : kept.at(-1) ?? null);
         const currentDiskSig = options.diskSigOf?.(path) ?? null;
-        const birthDiskSig = priorEntry?.diskSig ?? currentDiskSig;
-        nextBound[path] = {
-          kept: bound,
-          ...(birthDiskSig !== null ? { diskSig: birthDiskSig } : {}),
-        };
+        const currentSha256 = options.contentHashOf?.(path) ?? null;
 
         const diskChanged = options.changedAt(path);
         const lastKept = kept.at(-1);
         const postMakers = (options.makersByPath.get(path) ?? []).filter(m => m.at > substantiveAt + 1000);
         const latestMaker = postMakers.at(-1) ?? null;
-        // Deterministic disk-change detection: once a claim was observed with a concrete disk
-        // signature (`bytes:mtimeMs`), any subsequent file change marks it stale immediately
-        // without a 2.5s static-timestamp dead zone.
-        const diskSigChanged = priorEntry?.diskSig !== undefined
+        // Prefer deterministic content SHA-256 when available so mtime-only touches (e.g. git checkout)
+        // never trigger false staleness, while rapid sub-second content edits are caught immediately.
+        const hasShaPair = Boolean(priorEntry?.sha256 && currentSha256);
+        const contentHashChanged = hasShaPair && currentSha256 !== priorEntry!.sha256;
+        const diskSigChanged = !hasShaPair
+          && priorEntry?.diskSig !== undefined
           && priorEntry.diskSig !== null
           && currentDiskSig !== null
           && currentDiskSig !== priorEntry.diskSig;
@@ -341,12 +343,21 @@ export function reconcileNotesLedger(options: {
         if (bound) {
           if (kept.some(k => k.at > Math.max(bound.at, substantiveAt) + 1000 && k.resource.version !== bound.resource.version)) {
             later = 'kept';
-          } else if (latestMaker || diskSigChanged || (diskChanged !== null && diskChanged > Math.max(lastKept?.at ?? 0, substantiveAt) + settleMs)) {
+          } else if (latestMaker || contentHashChanged || diskSigChanged || (!hasShaPair && diskChanged !== null && diskChanged > Math.max(lastKept?.at ?? 0, substantiveAt) + settleMs)) {
             later = 'written';
           }
-        } else if (latestMaker || diskSigChanged || (diskChanged !== null && diskChanged > substantiveAt + settleMs)) {
+        } else if (latestMaker || contentHashChanged || diskSigChanged || (!hasShaPair && diskChanged !== null && diskChanged > substantiveAt + settleMs)) {
           later = 'written';
         }
+
+        // Preserve original birth binding; never bless an already-stale cold file as the birth baseline.
+        const birthDiskSig = priorEntry?.diskSig ?? (later ? null : currentDiskSig);
+        const birthSha256 = priorEntry?.sha256 ?? (later ? null : currentSha256);
+        nextBound[path] = {
+          kept: bound,
+          ...(birthDiskSig !== null ? { diskSig: birthDiskSig } : {}),
+          ...(birthSha256 !== null ? { sha256: birthSha256 } : {}),
+        };
 
         const changedByStep: StaleChangeAttribution | null = later && latestMaker
           ? {
@@ -401,7 +412,8 @@ export function reconcileNotesLedger(options: {
   }
 
   if (options.store && upserts.length > 0) {
-    options.store.upsertClaimLedger(upserts);
+    const activeAnchors = new Set(upserts.map(u => u.anchorHash));
+    options.store.upsertClaimLedger(upserts, activeAnchors);
   }
 
   return { meanings, traces, claimIds };

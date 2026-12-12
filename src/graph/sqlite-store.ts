@@ -3,9 +3,9 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 
 // Disposable derived L1 index at <projectRoot>/.rho/cache/work-graph.sqlite.
-// Raw JSONL transcripts, kernel records, file snapshots, and project-notes.md remain
-// the single sources of truth: deleting or corrupting this file triggers a clean,
-// deterministic rebuild with zero information loss.
+// Holds only recomputable caches (session cursors, normalized turns, FTS5 index, script ASTs).
+// Durable claim provenance lives separately at <projectRoot>/.rho/rho/claims-ledger.json;
+// `claim_birth_ledger` methods remain only for legacy migration and direct unit-test backends.
 
 export const WORK_GRAPH_SCHEMA_VERSION = 200;
 const MIN_SQLITE_VERSION: [number, number, number] = [3, 54, 0];

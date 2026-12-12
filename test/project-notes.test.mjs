@@ -66,3 +66,12 @@ test('a session is asked to explain each value and file in its code, in the pers
   assert.match(words, /under 200 characters/);
   assert.match(words, /the language the person writes in/);
 });
+
+test('WP4 guidance keeps milestone-batched notes, task-proportional figures and single execution surface', () => {
+  const words = notesInstructions('c-42', { notebook: true });
+  assert.match(words, /natural milestones/i);
+  assert.match(words, /skip decorative plots/i);
+  assert.match(words, /avoid re-reading your own high-resolution image files/i);
+  assert.match(words, /one primary execution surface/i);
+  assert.doesNotMatch(words, /right after you write a result.*before your next command/i);
+});

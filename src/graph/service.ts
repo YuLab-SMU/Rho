@@ -1,5 +1,11 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
+import { readConsoleCommandsCold, readTerminalCommandsCold } from '@rho-workspace/plugin-console';
+import { peekDocument } from '@rho-workspace/plugin-documents';
+import { ProjectPaths, readCapturedText } from '@rho-workspace/plugin-files';
+import { readKernelHistory } from '@rho-workspace/plugin-kernel';
 import {
   listNativeSessionFiles,
   readNativeSessionIncremental,
@@ -24,6 +30,7 @@ import { buildWorkLayers } from '../work-layers.js';
 import { projectNotesPath } from '../project-notes.js';
 import type { KeptVersion, NotesVersion } from '../notes-meaning.js';
 import { detectScriptLanguage, parseProjectScriptFile } from './ast-lineage.js';
+import { ClaimsLedgerStore } from './claims-ledger.js';
 import { HotWorkGraph, type GraphReadInput } from './hot-graph.js';
 import { reconcileNotesLedger, type MakerTouchCandidate } from './notes-ledger.js';
 import { WorkGraphSqliteStore, type NormalizedTurnRow } from './sqlite-store.js';
@@ -37,6 +44,7 @@ import { WorkGraphSqliteStore, type NormalizedTurnRow } from './sqlite-store.js'
 export const HOT_GRAPH_IDLE_MS = 5 * 60_000;
 const MAX_WALK_FILES = 2000;
 const MAX_WALK_DEPTH = 6;
+const MAX_CLAIM_HASH_BYTES = 64 * 1024 * 1024;
 const IGNORED_DIRS = new Set(['.rho', '.git', 'node_modules', '.venv', 'venv', '__pycache__', '.Rproj.user', '.pytest_cache']);
 
 export function classifyFileKind(relPath: string): FileKind {
@@ -67,7 +75,9 @@ export interface LiveProjectPorts {
   readKernelCells?: () => Promise<any[] | null>;
   readTerminalCommands?: () => Promise<TerminalCommandRecord[] | null>;
   readConsoleCommands?: () => Promise<ConsoleCommandRecord[] | null>;
-  readExternalHarness?: () => Promise<GraphTurn[]>;
+  readExternalHarness?: (ownedSessionIds: ReadonlySet<string>) => Promise<GraphTurn[]>;
+  readOpenNotes?: () => Promise<Array<{ annotationId: string; anchorSummary: string; preview: string; unread: boolean; handedOff: boolean }>>;
+  readCapturedNotesText?: (resource: { id: string; version: string }) => Promise<string | null>;
   readAgentLabels?: () => Promise<Record<string, string>>;
   notebookNames?: () => Promise<Record<string, string>>;
 }
@@ -96,6 +106,8 @@ type ColdConvRecord = {
 
 interface ProjectCacheEntry {
   store: WorkGraphSqliteStore;
+  ledger: ClaimsLedgerStore;
+  fileHashCache: Map<string, { sig: string; sha256: string }>;
   hot: HotWorkGraph | null;
   projection: ProjectGraphProjection | null;
   fingerprint: string;
@@ -213,6 +225,8 @@ export class WorkLayersService {
     if (!entry) {
       entry = {
         store: new WorkGraphSqliteStore(projectRoot),
+        ledger: new ClaimsLedgerStore(projectRoot),
+        fileHashCache: new Map(),
         hot: null,
         projection: null,
         fingerprint: '',
@@ -401,30 +415,35 @@ export class WorkLayersService {
     store.pruneMissingSources(activeSourceKeys);
 
     // 3. Read project files, notes buffer/file, kernel cells, and terminal commands
+    // Migrate any pre-v2.1 claim_birth_ledger rows from SQLite into durable `.rho/rho/claims-ledger.json`.
+    entry.ledger.migrateLegacyRows(store.listClaimLedger());
+
     const walkedFiles = await walkProjectFiles(project);
-    const notesFromBuffer = ports.readNotesBuffer ? await ports.readNotesBuffer() : null;
-    let notesText = notesFromBuffer?.text ?? '';
-    let notesModifiedAt = notesFromBuffer?.modifiedAt ?? null;
-    if (!notesFromBuffer) {
-      const notesFile = path.join(project.root, projectNotesPath);
-      try {
-        const [txt, st] = await Promise.all([fs.readFile(notesFile, 'utf8'), fs.stat(notesFile)]);
-        notesText = txt;
-        notesModifiedAt = st.mtimeMs;
-      } catch {
-        notesText = '';
-        notesModifiedAt = null;
+    let notesText = '';
+    let notesModifiedAt: number | null = null;
+    if (ports.readNotesBuffer) {
+      const notesFromBuffer = await ports.readNotesBuffer();
+      if (notesFromBuffer) {
+        notesText = notesFromBuffer.text;
+        notesModifiedAt = notesFromBuffer.modifiedAt;
+      }
+    } else {
+      const paths = project.sources?.length ? new ProjectPaths(project.root, project.sources.map(s => ({ id: s.id, root: s.root, name: s.id }))) : undefined;
+      const peeked = await peekDocument(project.root, projectNotesPath, { paths }).catch(() => null);
+      if (peeked) {
+        notesText = peeked.text;
+        notesModifiedAt = peeked.modifiedAt;
       }
     }
 
     const rawCells = (ports.readKernelCells ? await ports.readKernelCells() : null)
-      ?? (await readJsonSafe<{ cells?: any[] }>(path.join(project.root, '.rho', 'plugins', 'kernel', 'state.json'), {})).cells
-      ?? [];
+      ?? (await readKernelHistory(project.root).catch(() => ({ cells: [] }))).cells;
     const terminalCommands = (ports.readTerminalCommands ? await ports.readTerminalCommands() : null)
-      ?? await readJsonSafe<TerminalCommandRecord[]>(path.join(project.root, '.rho', 'plugins', 'console', 'terminal-commands.json'), []);
+      ?? (await readTerminalCommandsCold(project.root).catch(() => []) as unknown as TerminalCommandRecord[]);
     const consoleCommands = (ports.readConsoleCommands ? await ports.readConsoleCommands() : null)
-      ?? await readJsonSafe<ConsoleCommandRecord[]>(path.join(project.root, '.rho', 'plugins', 'console', 'commands.json'), []);
-    const harnessTurns = ports.readExternalHarness ? await ports.readExternalHarness() : [];
+      ?? (await readConsoleCommandsCold(project.root).catch(() => []) as unknown as ConsoleCommandRecord[]);
+    const ownedSessionIds = new Set<string>([...continuedSessionIds, ...trashedSessionIds]);
+    const harnessTurns = ports.readExternalHarness ? await ports.readExternalHarness(ownedSessionIds) : [];
     const agentLabels = ports.readAgentLabels ? await ports.readAgentLabels() : {};
     const nbNames = ports.notebookNames ? await ports.notebookNames() : {};
 
@@ -436,7 +455,9 @@ export class WorkLayersService {
     const termSig = `${terminalCommands.length}:${terminalCommands.at(-1)?.commandId ?? ''}:${terminalCommands.at(-1)?.state ?? ''}`;
     const consoleSig = `${consoleCommands.length}:${consoleCommands.at(-1)?.commandId ?? ''}:${consoleCommands.at(-1)?.state ?? ''}:${consoleCommands.at(-1)?.endedAt ?? ''}`;
     const harnessSig = harnessTurns.map(t => `${t.conversationId}/${t.turn.id}:${t.turn.state}:${t.turn.steps.length}`).join('|');
-    const fingerprint = [cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, String(notesText.length), notesText].join('\0');
+    const ledgerSigOf = () => entry.ledger.listClaimLedger().map(r => `${r.anchorHash}:${r.substantiveSig}:${r.substantiveAt}:${r.boundResourcesJson}`).sort().join('|');
+    const buildFingerprint = (ledgerSig: string) => [cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, ledgerSig, String(notesText.length), notesText].join('\0');
+    const fingerprint = buildFingerprint(ledgerSigOf());
 
     if (entry.hot && entry.projection && entry.fingerprint === fingerprint && !store.rebuiltOnOpen) {
       return { hot: entry.hot, projection: entry.projection, store, l2Hit: true };
@@ -555,21 +576,12 @@ export class WorkLayersService {
       ]);
     }
 
-    // Collect historical captured versions (including project-notes.md text snapshots if available on disk/files store)
+    // Collect historical captured versions (including project-notes.md text snapshots via Files owner reader)
     const keptByPath = new Map<string, KeptVersion[]>();
     const notesVersions: NotesVersion[] = [];
-    const pluginsDir = path.join(project.root, '.rho', 'plugins');
     const readCapturedNotesText = async (resource: { id: string; version: string }): Promise<string | null> => {
-      const candidates = [
-        path.join(pluginsDir, 'restored', resource.id, resource.version),
-        path.join(pluginsDir, 'snapshots', resource.id, resource.version),
-        path.join(pluginsDir, 'files', 'blobs', resource.version),
-      ];
-      for (const candidate of candidates) {
-        const txt = await fs.readFile(candidate, 'utf8').catch(() => null);
-        if (txt !== null) return txt;
-      }
-      return null;
+      if (ports.readCapturedNotesText) return ports.readCapturedNotesText(resource);
+      return readCapturedText(project.root, resource);
     };
     for (const gt of mergedWithTerminal) {
       const turnKey = `${gt.conversationId}/${gt.turn.id}`;
@@ -596,12 +608,30 @@ export class WorkLayersService {
 
     const diskModifiedMap = new Map<string, number>();
     const diskSigMap = new Map<string, string>();
+    const contentHashMap = new Map<string, string>();
     const knownFiles = new Set<string>();
-    for (const gf of graphFiles) {
-      knownFiles.add(gf.path);
-      const ms = gf.modifiedAt ? Date.parse(gf.modifiedAt) : NaN;
-      if (Number.isFinite(ms)) diskModifiedMap.set(gf.path, ms);
-      diskSigMap.set(gf.path, `${gf.bytes}:${gf.modifiedAt ?? ''}`);
+    for (const wf of walkedFiles) {
+      knownFiles.add(wf.path);
+      const ms = wf.modifiedAt ? Date.parse(wf.modifiedAt) : NaN;
+      if (Number.isFinite(ms)) diskModifiedMap.set(wf.path, ms);
+      const sig = `${wf.bytes}:${wf.modifiedAt ?? ''}`;
+      diskSigMap.set(wf.path, sig);
+      // Compute bounded content SHA-256 on demand for files mentioned in project-notes.md
+      // so claim freshness survives cache rebuilds and ignores mtime-only touches.
+      const baseName = path.basename(wf.path);
+      if (notesText && wf.path !== projectNotesPath && wf.bytes <= MAX_CLAIM_HASH_BYTES && (notesText.includes(wf.path) || notesText.includes(baseName))) {
+        const cached = entry.fileHashCache.get(wf.path);
+        if (cached && cached.sig === sig) {
+          contentHashMap.set(wf.path, cached.sha256);
+        } else {
+          try {
+            const bytes = await fs.readFile(wf.absPath);
+            const sha256 = createHash('sha256').update(bytes).digest('hex');
+            entry.fileHashCache.set(wf.path, { sig, sha256 });
+            contentHashMap.set(wf.path, sha256);
+          } catch { /* unreadable file falls back to diskSig */ }
+        }
+      }
     }
 
     const reconciled = reconcileNotesLedger({
@@ -611,10 +641,11 @@ export class WorkLayersService {
       keptOf: p => keptByPath.get(p) ?? [],
       changedAt: p => diskModifiedMap.get(p) ?? null,
       diskSigOf: p => diskSigMap.get(p) ?? null,
+      contentHashOf: p => contentHashMap.get(p) ?? null,
       knownFiles,
       makersByPath,
       latestNotesStep,
-      store,
+      store: entry.ledger,
       now: nowMs,
     });
 
@@ -630,8 +661,12 @@ export class WorkLayersService {
       now: nowMs,
     });
 
+    const postFingerprint = buildFingerprint(ledgerSigOf());
+    const claimsRevisionSig = finalLayers.claims
+      .map(c => `${c.id}:${c.substantiveAt ?? ''}:${(c.trace?.files ?? []).map(f => `${f.path}=${f.later || 'ok'}`).join(',')}`)
+      .join('|');
     const projectName = project.name ?? path.basename(project.root);
-    const hot = new HotWorkGraph(project.id, projectName, finalLayers, fingerprint);
+    const hot = new HotWorkGraph(project.id, projectName, finalLayers, `${postFingerprint}\0${claimsRevisionSig}`);
     const projection: ProjectGraphProjection = {
       revision: hot.revision,
       turns: mergedWithTerminal,
@@ -645,7 +680,7 @@ export class WorkLayersService {
 
     entry.hot = hot;
     entry.projection = projection;
-    entry.fingerprint = fingerprint;
+    entry.fingerprint = postFingerprint;
     return { hot, projection, store, l2Hit: false };
   }
 
@@ -672,45 +707,11 @@ export class WorkLayersService {
     ports: LiveProjectPorts = {},
   ): Promise<{ digest: string; revision: string; tokens: number }> {
     const { hot } = await this.syncProject(project, ports);
-    const openNotes = await this.readOpenNoteSummaries(project.root);
+    const openNotes = ports.readOpenNotes
+      ? await ports.readOpenNotes()
+      : await readOpenAnnotationSummaries(project.root);
     const text = hot.formatDigest(maxTokens, openNotes);
     const { estimateTokens } = await import('./hot-graph.js');
     return { digest: text, revision: hot.revision, tokens: estimateTokens(text) };
-  }
-
-  private async readOpenNoteSummaries(projectRoot: string): Promise<Array<{ annotationId: string; anchorSummary: string; preview: string; unread: boolean; handedOff: boolean }>> {
-    try {
-      const raw = await fs.readFile(path.join(projectRoot, '.rho/plugins/annotations/state.json'), 'utf8');
-      const list = JSON.parse(raw);
-      if (!Array.isArray(list)) return [];
-      const out: Array<{ annotationId: string; anchorSummary: string; preview: string; unread: boolean; handedOff: boolean }> = [];
-      for (const t of list) {
-        if (!t || t.status === 'resolved') continue;
-        const a = t.anchor ?? {};
-        const aPath = (a.path ?? t.source?.path ?? t.source?.source?.path ?? t.source?.metadata?.path ?? '').split('/').at(-1);
-        const where = a.kind === 'document'
-          ? (Array.isArray(a.lines) ? `${aPath || 'doc'} L${a.lines[0]}-${a.lines[1]}` : (aPath || 'doc'))
-          : a.kind === 'table'
-            ? `${aPath || 'table'} ${a.columns?.length ? `col:${a.columns[0]}` : a.entities?.length ? `rows:${a.entities.slice(0, 2).join(',')}` : a.filter ? `filter:${a.filter.column}` : ''}`.trim()
-            : a.kind === 'figure' ? `${aPath || 'plot'} ${a.entities?.values?.slice(0, 2).join(',') ?? 'marks'}`.trim()
-            : a.kind === 'media' ? `${aPath || 'image'} region` : (aPath || 'file');
-        const latest = t.messages?.[t.messages.length - 1];
-        const preview = String(latest?.draft?.text ?? '').replace(/\s+/g, ' ').trim();
-        if (!preview) continue;
-        const reads = Array.isArray(t.reads) ? t.reads : [];
-        const hasAgentRead = reads.some((r: any) => typeof r?.principal === 'string' && r.principal.startsWith('agent:') && r.versionRead >= (t.version ?? 1));
-        const hasAgentReply = (t.messages ?? []).some((m: any) => typeof m?.author === 'string' && m.author.startsWith('agent:'));
-        out.push({
-          annotationId: String(t.annotationId),
-          anchorSummary: where,
-          preview,
-          unread: !hasAgentRead && !hasAgentReply && !(latest?.author ?? '').startsWith('agent:'),
-          handedOff: !!t.handoff,
-        });
-      }
-      return out;
-    } catch {
-      return [];
-    }
   }
 }

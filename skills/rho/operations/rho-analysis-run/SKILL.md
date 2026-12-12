@@ -11,12 +11,14 @@ client, so write results as you go instead of holding them until the end.
 
 1. Spend calls on the analysis, not on discovery. Resolve the operations you will use
    once each (kernel.run, kernel.read, kernel.interrupt, resource.list) and reuse the
-   contractRef you were given. In the runs behind this Skill one Agent spent 36
+   contractRef you were given; verified contracts are cached across sessions of the same
+   project and profile. In the runs behind this Skill one Agent spent 36
    capability.index calls in a single analysis and ended with only its quality-control
    table written.
-2. Do not guess what a result reference contains. A refused read means the shape is
-   wrong, not that the result is missing: resolve the operation that produced it and
-   read the page or range it names instead of trying sibling paths.
+2. Do not guess what a result reference contains. Oversized replies include an inline
+   `preview` (cell state, errors and tail text output) alongside the retained `ref`, and
+   a missing `rho_read` pointer reports `availableKeys`. Check the preview first and page
+   only the exact path you still need.
 3. Nothing wakes you later. No monitor, timer or event resumes your turn: a cell still
    running when you stop is left running for nobody, and ending your reply is not
    proof the analysis finished. Pass a waitMs long enough for the slowest step (a
@@ -32,20 +34,22 @@ client, so write results as you go instead of holding them until the end.
 5. Prefer a few large cells to many small ones, and keep each short enough to finish. A
    cell that hangs costs time: interrupt it with kernel.interrupt and continue with the
    part that is cheap to redo.
-6. Draw to an explicit device. In these runs a ggsave call in the shared session hung
-   and the figure had to be redrawn with png() and dev.off(): open the device, plot,
-   close it, and let the figure land in a file you name.
-7. Write each file once, complete, and save it to disk before you rely on it. One script
-   written in full and then run costs less than the same script edited piece by piece,
-   and a file on disk is the only version that outlives a stop. Run it in the session
-   with kernel.run (source() in R, exec() in Python), not from a shell: a figure file
-   stays readable mark by mark only while it holds the bytes a Notebook cell saved.
+6. Draw figures when the question or visual diagnostics call for them, using an explicit
+   device (`png()` / `dev.off()` instead of a blocking `ggsave` in a shared session).
+   Skip decorative figures for purely tabular or scalar checks, and avoid re-reading your
+   own large PNG outputs unless checking for layout defects.
+7. Write each file once, complete, and save it to disk before you rely on it. Pick one
+   primary execution surface per step rather than running the same computation in both a
+   shell and a live kernel: run via `kernel.run` (`source()` in R, `exec()` in Python)
+   when preserving in-memory session state or mark-by-mark Notebook figures, or run a
+   one-shot CLI script directly when no live session state is needed.
 8. Check packages in one call, and do not install into a temporary library. Name what is
    missing, and when you substitute a gene-set source or an annotation build, say so
    beside the result, because that choice changes the numbers.
-9. Say what did not reproduce, and why. When a published count cannot be matched, name
-   the undefined choice (a threshold, a direction, a model) and compute the cheap
-   alternatives beside your main one instead of tuning until it fits.
-10. Report the state you actually reached. Say which outputs exist on disk, which cell
-   was still running, and what a stopped turn left behind; the person continues from
-   that record rather than from a claim that the work is done.
+9. Say what did not reproduce, and why. Only when a choice (a threshold, direction or
+   model) is genuinely undefined or ambiguous, name it and compute cheap alternatives
+   beside your main result instead of tuning until it fits; when the specification is
+   explicit, execute it directly.
+10. Batch updates to `project-notes.md` at natural milestones and before finishing, and
+    report the state you actually reached (which outputs exist on disk, which cell was
+    still running, and what a stopped turn left behind).

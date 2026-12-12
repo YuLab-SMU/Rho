@@ -343,10 +343,11 @@ export class HotWorkGraph {
     if (inferredMode === 'node') return this.readNode(rawInput.nodeId ?? 'w', limit, rawInput.cursor, cutoff);
     if (inferredMode === 'support') return this.readSupport(rawInput.claimId, rawInput.path, limit, rawInput.cursor, cutoff);
     if (inferredMode === 'search') return this.readSearch(rawInput.query ?? '', limit, rawInput.cursor, coldFallbackSearch);
-    return this.readOverview(limit, rawInput.cursor, cutoff);
+    return this.readOverview(limit, rawInput.cursor, cutoff, rawInput.limit !== undefined);
   }
 
-  private readOverview(limit: number, cursor: string | undefined, cutoff: number): Record<string, unknown> {
+  private readOverview(limit: number, cursor: string | undefined, cutoff: number, explicitLimit = false): Record<string, unknown> {
+    const OVERVIEW_MAX_BYTES = 4096;
     const root = this.layers.nodes.get(this.layers.root)!;
     const allLines = root.children
       .map(id => this.layers.nodes.get(id)!)
@@ -355,52 +356,42 @@ export class HotWorkGraph {
     const claimSummaries = this.layers.claims
       .filter(c => cutoff === Infinity || (c.substantiveAt ?? c.trace?.written?.at ?? 0) <= cutoff)
       .map(c => this.claimSummary(c));
-    const staleClaims = claimSummaries.filter(c => c.stale);
+    const staleClaimsAll = claimSummaries.filter(c => c.stale);
 
-    const openTodos: Array<{ lineId: string; lineTitle: string; text: string }> = [];
+    const openTodosAll: Array<{ lineId: string; text: string }> = [];
     for (const l of allLines) {
       for (const s of l.section?.statements ?? []) {
         if (s.kind === 'todo' && !s.done) {
-          openTodos.push({ lineId: l.id, lineTitle: l.title, text: clipText(s.text, 180) });
+          openTodosAll.push({ lineId: l.id, text: clipText(s.text, 100) });
         }
       }
     }
 
     const offset = this.decodeCursor(cursor, 'overview');
-    const pagedLines = allLines.slice(offset, offset + limit).map(l => {
+    const buildLine = (l: WorkNode) => {
       const lf = lineFiles(this.layers, l.id);
       const lClaims = claimSummaries.filter(c => c.lineId === l.id);
       const talks = talksOf(this.layers, l.id);
+      const recentMade = lf.made.slice(-4).map(f => f.path);
       const latestFigure = [...lf.made].reverse().find(f => /\.(png|jpe?g|svg|pdf)$/i.test(f.path))?.path ?? null;
       return {
         id: l.id,
-        title: redactSecrets(l.title),
-        ...(l.said ? { said: clipText(l.said, 200) } : {}),
-        quiet: !!l.quiet,
-        running: l.running,
+        title: clipText(l.title, 72),
+        ...(l.quiet ? { quiet: true } : {}),
+        ...(l.running ? { running: true } : {}),
         ...(l.person ? { person: true } : {}),
         ...(l.terminal ? { terminal: true } : {}),
         steps: l.steps,
-        failed: l.failed,
-        startAt: isoOrNull(l.start),
-        endAt: isoOrNull(l.end),
-        conversations: l.conversations ?? [],
-        agents: l.agents ?? [],
-        talks: talks.map(t => ({ id: t.nodeId ?? ('t:' + t.id), conversationId: t.id, title: redactSecrets(t.title), asks: t.asks.length, steps: t.steps })),
-        usedFiles: lf.used.slice(0, 12).map(f => ({ path: f.path, fromLineId: f.from })),
-        madeFiles: lf.made.slice(0, 16).map(f => ({
-          path: f.path,
-          existing: f.existing,
-          fromLineId: f.from,
-          resourceUri: resourceUri(this.latestArtifactNode(f.path, cutoff)?.resource),
-        })),
+        ...(l.failed > 0 ? { failed: l.failed } : {}),
+        talks: talks.length,
         usedCount: lf.used.length,
         madeCount: lf.made.length,
+        ...(recentMade.length ? { madeFiles: recentMade } : {}),
         claimCount: lClaims.length,
         staleClaimCount: lClaims.filter(c => c.stale).length,
-        latestFigure,
+        ...(latestFigure ? { latestFigure } : {}),
       };
-    });
+    };
 
     const allFlows = flows(this.layers);
     const counts = {
@@ -412,44 +403,92 @@ export class HotWorkGraph {
       steps: root.steps,
       files: this.layers.artifacts.size,
       claims: claimSummaries.length,
-      staleClaims: staleClaims.length,
+      staleClaims: staleClaimsAll.length,
     };
 
-    const topoLines: string[] = [
-      `[WorkGraph Overview] project=${this.projectName} revision=${this.revision} lines=${counts.lines} (+${counts.quietLines} quiet) steps=${counts.steps} files=${counts.files} claims=${counts.claims} stale=${counts.staleClaims}`,
-    ];
-    for (const l of pagedLines) {
-      const status = l.running ? ' [RUNNING]' : l.staleClaimCount > 0 ? ` [STALE:${l.staleClaimCount}]` : l.quiet ? ' [quiet]' : '';
-      topoLines.push(`├─ ${l.id} "${l.title}"${status} (${l.steps} steps, ${(l.conversations as string[]).length} talks, made:${l.madeCount}, claims:${l.claimCount})`);
-      if (l.madeFiles.length) {
-        topoLines.push(`│  ├─ made: ${l.madeFiles.slice(0, 4).map(f => f.path).join(', ')}${l.madeCount > 4 ? ` (+${l.madeCount - 4} more)` : ''}`);
-      }
-      if ((l.talks as any[]).length > 1) {
-        topoLines.push(`│  └─ talks: ${(l.talks as any[]).map(t => `${t.id}(${t.steps}s)`).join(', ')}`);
-      }
-    }
-    for (const fl of allFlows.slice(0, 8)) {
-      topoLines.push(`⇢ flow: ${fl.from} -> ${fl.to} via [${fl.paths.slice(0, 4).join(', ')}]`);
-    }
-    for (const sc of staleClaims.slice(0, 6)) {
-      const by = sc.staleFiles.map(sf => `${sf.path}${sf.changedByStep ? ` (changed by ${sf.changedByStep.stepId}: ${sf.changedByStep.title})` : ` (${sf.reason})`}`).join('; ');
-      topoLines.push(`⚠ stale claim ${sc.id}: "${clipText(sc.text, 90)}" <= ${by}`);
-    }
+    const makeStaleItems = (maxItems: number, previewChars: number) =>
+      staleClaimsAll.slice(0, maxItems).map(sc => ({
+        id: sc.id,
+        lineId: sc.lineId,
+        kind: sc.kind,
+        preview: clipText(sc.text, previewChars),
+        stalePaths: sc.staleFiles.slice(0, 3).map(sf => sf.path),
+      }));
 
-    const nextCursor = this.encodeCursor(offset + limit, allLines.length, 'overview');
-    return {
-      mode: 'overview',
-      revision: this.revision,
-      counts,
-      lines: pagedLines,
-      flows: allFlows,
-      staleClaims,
-      openTodos: openTodos.slice(0, 24),
-      totalLines: allLines.length,
-      truncated: nextCursor !== null,
-      nextCursor,
-      topology: topoLines.join('\n'),
+    const buildPayload = (
+      linesSlice: ReturnType<typeof buildLine>[],
+      maxFlows: number,
+      maxTodos: number,
+      maxStale: number,
+      stalePreviewChars: number,
+      includeMadeInTopo: boolean,
+    ) => {
+      const staleItems = makeStaleItems(maxStale, stalePreviewChars);
+      const compactFlows = allFlows.slice(0, maxFlows).map(fl => ({
+        from: fl.from,
+        to: fl.to,
+        paths: fl.paths.slice(0, 3),
+        ...(fl.paths.length > 3 ? { more: fl.paths.length - 3 } : {}),
+      }));
+      const openTodos = openTodosAll.slice(0, maxTodos);
+      const topoLines: string[] = [
+        `[WorkGraph Overview] project=${this.projectName} rev=${this.revision} lines=${counts.lines}${counts.quietLines ? `+${counts.quietLines}q` : ''} steps=${counts.steps} files=${counts.files} claims=${counts.claims} stale=${counts.staleClaims}`,
+      ];
+      for (const l of linesSlice.slice(0, 12)) {
+        const status = l.running ? ' [RUNNING]' : l.staleClaimCount > 0 ? ` [STALE:${l.staleClaimCount}]` : l.quiet ? ' [quiet]' : '';
+        const madeSuffix = includeMadeInTopo && l.madeFiles?.length
+          ? ` => ${l.madeFiles.slice(0, 2).join(', ')}${l.madeCount > 2 ? ` (+${l.madeCount - 2})` : ''}`
+          : '';
+        topoLines.push(`├─ ${l.id} "${clipText(l.title, 48)}"${status} (${l.steps}s, m:${l.madeCount}, c:${l.claimCount})${madeSuffix}`);
+      }
+      if (linesSlice.length > 12) topoLines.push(`└─ ... +${linesSlice.length - 12} more in page`);
+      for (const fl of compactFlows.slice(0, 4)) {
+        topoLines.push(`⇢ ${fl.from} -> ${fl.to} [${fl.paths.slice(0, 2).join(', ')}]`);
+      }
+      for (const sc of staleItems.slice(0, maxStale)) {
+        topoLines.push(`⚠ ${sc.id}: "${clipText(sc.preview, 64)}" <= ${sc.stalePaths.join(', ')}`);
+      }
+      const nextCursor = this.encodeCursor(offset + linesSlice.length, allLines.length, 'overview');
+      return {
+        mode: 'overview',
+        revision: this.revision,
+        counts,
+        lines: linesSlice,
+        flows: compactFlows,
+        staleClaims: {
+          total: staleClaimsAll.length,
+          shown: staleItems.length,
+          items: staleItems,
+        },
+        openTodos,
+        ...(openTodosAll.length > openTodos.length ? { totalOpenTodos: openTodosAll.length } : {}),
+        totalLines: allLines.length,
+        truncated: nextCursor !== null,
+        nextCursor,
+        topology: topoLines.join('\n'),
+      };
     };
+
+    const candidateLines = allLines.slice(offset, offset + limit).map(buildLine);
+    let payload = buildPayload(candidateLines, 6, 8, 5, 96, true);
+    if (!explicitLimit && Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES) {
+      // Tighten secondary sections first so all active work lines still fit on page 1 when possible.
+      payload = buildPayload(candidateLines, 4, 5, 5, 64, false);
+      if (Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES) {
+        payload = buildPayload(candidateLines, 2, 3, 5, 48, false);
+      }
+      if (Buffer.byteLength(JSON.stringify(payload)) > OVERVIEW_MAX_BYTES && candidateLines.length > 1) {
+        let lo = 1, hi = candidateLines.length;
+        while (lo < hi) {
+          const mid = Math.ceil((lo + hi) / 2);
+          const trial = buildPayload(candidateLines.slice(0, mid), 2, 3, 5, 48, false);
+          if (Buffer.byteLength(JSON.stringify(trial)) <= OVERVIEW_MAX_BYTES) lo = mid;
+          else hi = mid - 1;
+        }
+        payload = buildPayload(candidateLines.slice(0, lo), 2, 3, 5, 48, false);
+      }
+    }
+    return payload;
   }
 
   private readNode(requestedId: string, limit: number, cursor: string | undefined, cutoff: number): Record<string, unknown> {

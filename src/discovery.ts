@@ -6,6 +6,51 @@ import { schemaClosure } from './protocol-discovery.js';
 import type { Principal, Project } from './state.js';
 import type { Plugins } from './plugins.js';
 const size = (v: any) => Buffer.byteLength(JSON.stringify(v)) + 64;
+const clipCondition = (text: string, max = 320) => {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max - 1);
+  const sentence = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('; '));
+  return (sentence > Math.floor(max * 0.5) ? cut.slice(0, sentence + 1) : cut.trimEnd() + '…');
+};
+const derefSchema = (schema: any, definitions: Record<string, any>, seen = new Set<string>()): any => {
+  if (!schema || typeof schema !== 'object') return schema;
+  if (typeof schema.$ref === 'string' && schema.$ref.startsWith('#/definitions/')) {
+    const name = schema.$ref.slice('#/definitions/'.length);
+    if (!seen.has(name) && Object.hasOwn(definitions, name)) {
+      seen.add(name);
+      return derefSchema(definitions[name], definitions, seen);
+    }
+  }
+  return schema;
+};
+const compactOutputSchema = (raw: any, definitions: Record<string, any>): Record<string, any> => {
+  const resolved = derefSchema(raw, definitions);
+  if (!resolved || typeof resolved !== 'object') return { type: 'object' };
+  if (resolved.properties && typeof resolved.properties === 'object') {
+    const properties: Record<string, Record<string, unknown>> = {};
+    for (const [key, prop] of Object.entries(resolved.properties as Record<string, any>)) {
+      const child = derefSchema(prop, definitions);
+      if (!child || typeof child !== 'object') { properties[key] = {}; continue; }
+      if (typeof child.type === 'string' || Array.isArray(child.type)) properties[key] = { type: child.type };
+      else if (Array.isArray(child.enum)) properties[key] = { enum: child.enum.slice(0, 8) };
+      else if ('const' in child) properties[key] = { const: child.const };
+      else if (child.properties) properties[key] = { type: 'object' };
+      else if (child.items) properties[key] = { type: 'array' };
+      else properties[key] = {};
+    }
+    const required = Array.isArray(resolved.required) ? resolved.required.filter((k: unknown) => typeof k === 'string' && Object.hasOwn(properties, k)) : undefined;
+    return { type: 'object', properties, ...(required?.length ? { required } : {}) };
+  }
+  if (resolved.type === 'array') {
+    const item = derefSchema(resolved.items, definitions);
+    const itemType = typeof item?.type === 'string' ? item.type : item?.properties ? 'object' : undefined;
+    return { type: 'array', ...(itemType ? { items: { type: itemType } } : {}) };
+  }
+  if (typeof resolved.type === 'string' || Array.isArray(resolved.type)) return { type: resolved.type };
+  return { type: 'object' };
+};
+const workspaceSkillMethods = new Set([...rhoWorkspaceSkill.requires, 'capability.configure']);
 export const applicationEffects: Record<string, string> = Object.fromEntries([
   ...['session.instructions', 'extension.list', 'extension.describe', 'extension.content', 'extension.read', 'protocol.describe', 'protocol.validate', 'project.entries', 'graph.read', 'capability.list', 'skill.list', 'skill.read', 'action.lookup', 'action.observe', 'action.output', 'action.list', 'composition.read', 'observation.snapshot', 'interaction.selection.read', 'workspace.observe', 'task.map.read'].map(m => [m, 'read']),
   ...['composition.put', 'view.close', 'capability.configure', 'composition.apply', 'composition.undo', 'composition.delete', 'view.protection.set', 'interaction.selection.set', 'selection.set', 'workspace.enhance', 'task.map.declare', 'task.map.present', 'task.map.respond'].map(m => [m, 'metadata']),
@@ -38,23 +83,59 @@ export class Discovery {
       else if (owner === 'agent') skills = skills.filter(s => s.id === (operation.method.startsWith('feedback.') ? 'agent.feedback' : 'agent.workspace'));
       const applicationSkillIds = new Set<string>();
       if (role !== 'presentation') {
-        const applicationSkills = [rhoWorkspaceSkill, ...rhoSkillsForOperation(operation.method)];
+        const applicationSkills = [
+          ...(workspaceSkillMethods.has(operation.method) ? [rhoWorkspaceSkill] : []),
+          ...rhoSkillsForOperation(operation.method),
+        ];
         for (const skill of applicationSkills) applicationSkillIds.add(skill.id);
         skills = [...applicationSkills, ...skills].filter((skill, index, all) => all.findIndex(candidate => candidate.id === skill.id) === index);
       }
-      const skillRefs = skills.slice(0, 8).map(s => {
+      const chosenSkills = skills.slice(0, 8);
+      const skillRefs = chosenSkills.map(s => {
         const served = servedOperationSkill(s, applicationSkillIds.has(s.id) || owner === 'rho' || !descriptor ? 'rho' : owner);
-        return make('skill', { id: served.id, version: served.version, digest: served.digest, content: served.content, requires: served.requires, example: served.example, failureRecipes: served.failureRecipes, owner: served.owner, name: served.name, kind: served.kind, mutable: served.mutable, source: served.source, access: served.access });
+        if (role === 'presentation') {
+          return make('skill', { id: served.id, version: served.version, digest: served.digest, content: served.content, requires: served.requires, example: served.example, failureRecipes: served.failureRecipes, owner: served.owner, name: served.name, kind: served.kind, mutable: served.mutable, source: served.source, access: served.access });
+        }
+        const intent = typeof (s as any).intent === 'string' && (s as any).intent.trim()
+          ? (s as any).intent.replace(/\s+/g, ' ').trim()
+          : served.id;
+        const uri = `skill://${served.owner}/${served.name}/SKILL.md`;
+        const compactContent = `${intent} [skills/get: ${uri}]`;
+        return make('skill', {
+          id: served.id,
+          version: served.version,
+          digest: digest(compactContent),
+          content: compactContent,
+          owner: served.owner,
+          name: served.name,
+          kind: served.kind,
+          mutable: served.mutable,
+        });
       });
       const inputSchema = structuredClone(protocol.operations[operation.method]);
       delete inputSchema.properties.projectId; inputSchema.required = inputSchema.required.filter((k: string) => k !== 'projectId');
       if (operation.method === 'resource.read') inputSchema.properties.maxBytes = { ...inputSchema.properties.maxBytes, maximum: this.plugins.config.resources?.maxReadBytes ?? this.plugins.need('files').fileLimits.maxReadBytes };
-      const outputSchema = structuredClone(protocol.responses[operation.method]), definitions = schemaClosure([inputSchema, outputSchema], protocol.definitions);
+      const outputSchema = compactOutputSchema(protocol.responses[operation.method], protocol.definitions);
+      const definitions = schemaClosure([inputSchema, outputSchema], protocol.definitions);
       const effect = operation.effect ?? applicationEffects[operation.method];
       requireThat(effect, 'condition', 'The selected application operation needs an explicit effect contract.');
-      const content = { method: operation.method, owner, contractVersion: operation.version ?? '2.0', providerVersion: descriptor?.version ?? '0.4.0', consumer: 'layered-mcp', injectedFields: { projectId: 'authenticated private connection descriptor' }, inputSchema, outputSchema, definitions, requiredSkillRefs: skillRefs, effect, conditions: [protocol.descriptions[operation.method as keyof typeof protocol.descriptions] ?? operation.method] };
+      const rawCondition = protocol.descriptions[operation.method as keyof typeof protocol.descriptions] ?? operation.method;
+      const content = {
+        method: operation.method,
+        owner,
+        contractVersion: operation.version ?? '2.0',
+        providerVersion: descriptor?.version ?? '0.4.0',
+        consumer: 'layered-mcp',
+        injectedFields: { projectId: 'authenticated private connection descriptor' },
+        inputSchema,
+        outputSchema,
+        definitions,
+        requiredSkillRefs: role === 'presentation' ? skillRefs : [],
+        effect,
+        conditions: [clipCondition(rawCondition, 220)],
+      };
       const contractRef = make('contract', content);
-      entries.push({ id: operation.method, owner, summary: Array.from(protocol.descriptions[operation.method as keyof typeof protocol.descriptions] ?? operation.method).slice(0, 240).join(''), contractRef, skillRefs });
+      entries.push({ id: operation.method, owner, summary: Array.from(rawCondition).slice(0, 240).join(''), contractRef, skillRefs });
     }
     const catalogRef = digest(canonical({ authorizationRef, scopeHint, entries }));
     return { catalogRef, authorizationRef, scopeHint, entries, objects };
@@ -99,7 +180,7 @@ export class Discovery {
     const selected = [...new Set<string>(input.selected)], references: string[] = [];
     for (const id of selected) {
       const entry = catalog.entries.find(e => e.id === id); requireThat(entry, 'scope', `${id} is not in this role's current index. Select operations by their id as the index lists them, such as ${catalog.entries[0]?.id ?? 'project.entries'}.`, { selected: id });
-      for (const ref of [...entry.skillRefs, entry.contractRef]) if (!references.includes(ref)) references.push(ref);
+      for (const ref of [entry.contractRef, ...entry.skillRefs]) if (!references.includes(ref)) references.push(ref);
     }
     // A page's position counts in the bundle's own list, and knownRefs only leave out what the
     // caller holds: a continuation that names the bodies the earlier pages gave is still the same one.

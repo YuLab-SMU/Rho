@@ -2,45 +2,65 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { WorkLayersService } from './service.js';
+import { createProjectGraphPorts } from './ports.js';
 import { foundationPaths } from '../foundation.js';
 import { running } from '../running.js';
 import { warnIfStaleService } from '../background.js';
 
-async function warnIfStaleForFolder(folder: string): Promise<void> {
-  const candidates = new Set<string>([
-    ...(await running()).map(note => path.resolve(note.stateDirectory)),
-    path.resolve(foundationPaths().state),
-  ]);
-  for (const stateDir of candidates) {
-    const projects = await fs.readFile(path.join(stateDir, 'projects.json'), 'utf8')
-      .then(text => JSON.parse(text) as Array<{ root?: unknown }>)
-      .catch(() => null);
-    if (!Array.isArray(projects)) continue;
-    let matches = false;
-    for (const item of projects) {
-      if (typeof item?.root !== 'string') continue;
-      const itemRoot = item.root;
-      const root = await fs.realpath(itemRoot).catch(() => path.resolve(itemRoot));
-      if (folder === root || folder.startsWith(root.endsWith(path.sep) ? root : root + path.sep)) {
-        matches = true;
-        break;
-      }
-    }
-    if (matches) {
-      await warnIfStaleService(stateDir);
-      return;
-    }
-  }
+interface DiscoveredProject {
+  id: string;
+  name: string;
+  root: string;
+  sources?: Array<{ id: string; root: string }>;
+  stateDir: string;
 }
 
-async function readColdAgentLabels(): Promise<Record<string, string>> {
-  const file = path.join(foundationPaths().state, 'principals.json');
+async function discoverProjectRecord(folder: string, explicitStateDir?: string): Promise<DiscoveredProject | null> {
+  const candidates = new Set<string>();
+  if (explicitStateDir) candidates.add(path.resolve(explicitStateDir));
+  for (const note of await running()) candidates.add(path.resolve(note.stateDirectory));
+  candidates.add(path.resolve(foundationPaths().state));
+
+  for (const stateDir of candidates) {
+    const projects = await fs.readFile(path.join(stateDir, 'projects.json'), 'utf8')
+      .then(text => JSON.parse(text) as Array<{ id?: unknown; name?: unknown; root?: unknown; sources?: unknown }>)
+      .catch(() => null);
+    if (!Array.isArray(projects)) continue;
+    let best: DiscoveredProject | null = null;
+    for (const item of projects) {
+      if (typeof item?.root !== 'string' || typeof item?.id !== 'string') continue;
+      const itemRoot = item.root;
+      const root = await fs.realpath(itemRoot).catch(() => path.resolve(itemRoot));
+      const matches = folder === root || folder.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
+      if (!matches) continue;
+      if (!best || root.length > best.root.length) {
+        const sources = Array.isArray(item.sources)
+          ? item.sources.filter((s): s is { id: string; root: string } => Boolean(s && typeof (s as any).id === 'string' && typeof (s as any).root === 'string'))
+          : undefined;
+        best = {
+          id: item.id,
+          name: typeof item.name === 'string' && item.name ? item.name : path.basename(root),
+          root,
+          ...(sources?.length ? { sources } : {}),
+          stateDir,
+        };
+      }
+    }
+    if (best) return best;
+  }
+  return null;
+}
+
+async function readColdAgentLabels(stateDir?: string, projectId?: string): Promise<Record<string, string>> {
+  const file = path.join(stateDir ? path.resolve(stateDir) : foundationPaths().state, 'principals.json');
   try {
-    const principals = JSON.parse(await fs.readFile(file, 'utf8')) as Array<{ id?: string; label?: string }>;
+    const principals = JSON.parse(await fs.readFile(file, 'utf8')) as Array<{ id?: string; label?: string; projectId?: string }>;
     const labels: Record<string, string> = {};
     for (const p of Array.isArray(principals) ? principals : []) {
       if (typeof p?.id === 'string' && typeof p?.label === 'string' && p.label) {
-        labels[p.id] = p.label;
+        if (!projectId || !p.projectId || p.projectId === projectId) {
+          labels[p.id] = p.label;
+        }
       }
     }
     return labels;
@@ -50,8 +70,8 @@ async function readColdAgentLabels(): Promise<Record<string, string>> {
 }
 
 export const graphCliUsage = `Inspect a project's layered work graph or emit a bounded SessionStart digest without starting any runtime:
-  rho graph digest [PROJECT_FOLDER] [--project FOLDER] [--max-tokens 350] [--json] [--hook-json]
-  rho graph read [PROJECT_FOLDER] [--project FOLDER] [--mode overview|node|support|search] [--node ID] [--claim ID] [--path FILE] [--query TEXT] [--before ISO] [--limit 50] [--cursor TOKEN]
+  rho graph digest [PROJECT_FOLDER] [--project FOLDER] [--state-dir DIR] [--max-tokens 350] [--json] [--hook-json]
+  rho graph read [PROJECT_FOLDER] [--project FOLDER] [--state-dir DIR] [--mode overview|node|support|search] [--node ID] [--claim ID] [--path FILE] [--query TEXT] [--before ISO] [--limit 50] [--cursor TOKEN]
 `;
 
 export async function graphCli(args: string[]): Promise<number> {
@@ -69,6 +89,7 @@ export async function graphCli(args: string[]): Promise<number> {
       allowPositionals: true,
       options: {
         project: { type: 'string' },
+        'state-dir': { type: 'string' },
         'max-tokens': { type: 'string' },
         mode: { type: 'string' },
         node: { type: 'string' },
@@ -99,12 +120,18 @@ export async function graphCli(args: string[]): Promise<number> {
   const rawFolder = values.project ?? positionals[0] ?? process.cwd();
   const folder = await fs.realpath(path.resolve(rawFolder)).catch(() => null);
   if (!folder) return fail(1, `Project folder does not exist: ${rawFolder}`);
-  if (!values['hook-json']) await warnIfStaleForFolder(folder).catch(() => {});
+  const discovered = await discoverProjectRecord(folder, values['state-dir']).catch(() => null);
+  if (!values['hook-json'] && discovered) await warnIfStaleService(discovered.stateDir).catch(() => {});
 
   const service = new WorkLayersService();
-  const coldPorts = { readAgentLabels: readColdAgentLabels };
   try {
-    const project = { id: 'cli:' + path.basename(folder), root: folder, name: path.basename(folder) };
+    const project = discovered
+      ? { id: discovered.id, root: discovered.root, name: discovered.name, ...(discovered.sources ? { sources: discovered.sources } : {}) }
+      : { id: 'cli:' + path.basename(folder), root: folder, name: path.basename(folder) };
+    const stateDir = values['state-dir'] ?? discovered?.stateDir;
+    const coldPorts = createProjectGraphPorts(project, {
+      readColdAgentLabels: () => readColdAgentLabels(stateDir, discovered?.id),
+    });
     if (sub === 'digest') {
       const maxTokens = values['max-tokens'] ? Number.parseInt(values['max-tokens'], 10) : 350;
       if (!Number.isFinite(maxTokens) || maxTokens < 50 || maxTokens > 2000) {

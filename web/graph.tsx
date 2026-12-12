@@ -176,7 +176,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { if (!agentNow?.running) return; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [agentNow?.running]);
   const graphFiles = useMemo(() => (serverProj.supported && serverProj.files.length ? serverProj.files : files.files.map(f => ({ path: f.path, bytes: f.bytes, modifiedAt: f.modifiedAt, category: f.category }))), [serverProj.supported, serverProj.files, files.files]);
-  const effectiveNotes = notesText || serverProj.notesText;
+  const effectiveNotes = serverProj.supported && serverProj.revision ? serverProj.notesText : (notesText || serverProj.notesText);
   // The behaviour graph: every recorded action and file version. The levels are built on it.
   const process = useMemo(() => foldVersions(buildWorkGraph({
     turns,
@@ -186,7 +186,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
     ...(serverProj.supported ? { cells: serverProj.cells, scriptAst: serverProj.scriptAst } : {}),
     now: agentNow?.running ? now : Date.now(),
   })), [turns, graphFiles, snapshot.project, serverProj.supported, serverProj.revision, agentNow?.running ? now : 0]);
-  const meaning = useMeaning(client, snapshot, process, graphFiles, effectiveNotes, turns);
+  const meaning = useMeaning(client, snapshot, process, graphFiles, effectiveNotes, turns, !serverProj.supported);
   const layers = useMemo(() => {
     const built = buildWorkLayers({
       turns,
@@ -198,8 +198,8 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
       ...(serverProj.supported ? { scriptAst: serverProj.scriptAst } : {}),
       now: agentNow?.running ? now : Date.now(),
     });
-    // Overlay persistent server claim_birth_ledger IDs, substantive timestamps, staleness,
-    // and changedByStep attribution so browser & Agent observe the exact same claim state.
+    // Overlay persistent server claim ledger IDs, resolved paths, substantive timestamps,
+    // staleness, and changedByStep attribution so browser & Agent observe the exact same claim state.
     if (serverProj.supported && serverProj.claims.length > 0) {
       const usedServer = new Set<string>();
       const matchServer = (c: Claim): ServerClaimSummary | undefined => {
@@ -219,17 +219,22 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
         if (!srv) continue;
         c.id = srv.id;
         c.ground = srv.ground;
+        if (Array.isArray(srv.paths) && srv.paths.length > 0) c.paths = [...srv.paths];
         if (srv.writtenStepId && !c.written) c.written = srv.writtenStepId;
         const subMs = srv.substantiveAt ? Date.parse(srv.substantiveAt) : NaN;
         if (Number.isFinite(subMs)) c.substantiveAt = subMs;
+        const knownPaths = c.paths;
         if (!c.trace) {
           c.trace = {
             written: null,
             ...(Number.isFinite(subMs) ? { substantiveAt: subMs } : {}),
-            files: c.paths.map(p => ({ path: p, kept: null, later: false })),
+            files: knownPaths.map(p => ({ path: p, kept: null, later: false })),
           };
-        } else if (Number.isFinite(subMs)) {
-          c.trace.substantiveAt = subMs;
+        } else {
+          if (Number.isFinite(subMs)) c.trace.substantiveAt = subMs;
+          for (const p of knownPaths) {
+            if (!c.trace.files.some(x => x.path === p)) c.trace.files.push({ path: p, kept: null, later: false });
+          }
         }
         // Reset stale flags to server ledger truth, then apply exact staleFiles & changedByStep
         for (const tf of c.trace.files) {

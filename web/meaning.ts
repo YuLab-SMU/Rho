@@ -19,15 +19,19 @@ export interface Meaning { meanings: SessionMeaning[]; traces: Map<Statement, Tr
 // What the project notes say about the work, each statement traced to the kept version of the
 // notes it first appeared in and the files it names to their versions then. Follows the notes
 // as they change while the Agent works, with what the messages' files were read to hold.
-export function useMeaning(client: BrowserClient, snapshot: WorkspaceSnapshot, process: WorkGraph, files: GraphFile[], notesText: string, turns: GraphTurn[] = []): Meaning {
+export function useMeaning(client: BrowserClient, snapshot: WorkspaceSnapshot, process: WorkGraph, files: GraphFile[], notesText: string, turns: GraphTurn[] = [], traceSnapshots = true): Meaning {
   const projectId = snapshot.project.id;
   // Every version of the notes the Agent's record kept, with the message that kept it.
-  const kept = useMemo(() => process.nodes.filter(n => n.kind === 'file' && n.path === projectNotesPath).flatMap(n => (n.versions ?? (n.resource ? [{ resource: n.resource, capturedAt: n.capturedAt ?? n.at }] : []))
-    .map(v => ({ ...v, turn: n.events.find(e => e.action === 'capture' && e.key.endsWith(':' + v.resource.id))?.turn ?? n.events[0]?.turn ?? '' })))
-    .sort((a, b) => a.capturedAt - b.capturedAt), [process]);
+  // Skipped when server-owned `project.graph.read` already supplies reconciled claim ledger traces.
+  const kept = useMemo(() => (traceSnapshots
+    ? process.nodes.filter(n => n.kind === 'file' && n.path === projectNotesPath).flatMap(n => (n.versions ?? (n.resource ? [{ resource: n.resource, capturedAt: n.capturedAt ?? n.at }] : []))
+      .map(v => ({ ...v, turn: n.events.find(e => e.action === 'capture' && e.key.endsWith(':' + v.resource.id))?.turn ?? n.events[0]?.turn ?? '' })))
+      .sort((a, b) => a.capturedAt - b.capturedAt)
+    : []), [process, traceSnapshots]);
   const key = kept.map(v => v.resource.version).join(',');
   const [versions, setVersions] = useState<{ read: NotesVersion[]; unread: number[] }>({ read: [], unread: [] });
   useEffect(() => {
+    if (!traceSnapshots) return;
     let live = true;
     const text = (v: typeof kept[number]) => {
       const id = projectId + ':' + v.resource.id + '@' + v.resource.version;
@@ -40,18 +44,20 @@ export function useMeaning(client: BrowserClient, snapshot: WorkspaceSnapshot, p
       if (live) setVersions({ read: all.filter((v): v is NotesVersion => v.text !== null), unread: all.filter(v => v.text === null).map(v => v.at) });
     })();
     return () => { live = false; };
-  }, [client, projectId, key]);
+  }, [client, projectId, key, traceSnapshots]);
   return useMemo(() => {
     const meanings = notesMeaning(notesText.length > notesLimits.maxTitleBytes ? '' : notesText);
-    const keptOf = (path: string) => process.nodes.filter(n => n.kind === 'file' && n.path === path)
-      .flatMap(n => n.versions ?? (n.resource ? [{ resource: n.resource, capturedAt: n.capturedAt ?? n.at }] : [])).map(v => ({ at: v.capturedAt, resource: v.resource }));
-    const changedAt = (path: string) => { const f = files.find(x => x.path === path); return f?.modifiedAt ? Date.parse(f.modifiedAt) : null; };
     const traces = new Map<Statement, Trace>();
-    for (const session of meanings) for (const statement of session.statements) {
-      const trace = traceStatement(statement, versions.read, keptOf, changedAt);
-      traces.set(statement, trace.written && versions.unread.some(at => at < trace.written!.at) ? { ...trace, written: null } : trace);
+    if (traceSnapshots) {
+      const keptOf = (path: string) => process.nodes.filter(n => n.kind === 'file' && n.path === path)
+        .flatMap(n => n.versions ?? (n.resource ? [{ resource: n.resource, capturedAt: n.capturedAt ?? n.at }] : [])).map(v => ({ at: v.capturedAt, resource: v.resource }));
+      const changedAt = (path: string) => { const f = files.find(x => x.path === path); return f?.modifiedAt ? Date.parse(f.modifiedAt) : null; };
+      for (const session of meanings) for (const statement of session.statements) {
+        const trace = traceStatement(statement, versions.read, keptOf, changedAt);
+        traces.set(statement, trace.written && versions.unread.some(at => at < trace.written!.at) ? { ...trace, written: null } : trace);
+      }
     }
     const described = describedFiles(turns), descriptions = fileDescriptions(meanings);
     return { meanings, traces, descriptions, versions: { read: versions.read.length, kept: kept.length }, holds: path => holdsOf(path, descriptions, described) };
-  }, [notesText, versions, process, files, turns]);
+  }, [notesText, versions, process, files, turns, traceSnapshots]);
 }

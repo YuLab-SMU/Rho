@@ -617,6 +617,8 @@ test('G5: Wire-Schema 4-vendor strictness, >200 children cursor pagination, corr
     assert.equal(ovCall.isError, false);
     assert.equal(ovCall.structuredContent.mode, 'overview');
     assert.match(ovCall.content[0].text, /^\[WorkGraph Overview\]/);
+    assert.equal(ovCall.content[0].text.split('[WorkGraph Overview]').length - 1, 1, 'topology header appears once (no duplicate topology in trailing JSON)');
+    assert.equal(ovCall.content[0].text.includes('"topology"'), false, 'trailing JSON omits duplicated topology field');
 
     // >200 children cursor pagination on `l:c-a1b2c3d4e5f60001` (230 asks!)
     const page1 = await mcpClient.callTool({
@@ -795,6 +797,84 @@ test('G7: WorkLayersService ingests Antigravity external sessions incrementally 
     const proj2 = await service.projection(project);
     assert.equal(proj2.turns.length, 2);
     assert.equal(proj2.turns[1].turn.text, 'Verify results/fit.csv');
+  } finally {
+    service.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('G8 (WP1 Gate G1): 7-stage project with 15 stale claims keeps graph.read(overview) <= 4096 B with bounded Top-5 stale pointers while preserving full support lineage', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-g8-overview-budget-'));
+  const service = new WorkLayersService({ nativeSources: { claudeDir: path.join(dir, 'no-claude'), codexDir: path.join(dir, 'no-codex') } });
+  try {
+    await fs.mkdir(path.join(dir, 'results'), { recursive: true });
+    await fs.mkdir(path.join(dir, 'scripts'), { recursive: true });
+    const convDir = path.join(dir, '.rho', 'rho', 'conversations');
+    await fs.mkdir(convDir, { recursive: true });
+
+    const noteSections = ['# Project notes\n'];
+    for (let stage = 1; stage <= 7; stage++) {
+      const fA = `results/stage${stage}_table.csv`;
+      const fB = `results/stage${stage}_summary.csv`;
+      const fig = `results/stage${stage}_fig.png`;
+      await fs.writeFile(path.join(dir, fA), `stage,val\n${stage},100\n`);
+      await fs.writeFile(path.join(dir, fB), `stage,val\n${stage},200\n`);
+      await fs.writeFile(path.join(dir, fig), 'PNGDATA');
+      const cid = `c-stage-${stage}`;
+      noteSections.push(
+        `## Stage ${stage} quorum sensing analysis`,
+        `<!-- rho:session ${cid} -->`,
+        '',
+        '### Key results',
+        `- Stage ${stage} primary metric reached ${(stage * 12.34).toFixed(2)} with adjusted p-value < 0.001 across all replicates ([${fA}](${fA})).`,
+        `- Stage ${stage} secondary validation confirmed 42 enriched pathways with fold enrichment 3.5x ([${fB}](${fB})).`,
+        ...(stage === 7 ? [`- Stage 7 extra cross-check matched iron-limited contrast with 18 shared pathways ([${fA}](${fA})).`] : []),
+        '',
+        '### To do',
+        `- [ ] Follow up stage ${stage} replicate check`,
+        '',
+      );
+      await fs.writeFile(path.join(convDir, `${cid}.json`), JSON.stringify({
+        format: 2, id: cid, title: `Stage ${stage} quorum sensing analysis`, client: 'claude-code',
+        turns: [{
+          id: 't1', text: `Run stage ${stage} analysis`, sentAt: isoAt(stage * 20), startedAt: isoAt(stage * 20), endedAt: isoAt(stage * 20 + 10), state: 'completed',
+          steps: [
+            { kind: 'tool', id: 's1', tool: 'Write', at: isoAt(stage * 20 + 2), detail: `${dir}/${fA}`, outcome: 'returned' },
+            { kind: 'tool', id: 's2', tool: 'Write', at: isoAt(stage * 20 + 4), detail: `${dir}/${fB}`, outcome: 'returned' },
+            { kind: 'tool', id: 's3', tool: 'Write', at: isoAt(stage * 20 + 6), detail: `${dir}/${fig}`, outcome: 'returned' },
+          ],
+        }],
+      }));
+    }
+    await fs.writeFile(path.join(dir, 'project-notes.md'), noteSections.join('\n'));
+    const project = { id: 'p-g8', root: dir, name: 'seven-stage' };
+    // Prime claim birth ledger.
+    const initial = await service.read(project, { mode: 'overview' });
+    assert.equal(initial.counts.claims, 15);
+    assert.equal(initial.counts.staleClaims, 0);
+
+    // Mutate all 14 stage tables to make all 15 claims stale.
+    await new Promise(r => setTimeout(r, 30));
+    for (let stage = 1; stage <= 7; stage++) {
+      await fs.writeFile(path.join(dir, `results/stage${stage}_table.csv`), `stage,val\n${stage},999\n`);
+      await fs.writeFile(path.join(dir, `results/stage${stage}_summary.csv`), `stage,val\n${stage},888\n`);
+    }
+    service.invalidate(project.id);
+
+    const ov = await service.read(project, { mode: 'overview' });
+    const bytes = Buffer.byteLength(JSON.stringify(ov));
+    assert.ok(bytes <= 4096, `7-stage 15-stale-claim overview (${bytes} B) must stay <= 4096 B`);
+    assert.equal(ov.counts.staleClaims, 15);
+    assert.equal(ov.staleClaims.total, 15);
+    assert.equal(ov.staleClaims.shown, 5);
+    assert.equal(ov.staleClaims.items.length, 5);
+    assert.ok(ov.staleClaims.items.every(it => typeof it.preview === 'string' && it.preview.length <= 96 && Array.isArray(it.stalePaths)));
+    // Full provenance remains intact via mode='support' for any stale claim pointer!
+    const sup = await service.read(project, { mode: 'support', claimId: ov.staleClaims.items[0].id });
+    assert.equal(sup.found, true);
+    assert.equal(sup.claim.stale, true);
+    assert.ok(sup.claim.staleFiles.length >= 1);
+    assert.ok(typeof sup.claim.text === 'string' && sup.claim.text.length > 0);
   } finally {
     service.close();
     await fs.rm(dir, { recursive: true, force: true });

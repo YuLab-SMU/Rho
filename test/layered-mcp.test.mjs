@@ -69,9 +69,27 @@ test('default progressive MCP pages whole contracts, reuses knownRefs, keeps res
  await client.close();client=await connect(file,measures);
  assert.equal((await call(client,'rho_call',invoke)).ok,true);
  const afterRestart=await call(client,'rho_resolve',{catalogRef:index.value.catalogRef,selected:['document.read'],knownRefs:[...objects.keys()],cursor:null,maxBytes:65536});assert.equal(afterRestart.value.items.length,0);assert.equal(afterRestart.value.omittedKnownRefs.length,objects.size);
- // Kept knowledge belongs to the connection that resolved it: another session starts empty.
+ // Verified content-addressed knowledge is shared across sessions of the same project & profile,
+ // while narrower grants and separate projects stay strictly isolated.
  const other=path.join(root,'other.private.json');await service.agentConnection(p.id,'other-session',other,['document.read']);
- const otherClient=await connect(other);assert.equal((await call(otherClient,'rho_call',invoke)).error.kind,'condition');await otherClient.close();
+ let otherClient;
+ try{
+  otherClient=await connect(other);
+  assert.equal((await call(otherClient,'rho_call',invoke)).ok,true,'second session in same project+profile hits verified cache');
+ }finally{await otherClient?.close();}
+ const narrow=path.join(root,'narrow.private.json');await service.agentConnection(p.id,'narrow-session',narrow,['resource.list']);
+ let narrowClient;
+ try{
+  narrowClient=await connect(narrow);
+  assert.equal((await call(narrowClient,'rho_call',invoke)).error.kind,'scope','narrow grant cannot invoke ungranted cached contract');
+ }finally{await narrowClient?.close();}
+ const p2=await admin.call('project.create',{name:'other-project'});
+ const otherProj=path.join(root,'other-project.private.json');await service.agentConnection(p2.id,'p2-session',otherProj,['document.read']);
+ let otherProjClient;
+ try{
+  otherProjClient=await connect(otherProj);
+  assert.equal((await call(otherProjClient,'rho_call',invoke)).error.kind,'condition','different project starts with isolated cold cache');
+ }finally{await otherProjClient?.close();}
  assert.equal(calls.some(c=>['protocol.describe','capability.list'].includes(c.method)),false);assert.equal(service.bridge.owned.size,0);
  console.log('PHASE4_MCP_METRICS '+JSON.stringify({toolsListBytes:Buffer.byteLength(JSON.stringify(tools)),toolCalls:measures.length,modelCalls:0,inputTokens:0,outputTokens:0,requests:calls,measures}));
  }finally{if(client)await client.close();await service.close();await fs.rm(root,{recursive:true,force:true});}
@@ -115,4 +133,33 @@ test('bounded cache preserves fetched bodies but refuses execution when it canno
  const content={method:'noop',inputSchema:{type:'object',additionalProperties:false},outputSchema:{type:'object'},definitions:{},requiredSkillRefs:[]},object={ref:digest(canonical(content)),kind:'contract',content};let executions=0;
  const layer=new LayeredMcp({profile:'layered-business',methods:['noop']},{invoke:async method=>{if(method==='capability.resolve')return{ok:true,value:{items:[object]}};executions++;return{ok:true};},retain:async()=>{}},1,1);
  assert.deepEqual((await layer.resolve({knownRefs:[]})).value.items,[object]);await assert.rejects(layer.call({operation:'noop',contractRef:object.ref,input:{}}),e=>e.kind==='condition');assert.equal(executions,0);
+});
+test('WP2/WP3 Gate G1: single-page kernel.run resolve delivers contract first within 2.5 KB and standard MCP schemas stay compact',async()=>{
+ const root=await fs.mkdtemp(path.join(os.tmpdir(),'rho-g1-resolve-')),service=await new RhoService({root,stateDir:path.join(root,'state'),coreBinary:'/missing',rscript:'/missing',python:process.env.RHO_PYTHON,example:false}).start();
+ let c1,c2;
+ try{
+  const admin=new RhoClient({url:service.url,token:service.adminToken}),p=await admin.call('project.create',{name:'g1-proj'});
+  const f1=path.join(root,'sess1.private.json'),f2=path.join(root,'sess2.private.json');
+  await service.agentConnection(p.id,'step-1',f1);
+  await service.agentConnection(p.id,'step-2',f2);
+  c1=await connect(f1);
+  const listed=await c1.listTools();
+  assert.deepEqual(listed.tools.map(t=>t.name),['rho_index','rho_resolve','rho_call','rho_read','rho_graph_read']);
+  assert.ok(Buffer.byteLength(JSON.stringify(listed.tools))<=3200,`5 compact MCP tool schemas (${Buffer.byteLength(JSON.stringify(listed.tools))} B) stay lean`);
+  const idx=await call(c1,'rho_index',{owner:'kernel'});
+  const kr=idx.value.entries.find(e=>e.id==='kernel.run');
+  assert.ok(kr,'kernel.run indexed');
+  const resolved=await call(c1,'rho_resolve',{catalogRef:idx.value.catalogRef,selected:['kernel.run']});
+  assert.equal(resolved.ok,true);
+  assert.equal(resolved.value.complete,true,'kernel.run resolves completely on page 1');
+  assert.equal(resolved.value.items[0].kind,'contract','contractRef arrives first on page 1');
+  assert.equal(resolved.value.items[0].ref,kr.contractRef);
+  const bytes=Buffer.byteLength(JSON.stringify(resolved));
+  assert.ok(bytes<=2560,`kernel.run resolve page 1 (${bytes} B) must be <= 2560 B`);
+  // Session 2 in same project+profile reuses verified immutable cache without another rho_resolve!
+  c2=await connect(f2);
+  const r2=await call(c2,'rho_call',{operation:'kernel.run',contractRef:kr.contractRef,input:{language:'python',code:'x = 1 + 1',purpose:'hot cache smoke',changeId:'g1-hot-1',waitMs:15000}});
+  assert.equal(r2.ok,true,JSON.stringify(r2.error));
+  assert.equal(r2.value.cell.state,'done');
+ }finally{await c1?.close();await c2?.close();await service.close({stopSessions:true});await fs.rm(root,{recursive:true,force:true});}
 });

@@ -942,7 +942,10 @@ export class Conversations {
       const digestBlock = process.env.RHO_DISABLE_WORK_DIGEST === '1' || c.backend === 'claude-acp'
         ? ''
         : (await this.ports.workDigest?.(project).catch(() => '') ?? '');
-      const instructions = [notesInstructions(c.id, { notebook: !!this.ports.notebook?.() }), digestBlock].filter(Boolean).join('\n\n');
+      const notesBlock = process.env.RHO_DISABLE_NOTES_INSTRUCTIONS === '1'
+        ? ''
+        : notesInstructions(c.id, { notebook: !!this.ports.notebook?.() });
+      const instructions = [notesBlock, digestBlock].filter(Boolean).join('\n\n');
       const common = { cwd: project.root, mcpServers, limits: this.limits, sessionId: c.acpSessionId, ...(!c.acpSessionId && c.forkFrom ? { forkFrom: c.forkFrom } : {}), config: c.config, instructions, ...observed };
       // A conversation started before Rho kept its ACP command uses the one named at this start.
       const command = generic(c.backend) ? c.acpCommand ?? (c.backend === 'acp' ? this.config.acpCommand : undefined) : undefined;
