@@ -94,12 +94,13 @@ export function detectInstallTarget(
   if (!packageRoot) {
     return { mode: 'source-checkout', prefix: null, packageName, packageRoot: null };
   }
-  const resolved = path.resolve(packageRoot);
+  const p = platform === 'win32' ? path.win32 : path.posix;
+  const resolved = p.resolve(packageRoot);
   const pkgSegments = packageName.split('/');
-  const globalSuffix = path.join('lib', 'node_modules', ...pkgSegments);
-  const directSuffix = path.join('node_modules', ...pkgSegments);
+  const globalSuffix = p.join('lib', 'node_modules', ...pkgSegments);
+  const directSuffix = p.join('node_modules', ...pkgSegments);
   const endsWithSegment = (full: string, suffix: string) =>
-    full.endsWith(path.sep + suffix) ? full.slice(0, -(suffix.length + 1)) || path.sep : null;
+    full.endsWith(p.sep + suffix) ? full.slice(0, -(suffix.length + 1)) || p.sep : null;
 
   const globalPrefix = endsWithSegment(resolved, globalSuffix);
   if (globalPrefix) {
@@ -107,8 +108,8 @@ export function detectInstallTarget(
   }
   const directPrefix = endsWithSegment(resolved, directSuffix);
   if (directPrefix) {
-    const envPrefix = process.env.npm_config_prefix ? path.resolve(process.env.npm_config_prefix) : null;
-    const isGlobal = platform === 'win32' || (envPrefix !== null && path.resolve(directPrefix) === envPrefix);
+    const envPrefix = process.env.npm_config_prefix ? p.resolve(process.env.npm_config_prefix) : null;
+    const isGlobal = platform === 'win32' || (envPrefix !== null && p.resolve(directPrefix) === envPrefix);
     return { mode: isGlobal ? 'global-npm' : 'local-prefix', prefix: directPrefix, packageName, packageRoot: resolved };
   }
   return { mode: 'source-checkout', prefix: null, packageName, packageRoot: resolved };

@@ -13,6 +13,21 @@ import { atomicJson, canonical, digest, Fault, now, readJson, requireThat } from
 import { acpEnvironment, installedAcpAgents, knownAcpAgent, locate, missingClient } from '@rho-workspace/plugin-agent/acp-command';
 import type { Project } from './state.js';
 
+const isTransientWinWriteError = (error: unknown) =>
+  process.platform === 'win32' && ['EPERM', 'EBUSY', 'EACCES'].includes((error as NodeJS.ErrnoException)?.code ?? '');
+
+async function writeConversationJson(file: string, value: unknown) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await atomicJson(file, value);
+      return;
+    } catch (error) {
+      if (!isTransientWinWriteError(error) || attempt >= 5) throw error;
+      await new Promise(resolve => setTimeout(resolve, 15 * (2 ** attempt)));
+    }
+  }
+}
+
 // Rho holds user messages and their original identities. The selected Agent plugin
 // owns the connection, native session and protocol. Reads never start a driver.
 // A new Claude Code session opens in Manual mode unless the person's Claude settings name another.
@@ -354,9 +369,9 @@ export class Conversations {
   private async write(project: Project, c: Conversation) {
     const directory = await this.folder(project);
     c.version++; c.updatedAt = now();
-    await atomicJson(path.join(directory, c.id + '.json'), c);
+    await writeConversationJson(path.join(directory, c.id + '.json'), c);
     const index = await this.index(project);
-    await atomicJson(path.join(directory, 'index.json'), { ...index, conversations: [...index.conversations.filter(x => x.conversationId !== c.id), this.summary(c)] });
+    await writeConversationJson(path.join(directory, 'index.json'), { ...index, conversations: [...index.conversations.filter(x => x.conversationId !== c.id), this.summary(c)] });
     await this.ports.changed(project, c.id).catch(() => {});
   }
   private schedule(project: Project, c: Conversation) {
@@ -414,7 +429,7 @@ export class Conversations {
     const conversations = await Promise.all(index.conversations.map(async s => s.listed === 2 ? s
       : await this.load(project, s.conversationId).then(c => this.summary(c), () => ({ ...s, listed: 2 as const }))));
     const next = { ...index, conversations };
-    await atomicJson(path.join(await this.folder(project), 'index.json'), next);
+    await writeConversationJson(path.join(await this.folder(project), 'index.json'), next);
     return next;
   }
   async reviewEvidence(project: Project, annotationId: string) {
@@ -468,7 +483,7 @@ export class Conversations {
       requireThat(!this.drivers.has(project.id + '/' + c.id), 'conflict', 'Rho is still closing this conversation\'s Agent. Try again in a moment.');
       const directory = await this.folder(project), index = await this.index(project);
       const deleted = [...(index.deleted ?? []), { conversationId: c.id, changeId: c.changeId, requestDigest: c.requestDigest, deletedAt: now(), deletedBy: by }].slice(-this.limits.maxDeleted);
-      await atomicJson(path.join(directory, 'index.json'), { ...index, conversations: index.conversations.filter(x => x.conversationId !== c.id), deleted });
+      await writeConversationJson(path.join(directory, 'index.json'), { ...index, conversations: index.conversations.filter(x => x.conversationId !== c.id), deleted });
       await fs.rm(path.join(directory, c.id + '.json'), { force: true });
       await this.ports.changed(project, c.id).catch(() => {});
       return { conversationId: c.id, deleted: true as const };

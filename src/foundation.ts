@@ -576,7 +576,9 @@ export async function doctorFoundation(paths = foundationPaths(), options: { sca
     checks.push(check('bins', state, `${manifest.bins.length} manifest shim(s): ${manifest.bins.length - missing.length - mismatched.length} aligned, ${missing.length} missing, ${mismatched.length} mismatched.`, state !== 'ok' ? 'Run rho doctor --repair to reconcile only manifest-owned shims.' : undefined, { missing, mismatched }));
   }
   for (const [key, value] of Object.entries(report.paths)) {
-    const mode = value.exists ? await fs.stat(value.path).then(stat => stat.mode & 0o077).catch(() => 0) : 0;
+    const mode = value.exists && paths.platform !== 'win32' && process.platform !== 'win32'
+      ? await fs.stat(value.path).then(stat => stat.mode & 0o077).catch(() => 0)
+      : 0;
     const state = value.exists ? mode ? 'fail' : 'ok' : key === 'projects' ? 'warn' : 'fail';
     checks.push(state === 'ok' ? check(`path:${key}`, 'ok', `${key} is present at ${value.path} with ${value.entries} entries and ${value.bytes} bytes.`, undefined, { ...value, mode: value.exists ? mode : undefined }) : check(`path:${key}`, state, value.exists ? `${key} is group/world accessible at ${value.path}.` : `${key} is missing at ${value.path}.`, value.exists ? 'Restrict Rho application directories to the current user.' : `Run rho install or create the path through rho start.`, { ...value, mode: value.exists ? mode : undefined }));
   }

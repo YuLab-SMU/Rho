@@ -2,8 +2,10 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
-import { readConsoleCommandsCold, readTerminalCommandsCold } from '@rho-workspace/plugin-console';
 import { peekDocument } from '@rho-workspace/plugin-documents';
+
+let consolePluginPromise: Promise<typeof import('@rho-workspace/plugin-console') | null> | null = null;
+const loadConsolePlugin = () => (consolePluginPromise ??= import('@rho-workspace/plugin-console').catch(() => null));
 import { ProjectPaths, readCapturedText } from '@rho-workspace/plugin-files';
 import { readKernelHistory } from '@rho-workspace/plugin-kernel';
 import {
@@ -446,9 +448,9 @@ export class WorkLayersService {
     const rawCells = (ports.readKernelCells ? await ports.readKernelCells() : null)
       ?? (await readKernelHistory(project.root).catch(() => ({ cells: [] }))).cells;
     const terminalCommands = (ports.readTerminalCommands ? await ports.readTerminalCommands() : null)
-      ?? (await readTerminalCommandsCold(project.root).catch(() => []) as unknown as TerminalCommandRecord[]);
+      ?? (await loadConsolePlugin().then(mod => mod ? mod.readTerminalCommandsCold(project.root) : []).catch(() => []) as unknown as TerminalCommandRecord[]);
     const consoleCommands = (ports.readConsoleCommands ? await ports.readConsoleCommands() : null)
-      ?? (await readConsoleCommandsCold(project.root).catch(() => []) as unknown as ConsoleCommandRecord[]);
+      ?? (await loadConsolePlugin().then(mod => mod ? mod.readConsoleCommandsCold(project.root) : []).catch(() => []) as unknown as ConsoleCommandRecord[]);
     const ownedSessionIds = new Set<string>([...continuedSessionIds, ...trashedSessionIds]);
     const harnessTurns = ports.readExternalHarness ? await ports.readExternalHarness(ownedSessionIds) : [];
     const agentLabels = ports.readAgentLabels ? await ports.readAgentLabels() : {};

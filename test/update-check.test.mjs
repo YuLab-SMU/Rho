@@ -55,6 +55,10 @@ test('compareSemver, detectInstallTarget, and normalizeUpgradeSpec handle edge c
     detectInstallTarget('/Users/alice/.rho-app/node_modules/@rho-workspace/rho', '@rho-workspace/rho', 'darwin'),
     { mode: 'local-prefix', prefix: '/Users/alice/.rho-app', packageName: '@rho-workspace/rho', packageRoot: '/Users/alice/.rho-app/node_modules/@rho-workspace/rho' },
   );
+  assert.deepEqual(
+    detectInstallTarget('C:\\Users\\alice\\AppData\\Roaming\\npm\\node_modules\\@rho-workspace\\rho', '@rho-workspace/rho', 'win32'),
+    { mode: 'global-npm', prefix: 'C:\\Users\\alice\\AppData\\Roaming\\npm', packageName: '@rho-workspace/rho', packageRoot: 'C:\\Users\\alice\\AppData\\Roaming\\npm\\node_modules\\@rho-workspace\\rho' },
+  );
   assert.equal(detectInstallTarget('/Users/alice/Projects/Rho', '@rho-workspace/rho', 'darwin').mode, 'source-checkout');
 
   assert.equal(normalizeUpgradeSpec(undefined), '@rho-workspace/rho@latest');
@@ -149,7 +153,16 @@ test('rho upgrade --check, rho doctor --check-update, capability.index scopeHint
 
   const env = {
     HOME: home,
+    USERPROFILE: home,
+    LOCALAPPDATA: path.join(home, 'AppData', 'Local'),
+    APPDATA: path.join(home, 'AppData', 'Roaming'),
     RHO_HOME: home,
+    RHO_APP_DIR: path.join(dir, 'app'),
+    RHO_CONFIG_DIR: path.join(dir, 'config'),
+    RHO_DATA_DIR: path.join(dir, 'data'),
+    RHO_RUNTIME_DIR: path.join(dir, 'runtime'),
+    RHO_LOG_DIR: path.join(dir, 'logs'),
+    RHO_HOST_ROOT: path.join(dir, 'hosts'),
     RHO_CACHE_DIR: cacheDir,
     RHO_STATE_DIR: stateDir,
     RHO_PROJECTS_DIR: root,

@@ -30,7 +30,7 @@ async function command(program, args, cwd, env, timeoutMs = 180000) {
     child.once('close', value => resolve(value ?? 1));
   });
   clearTimeout(timer);
-  return { program, args, cwd, startedAt, endedAt: now(), code, stdout: stdout.slice(-20000), stderr };
+  return { program, args, cwd, startedAt, endedAt: now(), code, stdout: stdout.slice(-256000), stderr };
 }
 
 async function record(report, name, run, check = undefined) {
