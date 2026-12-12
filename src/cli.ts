@@ -63,7 +63,7 @@ Start Rho using ~/.rho as the default project root, silently adopting existing ~
 Lifecycle and foundation tools:
   rho ps [--json] [--prune] [--apply] [--include-detached]
   rho start|stop|status|restart [--profile NAME] [--if-stale] [START_OPTIONS]
-  rho paths | rho doctor [--json] [--repair] [--scan] [--bundle FILE]
+  rho paths [--project [FOLDER]] [--json] | rho doctor [--json] [--repair] [--scan] [--bundle FILE]
   rho migrate --dry-run|--apply|--rollback OPERATION_ID [--purge]
   rho versions | rho upgrade [--dry-run|--apply] [--restart] | rho install | rho uninstall [--dry-run|--purge]
   rho profile list|create|remove NAME

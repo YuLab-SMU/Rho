@@ -37,7 +37,7 @@ Without `rho`, or when `rho open` is unknown (versions up to 0.5.7), see
 
 ## The person asks you to work in the project
 
-- **Rho's tools are loaded** (`rho_graph_read`, `rho_index`, or `mcp__rho-<folder>__rho_index`): start with `rho_graph_read {}` on an existing project to orient on work lines, stale notes claims and file lineage before scanning directories, then use `rho_index` / `rho_resolve` / `rho_call` / `rho_read`.
+- **Rho's tools are loaded** (`rho_graph_read`, `rho_index`, or `mcp__rho-<folder>__rho_index`): start with `rho_graph_read {}` on an existing project to orient on project paths (`paths.root`, attached `@<sourceId>` `sources`), work lines, stale notes claims and file lineage before scanning directories, then use `rho_index` (whose `scopeHint` also carries `projectRoot`, `projectKind` and `sources`) / `rho_resolve` / `rho_call` / `rho_read`. Call `project.paths` (or cold `rho paths --project [FOLDER]`) whenever unsure which local folders or remote compute places belong to the project, and write generated outputs inside `projectRoot` using project-relative paths.
 - **They are not loaded in this session**, as in clients that load MCP servers only when a session
   starts: call the same tools and Skills from your shell, now, with `rho tool index|resolve|call|read|graph_read|skills`
   `--as NAME` (`rho tool --help`; `rho tool list --as NAME` gives their inputs), or inspect the work graph cold with `rho graph digest|read [PROJECT_FOLDER]` (never wakes a service or kernel). Do not read Rho's source or call its HTTP API yourself. `rho connect` adds the tools to your client for later sessions.
@@ -51,7 +51,7 @@ Without `rho`, or when `rho open` is unknown (versions up to 0.5.7), see
   - `rho.analysis-run`: live Notebook R/Python session practice and checkpoints.
   - `rho.studio-layout`: `composition.*` and `view.close` layout rules.
   - `rho.capture`: Paint-Settled screenshots, storyboards, CDP motion and read-only replays (`rho capture`).
-  - `rho.person-files`: listing and opening files from the person's project folder.
+  - `rho.person-files`: inspecting project paths (`project.paths`), listing folders (`project.entries`) and opening files from the person's project folder.
   - `rho.task-map`: declaring and updating task-map progress.
   - `rho.screen-check`: multi-width browser layout checks (`rho-screen-check`).
   Project Skills remain a separate mutable `skills.*` namespace for `.claude/skills/`.
@@ -67,7 +67,7 @@ Before installing, or when `rho open` is unavailable or fails.
 | --- | --- | --- |
 | Is Node in range? | `node -v`: Rho is tested on `>=22.22.0 <27` | A Node 22 below 22.22 is untested: say so and go on. Below 22 or from 27: say how to get Node 22, 24 or 26, and stop. |
 | Is Rho installed, which version? | `rho --version`, or `npm ls -g @rho-workspace/rho` (`npm ls --prefix <folder> @rho-workspace/rho` for an install into a folder). Versions before `--version` exit 2 on it; `rho --help` lists what this install accepts | Not installed: [install](references/install.md) |
-| Is a service already running? | `rho --status [--state-dir <state>]` prints one JSON line: whether Rho runs for the platform state folder (`rho paths` shows active config/state/log/projects paths), its `url`, whether it `answers` (`200`), how it last ended, and the `others` running on this machine. Run `rho doctor [--json]` (and `rho doctor --repair`) to diagnose stale locks, stale installed Agent skills, or missing-folder projects (`rho remove`). Legacy installs used `~/Rho/state` or `~/.rho-service`. | Running: use that address. Not running: [start](references/install.md#start) |
+| Is a service already running? | `rho --status [--state-dir <state>]` prints one JSON line: whether Rho runs for the platform state folder (`rho paths` shows active config/state/log/projects paths; `rho paths --project [FOLDER]` shows a project's canonical working root, attached sources and configured remote places cold), its `url`, whether it `answers` (`200`), how it last ended, and the `others` running on this machine. Run `rho doctor [--json]` (and `rho doctor --repair`) to diagnose stale locks, stale installed Agent skills, or missing-folder projects (`rho remove`). Legacy installs used `~/Rho/state` or `~/.rho-service`. | Running: use that address. Not running: [start](references/install.md#start) |
 | Are you connected to a project? | You can call `rho_index` (it may be listed as `mcp__rho-<folder>__rho_index`) | Not connected: [connect](references/connect.md) |
 | Were you started from Rho's Agent panel? | Your instructions say "This session was started in Rho as session …" | Yes: you are connected; follow those instructions |
 

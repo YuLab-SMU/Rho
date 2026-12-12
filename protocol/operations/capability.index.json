@@ -122,6 +122,53 @@
                 "type": "null"
               }
             ]
+          },
+          "projectRoot": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1024
+          },
+          "projectKind": {
+            "enum": [
+              "folder",
+              "managed-workspace"
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "maxItems": 32,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "alias": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 129
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256
+                },
+                "root": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1024
+                }
+              },
+              "required": [
+                "id",
+                "alias",
+                "name",
+                "root"
+              ]
+            }
           }
         },
         "required": [

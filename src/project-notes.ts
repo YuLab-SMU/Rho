@@ -45,9 +45,30 @@ export function notesInstructions(conversationId: string, options: { notebook?: 
   ].join('\n');
 }
 
-// When a project attaches external source folders (or runs in a managed workspace separate from its
-// source folders), tell the Agent both the actual working directory and every attached source root
-// so it can read external inputs and report file locations accurately.
+// Conscious project path orientation appended to every Rho-started Agent session so the Agent
+// always knows the project's canonical working root, whether it is a managed workspace, and every
+// attached external source folder before reading or writing files.
+export function projectPathsInstructions(project: { root: string; workspace?: boolean; sources?: Array<{ id: string; name: string; root: string }> }): string {
+  const external = (project.sources ?? []).filter(s => s.root !== project.root);
+  const lines = [
+    project.workspace
+      ? `Project working folder (cwd; Rho-managed workspace, NOT a user-chosen folder): ${project.root}`
+      : `Project working folder (cwd): ${project.root}`,
+    `- Write generated scripts, intermediate data, results, figures and ${projectNotesPath} inside this working folder using project-relative paths; do not scatter deliverables into /tmp, your home directory, or attached external source folders unless explicitly asked.`,
+    '- When unsure which folders or remote compute places belong to this project, call project.paths (or check scopeHint from rho_index / paths in rho_graph_read) before writing files.',
+  ];
+  if (project.workspace) {
+    lines.push('- Because this project uses a Rho-managed workspace rather than a user-chosen folder, state clearly where outputs are written if the person expects them in another folder on disk.');
+  }
+  if (external.length) {
+    lines.push('Attached external source folders (read inputs via their real disk path in R/Python/shell, or via @<sourceId>/<relative> in Rho file/document APIs):');
+    for (const s of external) lines.push(`- @${s.id} (${s.name}): ${s.root}`);
+  }
+  lines.push('- If the person mentions a folder or file outside this working folder and its attached sources, verify whether they want to read from it, attach it as a source folder, or work in a project there instead of silently writing elsewhere.');
+  return lines.join('\n');
+}
+
+// Backward-compatible narrow helper returning only external source mapping lines (empty when none exist).
 export function projectSourcesInstructions(project: { root: string; workspace?: boolean; sources?: Array<{ id: string; name: string; root: string }> }): string {
   const external = (project.sources ?? []).filter(s => s.root !== project.root);
   if (!external.length) return '';

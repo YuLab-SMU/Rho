@@ -173,8 +173,8 @@
     "capability.index": {
       "summary": "Read a small role-narrowed index of currently authorized, enabled operations and immutable Skill/contract references.",
       "path": "operations/capability.index.json",
-      "bytes": 5337,
-      "sha256": "5ca63f5cd2381b7e7b3c7c2a60d15fb25937e60b88e69582cc107fd88df08b50"
+      "bytes": 6590,
+      "sha256": "beb0c7542acd35f6c4c49e0c6ff88cbe8a466cc5aebaaff8b2e06826e3cfd386"
     },
     "capability.list": {
       "summary": "Read registered actions and components. Does not start R or a Core Host.",
@@ -587,8 +587,8 @@
     "graph.read": {
       "summary": "Read the project's layered work graph across Rho conversations, external Claude Code/Codex/ACP sessions, Notebook cells, terminal commands, static script lineage and project-notes.md claims: overview (lines, flows, stale claims, open to-dos), node (drill-down with cursor pagination), support (backward multi-hop provenance and staleness attribution for a claimId or path), or search (Chinese/English/symbol BM25 + substring index). Starts no runtime.",
       "path": "operations/graph.read.json",
-      "bytes": 2377,
-      "sha256": "c31269884145aadc8399e182151e8fcdae375fa6eacd1950fa8e16cf446b6743"
+      "bytes": 3602,
+      "sha256": "681b957cf814ac3ca07472b35cf48998ce600d0a05f96709a776434301475d94"
     },
     "interaction.selection.read": {
       "summary": "interaction.selection.read",
@@ -741,10 +741,10 @@
       "sha256": "51dd63ca5ca48167522a1037c07ed0a312240e4a956636939c1b0129cb19e6a2"
     },
     "project.entries": {
-      "summary": "List one level of a folder in this project: ordinary files and folders, bounded and confined to that folder, excluding owner state. The project folder lists the source folders it works in as @<sourceId> entries, which descend like any other folder. Listing reads no file contents and starts no runtime.",
+      "summary": "List one level of a folder in this project: ordinary files and folders, bounded and confined to that folder, excluding owner state. At the project root, attached external source folders appear as @<sourceId> entries alongside projectRoot and sources metadata, and descend like any other folder. Listing reads no file contents and starts no runtime.",
       "path": "operations/project.entries.json",
-      "bytes": 2188,
-      "sha256": "d453173c4144b636bf479952f813780d6fff47461c1af6217841a49519220058"
+      "bytes": 3008,
+      "sha256": "98bb3b19ad4a46db7b51eb90e62a43000df48dfa62489115ab2b5869ce637aea"
     },
     "project.graph.read": {
       "summary": "Person at this machine only: read the unified server-computed work graph projection across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.",
@@ -769,6 +769,12 @@
       "path": "operations/project.openFile.json",
       "bytes": 39589,
       "sha256": "045659b998a532f8721415f10559695e50c8e65bcd891bc213fda75f1076c586"
+    },
+    "project.paths": {
+      "summary": "Read the canonical path map for this project without starting any runtime: working root directory (where generated scripts, results, Notebook sessions and project-notes.md belong), project kind (folder vs managed-workspace), attached external source folders (@<sourceId> aliases, real disk roots and availability status), configured remote compute places, and addressing conventions.",
+      "path": "operations/project.paths.json",
+      "bytes": 3910,
+      "sha256": "48a2a7a90548346dea67d7025bfdab5b3a0362c51a820d6668164b9a21df7eb5"
     },
     "project.pick": {
       "summary": "project.pick",
@@ -887,8 +893,8 @@
     "session.grant": {
       "summary": "session.grant",
       "path": "operations/session.grant.json",
-      "bytes": 5793,
-      "sha256": "cd636dff65f6d4a3d148ddb9d602c42446098be401c24278bc803f59c926c6bd"
+      "bytes": 5822,
+      "sha256": "eec9e1471879351c66ce3b6d86f8406a6641406c740818d1d837f7fd447afdec"
     },
     "session.instructions": {
       "summary": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.",

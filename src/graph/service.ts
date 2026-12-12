@@ -58,6 +58,13 @@ export function classifyFileKind(relPath: string): FileKind {
   return null;
 }
 
+export type GraphProjectRef = PathScope & {
+  id: string;
+  name?: string;
+  workspace?: boolean;
+  sources?: ReadonlyArray<{ id: string; root: string; name?: string }> | null;
+};
+
 export interface LiveProjectPorts {
   // Optional live in-memory hooks from a running RhoService; when absent (cold CLI),
   // WorkLayersService reads persisted JSON/files on disk directly without starting any process.
@@ -277,7 +284,7 @@ export class WorkLayersService {
   }
 
   async syncProject(
-    project: PathScope & { id: string; name?: string },
+    project: GraphProjectRef,
     ports: LiveProjectPorts = {},
   ): Promise<{ hot: HotWorkGraph; projection: ProjectGraphProjection; store: WorkGraphSqliteStore; l2Hit: boolean }> {
     const nowMs = Date.now();
@@ -455,8 +462,9 @@ export class WorkLayersService {
     const termSig = `${terminalCommands.length}:${terminalCommands.at(-1)?.commandId ?? ''}:${terminalCommands.at(-1)?.state ?? ''}`;
     const consoleSig = `${consoleCommands.length}:${consoleCommands.at(-1)?.commandId ?? ''}:${consoleCommands.at(-1)?.state ?? ''}:${consoleCommands.at(-1)?.endedAt ?? ''}`;
     const harnessSig = harnessTurns.map(t => `${t.conversationId}/${t.turn.id}:${t.turn.state}:${t.turn.steps.length}`).join('|');
+    const pathSig = `${project.workspace ? 'ws' : 'dir'}:${(project.sources ?? []).map(s => `${s.id}=${s.root}`).join(',')}`;
     const ledgerSigOf = () => entry.ledger.listClaimLedger().map(r => `${r.anchorHash}:${r.substantiveSig}:${r.substantiveAt}:${r.boundResourcesJson}`).sort().join('|');
-    const buildFingerprint = (ledgerSig: string) => [cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, ledgerSig, String(notesText.length), notesText].join('\0');
+    const buildFingerprint = (ledgerSig: string) => [cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, pathSig, ledgerSig, String(notesText.length), notesText].join('\0');
     const fingerprint = buildFingerprint(ledgerSigOf());
 
     if (entry.hot && entry.projection && entry.fingerprint === fingerprint && !store.rebuiltOnOpen) {
@@ -666,7 +674,11 @@ export class WorkLayersService {
       .map(c => `${c.id}:${c.substantiveAt ?? ''}:${(c.trace?.files ?? []).map(f => `${f.path}=${f.later || 'ok'}`).join(',')}`)
       .join('|');
     const projectName = project.name ?? path.basename(project.root);
-    const hot = new HotWorkGraph(project.id, projectName, finalLayers, `${postFingerprint}\0${claimsRevisionSig}`);
+    const hot = new HotWorkGraph(project.id, projectName, finalLayers, `${postFingerprint}\0${claimsRevisionSig}`, {
+      root: project.root,
+      workspace: project.workspace,
+      sources: project.sources,
+    });
     const projection: ProjectGraphProjection = {
       revision: hot.revision,
       turns: mergedWithTerminal,
@@ -685,7 +697,7 @@ export class WorkLayersService {
   }
 
   async read(
-    project: PathScope & { id: string; name?: string },
+    project: GraphProjectRef,
     input: GraphReadInput = {},
     ports: LiveProjectPorts = {},
   ): Promise<Record<string, unknown>> {
@@ -694,7 +706,7 @@ export class WorkLayersService {
   }
 
   async projection(
-    project: PathScope & { id: string; name?: string },
+    project: GraphProjectRef,
     ports: LiveProjectPorts = {},
   ): Promise<ProjectGraphProjection> {
     const { projection } = await this.syncProject(project, ports);
@@ -702,7 +714,7 @@ export class WorkLayersService {
   }
 
   async digest(
-    project: PathScope & { id: string; name?: string },
+    project: GraphProjectRef,
     maxTokens = 350,
     ports: LiveProjectPorts = {},
   ): Promise<{ digest: string; revision: string; tokens: number; hasPriorWork: boolean }> {

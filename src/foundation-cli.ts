@@ -40,6 +40,9 @@ import {
 } from './foundation.js';
 import { formatProcessTable, inspectRhoProcesses, pruneRhoProcesses } from './processes.js';
 import { serviceStatus } from './background.js';
+import { readKernelPlacesCold } from '@rho-workspace/plugin-kernel';
+import { describeProjectPaths } from './project-paths.js';
+import { discoverProjectRecord } from './graph/cli.js';
 
 const messageOf = (error: unknown) => error instanceof Error ? error.message : String(error);
 const fail = (message: string, code = 1) => { process.stderr.write(message.trimEnd() + '\n'); return code; };
@@ -585,6 +588,97 @@ async function psCommand(args: string[]) {
   return 0;
 }
 
+const pathsUsage = `Inspect Rho's foundation directories or a project's canonical path map (cold read; starts no service or kernel):
+  rho paths
+  rho paths --project [FOLDER] [--state-dir DIR] [--json]
+  rho paths FOLDER [--state-dir DIR] [--json]
+`;
+
+async function pathsCommand(args: string[]) {
+  if (!args.length) {
+    json(await reportFoundationPaths(foundationPaths()));
+    return 0;
+  }
+  const normalized: string[] = [];
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    normalized.push(arg);
+    if (arg === '--project' && (!args[i + 1] || args[i + 1]!.startsWith('-'))) {
+      normalized.push('.');
+    }
+  }
+  const parsed = parseArgs({
+    args: normalized,
+    allowPositionals: true,
+    options: {
+      project: { type: 'string' },
+      'state-dir': { type: 'string' },
+      json: { type: 'boolean' },
+      help: { type: 'boolean', short: 'h' },
+    },
+  });
+  if (parsed.values.help) { process.stdout.write(pathsUsage); return 0; }
+  const target = parsed.values.project ?? parsed.positionals[0];
+  if (!target) {
+    json(await reportFoundationPaths(foundationPaths()));
+    return 0;
+  }
+  const asked = path.resolve(target);
+  const folder = await fs.realpath(asked).catch(() => null);
+  if (!folder) return fail(`Project folder does not exist: ${asked}`);
+  const discovered = await discoverProjectRecord(folder, parsed.values['state-dir']);
+  const record = discovered
+    ? {
+        id: discovered.id,
+        root: discovered.root,
+        name: discovered.name,
+        ...(discovered.workspace ? { workspace: true } : {}),
+        sources: (discovered.sources ?? []).map(s => ({ id: s.id, name: s.name || path.basename(s.root) || s.root, root: s.root })),
+      }
+    : { id: 'unregistered', root: folder, name: path.basename(folder) || 'Project', sources: [] };
+  const summary = await describeProjectPaths(record, { readPlaces: root => readKernelPlacesCold(root) });
+  const payload = {
+    registered: Boolean(discovered),
+    stateDir: discovered?.stateDir ?? null,
+    matchedVia: discovered?.matchedVia ?? null,
+    ...(discovered?.matchedSource ? { matchedSource: { ...discovered.matchedSource, alias: '@' + discovered.matchedSource.id } } : {}),
+    ...summary,
+  };
+  if (parsed.values.json) {
+    json(payload);
+    return 0;
+  }
+  const lines: string[] = [
+    `Project: ${summary.name} (${payload.registered ? summary.projectId : 'unregistered'})`,
+    `Kind:    ${summary.kind}${summary.kind === 'managed-workspace' ? ' (Rho-managed workspace; not a user-chosen folder)' : ''}`,
+    `Root:    ${summary.root}${summary.rootExists ? '' : ' [missing on disk]'}`,
+    `Notes:   ${summary.notesPath} (relative to root)`,
+  ];
+  if (payload.matchedVia === 'source' && payload.matchedSource) {
+    lines.push(`Matched: via attached source ${payload.matchedSource.alias} (${payload.matchedSource.root})`);
+  }
+  if (summary.sources.length) {
+    lines.push('Sources:');
+    for (const s of summary.sources) {
+      lines.push(`  ${s.alias}  ${s.name} -> ${s.root} [${s.status}]`);
+    }
+  } else {
+    lines.push('Sources: (none)');
+  }
+  if (summary.remotePlaces.length) {
+    lines.push('Remote places:');
+    for (const rp of summary.remotePlaces) {
+      const def = rp.defaultFor.length ? ` [default: ${rp.defaultFor.join(', ')}]` : '';
+      lines.push(`  ${rp.placeId}  ${rp.label} (${rp.via}: ${rp.destination}) -> ${rp.folder}${def}`);
+    }
+  } else {
+    lines.push('Remote places: (none)');
+  }
+  lines.push(`Rule:    ${summary.conventions.sourceAddressing}`);
+  process.stdout.write(lines.join('\n') + '\n');
+  return 0;
+}
+
 export async function foundationCli(command: string, args: string[]) {
   try {
     if (command === 'ps') return psCommand(args);
@@ -599,7 +693,7 @@ export async function foundationCli(command: string, args: string[]) {
     if (command === 'logs') return logsCommand(args);
     if (command === 'host') return hostCommand(args);
     if (command === 'service') return serviceCommand(args);
-    if (command === 'paths') { json(await reportFoundationPaths(foundationPaths())); return 0; }
+    if (command === 'paths') return pathsCommand(args);
     if (command === 'doctor') {
       const parsed = parseArgs({ args, options: { repair: { type: 'boolean' }, 'refresh-skills': { type: 'boolean' }, scan: { type: 'boolean' }, json: { type: 'boolean' }, bundle: { type: 'string' } } });
       const result = parsed.values.repair

@@ -194,7 +194,7 @@ async function resolveConnection(opts: {
       `Recreate the folder and run "rho open", or remove a stale registration with "rho remove ${JSON.stringify(asked)}".`,
     );
   }
-  const found = await findProject(folder, opts.stateDir ? path.resolve(opts.stateDir) : null);
+  const found = await findProject(folder, opts.stateDir ? path.resolve(opts.stateDir) : null, { includeSources: true });
   if (!found.found) {
     throw new CaptureError('unreachable', found.message, 'Start Rho and open the project with "rho open <folder>", or pass --url and --project-id.');
   }

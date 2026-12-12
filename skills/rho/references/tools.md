@@ -12,7 +12,7 @@ There are two Skill operation families. `skill.list` and `skill.read` expose imm
 Call `rho_graph_read` first when entering an existing project, resuming across sessions, checking whether a claim in `project-notes.md` is stale, or tracing which script or step produced a file. It is strictly read-only and never wakes a Host, kernel or Agent process:
 
 ```json
-rho_graph_read {}                                 # overview: topology, work lines, staleClaims, openTodos
+rho_graph_read {}                                 # overview: paths, topology, work lines, staleClaims, openTodos
 rho_graph_read {"nodeId":"l:..."}                 # drill down line -> talk -> ask -> activity -> step
 rho_graph_read {"claimId":"c:..."}                # upstream support & changedByStep staleness attribution
 rho_graph_read {"path":"results/de_genes.csv"}    # upstream provenance for any project file
@@ -25,7 +25,7 @@ From a shell without MCP loaded, run `rho graph digest [PROJECT_FOLDER]` (cold �
 
 ```json
 rho_index {}
-→ {"ok":true,"value":{"catalogRef":"0c7e…","groups":[{"owner":"kernel","operations":13,"name":"Notebook","summary":"A live R session and a live Python session…"}, …]}}
+→ {"ok":true,"value":{"catalogRef":"0c7e…","scopeHint":{"projectId":"…","projectRoot":"/path/to/project","projectKind":"folder",…},"groups":[{"owner":"kernel","operations":13,"name":"Notebook","summary":"A live R session and a live Python session…"}, …]}}
 
 rho_index {"owner":"kernel"}            # or {"search":"table"}
 → {"ok":true,"value":{"catalogRef":"0c7e…","entries":[{"id":"kernel.run","summary":"…","contractRef":"cd85…","skillRefs":["…"]}, …],"next":null}}
@@ -132,7 +132,7 @@ new work a new `changeId`.
 
 | Owner | For | Main operations |
 | --- | --- | --- |
-| `rho` | Layered work graph, canonical Skills, folder entries, Studio layout, task map, managed runs, extensions | `graph.read` (also direct `rho_graph_read`), `skill.list`, `skill.read`, `project.entries`, `composition.read`, `composition.apply`, `composition.undo`, `composition.delete`, `view.close`, `interaction.selection.read`, `task.map.declare`, `task.map.read`, `observation.snapshot`, `extension.list`, `extension.describe`, `extension.call`, `action.lookup`, `action.output` |
+| `rho` | Layered work graph, canonical Skills, project paths & folder entries, Studio layout, task map, managed runs, extensions | `graph.read` (also direct `rho_graph_read`), `skill.list`, `skill.read`, `project.paths`, `project.entries`, `composition.read`, `composition.apply`, `composition.undo`, `composition.delete`, `view.close`, `interaction.selection.read`, `task.map.declare`, `task.map.read`, `observation.snapshot`, `extension.list`, `extension.describe`, `extension.call`, `action.lookup`, `action.output` |
 | `kernel` (Notebook) | Live R and Python sessions shared with the person, plus checkpoints and remote places | `kernel.run`, `kernel.read`, `kernel.inspect`, `kernel.complete`, `kernel.interrupt`, `kernel.checkpoint`, `kernel.plot`; servers: `kernel.places`, `kernel.place.set`, `kernel.place.check`, `kernel.servers`, `kernel.server.skill` |
 | `figures` | Row-bound interactive figures drawn or saved from R/Python Notebook cells | `figure.read`, `figure.select`, `figure.clear` |
 | `documents` | Editing a file the person also has open, with shared undo and conditional save | `document.open`, `document.read`, `document.edit`, `document.save`, `document.undoOwn` |

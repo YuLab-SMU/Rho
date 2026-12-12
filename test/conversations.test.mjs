@@ -122,9 +122,10 @@ test('a conversation started in Rho keeps one identity per message and resumes i
     assert.equal(grant.projectId, p.id);
     assert.ok(!grant.methods.some(m => m.startsWith('conversation.') || m.startsWith('session.')));
     const agent = new RhoClient(grant);
-    // The shared folder listing supplements native file tools; other project methods stay operator work.
+    // The shared folder listing and canonical path map supplement native file tools; other project methods stay operator work.
     assert.deepEqual((await agent.call('project.entries', { projectId: p.id })).entries.map(e => e.name), []);
-    assert.ok(!grant.methods.some(m => m.startsWith('project.') && m !== 'project.entries'));
+    assert.equal((await agent.call('project.paths', { projectId: p.id })).root, p.root);
+    assert.ok(!grant.methods.some(m => m.startsWith('project.') && m !== 'project.entries' && m !== 'project.paths'));
     await assert.rejects(agent.call('project.open', { path: 'work' }), e => e.error.kind === 'unauthorized');
     await assert.rejects(agent.call('conversation.start', { projectId: p.id, changeId: 'agent', text: 'x' }), e => e.error.kind === 'unauthorized');
     await assert.rejects(f.operator.call('conversation.start', { projectId: p.id, changeId: 'operator', text: 'x' }), e => e.error.kind === 'unauthorized');

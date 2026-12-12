@@ -1,0 +1,167 @@
+{
+  "method": "project.paths",
+  "inputSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "projectId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      }
+    },
+    "required": [
+      "projectId"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "projectId": {
+        "type": "string",
+        "minLength": 1
+      },
+      "name": {
+        "type": "string",
+        "minLength": 1
+      },
+      "kind": {
+        "enum": [
+          "folder",
+          "managed-workspace"
+        ]
+      },
+      "root": {
+        "type": "string",
+        "minLength": 1
+      },
+      "rootExists": {
+        "type": "boolean"
+      },
+      "notesPath": {
+        "type": "string",
+        "minLength": 1
+      },
+      "sources": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1
+            },
+            "alias": {
+              "type": "string",
+              "minLength": 1
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "root": {
+              "type": "string",
+              "minLength": 1
+            },
+            "status": {
+              "enum": [
+                "available",
+                "missing",
+                "moved"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "alias",
+            "name",
+            "root",
+            "status"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "remotePlaces": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "placeId": {
+              "type": "string",
+              "minLength": 1
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1
+            },
+            "via": {
+              "enum": [
+                "ssh",
+                "serverctl"
+              ]
+            },
+            "destination": {
+              "type": "string",
+              "minLength": 1
+            },
+            "folder": {
+              "type": "string",
+              "minLength": 1
+            },
+            "defaultFor": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "r",
+                  "python"
+                ]
+              }
+            }
+          },
+          "required": [
+            "placeId",
+            "label",
+            "via",
+            "destination",
+            "folder",
+            "defaultFor"
+          ],
+          "additionalProperties": true
+        }
+      },
+      "conventions": {
+        "type": "object",
+        "properties": {
+          "outputsGoIn": {
+            "const": "root"
+          },
+          "notesLinksBase": {
+            "const": "root"
+          },
+          "sourceAddressing": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "outputsGoIn",
+          "notesLinksBase",
+          "sourceAddressing"
+        ],
+        "additionalProperties": true
+      }
+    },
+    "required": [
+      "projectId",
+      "name",
+      "kind",
+      "root",
+      "rootExists",
+      "notesPath",
+      "sources",
+      "remotePlaces",
+      "conventions"
+    ],
+    "additionalProperties": true
+  },
+  "description": "Read the canonical path map for this project without starting any runtime: working root directory (where generated scripts, results, Notebook sessions and project-notes.md belong), project kind (folder vs managed-workspace), attached external source folders (@<sourceId> aliases, real disk roots and availability status), configured remote compute places, and addressing conventions."
+}

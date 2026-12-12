@@ -207,6 +207,7 @@ const METHOD_LABELS: Record<string, string> = {
   'task.map.present': 'Presented task map',
   'task.map.respond': 'Responded to task map',
   'project.entries': 'Listed project files',
+  'project.paths': 'Read project paths',
   'project.runs': 'Read project runs',
   'capability.index': 'Looked up Rho tools',
   'capability.list': 'Listed capabilities',

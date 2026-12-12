@@ -400,3 +400,22 @@ discoverySchemas.IndexOutput.properties.groups = {
   type: 'array', maxItems: 32, items: { type: 'object', additionalProperties: false,
     properties: { owner: { type: 'string' }, operations: { type: 'integer', minimum: 1 }, name: { type: 'string', maxLength: 64 }, summary: { type: 'string', maxLength: 240 } }, required: ['owner', 'operations'] }
 };
+// Expose project path orientation directly in scopeHint so connected Agents know
+// root, kind and attached external sources on their very first capability.index call.
+Object.assign(discoverySchemas.IndexOutput.properties.scopeHint.properties, {
+  projectRoot: { type: 'string', minLength: 1, maxLength: 1024 },
+  projectKind: { enum: ['folder', 'managed-workspace'] },
+  sources: {
+    type: 'array', maxItems: 32,
+    items: {
+      type: 'object', additionalProperties: false,
+      properties: {
+        id: { type: 'string', minLength: 1, maxLength: 128 },
+        alias: { type: 'string', minLength: 2, maxLength: 129 },
+        name: { type: 'string', minLength: 1, maxLength: 256 },
+        root: { type: 'string', minLength: 1, maxLength: 1024 },
+      },
+      required: ['id', 'alias', 'name', 'root'],
+    },
+  },
+});

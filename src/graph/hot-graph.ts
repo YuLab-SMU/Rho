@@ -18,6 +18,13 @@ import {
   type WorkNode,
 } from '../work-layers.js';
 import type { StaleChangeAttribution, TextQuoteSelector } from '../notes-meaning.js';
+import {
+  externalProjectSources,
+  formatCompactPathsLine,
+  projectKindOf,
+  type CompactProjectSource,
+  type ProjectPathKind,
+} from '../project-paths.js';
 import { shortHash8 } from './hash.js';
 
 // L2 In-Memory Property Graph (`graphology` MultiDirectedGraph) + CJK/Code BM25 Search (`MiniSearch`)
@@ -138,6 +145,18 @@ export function estimateTokens(text: string): number {
   return Math.ceil(Math.max(byteEst, charEst));
 }
 
+export interface GraphProjectPaths {
+  kind: ProjectPathKind;
+  root: string;
+  sources?: CompactProjectSource[];
+}
+
+export interface GraphProjectPathInput {
+  root: string;
+  workspace?: boolean;
+  sources?: ReadonlyArray<{ id: string; name?: string; root: string }> | null;
+}
+
 export class HotWorkGraph {
   readonly graph: any;
   readonly searchIndex: MiniSearch<SearchDoc>;
@@ -150,6 +169,7 @@ export class HotWorkGraph {
     readonly projectName: string,
     readonly layers: WorkLayers,
     revisionSeed: string,
+    readonly projectPaths?: GraphProjectPathInput,
   ) {
     this.revision = shortHash8(revisionSeed);
     this.lastAccessedAt = Date.now();
@@ -316,6 +336,20 @@ export class HotWorkGraph {
     this.searchIndex.addAll(docs);
   }
 
+  private compactPaths(maxSources = 8): GraphProjectPaths | null {
+    if (!this.projectPaths?.root) return null;
+    const kind = projectKindOf(this.projectPaths);
+    const external = externalProjectSources({
+      root: this.projectPaths.root,
+      sources: (this.projectPaths.sources ?? []).map(s => ({ id: s.id, name: s.name ?? '', root: s.root })),
+    }).slice(0, maxSources);
+    return {
+      kind,
+      root: this.projectPaths.root,
+      ...(external.length ? { sources: external } : {}),
+    };
+  }
+
   private decodeCursor(cursor: string | undefined, scopeKey: string): number {
     if (!cursor) return 0;
     const [offStr, scopeHash] = cursor.split(':');
@@ -427,6 +461,7 @@ export class HotWorkGraph {
       stalePreviewChars: number,
       includeMadeInTopo: boolean,
     ) => {
+      const paths = this.compactPaths();
       const staleItems = makeStaleItems(maxStale, stalePreviewChars);
       const compactFlows = allFlows.slice(0, maxFlows).map(fl => ({
         from: fl.from,
@@ -438,6 +473,13 @@ export class HotWorkGraph {
       const topoLines: string[] = [
         `[WorkGraph Overview] project=${this.projectName} rev=${this.revision} lines=${counts.lines}${counts.quietLines ? `+${counts.quietLines}q` : ''} steps=${counts.steps} files=${counts.files} claims=${counts.claims} stale=${counts.staleClaims}`,
       ];
+      if (paths && (paths.kind === 'managed-workspace' || (paths.sources?.length ?? 0) > 0)) {
+        topoLines.push(formatCompactPathsLine({
+          root: paths.root,
+          workspace: paths.kind === 'managed-workspace',
+          sources: paths.sources,
+        }));
+      }
       for (const l of linesSlice.slice(0, 12)) {
         const status = l.running ? ' [RUNNING]' : l.staleClaimCount > 0 ? ` [STALE:${l.staleClaimCount}]` : l.quiet ? ' [quiet]' : '';
         const madeSuffix = includeMadeInTopo && l.madeFiles?.length
@@ -456,6 +498,7 @@ export class HotWorkGraph {
       return {
         mode: 'overview',
         revision: this.revision,
+        ...(paths ? { paths } : {}),
         counts,
         lines: linesSlice,
         flows: compactFlows,
@@ -891,7 +934,10 @@ export class HotWorkGraph {
     const claimSummaries = this.layers.claims.map(c => this.claimSummary(c));
     const staleClaims = claimSummaries.filter(c => c.stale);
 
-    const openTag = `<rho_work_state_digest project="${redactSecrets(this.projectName)}" revision="${this.revision}">`;
+    const paths = this.compactPaths(6);
+    const rootAttr = paths ? ` root="${redactSecrets(paths.root)}"` : '';
+    const kindAttr = paths?.kind === 'managed-workspace' ? ' kind="managed-workspace"' : '';
+    const openTag = `<rho_work_state_digest project="${redactSecrets(this.projectName)}"${rootAttr}${kindAttr} revision="${this.revision}">`;
     const closeTag = '</rho_work_state_digest>';
     const pointer = openNotes.length > 0
       ? 'Tools: Call `rho_graph_read` before re-running scripts; call `annotation.read`/`annotation.reply` to answer OPEN NOTES.'
@@ -908,6 +954,15 @@ export class HotWorkGraph {
       }
       return false;
     };
+
+    // Priority 0a: Project path orientation whenever the project is a managed workspace or mounts external sources.
+    if (paths && (paths.kind === 'managed-workspace' || (paths.sources?.length ?? 0) > 0)) {
+      tryAppend(formatCompactPathsLine({
+        root: paths.root,
+        workspace: paths.kind === 'managed-workspace',
+        sources: paths.sources,
+      }));
+    }
 
     // Priority 0: Open sticky notes (handed-off & unread first) so Agents immediately see human comments.
     const rankedNotes = [...openNotes].sort((a, b) => Number(b.handedOff) - Number(a.handedOff) || Number(b.unread) - Number(a.unread));

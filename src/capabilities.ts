@@ -56,7 +56,7 @@ const personFilesContent = readSkillFile(new URL('../skills/rho/operations/rho-p
 const personFiles = {
   id: 'rho.person-files', version: '1.0', content: personFilesContent, digest: digest(personFilesContent),
   intent: 'Let a person read and open files from the folder they selected, without an Agent.',
-  requires: ['project.entries', 'project.openFile', 'project.doctor'],
+  requires: ['project.entries', 'project.paths', 'project.openFile', 'project.doctor'],
   example: {
     method: 'project.entries',
     input: { path: 'R' }
@@ -146,7 +146,7 @@ export const workGraphSkill = {
  */
 export function rhoSkillsForOperation(method: string): SkillDeclaration[] {
   if (method === 'graph.read') return [workGraphSkill];
-  if (method === 'project.entries' || method === 'project.openFile') return [personFilesSkill];
+  if (method === 'project.entries' || method === 'project.paths' || method === 'project.openFile') return [personFilesSkill];
   if (method.startsWith('composition.') || method === 'view.close' || method === 'view.protection.set') return [studioLayoutSkill];
   if (method.startsWith('task.map.')) return [taskMapSkill];
   if (method === 'capture.export') return [captureSkill];

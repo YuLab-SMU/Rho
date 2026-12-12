@@ -6,47 +6,73 @@ import { createProjectGraphPorts } from './ports.js';
 import { foundationPaths } from '../foundation.js';
 import { running } from '../running.js';
 import { warnIfStaleService } from '../background.js';
+import { externalProjectSources } from '../project-paths.js';
 
-interface DiscoveredProject {
+export interface DiscoveredProject {
   id: string;
   name: string;
   root: string;
-  sources?: Array<{ id: string; root: string }>;
+  workspace?: boolean;
+  sources?: Array<{ id: string; name?: string; root: string }>;
   stateDir: string;
+  matchedVia: 'root' | 'source';
+  matchedSource?: { id: string; name?: string; root: string };
 }
 
-async function discoverProjectRecord(folder: string, explicitStateDir?: string): Promise<DiscoveredProject | null> {
+const isWithinFolder = (candidate: string, base: string) =>
+  candidate === base || candidate.startsWith(base.endsWith(path.sep) ? base : base + path.sep);
+
+export async function discoverProjectRecord(folder: string, explicitStateDir?: string): Promise<DiscoveredProject | null> {
   const candidates = new Set<string>();
   if (explicitStateDir) candidates.add(path.resolve(explicitStateDir));
   for (const note of await running()) candidates.add(path.resolve(note.stateDirectory));
   candidates.add(path.resolve(foundationPaths().state));
 
+  const parseSources = (raw: unknown): Array<{ id: string; name?: string; root: string }> =>
+    Array.isArray(raw)
+      ? raw.filter((s): s is { id: string; name?: string; root: string } => Boolean(s && typeof (s as any).id === 'string' && typeof (s as any).root === 'string'))
+          .map(s => ({ id: s.id, ...(typeof s.name === 'string' && s.name ? { name: s.name } : {}), root: s.root }))
+      : [];
+
   for (const stateDir of candidates) {
     const projects = await fs.readFile(path.join(stateDir, 'projects.json'), 'utf8')
-      .then(text => JSON.parse(text) as Array<{ id?: unknown; name?: unknown; root?: unknown; sources?: unknown }>)
+      .then(text => JSON.parse(text) as Array<{ id?: unknown; name?: unknown; root?: unknown; workspace?: unknown; sources?: unknown }>)
       .catch(() => null);
     if (!Array.isArray(projects)) continue;
-    let best: DiscoveredProject | null = null;
+    let bestRoot: DiscoveredProject | null = null;
+    let bestSource: { matchLen: number; project: DiscoveredProject } | null = null;
     for (const item of projects) {
       if (typeof item?.root !== 'string' || typeof item?.id !== 'string') continue;
       const itemRoot = item.root;
       const root = await fs.realpath(itemRoot).catch(() => path.resolve(itemRoot));
-      const matches = folder === root || folder.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
-      if (!matches) continue;
-      if (!best || root.length > best.root.length) {
-        const sources = Array.isArray(item.sources)
-          ? item.sources.filter((s): s is { id: string; root: string } => Boolean(s && typeof (s as any).id === 'string' && typeof (s as any).root === 'string'))
-          : undefined;
-        best = {
-          id: item.id,
-          name: typeof item.name === 'string' && item.name ? item.name : path.basename(root),
-          root,
-          ...(sources?.length ? { sources } : {}),
-          stateDir,
-        };
+      const sources = parseSources(item.sources);
+      const baseRecord = {
+        id: item.id,
+        name: typeof item.name === 'string' && item.name ? item.name : path.basename(root),
+        root,
+        ...(item.workspace === true ? { workspace: true } : {}),
+        ...(sources.length ? { sources } : {}),
+        stateDir,
+      };
+      if (isWithinFolder(folder, root)) {
+        if (!bestRoot || root.length > bestRoot.root.length) {
+          bestRoot = { ...baseRecord, matchedVia: 'root' };
+        }
+        continue;
+      }
+      for (const src of sources) {
+        const srcRoot = await fs.realpath(src.root).catch(() => path.resolve(src.root));
+        if (!isWithinFolder(folder, srcRoot)) continue;
+        if (!bestSource || srcRoot.length > bestSource.matchLen) {
+          bestSource = {
+            matchLen: srcRoot.length,
+            project: { ...baseRecord, matchedVia: 'source', matchedSource: { ...src, root: srcRoot } },
+          };
+        }
       }
     }
-    if (best) return best;
+    if (bestRoot) return bestRoot;
+    if (bestSource) return bestSource.project;
   }
   return null;
 }
@@ -126,7 +152,13 @@ export async function graphCli(args: string[]): Promise<number> {
   const service = new WorkLayersService();
   try {
     const project = discovered
-      ? { id: discovered.id, root: discovered.root, name: discovered.name, ...(discovered.sources ? { sources: discovered.sources } : {}) }
+      ? {
+          id: discovered.id,
+          root: discovered.root,
+          name: discovered.name,
+          ...(discovered.workspace ? { workspace: true } : {}),
+          ...(discovered.sources ? { sources: discovered.sources } : {}),
+        }
       : { id: 'cli:' + path.basename(folder), root: folder, name: path.basename(folder) };
     const stateDir = values['state-dir'] ?? discovered?.stateDir;
     const coldPorts = createProjectGraphPorts(project, {
@@ -138,9 +170,16 @@ export async function graphCli(args: string[]): Promise<number> {
         return fail(2, 'Choose --max-tokens between 50 and 2000.');
       }
       const res = await service.digest(project, maxTokens, coldPorts);
+      const hasPathContext = Boolean(
+        project.workspace
+        || externalProjectSources({
+          root: project.root,
+          sources: (project.sources ?? []).map(s => ({ id: s.id, name: s.name ?? '', root: s.root })),
+        }).length > 0,
+      );
       if (values['hook-json']) {
         process.stdout.write(JSON.stringify(
-          res.hasPriorWork
+          (res.hasPriorWork || hasPathContext)
             ? {
                 hookSpecificOutput: {
                   hookEventName: 'SessionStart',

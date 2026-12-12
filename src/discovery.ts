@@ -1,5 +1,6 @@
 import { canonical, digest, requireThat } from '@rho-workspace/plugin-contracts';
 import { Capabilities, rhoSkillsForOperation, rhoWorkspaceSkill } from './capabilities.js';
+import { externalProjectSources, projectKindOf } from './project-paths.js';
 import { servedOperationSkill } from './skill-registry.js';
 import { protocol } from './protocol.js';
 import { schemaClosure } from './protocol-discovery.js';
@@ -52,7 +53,7 @@ const compactOutputSchema = (raw: any, definitions: Record<string, any>): Record
 };
 const workspaceSkillMethods = new Set([...rhoWorkspaceSkill.requires, 'capability.configure']);
 export const applicationEffects: Record<string, string> = Object.fromEntries([
-  ...['session.instructions', 'extension.list', 'extension.describe', 'extension.content', 'extension.read', 'protocol.describe', 'protocol.validate', 'project.entries', 'graph.read', 'capability.list', 'skill.list', 'skill.read', 'action.lookup', 'action.observe', 'action.output', 'action.list', 'composition.read', 'observation.snapshot', 'interaction.selection.read', 'workspace.observe', 'task.map.read'].map(m => [m, 'read']),
+  ...['session.instructions', 'extension.list', 'extension.describe', 'extension.content', 'extension.read', 'protocol.describe', 'protocol.validate', 'project.entries', 'project.paths', 'graph.read', 'capability.list', 'skill.list', 'skill.read', 'action.lookup', 'action.observe', 'action.output', 'action.list', 'composition.read', 'observation.snapshot', 'interaction.selection.read', 'workspace.observe', 'task.map.read'].map(m => [m, 'read']),
   ...['composition.put', 'view.close', 'capability.configure', 'composition.apply', 'composition.undo', 'composition.delete', 'view.protection.set', 'interaction.selection.set', 'selection.set', 'workspace.enhance', 'task.map.declare', 'task.map.present', 'task.map.respond'].map(m => [m, 'metadata']),
   ...['workspace.save', 'workspace.export', 'workspace.restore', 'action.export', 'capture.export'].map(m => [m, 'file']),
   ...['extension.call', 'extension.install', 'extension.manage', 'extension.market.change', 'action.retry', 'action.cancel'].map(m => [m, 'native']),
@@ -69,11 +70,20 @@ export class Discovery {
     const caller = this.bindings.find(b => b.principal === this.principal.id && b.attachment?.taskId === this.route?.taskId && b.attachment?.role === role);
     if (role === 'presentation') requireThat(caller && this.route?.presenter?.bindingId === caller.id, 'scope', 'Only the currently assigned presenter may observe its capability projection.');
     const authorizationRef = digest(canonical({ principal: this.principal.id, methods: [...this.principal.methods].sort(), profile: this.principal.profile ?? null, pluginFilter: this.principal.pluginFilter ?? null, project: this.project.id, configuration: state, route: this.route, callerBindingId: caller?.id ?? null }));
-    const scopeHint = { projectId: this.project.id, taskId: this.route?.taskId ?? null, compositionId: this.route?.compositionId ?? null, callerBindingId: caller?.id ?? null };
+    const externalSources = externalProjectSources(this.project).slice(0, 32);
+    const scopeHint = {
+      projectId: this.project.id,
+      taskId: this.route?.taskId ?? null,
+      compositionId: this.route?.compositionId ?? null,
+      callerBindingId: caller?.id ?? null,
+      projectRoot: this.project.root,
+      projectKind: projectKindOf(this.project),
+      ...(externalSources.length ? { sources: externalSources } : {}),
+    };
     const objects = new Map<string, any>(), entries: any[] = [];
     const make = (kind: string, content: any) => { const ref = digest(canonical(content)); objects.set(ref, { ref, kind, content }); return ref; };
     for (const operation of await capabilities.operationStatus(this.principal, state)) {
-      if (operation.method.startsWith('session.') || (operation.method.startsWith('project.') && operation.method !== 'project.entries')) continue;
+      if (operation.method.startsWith('session.') || (operation.method.startsWith('project.') && operation.method !== 'project.entries' && operation.method !== 'project.paths')) continue;
       if (!operation.authorized || operation.state !== 'available' || metadata.has(operation.method)) continue;
       if (role === 'presentation' && !['workspace.observe', 'workspace.enhance'].includes(operation.method)) continue;
       if (role !== 'presentation' && ['workspace.observe', 'workspace.enhance'].includes(operation.method)) continue;

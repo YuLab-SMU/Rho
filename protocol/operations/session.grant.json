@@ -119,6 +119,7 @@
             "object.read",
             "observation.snapshot",
             "project.entries",
+            "project.paths",
             "protocol.describe",
             "protocol.validate",
             "requirements.check",

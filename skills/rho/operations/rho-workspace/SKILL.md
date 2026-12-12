@@ -8,6 +8,11 @@ description: Use the Rho workspace safely: discover capabilities, preserve reque
 Start with rho_index: select an owner or search, then rho_resolve only the operations
 needed now. Use rho_call with the complete contractRef. The private connection supplies
 the project; discovery never grants additional authority or starts a runtime.
+Check `scopeHint` from `rho_index` (`projectRoot`, `projectKind`, `sources`) — or call
+`project.paths` for full source status and configured remote compute places — before
+writing outputs when a project mounts external source folders, runs in a managed workspace,
+or targets a remote server. Write generated outputs and `project-notes.md` inside `projectRoot`
+using project-relative paths, and tell the person plainly if a path they name lies outside it.
 Use the operation Skill that matches the work. `rho.studio-layout` governs
 `composition.*` and `view.close`, `rho.person-files` governs the person's folder,
 `rho.task-map` governs task-map state, and `rho.analysis-run` governs live-session

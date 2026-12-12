@@ -77,9 +77,10 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
     sourceSelectionIds: { type: 'array', items: text, minItems: 1, maxItems: 32, uniqueItems: true },
     changeId: text,
   }, ['name']),
-  // The person's own view of their selected folders: bounded one-level entries and
-  // opening one text file as a document in front of them.
+  // The person's own view of their selected folders: bounded one-level entries,
+  // canonical project path map, and opening one text file as a document in front of them.
   'project.entries': obj({ ...project, path: { type: 'string', minLength: 1, maxLength: 1024 } }, ['projectId']),
+  'project.paths': obj(project),
   'project.openFile': obj({ ...project, path: { type: 'string', minLength: 1, maxLength: 1024 }, compositionId: text, expectedVersion: integer, changeId: text }),
   // What this project is running: a bounded summary a person may read.
   'project.runs': obj({ ...project, limit: { type: 'integer', minimum: 1, maximum: 50 } }, ['projectId']),
@@ -214,7 +215,7 @@ operations['view.observations.read'] = presentationSchemas.VisibilityReadInput;
 for (const [method, schema] of Object.entries({ 'workspace.observe': enhancementSchemas.PresentationReadInput, 'workspace.enhance': enhancementSchemas.EnhanceInput, 'capability.index': discoverySchemas.IndexInput, 'capability.resolve': discoverySchemas.ResolveInput })) operations[method] = schema;
 operations['task.routing.put'] = { ...routeSchemas.RouteInput };
 operations['session.grant'].properties.profile = { enum: ['layered-business', 'layered-presentation'] };
-operations['session.grant'].properties.methods.items = { enum: Object.keys(operations).filter(m => !m.startsWith('session.') && !m.startsWith('conversation.') && !m.startsWith('capture.') && (!m.startsWith('project.') || m === 'project.entries')).sort() };
+operations['session.grant'].properties.methods.items = { enum: Object.keys(operations).filter(m => !m.startsWith('session.') && !m.startsWith('conversation.') && !m.startsWith('capture.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths')).sort() };
 
 const documentSchema = ownerSchema('documents', 'documentSchema');
 const documentSummarySchema = ownerSchema('documents', 'documentSummarySchema');
@@ -402,7 +403,23 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   'protocol.validate': response({ method: text, valid: { type: 'boolean' }, problems: array(response({ path: text, keyword: text, message: text, fix: text })), requires: array(text) }),
   // A passing check carries no remedy, so the remedy is a possibly-empty string.
   'project.doctor': response({ ok: { type: 'boolean' }, checks: array(response({ id: text, state: { enum: ['ok', 'warn', 'fail'] }, detail: text, remedy: { type: 'string' } })), intent: { anyOf: [response({ id: text, methods: array(text), missing: array(text), ready: { type: 'boolean' } }), { type: 'null' }] } }),
-  'project.entries': response({ entries: array(response({ path: text, name: text, kind: { enum: ['file', 'folder'] }, bytes: integer, hidden: { type: 'boolean' }, modifiedAt: { type: 'string', format: 'date-time' } }, ['path', 'name', 'kind', 'bytes', 'hidden'])), total: integer, truncated: { type: 'boolean' }, roots: array(text), path: { type: 'string', maxLength: 1024 } }),
+  'project.entries': response({
+    entries: array(response({ path: text, name: text, kind: { enum: ['file', 'folder'] }, bytes: integer, hidden: { type: 'boolean' }, modifiedAt: { type: 'string', format: 'date-time' } }, ['path', 'name', 'kind', 'bytes', 'hidden'])),
+    total: integer, truncated: { type: 'boolean' }, roots: array(text), path: { type: 'string', maxLength: 1024 },
+    projectRoot: text,
+    sources: array(response({ id: text, alias: text, name: text, root: text }, ['id', 'alias', 'name', 'root'])),
+  }, ['entries', 'total', 'truncated', 'roots', 'path']),
+  'project.paths': response({
+    projectId: text,
+    name: text,
+    kind: { enum: ['folder', 'managed-workspace'] },
+    root: text,
+    rootExists: { type: 'boolean' },
+    notesPath: text,
+    sources: array(response({ id: text, alias: text, name: text, root: text, status: { enum: ['available', 'missing', 'moved'] } }, ['id', 'alias', 'name', 'root', 'status'])),
+    remotePlaces: array(response({ placeId: text, label: text, via: { enum: ['ssh', 'serverctl'] }, destination: text, folder: text, defaultFor: array({ enum: ['r', 'python'] }) }, ['placeId', 'label', 'via', 'destination', 'folder', 'defaultFor'])),
+    conventions: response({ outputsGoIn: { const: 'root' }, notesLinksBase: { const: 'root' }, sourceAddressing: text }, ['outputsGoIn', 'notesLinksBase', 'sourceAddressing']),
+  }, ['projectId', 'name', 'kind', 'root', 'rootExists', 'notesPath', 'sources', 'remotePlaces', 'conventions']),
   'session.browser.pair': response({ code: text, expiresAt: text }),
   'session.browser.revoke': response({ sessionId: text, revoked: { type: 'boolean' } }),
   'conversation.start': response({ conversation: conversationSummary, turn: conversationTurn }),
@@ -426,10 +443,15 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   'graph.read': response({
     mode: { enum: ['overview', 'node', 'support', 'search'] },
     revision: text,
+    paths: response({
+      kind: { enum: ['folder', 'managed-workspace'] },
+      root: text,
+      sources: array(response({ id: text, alias: text, name: text, root: text }, ['id', 'alias', 'name', 'root'])),
+    }, ['kind', 'root']),
     truncated: { type: 'boolean' },
     nextCursor: { anyOf: [text, { type: 'null' }] },
     topology: text,
-  }),
+  }, ['mode', 'revision', 'truncated', 'nextCursor', 'topology']),
   'project.graph.read': response({
     revision: text,
     turns: array(record),
@@ -598,7 +620,8 @@ export const descriptions = {
   'project.runs': 'Report what this project has run and what it is running: one bounded summary per operation with its execution state, accepted time, author kind, the artifact paths its plan declared, whether each of those files is on disk now, whether the producer wrote a completion inventory, and the recorded integrity and domain states. A declaration, a file on disk and a verified artifact are separate facts. It carries no request body, no code and no output text, and starts nothing.',
   'protocol.validate': 'Check one operation body against its versioned schema without executing it: the same checks the server applies, reported with the edit each problem needs. Use it before a write whose shape is uncertain; it changes nothing and starts nothing.',
   'project.doctor': 'Report whether this project can actually do work right now: Core binary, Rscript, write access to the project and state folders, plugin selection, Host socket and unfinished runs. Each check carries the next action when it does not pass. It starts no Host and changes nothing.',
-  'project.entries': 'List one level of a folder in this project: ordinary files and folders, bounded and confined to that folder, excluding owner state. The project folder lists the source folders it works in as @<sourceId> entries, which descend like any other folder. Listing reads no file contents and starts no runtime.',
+  'project.entries': 'List one level of a folder in this project: ordinary files and folders, bounded and confined to that folder, excluding owner state. At the project root, attached external source folders appear as @<sourceId> entries alongside projectRoot and sources metadata, and descend like any other folder. Listing reads no file contents and starts no runtime.',
+  'project.paths': 'Read the canonical path map for this project without starting any runtime: working root directory (where generated scripts, results, Notebook sessions and project-notes.md belong), project kind (folder vs managed-workspace), attached external source folders (@<sourceId> aliases, real disk roots and availability status), configured remote compute places, and addressing conventions.',
   'project.openFile': 'Open one text file from the selected project as a document and place it in the person\'s own layout in one conditional step, so a person can see and edit their own source files without an Agent. Accepts a project-relative path or the @<sourceId>/<path> reference the listing returns; it executes nothing.',
   'requirements.check': 'Probe only the explicitly declared R packages with bounded base R; no Core Host or project script starts.',
   'data.compare': 'Join two explicit table versions using declared keys, namespaces, fields and join policy. Scientific comparability remains the project responsibility.',

@@ -317,7 +317,7 @@ export async function toolCli(args: string[]): Promise<number> {
   const asked = path.resolve(values.project ?? process.cwd());
   const folder = await fs.realpath(asked).catch(() => null);
   if (!folder) return fail(1, `There is no folder ${asked}.`);
-  const search = await findProject(folder, values['state-dir'] ? path.resolve(values['state-dir']) : null);
+  const search = await findProject(folder, values['state-dir'] ? path.resolve(values['state-dir']) : null, { includeSources: true });
   if (!search.found) return fail(search.code, search.message);
   await warnIfStaleService(search.found.state);
   let file: string;

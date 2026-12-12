@@ -72,6 +72,57 @@
         "type": "string",
         "minLength": 1
       },
+      "paths": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "folder",
+              "managed-workspace"
+            ]
+          },
+          "root": {
+            "type": "string",
+            "minLength": 1
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "alias": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "root": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id",
+                "alias",
+                "name",
+                "root"
+              ],
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "root"
+        ],
+        "additionalProperties": true
+      },
       "truncated": {
         "type": "boolean"
       },

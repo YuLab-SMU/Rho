@@ -20,6 +20,7 @@ The person sees this folder in Rho, a workspace in their web browser. To open it
     rho open
 
 To work in it as an Agent, use Rho's tools rather than these files:
+- \`rho paths --project .\` / \`project.paths\`: inspect this project's working root, attached external source folders (\`@<id>\`) and configured remote compute places without starting any runtime.
 - \`rho graph digest\` / \`rho tool graph_read --as NAME\`: orient on work lines, multi-session history, stale notes claims and file lineage before scanning folders.
 - \`rho tool index --as NAME\` and \`rho tool skills --as NAME\` (\`rho tool --help\`): call Rho's tools and read canonical operation Skills from your shell now.
 - \`rho connect . --as NAME\`: add Rho as an MCP server to your client for new sessions.

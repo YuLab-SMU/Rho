@@ -1,5 +1,5 @@
 import { projectPath, commandFiles, buildWorkGraph } from './work-graph.js';
-import { notesInstructions, projectNotesPath, projectSourcesInstructions } from './project-notes.js';
+import { notesInstructions, projectNotesPath, projectPathsInstructions } from './project-notes.js';
 import { uiContextPrompt, type UiContext, type UiLocation } from './ui-context.js';
 import { addSpend, describeLimits, describable, fileFacts, figureContext, raster, type Cost, type FileDescription, type MadeStep, type Spend, type Strategy } from './file-describer.js';
 import { agentTurnLimit, displayCommand, toolActivity } from './conversation-presentation.js';
@@ -947,8 +947,8 @@ export class Conversations {
       const notesBlock = process.env.RHO_DISABLE_NOTES_INSTRUCTIONS === '1'
         ? ''
         : notesInstructions(c.id, { notebook: !!this.ports.notebook?.(), workGraph: process.env.RHO_DISABLE_WORK_GRAPH !== '1' });
-      const sourcesBlock = projectSourcesInstructions(project);
-      const instructions = [notesBlock, sourcesBlock, digestBlock].filter(Boolean).join('\n\n');
+      const pathsBlock = projectPathsInstructions(project);
+      const instructions = [notesBlock, pathsBlock, digestBlock].filter(Boolean).join('\n\n');
       const common = { cwd: project.root, mcpServers, limits: this.limits, sessionId: c.acpSessionId, ...(!c.acpSessionId && c.forkFrom ? { forkFrom: c.forkFrom } : {}), config: c.config, instructions, ...observed };
       // A conversation started before Rho kept its ACP command uses the one named at this start.
       const command = generic(c.backend) ? c.acpCommand ?? (c.backend === 'acp' ? this.config.acpCommand : undefined) : undefined;
