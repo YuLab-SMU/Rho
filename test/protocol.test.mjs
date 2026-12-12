@@ -27,6 +27,7 @@ test('every published disk operation compiles standalone with Ajv once shared.js
   const shared = JSON.parse(await fs.readFile(new URL('../protocol/' + index.shared.path, import.meta.url), 'utf8'));
   assert.equal(shared.$id, 'shared.json');
   const ajv = new Ajv({ strict: false, allowUnionTypes: true, allErrors: true });
+  ajv.addFormat('date-time', true);
   ajv.addSchema(shared);
   for (const [method, entry] of Object.entries(index.operations)) {
     const doc = JSON.parse(await fs.readFile(new URL('../protocol/' + entry.path, import.meta.url), 'utf8'));
@@ -44,6 +45,19 @@ test('every published disk operation compiles standalone with Ajv once shared.js
     const envelopeSchema = { type: 'object', additionalProperties: false, required: ['apiVersion', 'ok', 'value'], properties: { apiVersion: { const: '2.0' }, ok: { const: true }, value: opDoc.outputSchema } };
     assert.ok(ajv.validate(envelopeSchema, fixture.envelope), fixture.state + ': ' + JSON.stringify(ajv.errors));
   }
+});
+
+test('generated contract artifacts remain deduplicated within size budgets', async () => {
+  const ownersDist = (await fs.stat(new URL('../dist/contracts/owners.generated.js', import.meta.url))).size;
+  assert.ok(ownersDist <= 600 * 1024, `dist/contracts/owners.generated.js exceeded 600 KiB (${ownersDist} bytes)`);
+  const contractTypes = (await fs.stat(new URL('../src/contracts/contract.generated.ts', import.meta.url))).size;
+  assert.ok(contractTypes <= 400 * 1024, `src/contracts/contract.generated.ts exceeded 400 KiB (${contractTypes} bytes)`);
+  const opsDir = new URL('../protocol/operations/', import.meta.url);
+  let opsBytes = 0;
+  for (const name of await fs.readdir(opsDir)) {
+    if (name.endsWith('.json')) opsBytes += (await fs.stat(new URL(name, opsDir))).size;
+  }
+  assert.ok(opsBytes <= 1200 * 1024, `protocol/operations/*.json exceeded 1200 KiB (${opsBytes} bytes)`);
 });
 test('inert response states conform to the served contract and retain real failure/unknown facts', async () => {
   const fixtures = JSON.parse(await fs.readFile(new URL('../protocol/fixtures/states.json', import.meta.url), 'utf8'));

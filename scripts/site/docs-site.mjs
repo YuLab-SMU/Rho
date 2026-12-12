@@ -278,6 +278,46 @@ const withheld = [
   ...[...WITHHELD_DIRS].filter((dir) => existsSync(join(docsDir, dir))).map((dir) => `${dir}/`),
 ];
 
+const MAX_UNREFERENCED_ASSET_BYTES = 500 * 1024;
+
+function findLargeUnreferencedAssets() {
+  if (!existsSync(docsAssetsDir)) return [];
+  const large = [];
+  const walkAssets = (dir) => {
+    for (const entry of readdirSync(dir).sort()) {
+      if (entry === '.DS_Store') continue;
+      const full = join(dir, entry);
+      const st = statSync(full);
+      if (st.isDirectory()) walkAssets(full);
+      else if (st.size > MAX_UNREFERENCED_ASSET_BYTES) {
+        const rel = toPosix(relative(docsAssetsDir, full));
+        if (!usedAssets.has(rel)) large.push({ rel, name: entry, bytes: st.size });
+      }
+    }
+  };
+  walkAssets(docsAssetsDir);
+  if (!large.length) return [];
+  const corpus = [];
+  const collectText = (dir) => {
+    if (!existsSync(dir)) return;
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry);
+      const st = statSync(full);
+      if (st.isDirectory()) collectText(full);
+      else if (/\.(md|mjs|js|ts|tsx|json|html|vue)$/.test(entry)) corpus.push(readFileSync(full, 'utf8'));
+    }
+  };
+  for (const rootFile of ['README.md', 'SETUP.md']) {
+    const p = join(repo, rootFile);
+    if (existsSync(p)) corpus.push(readFileSync(p, 'utf8'));
+  }
+  collectText(docsDir);
+  collectText(join(repo, 'skills'));
+  collectText(join(repo, 'scripts'));
+  const combined = corpus.join('\n');
+  return large.filter(item => !combined.includes(item.name));
+}
+
 if (process.argv.includes('--check')) {
   const existing = existsSync(navFile) ? JSON.parse(readFileSync(navFile, 'utf8')) : null;
   if (!existing) {
@@ -287,6 +327,13 @@ if (process.argv.includes('--check')) {
   const count = Object.values(existing.sections ?? {}).reduce((sum, list) => sum + list.length, 0);
   if (count !== published.size) {
     console.error(`Generated navigation covers ${count} pages, docs/ publishes ${published.size}.`);
+    process.exit(1);
+  }
+  const orphans = findLargeUnreferencedAssets();
+  if (orphans.length) {
+    for (const item of orphans) {
+      console.error(`docs/assets/${item.rel} (${(item.bytes / 1024).toFixed(0)} KiB) exceeds 500 KiB and has no references in docs/, skills/, scripts/ or README.md.`);
+    }
     process.exit(1);
   }
   console.log(`docs-site: ${published.size} documents covered, ${rewritten.length} links rewritten.`);

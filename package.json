@@ -62,6 +62,7 @@
     "recovery": "node scripts/recovery-acceptance.mjs",
     "build:service": "node scripts/build/clean-dist.mjs && node scripts/build/contract-owners.mjs && npm run build:protocol-artifact && node scripts/build/contract-types.mjs && tsc && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\" && node scripts/build/plugin-inventory.mjs",
     "build:web": "tsc -p tsconfig.web.json && vite build && node scripts/build/web-manifest.mjs",
+    "clean:work": "node scripts/build/clean-work.mjs",
     "dev": "node scripts/build/dev.mjs",
     "docs:assemble": "node scripts/site/docs-site.mjs",
     "docs:check": "node scripts/site/docs-site.mjs --check",
