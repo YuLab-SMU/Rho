@@ -58,9 +58,16 @@ switching never changes what is running.
   which open the panel beside the work.
 - Below 768 CSS px the sidebar is a drawer that also lists the places, the bar names only where the
   tab is, and the panel is a sheet over the page.
-- **Explicit URL addressing and Export capture**: read-only hash fragments accept `project`, `page`,
-  `workspace`, `conversation`, `panel` (`none|agent|notes`), `replayAt` (epoch ms), and `chrome`
-  (`full|stage`, hiding the sidebar and topbar for clean stage captures). On the local machine
+- **Explicit URL addressing, Agent Visual Lens and Export capture**: read-only hash fragments accept `project`, `page`,
+  `workspace`, `conversation`, `panel` (`none|agent|notes`), `replayAt` (epoch ms), `chrome`
+  (`full|stage`, hiding the sidebar and topbar for clean stage captures), plus read-only focus keys
+  `view` (activates and scrolls to a `[data-rho-view-id]` Studio view without altering saved layouts),
+  `note` (expands and scrolls to a sticky note anchor), and `lines` (scrolls an editor read-only to a line range).
+  While a local tab (`browser:local`) is visible, a debounced observer (`web/visual-lens.ts`, disabled in headless
+  renderers via `window.__rhoVisualRenderer`) syncs its active address, viewport, theme and bounded DOM/Shadow-DOM/iframe
+  visual tree (`<= 8 KiB`) into server memory via `visual.session.sync` so external Agents calling `rho_visual_read`,
+  `visual.read`, or `rho visual tree|shot|live` can inspect what the person currently sees (or fall back honestly to
+  the warm headless renderer). On the local machine
   (`browser:local` only; absent from `--pair` links and Agent grants), the topbar **Export** menu
   calls `capture.export` to save a 2× PNG snapshot, clean-stage PNG, or read-only conversation replay
   GIF/MP4 into an exclusive folder under `exports/captures/<exportId>/` beside a redacted

@@ -6,6 +6,7 @@ import type { InstalledExtension } from '../src/extensions.js';
 import { runtimeExtensionProps } from '../src/extension-view.js';
 import type { ExtensionMarket } from '../src/extension-markets.js';
 import { ExtensionMarkets } from './extension-markets.js';
+import { buildIframeVisualProbeSnippet, registerVisualFrameProbe, type VisualFrameProbeResult } from './visual-bridge.js';
 
 // The frame shares no origin, storage or credentials with the application. Its
 // only application entry is its own plugin's declared operations at this digest.
@@ -21,11 +22,25 @@ export function ExtensionView({ client, projectId, plugin, viewId }: { client: B
   useEffect(() => {
     if (!html) return;
     const token = crypto.randomUUID(); let active = true, initialized = false, pending = 0;
-    const bridge = `<script>(()=>{const token=${JSON.stringify(token)},waiting=new Map();let next=0;window.rho={call:(operation,input={},changeId=crypto.randomUUID())=>new Promise((resolve,reject)=>{const id=++next,timer=setTimeout(()=>{waiting.delete(id);reject(new Error('No reply received. Keep changeId '+changeId+' and observe the original invocation.'))},60000);waiting.set(id,{resolve,reject,timer});parent.postMessage({type:'rho-plugin-call',token,id,operation,input,changeId},'*')})};addEventListener('message',event=>{if(event.source!==parent||event.data?.token!==token||event.data?.type!=='rho-plugin-reply')return;const p=waiting.get(event.data.id);if(!p)return;waiting.delete(event.data.id);clearTimeout(p.timer);event.data.error?p.reject(new Error(event.data.error)):p.resolve(event.data.value)});const size=()=>parent.postMessage({type:'rho-plugin-size',token,height:document.documentElement.scrollHeight},'*');addEventListener('load',size);new ResizeObserver(size).observe(document.documentElement);})();<\/script>`;
+    const visualProbes = new Map<string, (report: VisualFrameProbeResult) => void>();
+    const probeSnippet = buildIframeVisualProbeSnippet(JSON.stringify(token));
+    const bridge = `<script>(()=>{const token=${JSON.stringify(token)},waiting=new Map();let next=0;window.rho={call:(operation,input={},changeId=crypto.randomUUID())=>new Promise((resolve,reject)=>{const id=++next,timer=setTimeout(()=>{waiting.delete(id);reject(new Error('No reply received. Keep changeId '+changeId+' and observe the original invocation.'))},60000);waiting.set(id,{resolve,reject,timer});parent.postMessage({type:'rho-plugin-call',token,id,operation,input,changeId},'*')})};addEventListener('message',event=>{if(event.source!==parent||event.data?.token!==token||event.data?.type!=='rho-plugin-reply')return;const p=waiting.get(event.data.id);if(!p)return;waiting.delete(event.data.id);clearTimeout(p.timer);event.data.error?p.reject(new Error(event.data.error)):p.resolve(event.data.value)});const size=()=>parent.postMessage({type:'rho-plugin-size',token,height:document.documentElement.scrollHeight},'*');addEventListener('load',size);new ResizeObserver(size).observe(document.documentElement);${probeSnippet}})();<\/script>`;
+    const unregisterProbe = registerVisualFrameProbe(frame.current, (timeoutMs: number) => new Promise<VisualFrameProbeResult>(resolve => {
+      if (!active || !frame.current?.contentWindow || !initialized) { resolve({ state: 'unbridged' }); return; }
+      const probeId = crypto.randomUUID();
+      const timer = window.setTimeout(() => { visualProbes.delete(probeId); resolve({ state: 'timeout' }); }, timeoutMs);
+      visualProbes.set(probeId, report => { window.clearTimeout(timer); resolve(report); });
+      frame.current.contentWindow.postMessage({ type: 'rho-visual-probe', token, probeId }, '*');
+    }));
     const message = async (event: MessageEvent) => {
       if (!active || event.source !== frame.current?.contentWindow) return;
       if (event.data?.type === 'rho-html-ready' && !initialized) { initialized = true; frame.current?.contentWindow?.postMessage({ type: 'rho-html-page', html: /<head[\s>]/i.test(html) ? html.replace(/<head[^>]*>/i, match => match + bridge) : bridge + html }, '*'); return; }
       const data = event.data;
+      if (data?.type === 'rho-visual-report' && data.token === token && typeof data.probeId === 'string') {
+        const done = visualProbes.get(data.probeId);
+        if (done) { visualProbes.delete(data.probeId); done(data.report ?? { state: 'ok' }); }
+        return;
+      }
       if (data?.type === 'rho-plugin-size' && data.token === token) { const wanted = Math.ceil(Number(data.height)); if (Number.isFinite(wanted)) setHeight(Math.min(900, Math.max(200, wanted))); return; }
       if (data?.type !== 'rho-plugin-call' || data.token !== token) return;
       const reply = (result: object) => { if (active) frame.current?.contentWindow?.postMessage({ type: 'rho-plugin-reply', token, id: data.id, ...result }, '*'); };
@@ -35,7 +50,7 @@ export function ExtensionView({ client, projectId, plugin, viewId }: { client: B
       catch (e) { reply({ error: e instanceof Error ? e.message : String(e) }); }
       finally { pending--; }
     };
-    window.addEventListener('message', message); return () => { active = false; window.removeEventListener('message', message); };
+    window.addEventListener('message', message); return () => { active = false; unregisterProbe(); visualProbes.clear(); window.removeEventListener('message', message); };
   }, [html, client, projectId, plugin.id, plugin.digest, attempt]);
   return <div className="extension-view">{error ? <p role="alert">{error} <button onClick={() => retry(x => x + 1)}>Retry</button></p> : !html ? <p role="status">Opening plugin…</p> : <iframe key={attempt + ':' + plugin.digest} ref={frame} title={plugin.title} src="/extension-frame.html" sandbox="allow-scripts allow-forms" style={{ height }} />}</div>;
 }

@@ -39,6 +39,8 @@ import type { FigureAsk, FigureTableDataset } from '@rho-workspace/plugin-figure
 import { ActionButton, AnchoredPopover, easings, HoldButton, RollingNumber, springs } from './ui/index.js';
 import { initTheme, themeModes, themePresets, useTheme } from './theme.js';
 import { ThemeSwitcher } from './theme-switcher.js';
+import { useVisualLensSync } from './visual-lens.js';
+import type { VisualPage } from '../src/visual/types.js';
 import './theme.css';
 import './ui/ui.css';
 import './themes.css';
@@ -68,6 +70,9 @@ interface HashAddress {
   panel: 'none' | 'agent' | 'notes' | null;
   replayAt: number | null;
   chrome: 'full' | 'stage';
+  view: string | null;
+  note: string | null;
+  lines: string | null;
 }
 function parseAddress(hash = location.hash): HashAddress {
   const params = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
@@ -75,6 +80,9 @@ function parseAddress(hash = location.hash): HashAddress {
   const rawPanel = params.get('panel');
   const rawReplayAt = params.get('replayAt');
   const rawWorkspace = params.get('workspace');
+  const rawView = params.get('view');
+  const rawNote = params.get('note');
+  const rawLines = params.get('lines');
   return {
     project: params.get('project'),
     page: rawPage && validHashPages.has(rawPage) ? rawPage : null,
@@ -83,6 +91,9 @@ function parseAddress(hash = location.hash): HashAddress {
     panel: rawPanel === 'none' || rawPanel === 'agent' || rawPanel === 'notes' ? rawPanel : null,
     replayAt: rawReplayAt !== null && /^\d+$/.test(rawReplayAt) ? Number(rawReplayAt) : null,
     chrome: params.get('chrome') === 'stage' ? 'stage' : 'full',
+    view: rawView && /^[A-Za-z0-9._:@-]{1,128}$/.test(rawView) ? rawView : null,
+    note: rawNote && /^[A-Za-z0-9._:@-]{1,128}$/.test(rawNote) ? rawNote : null,
+    lines: rawLines && /^[1-9][0-9]{0,5}(?:-[1-9][0-9]{0,5})?$/.test(rawLines) ? rawLines : null,
   };
 }
 // Addresses identify retained records, never credentials or an instruction to run work.
@@ -185,6 +196,10 @@ function App() {
   const [replayTimeline, setReplayTimeline] = useState(false);
   const pendingReplayAt = useRef<{ process: string; at: number } | null>(null);
   const [chrome, setChrome] = useState<'full' | 'stage'>(() => parseAddress().chrome);
+  const [deepLinkFocus, setDeepLinkFocus] = useState<{ view: string | null; note: string | null; lines: string | null }>(() => {
+    const parsed = parseAddress();
+    return { view: parsed.view, note: parsed.note, lines: parsed.lines };
+  });
   const [stepsSlot, setStepsSlot] = useState<HTMLDivElement | null>(null);
   // The layout commands the workspace offers for its focused view.
   const [layoutCommands, setLayoutCommands] = useState<CommandGroup | null>(null);
@@ -245,19 +260,22 @@ function App() {
       else if (initial && !current.current) live();
       return;
     }
-    const explicit = !!(target.page || target.workspace || target.panel || target.replayAt !== null);
+    const explicit = !!(target.page || target.workspace || target.panel || target.replayAt !== null || target.view || target.note || target.lines);
     if (!current.current || current.current.id !== chosen.id) {
       chooseProject(chosen, !explicit, !target.project);
     }
+    setDeepLinkFocus({ view: target.view, note: target.note, lines: target.lines });
     if (target.workspace) {
-      setCompositionId(target.workspace); setOpenView(''); setOpenFollowed(false); setOverview(false); setScreen('project');
+      setCompositionId(target.workspace); setOpenView(target.view ?? ''); setOpenFollowed(false); setOverview(false); setScreen('project');
     } else if (target.page === 'studio') {
       const nextComp = target.conversation ? processComposition(target.conversation) : defaultWorkspace;
-      setCompositionId(nextComp); setOpenView(''); setOpenFollowed(false); setOverview(false); setScreen('project');
+      setCompositionId(nextComp); setOpenView(target.view ?? ''); setOpenFollowed(false); setOverview(false); setScreen('project');
     } else if (target.page === 'plugins') {
       setScreen('plugins');
     } else if (target.page) {
       setOverview(true); setScreen('project'); setSection(target.page as Section);
+    } else if (target.view) {
+      setOpenView(target.view);
     }
     if (target.conversation && !link) {
       setSelectedConversation(target.conversation);
@@ -1207,6 +1225,55 @@ function App() {
   const prevPlaceIdx = useRef(currentPlaceIdx);
   const pageDir = currentPlaceIdx === prevPlaceIdx.current ? 0 : currentPlaceIdx > prevPlaceIdx.current ? 1 : -1;
   useEffect(() => { prevPlaceIdx.current = currentPlaceIdx; }, [currentPlaceIdx]);
+  // Read-only visual deep-link focus: scroll a requested view, sticky note or editor line range into view
+  // without mutating compositions or documents.
+  useEffect(() => {
+    if (phase !== 'live' || (!deepLinkFocus.view && !deepLinkFocus.note && !deepLinkFocus.lines)) return;
+    const timer = window.setTimeout(() => {
+      const scope = deepLinkFocus.view
+        ? document.querySelector<HTMLElement>(`[data-rho-view-id="${deepLinkFocus.view.replace(/"/g, '\\"')}"]`)
+        : document.getElementById('main');
+      if (deepLinkFocus.view && scope) {
+        scope.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+      if (deepLinkFocus.note) {
+        const escaped = deepLinkFocus.note.replace(/"/g, '\\"');
+        const noteEl = document.querySelector<HTMLElement>(`[data-annotation-id="${escaped}"], [data-note-id="${escaped}"]`);
+        if (noteEl) {
+          noteEl.scrollIntoView({ block: 'center', inline: 'nearest' });
+          if (noteEl.classList.contains('rho-sticky-pin') && !noteEl.classList.contains('is-open')) {
+            noteEl.click();
+          }
+        }
+      }
+      if (deepLinkFocus.lines) {
+        const startLine = Number(deepLinkFocus.lines.split('-')[0]);
+        const editorRoot = (scope ?? document).querySelector<HTMLElement>('.cm-editor');
+        const scroller = editorRoot?.querySelector<HTMLElement>('.cm-scroller');
+        if (scroller && Number.isFinite(startLine) && startLine > 1) {
+          const lineEl = editorRoot?.querySelector<HTMLElement>('.cm-line');
+          const lineHeight = lineEl ? Math.max(16, lineEl.getBoundingClientRect().height) : 20;
+          scroller.scrollTop = Math.max(0, (startLine - 2) * lineHeight);
+        }
+      }
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [phase, appPage, shownId, composition?.version, deepLinkFocus]);
+  const visualPage: VisualPage = validHashPages.has(appPage) ? (appPage as VisualPage) : 'overview';
+  useVisualLensSync({
+    enabled: !link && phase === 'live' && !!project && !project.missingRoot && screen !== 'home',
+    client,
+    projectId: project?.id ?? null,
+    page: visualPage,
+    workspace: studioOpen ? shownId : null,
+    conversationId: shownProcess || panelConversation || null,
+    panel: side === 'agent' ? 'agent' : side === 'notes' ? 'notes' : 'none',
+    replayAt: studioOpen ? replay.at : null,
+    chrome,
+    note: deepLinkFocus.note,
+    lines: deepLinkFocus.lines,
+    revisionKey: `${appPage}:${shownId}:${composition?.version ?? 0}:${side ?? 'none'}:${replay.at ?? 'now'}:${chrome}:${deepLinkFocus.view ?? ''}:${deepLinkFocus.note ?? ''}:${deepLinkFocus.lines ?? ''}`,
+  });
   return <ExternalConversationsContext.Provider value={snapshot && !link ? { projectId: snapshot.project.id, value: externalConversations } : null}><ShellContext.Provider value={shell}><StudioToolsContext.Provider value={studioTools}><StudioCollabContext.Provider value={studioCollab}><div className="application"
     data-rho-phase={phase} data-rho-screen={screen} data-rho-page={appPage} data-rho-project-id={project?.id ?? ''}
     data-rho-snapshot-loaded={snapshot && snapshot.project.id === project?.id ? 'true' : 'false'}

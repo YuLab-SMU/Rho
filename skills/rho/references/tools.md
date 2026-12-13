@@ -1,6 +1,6 @@
 # Calling Rho's tools without guessing
 
-Five MCP tools reach a default-granted project: `rho_graph_read` for zero-round-trip orientation on the project's layered work graph, plus the progressive-disclosure loop `rho_index`, `rho_resolve`, `rho_call`, `rho_read`.
+Six MCP tools reach a default-granted project: `rho_graph_read` for zero-round-trip orientation on the project's layered work graph, `rho_visual_read` for read-only Agent Visual Lens inspection (synced live browser tab or warm headless tree + multimodal image), plus the progressive-disclosure loop `rho_index`, `rho_resolve`, `rho_call`, `rho_read`.
 
 There are two Skill operation families. `skill.list` and `skill.read` expose immutable application and provider Skills (`rho.work-graph`, `rho.capture`, `rho.studio-layout`, `rho.analysis-run`, `kernel.session`, etc.). `skills.list`, `skills.read`, `skills.change` and `skills.undo` expose the mutable project Skill store (`.claude/skills/`). On a default layered connection, immutable operation Skills are reachable three ways from the same canonical source:
 - automatically bundled with resolved contracts via `rho_resolve`;
@@ -21,6 +21,18 @@ rho_graph_read {"query":"padj"}                   # bilingual / code / file / op
 ```
 
 From a shell without MCP loaded, run `rho graph digest [PROJECT_FOLDER]` (cold ≤ 350-token digest) or `rho tool graph_read '{}' --as NAME`.
+
+## 0b. `rho_visual_read`: inspect the rendered WebUI & live browser tab
+
+Call `rho_visual_read` when you need to see what the person is currently looking at in Rho, check active alerts/filters/sticky notes, or visually inspect a figure/layout pane without disturbing saved layouts or starting kernels:
+
+```json
+rho_visual_read {"mode":"tree"}                                       # <20ms synced DOM/Shadow-DOM/iframe tree (zero image tokens)
+rho_visual_read {}                                                    # live tab (or headless fallback): compact visual tree + WebP image block
+rho_visual_read {"page":"studio","workspace":"workspace","view":"v1"} # deep-link & crop a single Studio pane
+```
+
+From a shell without MCP loaded, run `rho visual tree|shot|live|doctor [PROJECT_FOLDER]` or `rho tool visual_read '{"mode":"tree"}' --as NAME [--out screen.webp]`.
 
 ## 1. `rho_index`: what may be done
 

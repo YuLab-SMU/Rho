@@ -163,6 +163,7 @@ const METHOD_LABELS: Record<string, string> = {
   'document.history': 'Read document history',
   'graph.read': 'Read work graph',
   'project.graph.read': 'Read work graph',
+  'visual.read': 'Inspected page visual',
   'data.page': 'Inspected table',
   'data.compare': 'Compared tables',
   'data.plot': 'Plotted table data',

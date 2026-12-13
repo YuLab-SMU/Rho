@@ -98,7 +98,13 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const brought = useRef('');
   // Following the Agent only changes what is shown; a view the person opens is also held, so a
   // newer layout keeps it. A view merely followed past is not kept beside its replacement.
-  useEffect(() => { if (openView && brought.current !== openView && byId.has(openView)) { brought.current = openView; if (following) bring(openView); else show(openView); } }, [openView, byId]);
+  useEffect(() => {
+    if (!openView) { brought.current = ''; return; }
+    if (brought.current !== openView && byId.has(openView)) {
+      brought.current = openView;
+      if (following) bring(openView); else show(openView);
+    }
+  }, [openView, byId]);
   const focused = order.includes(focus) ? focus : order[0] ?? '';
   const groups = root ? tabGroups(root) : [];
   const narrow = narrowWindow || (tight && groups.length > 1);

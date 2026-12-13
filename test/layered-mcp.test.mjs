@@ -144,8 +144,8 @@ test('WP2/WP3 Gate G1: single-page kernel.run resolve delivers contract first wi
   await service.agentConnection(p.id,'step-2',f2);
   c1=await connect(f1);
   const listed=await c1.listTools();
-  assert.deepEqual(listed.tools.map(t=>t.name),['rho_index','rho_resolve','rho_call','rho_read','rho_graph_read']);
-  assert.ok(Buffer.byteLength(JSON.stringify(listed.tools))<=3200,`5 compact MCP tool schemas (${Buffer.byteLength(JSON.stringify(listed.tools))} B) stay lean`);
+  assert.deepEqual(listed.tools.map(t=>t.name),['rho_index','rho_resolve','rho_call','rho_read','rho_graph_read','rho_visual_read']);
+  assert.ok(Buffer.byteLength(JSON.stringify(listed.tools))<=3900,`6 compact MCP tool schemas (${Buffer.byteLength(JSON.stringify(listed.tools))} B) stay lean`);
   const idx=await call(c1,'rho_index',{owner:'kernel'});
   const kr=idx.value.entries.find(e=>e.id==='kernel.run');
   assert.ok(kr,'kernel.run indexed');

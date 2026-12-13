@@ -43,6 +43,7 @@ loader's target and explicit native/install routes.
 | `rho.studio-layout` | `skills/rho/operations/rho-studio-layout/SKILL.md` | An Agent must open, arrange, close or recover person-visible Studio views |
 | `rho.capture` | `skills/rho/operations/rho-capture/SKILL.md` | Capturing verified WebUI screenshots, motion recordings or read-only ProcessStudio replays |
 | `rho.work-graph` | `skills/rho/operations/rho-work-graph/SKILL.md` | Orienting on a project's work lines, talks, claims and file provenance via `graph.read` / `rho graph` |
+| `rho.visual-lens` | `skills/rho/operations/rho-visual-lens/SKILL.md` | Inspecting the live browser tab or deep-linked WebUI visual tree and multimodal screenshots via `rho_visual_read` / `visual.read` / `rho visual` |
 
 Plugin Skills follow the same id-to-file convention. `documents.workspace`,
 `files.workspace`, `r.workspace`, `requirements.workspace`,
@@ -67,7 +68,7 @@ The public ids and file names have one rule. `owner.topic` is the id,
 served `name` and `source` fields make the rule inspectable. Project Skills use
 their directory name as `name` because they are not operation declarations.
 
-Studio layout, UI capture and the Layered Work Graph each carry their own operation Skill (`rho.studio-layout`, `rho.capture`, `rho.work-graph`). `graph.read` is strictly read-only and never wakes a Core Host, kernel or Agent process; Agents authorizing `graph.read` also receive direct `rho_graph_read` and SEP-2640 `skills/list` / `skills/get` discovery.
+Studio layout, UI capture, Agent Visual Lens and the Layered Work Graph each carry their own operation Skill (`rho.studio-layout`, `rho.capture`, `rho.visual-lens`, `rho.work-graph`). `graph.read` and `visual.read` are strictly read-only and never wake a Core Host, kernel or Agent process; Agents authorizing them receive direct `rho_graph_read`, `rho_visual_read` and SEP-2640 `skills/list` / `skills/get` discovery.
 
 The ownership boundary stays explicit. Rho owns application workflows and
 their package files. Rho-plugins owns plugin workflows and project Skill

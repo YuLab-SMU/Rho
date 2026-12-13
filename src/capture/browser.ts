@@ -52,6 +52,9 @@ export function buildHashFragment(address: CaptureAddress): string {
   if (address.panel) params.set('panel', address.panel);
   if (address.replayAt !== undefined && address.replayAt !== null) params.set('replayAt', String(Math.floor(address.replayAt)));
   if (address.chrome === 'stage') params.set('chrome', 'stage');
+  if (address.view) params.set('view', address.view);
+  if (address.note) params.set('note', address.note);
+  if (address.lines) params.set('lines', address.lines);
   return '#' + params.toString();
 }
 

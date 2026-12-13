@@ -136,11 +136,13 @@ alone (`selectedProjects`, as a folder chosen in the system dialog), kept across
 or an Agent still names folders inside its root. An earlier Rho refuses the full path, and the
 command says how to proceed.
 
-`rho tool index|resolve|call|read|graph_read [INPUT | -] --as NAME [--project FOLDER]` serves an Agent whose
+`rho tool index|resolve|call|read|graph_read|visual_read [INPUT | -] --as NAME [--project FOLDER] [--out FILE]` serves an Agent whose
 client cannot load the MCP server in the current session. It grants the project to session NAME
 as `rho connect` does (the same NAME keeps the same credential), starts `rho --mcp` on that grant
-for one call, and prints the tool's JSON reply, exiting 1 on an error reply. `rho tool list`
+for one call, and prints the tool's JSON reply (writing any multimodal image block to `--out FILE` when supplied), exiting 1 on an error reply. `rho tool list`
 prints the granted tools' input schemas. Work done this way is the Agent session's, as over MCP.
+
+`rho visual tree|shot|live|doctor [PROJECT_FOLDER]` exposes the read-only Agent Visual Lens directly from a shell: `tree` and `live` inspect the person's active synced browser tab visual tree (`< 20 ms`, zero Chromium launch when a live tab is open) or fall back to the server's idle-evicting warm headless renderer (`120 s` TTL); `shot --out FILE` writes a bounded WebP/PNG screenshot (`<= 1.5 MiB`) alongside the visual tree; `doctor` reports Chromium availability and active resource budgets.
 
 `--port`, `--rscript`, `--core`, `--plugins` and `--limits` are explicit
 operator selections; `RHO_RSCRIPT`, `RHO_CORE_BINARY` and `RHO_PYTHON` select

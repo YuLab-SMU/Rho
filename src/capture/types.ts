@@ -53,7 +53,8 @@ export type CapturePage =
   | 'notebook'
   | 'rho-skills'
   | 'files'
-  | 'plugins';
+  | 'plugins'
+  | 'processes';
 
 export type CaptureChrome = 'full' | 'stage';
 export type CapturePanel = 'none' | 'agent' | 'notes';
@@ -81,6 +82,9 @@ export interface CaptureAddress {
   panel?: CapturePanel;
   replayAt?: number | null;
   chrome?: CaptureChrome;
+  view?: string;
+  note?: string;
+  lines?: string;
 }
 
 export interface SettleExpectation {

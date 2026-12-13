@@ -48,20 +48,7 @@
         ]
       },
       "page": {
-        "enum": [
-          "overview",
-          "studio",
-          "graph",
-          "skills",
-          "review",
-          "agent",
-          "settings",
-          "console",
-          "notebook",
-          "rho-skills",
-          "files",
-          "plugins"
-        ]
+        "$ref": "shared.json#/definitions/page_134d8b9c"
       },
       "panel": {
         "enum": [

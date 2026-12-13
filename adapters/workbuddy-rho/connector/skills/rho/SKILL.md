@@ -28,11 +28,13 @@ Notebook, notes, and an Agent panel); and that Rho keeps running until `rho --st
 
 ## Work in the project: Rho's tools from your shell
 
-In WorkBuddy, call Rho's tools and Skills with `rho tool` (plus cold `rho graph digest` and `rho capture`). They use the same MCP server (`rho_graph_read`, `rho_index`, `rho_resolve`, `rho_call`, `rho_read`, and SEP-2640 `skills/list` & `skills/get`), under one grant for the project, and they work in this conversation:
+In WorkBuddy, call Rho's tools and Skills with `rho tool` (plus cold `rho graph digest`, `rho visual`, and `rho capture`). They use the same MCP server (`rho_graph_read`, `rho_visual_read`, `rho_index`, `rho_resolve`, `rho_call`, `rho_read`, and SEP-2640 `skills/list` & `skills/get`), under one grant for the project, and they work in this conversation:
 
 ```sh
 rho graph digest "<folder>"                                   # cold <=350-token work-graph overview
+rho visual tree "<folder>"                                    # live/rendered WebUI visual tree (DOM/Shadow-DOM/iframe)
 rho tool graph_read '{}' --as workbuddy --project "<folder>"  # work lines, stale claims and file lineage
+rho tool visual_read '{"mode":"tree"}' --as workbuddy --project "<folder>"
 rho tool skills --as workbuddy --project "<folder>"           # list canonical Rho & plugin Skills
 rho tool skills rho.capture --as workbuddy --project "<folder>"
 rho tool index --as workbuddy --project "<folder>"            # what may be done, and a catalogRef
@@ -57,6 +59,7 @@ with real replies.
   select points in a figure ([analysis](references/analysis.md)).
 - After connecting, read the immutable operation Skill that matches the work (`rho tool skills [ID] --as workbuddy`, or via `rho_resolve`).
   `rho.work-graph` covers orienting on work lines, stale claims and file lineage.
+  `rho.visual-lens` covers inspecting the live browser tab or rendered WebUI visual tree and screenshots (`rho visual` / `rho tool visual_read`).
   `rho.workspace` covers discovery and identity. `rho.studio-layout` covers Studio views,
   `rho.capture` covers `rho capture` screenshots/storyboards/motion/replays ([capture](references/capture.md)),
   `rho.person-files` covers the person's folder, `rho.task-map` covers task-map state,

@@ -469,6 +469,7 @@ export async function captureShot(options: ShotOptions): Promise<CaptureOutcome>
     const { browser, name: browserName, release: releaseBrowser } = await acquireCaptureBrowser(options.browser, options.browserInstance);
     try {
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, reducedMotion: 'reduce' });
+      await context.addInitScript(() => { (window as unknown as { __rhoVisualRenderer?: boolean }).__rhoVisualRenderer = true; });
       try {
         const page = await context.newPage();
         const getDiagnostics = attachDiagnostics(page);
@@ -560,6 +561,7 @@ export async function captureStoryboard(options: ScriptOptions): Promise<Capture
     const { browser, name: browserName, release: releaseBrowser } = await acquireCaptureBrowser(options.browser, options.browserInstance);
     try {
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, reducedMotion: 'reduce' });
+      await context.addInitScript(() => { (window as unknown as { __rhoVisualRenderer?: boolean }).__rhoVisualRenderer = true; });
       try {
         const page = await context.newPage();
         const getDiagnostics = attachDiagnostics(page);
@@ -712,6 +714,7 @@ export async function captureMotion(options: MotionOptions): Promise<CaptureOutc
     try {
       // Allow real transitions/motion for Mode B live capture.
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, reducedMotion: 'no-preference' });
+      await context.addInitScript(() => { (window as unknown as { __rhoVisualRenderer?: boolean }).__rhoVisualRenderer = true; });
       try {
         const page = await context.newPage();
         const getDiagnostics = attachDiagnostics(page);
@@ -957,6 +960,7 @@ export async function captureReplay(options: ReplayOptions): Promise<CaptureOutc
     const { browser, name: browserName, release: releaseBrowser } = await acquireCaptureBrowser(options.browser, options.browserInstance);
     try {
       const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: dpr, reducedMotion: 'reduce' });
+      await context.addInitScript(() => { (window as unknown as { __rhoVisualRenderer?: boolean }).__rhoVisualRenderer = true; });
       try {
         const page = await context.newPage();
         const getDiagnostics = attachDiagnostics(page);

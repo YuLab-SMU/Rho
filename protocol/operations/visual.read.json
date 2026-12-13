@@ -1,0 +1,427 @@
+{
+  "method": "visual.read",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "chrome": {
+        "enum": [
+          "full",
+          "stage"
+        ]
+      },
+      "conversationId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "dpr": {
+        "maximum": 2,
+        "minimum": 1,
+        "type": "number"
+      },
+      "format": {
+        "enum": [
+          "webp",
+          "png"
+        ]
+      },
+      "lines": {
+        "pattern": "^[1-9][0-9]{0,5}(?:-[1-9][0-9]{0,5})?$",
+        "type": "string"
+      },
+      "maxWidth": {
+        "maximum": 1920,
+        "minimum": 320,
+        "type": "integer"
+      },
+      "mode": {
+        "enum": [
+          "both",
+          "shot",
+          "tree"
+        ]
+      },
+      "note": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "page": {
+        "$ref": "shared.json#/definitions/page_134d8b9c"
+      },
+      "panel": {
+        "enum": [
+          "none",
+          "agent",
+          "notes"
+        ]
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "replayAt": {
+        "anyOf": [
+          {
+            "minimum": 0,
+            "type": "integer"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "target": {
+        "enum": [
+          "live",
+          "headless"
+        ]
+      },
+      "view": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "viewport": {
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "maximum": 1600,
+            "minimum": 240,
+            "type": "integer"
+          },
+          "width": {
+            "maximum": 1920,
+            "minimum": 320,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "workspace": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "address": {
+        "additionalProperties": true,
+        "properties": {
+          "chrome": {
+            "enum": [
+              "full",
+              "stage"
+            ]
+          },
+          "conversationId": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "hash": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "lines": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "page": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "panel": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "replayAt": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "view": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workspace": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "page",
+          "workspace",
+          "conversationId",
+          "panel",
+          "replayAt",
+          "chrome",
+          "view",
+          "note",
+          "lines",
+          "hash"
+        ],
+        "type": "object"
+      },
+      "capturedAt": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "diagnostics": {
+        "additionalProperties": true,
+        "properties": {
+          "browser": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "consoleErrors": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "httpErrorsTotal": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pageErrors": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "warmHit": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pageErrors",
+          "consoleErrors",
+          "httpErrorsTotal"
+        ],
+        "type": "object"
+      },
+      "image": {
+        "additionalProperties": true,
+        "properties": {
+          "bytes": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dataBase64": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "fallbackFrom": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "webp",
+              "png",
+              "jpeg"
+            ]
+          },
+          "height": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "mimeType": {
+            "enum": [
+              "image/webp",
+              "image/png",
+              "image/jpeg"
+            ]
+          },
+          "sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "width": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "mimeType",
+          "format",
+          "width",
+          "height",
+          "bytes",
+          "sha256",
+          "dataBase64"
+        ],
+        "type": "object"
+      },
+      "imageOmittedReason": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "liveSession": {
+        "additionalProperties": true,
+        "properties": {
+          "activeTabs": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "address": {
+            "type": "object"
+          },
+          "ageMs": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "connected": {
+            "type": "boolean"
+          },
+          "observedAt": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "stale": {
+            "type": "boolean"
+          },
+          "tabId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "theme": {
+            "type": "object"
+          },
+          "viewport": {
+            "type": "object"
+          },
+          "visible": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "connected",
+          "activeTabs"
+        ],
+        "type": "object"
+      },
+      "mode": {
+        "enum": [
+          "both",
+          "shot",
+          "tree"
+        ]
+      },
+      "partial": {
+        "type": "boolean"
+      },
+      "partialReason": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "pixelSource": {
+        "enum": [
+          "headless-hydrated",
+          "headless-render",
+          "none"
+        ]
+      },
+      "renderMs": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "settled": {
+        "type": "boolean"
+      },
+      "settledMs": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "source": {
+        "enum": [
+          "live-session",
+          "headless-render"
+        ]
+      },
+      "tree": {
+        "type": "object"
+      }
+    },
+    "required": [
+      "mode",
+      "source",
+      "capturedAt",
+      "renderMs",
+      "settled",
+      "partial",
+      "address",
+      "liveSession"
+    ],
+    "type": "object"
+  },
+  "description": "Read-only Agent Visual Lens: inspect the Rho WebUI as a compact Shadow-DOM/iframe visual semantic tree and/or rendered WebP/PNG screenshot. Defaults to target=\"live\" (hydrating from the person's active browser tab when open, or honestly falling back to headless-render) and mode=\"both\". Pass mode=\"tree\" for sub-20ms zero-image visual structure, or view/page/workspace/lines/note to inspect a specific deep-linked screen. Never starts Core Hosts, kernels or Agents."
+}

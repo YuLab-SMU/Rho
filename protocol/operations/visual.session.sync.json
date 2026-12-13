@@ -1,0 +1,155 @@
+{
+  "method": "visual.session.sync",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "address": {
+        "additionalProperties": false,
+        "properties": {
+          "activeViewId": {
+            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+            "type": "string"
+          },
+          "chrome": {
+            "enum": [
+              "full",
+              "stage"
+            ]
+          },
+          "conversationId": {
+            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+            "type": "string"
+          },
+          "lines": {
+            "pattern": "^[1-9][0-9]{0,5}(?:-[1-9][0-9]{0,5})?$",
+            "type": "string"
+          },
+          "note": {
+            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+            "type": "string"
+          },
+          "page": {
+            "$ref": "shared.json#/definitions/page_134d8b9c"
+          },
+          "panel": {
+            "enum": [
+              "none",
+              "agent",
+              "notes"
+            ]
+          },
+          "replayAt": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "workspace": {
+            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "tabId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "theme": {
+        "additionalProperties": false,
+        "properties": {
+          "palette": {
+            "maxLength": 40,
+            "minLength": 1,
+            "type": "string"
+          },
+          "scheme": {
+            "enum": [
+              "light",
+              "dark"
+            ]
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "tree": {
+        "type": "object"
+      },
+      "viewport": {
+        "additionalProperties": false,
+        "properties": {
+          "dpr": {
+            "maximum": 2,
+            "minimum": 1,
+            "type": "number"
+          },
+          "height": {
+            "maximum": 1600,
+            "minimum": 240,
+            "type": "integer"
+          },
+          "width": {
+            "maximum": 1920,
+            "minimum": 320,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
+      "visible": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "projectId",
+      "tabId",
+      "visible",
+      "viewport",
+      "address"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "activeTabs": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "staleAfterMs": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "synced": {
+        "const": true
+      },
+      "tabId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "synced",
+      "tabId",
+      "activeTabs",
+      "staleAfterMs"
+    ],
+    "type": "object"
+  },
+  "description": "Person at this machine only: sync the active browser tab's current deep-link address, viewport, theme and compact visual tree into server memory so external Agents can observe what the person currently sees."
+}

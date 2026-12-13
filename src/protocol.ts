@@ -183,11 +183,15 @@ const taskItem = obj({ id: changeId, kind: word, state: word, title: phrase(160)
   from: { ...array(changeId), maxItems: 16, uniqueItems: true } }, ['id', 'kind', 'state', 'title']);
 operations['evidence.preview'] = obj({ ...project, annotationId: changeId });
 operations['evidence.export'] = obj({ ...project, annotationId: changeId, exportId: changeId, expectedDigest: digest });
+const visualPages = { enum: ['overview', 'studio', 'graph', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins', 'processes'] };
+const visualViewport = obj({ width: { type: 'integer', minimum: 320, maximum: 1920 }, height: { type: 'integer', minimum: 240, maximum: 1600 }, dpr: { type: 'number', minimum: 1, maximum: 2 } }, ['width', 'height']);
+const visualTheme = obj({ palette: phrase(40), scheme: { enum: ['light', 'dark'] } }, []);
+const visualLines = { type: 'string', pattern: '^[1-9][0-9]{0,5}(?:-[1-9][0-9]{0,5})?$' };
 operations['capture.export'] = obj({
   ...project,
   mode: { enum: ['shot', 'replay'] },
   format: { enum: ['png', 'gif', 'mp4', 'webm'] },
-  page: { enum: ['overview', 'studio', 'graph', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins'] },
+  page: visualPages,
   workspace: changeId,
   conversationId: changeId,
   panel: { enum: ['none', 'agent', 'notes'] },
@@ -200,6 +204,43 @@ operations['capture.export'] = obj({
   dpr: { type: 'number', minimum: 1, maximum: 2 },
   exportId: { type: 'string', pattern: '^[A-Za-z0-9._-]{1,80}$' },
 }, ['projectId']);
+operations['visual.read'] = obj({
+  ...project,
+  mode: { enum: ['both', 'shot', 'tree'] },
+  target: { enum: ['live', 'headless'] },
+  page: visualPages,
+  workspace: changeId,
+  conversationId: changeId,
+  panel: { enum: ['none', 'agent', 'notes'] },
+  replayAt: { anyOf: [integer, { type: 'null' }] },
+  chrome: { enum: ['full', 'stage'] },
+  view: changeId,
+  note: changeId,
+  lines: visualLines,
+  format: { enum: ['webp', 'png'] },
+  maxWidth: { type: 'integer', minimum: 320, maximum: 1920 },
+  viewport: obj({ width: { type: 'integer', minimum: 320, maximum: 1920 }, height: { type: 'integer', minimum: 240, maximum: 1600 } }, ['width', 'height']),
+  dpr: { type: 'number', minimum: 1, maximum: 2 },
+}, ['projectId']);
+operations['visual.session.sync'] = obj({
+  ...project,
+  tabId: changeId,
+  visible: { type: 'boolean' },
+  viewport: visualViewport,
+  theme: visualTheme,
+  address: obj({
+    page: visualPages,
+    workspace: changeId,
+    conversationId: changeId,
+    panel: { enum: ['none', 'agent', 'notes'] },
+    replayAt: { anyOf: [integer, { type: 'null' }] },
+    chrome: { enum: ['full', 'stage'] },
+    activeViewId: changeId,
+    note: changeId,
+    lines: visualLines,
+  }, []),
+  tree: record,
+}, ['projectId', 'tabId', 'visible', 'viewport', 'address']);
 operations['task.map.read'] = obj(project);
 operations['task.map.declare'] = obj({ ...project, expectedVersion: integer, changeId, question: { anyOf: [phrase(240), { type: 'null' }] }, compositionId: { anyOf: [changeId, { type: 'null' }] }, vocabulary: obj({ kinds: terms, states: terms }, []), items: { ...array(taskItem), maxItems: 256 }, remove: { ...array(changeId), maxItems: 256, uniqueItems: true }, next: { ...array(changeId), maxItems: 16, uniqueItems: true } }, ['projectId', 'expectedVersion', 'changeId']);
 operations['task.map.present'] = obj({ ...project, expectedVersion: integer, changeId, target: mapTarget, form: hint, params: formParams, focus: { anyOf: [changeId, { type: 'null' }] }, reason: phrase(160) }, ['projectId', 'expectedVersion', 'changeId', 'target']);
@@ -215,7 +256,7 @@ operations['view.observations.read'] = presentationSchemas.VisibilityReadInput;
 for (const [method, schema] of Object.entries({ 'workspace.observe': enhancementSchemas.PresentationReadInput, 'workspace.enhance': enhancementSchemas.EnhanceInput, 'capability.index': discoverySchemas.IndexInput, 'capability.resolve': discoverySchemas.ResolveInput })) operations[method] = schema;
 operations['task.routing.put'] = { ...routeSchemas.RouteInput };
 operations['session.grant'].properties.profile = { enum: ['layered-business', 'layered-presentation'] };
-operations['session.grant'].properties.methods.items = { enum: Object.keys(operations).filter(m => !m.startsWith('session.') && !m.startsWith('conversation.') && !m.startsWith('capture.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths')).sort() };
+operations['session.grant'].properties.methods.items = { enum: Object.keys(operations).filter(m => !m.startsWith('session.') && !m.startsWith('conversation.') && !m.startsWith('capture.') && m !== 'visual.session.sync' && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths')).sort() };
 
 const documentSchema = ownerSchema('documents', 'documentSchema');
 const documentSummarySchema = ownerSchema('documents', 'documentSummarySchema');
@@ -520,6 +561,66 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
     partial: { type: 'boolean' },
     partialReason: text,
   }, ['exportId', 'destination', 'mode', 'outputs', 'manifestPath', 'partial']),
+  'visual.session.sync': response({
+    synced: { const: true },
+    tabId: changeId,
+    activeTabs: integer,
+    staleAfterMs: integer,
+  }, ['synced', 'tabId', 'activeTabs', 'staleAfterMs']),
+  'visual.read': response({
+    mode: { enum: ['both', 'shot', 'tree'] },
+    source: { enum: ['live-session', 'headless-render'] },
+    pixelSource: { enum: ['headless-hydrated', 'headless-render', 'none'] },
+    capturedAt: text,
+    renderMs: integer,
+    settled: { type: 'boolean' },
+    settledMs: integer,
+    partial: { type: 'boolean' },
+    partialReason: text,
+    imageOmittedReason: text,
+    address: response({
+      page: { anyOf: [text, { type: 'null' }] },
+      workspace: { anyOf: [text, { type: 'null' }] },
+      conversationId: { anyOf: [text, { type: 'null' }] },
+      panel: { anyOf: [text, { type: 'null' }] },
+      replayAt: { anyOf: [integer, { type: 'null' }] },
+      chrome: { enum: ['full', 'stage'] },
+      view: { anyOf: [text, { type: 'null' }] },
+      note: { anyOf: [text, { type: 'null' }] },
+      lines: { anyOf: [text, { type: 'null' }] },
+      hash: text,
+    }, ['page', 'workspace', 'conversationId', 'panel', 'replayAt', 'chrome', 'view', 'note', 'lines', 'hash']),
+    liveSession: response({
+      connected: { type: 'boolean' },
+      activeTabs: integer,
+      tabId: text,
+      visible: { type: 'boolean' },
+      observedAt: text,
+      ageMs: integer,
+      stale: { type: 'boolean' },
+      address: record,
+      viewport: record,
+      theme: record,
+    }, ['connected', 'activeTabs']),
+    tree: record,
+    image: response({
+      mimeType: { enum: ['image/webp', 'image/png', 'image/jpeg'] },
+      format: { enum: ['webp', 'png', 'jpeg'] },
+      width: positive,
+      height: positive,
+      bytes: integer,
+      sha256: digest,
+      dataBase64: text,
+      fallbackFrom: text,
+    }, ['mimeType', 'format', 'width', 'height', 'bytes', 'sha256', 'dataBase64']),
+    diagnostics: response({
+      browser: text,
+      warmHit: { type: 'boolean' },
+      pageErrors: array(text),
+      consoleErrors: array(text),
+      httpErrorsTotal: integer,
+    }, ['pageErrors', 'consoleErrors', 'httpErrorsTotal']),
+  }, ['mode', 'source', 'capturedAt', 'renderMs', 'settled', 'partial', 'address', 'liveSession']),
   'task.map.read': taskMap, 'task.map.declare': taskMap, 'task.map.present': taskMap, 'task.map.respond': taskMap,
   'requirements.prepare': runSchema, 'action.submit': runSchema, 'action.lookup': runSchema, 'action.observe': runSchema, 'action.retry': runSchema, 'action.cancel': runSchema,
   'action.list': array(runSchema),
@@ -629,6 +730,8 @@ export const descriptions = {
   'artifact.check': 'Verify the selected completion inventory and file bytes only; domain check reports remain project resources.',
   'action.export': 'Write one run as ordinary files in a new project folder (default exports/<operationId>): the script that ran, from the run\'s own record; each declared output as the run left it; and provenance.json with PROVENANCE.md, saying where each file came from and what was checked. A declared file that was not written, or no longer matches the inventory the run wrote, is named and left out. When the script has unsaved changes, unsaved must be "include" or "leave". Runs nothing and never writes into an existing folder.',
   'capture.export': 'Person at this machine only: capture the current Rho screen (PNG) or replay a recorded conversation (GIF, MP4, WebM or PNG) strictly read-only into a new project folder under exports/captures/<exportId> with a redacted capture-manifest.json. Starts no R/Python session or Core Host and never overwrites an existing export folder.',
+  'visual.read': 'Read-only Agent Visual Lens: inspect the Rho WebUI as a compact Shadow-DOM/iframe visual semantic tree and/or rendered WebP/PNG screenshot. Defaults to target="live" (hydrating from the person\'s active browser tab when open, or honestly falling back to headless-render) and mode="both". Pass mode="tree" for sub-20ms zero-image visual structure, or view/page/workspace/lines/note to inspect a specific deep-linked screen. Never starts Core Hosts, kernels or Agents.',
+  'visual.session.sync': 'Person at this machine only: sync the active browser tab\'s current deep-link address, viewport, theme and compact visual tree into server memory so external Agents can observe what the person currently sees.',
   'annotation.update': 'Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message.',
   'annotation.delete': 'Remove a sticky note thread from the workspace. A person in the browser may remove any sticky note; an Agent may remove only an un-replied sticky note it authored itself.',
   'workspace.preview.set': 'Declare an explicit, auto-expiring Studio preview (an upcoming view tab, a planned table column, or pending row disposition tags) without modifying underlying files or data.',

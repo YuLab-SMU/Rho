@@ -56,21 +56,21 @@ test('Agent-surface parity: every operation Skill, MCP tool and Agent CLI verb s
   assert.match(layoutSkill, /rho_graph_read|graph\.read/);
 
   // 2. Every default-grant MCP tool appears in skills/rho/SKILL.md and references/tools.md.
-  const defaultTools = mcpToolsForConnection({ profile: 'layered-business', methods: ['graph.read', 'skill.list', 'skill.read'] });
+  const defaultTools = mcpToolsForConnection({ profile: 'layered-business', methods: ['graph.read', 'visual.read', 'skill.list', 'skill.read'] });
   for (const tool of defaultTools) {
     assert.ok(mainSkill.includes(tool.name), `skills/rho/SKILL.md must name MCP tool ${tool.name}`);
     assert.ok(toolsRef.includes(tool.name), `skills/rho/references/tools.md must document MCP tool ${tool.name}`);
   }
 
   // 3. Every Agent-facing CLI subcommand and `rho tool` verb is documented.
-  for (const cmd of ['rho open', 'rho remove', 'rho connect', 'rho tool', 'rho graph', 'rho capture', 'rho plugin', 'rho doctor', 'rho paths', 'rho upgrade']) {
+  for (const cmd of ['rho open', 'rho remove', 'rho connect', 'rho tool', 'rho graph', 'rho visual', 'rho capture', 'rho plugin', 'rho doctor', 'rho paths', 'rho upgrade']) {
     assert.ok(allSkillDocs.includes(cmd), `skills/rho must document "${cmd}"`);
   }
-  for (const verb of ['index', 'resolve', 'call', 'read', 'graph_read', 'skills', 'list']) {
+  for (const verb of ['index', 'resolve', 'call', 'read', 'graph_read', 'visual_read', 'skills', 'list']) {
     assert.ok(allSkillDocs.includes(verb), `skills/rho must document "rho tool ${verb}"`);
     assert.ok(workbuddySkill.includes(verb), `WorkBuddy SKILL.md must document "rho tool ${verb}"`);
   }
-  for (const cmd of ['rho open', 'rho tool', 'rho graph', 'rho capture', 'rho doctor', 'rho paths', 'rho upgrade', 'rho remove']) {
+  for (const cmd of ['rho open', 'rho tool', 'rho graph', 'rho visual', 'rho capture', 'rho doctor', 'rho paths', 'rho upgrade', 'rho remove']) {
     assert.ok(workbuddySkill.includes(cmd), `WorkBuddy SKILL.md must document "${cmd}"`);
   }
 });
@@ -139,12 +139,13 @@ test('Upgrade continuity: existing default grants reconcile new methods without 
 
     const tools = (await mcpClient.listTools()).tools.map(t => t.name);
     assert.ok(tools.includes('rho_graph_read'), 'reconciled grant exposes rho_graph_read');
+    assert.ok(tools.includes('rho_visual_read'), 'reconciled grant exposes rho_visual_read');
 
     const anySchema = { safeParse: v => ({ success: true, data: v }) };
     const listed = await mcpClient.request({ method: 'skills/list', params: {} }, anySchema);
     assert.equal(listed.skills[0].id, 'rho.work-graph', 'rho.work-graph sorts first in SEP-2640 skills/list');
     const listedIds = new Set(listed.skills.map(s => s.id));
-    for (const requiredSkill of ['rho.work-graph', 'rho.workspace', 'rho.capture', 'rho.studio-layout', 'rho.screen-check', 'rho.analysis-run']) {
+    for (const requiredSkill of ['rho.work-graph', 'rho.visual-lens', 'rho.workspace', 'rho.capture', 'rho.studio-layout', 'rho.screen-check', 'rho.analysis-run']) {
       assert.ok(listedIds.has(requiredSkill), `SEP-2640 skills/list must expose canonical ${requiredSkill}`);
     }
 

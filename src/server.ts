@@ -2,6 +2,7 @@ import { Extensions, extensionLimits } from './extensions.js';
 import { extensionManagement } from './extension-contract.js';
 import { EvidenceExporter, evidenceExportLimits } from './evidence-export.js';
 import { CaptureError, captureReplay, captureShot, type CaptureFormat } from './capture/index.js';
+import { VisualLensService } from './visual/index.js';
 import { Discovery, applicationEffects, preseedProjectContracts } from './discovery.js';
 import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
 import * as http from 'node:http';
@@ -216,6 +217,7 @@ export class RhoService {
   conversations: Conversations;
   private hosts: RuntimeHosts;
   workGraph = new WorkLayersService();
+  visualLens = new VisualLensService();
   private feedback(project: Project, owners = this.plugins.project(project.root, project.id)) {
     const agent = owners.need('agent');
     return new (this.plugins.need('agent').FeedbackDelivery)(project.root, project.id, { agent, annotations: owners.annotations, binding: async (id: string) => (await readJson<any[]>(path.join(await this.dataDir(project), 'bindings.json'), [])).find(b => b.id === id) }, this.config.agentDelivery);
@@ -488,6 +490,7 @@ export class RhoService {
         const openNotes = await readOpenAnnotationSummaries(project.root).catch(() => []);
         const hasBoundTableNote = openNotes.some(n => n.resource && n.anchorKind === 'table');
         const targetMethods = [
+          'visual.read',
           ...(this.plugins.availableIds().includes('kernel') ? ['kernel.run', 'kernel.read'] : []),
           ...(openNotes.length > 0 ? ['annotation.read', 'annotation.reply'] : []),
           ...(hasBoundTableNote && this.plugins.availableIds().includes('tables') ? ['data.page'] : []),
@@ -615,7 +618,7 @@ export class RhoService {
     }
   }
   private availableAgentMethods() {
-    return Object.keys(operations).filter(m => !extensionManagement.includes(m) && !m.startsWith('agent.activity.') && !m.startsWith('agent.sessions.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !m.startsWith('requirements.prepare') && !m.startsWith('workspace.restore') && !['task.routing.put', 'binding.activity.append', 'feedback.submit', 'view.observe', 'view.observations.read', 'task.map.respond', 'annotation.decide', 'evidence.export', 'evidence.preview', 'capture.export', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m));
+    return Object.keys(operations).filter(m => !extensionManagement.includes(m) && !m.startsWith('agent.activity.') && !m.startsWith('agent.sessions.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !m.startsWith('requirements.prepare') && !m.startsWith('workspace.restore') && !['task.routing.put', 'binding.activity.append', 'feedback.submit', 'view.observe', 'view.observations.read', 'task.map.respond', 'annotation.decide', 'evidence.export', 'evidence.preview', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m));
   }
   private async defaultLayeredBusinessMethods(project: Project) {
     const capabilities = new Capabilities(this.plugins, project);
@@ -663,7 +666,7 @@ export class RhoService {
     const profileMethods = profile === 'layered-presentation' ? ['binding.open', 'capability.index', 'capability.resolve', 'workspace.observe', 'workspace.enhance'] : available.filter(m => !['workspace.observe', 'workspace.enhance', ...(profile ? ['protocol.describe'] : [])].includes(m));
     const selected = methods ?? (profile === 'layered-presentation' ? profileMethods : (await Promise.all(profileMethods.map(async method => [method, await capabilities.isAvailable(method, state)] as const))).filter(([, enabled]) => enabled).map(([method]) => method));
     requireThat(profile !== 'layered-presentation' || selected.every(m => profileMethods.includes(m)), 'scope', 'The selected role cannot receive broader methods.');
-    requireThat(selected.every(m => !extensionManagement.includes(m) && !!operations[m] && !m.startsWith('agent.sessions.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !['task.routing.put', 'capture.export', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m)), 'invalid', 'Unknown or operator-only Agent capability.');
+    requireThat(selected.every(m => !extensionManagement.includes(m) && !!operations[m] && !m.startsWith('agent.sessions.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !['task.routing.put', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m)), 'invalid', 'Unknown or operator-only Agent capability.');
     requireThat(await Promise.all(selected.map(method => capabilities.isAvailable(method, state))).then(values => values.every(Boolean)), 'unavailable', 'A requested Agent operation has no selected provider.');
     requireThat(!profile || new Set(['capability.index', 'capability.resolve', ...selected]).size <= layeredGrantLimits.maxMethods, 'limit', `Layered connection methods exceed the ${layeredGrantLimits.maxMethods}-method profile; choose an explicit narrower grant.`, { limit: 'maxMethods', maximum: layeredGrantLimits.maxMethods });
     const id = 'agent:' + digest(projectId + ':' + externalSessionId).slice(0, 32);
@@ -869,9 +872,12 @@ export class RhoService {
       requireThat(read.ok, read.ok ? 'invalid' : read.kind, read.ok ? '' : (read.problems[0]?.fix ? `Request does not match the versioned schema: ${read.problems[0].fix}` : 'Request does not match the versioned schema.'), read.ok ? {} : { problems: read.problems, remedy: 'Fix the named fields and resend the same request identity.' });
       const request = read.request, contractRef = typeof req.headers['x-rho-contract-ref'] === 'string' ? req.headers['x-rho-contract-ref'] : undefined;
       let value;
-      if (body.projectId && (method.startsWith('kernel.') || method.startsWith('console.terminal.') || method === 'extension.call' || method === 'capture.export')) {
-        // A cell may run for minutes and a run may wait for it. The live sessions keep their own
-        // order, so waiting holds no other request of the project, an interrupt among them.
+      if (body.projectId && method === 'visual.session.sync') {
+        // High-frequency local browser viewport heartbeat: bypass project lock and avoid activity noise.
+        value = await this.dispatch(request, principal, contractRef);
+      } else if (body.projectId && (method.startsWith('kernel.') || method.startsWith('console.terminal.') || method === 'extension.call' || method === 'capture.export' || method === 'visual.read')) {
+        // A cell may run for minutes and a run may wait for it; visual.read / capture.export open
+        // loopback reads on the same project. Keeping them outside the project lock avoids deadlock.
         const projectId = body.projectId;
         try { value = await this.dispatch(request, principal, contractRef); }
         catch (e) { await this.serial(projectId, () => this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage')); throw e; }
@@ -1116,6 +1122,7 @@ export class RhoService {
       // An Agent that has answered keeps its connection for a while; it ends with the removal.
       await this.conversations.release(p.id);
       this.workGraph.closeProject(p.id);
+      this.visualLens.clearProject(p.id);
       return this.serial('projects', async () => {
         await this.state.remove(p, limits.kept);
         this.plugins.sourceFolders.delete(p.id);
@@ -1644,6 +1651,25 @@ export class RhoService {
       const exporter = new EvidenceExporter(p.root, { thread: id => owners.need('annotations').read(id), resources: () => owners.need('files').list(), bytes: ref => owners.need('files').bytes(ref), observations: id => this.conversations.reviewEvidence(p,id), ...(owners.tables?{table: (ref: any) => owners.need('tables').page(ref,0,200)}:{}) },this.config.evidence);
       return method === 'evidence.preview' ? exporter.preview(b.annotationId) : exporter.export(b);
     }
+    if (method === 'visual.session.sync') {
+      requireThat(principal.id === localBrowserId, 'scope', 'Only the local browser tab can sync live visual session state.');
+      return this.visualLens.syncSession(p, b);
+    }
+    if (method === 'visual.read') {
+      try {
+        return await this.visualLens.read(this.url, p, b);
+      } catch (error) {
+        if (error instanceof CaptureError) {
+          const kind = error.kind === 'busy' ? 'conflict'
+            : error.kind === 'usage' ? 'invalid'
+            : error.kind === 'limit' ? 'limit'
+            : ['browser_missing', 'encoder_missing', 'unreachable'].includes(error.kind) ? 'unavailable'
+            : 'condition';
+          throw new Fault(kind, error.message, { visualKind: error.kind, next: error.next });
+        }
+        throw error;
+      }
+    }
     if (method === 'capture.export') {
       requireThat(principal.id === localBrowserId, 'scope', 'Only the person at this machine can export UI captures.');
       const rootExists = await fs.stat(p.root).then(s => s.isDirectory(), () => false);
@@ -2040,6 +2066,7 @@ export class RhoService {
     // stopSessions asks to save idle checkpoints and end them (for example on uninstall).
     const stopSessions = options.stopSessions ?? !this.config.keepSessions;
     await this.hosts.closeAll(this.state.projects, stopSessions);
+    await this.visualLens.close();
     this.workGraph.close();
     // What the projects' queues already hold is written before their state is released.
     while (this.queues.size) await Promise.allSettled([...this.queues.values()]);

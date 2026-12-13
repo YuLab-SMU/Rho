@@ -138,6 +138,7 @@
             "view.observations.read",
             "view.observe",
             "view.protection.set",
+            "visual.read",
             "workspace.enhance",
             "workspace.export",
             "workspace.observe",

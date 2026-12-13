@@ -1,6 +1,6 @@
 ---
 name: rho
-description: Install, start, connect to and work in Rho, the local workspace (npm package @rho-workspace/rho) where a person and an Agent share R/Python projects, a live Notebook, files, figures, layered work graph and notes in one browser window. Use when the user asks to install, start, open, restart, upgrade, diagnose or stop Rho; to connect Claude Code, Codex, OpenCode or Harness to a Rho project; to orient on project history or check claim staleness via the work graph; to capture WebUI screenshots, storyboards, motion videos or conversation replays; to run, reproduce or review an analysis in Rho so they can watch and follow it; when tools named rho_index, rho_resolve, rho_call, rho_read or rho_graph_read are available; or when Rho reports an error. 触发：安装/启动/打开/停止/升级/诊断 Rho，把 Agent 接到 Rho 项目，查看工作图谱/结论时效性，截图/录屏/回放 Rho 界面，在 Rho 里做分析、复现文献、让人看着分析过程，Rho 报错。
+description: Install, start, connect to and work in Rho, the local workspace (npm package @rho-workspace/rho) where a person and an Agent share R/Python projects, a live Notebook, files, figures, layered work graph and notes in one browser window. Use when the user asks to install, start, open, restart, upgrade, diagnose or stop Rho; to connect Claude Code, Codex, OpenCode or Harness to a Rho project; to orient on project history or check claim staleness via the work graph; to inspect what is visually rendered on the Rho page via Agent Visual Lens; to capture WebUI screenshots, storyboards, motion videos or conversation replays; to run, reproduce or review an analysis in Rho so they can watch and follow it; when tools named rho_index, rho_resolve, rho_call, rho_read, rho_graph_read or rho_visual_read are available; or when Rho reports an error. 触发：安装/启动/打开/停止/升级/诊断 Rho，把 Agent 接到 Rho 项目，查看工作图谱/结论时效性，查看页面视觉信息/界面状态，截图/录屏/回放 Rho 界面，在 Rho 里做分析、复现文献、让人看着分析过程，Rho 报错。
 ---
 
 # Rho
@@ -11,7 +11,7 @@ is no Rho server and no account. A project is an ordinary folder; Rho adds a pla
 person watches and steers the work: live R and Python sessions with every cell, plot and
 variable, files with kept versions, shared notes, and a layout of views.
 
-You keep your own tools and permissions. Rho adds five project-scoped MCP tools (`rho_graph_read` for zero-round-trip orientation on work lines, stale claims and provenance, plus `rho_index`, `rho_resolve`, `rho_call`, `rho_read`) and SEP-2640 `skills/list` & `skills/get` over canonical operation Skills. It grants nothing beyond that project and adds no approval of its own.
+You keep your own tools and permissions. Rho adds six project-scoped MCP tools (`rho_graph_read` for zero-round-trip orientation on work lines, stale claims and provenance; `rho_visual_read` for read-only live/headless WebUI visual trees and multimodal screenshots; plus `rho_index`, `rho_resolve`, `rho_call`, `rho_read`) and SEP-2640 `skills/list` & `skills/get` over canonical operation Skills. It grants nothing beyond that project and adds no approval of its own.
 
 ## The person asks you to start or open Rho
 
@@ -39,14 +39,16 @@ Without `rho`, or when `rho open` is unknown (versions up to 0.5.7), see
 
 - **Rho's tools are loaded** (`rho_graph_read`, `rho_index`, or `mcp__rho-<folder>__rho_index`): start with `rho_graph_read {}` on an existing project to orient on project paths (`paths.root`, attached `@<sourceId>` `sources`), work lines, stale notes claims and file lineage before scanning directories, then use `rho_index` (whose `scopeHint` also carries `projectRoot`, `projectKind` and `sources`) / `rho_resolve` / `rho_call` / `rho_read`. Call `project.paths` (or cold `rho paths --project [FOLDER]`) whenever unsure which local folders or remote compute places belong to the project, and write generated outputs inside `projectRoot` using project-relative paths.
 - **They are not loaded in this session**, as in clients that load MCP servers only when a session
-  starts: call the same tools and Skills from your shell, now, with `rho tool index|resolve|call|read|graph_read|skills`
-  `--as NAME` (`rho tool --help`; `rho tool list --as NAME` gives their inputs), or inspect the work graph cold with `rho graph digest|read [PROJECT_FOLDER]` (never wakes a service or kernel). Do not read Rho's source or call its HTTP API yourself. `rho connect` adds the tools to your client for later sessions.
-- **Capture WebUI screens, storyboards, motion or replays**: run `rho capture doctor` then `rho capture shot|script|motion|replay` ([capture](references/capture.md), canonical Skill `rho.capture`).
+  starts: call the same tools and Skills from your shell, now, with `rho tool index|resolve|call|read|graph_read|visual_read|skills`
+  `--as NAME` (`rho tool --help`; `rho tool list --as NAME` gives their inputs), inspect the work graph cold with `rho graph digest|read [PROJECT_FOLDER]` (never wakes a service or kernel), or inspect the live/rendered WebUI with `rho visual tree|shot|live|doctor [PROJECT_FOLDER]`. Do not read Rho's source or call its HTTP API yourself. `rho connect` adds the tools to your client for later sessions.
+- **Inspect live or rendered WebUI visuals (Agent Visual Lens)**: call `rho_visual_read({ mode: "tree" })` (sub-20ms synced DOM/Shadow-DOM/iframe tree when the person's tab is open) or `rho_visual_read({})` (structured tree + multimodal WebP image), or `rho visual tree|shot|live` from shell (canonical Skill `rho.visual-lens`).
+- **Capture archival WebUI screens, storyboards, motion or replays**: run `rho capture doctor` then `rho capture shot|script|motion|replay` ([capture](references/capture.md), canonical Skill `rho.capture`).
 - Run R and Python as cells in the project's Notebook (`kernel.run`), not with a separate
   `Rscript` or `python`, so the person sees each step, value and figure on the page and can
   select points in a figure ([analysis](references/analysis.md)).
 - Once connected, read the immutable operation Skill matching the work (via `rho_resolve`, `skills/list` & `skills/get`, `skill.list` / `skill.read`, or `rho tool skills [ID] --as NAME`):
   - `rho.work-graph`: orient on work lines, multi-session history, stale claims and file provenance (`rho_graph_read` / `graph.read` / `rho graph`).
+  - `rho.visual-lens`: inspect the live browser tab or deep-linked WebUI visual tree and multimodal screenshots (`rho_visual_read` / `visual.read` / `rho visual`).
   - `rho.workspace`: application-wide discovery, schemas and request identity rules.
   - `rho.analysis-run`: live Notebook R/Python session practice and checkpoints.
   - `rho.studio-layout`: `composition.*` and `view.close` layout rules.

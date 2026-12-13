@@ -117,8 +117,8 @@ test('WP6: rich sticky notes in digest/graph.read, query/owner aliases, resolve 
     await service.agentConnection(proj.id, 'erg-1', connFile);
     client = await connectMcp(connFile);
     const listed = await client.listTools();
-    assert.deepEqual(listed.tools.map(t => t.name), ['rho_index', 'rho_resolve', 'rho_call', 'rho_read', 'rho_graph_read']);
-    assert.ok(Buffer.byteLength(JSON.stringify(listed.tools)) <= 3200, `tools bytes=${Buffer.byteLength(JSON.stringify(listed.tools))}`);
+    assert.deepEqual(listed.tools.map(t => t.name), ['rho_index', 'rho_resolve', 'rho_call', 'rho_read', 'rho_graph_read', 'rho_visual_read']);
+    assert.ok(Buffer.byteLength(JSON.stringify(listed.tools)) <= 3900, `tools bytes=${Buffer.byteLength(JSON.stringify(listed.tools))}`);
 
     const idxByQuery = await mcpCall(client, 'rho_index', { query: 'annotation' });
     assert.equal(idxByQuery.ok, true, JSON.stringify(idxByQuery));
