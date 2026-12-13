@@ -15,6 +15,7 @@ process.on('message', async (message: any) => {
     const value = await plugin.run(message.operation, message.input, {
       projectRoot: message.projectRoot,
       invocationId: message.invocationId,
+      check: false,
       changeId: (label: string) => 'ext:' + message.invocationId + ':' + String(label).slice(0, 40),
       call: (method: string, body: unknown) => new Promise((resolve, reject) => {
         const id = ++next; pending.set(id, { resolve, reject }); process.send?.({ type: 'call', id, method, body });

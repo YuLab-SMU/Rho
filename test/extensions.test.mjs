@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { Extensions } from '../dist/extensions.js';
+import { Extensions, extensionWorkerEnv } from '../dist/extensions.js';
 import { RhoService, layeredGrantLimits } from '../dist/server.js';
 import { RhoClient } from '../dist/client.js';
 import { pluginCli } from '../dist/plugin-cli.js';
@@ -141,4 +141,98 @@ test('runtime HTML views are digest-bound Studio leaves and retain a stale refer
   const current = await client.call('composition.read', { projectId: project.id, compositionId: 'workspace' });
   assert.equal(current.views[0].props.expectedDigest, installed.digest);
   assert.equal(current.receipts.some(receipt => receipt.changeId === 'runtime-view'), true);
+});
+
+test('runtime check passes context.check=true with schema defaults/examples and forwards safe proxy/config env without secrets', async t => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), 'rho-ext-dx-')), source = path.join(root, 'source');
+  await pluginCli(['create', source, '--id', 'dx-plugin']);
+  const manifestPath = path.join(source, 'rho-plugin.json');
+  const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8'));
+  manifest.operations = [{
+    id: 'inspect',
+    title: 'Inspect',
+    description: 'Inspect check flag, sample inputs and worker env.',
+    effect: 'read',
+    methods: [],
+    inputSchema: {
+      type: 'object',
+      properties: {
+        session: { type: 'string', pattern: '^gpu-[0-9]+$', examples: ['gpu-1'] },
+        gpu: { type: 'string', default: 'T4' },
+        files: { type: 'array', minItems: 1, items: { type: 'string', examples: ['train.py'] } }
+      },
+      required: ['session', 'gpu', 'files'],
+      additionalProperties: false
+    }
+  }];
+  await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2));
+  await fs.writeFile(path.join(source, 'host.mjs'), `export async function run(op, input, ctx) {
+  if (op !== 'inspect') throw new Error('Unknown');
+  if (ctx.check) {
+    if (input.session !== 'gpu-1' || input.gpu !== 'T4' || input.files[0] !== 'train.py') {
+      throw new Error('Unexpected check sample: ' + JSON.stringify(input));
+    }
+    return { checked: true, check: ctx.check };
+  }
+  return {
+    check: ctx.check,
+    httpsProxy: process.env.HTTPS_PROXY ?? null,
+    xdgConfig: process.env.XDG_CONFIG_HOME ?? null,
+    secretLeaked: Boolean(process.env.RHO_SECRET_TEST_TOKEN)
+  };
+}\n`);
+  const filtered = extensionWorkerEnv({
+    PATH: '/usr/bin',
+    HOME: '/home/u',
+    HTTPS_PROXY: 'http://127.0.0.1:7890',
+    XDG_CONFIG_HOME: '/tmp/xdg',
+    USERPROFILE: 'C:\\Users\\u',
+    APPDATA: 'C:\\Users\\u\\AppData\\Roaming',
+    SSL_CERT_FILE: '/etc/ssl/cert.pem',
+    RHO_ADMIN_TOKEN: 'secret-admin',
+    OPENAI_API_KEY: 'sk-secret',
+    RHO_SECRET_TEST_TOKEN: 'nope'
+  });
+  assert.equal(filtered.HTTPS_PROXY, 'http://127.0.0.1:7890');
+  assert.equal(filtered.XDG_CONFIG_HOME, '/tmp/xdg');
+  assert.equal(filtered.USERPROFILE, 'C:\\Users\\u');
+  assert.equal(filtered.APPDATA, 'C:\\Users\\u\\AppData\\Roaming');
+  assert.equal(filtered.SSL_CERT_FILE, '/etc/ssl/cert.pem');
+  assert.equal('RHO_ADMIN_TOKEN' in filtered, false);
+  assert.equal('OPENAI_API_KEY' in filtered, false);
+  assert.equal('RHO_SECRET_TEST_TOKEN' in filtered, false);
+
+  const prevProxy = process.env.HTTPS_PROXY, prevXdg = process.env.XDG_CONFIG_HOME, prevSecret = process.env.RHO_SECRET_TEST_TOKEN;
+  process.env.HTTPS_PROXY = 'http://127.0.0.1:7890';
+  process.env.XDG_CONFIG_HOME = '/tmp/rho-xdg-test';
+  process.env.RHO_SECRET_TEST_TOKEN = 'must-not-forward';
+  const manager = new Extensions(path.join(root, 'state'));
+  await manager.init();
+  t.after(async () => {
+    if (prevProxy === undefined) delete process.env.HTTPS_PROXY; else process.env.HTTPS_PROXY = prevProxy;
+    if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = prevXdg;
+    if (prevSecret === undefined) delete process.env.RHO_SECRET_TEST_TOKEN; else process.env.RHO_SECRET_TEST_TOKEN = prevSecret;
+    manager.close();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const checked = await manager.check(source);
+  const runtime = await manager.checkRuntime(source, checked);
+  assert.equal(runtime.host, 'passed');
+  assert.equal(runtime.operations[0].state, 'passed');
+  const installed = await manager.install(source);
+  const receipt = await manager.call({
+    pluginId: installed.id,
+    expectedDigest: installed.digest,
+    projectId: 'project',
+    operation: 'inspect',
+    input: { session: 'gpu-2', gpu: 'L4', files: ['eval.py'] },
+    changeId: 'dx-live'
+  }, 'person', root, () => assert.fail());
+  assert.equal(receipt.state, 'completed');
+  assert.deepEqual(receipt.value, {
+    check: false,
+    httpsProxy: 'http://127.0.0.1:7890',
+    xdgConfig: '/tmp/rho-xdg-test',
+    secretLeaked: false
+  });
 });

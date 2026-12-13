@@ -9,6 +9,22 @@ import { Ajv } from 'ajv';
 import { atomicJson, canonical, digest, requireThat } from '@rho-workspace/plugin-contracts';
 
 export const extensionLimits = { ...marketLimits, maxPlugins: 32, maxVersions: 128, maxFiles: 20000, maxPackageBytes: 128 * 1024 * 1024, maxContentBytes: 512 * 1024, maxReceipts: 2000, maxResultBytes: 1024 * 1024, maxRunning: 4, maxDelegations: 32, timeoutMs: 30000, installTimeoutMs: 180000 };
+const workerEnvKeys = [
+  'PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'TEMP', 'TMP',
+  'LANG', 'LC_ALL', 'LC_CTYPE', 'TERM',
+  'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_CACHE_HOME', 'XDG_STATE_HOME',
+  'SystemRoot', 'ComSpec', 'PATHEXT', 'USERPROFILE', 'HOMEDRIVE', 'HOMEPATH', 'APPDATA', 'LOCALAPPDATA', 'PROGRAMDATA', 'WINDIR',
+  'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'all_proxy', 'no_proxy',
+  'SSL_CERT_FILE', 'SSL_CERT_DIR', 'NODE_EXTRA_CA_CERTS', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE',
+] as const;
+export function extensionWorkerEnv(source: NodeJS.ProcessEnv = process.env): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const key of workerEnvKeys) {
+    const value = source[key];
+    if (typeof value === 'string' && value.length > 0) env[key] = value;
+  }
+  return env;
+}
 export interface ExtensionManifest {
   apiVersion: 1; id: string; title: string; description: string; host?: string;
   operations: { id: string; title: string; description: string; effect: 'read' | 'native'; methods: string[]; inputSchema: Record<string, any> }[];
@@ -120,7 +136,7 @@ export class Extensions {
     const worker = fileURLToPath(new URL('./extension-check-worker.js', import.meta.url));
     const child = spawn(process.execPath, [worker, entry, JSON.stringify(checked.manifest.operations), root], {
       cwd: root,
-      env: { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', SystemRoot: process.env.SystemRoot ?? '' },
+      env: extensionWorkerEnv(),
       stdio: ['ignore', 'pipe', 'pipe']
     });
     let output = '', errorOutput = '', timedOut = false;
@@ -264,7 +280,7 @@ export class Extensions {
   private async execute(p: InstalledExtension, operation: ExtensionManifest['operations'][number], input: any, invocationId: string, projectRoot: string, dispatch: (method: string, body: any) => Promise<unknown>) {
     const entry = await this.file(this.root(p), p.manifest.host!);
     return new Promise<unknown>((resolve, reject) => {
-      const child = fork(new URL('./extension-worker.js', import.meta.url), [], { cwd: projectRoot, env: { PATH: process.env.PATH, HOME: process.env.HOME, SystemRoot: process.env.SystemRoot }, stdio: ['ignore', 'ignore', 'ignore', 'ipc'], execArgv: [] });
+      const child = fork(new URL('./extension-worker.js', import.meta.url), [], { cwd: projectRoot, env: extensionWorkerEnv(), stdio: ['ignore', 'ignore', 'ignore', 'ipc'], execArgv: [] });
       this.workers.add(child); let ended = false, calls = 0;
       const finish = (error?: Error, value?: unknown) => { if (ended) return; ended = true; clearTimeout(timer); this.workers.delete(child); child.kill(); error ? reject(error) : resolve(value); };
       const timer = setTimeout(() => finish(new Error('Plugin exceeded extensions.timeoutMs. Its native operations may still be running; observe their original identities.')), this.limits.timeoutMs);

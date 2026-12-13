@@ -104,8 +104,11 @@ export async function run(operation, input, context) {
 | --- | --- |
 | `projectRoot` | 当前项目根目录，供 host 在自己的 native 权限下工作 |
 | `invocationId` | 当前 extension invocation 的 digest 身份 |
+| `check` | `rho plugin check` 干跑检查时为 `true`，正常调用时为 `false`；直接调外部 CLI/云服务的 host 可据此只做参数校验不触发真实副作用 |
 | `changeId(label)` | 为 host 委托的 native 写操作生成稳定的扩展前缀 changeId |
 | `call(method, body)` | 回到 Rho dispatch，仍经过 caller、project、method 和 effect 检查 |
+
+worker 进程默认透传标准系统路径/配置目录（`PATH`、`HOME`、`XDG_*`、Windows `USERPROFILE`/`APPDATA`/`LOCALAPPDATA`）、HTTP/HTTPS 代理变量及 TLS CA 路径，不透传 Rho service token 或任意自定义密钥环境变量。
 
 host 的 `context.call()` 只能调用 manifest 中声明过的 method。read operation 只能委托 read effect。native operation 的委托会写入 extension receipt，保留每个 delegation 的 request、state、value 或 unknown。
 

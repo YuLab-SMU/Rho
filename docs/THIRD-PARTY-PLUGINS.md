@@ -134,9 +134,13 @@ empty and error states visible in the page. Replace those declared operations wi
 the owner capability your project needs.
 
 `check` validates the manifest and then imports the host in a child process. It runs
-each declared operation once with a bounded sample input. Delegated calls receive a
-synthetic reply, so this check proves host control flow and declared operation shape;
-the installed view still needs a real project to verify its data and permissions.
+each declared operation once with a bounded sample input (preferring schema `default`
+and `examples[0]` when declared) and `context.check === true`. Delegated calls
+receive a synthetic reply, and hosts that wrap external CLIs or remote services
+should validate their input and return a dry-run object when `context.check` is
+true instead of spawning real side effects. So this check proves host control flow
+and declared operation shape; the installed view still needs a real project to verify
+its data and permissions.
 The output is JSON with `valid`, `runtime.host` and one state per operation. A broken
 host or operation exits nonzero with the failing operation beside its error.
 
@@ -172,14 +176,20 @@ export async function run(operation, input, context) {
 ```
 
 `context.projectRoot` is the selected project, `context.invocationId` identifies
-this call, and `context.changeId(label)` supplies a stable delegated write id.
+this call, `context.check` is `true` only during `rho plugin check` dry-run checks
+(`false` during real invocations), and `context.changeId(label)` supplies a stable
+delegated write id.
 `context.call(method, body)` validates the ordinary Rho schema, original caller's
 grant, current project and owner availability. Declare every delegated method.
 A read operation cannot delegate a mutating method. It must also keep its own
 native work read-only; native host code is trusted, not OS-confined.
 
 The host runs in a disposable child process for each call, without the service
-token. Keep long work in its actual native owner and return its handle promptly.
+token or arbitrary environment secrets. Standard OS path/config/locale variables
+(`PATH`, `HOME`, `XDG_*`, `TMPDIR`, Windows `USERPROFILE`/`APPDATA`/`LOCALAPPDATA`),
+HTTP/HTTPS proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`)
+and TLS CA bundle paths are forwarded so external CLIs work across platforms and
+proxied networks. Keep long work in its actual native owner and return its handle promptly.
 For example sclet submits `kernel.run` with `waitMs: 0`, then observes the same
 cell with `kernel.read`. Do not create a second scientific state store in Rho.
 
