@@ -585,6 +585,12 @@
       "bytes": 1452,
       "sha256": "120db543ed0dfe363f05dd878ecbf6f81157cdb0ebdc65ac49ab616869f02690"
     },
+    "graph.digest": {
+      "summary": "Read the bounded cold `<rho_work_state_digest>` orientation summary for this project (active work lines, open sticky notes, unconfirmed managed operations, derived-table cohort subset warnings, and multi-workbook manifests). Starts no runtime.",
+      "path": "operations/graph.digest.json",
+      "bytes": 1371,
+      "sha256": "84978c4aa4ef1287956cf69f45b925f0e54b6268dabae6eb09ecc405a17408f0"
+    },
     "graph.read": {
       "summary": "Read the project's layered work graph across Rho conversations, external Claude Code/Codex/ACP sessions, Notebook cells, terminal commands, static script lineage and project-notes.md claims: overview (lines, flows, stale claims, open to-dos), node (drill-down with cursor pagination), support (backward multi-hop provenance and staleness attribution for a claimId or path), or search (Chinese/English/symbol BM25 + substring index). Starts no runtime.",
       "path": "operations/graph.read.json",
@@ -710,6 +716,12 @@
       "path": "operations/media.describe.json",
       "bytes": 912,
       "sha256": "4c242856e37e5f02fab41989d17fda9b4f77bb6585787d3fc07659d85e9af193"
+    },
+    "notes.append": {
+      "summary": "Atomically append or update only your own `<!-- rho:session <id> -->` section in project-notes.md through the shared document buffer (zero prior full-file read, preserving human unsaved edits and undo stack), optionally submitting open sticky-note replies in the same call.",
+      "path": "operations/notes.append.json",
+      "bytes": 4684,
+      "sha256": "15540ddb9f90748616a4856b92947d856f4afb6809a1c72ae9982316a4f10be4"
     },
     "object.read": {
       "summary": "Read a bounded exported JSON object snapshot, not live R memory.",
@@ -852,8 +864,8 @@
     "resource.list": {
       "summary": "resource.list",
       "path": "operations/resource.list.json",
-      "bytes": 224,
-      "sha256": "f8f7e36797c0750a97697869fbd33e3d1e535c4461eea9293b60dec3eb3d6de1"
+      "bytes": 497,
+      "sha256": "8a866d82849ba72135d1bddd9deb8740184f05392138b5e8b49b56f89c4f98e9"
     },
     "resource.read": {
       "summary": "resource.read",
@@ -894,8 +906,8 @@
     "session.grant": {
       "summary": "session.grant",
       "path": "operations/session.grant.json",
-      "bytes": 5849,
-      "sha256": "1cd4e0b9a1f642b2da58e83fce7f35ce9b5ad957369e3644506118a6e59ea745"
+      "bytes": 5905,
+      "sha256": "774291e10f423694307923948abdf5890cc30f6bf6f24e0fff44065ccd587c21"
     },
     "session.instructions": {
       "summary": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.",

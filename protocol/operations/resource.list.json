@@ -1,7 +1,21 @@
 {
   "method": "resource.list",
   "inputSchema": {
-    "$ref": "shared.json#/definitions/cancelInput_32e222de"
+    "additionalProperties": false,
+    "properties": {
+      "operationId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId"
+    ],
+    "type": "object"
   },
   "outputSchema": {
     "$ref": "shared.json#/definitions/checkOutput_241c6b96"

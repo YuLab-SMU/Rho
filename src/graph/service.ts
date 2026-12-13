@@ -42,6 +42,7 @@ import { ClaimsLedgerStore } from './claims-ledger.js';
 import { HotWorkGraph, type GraphReadInput, type PendingManagedOperation } from './hot-graph.js';
 import { reconcileNotesLedger, type MakerTouchCandidate } from './notes-ledger.js';
 import { WorkGraphSqliteStore, type NormalizedTurnRow } from './sqlite-store.js';
+import { profileTabularFile, profileXlsxFile, type TableProfile, type WorkbookProfile } from './table-profile.js';
 
 // WorkLayersService:
 // Read-only, zero-process-wakeup graph service backing `/api/v2/graph.read`,
@@ -123,6 +124,8 @@ interface ProjectCacheEntry {
   store: WorkGraphSqliteStore;
   ledger: ClaimsLedgerStore;
   fileHashCache: Map<string, { sig: string; sha256: string }>;
+  tableProfileCache: Map<string, { sig: string; profile: TableProfile | null }>;
+  workbookProfileCache: Map<string, { sig: string; profile: WorkbookProfile | null }>;
   hot: HotWorkGraph | null;
   projection: ProjectGraphProjection | null;
   fingerprint: string;
@@ -280,6 +283,8 @@ export class WorkLayersService {
         store: new WorkGraphSqliteStore(projectRoot),
         ledger: new ClaimsLedgerStore(projectRoot),
         fileHashCache: new Map(),
+        tableProfileCache: new Map(),
+        workbookProfileCache: new Map(),
         hot: null,
         projection: null,
         fingerprint: '',
@@ -670,12 +675,40 @@ export class WorkLayersService {
     const diskSigMap = new Map<string, string>();
     const contentHashMap = new Map<string, string>();
     const knownFiles = new Set<string>();
+    const tableProfiles = new Map<string, TableProfile>();
+    const workbookProfiles = new Map<string, WorkbookProfile>();
+    const MAX_PROFILED_TABLES = 64;
+    const MAX_PROFILED_WORKBOOKS = 64;
+    let profiledTables = 0;
+    let profiledWorkbooks = 0;
     for (const wf of walkedFiles) {
       knownFiles.add(wf.path);
       const ms = wf.modifiedAt ? Date.parse(wf.modifiedAt) : NaN;
       if (Number.isFinite(ms)) diskModifiedMap.set(wf.path, ms);
       const sig = `${wf.bytes}:${wf.modifiedAt ?? ''}`;
       diskSigMap.set(wf.path, sig);
+      const lower = wf.path.toLowerCase();
+      if (profiledTables < MAX_PROFILED_TABLES && (lower.endsWith('.csv') || lower.endsWith('.tsv') || lower.endsWith('.tab'))) {
+        profiledTables++;
+        const cached = entry.tableProfileCache.get(wf.path);
+        if (cached && cached.sig === sig) {
+          if (cached.profile) tableProfiles.set(wf.path, cached.profile);
+        } else {
+          const prof = await profileTabularFile(wf.absPath, wf.path);
+          entry.tableProfileCache.set(wf.path, { sig, profile: prof });
+          if (prof) tableProfiles.set(wf.path, prof);
+        }
+      } else if (profiledWorkbooks < MAX_PROFILED_WORKBOOKS && lower.endsWith('.xlsx')) {
+        profiledWorkbooks++;
+        const cached = entry.workbookProfileCache.get(wf.path);
+        if (cached && cached.sig === sig) {
+          if (cached.profile) workbookProfiles.set(wf.path, cached.profile);
+        } else {
+          const wb = await profileXlsxFile(wf.absPath, wf.path);
+          entry.workbookProfileCache.set(wf.path, { sig, profile: wb });
+          if (wb) workbookProfiles.set(wf.path, wb);
+        }
+      }
       // Compute bounded content SHA-256 on demand for files mentioned in project-notes.md
       // so claim freshness survives cache rebuilds and ignores mtime-only touches.
       const baseName = path.basename(wf.path);
@@ -741,6 +774,8 @@ export class WorkLayersService {
         openNotes,
         notesTotalLines,
         pendingOperations,
+        tableProfiles,
+        workbookProfiles,
       },
     );
     const projection: ProjectGraphProjection = {
@@ -793,7 +828,15 @@ export class WorkLayersService {
     maxTokens = 350,
     ports: LiveProjectPorts = {},
     preseededRefs?: Readonly<Record<string, string>>,
-  ): Promise<{ digest: string; revision: string; tokens: number; hasPriorWork: boolean }> {
+  ): Promise<{
+    digest: string;
+    revision: string;
+    tokens: number;
+    hasPriorWork: boolean;
+    openStickyNotes: number;
+    pendingManagedOps: number;
+    notesTotalLines: number;
+  }> {
     const { hot } = await this.syncProject(project, ports);
     const openNotes = hot.openNotes;
     const rootNode = hot.layers.nodes.get(hot.layers.root);
@@ -806,10 +849,20 @@ export class WorkLayersService {
       || (rootNode?.steps ?? 0) > 0
       || hot.layers.claims.length > 0
       || openNotes.length > 0
-      || hot.pendingOperations.length > 0,
+      || hot.pendingOperations.length > 0
+      || hot.workbookProfiles.size >= 2
+      || [...hot.workbookProfiles.values()].some(wb => wb.sheetCount >= 2),
     );
     const text = hot.formatDigest(maxTokens, openNotes, preseededRefs);
     const { estimateTokens } = await import('./hot-graph.js');
-    return { digest: text, revision: hot.revision, tokens: estimateTokens(text), hasPriorWork };
+    return {
+      digest: text,
+      revision: hot.revision,
+      tokens: estimateTokens(text),
+      hasPriorWork,
+      openStickyNotes: openNotes.length,
+      pendingManagedOps: hot.pendingOperations.length,
+      notesTotalLines: hot.notesTotalLines,
+    };
   }
 }

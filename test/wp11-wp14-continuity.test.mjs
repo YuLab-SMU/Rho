@@ -135,7 +135,7 @@ test('WP11 + WP14: 1-step operation-only preseeded rho_call, defaulted data.page
     assert.match(badGraph.error.message, /unknown field "bogusField"/);
     assert.ok(Array.isArray(badGraph.error.details.allowedFields));
 
-    // 5. notesInstructions shows valid offset: 0 on data.page and 1-step operation syntax for kernel.run & action.lookup.
+    // 5. notesInstructions shows valid offset: 0 on data.page, zero-read notes.append, 1st-class rho_kernel_run & action.lookup without raw 64-hex contractRefs.
     const instr = notesInstructions('c-1', {
       notebook: true,
       workGraph: true,
@@ -147,9 +147,11 @@ test('WP11 + WP14: 1-step operation-only preseeded rho_call, defaulted data.page
       },
     });
     assert.match(instr, /operation: "data\.page".*offset: 0, limit: 50/);
-    assert.match(instr, /operation: "kernel\.run"/);
+    assert.match(instr, /rho_kernel_run/);
+    assert.match(instr, /operation: "notes\.append"/);
     assert.match(instr, /operation: "action\.lookup"/);
     assert.match(instr, /preserve `"unknown"` honestly/);
+    assert.ok(!/[a-f0-9]{64}/.test(instr), 'no raw 64-hex contractRef hashes in prompt prose');
   } finally {
     await client?.close().catch(() => {});
     await service.close();
@@ -251,7 +253,7 @@ test('WP12 + WP13: cold pending operations digest, <60-line Notes tail map, comp
     const digShort = await svc.digest({ id: 'p-e3', name: 'e3-demo', root: dir }, 350, {
       readConversations: async () => [convCompletedWithBenignExit1],
     });
-    assert.match(digShort.digest, /Notes: project-notes\.md \(6L.*Read offset=1/);
+    assert.match(digShort.digest, /Notes: project-notes\.md \(6L.*notes\.append/);
     assert.doesNotMatch(digShort.digest, /\[failed(?::\d+)?\]/, `completed turn with benign exitCode=1 must not emit [failed]:\n${digShort.digest}`);
 
     // 3. One-shot Stop continuity check (`evaluateStopCheck`).

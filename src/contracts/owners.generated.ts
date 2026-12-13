@@ -2412,7 +2412,17 @@ export const ownerContracts: OwnerContractSnapshot = {
           "outputSchema": _s_49e2d0706b,
           "requires": []
         },
-        "resource.list": { "effect": "read", "inputSchema": _s_f3b4692a5c, "outputSchema": _s_9c6c160537, "requires": [] },
+        "resource.list": {
+          "effect": "read",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": { "operationId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" } },
+            "required": [],
+            "type": "object"
+          },
+          "outputSchema": _s_9c6c160537,
+          "requires": []
+        },
         "resource.read": {
           "effect": "read",
           "inputSchema": {
@@ -4850,9 +4860,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.5.1",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-files/dist/operations.js",
-      "entrySha256": "162741d5ccba765337744c1ed8695272cba0139c28e6b1e9bc47dc6d601bc4bc",
+      "entrySha256": "4780d354729887346a529232fa3105b6d7b35939ef3fb84dfa6dc7d65fd589f1",
       "exports": {
-        "operationContracts": "134da47197c6ddcb331d646091b0d4d8bcad8de35661fd1257127f4498dc32eb"
+        "operationContracts": "3af9c54caf4ec46eafa3bcfa60721a8dffcfd9ffd0d2feec5f4fc6d4eb26996a"
       }
     },
     "r": {

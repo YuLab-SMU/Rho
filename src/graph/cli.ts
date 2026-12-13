@@ -244,6 +244,14 @@ export async function evaluateStopCheck(
     await fs.writeFile(markerFile, new Date().toISOString() + '\n', { mode: 0o600 }).catch(() => {});
   }
 
+  if (pendingHandoff.length && missingNotesUpdate && runningConvId) {
+    const first = pendingHandoff[0]!;
+    const vStr = typeof first.version === 'number' ? String(first.version) : '<version>';
+    return {
+      decision: 'block',
+      reason: `One-time Rho continuity check before finishing: complete both your project-notes.md section and reply to sticky note "${first.annotationId}" (${pendingHandoff.length} unread) in ONE zero-read call via rho_call({ operation: "notes.append", input: { changeId: "handoff-${runningConvId}", title: "<short title>", sections: { question: "...", keyResults: "...", files: "..." }, replies: [{ annotationId: "${first.annotationId}", expectedVersion: ${vStr}, text: "<concise status & verified artifact>" }] } }).`,
+    };
+  }
   const actions: string[] = [];
   if (pendingHandoff.length) {
     const first = pendingHandoff[0]!;
@@ -253,11 +261,8 @@ export async function evaluateStopCheck(
     );
   }
   if (missingNotesUpdate && runningConvId) {
-    const tailOffset = Math.max(1, notesLines - 25);
     actions.push(
-      notesText
-        ? `Append your concise <=25-line session section (with <!-- rho:session ${runningConvId} -->) to project-notes.md (Read offset=${tailOffset} limit=30 — avoid full re-read)`
-        : `Create project-notes.md with a concise <=25-line session section (including <!-- rho:session ${runningConvId} -->, Question, Data & method, Key results with file links, Files)`,
+      `Record your concise <=25-line session section in 1 zero-read call via rho_call({ operation: "notes.append", input: { changeId: "notes-${runningConvId}", title: "<short title>", sections: { question: "...", dataAndMethod: "...", keyResults: "...", files: "..." } } })`,
     );
   }
   return {
@@ -356,12 +361,25 @@ export async function graphCli(args: string[]): Promise<number> {
         }).length > 0,
       );
       if (values['hook-json']) {
+        let emitEmptyRhoGuard = false;
+        if (!res.hasPriorWork && !hasPathContext) {
+          const hasRhoStateDir = await fs.stat(path.join(project.root, '.rho')).then(s => s.isDirectory(), () => false);
+          if (hasRhoStateDir) {
+            const entries = await fs.readdir(project.root, { withFileTypes: true }).catch(() => []);
+            emitEmptyRhoGuard = entries.some(e => !isIgnoredProjectEntry(e.name, e.isDirectory()));
+          }
+        }
+        const contextText = (res.hasPriorWork || hasPathContext)
+          ? res.digest
+          : emitEmptyRhoGuard
+            ? `<rho_work_state_digest project="${project.name}" revision="${res.revision}">\nNo prior work lines or open notes yet; treat .rho/ as private host state and do not inspect it.\n</rho_work_state_digest>`
+            : '';
         process.stdout.write(JSON.stringify(
-          (res.hasPriorWork || hasPathContext)
+          contextText
             ? {
                 hookSpecificOutput: {
                   hookEventName: 'SessionStart',
-                  additionalContext: res.digest,
+                  additionalContext: contextText,
                 },
               }
             : {},

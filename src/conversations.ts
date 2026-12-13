@@ -950,9 +950,11 @@ export class Conversations {
       const preseededContracts = (!bareSession && process.env.RHO_DISABLE_MCP_PRESEED !== '1')
         ? (await this.ports.preseedContracts?.(project, grant.principal).catch(() => ({})) ?? {})
         : {};
+      const claudeHasSessionStartHook = c.backend === 'claude-acp' && workGraphEnabled && process.env.RHO_DISABLE_WORK_DIGEST !== '1';
       const mcpEnv = [
         { name: 'RHO_AGENT_CONNECTION', value: grant.file },
         ...(!workGraphEnabled ? [{ name: 'RHO_DISABLE_WORK_GRAPH', value: '1' }] : []),
+        ...(claudeHasSessionStartHook ? [{ name: 'RHO_MCP_OMIT_INSTRUCTIONS', value: '1' }] : []),
       ];
       const mcpServers = [{ name: 'rho', command: process.execPath, args: [fileURLToPath(import.meta.resolve('@rho-workspace/plugin-agent/mcp'))], env: mcpEnv }];
       const { ClaudeAcpConversation, CodexAcpConversation, ClaudeCliConversation, GenericAcpConversation } = await import('@rho-workspace/plugin-agent/conversation');

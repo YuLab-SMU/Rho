@@ -27,6 +27,7 @@ import {
   type ProjectPathKind,
 } from '../project-paths.js';
 import { shortHash8 } from './hash.js';
+import type { TableProfile, WorkbookProfile } from './table-profile.js';
 
 // L2 In-Memory Property Graph (`graphology` MultiDirectedGraph) + CJK/Code BM25 Search (`MiniSearch`)
 // + LocAgent Tree-Topology Renderer + `<rho_work_state_digest>` Token-Budgeted Formatter.
@@ -166,10 +167,23 @@ export interface PendingManagedOperation {
   acceptedAt?: string;
 }
 
+export interface DerivedSubsetWarning {
+  derivedPath: string;
+  parentPath: string;
+  derivedRows: number;
+  parentRows: number;
+  retentionPct: number;
+  keyColumn?: string;
+  derivedKeys?: number;
+  parentKeys?: number;
+}
+
 export interface HotGraphExtras {
   openNotes?: ReadonlyArray<OpenAnnotationSummary>;
   notesTotalLines?: number;
   pendingOperations?: ReadonlyArray<PendingManagedOperation>;
+  tableProfiles?: ReadonlyMap<string, TableProfile>;
+  workbookProfiles?: ReadonlyMap<string, WorkbookProfile>;
 }
 
 function summarizeInputDataList(paths: readonly string[], maxItems = 5): string[] {
@@ -202,6 +216,8 @@ export class HotWorkGraph {
   readonly openNotes: ReadonlyArray<OpenAnnotationSummary>;
   readonly notesTotalLines: number;
   readonly pendingOperations: ReadonlyArray<PendingManagedOperation>;
+  readonly tableProfiles: ReadonlyMap<string, TableProfile>;
+  readonly workbookProfiles: ReadonlyMap<string, WorkbookProfile>;
   lastAccessedAt: number;
 
   constructor(
@@ -216,6 +232,8 @@ export class HotWorkGraph {
     this.openNotes = extras.openNotes ?? [];
     this.notesTotalLines = extras.notesTotalLines ?? 0;
     this.pendingOperations = extras.pendingOperations ?? [];
+    this.tableProfiles = extras.tableProfiles ?? new Map();
+    this.workbookProfiles = extras.workbookProfiles ?? new Map();
     this.lastAccessedAt = Date.now();
     this.graph = new MultiDirectedGraphCtor({ multi: true, type: 'directed' });
     this.searchIndex = new MiniSearch<SearchDoc>({
@@ -622,6 +640,10 @@ export class HotWorkGraph {
       for (const sc of staleItems.slice(0, maxStale)) {
         topoLines.push(`⚠ ${sc.id}: "${clipText(sc.preview, 64)}" <= ${sc.stalePaths.join(', ')}`);
       }
+      const wbManifest = this.summarizeWorkbookManifest(6);
+      if (wbManifest) {
+        topoLines.push(`  📚 ${clipText(wbManifest.sampleLine, 180)}`);
+      }
       const nextCursor = this.encodeCursor(offset + linesSlice.length, orderedLines.length, 'overview');
       return {
         mode: 'overview',
@@ -631,6 +653,7 @@ export class HotWorkGraph {
         counts,
         ...(this.pendingOperations.length ? { pendingOperations: this.pendingOperations.slice(0, 4) } : {}),
         ...(compactNotes.length ? { openNotes: compactNotes } : {}),
+        ...(wbManifest ? { workbookManifest: wbManifest } : {}),
         lines: linesSlice,
         flows: compactFlows,
         staleClaims: {
@@ -915,6 +938,82 @@ export class HotWorkGraph {
     };
   }
 
+  // Orthogonal cohort-coverage check (separate from byte-freshness `stale`):
+  // detects when a derived CSV/TSV table contains a strict row/entity subset (< 95%) of an upstream raw input table.
+  private subsetWarningFor(derivedPath: string, upstreamPaths?: ReadonlySet<string>): DerivedSubsetWarning | null {
+    const derived = this.tableProfiles.get(derivedPath);
+    if (!derived || derived.rowCount <= 0) return null;
+    const rawInputs = new Set(this.rawInputDataFiles());
+    if (rawInputs.has(derivedPath)) return null;
+
+    const candidates = new Set<string>();
+    if (upstreamPaths) {
+      for (const p of upstreamPaths) if (p !== derivedPath && rawInputs.has(p)) candidates.add(p);
+    }
+    if (!candidates.size) {
+      const sup = support(this.layers, [derivedPath], Infinity);
+      for (const p of sup.paths) if (p !== derivedPath && rawInputs.has(p)) candidates.add(p);
+    }
+    if (!candidates.size) {
+      // Fallback: match raw tables sharing the same key column or >= 2 column headers.
+      const derivedCols = new Set(derived.columns.map(c => c.toLowerCase()));
+      for (const rawPath of rawInputs) {
+        const rp = this.tableProfiles.get(rawPath);
+        if (!rp) continue;
+        const sharedKey = Boolean(derived.keyColumn && rp.keyColumn && derived.keyColumn.toLowerCase() === rp.keyColumn.toLowerCase());
+        const overlap = rp.columns.filter(c => derivedCols.has(c.toLowerCase())).length;
+        if (sharedKey || overlap >= 2) candidates.add(rawPath);
+      }
+    }
+
+    let strongest: DerivedSubsetWarning | null = null;
+    for (const parentPath of candidates) {
+      const parent = this.tableProfiles.get(parentPath);
+      if (!parent || parent.rowCount <= derived.rowCount) continue;
+      if (parent.rowCount < 10) continue;
+      const ratio = derived.rowCount / parent.rowCount;
+      if (ratio >= 0.95) continue;
+      const retentionPct = Number((ratio * 100).toFixed(1));
+      const sameKey = Boolean(derived.keyColumn && parent.keyColumn && derived.keyColumn.toLowerCase() === parent.keyColumn.toLowerCase());
+      const warning: DerivedSubsetWarning = {
+        derivedPath,
+        parentPath,
+        derivedRows: derived.rowCount,
+        parentRows: parent.rowCount,
+        retentionPct,
+        ...(sameKey && derived.distinctKeys && parent.distinctKeys
+          ? { keyColumn: derived.keyColumn, derivedKeys: derived.distinctKeys, parentKeys: parent.distinctKeys }
+          : {}),
+      };
+      if (!strongest || warning.retentionPct < strongest.retentionPct) strongest = warning;
+    }
+    return strongest;
+  }
+
+  private summarizeWorkbookManifest(maxEntries = 3): {
+    totalWorkbooks: number;
+    sampleLine: string;
+    entries: Array<{ path: string; sheetCount: number; sheets: WorkbookProfile['sheets'] }>;
+  } | null {
+    if (this.workbookProfiles.size < 2 && ![...this.workbookProfiles.values()].some(wb => wb.sheetCount >= 2)) return null;
+    const all = [...this.workbookProfiles.values()].sort((a, b) => a.path.localeCompare(b.path));
+    const entries = all.slice(0, maxEntries).map(wb => ({
+      path: wb.path,
+      sheetCount: wb.sheetCount,
+      sheets: wb.sheets.slice(0, 4),
+    }));
+    const describeWb = (wb: { path: string; sheetCount: number; sheets: WorkbookProfile['sheets'] }, maxSheets: number): string => {
+      const sheetDesc = wb.sheets.slice(0, maxSheets).map(s => {
+        const hdr = s.headers.length ? ` [${s.headers.slice(0, 4).join(', ')}${s.headers.length > 4 ? ', …' : ''}]` : '';
+        return `${s.name}${s.dimension ? `(${s.dimension})` : ''}${hdr}`;
+      }).join('; ');
+      return `${wb.path} (${wb.sheetCount}sh: ${sheetDesc})`;
+    };
+    const preview = clipText(entries.slice(0, 2).map(wb => describeWb(wb, entries.length === 1 ? 3 : 2)).join(' | '), 185);
+    const sampleLine = `WORKBOOKS (${all.length} .xlsx): ${preview} — load once in rho_kernel_run (Python/R RAM).`;
+    return { totalWorkbooks: all.length, sampleLine, entries };
+  }
+
   private readSupport(
     claimId: string | undefined,
     targetPath: string | undefined,
@@ -954,17 +1053,25 @@ export class HotWorkGraph {
       };
     });
 
+    const subsetWarnings: DerivedSubsetWarning[] = [];
     const supportingFiles = [...sup.paths].map(p => {
       const art = this.layers.artifacts.get(p);
       const latest = this.latestArtifactNode(p, cutoff);
       const fileTouches = this.layers.touches.filter(t => t.path === p && (cutoff === Infinity || t.at <= cutoff));
       const makers = fileTouches.filter(t => t.makes).map(t => ({ stepId: t.work, verb: t.verb, basis: t.basis, at: isoOrNull(t.at) }));
       const readers = fileTouches.filter(t => !t.makes).map(t => ({ stepId: t.work, verb: t.verb, basis: t.basis, at: isoOrNull(t.at) }));
+      const tableProfile = this.tableProfiles.get(p) ?? null;
+      const workbookProfile = this.workbookProfiles.get(p) ?? null;
+      const subsetWarning = makers.length > 0 ? this.subsetWarningFor(p, sup.paths) : null;
+      if (subsetWarning) subsetWarnings.push(subsetWarning);
       return {
         path: p,
         category: art?.category ?? null,
         exists: art?.exists ?? false,
         resourceUri: resourceUri(latest?.resource),
+        ...(tableProfile ? { tableProfile } : {}),
+        ...(workbookProfile ? { workbookProfile } : {}),
+        ...(subsetWarning ? { subsetWarning } : {}),
         makers: makers.slice(-12),
         readers: readers.slice(-12),
       };
@@ -992,6 +1099,10 @@ export class HotWorkGraph {
         topo.push(`  ⚠ stale file ${sf.path}: ${sf.reason}${sf.changedByStep ? ` by ${sf.changedByStep.stepId} ("${sf.changedByStep.title}")` : ''}`);
       }
     }
+    for (const sw of subsetWarnings.slice(0, 3)) {
+      const keyPart = sw.keyColumn && sw.derivedKeys && sw.parentKeys ? `, ${sw.keyColumn}: ${sw.derivedKeys}/${sw.parentKeys}` : '';
+      topo.push(`  ⚠ scope-subset: ${sw.derivedPath} has ${sw.derivedRows} rows (${sw.retentionPct}% of upstream ${sw.parentPath} ${sw.parentRows} rows${keyPart}) — stale=false verifies byte integrity only, NOT full-cohort coverage.`);
+    }
     if (summarizedUnlinked.length) {
       topo.push(`  ℹ scope: stale=false checks byte hashes only; workspace input data outside this lineage: [${summarizedUnlinked.join(', ')}]`);
     }
@@ -1012,6 +1123,7 @@ export class HotWorkGraph {
       supportingSteps: pagedSteps,
       totalSupportingSteps: allWorkIds.length,
       unrecordedInputs: sup.open,
+      ...(subsetWarnings.length ? { subsetWarnings } : {}),
       ...(unlinkedInputData.length ? { unlinkedInputData: unlinkedInputData.slice(0, 24), unlinkedInputSummary: summarizedUnlinked } : {}),
       truncated: nextCursor !== null,
       nextCursor,
@@ -1157,10 +1269,9 @@ export class HotWorkGraph {
     const kindAttr = paths?.kind === 'managed-workspace' ? ' kind="managed-workspace"' : '';
     const openTag = `<rho_work_state_digest project="${redactSecrets(this.projectName)}"${rootAttr}${kindAttr} revision="${this.revision}">`;
     const closeTag = '</rho_work_state_digest>';
-    const replyRef = preseededRefs?.['annotation.reply'];
     const pointer = openNotes.length > 0
-      ? `Tools: Call \`rho_graph_read\` (\`{ nodeId: "note:<id>" }\` for full OPEN NOTES & rows); reply via \`rho_call({ operation: "annotation.reply", input: { annotationId, expectedVersion, changeId, text } })\`${replyRef ? ` (pre-cached contractRef="${replyRef}")` : ''}.`
-      : 'Tools: Call `rho_graph_read` (or `graph.read`) with mode="overview"|"node"|"support"|"search" before re-running scripts.';
+      ? 'Tools: `rho_graph_read({ nodeId: "note:<id>" })` for full OPEN NOTES; `rho_call({ operation: "notes.append", ... })` (with `replies`) or `annotation.reply`.'
+      : 'Tools: `rho_graph_read` (overview/node/support/search) before rerunning; `rho_call({ operation: "notes.append", ... })` for zero-read notes.';
     const notesPart = openNotes.length > 0 ? `, ${openNotes.length} open notes` : '';
     const opsPart = this.pendingOperations.length > 0 ? `, ${this.pendingOperations.length} pending ops` : '';
     const summaryHeader = `Summary: ${activeLines.length} work lines (${root.steps} steps, ${this.layers.artifacts.size} files, ${claimSummaries.length} claims, ${staleClaims.length} stale${notesPart}${opsPart}).`;
@@ -1212,21 +1323,33 @@ export class HotWorkGraph {
         }
       }
       if (!appended) break;
+      if (note.rowPreview) {
+        tryAppend(`  Row (${note.annotationId}): {${clipText(note.rowPreview, 160)}}`);
+      }
     }
 
-    // Priority 0c: Notes tail-append pointer whenever project-notes.md exists,
-    // eliminating O(K^2) full-file re-reads after digest injection even below 60 lines.
+    // Priority 0c: Zero-read atomic notes handoff pointer whenever project-notes.md exists,
+    // eliminating O(K^2) full-file re-reads after digest injection.
     if (this.notesTotalLines > 0) {
       const sectionCount = allLines.filter(l => l.section).length;
-      const tailOffset = Math.max(1, this.notesTotalLines - 25);
-      tryAppend(`Notes: project-notes.md (${this.notesTotalLines}L${sectionCount ? `, ${sectionCount} sections` : ''}; Read offset=${tailOffset} limit=35 to append — avoid full re-read).`);
+      tryAppend(`Notes: project-notes.md (${this.notesTotalLines}L${sectionCount ? `, ${sectionCount} sections` : ''}) — use 1-step zero-read \`notes.append\` (do not full-read from line 1).`);
     }
 
-    // Priority 1: Top 3 most recent active work lines (guaranteed orientation on recent outputs before stale list).
+    // Priority 1: Top 3 most recent active work lines with compact CSV/TSV table dimensions.
     const sortedActive = [...activeLines].sort((a, b) => b.end - a.end);
+    const derivedSubsetAlerts: DerivedSubsetWarning[] = [];
+    const seenSubsets = new Set<string>();
     const appendWorkLine = (l: WorkNode): boolean => {
       const lf = lineFiles(this.layers, l.id);
-      const outputs = lf.made.slice(-3).map(f => f.path).join(', ');
+      const outputs = lf.made.slice(-3).map(f => {
+        const tp = this.tableProfiles.get(f.path);
+        const sw = tp ? this.subsetWarningFor(f.path) : null;
+        if (sw && !seenSubsets.has(sw.derivedPath)) {
+          seenSubsets.add(sw.derivedPath);
+          derivedSubsetAlerts.push(sw);
+        }
+        return tp ? `${f.path} (${tp.rowCount}x${tp.colCount})` : f.path;
+      }).join(', ');
       const lineAsks = talksOf(this.layers, l.id).flatMap(t => t.asks);
       const latestAskState = lineAsks.at(-1)?.state;
       const terminalProblem = latestAskState && ['failed', 'stopped', 'unknown'].includes(latestAskState) ? latestAskState : null;
@@ -1240,6 +1363,12 @@ export class HotWorkGraph {
       if (!appendWorkLine(l)) break;
     }
 
+    // Priority 1.4: Quantitative derived-table subset alerts (separate from byte freshness `stale`).
+    for (const sw of derivedSubsetAlerts.slice(0, 2)) {
+      const keyStr = sw.keyColumn && sw.derivedKeys && sw.parentKeys ? `, ${sw.keyColumn} ${sw.derivedKeys}/${sw.parentKeys}` : '';
+      tryAppend(`SUBSET: ${sw.derivedPath} (${sw.derivedRows}r vs raw ${sw.parentPath} ${sw.parentRows}r, ${sw.retentionPct}%${keyStr}) — filtered cohort; check raw denominator before reusing.`);
+    }
+
     // Priority 1.5: Orthogonal cohort/input-scope warning when workspace contains unconsumed raw
     // input data files not referenced by prior work lines (distinct from byte-freshness `stale`).
     if (activeLines.length > 0) {
@@ -1247,6 +1376,12 @@ export class HotWorkGraph {
       if (unconsumed.length > 0) {
         tryAppend(`SCOPE: Input data unused by earlier lines: ${unconsumed.join(', ')} — verify sample N & filter scope before reusing stale=false summaries.`);
       }
+    }
+
+    // Priority 1.6: Cold multi-workbook / multi-sheet (.xlsx) schema manifest.
+    const wbSummary = this.summarizeWorkbookManifest(3);
+    if (wbSummary) {
+      tryAppend(clipText(wbSummary.sampleLine, 280));
     }
 
     // Priority 2: Stale claims (compact path pointers; full step attribution is 1 call away via `{ claimId }`).

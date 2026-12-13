@@ -440,6 +440,13 @@ export class State {
       // here (every observed run did, one for two minutes). This note sends them to the commands.
       const note = path.join(project.root, '.rho', 'README.md');
       if (await fs.readFile(note, 'utf8').catch(() => '') !== rhoFolderNote) await fs.writeFile(note, rhoFolderNote).catch(() => {});
+      // Prevent ripgrep/fd/ag from scanning internal `.rho/` storage even in bare or external CLI sessions.
+      for (const ignoreName of ['.ignore', '.rgignore']) {
+        const ignoreFile = path.join(project.root, '.rho', ignoreName);
+        if (await fs.readFile(ignoreFile, 'utf8').catch(() => '') !== '*\n') {
+          await fs.writeFile(ignoreFile, '*\n').catch(() => {});
+        }
+      }
     }
   }
   // A listed project's record, to take it off the list. Its folder is not read, so a project

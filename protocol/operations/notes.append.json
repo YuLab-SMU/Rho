@@ -1,0 +1,199 @@
+{
+  "method": "notes.append",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "body": {
+        "maxLength": 32768,
+        "type": "string"
+      },
+      "changeId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "replies": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "annotationId": {
+              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "type": "string"
+            },
+            "changeId": {
+              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "type": "string"
+            },
+            "expectedVersion": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "replyTo": {
+              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "type": "string"
+            },
+            "text": {
+              "maxLength": 16384,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "annotationId",
+            "expectedVersion",
+            "text"
+          ],
+          "type": "object"
+        },
+        "maxItems": 16,
+        "type": "array"
+      },
+      "sections": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "maxLength": 8192,
+            "type": "string"
+          },
+          "dataAndMethod": {
+            "maxLength": 8192,
+            "type": "string"
+          },
+          "files": {
+            "maxLength": 16384,
+            "type": "string"
+          },
+          "keyResults": {
+            "maxLength": 16384,
+            "type": "string"
+          },
+          "question": {
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "todo": {
+            "maxLength": 8192,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "sessionId": {
+        "pattern": "^[A-Za-z0-9_.:-]{1,128}$",
+        "type": "string"
+      },
+      "title": {
+        "maxLength": 160,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "changeId",
+      "title"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "action": {
+        "enum": [
+          "created",
+          "updated",
+          "appended",
+          "idempotent"
+        ]
+      },
+      "bufferDirty": {
+        "type": "boolean"
+      },
+      "continuity": {
+        "additionalProperties": true,
+        "properties": {
+          "openStickyNotes": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "pendingManagedOps": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "sessionNotesRecorded": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "openStickyNotes",
+          "pendingManagedOps",
+          "sessionNotesRecorded"
+        ],
+        "type": "object"
+      },
+      "lines": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "path": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "replies": {
+        "items": {
+          "additionalProperties": true,
+          "properties": {
+            "annotationId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "messageId": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "version": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "annotationId",
+            "version"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "revision": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "savedToDisk": {
+        "type": "boolean"
+      },
+      "sessionId": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "version": {
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "path",
+      "sessionId",
+      "action",
+      "version",
+      "lines",
+      "savedToDisk",
+      "bufferDirty"
+    ],
+    "type": "object"
+  },
+  "description": "Atomically append or update only your own `<!-- rho:session <id> -->` section in project-notes.md through the shared document buffer (zero prior full-file read, preserving human unsaved edits and undo stack), optionally submitting open sticky-note replies in the same call."
+}

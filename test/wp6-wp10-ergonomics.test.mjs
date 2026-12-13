@@ -117,8 +117,8 @@ test('WP6: rich sticky notes in digest/graph.read, query/owner aliases, resolve 
     await service.agentConnection(proj.id, 'erg-1', connFile);
     client = await connectMcp(connFile);
     const listed = await client.listTools();
-    assert.deepEqual(listed.tools.map(t => t.name), ['rho_index', 'rho_resolve', 'rho_call', 'rho_read', 'rho_graph_read', 'rho_visual_read']);
-    assert.ok(Buffer.byteLength(JSON.stringify(listed.tools)) <= 3900, `tools bytes=${Buffer.byteLength(JSON.stringify(listed.tools))}`);
+    assert.deepEqual(listed.tools.map(t => t.name), ['rho_index', 'rho_resolve', 'rho_call', 'rho_read', 'rho_graph_read', 'rho_visual_read', 'rho_kernel_run']);
+    assert.ok(Buffer.byteLength(JSON.stringify(listed.tools)) <= 4500, `tools bytes=${Buffer.byteLength(JSON.stringify(listed.tools))}`);
 
     const idxByQuery = await mcpCall(client, 'rho_index', { query: 'annotation' });
     assert.equal(idxByQuery.ok, true, JSON.stringify(idxByQuery));
@@ -278,7 +278,7 @@ test('WP8 + WP9 + WP10: runtime noise filtering, notes line map, orthogonal unli
     const dig = await svc.digest(project, 350, ports);
     assert.ok(dig.tokens <= 350, `digest tokens=${dig.tokens}`);
     assert.doesNotMatch(dig.digest, /__pycache__|\.pyc/, 'runtime noise must never enter digest');
-    assert.match(dig.digest, /Notes: project-notes\.md \(\d+L.*Read offset=\d+/, 'digest emits tail-append line map');
+    assert.match(dig.digest, /Notes: project-notes\.md \(\d+L.*notes\.append/, 'digest emits zero-read notes.append pointer');
     assert.match(dig.digest, /\[L\d+-\d+\]/, 'digest attaches section line range');
     assert.match(dig.digest, /SCOPE:.*230215_Trio_Status\.xlsx/, 'digest surfaces unconsumed input metadata table');
     assert.match(dig.digest, /raw_batch\/ \(5 files\)/, 'directory with >=4 raw files collapses cleanly');
@@ -337,15 +337,17 @@ test('WP7 + WP10: session-profile instructions slimming, bare-mode isolation & p
   const wsNoGraph = projectPathsInstructions({ root: '/ws/1', workspace: true, sources: [] }, { workGraph: false });
   assert.doesNotMatch(wsNoGraph, /rho_graph_read/);
 
-  // notesInstructions carries tail-read, [N=..., filter=...], .rho/ exclusion, and preseeded contractRefs.
+  // notesInstructions stays compact (<= 2.6 KB), carries zero-read notes.append, [N=..., filter=...], .rho/ exclusion, and NEVER leaks 64-hex contractRefs.
   const instr = notesInstructions('c-99', {
     notebook: true,
     workGraph: true,
     preseededContracts: { 'kernel.run': 'a'.repeat(64), 'annotation.reply': 'b'.repeat(64) },
   });
-  assert.match(instr, /Read.*with `offset`/i);
+  assert.ok(Buffer.byteLength(instr) <= 2600, `notesInstructions too large: ${Buffer.byteLength(instr)}B`);
+  assert.match(instr, /notes\.append/);
+  assert.match(instr, /rho_kernel_run/);
   assert.match(instr, /\[N=\.\.\., filter=\.\.\.\]/);
-  assert.match(instr, /never parse `\.rho\/rho\/\*`/);
-  assert.ok(instr.includes('a'.repeat(64)), 'surfaces pre-cached kernel.run contractRef');
-  assert.ok(instr.includes('b'.repeat(64)), 'surfaces pre-cached annotation.reply contractRef');
+  assert.match(instr, /Never parse `\.rho\/rho\/\*`/);
+  assert.ok(!instr.includes('a'.repeat(64)), 'never prints raw 64-hex kernel.run contractRef in prose');
+  assert.ok(!instr.includes('b'.repeat(64)), 'never prints raw 64-hex annotation.reply contractRef in prose');
 });

@@ -23,7 +23,8 @@ test('default progressive MCP pages whole contracts, reuses knownRefs, keeps res
  await admin.call('document.edit',{projectId:p.id,documentId:doc.id,expectedVersion:doc.version,edits:[{from:0,to:0,insert:'共享的原始说明 🧬'}],undoGroup:'seed'});
  const file=path.join(root,'business.private.json');await service.agentConnection(p.id,'business',file,['document.read'],undefined);
  const calls=[],dispatch=service.dispatch.bind(service);service.dispatch=async(request,principal,ref)=>{if(principal.profile)calls.push({method:request.method,bodyBytes:Buffer.byteLength(JSON.stringify(request.body)),contractRef:ref??null});return dispatch(request,principal,ref);};
- client=await connect(file,measures);const tools=await client.listTools();assert.deepEqual(tools.tools.map(t=>t.name),['rho_index','rho_resolve','rho_call','rho_read']);assert.ok(JSON.stringify(tools).length<8000);assert.equal(calls.length,0);
+ const strictEnv={RHO_MCP_REQUIRE_EXPLICIT_RESOLVE:'1'};
+ client=await connect(file,measures,strictEnv);const tools=await client.listTools();assert.deepEqual(tools.tools.map(t=>t.name),['rho_index','rho_resolve','rho_call','rho_read']);assert.ok(JSON.stringify(tools).length<8000);assert.equal(calls.length,0);
  const groups=await call(client,'rho_index',{});assert.deepEqual(groups.value.groups,[{owner:'documents',operations:1,name:'Documents',summary:'Claude Code and you work on the same code and notes.'}]);assert.deepEqual(groups.value.entries,[]);
  let index=await call(client,'rho_index',{owner:'documents',cursor:null,maxBytes:16384});assert.equal(index.ok,true);assert.deepEqual(index.value.entries.map(e=>e.id),['document.read']);
  const oldAuthorization=index.value.authorizationRef;const entry=index.value.entries[0],invoke={operation:'document.read',contractRef:entry.contractRef,input:{documentId:doc.id}};
@@ -61,12 +62,12 @@ test('default progressive MCP pages whole contracts, reuses knownRefs, keeps res
  assert.equal((await call(client,'rho_call',invoke)).error.kind,'stale');assert.equal(calls.filter(c=>c.method==='document.read').length,2);
  // A superseded contract is not kept for the next message either: the next process must
  // resolve the one the composition now offers instead of reusing what it held before.
- await client.close();client=await connect(file,measures);assert.equal((await call(client,'rho_call',invoke)).error.kind,'condition');
+ await client.close();client=await connect(file,measures,strictEnv);assert.equal((await call(client,'rho_call',invoke)).error.kind,'condition');
  await admin.call('capability.configure',{projectId:p.id,expectedVersion:1,changeId:'on',enabled:['documents','files','tables','agent']});
  assert.equal((await call(client,'rho_resolve',{catalogRef:index.value.catalogRef,selected:['document.read'],knownRefs:[...objects.keys()],cursor:null,maxBytes:65536})).error.kind,'stale');
  index=await call(client,'rho_index',{owner:'documents',cursor:null,maxBytes:16384});assert.notEqual(index.value.authorizationRef,oldAuthorization);assert.equal(index.value.entries[0].contractRef,entry.contractRef);
  const restored=await call(client,'rho_resolve',{catalogRef:index.value.catalogRef,selected:['document.read'],knownRefs:[...objects.keys()],cursor:null,maxBytes:65536});assert.deepEqual(restored.value.items.map(o=>o.kind),['contract']);assert.equal((await call(client,'rho_call',invoke)).ok,true);
- await client.close();client=await connect(file,measures);
+ await client.close();client=await connect(file,measures,strictEnv);
  assert.equal((await call(client,'rho_call',invoke)).ok,true);
  const afterRestart=await call(client,'rho_resolve',{catalogRef:index.value.catalogRef,selected:['document.read'],knownRefs:[...objects.keys()],cursor:null,maxBytes:65536});assert.equal(afterRestart.value.items.length,0);assert.equal(afterRestart.value.omittedKnownRefs.length,objects.size);
  // Verified content-addressed knowledge is shared across sessions of the same project & profile,
@@ -87,7 +88,7 @@ test('default progressive MCP pages whole contracts, reuses knownRefs, keeps res
  const otherProj=path.join(root,'other-project.private.json');await service.agentConnection(p2.id,'p2-session',otherProj,['document.read']);
  let otherProjClient;
  try{
-  otherProjClient=await connect(otherProj);
+  otherProjClient=await connect(otherProj,[],strictEnv);
   assert.equal((await call(otherProjClient,'rho_call',invoke)).error.kind,'condition','different project starts with isolated cold cache');
  }finally{await otherProjClient?.close();}
  assert.equal(calls.some(c=>['protocol.describe','capability.list'].includes(c.method)),false);assert.equal(service.bridge.owned.size,0);
@@ -144,8 +145,8 @@ test('WP2/WP3 Gate G1: single-page kernel.run resolve delivers contract first wi
   await service.agentConnection(p.id,'step-2',f2);
   c1=await connect(f1);
   const listed=await c1.listTools();
-  assert.deepEqual(listed.tools.map(t=>t.name),['rho_index','rho_resolve','rho_call','rho_read','rho_graph_read','rho_visual_read']);
-  assert.ok(Buffer.byteLength(JSON.stringify(listed.tools))<=3900,`6 compact MCP tool schemas (${Buffer.byteLength(JSON.stringify(listed.tools))} B) stay lean`);
+  assert.deepEqual(listed.tools.map(t=>t.name),['rho_index','rho_resolve','rho_call','rho_read','rho_graph_read','rho_visual_read','rho_kernel_run']);
+  assert.ok(Buffer.byteLength(JSON.stringify(listed.tools))<=4500,`7 compact MCP tool schemas (${Buffer.byteLength(JSON.stringify(listed.tools))} B) stay lean`);
   const idx=await call(c1,'rho_index',{owner:'kernel'});
   const kr=idx.value.entries.find(e=>e.id==='kernel.run');
   assert.ok(kr,'kernel.run indexed');

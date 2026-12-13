@@ -11,51 +11,31 @@ const marker = /^\s*<!--\s*rho:session\s+([A-Za-z0-9_.:-]+)\s*-->\s*$/;
 export const sessionMarker = (conversationId: string) => `<!-- rho:session ${conversationId} -->`;
 
 // What a session started in Rho is told about the notes, appended to its Agent's own system
-// prompt. It asks for the section; it grants nothing.
+// prompt. Compact by design (<= 2.6 KB) so Turn-1 prompt tax stays minimal; zero raw 64-hex
+// contractRef hashes (LayeredMcp resolves authorized operations transparently by name).
 export function notesInstructions(
   conversationId: string,
   options: { notebook?: boolean; workGraph?: boolean; preseededContracts?: Record<string, string> } = {},
 ): string {
-  const krRef = options.preseededContracts?.['kernel.run'];
-  const annReplyRef = options.preseededContracts?.['annotation.reply'];
-  const dataPageRef = options.preseededContracts?.['data.page'];
-  const actionLookupRef = options.preseededContracts?.['action.lookup'];
+  const hasOpenNotes = Boolean(options.preseededContracts?.['annotation.reply']);
+  const hasManagedOps = Boolean(options.preseededContracts?.['action.lookup']);
+  const hasDataPage = Boolean(options.preseededContracts?.['data.page']);
   return [
-    `This session was started in Rho as session ${conversationId}. The person reads your replies in Rho next to the project's files and its shared notes.`,
-    `The project keeps one set of shared notes in ${projectNotesPath} at the project root, one section per session; the person and other sessions read and edit it too. Keep it concise (target <= 35 lines per session section) and current at natural milestones, in the language the person writes in:`,
-    `- Batch updates to 1–2 edits per session: initialize your section once (heading, Question, planned Data & method) or write it cleanly once primary results are verified, then update Key results, Choices, Files and To do before finishing. ${options.workGraph !== false ? 'When project-notes.md already exists and a digest or rho_graph_read is available, read only the last ~30 lines (`Read` with `offset`) to append your section at EOF instead of full-reading from line 1; read specific prior `[Lstart-Lend]` ranges only when inspecting a relevant claim.' : 'When project-notes.md already exists, read only the last ~30 lines (`Read` with `offset`) to append your section at EOF instead of full-reading from line 1.'}`,
-    `- Start it with a level-2 heading that names the scientific task in a few words, and put ${sessionMarker(conversationId)} on the line right below it. Rho titles this session from that heading.`,
-    '- Under it keep level-3 subsections with exactly these headings, in this order, written in English even when the content is not: Question, Data & method, Key results, Choices, Files, To do.',
-    '- Link every project file you mention with its path from the project root, as [analysis.py](analysis.py). Rho reads these links to connect what you say to the files and their versions.',
-    '- Data & method: one bullet for the data and one for each script, each linked, saying what it is and how it is used.',
-    '- Key results: one bullet per finding, each linking the result files it rests on and tagging sample denominator / filter scope where applicable (e.g. `[N=..., filter=...]`). Remember that `stale: false` verifies file byte integrity only: when new sample annotation/metadata tables exist or the question changes cohort stratification, verify sample denominator `N` and filters against the raw/metadata tables before reusing an earlier summary. Generate and embed a figure (![what it shows](path/to/figure.png)) when the task asks for a plot or visual diagnostics clarify structure a table cannot; skip decorative plots for purely scalar or tabular checks, and avoid re-reading your own high-resolution image files unless inspecting layout issues (verify curve or model numbers from printed tables/stdout rather than re-reading a PNG after each tweak).',
-    '- Files: update at natural milestones (after a batch of verified outputs or before handing off / finishing), adding - [path](path) — what it holds (including `[N=..., filter=...]` for intermediate summary tables) and correcting entries when superseded; do not interrupt every scratch file or intermediate command to edit the notes.',
-    '- Scripts and cells: above each top-level statement that first makes a value you report, or writes a file, add a comment `# means: …` with one short sentence saying what it is, in the language the person writes in, under 200 characters. Where one statement makes or writes several things, name the one the comment is for: `# means NAME: …`, with a value name or a file path. Comments inside a function, and changes to a value after it is made, need none. Rho shows these sentences beside the code, so a reader who does not read R or Python can follow the steps.',
-    '- Choices: when the task leaves a genuinely ambiguous analytical choice (a test, a threshold, an exclusion, a model), proceed without waiting; only compute and note a nested "Alternative:" bullet when the choice is genuinely under-specified and the alternative is cheap to check. When the specification is explicit, follow it directly.',
-    '- To do: a task list (- [ ] open, - [x] done).',
-    '- Omit empty subsections rather than writing placeholders such as "to be filled".',
-    `- Create ${projectNotesPath} if it does not exist. Change only your own section, and keep other sections and the person's edits as they are.`,
-    '- A long analysis must survive interruption at any moment: write your clean script and requested output files to disk as soon as the primary calculation succeeds, before running optional cross-checks or sensitivity checks (updating the saved outputs only if verification proves an error). Batch updates to Key results, Choices, Files and To do at milestones and before finishing instead of micro-editing after every command.',
-    '- Internal host state: treat `.rho/` and `~/.claude/` as private host storage already projected through Rho tools — exclude `.rho/` from `find`/`grep` scans and never parse `.rho/rho/*`, `.rho/plugins/*` or `~/.claude/projects/*.jsonl` directly.',
-    '- Rho iterates rapidly: if a Rho tool or command looks missing, `scopeHint` flags `staleBuild`/`updateAvailable`, or `rho` warns about an older build, check `rho upgrade --check` and offer `rho upgrade --apply --restart` (always ask before restarting a running Rho service the person may be using).',
+    `Rho session ${conversationId}: the person reads your replies beside the project's files and shared ${projectNotesPath} (one level-2 heading per session with ${sessionMarker(conversationId)} on the next line; Change only your own section).`,
+    `- Shared notes (<= 30 lines at natural milestones in the language the person writes in; skip on pure read-only / no-change checks): use 1-step zero-read \`rho_call({ operation: "notes.append", input: { changeId, title, sections: { question, dataAndMethod, keyResults, choices, files, todo }, replies? } })\` instead of full-reading ${projectNotesPath} (omit empty sections; \`- [ ] open, - [x] done\`, link files [path](path), tag derived tables \`[N=..., filter=...]\` — \`stale: false\` checks bytes only).`,
+    '- Figures & code: skip decorative plots for scalar/tabular checks and avoid re-reading your own high-resolution image files unless checking layout. Above each top-level statement creating a reported value or file, put `# means: …` (or `# means NAME: …` for multiple outputs), under 200 characters, in the language the person writes in.',
+    '- Resilience & hygiene: write primary scripts/outputs as soon as core math succeeds. Never parse `.rho/rho/*`, `.rho/plugins/*`, or `~/.claude/projects/*.jsonl`, and exclude `.rho/` from `find`/`grep`.',
     ...(options.workGraph !== false ? [
-      '- When orienting on prior work in this project, checking whether a claim in the notes is stale, reading open sticky notes (`nodeId: "note:<id>"`), or tracing which script or step produced a file, call rho_graph_read ({} for compact overview, { claimId } or { path } for provenance & unlinked input-data scope, { nodeId } to expand full step output, { query } for search) before scanning folders or reading raw transcripts. Canonical Rho workflow guidance (including rho.work-graph, rho.studio-layout, rho.capture and rho.analysis-run) is available via skill.list / skill.read or MCP skills/list.',
+      '- Orientation: call `rho_graph_read` (`{}` overview, `{ claimId }`/`{ path }` lineage & subset check, `{ nodeId }` expand, `{ query }` search) before scanning folders or logs. Skills (`rho.work-graph`, `rho.analysis-run`, `rho.studio-layout`) are in `skill.list`/`skill.read` or MCP `skills/list`.',
     ] : []),
-    ...(annReplyRef ? [
-      `- Open sticky notes are present in this project: record your reply directly in 1 step via \`rho_call({ operation: "annotation.reply", input: { annotationId, expectedVersion, changeId, text } })\` (pre-cached contractRef="${annReplyRef}"; \`contractRef\` and \`replyTo\` are optional when \`expectedVersion\` matches, and no rho_index/rho_resolve needed). Call \`rho_graph_read({ nodeId: "note:<annotationId>" })\` only when you need clipped text or full anchored row snapshots.${dataPageRef ? ` To inspect additional rows of a bound historical table version without touching \`.rho/\`, call \`rho_call({ operation: "data.page", input: { resource: { id, version }, offset: 0, limit: 50 } })\` (pre-cached contractRef="${dataPageRef}").` : ''}`,
+    ...(hasOpenNotes ? [
+      `- Open sticky notes: reply via \`rho_call({ operation: "annotation.reply", input: { annotationId, expectedVersion, changeId, text } })\` (or bundle \`replies\` in \`notes.append\`; \`replyTo\` is optional).${hasDataPage ? ' Page bound table versions via `rho_call({ operation: "data.page", input: { resource: { id, version }, offset: 0, limit: 50 } })`.' : ''}`,
     ] : []),
-    ...(actionLookupRef ? [
-      `- Retained managed operations exist in this project: inspect original request identity via \`rho_call({ operation: "action.lookup", input: { operationId } })\` (pre-cached contractRef="${actionLookupRef}") and registered artifacts via \`rho_call({ operation: "resource.list", input: { operationId } })\` (also pre-cached, along with \`data.page\`; use \`data.page\` to inspect registered tables rather than reading \`.rho/\` paths). When Core Host reports \`execution: "unknown"\`, preserve \`"unknown"\` honestly — never reclassify it as \`"failed"\` or \`"completed"\` from OS PIDs/logs and never submit a duplicate run under a new identity.`,
+    ...(hasManagedOps ? [
+      '- Managed operations: inspect via `rho_call({ operation: "action.lookup", input: { operationId } })` and `resource.list`/`data.page` (never read `.rho/`). When Core reports `execution: "unknown"`, preserve `"unknown"` honestly and never replay under a new identity.',
     ] : []),
     ...(options.notebook ? [
-      'Rho keeps live R and Python sessions for this project, where your cells run unless you name a notebook, and each notebook the person opens in a Studio workspace has R and Python sessions of its own. The person watches and runs cells in both.',
-      '- When the person asks for something in the notebook, or in the R or Python session, they mean these sessions on Rho\'s Notebook page, not a Jupyter, Quarto or R Markdown notebook, unless they name such a file.',
-      `- Choose one primary execution surface per step instead of running the same calculation twice in both a shell and a kernel: when iterating, loading heavy libraries (Bioconductor, tidyverse, scientific Python), or exploring multiple raw workbooks/tables (e.g. >=5 .xlsx/.rds/.tsv.gz files), prefer 1-step live \`kernel.run\` (${krRef ? `call \`rho_call({ operation: "kernel.run", input: { language: "python", code: "...", changeId: "step1-load" } })\` directly — pre-cached contractRef="${krRef}", no rho_index/rho_resolve needed` : 'resolved once via rho_index + rho_resolve — verified contracts stay cached across sessions of this project'}, passing language "r" or "python", code and changeId, plus optional waitMs/purpose, and checking the inline preview before any rho_read) so packages and parsed tables load once in memory — or consolidate raw workbooks once on turn 1 into a compact local cache (.parquet/.tsv/.rds/.pkl) instead of cold-parsing spreadsheets in repeated shell loops; reserve direct CLI scripts for single lightweight one-shot runs.`,
-      '- What a cell defines stays for your next cells, so load data once and build on it. kernel.read shows the cells, including any the person ran, and the variables.',
-      '- When the person asks you to work in their notebook, the interface context of their message lists the Notebook views of their workspace with each one\'s notebook; pass that notebook to kernel.run and kernel.inspect. Values in their notebook are not in the project\'s sessions.',
-      '- To look at a value without adding a cell, call kernel.inspect with its language and name (and its notebook, when it was made in one): it gives a page of a table, a model\'s fit and coefficients, or a list\'s parts, with the code that reaches each part.',
-      '- Keep reproducible code in script files on disk so results can be rebuilt without the live session. When a figure should stay inspectable mark by mark in Studio, save it from a Notebook cell via kernel.run instead of overwriting it from a separate shell run.',
-      '- For long multi-step analyses, canonical guidance ("rho.analysis-run") is available via MCP skills/get or skill.read.',
+      '- Live Notebook (`rho_kernel_run`): choose one primary execution surface per step. For iterative work, heavy libraries, or >=3 `.xlsx`/`.rds`/`.tsv.gz` files, prefer `rho_kernel_run({ language: "python"|"r", code })` (keeps data/packages live in RAM and syncs cells/variables/plots with Studio Notebook; pass `notebook` for a workspace notebook, and keep reproducible scripts on disk).',
     ] : []),
   ].join('\n');
 }
@@ -131,4 +111,85 @@ export function notesSections(text: string): NotesSection[] {
 export function sessionTitles(text: string): Map<string, string> {
   if (new TextEncoder().encode(text).length > notesLimits.maxTitleBytes) return new Map();
   return new Map(notesSections(text).flatMap(s => s.conversationId && s.title ? [[s.conversationId, s.title] as const] : []));
+}
+
+export interface NotesAppendSections {
+  question?: string;
+  dataAndMethod?: string;
+  keyResults?: string;
+  choices?: string;
+  files?: string;
+  todo?: string;
+}
+
+export function renderNotesSection(
+  conversationId: string,
+  input: { title: string; sections?: NotesAppendSections; body?: string },
+): string {
+  const cleanTitle = input.title.replace(/[\r\n]+/g, ' ').trim().slice(0, notesLimits.titleChars) || 'Session notes';
+  const lines: string[] = [`## ${cleanTitle}`, sessionMarker(conversationId)];
+  const ordered: Array<[keyof NotesAppendSections, string]> = [
+    ['question', 'Question'],
+    ['dataAndMethod', 'Data & method'],
+    ['keyResults', 'Key results'],
+    ['choices', 'Choices'],
+    ['files', 'Files'],
+    ['todo', 'To do'],
+  ];
+  const secs = input.sections ?? {};
+  for (const [key, heading] of ordered) {
+    const raw = secs[key];
+    if (typeof raw === 'string' && raw.trim()) {
+      lines.push('', `### ${heading}`, raw.trim());
+    }
+  }
+  if (typeof input.body === 'string' && input.body.trim()) {
+    lines.push('', input.body.trim());
+  }
+  return lines.join('\n') + '\n';
+}
+
+// Compute a minimal UTF-16 range edit targeting ONLY the caller's session section in project-notes.md,
+// leaving all other sessions and human-edited sections completely untouched.
+export function computeNotesSectionEdit(
+  existingText: string,
+  conversationId: string,
+  renderedSection: string,
+): { from: number; to: number; insert: string; action: 'created' | 'updated' | 'appended' } {
+  const normalizedSection = renderedSection.endsWith('\n') ? renderedSection : renderedSection + '\n';
+  if (!existingText.trim()) {
+    return {
+      from: 0,
+      to: existingText.length,
+      insert: `# Project notes\n\n${normalizedSection}`,
+      action: 'created',
+    };
+  }
+
+  const lines = existingText.split('\n');
+  const lineStarts: number[] = [];
+  let offset = 0;
+  for (const line of lines) {
+    lineStarts.push(offset);
+    offset += line.length + 1;
+  }
+
+  const sections = notesSections(existingText);
+  const idx = sections.findIndex(s => s.conversationId === conversationId);
+  if (idx >= 0) {
+    const startLine = sections[idx]!.line;
+    const nextLine = idx + 1 < sections.length ? sections[idx + 1]!.line : lines.length;
+    const from = lineStarts[startLine]!;
+    const to = nextLine < lines.length ? lineStarts[nextLine]! : existingText.length;
+    const suffix = nextLine < lines.length ? '\n' : '';
+    return { from, to, insert: normalizedSection + suffix, action: 'updated' };
+  }
+
+  const sep = existingText.endsWith('\n\n') ? '' : existingText.endsWith('\n') ? '\n' : '\n\n';
+  return {
+    from: existingText.length,
+    to: existingText.length,
+    insert: sep + normalizedSection,
+    action: 'appended',
+  };
 }

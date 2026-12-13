@@ -1,0 +1,60 @@
+{
+  "method": "graph.digest",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "maxTokens": {
+        "maximum": 1200,
+        "minimum": 80,
+        "type": "integer"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "digest": {
+        "type": "string"
+      },
+      "hasPriorWork": {
+        "type": "boolean"
+      },
+      "notesTotalLines": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "openStickyNotes": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "pendingManagedOps": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "revision": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "tokens": {
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "hasPriorWork",
+      "digest",
+      "revision",
+      "tokens"
+    ],
+    "type": "object"
+  },
+  "description": "Read the bounded cold `<rho_work_state_digest>` orientation summary for this project (active work lines, open sticky notes, unconfirmed managed operations, derived-table cohort subset warnings, and multi-workbook manifests). Starts no runtime."
+}

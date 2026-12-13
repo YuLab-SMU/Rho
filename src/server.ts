@@ -47,6 +47,7 @@ import { fileURLToPath } from 'node:url';
 import { describeLimits } from './file-describer.js';
 import { projectWork } from './project-work.js';
 import { describeProjectPaths, externalProjectSources } from './project-paths.js';
+import { computeNotesSectionEdit, projectNotesPath, renderNotesSection } from './project-notes.js';
 import { WorkLayersService, readColdManagedOperations } from './graph/service.js';
 import { createProjectGraphPorts } from './graph/ports.js';
 import { RuntimeHosts } from './runtime-hosts.js';
@@ -501,6 +502,7 @@ export class RhoService {
           .then(list => list.some(n => n.endsWith('.json'))).catch(() => false);
         const targetMethods = [
           'visual.read',
+          'notes.append',
           ...(this.plugins.availableIds().includes('kernel') ? ['kernel.run', 'kernel.read'] : []),
           ...(openNotes.length > 0 ? ['annotation.read', 'annotation.reply'] : []),
           ...((hasBoundTableNote || hasAnyManagedOps) && this.plugins.availableIds().includes('tables') ? ['data.page'] : []),
@@ -1407,7 +1409,109 @@ export class RhoService {
       return { ...read, session: { ...read.session, ...listed } };
     }
     if (method === 'graph.read') {
-      return this.workGraph.read(p, b, this.graphPorts(p));
+      const result = await this.workGraph.read(p, b, this.graphPorts(p));
+      if (principal.id.startsWith('agent:')) {
+        const [openNotes, pendingOps] = await Promise.all([
+          readOpenAnnotationSummaries(p.root).catch(() => []),
+          readColdManagedOperations(p.root).catch(() => []),
+        ]);
+        if (openNotes.length || pendingOps.length) {
+          return { ...result, continuity: { openStickyNotes: openNotes.length, pendingManagedOps: pendingOps.length } };
+        }
+      }
+      return result;
+    }
+    if (method === 'graph.digest') {
+      return this.workGraph.digest(p, b.maxTokens ?? 350, this.graphPorts(p));
+    }
+    if (method === 'notes.append') {
+      const docs = owners.need('documents');
+      const sessionId = String(b.sessionId ?? principal.conversationId ?? principal.id);
+      const rendered = renderNotesSection(sessionId, { title: b.title, sections: b.sections, body: b.body });
+      const opened = await docs.open(projectNotesPath, principal.id);
+      const existingReceipt = opened.receipts?.find((r: any) => r.changeId === b.changeId);
+      let finalDoc = opened;
+      let action: 'created' | 'updated' | 'appended' | 'idempotent' = 'idempotent';
+      let savedToDisk = !opened.dirty;
+      if (!existingReceipt) {
+        const wasDirty = Boolean(opened.dirty);
+        const patch = computeNotesSectionEdit(opened.content, sessionId, rendered);
+        action = patch.action;
+        const edited = await docs.edit(
+          opened.id,
+          opened.version,
+          [{ from: patch.from, to: patch.to, insert: patch.insert }],
+          principal.id,
+          `notes-${sessionId}`,
+          { changeId: b.changeId, expectedRevision: opened.revision },
+        );
+        finalDoc = edited;
+        if (!wasDirty) {
+          try {
+            finalDoc = await docs.save(
+              edited.id,
+              edited.version,
+              edited.diskDigest,
+              principal.id,
+              { changeId: `${b.changeId}:save`.slice(0, 128), expectedRevision: edited.revision },
+            );
+            savedToDisk = true;
+          } catch {
+            // Preserve live shared buffer honestly if concurrent external disk write occurred.
+            savedToDisk = false;
+          }
+        } else {
+          // Respect human unsaved edits in Studio: update shared buffer & undo stack without force-saving disk.
+          savedToDisk = false;
+        }
+        await this.emit(p, 'document.changed', finalDoc.id);
+      }
+      const replyResults: Array<{ annotationId: string; version: number; messageId?: string }> = [];
+      if (Array.isArray(b.replies) && b.replies.length > 0) {
+        const annotations = owners.need('annotations');
+        for (let i = 0; i < b.replies.length; i++) {
+          const item = b.replies[i]!;
+          const replyChangeId = item.changeId ?? `${b.changeId}:r${i + 1}`.slice(0, 128);
+          const replied = await annotations.reply(
+            {
+              annotationId: item.annotationId,
+              expectedVersion: item.expectedVersion,
+              ...(item.replyTo ? { replyTo: item.replyTo } : {}),
+              changeId: replyChangeId,
+              text: item.text,
+            },
+            principal.id,
+          );
+          await this.emit(p, 'annotation.changed', item.annotationId);
+          replyResults.push({
+            annotationId: item.annotationId,
+            version: replied.version,
+            ...(replied.messages?.at(-1)?.id ? { messageId: replied.messages.at(-1).id } : {}),
+          });
+        }
+      }
+      this.workGraph.invalidate(p.id);
+      const [openNotes, pendingOps] = await Promise.all([
+        readOpenAnnotationSummaries(p.root).catch(() => []),
+        readColdManagedOperations(p.root).catch(() => []),
+      ]);
+      const lines = finalDoc.content ? finalDoc.content.replace(/\r\n/g, '\n').split('\n').length : 0;
+      return {
+        path: projectNotesPath,
+        sessionId,
+        action,
+        version: finalDoc.version,
+        revision: finalDoc.revision,
+        lines,
+        savedToDisk,
+        bufferDirty: Boolean(finalDoc.dirty),
+        ...(replyResults.length ? { replies: replyResults } : {}),
+        continuity: {
+          openStickyNotes: openNotes.length,
+          pendingManagedOps: pendingOps.length,
+          sessionNotesRecorded: true,
+        },
+      };
     }
     if (method === 'project.graph.read') {
       requireThat(principal.id === localBrowserId || principal.id === 'operator', 'scope', 'Project work graph projection is available to the person at this machine.');
@@ -1626,7 +1730,15 @@ export class RhoService {
     if (method === 'action.output') return requests.output(principal, b.operationId, b.stream, b.offset, b.maxBytes);
     if (method === 'action.list') return (await requests.list(principal)).map(publicOperation);
     // Both register the run's declared outputs; a tab shows them once it reads the snapshot again.
-    if (method === 'resource.list') { const result = await requests.artifacts(principal, b.operationId); await this.emit(p, 'resource.changed', b.operationId); return result; }
+    if (method === 'resource.list') {
+      if (b.operationId) {
+        const result = await requests.artifacts(principal, b.operationId);
+        await this.emit(p, 'resource.changed', b.operationId);
+        return result;
+      }
+      const resources = (await owners.need('files').list()).map(publicResource);
+      return { resources, integrity: { state: 'not-applicable' }, domain: { state: 'unchecked' } };
+    }
     if (method === 'artifact.check') { const result = await requests.check(principal, b.operationId); await this.emit(p, 'resource.changed', b.operationId); return result; }
     if (method === 'action.export') {
       const run = await requests.lookup(principal, b.operationId, true), files = owners.need('files');
