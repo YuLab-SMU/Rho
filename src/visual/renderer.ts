@@ -293,6 +293,7 @@ export class VisualRenderer {
       projectId: request.address.projectId,
       ...(request.address.page ? { page: request.address.page } : {}),
       ...(request.address.workspace ? { compositionId: request.address.workspace } : {}),
+      ...(request.address.view ? { viewIds: [request.address.view] } : {}),
       ...(request.address.replayAt !== undefined ? { replayAt: request.address.replayAt } : {}),
     };
     const settle = await waitForRhoSettled(page, expect, request.settleTimeoutMs ?? this.limits.settleTimeoutMs);
