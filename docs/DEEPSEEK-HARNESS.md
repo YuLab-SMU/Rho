@@ -19,11 +19,18 @@ show **Connect this project**, with the open button disabled and no Rho tool acc
 Version **0.1.9** declares `engines.dsh: ">=0.2.1-rc.5"` and `engines.node: ">=22.22.0 <27"`
 after `0.1.8`'s exact `0.2.1-rc.5 || 0.2.2-rc.1` list caused newer Harness builds
 (`0.2.2-rc.3`, `0.2.2-rc.5`) to mark the bundle incompatible; fresh installations from
-tarball, Git and npm pass on **Harness 0.2.2-rc.5**. The last full Desktop UI check used
-**Harness 0.2.2-rc.1** and its version-4 session log on macOS with the 0.1.6 source. The
-0.1.7+ settings page has been built, packed and loaded in a disposable profile, while its
-rendered card has not yet been observed in a running Desktop. The earlier
-The 0.1.5 external-conversation trial (archived in Git history) checked 0.1.5 with
+tarball, Git and npm pass on **Harness 0.2.2-rc.5**. In source after 0.1.9, every
+`Config` field in `adapters/dsh-rho/src/host.cjs` is marked `.volatile()` (with live
+unwrapping and atomic `configScope.mutate()` refusal handling in `src/client.jsx`) so
+Harness's `dsh-settings` projection exposes `dsh-rho` and renders the **Rho connection**
+`plugins.bundle.config` card on **Plugins → Rho**; live rendering (light & dark themes),
+input validation, atomic persistence to `cordis.patch.yml`, and reload round-trip were
+verified in **Harness Web 0.2.2-rc.5** with a disposable `DSH_HOME` (zero page/console
+errors). The last full Electron Desktop UI check used **Harness 0.2.2-rc.1** and its
+version-4 session log on macOS with the 0.1.6 source; the Desktop Electron window
+(`0.3.0-rc.1` installed locally) shares the same client bundle, while standalone Electron
+UI observation and the npm registry **new version** control remain separate checks. The
+0.1.5 external-conversation trial (archived in Git history) checked 0.1.5 with
 **Harness 0.2.1-rc.5**, retaining its own failures and scope. The earlier
 project matching checks and
 the real model loop (archived in Git history) retain their
@@ -138,14 +145,16 @@ remain in place. The original conversation can be retained.
 
 Version 0.1.7 declares a `Config` schema for `connectionFile`, `connectionFiles`,
 `command`, `args`, `maxBridges` and `toolCallTimeoutMs`, and registers a
-`plugins.bundle.config` card. Harness therefore shows **Plugin settings** for the
-Rho bundle and renders its configuration section on the bundle page. The card
-edits the same values as the profile patch: connection file paths, the Rho command
-and its arguments, the eight-bridge limit and the five-minute tool reply wait.
-Save the card, then turn the bundle off and on for tool and connection changes to
-take effect. A higher profile patch can override a value written here; read-only
-and unavailable configuration are shown as such. Path strings are not credentials,
-but the files they name are: keep those files outside the project and out of Git.
+`plugins.bundle.config` card. Source updates after 0.1.9 mark all six `Config` fields
+`.volatile()` (required by Harness's `dsh-settings` live projection) and save atomically
+through `configScope.mutate()`, so **Plugins → Rho** renders the **Rho connection** card
+directly on the bundle page. The card edits the same values as the profile patch:
+connection file paths, the Rho command and its arguments, the eight-bridge limit and the
+five-minute tool reply wait. Saved values apply immediately to new conversations; toggle
+the bundle off and on to replace existing open MCP bridges. A higher profile patch can
+override a value written here; read-only and unavailable configuration are shown as such.
+Path strings are not credentials, but the files they name are: keep those files outside
+the project and out of Git.
 
 The **new version** control some other bundles show is a different mechanism.
 Harness offers it only to a third-party bundle installed from a registry spec such
