@@ -38,6 +38,7 @@ function configStore(scope) {
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
     getSnapshot: () => snapshot,
     set: (field, value) => scope.set(field, value),
+    mutate: typeof scope.mutate === 'function' ? ops => scope.mutate(ops) : null,
     dispose: unsubscribe,
   };
 }
@@ -68,8 +69,16 @@ function ConfigCard({ view, configScope }) {
     if (invalid || !changes.length) return;
     setSaving(true); setMessage('');
     try {
-      for (const change of changes) await store.set(change.field, change.value);
-      setMessage(changes.length + ' setting(s) saved. Turn the Rho bundle off and on to apply connection or command changes.');
+      if (store.mutate) {
+        const ok = await store.mutate(changes.map(change => ({ op: 'set', path: [change.field], value: change.value })));
+        if (ok === false) throw new Error('the configuration was refused.');
+      } else {
+        for (const change of changes) {
+          const ok = await store.set(change.field, change.value);
+          if (ok === false) throw new Error('the configuration was refused.');
+        }
+      }
+      setMessage(changes.length + ' setting(s) saved. New conversations use these settings immediately; toggle the Rho bundle off and on to replace existing bridges.');
     } catch (error) { setMessage('Could not save: ' + (error?.message || 'the configuration was refused.')); }
     finally { setSaving(false); }
   }

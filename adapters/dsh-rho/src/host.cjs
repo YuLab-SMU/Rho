@@ -10,21 +10,35 @@ const isRhoTool = name => name.startsWith('mcp__rho__');
 exports.name = 'dsh-rho';
 exports.inject = ['connection', 'agents', 'tools', 'sessionQuery'];
 // Harness reads a bundle's exported Config to put it in the plugin configuration
-// ledger, which gives the bundle its own settings page. The browser half renders
-// the card through `plugins.bundle.config`.
+// ledger, which gives the bundle its own settings page. Marking each field
+// volatile exposes it to Harness's live settings projection (`dsh-settings`)
+// and lets the browser half render the card through `plugins.bundle.config`.
 if (Schema) exports.Config = Schema.object({
-  connectionFile: Schema.string().default('').description('Absolute path to one Rho agent connection file.'),
-  connectionFiles: Schema.array(Schema.string()).default([]).description('Absolute paths to other Rho agent connection files, one per project.'),
-  command: Schema.string().default('rho').description('Rho executable used for the MCP bridge.'),
-  args: Schema.array(Schema.string()).default([]).description('Arguments placed before --mcp.'),
-  maxBridges: Schema.number().min(1).step(1).default(8).description('Maximum simultaneous conversation bridges.'),
-  toolCallTimeoutMs: Schema.number().min(1000).step(1).default(300000).description('MCP tool reply wait in milliseconds.'),
+  connectionFile: Schema.string().default('').description('Absolute path to one Rho agent connection file.').volatile(),
+  connectionFiles: Schema.array(Schema.string()).default([]).description('Absolute paths to other Rho agent connection files, one per project.').volatile(),
+  command: Schema.string().default('rho').description('Rho executable used for the MCP bridge.').volatile(),
+  args: Schema.array(Schema.string()).default([]).description('Arguments placed before --mcp.').volatile(),
+  maxBridges: Schema.number().min(1).step(1).default(8).description('Maximum simultaneous conversation bridges.').volatile(),
+  toolCallTimeoutMs: Schema.number().min(1000).step(1).default(300000).description('MCP tool reply wait in milliseconds.').volatile(),
 });
-exports.apply = async (ctx, config = {}) => {
+function unwrap(value) {
+  return value && typeof value === 'object' && typeof value.get === 'function' ? value.get() : value;
+}
+function readConfig(raw = {}) {
+  return {
+    connectionFile: unwrap(raw.connectionFile),
+    connectionFiles: unwrap(raw.connectionFiles),
+    command: unwrap(raw.command),
+    args: unwrap(raw.args),
+    maxBridges: unwrap(raw.maxBridges),
+    toolCallTimeoutMs: unwrap(raw.toolCallTimeoutMs),
+  };
+}
+exports.apply = async (ctx, rawConfig = {}) => {
   const bindings = new Map();
   let disposed = false;
-  const maxBridges = config.maxBridges ?? 8;
-  if (!Number.isSafeInteger(maxBridges) || maxBridges < 1) throw new Error('maxBridges must be a positive integer.');
+  const initialMaxBridges = readConfig(rawConfig).maxBridges ?? 8;
+  if (!Number.isSafeInteger(initialMaxBridges) || initialMaxBridges < 1) throw new Error('maxBridges must be a positive integer.');
   const mcpClient = await import('@deepseek-ai/dsh-mcp-client');
   const observationProblems = new Map();
   async function capture(record, sessionId) {
@@ -70,6 +84,9 @@ exports.apply = async (ctx, config = {}) => {
     bindings.set(agent, binding);
     binding.pending = (async () => {
       try {
+        const config = readConfig(rawConfig);
+        const maxBridges = config.maxBridges ?? 8;
+        if (!Number.isSafeInteger(maxBridges) || maxBridges < 1) throw new ConnectionError('maxBridges must be a positive integer.');
         const record = await resolveWorkspace(config, agent.session.header.cwd);
         if (disposed || bindings.get(agent) !== binding) return;
         if ([...bindings.values()].filter(value => value.fiber).length >= maxBridges) {
@@ -149,7 +166,7 @@ exports.apply = async (ctx, config = {}) => {
         if (binding) await binding.pending;
         if (binding?.error) return Response.json(binding.error, { status: 409, headers });
         // A read verifies the service and project without starting a bridge or resuming an Agent.
-        const verified = await resolveWorkspace(config, header.cwd);
+        const verified = await resolveWorkspace(readConfig(rawConfig), header.cwd);
         const record = binding?.ready ? await checkBinding(binding, agent) : verified;
         if (verified.fingerprint !== record.fingerprint) throw new ConnectionError('The Rho connection changed. Reload the plugin.');
         let observation = binding?.observation, observationError = binding?.observationError || observationProblems.get(sessionId);
@@ -165,7 +182,7 @@ exports.apply = async (ctx, config = {}) => {
   // Backfill existing conversations in configured projects without making a cold
   // Agent live. Only headers are enumerated across the native corpus.
   try {
-    const records = (await Promise.allSettled(connectionFiles(config).map(projectConnection))).filter(r => r.status === 'fulfilled').map(r => r.value);
+    const records = (await Promise.allSettled(connectionFiles(readConfig(rawConfig)).map(projectConnection))).filter(r => r.status === 'fulfilled').map(r => r.value);
     const sessions = await ctx.sessionQuery.listSessions(AbortSignal.timeout(15000)), counts = new Map();
     for (const { header } of sessions) {
       if (disposed) break;
