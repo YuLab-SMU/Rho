@@ -143,7 +143,7 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
   'media.describe': obj({ ...project, resource: ref }),
   // A conversation the person starts in Rho: their words, under a request identity they hold.
   'conversation.start': obj({ ...project, changeId, text: { type: 'string', minLength: 1, maxLength: 16384 }, backend: agentBackend, config: choices, contexts: { ...array(digest), maxItems: 8 }, uiContext: uiLocationSchema,
-    continue: obj({ session: { type: 'string', pattern: '^x-[a-f0-9]{64}$' }, copy: { type: 'boolean' } }, ['session']) }, ['projectId', 'changeId', 'text']),
+    continue: obj({ session: { type: 'string', pattern: '^x-[a-f0-9]{64}$' }, copy: { type: 'boolean' }, mode: { enum: ['native', 'context-fork'] } }, ['session']) }, ['projectId', 'changeId', 'text']),
   'conversation.send': obj({ ...project, conversationId: changeId, changeId, text: { type: 'string', minLength: 1, maxLength: 16384 }, contexts: { ...array(digest), maxItems: 8 }, uiContext: uiLocationSchema, continuationOf: changeId }, ['projectId','conversationId','changeId','text']),
   'conversation.permission': obj({ ...project, conversationId: changeId, turnId: changeId, permissionId: changeId, optionId: { type: 'string', minLength: 1, maxLength: 256 } }),
   'conversation.stop': obj({ ...project, conversationId: changeId, turnId: changeId }),
@@ -278,7 +278,14 @@ operations['task.map.present'] = obj({ ...project, expectedVersion: integer, cha
 operations['task.map.respond'] = obj({ ...project, expectedVersion: integer, changeId, target: mapTarget, action: { enum: ['pin', 'unpin', 'revert', 'accept', 'dismiss'] }, form: hint, params: formParams, suggestionId: changeId }, ['projectId', 'expectedVersion', 'changeId', 'target', 'action']);
 operations['context.create'] = obj({ ...operations['context.create'].properties, annotations: { ...array(obj({ annotationId: changeId, version: positive })), minItems: 1, maxItems: 128 }, changeId, expectedVersion: { const: 0 } }, ['projectId']);
 for (const method of ['workspace.save', 'workspace.export']) operations[method] = obj({ ...operations[method].properties, format: { enum: [1, 2, 3] } }, operations[method].required);
-operations['workspace.restore'] = obj({ ...operations['workspace.restore'].properties, stopLiveRuntimes: { type: 'boolean' } }, operations['workspace.restore'].required);
+operations['workspace.restore'] = obj({
+  ...operations['workspace.restore'].properties,
+  stopLiveRuntimes: { type: 'boolean' },
+  interruptExecutingRuntimes: { type: 'boolean' },
+  dirtyDocumentsPolicy: { enum: ['reject', 'stash-and-reset'] },
+  allowRecentDiskWrites: { type: 'boolean' },
+  quiescentWindowMs: { type: 'integer', minimum: 0, maximum: 300000 },
+}, operations['workspace.restore'].required);
 operations['context.create'].properties.region = obj({ page: positive, x: { type: 'number', minimum: 0 }, y: { type: 'number', minimum: 0 }, width: { type: 'number', exclusiveMinimum: 0 }, height: { type: 'number', exclusiveMinimum: 0 }, units: { enum: ['pixels', 'points'] } });
 // Application refinements of owner operations keep their owner schema and add the
 // one relation this application enforces.
@@ -337,7 +344,7 @@ const conversationSummary = response({ conversationId: text, title: text, client
   backend: text, agentTitle: { anyOf: [text, { type: 'null' }] }, adapter: { anyOf: [response({ name: text, version: text }, ['name']), { type: 'null' }] }, model: { anyOf: [text, { type: 'null' }] }, config: choices, turnLimit: { type: 'boolean' }, waitingPermission: { type: 'boolean' },
   usage: { anyOf: [response({ used: { type: 'number', minimum: 0 }, size: { type: 'number', minimum: 0 }, cost: { anyOf: [response({ amount: { type: 'number' }, currency: text }), { type: 'null' }] } }), { type: 'null' }] },
   costUsd: { anyOf: [{ type: 'number' }, { type: 'null' }] }, sessionId: { anyOf: [text, { type: 'null' }] }, trashedAt: { anyOf: [text, { type: 'null' }] },
-  origin: { anyOf: [response({ producer: text, where: text, copyOf: text }, ['producer', 'where']), { type: 'null' }] } },
+  origin: { anyOf: [response({ producer: text, where: text, copyOf: text, mode: { enum: ['native', 'context-fork'] } }, ['producer', 'where']), { type: 'null' }] } },
   ['conversationId', 'title', 'client', 'principal', 'createdAt', 'updatedAt', 'version', 'turns', 'state', 'lastAt']);
 const sessionObservation = ownerSchema('agent-session', 'sessionObservationSchema');
 // What one Agent offered, from a check or a conversation's first session, and the person's choices.

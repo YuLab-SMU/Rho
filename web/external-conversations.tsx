@@ -31,8 +31,8 @@ export function useExternalConversations(client: BrowserClient, projectId: strin
   return supplied ?? (value.projectId === projectId ? { sessions: value.sessions, omitted: value.omitted, problem } : { sessions: [], omitted: 0, problem: '' });
 }
 // The Agent a session belongs to, in a person's words and marks.
-export const sessionAgent = (summary: Pick<ExternalSummary, 'producer'>) => summary.producer === 'dsh' ? 'DeepSeek Harness' : summary.producer === 'codex' ? 'Codex' : summary.producer === 'claude-code' ? 'Claude Code' : summary.producer === 'antigravity' ? 'Antigravity' : summary.producer;
-export const sessionWhere = (summary: Pick<ExternalSummary, 'producer' | 'where'>) => summary.where ?? (summary.producer === 'dsh' ? 'DeepSeek Harness' : summary.producer === 'antigravity' ? 'Antigravity' : 'another window');
+export const sessionAgent = (summary: Pick<ExternalSummary, 'producer'>) => summary.producer === 'dsh' ? 'DeepSeek Harness' : summary.producer === 'codex' ? 'Codex' : summary.producer === 'claude-code' ? 'Claude Code' : summary.producer === 'antigravity' ? 'Antigravity' : summary.producer === 'opencode' ? 'OpenCode' : summary.producer;
+export const sessionWhere = (summary: Pick<ExternalSummary, 'producer' | 'where'>) => summary.where ?? (summary.producer === 'dsh' ? 'DeepSeek Harness' : summary.producer === 'antigravity' ? 'Antigravity' : summary.producer === 'opencode' ? 'OpenCode' : 'another window');
 type Result = RhoOutput<'agent.sessions.read'>['turns'][number]['results'][number];
 export function ExternalResult({ result, client, snapshot, onPath, onOpened }: { result: Result; client: BrowserClient; snapshot: WorkspaceSnapshot; onPath: (path: string) => void; onOpened: (compositionId: string, viewId?: string) => void }) {
   const registered = snapshot.resources.find(r => r.id === result.id && r.version === result.version && r.path === result.path && r.projectId === result.projectId);
@@ -81,7 +81,7 @@ export function SessionRow({ summary, onOpen }: { summary: ExternalSummary; onOp
               : running ? <span className="conv-state running"><span className="pulse-dot" aria-hidden="true" />Working</span> : null}</span></span>
       </button>
       <div className="conv-actions">
-        <button className="conv-continue" onClick={onOpen}>{summary.continueWith ? 'Continue' : 'Open'}</button>
+        <button className="conv-continue" onClick={onOpen}>{summary.continueWith ? 'Continue' : 'Fork'}</button>
         {summary.resume && <button className="icon-button" aria-label={'Copy the command that continues ' + summary.title + ' in a terminal'} title={copied ? 'Copied' : 'Copy terminal command: ' + summary.resume}
           onClick={() => navigator.clipboard.writeText(summary.resume!).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {})}><Icon name={copied ? 'check' : 'prompt'} size={16} /></button>}
       </div>

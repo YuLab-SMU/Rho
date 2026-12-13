@@ -2319,6 +2319,7 @@ export interface RhoSharedConversation {
   model?: string | null;
   origin?: {
     copyOf?: string;
+    mode?: 'native' | 'context-fork';
     producer: string;
     where: string;
   } | null;
@@ -4555,6 +4556,7 @@ export interface ConversationStartInput {
   contexts?: string[];
   continue?: {
     copy?: boolean;
+    mode?: 'native' | 'context-fork';
     session: string;
   };
   projectId: string;
@@ -7116,7 +7118,11 @@ export interface WorkspacePreviewSetOutput {
  * via the `definition` "WorkspaceRestoreInput".
  */
 export interface WorkspaceRestoreInput {
+  allowRecentDiskWrites?: boolean;
+  dirtyDocumentsPolicy?: 'reject' | 'stash-and-reset';
+  interruptExecutingRuntimes?: boolean;
   projectId: string;
+  quiescentWindowMs?: number;
   source: string;
   stopLiveRuntimes?: boolean;
 }
@@ -7134,6 +7140,7 @@ export interface WorkspaceRestoreOutput {
     missing: string[];
     state: 'available' | 'conflict' | 'unavailable' | 'missing';
   };
+  clearedCheckpoints?: number;
   /**
    * @maxItems 64
    */
@@ -7161,7 +7168,9 @@ export interface WorkspaceRestoreOutput {
     state: 'available' | 'conflict' | 'unavailable' | 'missing';
   }[];
   mode?: 'additive-merge';
+  phaseOrder?: 'two-phase-aligned';
   preExistingRetained?: {};
+  preRestoreBackup?: string;
   /**
    * @maxItems 1024
    */
@@ -7177,6 +7186,7 @@ export interface WorkspaceRestoreOutput {
     state: 'available' | 'conflict' | 'unavailable' | 'missing';
   };
   sourceProjectId: string;
+  stashedDocuments?: number;
   workspaceEpoch?: number;
 }
 /**

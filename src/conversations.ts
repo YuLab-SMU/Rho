@@ -6,7 +6,8 @@ import { addSpend, describeLimits, describable, fileFacts, figureContext, raster
 import { agentTurnLimit, displayCommand, toolActivity } from './conversation-presentation.js';
 import {privateEvidencePath, type CapturePort, type TurnEvidence} from './evidence-capture.js';
 import * as fs from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { accessSync, constants as fsConstants, readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import type { AgentConversation, AgentPermission, ConversationStep, ConversationEvent, ClaudeAcpOptions, CodexAcpOptions, SessionObservation, ConfigOption, ClaudeAcpConversation } from '@rho-workspace/plugin-agent/conversation';
@@ -160,6 +161,9 @@ interface Turn {
   contexts?: string[];
   uiContext?: UiContext;
   decisions?: Decision[];
+  // Optional bounded prior-context prompt prepended once on Turn 1 when continuing an external
+  // session via cross-runtime `context-fork` (never re-sent as a new turn identity).
+  contextSeed?: string;
   // An Agent session that has gone leaves the messages Rho kept. The next message then runs in a
   // new session told what was said before, and the turn says which session it replaced.
   continued?: { at: string; earlier: string };
@@ -232,7 +236,7 @@ interface Conversation {
   trashedAt?: string | null; trashedBy?: string | null;
   // The Agent session this conversation continues, started outside Rho, and the session it
   // copies when it continues a copy (ACP session/fork) until its own session exists.
-  origin?: { producer: string; sessionId: string; where: string; copy: boolean }; forkFrom?: string;
+  origin?: { producer: string; sessionId: string; where: string; copy: boolean; mode?: 'native' | 'context-fork' }; forkFrom?: string;
   // The command an ACP Agent other than Claude Code or Codex was started with, kept so the same
   // Agent continues the conversation whatever is added, removed or named at a later start.
   acpCommand?: Command;
@@ -250,8 +254,46 @@ const backendName = (value: unknown): value is Backend => typeof value === 'stri
 const generic = (backend: string | undefined): backend is 'acp' | `acp:${string}` => backend === 'acp' || !!backend?.startsWith('acp:');
 type Command = { file: string; args: string[] };
 const sameCommand = (a: Command, b: Command) => a.file === b.file && a.args.length === b.args.length && a.args.every((arg, i) => arg === b.args[i]);
-// DeepSeek Harness's own ACP command, which continues the sessions Harness keeps in this folder.
+// DeepSeek Harness, OpenCode and Antigravity ACP command matchers for native continuation.
 const harnessCommand = (command?: Command) => !!command && (knownAcpAgent(command)?.id === 'dsh' || [command.file, ...command.args].some(part => /(^|[\\/])dsh(\.[a-z]+)?$/i.test(part)));
+const opencodeCommand = (command?: Command) => !!command && (knownAcpAgent(command)?.id === 'opencode' || [command.file, ...command.args].some(part => /(^|[\\/])opencode(\.[a-z]+)?$/i.test(part)));
+const antigravityCommand = (command?: Command) => !!command && (knownAcpAgent(command)?.id === 'antigravity' || knownAcpAgent(command)?.id === 'agy' || [command.file, ...command.args].some(part => /(^|[\\/])agy(\.[a-z]+)?$/i.test(part)));
+
+function isExecutableFile(file: string): boolean {
+  try {
+    accessSync(file, process.platform === 'win32' ? fsConstants.F_OK : fsConstants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Locates well-known ACP producer CLIs even when non-interactive shells omit user bin folders
+// such as `~/.opencode/bin` or `~/.antigravity/bin` from PATH.
+export function locateProducerAcpCommand(
+  producer: 'opencode' | 'antigravity',
+  env: NodeJS.ProcessEnv = process.env,
+): Command | null {
+  const home = env.HOME || homedir();
+  const exe = process.platform === 'win32' ? '.exe' : '';
+  const binName = producer === 'opencode' ? 'opencode' : 'agy';
+  const fromPath = locate(binName, env);
+  if (fromPath) return { file: path.resolve(fromPath), args: ['acp'] };
+  const candidates = producer === 'opencode'
+    ? [
+        path.join(home, '.opencode', 'bin', `opencode${exe}`),
+        path.join(home, '.local', 'bin', `opencode${exe}`),
+      ]
+    : [
+        path.join(home, '.antigravity', 'bin', `agy${exe}`),
+        path.join(home, '.gemini', 'bin', `agy${exe}`),
+        path.join(home, '.local', 'bin', `agy${exe}`),
+      ];
+  for (const candidate of candidates) {
+    if (isExecutableFile(candidate)) return { file: path.resolve(candidate), args: ['acp'] };
+  }
+  return null;
+}
 // An ACP Agent the person added: its name, the command Rho starts and when it was added.
 interface AddedAgent { backend: `acp:${string}`; name: string; command: Command; addedAt: string }
 type Choices = Record<string, string | boolean>;
@@ -271,7 +313,7 @@ interface Summary {
   // using and costing, its session identity and whether it is in the trash.
   listed?: 1 | 2; turnLimit?: boolean; waitingPermission?: boolean; backend?: string; agentTitle?: string | null; adapter?: { name: string; version?: string } | null; model?: string | null; config?: Choices;
   usage?: { used: number; size: number; cost: { amount: number; currency: string } | null } | null; costUsd?: number | null; sessionId?: string | null; trashedAt?: string | null;
-  origin?: { producer: string; where: string; copyOf?: string } | null;
+  origin?: { producer: string; where: string; copyOf?: string; mode?: 'native' | 'context-fork' } | null;
 }
 interface Index { format: 1; conversations: Summary[]; deleted?: Array<{ conversationId: string; changeId: string; requestDigest: string; deletedAt: string; deletedBy: string }> }
 interface Live { project: Project; conversation: Conversation; turn: Turn; controller: AbortController; stop(reason: StopReason, by: string): void; done: Promise<void>; before?: Disk | null; captures?: Promise<void>[]; attempts?: number; seen?: Map<string, string>; tried?: Set<string>;
@@ -311,8 +353,20 @@ export interface ConversationPorts {
   // the Agent's own app, or Rho's own connection), when it last changed, and its byte/turn watermark.
   nativeSession?(project: Project, producer: 'claude-code' | 'codex', sessionId: string): Promise<{ open: { where: string; since?: string; pid?: number } | null; lastAt: string; bytes?: number; turns?: number } | null>;
 }
-// A session started elsewhere that this conversation continues: in place, or as a copy.
-export interface ContinueSession { producer: 'claude-code' | 'codex' | 'dsh'; sessionId: string; title: string; where: string; copy: boolean; backend: Backend }
+// A session started elsewhere that this conversation continues: in place, as an ACP fork copy,
+// or as an explicit cross-runtime context-fork when the original surface has no native ACP resume.
+export interface ContinueSession {
+  producer: 'claude-code' | 'codex' | 'dsh' | 'opencode' | 'antigravity';
+  sessionId: string;
+  externalId?: string;
+  title: string;
+  where: string;
+  copy: boolean;
+  mode?: 'native' | 'context-fork';
+  backend?: Backend;
+  command?: Command;
+  contextSeed?: string;
+}
 export interface DescribeRequest {
   path: string; facts: string; request: string; model: string | null; strategy: Strategy;
   excerpt?: string; context?: string; image?: { mediaType: 'image/png' | 'image/jpeg' | 'image/gif' | 'image/webp'; data: Buffer };
@@ -436,6 +490,72 @@ export function earlierQuestions(
     + body
     + '\n[/Prior conversation record]\n';
 }
+
+// Packs a cold-read external session (e.g. Antigravity Desktop or cross-Agent handoff) into the
+// same bounded 4-priority anti-injection continuation preamble used for lost Rho sessions, so
+// any Rho Agent can continue the work without claiming to mutate the original native transcript.
+export function packExternalContinuation(
+  read: {
+    session: { id: string; sessionId: string; producer: string; title?: string; where?: string };
+    turns: Array<{
+      id: string;
+      at: string;
+      prompt: string;
+      reply: string;
+      tools?: Array<{ paths?: string[] }>;
+      results?: Array<{ path: string }>;
+    }>;
+  },
+  limits: { maxTextBytes: number; maxContinuationBytes?: number },
+  budget = limits.maxContinuationBytes ?? 12_000,
+): string {
+  const producerLabel = read.session.producer === 'antigravity'
+    ? 'Antigravity'
+    : read.session.producer === 'opencode'
+      ? 'OpenCode'
+      : read.session.producer === 'dsh'
+        ? 'DeepSeek Harness'
+        : read.session.producer === 'codex'
+          ? 'Codex'
+          : read.session.producer === 'claude-code'
+            ? 'Claude Code'
+            : read.session.producer;
+  const syntheticTurns: Turn[] = read.turns
+    .filter(t => (t.prompt && t.prompt.trim()) || (t.reply && t.reply.trim()))
+    .map((t, idx) => {
+      const paths = new Set<string>();
+      for (const tool of t.tools ?? []) for (const p of tool.paths ?? []) if (p) paths.add(p);
+      for (const r of t.results ?? []) if (r.path) paths.add(r.path);
+      return {
+        id: t.id || `ext-${idx + 1}`,
+        changeId: `ext-${idx + 1}`,
+        requestDigest: '0'.repeat(64),
+        by: read.session.producer,
+        text: t.prompt || '(continued turn)',
+        sentAt: t.at,
+        state: 'completed',
+        startedAt: t.at,
+        endedAt: t.at,
+        pid: null,
+        model: null,
+        stop: null,
+        exit: null,
+        steps: t.reply ? [{ kind: 'text', at: t.at, text: t.reply }] : [],
+        omitted: 0,
+        retry: null,
+        result: null,
+        problem: null,
+        ...(paths.size ? { files: { changed: [...paths].slice(0, 64).map(p => ({ path: p, change: 'modified' as const, modifiedAt: t.at, bytes: null })), omitted: 0, partial: false } } : {}),
+      };
+    });
+  if (!syntheticTurns.length) {
+    return `This conversation is a copy continued in Rho from an external ${producerLabel} session (${read.session.sessionId}${read.session.title ? `: "${escapeLeadingSlash(read.session.title)}"` : ''}). The original ${producerLabel} session stays untouched.`;
+  }
+  const packed = earlierQuestions(syntheticTurns, limits, budget);
+  const bodyIdx = packed.indexOf('\n\n[Prior conversation record');
+  const quotedBody = bodyIdx >= 0 ? packed.slice(bodyIdx) : '\n\n' + packed;
+  return `This conversation is a copy continued in Rho from an external ${producerLabel} session (${read.session.sessionId}, started in ${read.session.where ?? producerLabel}). The original ${producerLabel} session stays untouched; inspect project files or use rho_graph_read for full details.` + quotedBody;
+}
 // The processes a Windows process descends from, up to four generations, each read with its start
 // time: a process whose id its child names but that started after the child is another process
 // that took the id, and the walk ends there. An unreadable process ends it too.
@@ -522,7 +642,7 @@ export class Conversations {
       listed: 2, turnLimit: !!last && agentTurnLimit(last), waitingPermission: last?.state === 'running' && !!last.permissions?.some(p => p.state === 'pending'), backend: c.backend ?? 'claude-cli', agentTitle: agentTitleOf(c.observation?.info?.title), adapter: c.adapter ?? null, model: [...c.turns].reverse().find(t => t.model)?.model ?? null, config: c.config ?? {},
       usage: usage ? { used: usage.used, size: usage.size, cost: usage.cost ?? null } : null, costUsd: costs.length ? costs.reduce((a, b) => a + b, 0) : null,
       sessionId: c.acpSessionId ?? c.nativeSessionId ?? null, trashedAt: c.trashedAt ?? null,
-      origin: c.origin ? { producer: c.origin.producer, where: c.origin.where, ...(c.origin.copy ? { copyOf: c.origin.sessionId } : {}) } : null };
+      origin: c.origin ? { producer: c.origin.producer, where: c.origin.where, ...(c.origin.copy ? { copyOf: c.origin.sessionId } : {}), ...(c.origin.mode === 'context-fork' ? { mode: 'context-fork' as const } : {}) } : null };
   }
   private async write(project: Project, c: Conversation) {
     this.barrier.assertWritable(project.id);
@@ -611,6 +731,30 @@ export class Conversations {
   }
   // The messages being answered in a project now, by this service.
   answering(projectId: string) { return [...this.live.values()].filter(l => l.project.id === projectId).map(l => ({ conversationId: l.conversation.id, turnId: l.turn.id })); }
+  // Cold scan for orphaned Agent subprocesses that survived a prior service SIGKILL/restart
+  // (state converged to 'unknown' or left 'running' on disk with a still-alive matching PID).
+  async livingOrphans(project: Project): Promise<Array<{ conversationId: string; turnId: string; pid: number; startedAt: string | null }>> {
+    let dir: string;
+    try {
+      dir = path.join(await this.ports.directory(project), 'conversations');
+      await fs.access(path.join(dir, 'index.json'));
+    } catch {
+      return [];
+    }
+    const idx = await readJson<Index>(path.join(dir, 'index.json'), { format: 1, conversations: [] }).catch(() => ({ format: 1 as const, conversations: [] }));
+    const activeIds = new Set(this.answering(project.id).map(a => a.conversationId));
+    const found: Array<{ conversationId: string; turnId: string; pid: number; startedAt: string | null }> = [];
+    for (const s of idx.conversations) {
+      if (activeIds.has(s.conversationId)) continue;
+      if (s.state !== 'running' && s.state !== 'unknown') continue;
+      const conv = await readJson<Conversation | null>(path.join(dir, s.conversationId + '.json'), null).catch(() => null);
+      const last = conv?.turns?.at(-1);
+      if (last && (last.state === 'running' || last.state === 'unknown') && typeof last.pid === 'number' && isSameProcessAlive(last.pid, last.startedAt)) {
+        found.push({ conversationId: s.conversationId, turnId: last.id, pid: last.pid, startedAt: last.startedAt });
+      }
+    }
+    return found;
+  }
   private liveTurn(project: Project, c: Conversation, turn: Turn) { const live = this.live.get(project.id + '/' + c.id + '/' + turn.id); return live?.turn === turn ? live : undefined; }
   // A message recorded as running that this service is not answering was being answered when
   // Rho last stopped. What Claude Code did after the last kept step is not known, and nothing
@@ -737,8 +881,9 @@ export class Conversations {
     requireThat(!input.backend || backendName(input.backend), 'invalid', 'Choose an Agent Rho starts.');
     if (input.config) this.choices(input.config);
     const from = input.continue;
+    const isContextFork = from?.mode === 'context-fork';
     const text = this.message(input.text), requestDigest = digest(canonical({ text, ...(input.contexts?.length ? { contexts: input.contexts } : {}), ...(input.backend ? { backend: input.backend } : {}), ...(input.config ? { config: input.config } : {}),
-      ...(input.uiContext ? { uiContext: input.uiContext } : {}), ...(from ? { continue: { producer: from.producer, sessionId: from.sessionId, copy: from.copy } } : {}) }));
+      ...(input.uiContext ? { uiContext: input.uiContext } : {}), ...(from ? { continue: { producer: from.producer, sessionId: from.sessionId, copy: from.copy, ...(from.mode ? { mode: from.mode } : {}) } } : {}) }));
     return this.serial(project.id, async () => {
       const index = await this.index(project), existing = index.conversations.find(x => x.changeId === input.changeId);
       requireThat(!index.deleted?.some(x => x.changeId === input.changeId), 'conflict', 'That request started a conversation that was later deleted. It is not started again.');
@@ -747,7 +892,7 @@ export class Conversations {
         const c = await this.load(project, existing.conversationId); return this.reply(project, c, c.turns[0]);
       }
       requireThat(index.conversations.filter(x => !x.trashedAt).length < this.limits.maxConversations, 'limit', `This project keeps at most ${this.limits.maxConversations} conversations started in Rho. Move one to the trash to start another.`, { limit: 'maxConversations', maximum: this.limits.maxConversations });
-      if (from && !from.copy) {
+      if (from && !from.copy && !isContextFork) {
         const already = index.conversations.find(x => x.sessionId === from.sessionId);
         requireThat(!already, 'conflict', already?.trashedAt ? 'This session is a conversation in the trash. Restore it to continue.' : 'This session already continues as a conversation here. Open it to send your message.');
         await this.notHeld(project, from.producer, from.sessionId, false);
@@ -756,18 +901,23 @@ export class Conversations {
       const saved = await this.readSettings();
       // A saved Agent the person has since removed is not used; the service's own is.
       const savedBackend = saved.backend && (!saved.backend.startsWith('acp:') || this.commandOf(saved.backend, saved)) ? saved.backend : null;
-      const backend = from?.backend ?? input.backend ?? savedBackend ?? this.config.backend ?? 'claude-acp';
-      const command = generic(backend) ? this.commandOf(backend, saved) : undefined;
+      const backend = isContextFork
+        ? (input.backend ?? from?.backend ?? savedBackend ?? this.config.backend ?? 'claude-acp')
+        : (from?.backend ?? input.backend ?? savedBackend ?? this.config.backend ?? 'claude-acp');
+      const command = generic(backend) ? (this.commandOf(backend, saved) ?? from?.command) : undefined;
       requireThat(!generic(backend) || command, 'unavailable', backend === 'acp' ? 'No ACP command was named when Rho started. Add the Agent under Agents in Rho. Nothing was sent.' : 'That Agent is not added in Rho. Add it under Agents first. Nothing was sent.');
       const config = backend === 'claude-cli' ? undefined : input.config ?? saved.choices[backend];
       const at = now(), c: Conversation = { format: 2, backend, id: 'c-' + randomBytes(8).toString('hex'), changeId: input.changeId, requestDigest, createdAt: at, createdBy: by, updatedAt: at, version: 0, client: backend === 'codex-acp' ? 'codex' : generic(backend) ? 'acp' : 'claude-code', nativeSessionId: backend === 'claude-cli' ? randomUUID() : null, confirmed: false, principal: null, title: titleOf(text), turns: [], ...(config && Object.keys(config).length ? { config } : {}), ...(command ? { acpCommand: command } : {}) };
       for (const id of input.contexts ?? []) await this.ports.context?.(project, id);
       if (from) {
-        c.origin = { producer: from.producer, sessionId: from.sessionId, where: from.where, copy: from.copy };
-        if (from.copy) c.forkFrom = from.sessionId; else c.acpSessionId = from.sessionId;
+        c.origin = { producer: from.producer, sessionId: from.sessionId, where: from.where, copy: isContextFork ? true : from.copy, ...(from.mode ? { mode: from.mode } : {}) };
+        if (!isContextFork) {
+          if (from.copy) c.forkFrom = from.sessionId; else c.acpSessionId = from.sessionId;
+        }
         c.title = from.title;
       }
       const turn = this.turn(input.changeId, requestDigest, by, text, 1);
+      if (isContextFork && from?.contextSeed) turn.contextSeed = from.contextSeed;
       if (input.contexts?.length) turn.contexts = [...input.contexts];
       if (input.uiContext) turn.uiContext = await this.ports.uiContext?.(project, input.uiContext, this.limits);
       c.turns.push(turn);
@@ -886,10 +1036,18 @@ export class Conversations {
   }
   private settingsView(s: AgentSettings) {
     const service = this.config.backend ?? 'claude-acp', added = s.added ?? [];
+    const installedBase = installedAcpAgents(process.env);
+    const extraInstalled: Array<{ id: string; name: string; command: Command }> = [];
+    for (const [id, name] of [['opencode', 'OpenCode'], ['antigravity', 'Antigravity']] as const) {
+      if (installedBase.some(i => i.id === id)) continue;
+      const cmd = locateProducerAcpCommand(id, process.env);
+      if (cmd) extraInstalled.push({ id, name, command: cmd });
+    }
+    const allInstalled = [...installedBase, ...extraInstalled];
     return { version: s.version, updatedAt: s.updatedAt, backend: s.backend, serviceBackend: service, choices: s.choices, offered: s.offered, checking: [...this.checks.keys()], describe: { enabled: s.describe?.enabled !== false }, agents: this.agents(s),
       added: added.map(a => ({ backend: a.backend, name: a.name, command: [a.command.file, ...a.command.args], addedAt: a.addedAt })),
-      // The ACP Agents Rho knows that are installed here and not yet added. Finding them reads PATH.
-      installed: installedAcpAgents(process.env).filter(i => !(this.config.acpCommand && sameCommand(i.command, this.config.acpCommand)) && !added.some(a => sameCommand(a.command, i.command)))
+      // The ACP Agents Rho knows that are installed here and not yet added. Finding them reads PATH and user bin folders.
+      installed: allInstalled.filter(i => !(this.config.acpCommand && sameCommand(i.command, this.config.acpCommand)) && !added.some(a => sameCommand(a.command, i.command)))
         .map(i => ({ id: i.id, name: i.name, command: [i.command.file, ...i.command.args] })) };
   }
   // The command that starts an ACP Agent other than Claude Code or Codex: one the person added, or
@@ -913,11 +1071,31 @@ export class Conversations {
         : { found: false, name: a.name, problem: `${a.name} is no longer at ${a.command.file}. Install it again, or remove it and add it again.` }]))
     };
   }
+  // Resolves the ACP backend & executable command for continuing external sessions of a known producer:
+  // checks `--acp-command`, then user-added ACP agents, and for OpenCode/Antigravity auto-detects
+  // locally installed CLIs (`opencode acp`, `agy acp`) so continuation works without manual setup.
+  async acpBackendForProducer(producer: 'dsh' | 'opencode' | 'antigravity'): Promise<{ backend: Backend; command?: Command; autoDetected?: boolean; supportsFork: boolean } | null> {
+    const matcher = producer === 'dsh' ? harnessCommand : producer === 'opencode' ? opencodeCommand : antigravityCommand;
+    const supportsFork = producer !== 'dsh';
+    if (matcher(this.config.acpCommand)) {
+      return { backend: 'acp', command: this.config.acpCommand, supportsFork };
+    }
+    const added = (await this.readSettings()).added?.find(a => matcher(a.command));
+    if (added) {
+      return { backend: added.backend, command: added.command, supportsFork };
+    }
+    if (producer === 'opencode' || producer === 'antigravity') {
+      const detected = locateProducerAcpCommand(producer, process.env);
+      if (detected) {
+        return { backend: `acp:${producer}`, command: detected, autoDetected: true, supportsFork };
+      }
+    }
+    return null;
+  }
   // The Agent that continues DeepSeek Harness's sessions: Harness's own ACP command, named when
   // Rho started or added by the person.
   async harness(): Promise<Backend | null> {
-    if (harnessCommand(this.config.acpCommand)) return 'acp';
-    return (await this.readSettings()).added?.find(a => harnessCommand(a.command))?.backend ?? null;
+    return (await this.acpBackendForProducer('dsh'))?.backend ?? null;
   }
   async settings() { return this.settingsView(await this.readSettings()); }
   // The person's Agent and settings for new conversations. Each Agent's choices are replaced as a
@@ -1335,7 +1513,8 @@ export class Conversations {
           try { return await answer; } finally { this.permissions.delete(key); }
         }
       });
-      const utterance = turn.text + uiContextPrompt(turn.uiContext) + (turn.continuationOf ? '\n\nOriginal task:\n' + c.turns[0].text : '') + (turn.contexts?.length ? '\n\nRead these exact frozen review contexts with context.read before responding: ' + turn.contexts.join(', ') + '. Reply with annotation.reply and explicit result resource versions.' : '');
+      const baseUtterance = turn.text + uiContextPrompt(turn.uiContext) + (turn.continuationOf ? '\n\nOriginal task:\n' + c.turns[0].text : '') + (turn.contexts?.length ? '\n\nRead these exact frozen review contexts with context.read before responding: ' + turn.contexts.join(', ') + '. Reply with annotation.reply and explicit result resource versions.' : '');
+      const utterance = turn.contextSeed ? turn.contextSeed + '\n\n' + baseUtterance : baseUtterance;
       // The Agent's session ended with its process: after Rho restarts, and on a machine that
       // never ran the session a project was copied from. The messages Rho kept are the record, so
       // the message runs in a new session told what was said before. Nothing is resent as a new

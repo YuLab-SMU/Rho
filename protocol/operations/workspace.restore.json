@@ -3,9 +3,26 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
+      "allowRecentDiskWrites": {
+        "type": "boolean"
+      },
+      "dirtyDocumentsPolicy": {
+        "enum": [
+          "reject",
+          "stash-and-reset"
+        ]
+      },
+      "interruptExecutingRuntimes": {
+        "type": "boolean"
+      },
       "projectId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
+      },
+      "quiescentWindowMs": {
+        "maximum": 300000,
+        "minimum": 0,
+        "type": "integer"
       },
       "source": {
         "minLength": 1,
@@ -77,6 +94,10 @@
           "missing"
         ],
         "type": "object"
+      },
+      "clearedCheckpoints": {
+        "minimum": 0,
+        "type": "integer"
       },
       "compositions": {
         "items": {
@@ -200,8 +221,17 @@
           "additive-merge"
         ]
       },
+      "phaseOrder": {
+        "enum": [
+          "two-phase-aligned"
+        ]
+      },
       "preExistingRetained": {
         "type": "object"
+      },
+      "preRestoreBackup": {
+        "minLength": 1,
+        "type": "string"
       },
       "resources": {
         "items": {
@@ -265,6 +295,10 @@
       "sourceProjectId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
+      },
+      "stashedDocuments": {
+        "minimum": 0,
+        "type": "integer"
       },
       "workspaceEpoch": {
         "minimum": 0,

@@ -28,6 +28,12 @@
           "copy": {
             "type": "boolean"
           },
+          "mode": {
+            "enum": [
+              "native",
+              "context-fork"
+            ]
+          },
           "session": {
             "pattern": "^x-[a-f0-9]{64}$",
             "type": "string"
@@ -59,7 +65,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/decideOutput_d0bf9ee6"
+    "$ref": "shared.json#/definitions/decideOutput_89d2ca6f"
   },
   "description": "Person at this machine only: start a conversation with the selected Claude Code or Codex Agent in this project. Rho selects the Agent plugin backend, attaches this project's MCP grant and records the message before sending it. Without backend or config, the person's saved Agent and settings are used and recorded with the conversation. A repeated changeId with the same text returns the original conversation and starts nothing. With continue, the message continues an Agent session listed by agent.sessions.list (one started in a terminal, an editor or the Agent's own app) through that same session, or through a copy of it with copy; a session another live window holds open is refused unless copied."
 }

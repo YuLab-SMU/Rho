@@ -2807,7 +2807,7 @@
       ],
       "type": "object"
     },
-    "conversation_11a6f0ca": {
+    "conversation_0c3b11ed": {
       "additionalProperties": true,
       "properties": {
         "adapter": {
@@ -2876,6 +2876,12 @@
                 "copyOf": {
                   "minLength": 1,
                   "type": "string"
+                },
+                "mode": {
+                  "enum": [
+                    "native",
+                    "context-fork"
+                  ]
                 },
                 "producer": {
                   "minLength": 1,
@@ -3027,9 +3033,9 @@
       ],
       "type": "object"
     },
-    "conversations_b185c310": {
+    "conversations_0ab5b226": {
       "items": {
-        "$ref": "shared.json#/definitions/conversation_11a6f0ca"
+        "$ref": "shared.json#/definitions/conversation_0c3b11ed"
       },
       "maxItems": 64,
       "type": "array"
@@ -3674,11 +3680,11 @@
       ],
       "type": "object"
     },
-    "decideOutput_d0bf9ee6": {
+    "decideOutput_89d2ca6f": {
       "additionalProperties": true,
       "properties": {
         "conversation": {
-          "$ref": "shared.json#/definitions/conversation_11a6f0ca"
+          "$ref": "shared.json#/definitions/conversation_0c3b11ed"
         },
         "turn": {
           "$ref": "shared.json#/definitions/turn_ca8b8d4d"
@@ -9038,11 +9044,11 @@
       "maxItems": 128,
       "type": "array"
     },
-    "restoreOutput_275472bf": {
+    "restoreOutput_6adeb072": {
       "additionalProperties": true,
       "properties": {
         "conversation": {
-          "$ref": "shared.json#/definitions/conversation_11a6f0ca"
+          "$ref": "shared.json#/definitions/conversation_0c3b11ed"
         }
       },
       "required": [

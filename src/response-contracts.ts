@@ -268,7 +268,11 @@ const restoreState = { enum: ['available', 'conflict', 'unavailable', 'missing']
 export const workspaceRestoreSchema = { ...obj({
   sourceProjectId: identity, execution: { const: 'not-replayed' }, retainedArchive: text,
   mode: { enum: ['additive-merge'] },
+  phaseOrder: { enum: ['two-phase-aligned'] },
   workspaceEpoch: integer,
+  preRestoreBackup: text,
+  clearedCheckpoints: integer,
+  stashedDocuments: integer,
   preExistingRetained: { type: 'object' },
   documents: { type: 'array', maxItems: 64, items: { ...obj({ documentId: digest, state: restoreState, owner: text }, ['documentId', 'state']), additionalProperties: true } },
   resources: { type: 'array', maxItems: 1024, items: { ...obj({ resource: ref, state: restoreState, owner: text }, ['state']), additionalProperties: true } },

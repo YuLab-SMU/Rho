@@ -28,7 +28,7 @@ import { customConversationTitle } from './canvas.js';
 type Read = RhoOutput<'conversation.read'>;
 type Turn = Read['turns'][number];
 type Observation = Read['observation'];
-type Pending = { kind: 'start' | 'send'; changeId: string; text: string; uiContext?: UiLocation; conversationId?: string; continuationOf?: string; backend?: Backend; continue?: { session: string; copy: boolean } };
+type Pending = { kind: 'start' | 'send'; changeId: string; text: string; uiContext?: UiLocation; conversationId?: string; continuationOf?: string; backend?: Backend; continue?: { session: string; copy: boolean; mode?: 'native' | 'context-fork' } };
 const stored = (key: string) => { try { return sessionStorage.getItem(key); } catch { return null; } };
 const store = (key: string, value: string | null) => { try { if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value); return true; } catch { return false; } };
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -372,7 +372,7 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
   // of the project folder that no conversation here continues yet.
   const when = (state: string, lastAt: string) => state === 'running' ? 'Answering now' : state === 'unknown' ? 'Outcome unknown' : day(lastAt);
   const listed: Listed[] = [
-    ...list.filter(c => !c.trashedAt).map(c => ({ id: c.conversationId, title: customConversationTitle(projectId, c.conversationId) || notesTitles?.get(c.conversationId) || c.agentTitle || c.title, mark: c.client === 'acp' ? c.adapter?.name || 'ACP Agent' : clientName(c.client), lastAt: c.lastAt, meta: when(c.state, c.lastAt) + ' · ' + c.turns + ' ' + (c.turns === 1 ? 'message' : 'messages') })),
+    ...list.filter(c => !c.trashedAt).map(c => ({ id: c.conversationId, title: customConversationTitle(projectId, c.conversationId) || notesTitles?.get(c.conversationId) || c.agentTitle || c.title, mark: c.client === 'acp' ? c.adapter?.name || (c.backend === 'acp:opencode' ? 'OpenCode' : c.backend === 'acp:antigravity' ? 'Antigravity' : c.origin?.producer ? sessionAgent({ producer: c.origin.producer }) : 'ACP Agent') : clientName(c.client), lastAt: c.lastAt, meta: when(c.state, c.lastAt) + ' · ' + c.turns + ' ' + (c.turns === 1 ? 'message' : 'messages') })),
     ...(sessions ?? []).filter(s => !s.conversationId).map(s => ({ id: s.id, title: customConversationTitle(projectId, s.id) || notesTitles?.get(s.id) || s.title, mark: sessionAgent(s), lastAt: s.lastAt, meta: when(s.state, s.lastAt) })),
   ];
   const summary = list.find(c => c.conversationId === openId);
@@ -381,7 +381,7 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
   // An Agent session opened before Rho continues it, or the session a Rho conversation uses.
   const sessionOpen = !!openId && openId.startsWith('x-');
   const session = (sessionOpen ? sessions?.find(s => s.id === openId) : openId ? sessions?.find(s => s.conversationId === openId) : null) ?? null;
-  const [outside, setOutside] = useState<{ id: string; turns: SessionTurn[]; earlier: boolean } | null>(null), [copy, setCopy] = useState(false);
+  const [outside, setOutside] = useState<{ id: string; turns: SessionTurn[]; earlier: boolean } | null>(null), [copy, setCopy] = useState(false), [handoff, setHandoff] = useState(false);
   const agentName = sessionOpen ? (session ? sessionAgent(session) : 'Agent') : openId ? (openClient ? (otherAcp(openBackend) && !settings.available(openBackend)?.found && (summary?.adapter?.name || read?.conversation.adapter?.name)) || settings.name(openBackend) : 'Agent') : settings.name(settings.backend);
   const mark = sessionOpen ? (session ? sessionAgent(session) : null) : agentName === 'Agent' ? null : agentName;
   const end = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), ime = useImeGuard();
@@ -397,7 +397,7 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
       () => { if (current) setOutside(kept => kept?.id === target ? kept : null); });
     return () => { current = false; };
   }, [session?.id, session?.sourceCursor, session?.lastAt]);
-  useEffect(() => { setCopy(false); }, [openId]);
+  useEffect(() => { setCopy(false); setHandoff(false); }, [openId]);
   // The open conversation is read again whenever its recorded version changes.
   useEffect(() => {
     if (!openId || openId.startsWith('x-')) { setRead(null); return; }
@@ -458,11 +458,22 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
       } else setUnconfirmed(true);
     } finally { setBusy(false); }
   }
+  const useContextFork = Boolean(sessionOpen && session && (!session.continueWith || handoff));
   function send() {
     const text = draft.trim() ? draft : '';
     if (!text) return;
     setFollowing(true); setUnseen(false); onSent?.();
-    void deliver(sessionOpen ? { kind: 'start', changeId: 'm-' + crypto.randomUUID(), text, uiContext, continue: { session: openId!, copy } }
+    void deliver(sessionOpen
+      ? {
+          kind: 'start',
+          changeId: 'm-' + crypto.randomUUID(),
+          text,
+          uiContext,
+          ...(useContextFork ? { backend: settings.backend } : {}),
+          continue: useContextFork
+            ? { session: openId!, copy: true, mode: 'context-fork' }
+            : { session: openId!, copy, mode: 'native' },
+        }
       : openId ? { kind: 'send', conversationId: openId, changeId: 'm-' + crypto.randomUUID(), text, uiContext } : { kind: 'start', changeId: 'm-' + crypto.randomUUID(), text, uiContext });
     if (attachment) onDetach?.();
   }
@@ -511,7 +522,7 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
   const firstShown = read && read.first > 0 ? Date.parse(read.turns[0]?.sentAt ?? '') : -Infinity;
   const others = outside ? outside.turns.filter(t => sessionOpen || (!covered.has(t.id) && Date.parse(t.at) > firstShown)).flatMap(t => { const shown = externalTurnAt(t, replayAt); return shown ? [shown] : []; }) : [];
   const items: Array<{ at: number; rho?: Turn; outside?: SessionTurn }> = [...(turns ?? []).map(t => ({ at: Date.parse(t.sentAt), rho: t })), ...others.map(t => ({ at: Date.parse(t.at), outside: t }))].sort((a, b) => a.at - b.at);
-  const blocked = sessionOpen && (!session || !session.continueWith || (!!session.open && !copy));
+  const blocked = sessionOpen && (!session || (!useContextFork && !!session.open && !copy));
   const canSend = !busy && !waiting && !!draft.trim() && !blocked;
   return <section className="conversation" aria-label={openId ? 'Conversation' : 'New conversation'}>
     <header className="conversation-head">
@@ -542,11 +553,11 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
       {waiting && unconfirmed && <p role="alert">Your message was not confirmed. Retry sends the same message once.<button className="small-button" disabled={busy} onClick={() => void deliver(waiting)}>Retry</button></p>}
       {problem && <p role="alert">{problem}</p>}
       {sessionOpen && session && <div className="session-notice" role="status">
-        {!session.continueWith ? <p>Rho cannot continue {agentName} sessions here yet. Continue it in {where}.</p>
-          : session.open && !copy ? session.producer === 'dsh' ? <p><strong>{session.open.where} is answering in this session now.</strong> Continue it here once that turn ends.</p>
+        {useContextFork ? <p>Started in {where}. Your message continues a copy here with <strong>{settings.name(settings.backend)}</strong>; the original {agentName} session stays untouched.{session.continueWith && <> <button className="text-button" onClick={() => setHandoff(false)}>Continue natively in {agentName}</button></>}</p>
+          : session.open && !copy ? session.producer === 'dsh' ? <p><strong>{session.open.where} is answering in this session now.</strong> Continue it once that turn ends, or <button className="text-button" onClick={() => setHandoff(true)}>hand off a copy</button>.</p>
             : <p><strong>Open in {session.open.where} now.</strong> Close it there to continue it here, or <button className="text-button" onClick={() => setCopy(true)}>continue a copy</button>.</p>
           : copy ? <p>Your message starts a copy of this session; the original stays as it is.{!session.open && <> <button className="text-button" onClick={() => setCopy(false)}>Continue the original</button></>}</p>
-          : <p>Started in {where}. Your message continues this same {agentName} session.</p>}
+          : <p>Started in {where}. Your message continues this same {agentName} session. <button className="text-button" onClick={() => setHandoff(true)}>Hand off to another Agent</button></p>}
         {session.resume && !session.open && <CopyCommand text={session.resume} />}
       </div>}
       <div className="composer-box" onMouseDown={event => { if (event.target === event.currentTarget) { event.preventDefault(); input.current?.focus(); } }}>
@@ -554,14 +565,14 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
           <button type="button" className="icon-button" aria-label="Don't send the selected marks" title="Don't send the selected marks" onClick={onDetach}><Icon name="close" size={13} /></button></div>}
         <label htmlFor="conversation-input" className="visually-hidden">{openId ? 'Message ' + agentName : 'Start a conversation'}</label>
         <textarea id="conversation-input" ref={input} rows={2} value={text} readOnly={!!waiting} disabled={blocked && !waiting}
-          placeholder={blocked ? (!session?.continueWith ? 'Continue this session in ' + where + '.' : 'Continue it where it is open, or continue a copy.') : attachment && !answering ? 'Ask about the selected marks…' : answering ? agentName + ' is answering. You can write your next message.' : sessionOpen ? 'Continue this session with ' + agentName + '…' : openId ? 'Reply to ' + agentName + '…' : 'What should ' + agentName + ' look at or change?'} onChange={e => edit(e.target.value)}
+          placeholder={blocked ? 'Continue it where it is open, or continue a copy.' : attachment && !answering ? 'Ask about the selected marks…' : answering ? agentName + ' is answering. You can write your next message.' : useContextFork ? 'Continue a copy of this ' + agentName + ' session with ' + settings.name(settings.backend) + '…' : sessionOpen ? 'Continue this session with ' + agentName + '…' : openId ? 'Reply to ' + agentName + '…' : 'What should ' + agentName + ' look at or change?'} onChange={e => edit(e.target.value)}
           {...ime.bind}
           onKeyDown={e => {
             if (ime.isBlocked(e)) { if (e.key === 'Escape') e.stopPropagation(); return; }
             if (ime.isSubmitKey(e) && !answering && canSend) { e.preventDefault(); send(); }
           }} />
         <div className="composer-bar">
-          {sessionOpen ? <span /> : openId ? (openClient && <OpenSettings options={read?.observation?.config?.options ?? settings.offered(openBackend)?.options ?? null} values={read?.config ?? {}} agent={agentName}
+          {sessionOpen ? (useContextFork && !waiting ? <ComposerSettings state={settings} /> : <span />) : openId ? (openClient && <OpenSettings options={read?.observation?.config?.options ?? settings.offered(openBackend)?.options ?? null} values={read?.config ?? {}} agent={agentName}
             disabled={answering || configuring || !read} checking={settings.checking.has(openBackend)} checkProblem={settings.checkProblem[openBackend]} onCheck={() => void settings.check(openBackend)}
             onChoose={(id, value) => void configure(id, value)} />)
             : !waiting && <ComposerSettings state={settings} />}

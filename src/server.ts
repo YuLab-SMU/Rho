@@ -48,7 +48,7 @@ import { exitWords, stopState } from './execution-facts.js';
 import { exportRun } from './run-export.js';
 import type { nativeActivityLimits, agentDeliveryLimits, RunContext } from '@rho-workspace/plugin-agent';
 import { ownerContracts } from './contracts/owners.generated.js';
-import { Conversations, conversationLimits, type ConversationConfig } from './conversations.js';
+import { Conversations, conversationLimits, packExternalContinuation, type ConversationConfig } from './conversations.js';
 import { captureUiContext } from './ui-context.js';
 import { fileURLToPath } from 'node:url';
 import { describeLimits } from './file-describer.js';
@@ -923,8 +923,11 @@ export class RhoService {
           value = await this.dispatch(request, principal, contractRef);
         } else if (projectId && (method.startsWith('kernel.') || method.startsWith('console.terminal.') || method === 'extension.call' || method === 'capture.export' || method === 'visual.read')) {
           // A cell may run for minutes and a run may wait for it; visual.read / capture.export open
-          // loopback reads on the same project. Keeping them outside the project lock avoids deadlock.
-          try { value = await this.dispatch(request, principal, contractRef); }
+          // loopback reads on the same project. Keeping them outside the project lock avoids deadlock,
+          // while tracking non-readonly dispatches in `barrier.trackInFlight` lets workspace.restore
+          // drain or reject concurrent writers mechanically.
+          const runDispatch = () => this.dispatch(request, principal, contractRef);
+          try { value = readOnly ? await runDispatch() : await this.barrier.trackInFlight(projectId, runDispatch); }
           catch (e) { await this.serial(projectId, () => this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage')); throw e; }
           const result = value;
           await this.serial(projectId, () => this.recordActivity(principal, method, body, result));
@@ -983,14 +986,27 @@ export class RhoService {
     const native = (await import('@rho-workspace/plugin-agent/native-sessions')).listNativeSessions(p.root);
     const conversations = [...await this.conversations.list(p, {}), ...await this.conversations.list(p, { trashed: true })];
     const bySession = new Map(conversations.filter(c => c.sessionId).map(c => [c.sessionId!, c]));
-    const harness = await this.conversations.harness();
+    const [harness, opencodeTarget, antigravityTarget] = await Promise.all([
+      this.conversations.harness(),
+      this.conversations.acpBackendForProducer('opencode'),
+      this.conversations.acpBackendForProducer('antigravity'),
+    ]);
     const sessions = [...external.sessions, ...native.sessions].flatMap(s => {
       const conversation = bySession.get(s.sessionId);
       if (conversation?.trashedAt) return [];
-      const continueWith = s.producer === 'claude-code' ? 'claude-acp' as const : s.producer === 'codex' ? 'codex-acp' as const : s.producer === 'dsh' ? harness : null;
-      // Harness reports a turn in progress, not whether a window holds the session idle; a turn
-      // Rho itself is running is Rho's.
-      const open = s.producer === 'dsh' && s.state === 'running' && conversation?.state !== 'running' ? { where: 'DeepSeek Harness' } : s.open;
+      const continueWith = s.producer === 'claude-code' ? 'claude-acp' as const
+        : s.producer === 'codex' ? 'codex-acp' as const
+        : s.producer === 'dsh' ? harness
+        : s.producer === 'opencode' ? (opencodeTarget?.backend ?? null)
+        : s.producer === 'antigravity' ? (antigravityTarget?.backend ?? null)
+        : null;
+      // Harness, OpenCode and Antigravity report active runs without per-PID lock files;
+      // a turn Rho itself is running is Rho's, otherwise mark as held elsewhere.
+      const activeElsewhere = (s.producer === 'dsh' || s.producer === 'opencode' || s.producer === 'antigravity')
+        && s.state === 'running' && conversation?.state !== 'running' && !s.open;
+      const open = activeElsewhere
+        ? { where: s.where ?? (s.producer === 'dsh' ? 'DeepSeek Harness' : s.producer === 'opencode' ? 'OpenCode' : 'Antigravity') }
+        : s.open;
       return [{ ...s, continueWith, ...(open !== undefined ? { open } : {}), ...(conversation ? { conversationId: conversation.conversationId } : {}) }];
     });
     // A session held only by Rho's own connection is not open elsewhere.
@@ -1353,23 +1369,75 @@ export class RhoService {
       if (method === 'conversation.start' && b.continue) {
         const listed = (await this.agentSessions(p)).sessions.find(s => s.id === b.continue.session);
         requireThat(listed, 'not_found', 'That Agent session is not in this project. Nothing was sent.');
+        const mode: 'native' | 'context-fork' = b.continue.mode === 'context-fork' ? 'context-fork' : 'native';
+        const fallbackWhere = listed.producer === 'dsh' ? 'DeepSeek Harness' : listed.producer === 'opencode' ? 'OpenCode' : listed.producer === 'antigravity' ? 'Antigravity' : 'another window';
+        if (mode === 'context-fork') {
+          const nativeSessions = await import('@rho-workspace/plugin-agent/native-sessions');
+          const read = nativeSessions.isNativeProducer(listed.producer)
+            ? await nativeSessions.readNativeSession(p.root, { session: listed.id, limit: 40 }).catch(() => null)
+            : (() => { try { return this.plugins.need('agent').readExternalSession(p.root, { session: listed.id, limit: 40 }); } catch { return null; } })();
+          const contextSeed = packExternalContinuation(
+            read ? { session: { ...read.session, ...listed }, turns: read.turns } : { session: listed, turns: [] },
+            this.conversations.limits,
+          );
+          const autoTarget = b.backend === 'acp:opencode'
+            ? await this.conversations.acpBackendForProducer('opencode')
+            : b.backend === 'acp:antigravity'
+              ? await this.conversations.acpBackendForProducer('antigravity')
+              : null;
+          return this.conversations.start(p, principal.id, {
+            ...b,
+            continue: {
+              producer: listed.producer as 'claude-code' | 'codex' | 'dsh' | 'opencode' | 'antigravity',
+              sessionId: listed.sessionId,
+              externalId: listed.id,
+              title: listed.title,
+              where: listed.where ?? fallbackWhere,
+              copy: true,
+              mode: 'context-fork',
+              ...(b.backend ? { backend: b.backend } : {}),
+              ...(autoTarget?.command ? { command: autoTarget.command } : {}),
+              contextSeed,
+            },
+          });
+        }
         requireThat(listed.continueWith, 'condition', listed.producer === 'dsh'
-          ? 'Rho continues DeepSeek Harness sessions through Harness\'s ACP command. Add DeepSeek Harness under Agents in Rho, or continue in Harness. Nothing was sent.'
+          ? 'Rho continues DeepSeek Harness sessions through Harness\'s ACP command. Add DeepSeek Harness under Agents in Rho, or continue a copy with mode: "context-fork". Nothing was sent.'
           : listed.producer === 'antigravity'
-          ? 'Rho reads Antigravity sessions as read-only history. Continue this session in Antigravity. Nothing was sent.'
+          ? 'Native Antigravity ACP continuation requires the `agy` CLI (`agy acp`). Install `agy`, or continue a copy in Rho with mode: "context-fork". Nothing was sent.'
           : listed.producer === 'opencode'
-          ? 'Rho reads OpenCode sessions as read-only history. Continue in OpenCode or start a new OpenCode ACP conversation in Rho. Nothing was sent.'
-          : 'Rho cannot continue this Agent\'s sessions. Nothing was sent.');
-        requireThat(!listed.conversationId, 'conflict', 'This session already continues as a conversation here. Open it to send your message.');
-        requireThat(!b.continue.copy || listed.producer !== 'dsh', 'condition', 'DeepSeek Harness cannot copy a session. Continue it in place once it is not answering. Nothing was sent.');
-        requireThat(!listed.open || listed.producer !== 'dsh', 'condition', 'DeepSeek Harness is answering in this session now. Continue it once that turn ends. Nothing was sent.', { heldBy: 'DeepSeek Harness' });
-        return this.conversations.start(p, principal.id, { ...b, continue: { producer: listed.producer as 'claude-code' | 'codex' | 'dsh', sessionId: listed.sessionId, title: listed.title, where: listed.where ?? (listed.producer === 'dsh' ? 'DeepSeek Harness' : 'another window'), copy: !!b.continue.copy, backend: listed.continueWith } });
+          ? 'Native OpenCode ACP continuation requires the `opencode` CLI (`opencode acp`). Install `opencode`, or continue a copy in Rho with mode: "context-fork". Nothing was sent.'
+          : 'Rho cannot natively continue this Agent\'s sessions. Continue a copy with mode: "context-fork". Nothing was sent.');
+        requireThat(!listed.conversationId || b.continue.copy, 'conflict', 'This session already continues as a conversation here. Open it to send your message.');
+        requireThat(!b.continue.copy || listed.producer !== 'dsh', 'condition', 'DeepSeek Harness cannot natively fork a session. Continue it in place once it is not answering, or use mode: "context-fork". Nothing was sent.');
+        requireThat(!listed.open || b.continue.copy || (listed.producer !== 'dsh' && listed.producer !== 'opencode' && listed.producer !== 'antigravity'), 'condition',
+          `${listed.open?.where ?? fallbackWhere} is active in this session now. Wait until it finishes, or continue a copy. Nothing was sent.`,
+          { heldBy: listed.open?.where ?? fallbackWhere });
+        const producerTarget = listed.producer === 'dsh' || listed.producer === 'opencode' || listed.producer === 'antigravity'
+          ? await this.conversations.acpBackendForProducer(listed.producer)
+          : null;
+        return this.conversations.start(p, principal.id, {
+          ...b,
+          continue: {
+            producer: listed.producer as 'claude-code' | 'codex' | 'dsh' | 'opencode' | 'antigravity',
+            sessionId: listed.sessionId,
+            externalId: listed.id,
+            title: listed.title,
+            where: listed.where ?? fallbackWhere,
+            copy: !!b.continue.copy,
+            mode: 'native',
+            backend: listed.continueWith as any,
+            ...(producerTarget?.command ? { command: producerTarget.command } : {}),
+          },
+        });
       }
       if (method === 'conversation.start') return this.conversations.start(p, principal.id, b);
       if (method === 'conversation.send') {
-        // A Harness session reports its own turns through its adapter; Rho does not write into one it is answering.
-        const listed = (await this.agentSessions(p)).sessions.find(s => s.conversationId === b.conversationId && s.producer === 'dsh');
-        requireThat(!listed?.open, 'condition', 'DeepSeek Harness is answering in this session now. Send once that turn ends. Nothing was sent.', { heldBy: 'DeepSeek Harness' });
+        // Guard concurrent external activity on Harness, OpenCode and Antigravity sessions.
+        const listed = (await this.agentSessions(p)).sessions.find(
+          s => s.conversationId === b.conversationId && (s.producer === 'dsh' || s.producer === 'opencode' || s.producer === 'antigravity'),
+        );
+        requireThat(!listed?.open, 'condition', `${listed?.open?.where ?? 'Another window'} is answering in this session now. Send once that turn ends. Nothing was sent.`, { heldBy: listed?.open?.where ?? null });
         return this.conversations.send(p, principal.id, b);
       }
       if (method === 'conversation.configure') return this.conversations.configure(p, principal.id, b);
@@ -1621,8 +1689,13 @@ export class RhoService {
         hosts: this.hosts,
         barrier: this.barrier,
         workGraph: this.workGraph,
+        visualLens: this.visualLens,
         tornRestores: this.tornRestores,
+        isReadOnlyMethod: isReadOnlyApiMethod,
         runningIn: (proj, commandsRead) => this.runningIn(proj, commandsRead),
+        agentSessions: proj => this.agentSessions(proj),
+        projectActivity: proj => this.projectActivity(proj),
+        readExternalAcp: proj => this.plugins.optional('agent')?.readExternalAcp(proj.root) ?? null,
         emit: (proj, type, subject) => this.emit(proj, type, subject),
       }, b);
     }

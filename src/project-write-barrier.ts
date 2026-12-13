@@ -9,6 +9,7 @@ export class ProjectWriteBarrier {
   private queued = new Map<string, number>();
   private restoringProjects = new Set<string>();
   private workspaceEpochs = new Map<string, number>();
+  private inFlight = new Map<string, Set<Promise<unknown>>>();
 
   epoch(projectId: string): number {
     return this.workspaceEpochs.get(projectId) ?? 0;
@@ -16,6 +17,52 @@ export class ProjectWriteBarrier {
 
   isRestoring(projectId: string): boolean {
     return this.restoringProjects.has(projectId);
+  }
+
+  inFlightCount(projectId: string): number {
+    return this.inFlight.get(projectId)?.size ?? 0;
+  }
+
+  // Tracks non-serialized mutating dispatches (e.g. `kernel.run`, `console.terminal.write`,
+  // `extension.call`) that intentionally bypass `serial(projectId)` to avoid deadlocks so
+  // `workspace.restore` can fence new entries and mechanically drain or refuse active writers.
+  trackInFlight<T>(projectId: string, execute: () => Promise<T>): Promise<T> {
+    let bucket = this.inFlight.get(projectId);
+    if (!bucket) {
+      bucket = new Set();
+      this.inFlight.set(projectId, bucket);
+    }
+    const task = execute();
+    bucket.add(task);
+    void task.finally(() => {
+      const current = this.inFlight.get(projectId);
+      if (!current) return;
+      current.delete(task);
+      if (current.size === 0) this.inFlight.delete(projectId);
+    }).catch(() => {});
+    return task;
+  }
+
+  // Waits up to `timeoutMs` for all tracked in-flight bypass writers on `projectId` to settle.
+  // Returns `true` when drained to 0, or `false` if active writers remain after the timeout.
+  async drainInFlight(projectId: string, timeoutMs = 2000): Promise<boolean> {
+    const deadline = Date.now() + Math.max(0, timeoutMs);
+    for (;;) {
+      const bucket = this.inFlight.get(projectId);
+      if (!bucket || bucket.size === 0) return true;
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) return false;
+      const snapshot = [...bucket];
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        Promise.allSettled(snapshot),
+        new Promise<void>(resolve => {
+          timer = setTimeout(resolve, remaining);
+          timer.unref?.();
+        }),
+      ]);
+      if (timer) clearTimeout(timer);
+    }
   }
 
   beginRestore(projectId: string): number {

@@ -35,7 +35,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/decideOutput_d0bf9ee6"
+    "$ref": "shared.json#/definitions/decideOutput_89d2ca6f"
   },
   "description": "Person at this machine only: record an offered choice for a pending Agent permission request. The original request identity is retained; repeated identical choices do not respond twice."
 }

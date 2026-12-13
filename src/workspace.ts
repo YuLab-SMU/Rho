@@ -6,7 +6,7 @@ import { atomicBytes, atomicJson, canonical, confined, digest, now, readJson, re
 import type { ProjectPlugins } from './plugins.js';
 import type { Extensions } from './extensions.js';
 import type { DocumentState } from '@rho-workspace/plugin-documents';
-import { clearRestoreJournal, writeRestoreJournal } from './restore-guard.js';
+import { clearRestoreJournal, stashPreRestoreArtifacts, writeRestoreJournal } from './restore-guard.js';
 import type { Project } from './state.js';
 import { protocol } from './protocol.js';
 import { Capabilities } from './capabilities.js';
@@ -33,6 +33,47 @@ const workspaceSchema = { type: 'object', additionalProperties: false, required:
 const validateWorkspace = ajv.compile<any>(workspaceSchema);
 const validateWorkspace3 = ajv.compile<any>({ ...workspaceSchema, properties: { ...workspaceSchema.properties, schemaVersion: { const: 3 }, compositions: { type: 'array', maxItems: 32, items: protocol.responses['composition.read'] }, capabilities: { type: 'object' }, interactions: { type: 'array', maxItems: 128 }, annotations: { type: 'array', maxItems: 128 }, contexts: { type: 'array', maxItems: 128 } }, required: [...workspaceSchema.required, 'capabilities', 'interactions', 'annotations', 'contexts'] });
 export const workspaceLimits = { ...compositionLimits, maxCompositions: 32, maxMetadataBytes: 32 * 1024 * 1024 };
+export interface DirtyDocumentBlocker {
+  documentId: string;
+  path: string;
+  version: number;
+  revision?: number;
+  dirty: boolean;
+  pendingSave: boolean;
+  diskDiverged: boolean;
+  author?: string;
+  acknowledgedAt?: string;
+}
+
+export interface PreparedRestore {
+  source: string;
+  directory: string;
+  manifest: any;
+  missing: Set<string>;
+  artifactBytes: Map<string, Buffer>;
+  workspace: any;
+  compositionPlan: Array<{ composition: any; current: any | null; conflict: boolean }>;
+  preparedAnnotations: { state: any[]; report: any[]; preExistingRetained?: number } | null;
+  preparedInteractions: { state: any; report: any[] } | null;
+}
+
+export interface WorkspaceRestoreOptions {
+  stateDir?: string;
+  workspaceEpoch?: number;
+  preRestoreBackup?: string;
+  clearedCheckpoints?: number;
+  stashedDocuments?: number;
+  dirtyDocumentsPolicy?: 'reject' | 'stash-and-reset';
+  preflight?: PreparedRestore;
+  beforeApply?: (prepared: PreparedRestore) => Promise<{
+    workspaceEpoch?: number;
+    preRestoreBackup?: string;
+    clearedCheckpoints?: number;
+    stashedDocuments?: number;
+  } | void>;
+  faultInjectAfter?: 'documents' | 'files' | 'compositions';
+}
+
 export class Workspace {
   limits: typeof workspaceLimits;
   constructor(public project: Project, public owners: ProjectPlugins, limits: Partial<typeof workspaceLimits> = {}, public interactions: Partial<typeof interactionLimits> = {}, public extensions?: Extensions) { this.limits = { ...workspaceLimits, ...limits }; }
@@ -185,9 +226,9 @@ export class Workspace {
     await atomicJson(path.join(target, 'manifest.json'), { schemaVersion: format, complete: true, exportedAt: now(), sourceProjectId: this.project.id, inventory, scope: 'Acknowledged drafts, resource bytes/provenance, selections and composition intent. No native execution is replayed.' });
     return { destination, state: 'complete', files: inventory.length, writeCondition: 'new-directory', manifestDigest: digest(await fs.readFile(path.join(target, 'manifest.json'))) };
   }
-  async restore(source: string, author: string, options: { stateDir?: string; workspaceEpoch?: number; faultInjectAfter?: 'documents' | 'files' | 'compositions' } = {}) {
-    // Phase 1: Pure read-only preflight. Verify the archive, every blob digest, every owner's
-    // schema and every capacity budget BEFORE mutating a single file on disk.
+  // Phase 0: Pure read-only archive, digest, schema and quota preflight.
+  // Never mutates disk or stops any runtime so an invalid/corrupt archive cannot harm live work.
+  async preflightRestore(source: string): Promise<PreparedRestore> {
     const fileLimits = this.owners.files?.limits ?? { maxResources: 1024, maxFileBytes: 64 * 1024 * 1024, maxArtifactBytes: 512 * 1024 * 1024 };
     requireThat(!source.split('/').some(p => ['.rho', '.git'].includes(p)), 'scope', 'Select an import outside internal owner state.');
     const directory = await confined(this.project.root, source);
@@ -276,16 +317,136 @@ export class Workspace {
       requireThat(existingContextNames.length + newContextCount <= (this.owners.assembly.config.maxContexts ?? 128), 'limit', 'Context restore retention limit reached.');
     }
 
+    return { source, directory, manifest, missing, artifactBytes, workspace, compositionPlan, preparedAnnotations, preparedInteractions };
+  }
+
+  // Inspects live Documents state for unsaved dirty buffers, crashed pendingSave records,
+  // or unacknowledged external disk modifications (ignoring exact idempotent matches to the
+  // archive being restored so crash-recovery retries converge cleanly).
+  async inspectDirtyDocuments(archivedDocuments: ReadonlyArray<any>): Promise<{ blockers: DirtyDocumentBlocker[]; records: any[] }> {
+    const existing = await this.owners.retainedDocuments();
+    const archivedById = new Map(archivedDocuments.map((d: any) => [d.id, d]));
+    const blockers: DirtyDocumentBlocker[] = [];
+    const records: any[] = [];
+    const sameDocumentState = (a: any, b: any) =>
+      Boolean(
+        a && b
+        && a.id === b.id
+        && a.path === b.path
+        && a.version === b.version
+        && (a.revision ?? null) === (b.revision ?? null)
+        && a.content === b.content
+        && !a.pendingSave,
+      );
+    for (const doc of existing) {
+      const archived = archivedById.get(doc.id);
+      let diskBytes: Buffer | null = null;
+      if (typeof doc.path === 'string' && doc.path && !doc.path.startsWith('@')) {
+        const filePath = await confined(this.project.root, doc.path, true).catch(() => null);
+        if (filePath) diskBytes = await fs.readFile(filePath).catch(() => null);
+      }
+      const actualDigest = diskBytes ? digest(diskBytes) : null;
+      const hasConflictingDiskFile = diskBytes !== null && actualDigest !== (doc.diskDigest ?? null);
+      // Idempotent retry after a mid-restore crash: if the buffer already matches the archive's
+      // exact id/path/version/revision/content and has no conflicting modified file on disk,
+      // treat it as converged rather than an unsaved pre-restore draft.
+      if (sameDocumentState(doc, archived) && !hasConflictingDiskFile) continue;
+      const diskDiverged = actualDigest !== (doc.diskDigest ?? null);
+      const isDirty = doc.dirty === true;
+      const hasPendingSave = Boolean(doc.pendingSave);
+      if (isDirty || hasPendingSave || diskDiverged) {
+        blockers.push({
+          documentId: doc.id,
+          path: doc.path,
+          version: doc.version,
+          ...(typeof doc.revision === 'number' ? { revision: doc.revision } : {}),
+          dirty: isDirty,
+          pendingSave: hasPendingSave,
+          diskDiverged,
+          ...(doc.author ? { author: doc.author } : {}),
+          ...(doc.acknowledgedAt ? { acknowledgedAt: doc.acknowledgedAt } : {}),
+        });
+        records.push(doc);
+      }
+    }
+    return { blockers, records };
+  }
+
+  // Removes stashed dirty document metadata entries from `.rho/plugins/documents/` ONLY after
+  // `stashPreRestoreArtifacts` has durably persisted them under `.rho/rho/pre-restore/<restoreId>/`.
+  async resetStashedDocumentBuffers(documentIds: ReadonlyArray<string>): Promise<void> {
+    if (!documentIds.length) return;
+    const targets = new Set(documentIds);
+    const dir = await confined(this.project.root, '.rho/plugins/documents', true);
+    const names = await fs.readdir(dir).catch((e: any) => (e.code === 'ENOENT' ? [] as string[] : Promise.reject(e)));
+    for (const name of names) {
+      if (!/^[a-f0-9]{64}\.json$/.test(name)) continue;
+      const file = await confined(dir, name);
+      const doc = await readJson<any>(file, null).catch(() => null);
+      if (doc && targets.has(doc.id)) {
+        await fs.rm(file, { force: true });
+      }
+    }
+  }
+
+  async restore(source: string, author: string, options: WorkspaceRestoreOptions = {}) {
+    // Phase 0: Pure read-only archive, digest, schema and quota preflight BEFORE any gate or runtime stop.
+    const prepared = options.preflight ?? await this.preflightRestore(source);
+
+    let effectiveEpoch = options.workspaceEpoch;
+    let preRestoreBackup = options.preRestoreBackup;
+    let clearedCheckpoints = options.clearedCheckpoints;
+    let stashedDocuments = options.stashedDocuments;
+
+    if (options.beforeApply) {
+      // Phase 1 (route-coordinated): 5-gate concurrency preflight + runtime/session/checkpoint/buffer reset.
+      const phase1 = await options.beforeApply(prepared);
+      if (phase1) {
+        if (phase1.workspaceEpoch !== undefined) effectiveEpoch = phase1.workspaceEpoch;
+        if (phase1.preRestoreBackup !== undefined) preRestoreBackup = phase1.preRestoreBackup;
+        if (phase1.clearedCheckpoints !== undefined) clearedCheckpoints = phase1.clearedCheckpoints;
+        if (phase1.stashedDocuments !== undefined) stashedDocuments = phase1.stashedDocuments;
+      }
+    } else {
+      // Direct programmatic callers cannot silently bypass the unsaved dirty-buffer hard gate.
+      const dirty = await this.inspectDirtyDocuments(prepared.workspace.documents ?? []);
+      if (dirty.blockers.length) {
+        requireThat(
+          options.dirtyDocumentsPolicy === 'stash-and-reset',
+          'conflict',
+          `Workspace restore refused while ${dirty.blockers.length} document(s) have unsaved changes or disk divergence (${dirty.blockers.map(d => d.path).join(', ')}). Save or resolve them first, or retry with dirtyDocumentsPolicy: "stash-and-reset" to archive them under .rho/rho/pre-restore/ before restoring.`,
+          {
+            reason: 'dirty_documents_present',
+            action: 'dirtyDocumentsPolicy',
+            dirtyDocuments: dirty.blockers,
+          },
+        );
+        const restoreId = `epoch-${effectiveEpoch ?? 0}-${Date.now()}`;
+        const stashed = await stashPreRestoreArtifacts(this.project.root, restoreId, {
+          archiveSource: source,
+          workspaceEpoch: effectiveEpoch ?? 0,
+          dirtyDocuments: dirty.records,
+        });
+        await this.resetStashedDocumentBuffers(dirty.blockers.map(d => d.documentId));
+        preRestoreBackup = stashed.backupRelativePath;
+        stashedDocuments = stashed.stashedDocuments;
+      }
+    }
+
+    const { directory, manifest, missing, artifactBytes, workspace, compositionPlan, preparedAnnotations, preparedInteractions } = prepared;
+
     // Phase 2: Persist local-stateDir restore intent journal BEFORE the first owner write,
     // apply each owner idempotently, commit restore-report.json, and only then clear the journal.
     if (options.stateDir) {
       await writeRestoreJournal(options.stateDir, {
         schemaVersion: 1,
         state: 'applying',
+        phase: 'applying-snapshots',
         projectId: this.project.id,
         projectRoot: this.project.root,
         archiveSource: source,
-        workspaceEpoch: options.workspaceEpoch ?? 0,
+        workspaceEpoch: effectiveEpoch ?? 0,
+        ...(preRestoreBackup ? { preRestoreBackup } : {}),
         startedAt: now(),
         pid: process.pid,
       });
@@ -294,7 +455,11 @@ export class Workspace {
     const report: any = {
       sourceProjectId: workspace.sourceProjectId,
       mode: 'additive-merge',
-      ...(options.workspaceEpoch !== undefined ? { workspaceEpoch: options.workspaceEpoch } : {}),
+      phaseOrder: 'two-phase-aligned',
+      ...(effectiveEpoch !== undefined ? { workspaceEpoch: effectiveEpoch } : {}),
+      ...(preRestoreBackup ? { preRestoreBackup } : {}),
+      ...(typeof clearedCheckpoints === 'number' && clearedCheckpoints > 0 ? { clearedCheckpoints } : {}),
+      ...(typeof stashedDocuments === 'number' && stashedDocuments > 0 ? { stashedDocuments } : {}),
       documents: [],
       resources: [],
       compositions: [],

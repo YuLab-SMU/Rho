@@ -40,7 +40,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/decideOutput_d0bf9ee6"
+    "$ref": "shared.json#/definitions/decideOutput_89d2ca6f"
   },
   "description": "Person at this machine only: say to use an answer, or that it needs changes and why. The decision holds for the file versions that message kept when it was given and says nothing of later versions. A new decision supersedes the one before; none is removed. Refused while the Agent is still answering."
 }
