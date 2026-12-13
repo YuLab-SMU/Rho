@@ -7,6 +7,7 @@ import type { CompletionContext, CompletionResult } from '@codemirror/autocomple
 import type { Extension } from '@codemirror/state';
 import type { ShellServices } from '../src/ui-contract.js';
 import { languageExtensions } from './languages.js';
+import { createImeGuard } from './platform.js';
 
 type Make = NonNullable<ShellServices['codeBox']>;
 // The file a language's code would be in, for the extensions chosen by file name.
@@ -21,6 +22,7 @@ export const codeBox: Make = async (parent, options) => {
   const [{ EditorState, Compartment, Prec }, { EditorView, keymap, placeholder, tooltips }, { bracketMatching, indentOnInput, indentUnit }, { autocompletion, closeBrackets, closeBracketsKeymap, acceptCompletion, closeCompletion, startCompletion, completionStatus }, { history, historyKeymap, defaultKeymap, indentMore, indentLess, temporarilySetTabFocusMode }] = await Promise.all([
     import('@codemirror/state'), import('@codemirror/view'), import('@codemirror/language'), import('@codemirror/autocomplete'), import('@codemirror/commands')]);
   let current = options.language;
+  const ime = createImeGuard();
   const language = new Compartment(), example = new Compartment(), named = new Compartment();
   // A language that fails to load leaves the code plain; it is still written and run.
   const of = async (name: string): Promise<Extension[]> => [...await languageExtensions(files[name] ?? '').catch(() => []), indentUnit.of(name === 'r' ? '  ' : '    ')];
@@ -62,14 +64,27 @@ export const codeBox: Make = async (parent, options) => {
   });
 
   const view = new EditorView({ parent, state: EditorState.create({ doc: options.value, extensions: [
+    EditorView.domEventHandlers({
+      compositionstart: () => { ime.onCompositionStart(); return false; },
+      compositionend: () => { ime.onCompositionEnd(); return false; },
+      blur: () => { ime.onBlur(); return false; },
+      keydown: event => {
+        if (ime.isBlocked(event)) {
+          if (event.key === 'Escape') event.stopPropagation();
+          return true;
+        }
+        return false;
+      },
+    }),
     // Running is the view's: Mod+Enter always runs; in a Notebook cell Shift+Enter also runs,
     // while in a Console prompt unmodified Enter runs finished code (or accepts an open completion).
     // Escape closes the list of names when it is open; ArrowUp/ArrowDown navigate completions
     // first, and otherwise recall Console history when offered.
     Prec.highest(keymap.of([
-      { key: 'Mod-Enter', preventDefault: true, run: () => { options.onRun?.(); return true; } },
-      ...(!options.onEnter ? [{ key: 'Shift-Enter', preventDefault: true, run: () => { options.onRun?.(); return true; } }] : []),
+      { key: 'Mod-Enter', preventDefault: true, run: target => { if (target.composing) return false; options.onRun?.(); return true; } },
+      ...(!options.onEnter ? [{ key: 'Shift-Enter', preventDefault: true, run: (target: import('@codemirror/view').EditorView) => { if (target.composing) return false; options.onRun?.(); return true; } }] : []),
       ...(options.onEnter ? [{ key: 'Enter', run: (target: import('@codemirror/view').EditorView) => {
+        if (target.composing) return false;
         if (completionStatus(target.state) === 'active') return acceptCompletion(target);
         const { main } = target.state.selection;
         return !!options.onEnter?.(target.state.doc.toString(), main.head);
@@ -88,6 +103,7 @@ export const codeBox: Make = async (parent, options) => {
       ] : []),
       ...(options.onClear ? [{ key: 'Ctrl-l', preventDefault: true, run: () => { options.onClear?.(); return true; } }] : []),
       { key: 'Escape', run: target => {
+        if (target.composing) return false;
         if (completionStatus(target.state) === 'active') return closeCompletion(target);
         closeCompletion(target);
         if (options.onCancel && options.onCancel() !== false) return true;

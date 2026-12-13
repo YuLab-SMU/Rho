@@ -4,6 +4,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { BrowserApiError, type BrowserClient } from '../src/browser.js';
 import { Icon } from './icons.js';
+import { platform } from './platform.js';
 import { getThemeState, subscribeTheme } from './theme.js';
 import './terminal.css';
 
@@ -53,6 +54,8 @@ const shellName = (shell: string) => shell.split(/[\\/]/).at(-1) ?? '';
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const shortCwd = (cwd?: string) => cwd ? cwd.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~') : '';
+const OPTION_AS_META_KEY = 'rho.terminal.optionAsMeta';
+const readOptionAsMeta = () => { try { return localStorage.getItem(OPTION_AS_META_KEY) === 'true'; } catch { return false; } };
 export function TerminalPane({ client, projectId, terminalId, onTerminal, onCommands, toolbar, onNewTerminal, cursor, who }: {
   client: BrowserClient; projectId: string;
   // The project's record position, read again when it moves (an Agent typed or opened a terminal),
@@ -67,6 +70,10 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
   onNewTerminal?: () => void;
 }) {
   const box = useRef<HTMLDivElement>(null);
+  const termRef = useRef<Terminal | null>(null);
+  const [optionAsMeta, setOptionAsMeta] = useState(readOptionAsMeta);
+  const optionAsMetaRef = useRef(optionAsMeta);
+  optionAsMetaRef.current = optionAsMeta;
   const [state, setState] = useState<State>({ kind: 'starting' });
   const [shell, setShell] = useState('');
   const [cwd, setCwd] = useState('');
@@ -84,7 +91,8 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
     const element = box.current;
     if (!element) return;
     const stop = new AbortController(), call = <T,>(method: string, input: object) => client.call(method as never, { projectId, ...input } as never, stop.signal) as Promise<T>;
-    const term = new Terminal({ fontFamily: terminalFont, fontSize: 13, lineHeight: 1.25, cursorBlink: true, scrollback: terminalViewLimits.scrollbackLines, macOptionIsMeta: true, theme: theme(element) });
+    const term = new Terminal({ fontFamily: terminalFont, fontSize: 13, lineHeight: 1.25, cursorBlink: true, scrollback: terminalViewLimits.scrollbackLines, macOptionIsMeta: optionAsMetaRef.current, theme: theme(element) });
+    termRef.current = term;
     const fit = new FitAddon();
     term.loadAddon(fit); term.open(element);
     const fitted = () => { if (element.clientWidth > 40 && element.clientHeight > 20) try { fit.fit(); } catch { /* Not on the page yet. */ } };
@@ -144,7 +152,7 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
         }
       } catch (error) { if (!stop.signal.aborted) setState({ kind: 'refused', why: said(error), others: [] }); }
     })();
-    return () => { stop.abort(); clearTimeout(timer); clearTimeout(sized); unsubTheme(); observer.disconnect(); keys.dispose(); resized.dispose(); term.dispose(); };
+    return () => { stop.abort(); clearTimeout(timer); clearTimeout(sized); unsubTheme(); observer.disconnect(); keys.dispose(); resized.dispose(); termRef.current = null; term.dispose(); };
   }, [client, projectId, round]);
 
   useEffect(() => {
@@ -165,6 +173,14 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
   };
   const attach = (other: string) => { fresh.current = false; wanted.current = other; saved.current(other); setState({ kind: 'starting' }); setRound(n => n + 1); };
   const close = (other: string) => void client.call('console.terminal.close' as never, { projectId, terminalId: other } as never).then(again, again);
+  const toggleOptionAsMeta = () => {
+    setOptionAsMeta(prev => {
+      const next = !prev;
+      try { localStorage.setItem(OPTION_AS_META_KEY, String(next)); } catch { /* ignore storage restrictions */ }
+      if (termRef.current) termRef.current.options.macOptionIsMeta = next;
+      return next;
+    });
+  };
   const barControls = <>
     <span className="terminal-status" data-toolbar-lead="">
       <span className={'status-dot' + (state.kind === 'live' ? ' live' : '')} aria-hidden="true" />
@@ -172,6 +188,7 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
       {(here?.cwd || cwd) && <code title={here?.cwd || cwd}>{shortCwd(here?.cwd || cwd)}</code>}
     </span>
     <span className="terminal-bar-actions">
+      {platform === 'macos' && <button type="button" className={'terminal-opt-btn' + (optionAsMeta ? ' active' : '')} aria-pressed={optionAsMeta} onClick={toggleOptionAsMeta} title={optionAsMeta ? 'Option key sends Meta (click to restore native Option characters & IME shortcuts)' : 'Option key uses native characters (click to send Option as Meta)'}>Opt=Meta</button>}
       {onNewTerminal && <button type="button" className="terminal-new-btn" aria-label="New terminal" onClick={onNewTerminal} title="Open another terminal tab"><Icon name="plus" size={13} stroke={2} /><span>New</span></button>}
       <button type="button" className="terminal-restart-btn" aria-label="Restart shell" onClick={restart} title="Close this shell and start a fresh one"><Icon name="refresh" size={13} stroke={1.9} /><span>Restart</span></button>
     </span>

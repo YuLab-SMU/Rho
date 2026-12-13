@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -15,10 +16,11 @@ import { running } from './running.js';
 // registered the folder through a grant; the person was rarely told that Rho is a browser page.
 
 const startOptions = ['root', 'agent-backend', 'acp-command', 'rscript', 'python', 'claude', 'codex', 'core', 'port', 'example', 'plugins', 'limits', 'ssh', 'serverctl'] as const;
-export const openUsage = `Open a folder in Rho, in the browser on this machine, and start Rho first when it is not running:
-  rho open [FOLDER] [--state-dir SERVICE_STATE] [--no-browser] [--json] [START_OPTIONS]
-FOLDER is the folder to work in (the current folder without it); it stays where it is. Rho uses the
-running Rho that already has it as a project, else the one for --state-dir (the platform default
+export const openUsage = `Open a local folder or remote SSH folder in Rho, in the browser on this machine, and start Rho first when it is not running:
+  rho open [FOLDER | ssh://[user@]host[:port]/path] [--state-dir SERVICE_STATE] [--no-browser] [--no-check] [--setup SCRIPT] [--json] [START_OPTIONS]
+FOLDER is the local folder to work in (the current folder without it); it stays where it is.
+An ssh:// URI mounts a local workspace bound to that remote server folder as its persistent compute Place (zero remote Node required; sessions survive SSH disconnects).
+Rho uses the running Rho that already has it as a project, else the one for --state-dir (the platform default
 without it), started in the background when it is not running: with ~/.rho as its projects folder
 unless --root is given. A no-flag quick start silently adopts existing ~/Rho/projects entries.
 START_OPTIONS such as --agent-backend codex-acp or --rscript PATH still apply.
@@ -60,18 +62,117 @@ const quoted = (value: string) => /^[A-Za-z0-9_./:@=+,-]+$/.test(value) ? value 
 const fail = (code: number, message: string) => { process.stderr.write(message.trimEnd() + '\n'); return code; };
 const messageOf = (error: unknown) => { const e = error as { error?: { message?: string }; message?: string }; return e?.error?.message ?? e?.message ?? String(error); };
 
+export interface ParsedSshTarget {
+  uri: string;
+  destination: string;
+  host: string;
+  user: string | null;
+  port: number | null;
+  folder: string;
+  placeId: string;
+  label: string;
+  workspaceSlug: string;
+}
+
+const SSH_DEST_RE = /^[A-Za-z0-9_.%+@:\[\]\/][A-Za-z0-9_.%+@:\[\]\/-]{0,254}$/;
+const SSH_FOLDER_RE = /^(~|~\/[^\n\0]*|\/[^\n\0]*)$/;
+
+export function parseSshOpenTarget(raw: string): ParsedSshTarget | null {
+  if (!/^ssh:\/\//i.test(raw)) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error(`Invalid ssh:// target: ${raw}. Expected ssh://[user@]host[:port]/path`);
+  }
+  if (parsed.protocol !== 'ssh:') return null;
+  const host = decodeURIComponent(parsed.hostname || '');
+  if (!host || host.startsWith('-') || /\s/.test(host)) {
+    throw new Error(`Invalid SSH host in ${raw}.`);
+  }
+  const user = parsed.username ? decodeURIComponent(parsed.username) : null;
+  if (user && (/[\s\0\n]/.test(user) || user.startsWith('-'))) {
+    throw new Error(`Invalid SSH username in ${raw}.`);
+  }
+  const port = parsed.port ? Number(parsed.port) : null;
+  if (port !== null && (!Number.isInteger(port) || port < 1 || port > 65535)) {
+    throw new Error(`Invalid SSH port in ${raw}.`);
+  }
+  const rawPath = decodeURIComponent(parsed.pathname || '/');
+  // Support both `ssh://host/data/proj` (/data/proj) and `ssh://host/~/proj` (~/proj).
+  const folder = rawPath === '/' ? '~' : rawPath.startsWith('/~/') || rawPath === '/~' ? rawPath.slice(1) : rawPath;
+  if (!SSH_FOLDER_RE.test(folder) || folder.length > 1024) {
+    throw new Error(`Invalid remote folder path in ${raw}.`);
+  }
+  const hostPart = host.includes(':') && !host.startsWith('[') ? `[${host}]` : host;
+  const userHost = user ? `${user}@${hostPart}` : hostPart;
+  const destination = port !== null ? `ssh://${userHost}:${port}` : userHost;
+  if (!SSH_DEST_RE.test(destination)) {
+    throw new Error(`Invalid SSH destination derived from ${raw}.`);
+  }
+  let placeSlug = host.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 28);
+  if (!placeSlug || !/^[a-z]/.test(placeSlug)) placeSlug = 'ssh-' + (placeSlug || 'host');
+  if (placeSlug === 'local') placeSlug = 'ssh-local';
+  const placeId = placeSlug.slice(0, 32);
+  const leafRaw = folder === '~' ? 'home' : path.posix.basename(folder.replace(/\/+$/, '')) || 'root';
+  const leaf = leafRaw.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32) || 'remote';
+  const shortHash = createHash('sha256').update(`${destination}\n${folder}`).digest('hex').slice(0, 8);
+  return {
+    uri: raw,
+    destination,
+    host,
+    user,
+    port,
+    folder,
+    placeId,
+    label: user ? `${user}@${host}` : host,
+    workspaceSlug: `${placeId}-${leaf}-${shortHash}`,
+  };
+}
+
 export async function openCli(args: string[]): Promise<number> {
   let parsed;
   try {
-    parsed = parseArgs({ args, allowPositionals: true, options: { 'state-dir': { type: 'string' }, 'no-browser': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean' },
+    parsed = parseArgs({ args, allowPositionals: true, options: { 'state-dir': { type: 'string' }, 'no-browser': { type: 'boolean' }, 'no-check': { type: 'boolean' }, setup: { type: 'string' }, json: { type: 'boolean' }, help: { type: 'boolean' },
       ...Object.fromEntries(startOptions.map(name => [name, { type: 'string' as const }])) } });
   } catch (error) { return fail(2, messageOf(error) + '\n\n' + openUsage); }
   const { positionals } = parsed, values = parsed.values as Record<string, string | boolean | undefined>;
   if (values.help) { process.stdout.write(openUsage); return 0; }
-  if (positionals.length > 1) return fail(2, 'Give one folder; quote it if it has spaces.\n\n' + openUsage);
-  const asked = path.resolve(positionals[0] ?? process.cwd());
-  const folder = await fs.realpath(asked).catch(() => null);
-  if (!folder || !(await fs.stat(folder)).isDirectory()) return fail(1, `There is no folder ${asked}.`);
+  if (positionals.length > 1) return fail(2, 'Give one folder or ssh:// target; quote it if it has spaces.\n\n' + openUsage);
+
+  let sshTarget: ParsedSshTarget | null = null;
+  if (positionals[0] && /^ssh:\/\//i.test(positionals[0])) {
+    try { sshTarget = parseSshOpenTarget(positionals[0]); }
+    catch (error) { return fail(2, messageOf(error)); }
+  }
+
+  let folder: string | null = null;
+  if (sshTarget) {
+    const projectsRoot = path.resolve(typeof values.root === 'string' ? values.root : defaultProjectsDirectory());
+    const localWorkspace = path.join(projectsRoot, 'remote', sshTarget.workspaceSlug);
+    await fs.mkdir(localWorkspace, { recursive: true });
+    const readmePath = path.join(localWorkspace, 'README.md');
+    const hasReadme = await fs.stat(readmePath).then(() => true, () => false);
+    if (!hasReadme) {
+      await fs.writeFile(readmePath, [
+        `# Remote workspace: ${sshTarget.label}`,
+        '',
+        `- Target URI: \`${sshTarget.uri}\``,
+        `- SSH destination: \`${sshTarget.destination}\``,
+        `- Remote folder: \`${sshTarget.folder}\``,
+        `- Place ID: \`${sshTarget.placeId}\` (persistent zero-Node remote kernel shim enabled)`,
+        '',
+        'R and Python Notebook sessions run on the remote server and survive SSH disconnects.',
+        'Use Servers in Studio (or `kernel.place.list` / `kernel.place.copy`) to inspect or copy remote files here.',
+        '',
+      ].join('\n'));
+    }
+    folder = await fs.realpath(localWorkspace);
+  } else {
+    const asked = path.resolve(positionals[0] ?? process.cwd());
+    folder = await fs.realpath(asked).catch(() => null);
+    if (!folder || !(await fs.stat(folder)).isDirectory()) return fail(1, `There is no folder ${asked}.`);
+  }
   const given = typeof values['state-dir'] === 'string' ? path.resolve(values['state-dir']) : null;
 
   // The Rho that has the folder already, else the one for the state folder, started if need be.
@@ -113,16 +214,49 @@ export async function openCli(args: string[]): Promise<number> {
     }
   }
   if (!started) await warnIfStaleService(state);
+
+  let remoteInfo: { uri: string; destination: string; folder: string; placeId: string; check: unknown } | undefined;
+  if (sshTarget) {
+    const setup = typeof values.setup === 'string' ? values.setup : undefined;
+    await client.call('kernel.place.set', {
+      projectId: project.id,
+      place: {
+        placeId: sshTarget.placeId,
+        label: sshTarget.label,
+        via: 'ssh',
+        destination: sshTarget.destination,
+        folder: sshTarget.folder,
+        ...(setup ? { setup } : {}),
+      },
+      use: { r: sshTarget.placeId, python: sshTarget.placeId },
+    });
+    let check: unknown = null;
+    if (!values['no-check']) {
+      check = await client.call('kernel.place.check', { projectId: project.id, placeId: sshTarget.placeId })
+        .then((res: any) => res?.check ?? res)
+        .catch(error => ({ ok: false, problem: messageOf(error) }));
+    }
+    remoteInfo = {
+      uri: sshTarget.uri,
+      destination: sshTarget.destination,
+      folder: sshTarget.folder,
+      placeId: sshTarget.placeId,
+      check,
+    };
+  }
+
   const url = `${client.connection.url}/#project=${project.id}`;
   const browser = values['no-browser'] ? { opened: false, note: 'No browser was opened (--no-browser).' } : await openInBrowser(url);
   const log = path.join(state, 'rho.log');
   if (values.json) {
-    process.stdout.write(JSON.stringify({ open: { url, projectId: project.id, folder: project.root, state, started, browser } }) + '\n');
+    process.stdout.write(JSON.stringify({ open: { url, projectId: project.id, folder: project.root, ...(remoteInfo ? { remote: remoteInfo } : {}), state, started, browser } }) + '\n');
     return 0;
   }
   const name = path.basename(project.root);
   process.stdout.write([
-    `Rho is open on ${JSON.stringify(name)} (${project.root}).`,
+    sshTarget
+      ? `Rho is open on remote target ${sshTarget.uri} (place "${sshTarget.placeId}", local workspace ${project.root}).`
+      : `Rho is open on ${JSON.stringify(name)} (${project.root}).`,
     started ? `Rho was not running, so it was started in the background (state ${state}, log ${log}).` : `Rho was already running (state ${state}).`,
     '',
     'Its page for this folder, in the browser on this machine:',

@@ -10,6 +10,9 @@
       "source": {
         "minLength": 1,
         "type": "string"
+      },
+      "stopLiveRuntimes": {
+        "type": "boolean"
       }
     },
     "required": [
@@ -192,6 +195,14 @@
         },
         "type": "array"
       },
+      "mode": {
+        "enum": [
+          "additive-merge"
+        ]
+      },
+      "preExistingRetained": {
+        "type": "object"
+      },
       "resources": {
         "items": {
           "additionalProperties": true,
@@ -254,6 +265,10 @@
       "sourceProjectId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
+      },
+      "workspaceEpoch": {
+        "minimum": 0,
+        "type": "integer"
       }
     },
     "required": [

@@ -1,7 +1,7 @@
 import { Extensions, extensionLimits } from './extensions.js';
 import { extensionManagement } from './extension-contract.js';
 import { EvidenceExporter, evidenceExportLimits } from './evidence-export.js';
-import { CaptureError, captureReplay, captureShot, type CaptureFormat } from './capture/index.js';
+import { CaptureError } from './capture/index.js';
 import { VisualLensService } from './visual/index.js';
 import { Discovery, applicationEffects, preseedProjectContracts } from './discovery.js';
 import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
@@ -18,6 +18,13 @@ import { CoreBridge } from './bridge.js';
 import { State, type Principal, type Project } from './state.js';
 import { Requests, publicOperation, requestLimits, type Operation } from './requests.js';
 import { Workspace, workspaceLimits } from './workspace.js';
+import { listRestoreJournals, type RestoreJournalRecord } from './restore-guard.js';
+import { ProjectWriteBarrier } from './project-write-barrier.js';
+import { handleProjectDoctor, handleProjectEntries, handleProjectOpenFile } from './routes/project-inspection.js';
+import { handleNotesAppend } from './routes/notes-append.js';
+import { handleWorkspaceRestore } from './routes/workspace-restore.js';
+import { handleCaptureExport } from './routes/capture-export.js';
+import { handleRuntimeDispatch, personTerminal } from './routes/runtime-dispatch.js';
 import { Interactions, interactionLimits } from './interactions.js';
 import { TaskMap, taskMapLimits } from './task-map.js';
 import { analysisRunSkillDeclaration, Capabilities, workGraphSkill } from './capabilities.js';
@@ -46,14 +53,12 @@ import { captureUiContext } from './ui-context.js';
 import { fileURLToPath } from 'node:url';
 import { describeLimits } from './file-describer.js';
 import { projectWork } from './project-work.js';
-import { describeProjectPaths, externalProjectSources } from './project-paths.js';
-import { computeNotesSectionEdit, projectNotesPath, renderNotesSection } from './project-notes.js';
+import { describeProjectPaths } from './project-paths.js';
 import { WorkLayersService, readColdManagedOperations } from './graph/service.js';
 import { createProjectGraphPorts } from './graph/ports.js';
 import { RuntimeHosts } from './runtime-hosts.js';
-import { checkServiceBuildFreshness, currentBuildStamp, processBuildStamp } from './build-stamp.js';
-import { readCachedUpdate } from './update-check.js';
-import { foundationPaths, foundationPathsForState, type FoundationProcessRecord } from './foundation.js';
+import { checkServiceBuildFreshness, processBuildStamp } from './build-stamp.js';
+import { foundationPathsForState, type FoundationProcessRecord } from './foundation.js';
 import { inspectRhoProcesses, isEphemeralStatePath, pruneRhoProcesses, stopRhoProcessByPid } from './processes.js';
 import { spawn } from 'node:child_process';
 export interface ServiceProcessRegistry {
@@ -198,14 +203,27 @@ function clientOf(header: string | string[] | undefined) {
     return ok(name, 128) ? { name, ...(ok(version, 64) ? { version } : {}) } : null;
   } catch { return null; }
 }
-// A terminal's raw output and size are for the page that draws it; Agents read its screen as text.
-const personTerminal = ['console.terminal.read', 'console.terminal.resize'];
+const extraReadOnlyMethods = new Set([
+  'project.list', 'project.doctor', 'project.runs', 'project.work.read', 'project.graph.read',
+  'document.read', 'document.history', 'document.change.read',
+  'resource.list', 'resource.read', 'data.page', 'data.plot',
+  'media.describe', 'object.read', 'figure.read',
+  'annotation.list', 'annotation.read', 'context.read',
+  'agent.activity.read', 'agent.activity.outputs', 'agent.sessions.list', 'agent.sessions.read',
+  'binding.list', 'binding.activity', 'feedback.read', 'feedback.status',
+  'view.observations.read', 'visual.session.sync', 'capability.index', 'capability.resolve',
+  'requirements.check', 'conversation.list', 'conversation.read', 'conversation.settings.read', 'conversation.settings.check',
+  'console.list', 'console.events', 'console.output', 'console.terminal.list', 'console.terminal.read', 'console.terminal.screen',
+  'kernel.read', 'kernel.events', 'kernel.inspect', 'kernel.complete', 'kernel.plot', 'kernel.places', 'kernel.place.check', 'kernel.place.list', 'kernel.servers', 'kernel.server.skill',
+  'skills.list', 'skills.read',
+]);
+const isReadOnlyApiMethod = (method: string) => applicationEffects[method] === 'read' || extraReadOnlyMethods.has(method);
 export class RhoService {
   extensions: Extensions; plugins: Plugins; state: State; bridge: CoreBridge; url = ''; adminToken = ''; server: http.Server;
   // What the start did about the project Rho ships, if anything.
   example: ExampleSeed | null = null;
-  private queues = new Map<string, Promise<any>>();
-  private queued = new Map<string, number>();
+  private barrier = new ProjectWriteBarrier();
+  private tornRestores = new Map<string, RestoreJournalRecord>();
   private subscribers = new Set<{ projectId: string; principal: string; tokenHash: string; response: http.ServerResponse }>();
   browser: BrowserAccess;
   folderPicker: NativeFolderPicker;
@@ -401,6 +419,7 @@ export class RhoService {
       isClosing: () => this.closing,
     });
     this.conversations = new Conversations({
+      barrier: this.barrier,
       // The same project grant `rho --grant` gives, under this conversation's own principal.
       grant: async (project, conversation) => {
         const session = 'rho:' + conversation.id, file = path.join(this.state.directory, 'agent-' + digest(project.id + ':' + session) + '.json');
@@ -613,6 +632,9 @@ export class RhoService {
     await this.reconcileAgentGrants();
     await this.conversations.reconcileAfterProcessLoss(this.state.projects);
     await this.hosts.reattachSupervisedProjects(this.state.projects);
+    for (const journal of await listRestoreJournals(this.state.directory).catch(() => [] as RestoreJournalRecord[])) {
+      this.tornRestores.set(journal.projectId, journal);
+    }
     return this;
     } catch (e) {
       if (this.server.listening) await new Promise<void>(resolve => this.server.close(() => resolve()));
@@ -732,7 +754,7 @@ export class RhoService {
   private async handle(req: http.IncomingMessage, res: http.ServerResponse) {
     res.setHeader('cache-control', 'no-store'); res.setHeader('x-content-type-options', 'nosniff');
     res.setHeader('referrer-policy', 'no-referrer');
-    res.setHeader('content-security-policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+    res.setHeader('content-security-policy', "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self' blob:; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
     res.setHeader('cross-origin-opener-policy', 'same-origin');
     res.setHeader('cross-origin-resource-policy', 'same-origin');
     let apiVersion = '2.0';
@@ -885,28 +907,41 @@ export class RhoService {
       if (!read.ok && principal.projectId) { const projectId = principal.projectId; await this.serial(projectId, () => this.recordActivity(principal, method, { projectId }, undefined, read.kind)); }
       requireThat(read.ok, read.ok ? 'invalid' : read.kind, read.ok ? '' : (read.problems[0]?.fix ? `Request does not match the versioned schema: ${read.problems[0].fix}` : 'Request does not match the versioned schema.'), read.ok ? {} : { problems: read.problems, remedy: 'Fix the named fields and resend the same request identity.' });
       const request = read.request, contractRef = typeof req.headers['x-rho-contract-ref'] === 'string' ? req.headers['x-rho-contract-ref'] : undefined;
+      const projectId = typeof body.projectId === 'string' ? body.projectId : '';
+      const readOnly = isReadOnlyApiMethod(method);
+      const isRestore = Boolean(projectId && method === 'workspace.restore');
+      let arrivalEpoch = projectId ? this.barrier.epoch(projectId) : 0;
+      if (isRestore) {
+        arrivalEpoch = this.barrier.beginRestore(projectId);
+      } else if (projectId && !readOnly) {
+        this.barrier.assertWritable(projectId);
+      }
       let value;
-      if (body.projectId && method === 'visual.session.sync') {
-        // High-frequency local browser viewport heartbeat: bypass project lock and avoid activity noise.
-        value = await this.dispatch(request, principal, contractRef);
-      } else if (body.projectId && (method.startsWith('kernel.') || method.startsWith('console.terminal.') || method === 'extension.call' || method === 'capture.export' || method === 'visual.read')) {
-        // A cell may run for minutes and a run may wait for it; visual.read / capture.export open
-        // loopback reads on the same project. Keeping them outside the project lock avoids deadlock.
-        const projectId = body.projectId;
-        try { value = await this.dispatch(request, principal, contractRef); }
-        catch (e) { await this.serial(projectId, () => this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage')); throw e; }
-        const result = value;
-        await this.serial(projectId, () => this.recordActivity(principal, method, body, result));
-      } else if (body.projectId && method !== 'project.source.add') {
-        value = await this.serial(body.projectId, async () => {
-          try {
-            const result = await this.dispatch(request, principal, contractRef);
-            await this.recordActivity(principal, method, body, result); return result;
-          } catch (e) {
-            await this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage'); throw e;
-          }
-        });
-      } else value = await this.dispatch(request, principal, contractRef);
+      try {
+        if (projectId && method === 'visual.session.sync') {
+          // High-frequency local browser viewport heartbeat: bypass project lock and avoid activity noise.
+          value = await this.dispatch(request, principal, contractRef);
+        } else if (projectId && (method.startsWith('kernel.') || method.startsWith('console.terminal.') || method === 'extension.call' || method === 'capture.export' || method === 'visual.read')) {
+          // A cell may run for minutes and a run may wait for it; visual.read / capture.export open
+          // loopback reads on the same project. Keeping them outside the project lock avoids deadlock.
+          try { value = await this.dispatch(request, principal, contractRef); }
+          catch (e) { await this.serial(projectId, () => this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage')); throw e; }
+          const result = value;
+          await this.serial(projectId, () => this.recordActivity(principal, method, body, result));
+        } else if (projectId && method !== 'project.source.add') {
+          value = await this.serial(projectId, async () => {
+            if (!readOnly && !isRestore) this.barrier.assertWritable(projectId, arrivalEpoch);
+            try {
+              const result = await this.dispatch(request, principal, contractRef);
+              await this.recordActivity(principal, method, body, result); return result;
+            } catch (e) {
+              await this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage'); throw e;
+            }
+          });
+        } else value = await this.dispatch(request, principal, contractRef);
+      } finally {
+        if (isRestore) this.barrier.endRestore(projectId);
+      }
       this.json(res, 200, { apiVersion, ok: true, value });
     } catch (e: any) {
       // A filesystem refusal used to arrive as "could not be confirmed" with no
@@ -923,14 +958,8 @@ export class RhoService {
     try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new Fault('invalid', 'Request is not valid JSON.'); }
   }
   private json(res: http.ServerResponse, status: number, data: unknown) { if (!res.destroyed) { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); } }
-  private async serial<T>(key: string, execute: () => Promise<T>) {
-    const count = this.queued.get(key) ?? 0;
-    requireThat(count < (this.config.maxQueue ?? serviceLimits.maxQueue), 'limit', 'Project request queue is full; retain the original operation identity.', { limit: 'maxQueue', maximum: this.config.maxQueue ?? serviceLimits.maxQueue });
-    this.queued.set(key, count + 1);
-    const task = (this.queues.get(key) ?? Promise.resolve()).catch(() => {}).then(execute);
-    this.queues.set(key, task);
-    try { return await task; }
-    finally { this.queued.set(key, (this.queued.get(key) ?? 1) - 1); if (this.queues.get(key) === task) this.queues.delete(key); }
+  private serial<T>(key: string, execute: () => Promise<T>) {
+    return this.barrier.serial(key, execute, { maxQueue: this.config.maxQueue ?? serviceLimits.maxQueue });
   }
   private async recordActivity(principal: Principal, method: string, body: any, result: any, errorKind?: string) {
     if (!principal.projectId || method === 'binding.activity') return;
@@ -1191,140 +1220,19 @@ export class RhoService {
       };
     }
     if (method === 'project.doctor') {
-      const checks: Array<{ id: string; state: 'ok' | 'warn' | 'fail'; detail: string; remedy: string }> = [];
-      const add = (id: string, state: 'ok' | 'warn' | 'fail', detail: string, remedy = '') => checks.push({ id, state, detail, remedy });
-      // Write access is the check that a restricted sandbox fails, silently, at the
-      // first picker instead of here.
-      for (const [id, directory] of [['project-write', p.root], ['state-write', this.state.directory]] as const) {
-        const probe = path.join(directory, '.rho-doctor-' + randomBytes(6).toString('hex'));
-        try { await fs.writeFile(probe, 'probe', { mode: 0o600 }); await fs.unlink(probe); add(id, 'ok', `Rho can write in ${directory}.`); }
-        catch (e: any) { add(id, 'fail', `Rho cannot write in ${directory} (${e.code ?? e.message}).`, 'Grant this process write access to that folder, or start Rho outside a restricting sandbox.'); }
-      }
-      const core = await this.bridge.capability(p.root);
-      const socket = path.join(p.root, '.rho/host.sock');
-      if (core.exitCode === 0) {
-        const executors: any[] = core.reply.value.executors ?? [];
-        const r = executors.find(x => x.name === 'r');
-        add('core', 'ok', `A Core Host is serving this project (${r?.program ?? 'no R executor'}).`);
-        if (!r || r.program !== this.bridge.rscript) add('core-executor', 'warn', `The running Host's R executor is ${r?.program ?? 'absent'}, not ${this.bridge.rscript}.`, 'Stop that Host or start Rho with the same --rscript it was given.');
-      // A Windows Host serves a named pipe and leaves no socket behind.
-      } else if (process.platform !== 'win32' && await fs.lstat(socket).then(() => true, () => false)) {
-        add('core', 'warn', `A socket remains at ${socket} but no Host answers.`, 'Stop the service that owned it, or remove the stale socket after inspecting the original requests.');
-      } else if (!this.bridge.binary) add('core', b.intent === 'run-r' ? 'fail' : 'ok', 'Core is not selected. Native Agent tools are available; managed runs and Host activity need Core.', 'Select --core or RHO_CORE_BINARY when those capabilities are needed.');
-      else add('core', 'ok', 'No Host is running; an explicitly selected managed operation starts one.');
-      const rscriptAvailable = await fs.access(this.bridge.rscript, fs.constants.X_OK).then(() => true, () => false);
-      add('rscript', rscriptAvailable ? 'ok' : b.intent === 'run-r' ? 'fail' : 'warn', rscriptAvailable ? `R is available at ${this.bridge.rscript}.` : `The optional managed R entry is unavailable at ${this.bridge.rscript}. Native Agent tools remain available.`, rscriptAvailable ? '' : 'For managed R scripts, select an existing Rscript with --rscript or RHO_RSCRIPT.');
-      // Conversations drive the person's installed Claude Code or Codex; the package carries none.
-      const agentCommand = await import('@rho-workspace/plugin-agent/acp-command').catch(() => null);
-      if (this.config.agentBackend === 'acp') {
-        const cmd = this.config.acpCommand;
-        add('agents', cmd?.file ? 'ok' : 'warn', cmd?.file ? `A generic ACP agent is configured (${cmd.file} ${cmd.args.join(' ')}).` : 'No ACP agent command is configured.',
-          cmd?.file ? '' : 'Start Rho with --agent-backend acp --acp-command <argv> or RHO_ACP_COMMAND.');
-      } else if (agentCommand) {
-        const claude = this.config.claude ?? process.env.RHO_CLAUDE, codex = this.config.codex ?? process.env.RHO_CODEX;
-        const env = { ...process.env, ...(claude ? { CLAUDE_CODE_EXECUTABLE: claude } : {}), ...(codex ? { CODEX_PATH: codex } : {}) };
-        const preferred = this.config.agentBackend === 'codex-acp' ? 'codex' : 'claude', other = preferred === 'codex' ? 'claude' : 'codex';
-        const [missing, otherMissing] = [agentCommand.missingClient(preferred, env), agentCommand.missingClient(other, env)];
-        const name = { claude: 'Claude Code', codex: 'Codex' };
-        add('agents', missing ? 'warn' : 'ok', missing ? [missing, otherMissing ?? `${name[other]} is installed.`].join(' ') : otherMissing ? `${name[preferred]} is installed. ${otherMissing}` : 'Claude Code and Codex are installed.',
-          missing ? `Install ${name[preferred]}, or select its executable with --${preferred}.` : '');
-      }
-      const runs = await requests.list(principal).catch(() => []);
-      const unfinished = runs.filter(run => ['active', 'unobserved', 'unknown'].includes(run.execution));
-      add('runs', unfinished.length ? 'warn' : 'ok', unfinished.length ? `${unfinished.length} run(s) have no settled outcome: ${unfinished.slice(0, 3).map(run => run.operationId).join(', ')}.` : 'No run needs attention.', unfinished.length ? 'Read each run with action.lookup before submitting anything again.' : '');
-      const catalog: any = await new Capabilities(this.plugins, p).catalog(principal).catch(() => null);
-      const owners: any[] = catalog?.plugins ?? [];
-      const absent = owners.filter(entry => entry.packagePresent === false).map(entry => entry.id);
-      const disabled = owners.filter(entry => entry.projectEnabled === false).map(entry => entry.id);
-      add('plugins', absent.length ? 'fail' : 'ok',
-        absent.length ? `Selected owners are not installed: ${absent.join(', ')}.` : disabled.length ? `Installed owners are disabled for this project: ${disabled.join(', ')}.` : 'Every selected owner is installed and enabled.',
-        absent.length ? 'Install the missing owner packages, or select fewer with --plugins.' : disabled.length ? 'Enable them with capability.configure if this project needs them.' : '');
-      const [runningStamp, diskStamp] = await Promise.all([processBuildStamp(), currentBuildStamp()]);
-      const cachedUpdate = await readCachedUpdate(foundationPaths(), runningStamp.version).catch(() => null);
-      if (diskStamp.buildId !== runningStamp.buildId) {
-        add('rho-version', 'warn',
-          `This Rho service is running an older build (${runningStamp.version}/${runningStamp.buildId}) than disk (${diskStamp.version}/${diskStamp.buildId}).`,
-          'Run `rho restart --if-stale` after checking with the person.');
-      } else if (cachedUpdate?.updateAvailable) {
-        add('rho-version', 'warn',
-          `Rho ${cachedUpdate.latestVersion} is available (running ${runningStamp.version}).`,
-          'Run `rho upgrade --check` or `rho upgrade --apply --restart` after checking with the person.');
-      } else {
-        add('rho-version', 'ok', `Rho ${runningStamp.version} matches the build on disk.`);
-      }
-      // An intent answers "what do I need to do this here", so a session grant is
-      // chosen from the contract instead of assembled by trial and error.
-      const needs: Record<string, string[]> = {
-        'run-r': ['action.submit', 'action.lookup', 'artifact.check', 'document.open', 'document.save', 'resource.register'],
-        'edit-documents': ['document.open', 'document.read', 'document.edit', 'document.save', 'document.undoOwn'],
-        'inspect-tables': ['resource.register', 'data.page', 'data.plot'],
-        'present': ['composition.apply', 'capability.list']
-      };
-      const intent = b.intent ? needs[b.intent] : undefined;
-      const answer = !b.intent ? null : {
-        id: b.intent,
-        methods: intent ?? [],
-        missing: (intent ?? []).filter(method => !(principal.methods ?? []).includes(method)),
-        ready: checks.every(check => check.state !== 'fail')
-      };
-      return { ok: checks.every(check => check.state !== 'fail'), checks, intent: answer };
+      return handleProjectDoctor({
+        project: p,
+        principal,
+        stateDir: this.state.directory,
+        bridge: this.bridge,
+        plugins: this.plugins,
+        requests,
+        tornRestores: this.tornRestores,
+        config: this.config,
+      }, b);
     }
     if (method === 'project.entries') {
-      const limit = this.config.nativeFolders?.maxEntries ?? 500;
-      const sources = p.sources ?? [];
-      const requested: string = b.path ?? '.';
-      // A source folder is addressed as @<sourceId>/<path>, the same reference the file and
-      // document owners resolve, so what this lists is what opening will accept. The project
-      // directory keeps plain relative paths; nothing is unioned or copied into it.
-      const alias = /^@([^/]+)(?:\/(.*))?$/.exec(requested);
-      const source = alias ? sources.find(entry => entry.id === alias[1]) : undefined;
-      requireThat(!alias || source, 'scope', 'This source folder is not part of the project.');
-      if (source) {
-        // A folder that moved is reported, never silently followed to whatever is there now.
-        const current = await fs.realpath(source.root).catch(() => null);
-        requireThat(current === source.root, 'scope', current
-          ? 'A source folder changed location. Add its current location before listing it.'
-          : 'A source folder is missing. Add its current location before listing it.');
-      }
-      const base = source?.root ?? p.root, within = source ? 'Only folders inside this source folder can be listed.' : 'Only folders inside this project can be listed.';
-      const at = (relative: string) => source ? '@' + source.id + (relative ? '/' + relative : '') : relative;
-      let directory: string;
-      try { directory = await confined(base, alias ? (alias[2] ?? '.') || '.' : requested); }
-      catch { requireThat(false, 'scope', within); }
-      const canonical = await fs.realpath(directory);
-      requireThat(canonical === base || canonical.startsWith(base + path.sep), 'scope', within);
-      requireThat((await fs.lstat(canonical)).isDirectory(), 'invalid', 'That entry is a file, not a folder.');
-      const relative = path.relative(base, canonical).split(path.sep).join('/');
-      let names: string[] = [];
-      try { names = await fs.readdir(canonical); } catch (e: any) { if (e.code !== 'ENOENT') throw e; }
-      const entries: Array<{ path: string; name: string; kind: 'file' | 'folder'; bytes: number; hidden: boolean; modifiedAt?: string }> = [];
-      for (const name of names) {
-        if (['.rho', '.git', '.DS_Store'].includes(name)) continue;
-        const stat = await fs.lstat(path.join(canonical, name)).catch(() => null);
-        if (!stat || stat.isSymbolicLink()) continue;
-        const kind = stat.isDirectory() ? 'folder' as const : stat.isFile() ? 'file' as const : null;
-        if (!kind) continue;
-        const entryPath = at((relative ? relative + '/' : '') + name);
-        // When a file last changed on disk, so a view can say what changed while work ran.
-        entries.push({ path: entryPath, name, kind, bytes: kind === 'file' ? stat.size : 0, hidden: name.startsWith('.'), modifiedAt: stat.mtime.toISOString() });
-      }
-      // The project's own folder opens with the folders it works in beside its contents, so a
-      // project made from source folders does not read as empty. External source folders mount
-      // at the project root only (never inside subfolders), and any legacy self-reference is skipped.
-      if (!alias && !relative) for (const entry of sources) {
-        if (entry.root === p.root) continue;
-        entries.push({ path: '@' + entry.id, name: entry.name, kind: 'folder', bytes: 0, hidden: false });
-      }
-      entries.sort((a, c) => a.name.localeCompare(c.name) || a.path.localeCompare(c.path));
-      const externalSources = (!alias && !relative) ? externalProjectSources(p) : [];
-      return {
-        entries: entries.slice(0, limit),
-        total: entries.length,
-        truncated: entries.length > limit,
-        roots: [at(relative) || '.'],
-        path: at(relative),
-        ...(!alias && !relative ? { projectRoot: p.root, ...(externalSources.length ? { sources: externalSources } : {}) } : {}),
-      };
+      return handleProjectEntries(p, b, this.config.nativeFolders?.maxEntries ?? 500);
     }
     if (method === 'project.paths') {
       const kernel = this.plugins.optional('kernel');
@@ -1333,33 +1241,7 @@ export class RhoService {
       });
     }
     if (method === 'project.openFile') {
-      const document = await owners.need('documents').open(b.path, principal.id);
-      const components: any[] = (owners as any).assembly?.catalog?.components ?? [];
-      const editor = components.filter(component => component.id === 'rho.editor').sort((a, c) => c.version.localeCompare(a.version))[0];
-      requireThat(editor, 'unavailable', 'This build selects no document editor, so the file was opened but cannot be shown.');
-      // One editor per document: every view already bound to this document is folded into
-      // a single one, so opening the same file twice never stacks duplicate tabs.
-      // No layout yet is the first open, not a missing record: start one. A missing
-      // layout arrives as a bare ENOENT, so the code is checked structurally rather
-      // than by class or kind.
-      const current = await workspace.read(b.compositionId).catch(error => {
-        const { kind, code } = (error ?? {}) as any;
-        if (kind === 'not_found' || code === 'ENOENT') return null;
-        throw error;
-      });
-      const rootId: string = current?.rootId ?? 'root';
-      const existing: any[] = current?.nodes ?? [];
-      const sameDocument = existing.filter(node => node.kind === 'view' && node.bindings?.document?.documentId === document.id
-        && (node.bindings.document.kind === 'live-document' || node.bindings.document.version === document.version));
-      const viewId = sameDocument[0]?.id ?? 'doc-' + document.id.slice(0, 12);
-      const folded = new Set(sameDocument.map(node => node.id as string));
-      const group = existing.find(node => node.id === rootId && node.kind === 'group') ?? { id: rootId, kind: 'group', children: [] };
-      const kept = existing.filter(node => node.id !== rootId && !folded.has(node.id));
-      const children = [...(group.children as string[]).filter((id: string) => !folded.has(id) && id !== viewId), viewId];
-      const view = { id: viewId, kind: 'view' as const, component: editor.id as string, version: editor.version as string, props: { title: path.basename(document.path) }, bindings: { document: { kind: 'live-document' as const, documentId: document.id } } };
-      const composition = await workspace.apply({ compositionId: b.compositionId, expectedVersion: b.expectedVersion, changeId: b.changeId, operations: [{ op: 'replace', rootId, nodes: [{ ...group, children }, ...kept, view] }] }, principal.id);
-      await this.emit(p, 'composition.changed', b.compositionId);
-      return { document, viewId, composition };
+      return handleProjectOpenFile(p, principal, owners, workspace, (proj, type, subject) => this.emit(proj, type, subject), b);
     }
     if (method === 'session.instructions') {
       requireThat(principal.id === localBrowserId || principal.id === 'operator', 'unauthorized', 'Only the person at this machine can read Agent setup instructions.');
@@ -1426,99 +1308,13 @@ export class RhoService {
       return this.workGraph.digest(p, b.maxTokens ?? 350, this.graphPorts(p));
     }
     if (method === 'notes.append') {
-      const docs = owners.need('documents');
-      const sessionId = String(b.sessionId ?? principal.conversationId ?? principal.id);
-      const rendered = renderNotesSection(sessionId, { title: b.title, sections: b.sections, body: b.body });
-      const opened = await docs.open(projectNotesPath, principal.id);
-      const existingReceipt = opened.receipts?.find((r: any) => r.changeId === b.changeId);
-      let finalDoc = opened;
-      let action: 'created' | 'updated' | 'appended' | 'idempotent' = 'idempotent';
-      let savedToDisk = !opened.dirty;
-      if (!existingReceipt) {
-        const wasDirty = Boolean(opened.dirty);
-        const patch = computeNotesSectionEdit(opened.content, sessionId, rendered);
-        action = patch.action;
-        const edited = await docs.edit(
-          opened.id,
-          opened.version,
-          [{ from: patch.from, to: patch.to, insert: patch.insert }],
-          principal.id,
-          `notes-${sessionId}`,
-          { changeId: b.changeId, expectedRevision: opened.revision },
-        );
-        finalDoc = edited;
-        if (!wasDirty) {
-          try {
-            finalDoc = await docs.save(
-              edited.id,
-              edited.version,
-              edited.diskDigest,
-              principal.id,
-              { changeId: `${b.changeId}:save`.slice(0, 128), expectedRevision: edited.revision },
-            );
-            savedToDisk = true;
-          } catch {
-            // Preserve live shared buffer honestly if concurrent external disk write occurred.
-            savedToDisk = false;
-          }
-        } else {
-          // Respect human unsaved edits in Studio: update shared buffer & undo stack without force-saving disk.
-          savedToDisk = false;
-        }
-        await this.emit(p, 'document.changed', finalDoc.id);
-      }
-      const replyResults: Array<{ annotationId: string; version: number; messageId?: string }> = [];
-      if (Array.isArray(b.replies) && b.replies.length > 0) {
-        const annotations = owners.need('annotations');
-        for (let i = 0; i < b.replies.length; i++) {
-          const item = b.replies[i]!;
-          const replyChangeId = item.changeId ?? `${b.changeId}:r${i + 1}`.slice(0, 128);
-          let expectedVersion = item.expectedVersion;
-          if (!Number.isSafeInteger(expectedVersion)) {
-            const currentNote = await annotations.read(item.annotationId);
-            expectedVersion = currentNote.version;
-          }
-          const replied = await annotations.reply(
-            {
-              annotationId: item.annotationId,
-              expectedVersion,
-              ...(item.handoffEpoch !== undefined ? { handoffEpoch: item.handoffEpoch } : {}),
-              ...(item.replyTo ? { replyTo: item.replyTo } : {}),
-              changeId: replyChangeId,
-              text: item.text,
-            },
-            principal.id,
-          );
-          await this.emit(p, 'annotation.changed', item.annotationId);
-          replyResults.push({
-            annotationId: item.annotationId,
-            version: replied.version,
-            ...(replied.messages?.at(-1)?.id ? { messageId: replied.messages.at(-1).id } : {}),
-          });
-        }
-      }
-      this.workGraph.invalidate(p.id);
-      const [openNotes, pendingOps] = await Promise.all([
-        readOpenAnnotationSummaries(p.root).catch(() => []),
-        readColdManagedOperations(p.root).catch(() => []),
-      ]);
-      const lines = finalDoc.content ? finalDoc.content.replace(/\r\n/g, '\n').split('\n').length : 0;
-      return {
-        path: projectNotesPath,
-        sessionId,
-        action,
-        version: finalDoc.version,
-        revision: finalDoc.revision,
-        lines,
-        savedToDisk,
-        bufferDirty: Boolean(finalDoc.dirty),
-        ...(replyResults.length ? { replies: replyResults } : {}),
-        continuity: {
-          openStickyNotes: openNotes.length,
-          pendingManagedOps: pendingOps.length,
-          sessionNotesRecorded: true,
-        },
-      };
+      return handleNotesAppend({
+        project: p,
+        principal,
+        owners,
+        workGraph: this.workGraph,
+        emit: (proj, type, subject) => this.emit(proj, type, subject),
+      }, b);
     }
     if (method === 'project.graph.read') {
       requireThat(principal.id === localBrowserId || principal.id === 'operator', 'scope', 'Project work graph projection is available to the person at this machine.');
@@ -1583,101 +1379,16 @@ export class RhoService {
       if (method === 'conversation.agents.remove') return this.conversations.removeAgent(b);
     }
     const capabilities = new Capabilities(this.plugins, p);
-    // The person runs and stops Console commands with their own shell; anyone holding the read
-    // grant may read what ran.
-    if (method.startsWith('console.terminal.')) {
-      // The person and an Agent granted these may both open a terminal, read what it shows and
-      // type in it; the raw output and the size are the page's that draws it. An Agent closes only
-      // the terminals it opened. Each Agent call is recorded as its activity.
-      const person = principal.id === localBrowserId;
-      requireThat(person || !personTerminal.includes(method), 'unauthorized', 'The page that draws a terminal reads its raw output and sizes it. Read what it shows with console.terminal.screen.');
-      await capabilities.assertAvailable(method, principal);
-      const host = this.hosts.terminalsFor(p);
-      if (method === 'console.terminal.open') return host.open({ cols: b.cols, rows: b.rows, cwd: b.cwd, by: principal.id });
-      if (method === 'console.terminal.list') return host.list();
-      if (method === 'console.terminal.screen') return host.screen(b.terminalId, { after: b.after, waitMs: b.waitMs, lines: b.lines });
-      if (method === 'console.terminal.commands') return host.commandList(b.limit, b.offset);
-      if (method === 'console.terminal.output') return host.commandOutput(b.commandId, b.offset, b.maxChars);
-      if (method === 'console.terminal.read') return host.read(b.terminalId, b.after, b.waitMs, b.maxBytes);
-      if (method === 'console.terminal.write') return host.write(b.terminalId, b.data, principal.id);
-      if (method === 'console.terminal.resize') return host.resize(b.terminalId, b.cols, b.rows);
-      if (method === 'console.terminal.close') {
-        requireThat(person || host.list().terminals.find(t => t.terminalId === b.terminalId)?.by === principal.id, 'unauthorized', 'An Agent closes only the terminals it opened. Ask the person to close this one.');
-        return host.close(b.terminalId);
-      }
-    }
-    if (method.startsWith('console.')) {
-      if (method === 'console.run' || method === 'console.stop') requireThat(principal.id === localBrowserId, 'unauthorized', 'Console commands run with the shell of the person at this machine. Open Rho in a browser on this machine.');
-      await capabilities.assertAvailable(method, principal);
-      const runner = this.hosts.consoleFor(p);
-      if (method === 'console.run') return { command: await runner.run({ command: b.command, cwd: b.cwd, changeId: b.changeId, by: principal.id }) };
-      if (method === 'console.list') return runner.list(b.limit);
-      if (method === 'console.events') return runner.events(b.limit);
-      if (method === 'console.output') return runner.output(b.commandId, b.offset, b.maxBytes);
-      if (method === 'console.stop') return { command: await runner.stop(b.commandId, principal.id) };
-    }
-    // The person and their Agent run and interrupt cells in the same sessions; only the person
-    // ends a session, since its values are gone with it, and starts one without a cell, as they
-    // manage the sessions' processes. An Agent's first cell starts its session.
-    if (method.startsWith('kernel.')) {
-      if (method === 'kernel.stop') requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine ends a live session. Open Rho in a browser on this machine.');
-      if (method === 'kernel.start') requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine starts a session without a cell. Run a cell to start one.');
-      if (method === 'kernel.checkpoint' && b.discard) requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine discards a saved checkpoint.');
-      if (method === 'kernel.run' && b.restore === false) requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine starts a clean session.');
-      await capabilities.assertAvailable(method, principal);
-      if (method === 'kernel.read') return this.hosts.readKernel(p, b.limit, b.cellId);
-      const host = this.hosts.kernelFor(p);
-      if (method === 'kernel.run') return host.run({ language: b.language, code: b.code, purpose: b.purpose, notebook: b.notebook, replaces: b.replaces, changeId: b.changeId, by: principal.id, waitMs: b.waitMs, place: b.place, interpreter: b.interpreter, restore: b.restore });
-      if (method === 'kernel.events') return host.events(b.limit);
-      if (method === 'kernel.inspect') return host.inspect({ language: b.language, notebook: b.notebook, name: b.name, path: b.path, offset: b.offset, limit: b.limit, sort: b.sort, picture: b.picture });
-      if (method === 'kernel.complete') return host.complete({ language: b.language, notebook: b.notebook, line: b.line });
-      if (method === 'kernel.plot') return host.plot(b.cellId, b.plot);
-      if (method === 'kernel.interrupt') return host.interrupt(b.cellId, principal.id);
-      if (method === 'kernel.checkpoint') return host.checkpoint({ language: b.language, notebook: b.notebook, purpose: b.purpose, changeId: b.changeId, discard: b.discard }, principal.id);
-      if (method === 'kernel.start') return host.start({ language: b.language, place: b.place, notebook: b.notebook, restore: b.restore }, principal.id);
-      if (method === 'kernel.stop') return host.stop(b.sessionId, principal.id, { save: b.save });
-      // Places on servers: the person and their Agent name, check and choose them, and list and
-      // copy their files, each through serverctl or with the person's own ssh setup. The servers
-      // serverctl manages, and the skills bound to each, are read from its registry.
-      if (method === 'kernel.places') return host.places();
-      if (method === 'kernel.place.set') return host.setPlace({ place: b.place, remove: b.remove, use: b.use }, principal.id);
-      if (method === 'kernel.place.check') return host.check(b.placeId, principal.id);
-      if (method === 'kernel.place.list') return host.list(b.placeId, b.path ?? '');
-      if (method === 'kernel.place.copy') return host.copy(b.placeId, b.path, principal.id);
-      if (method === 'kernel.servers') return host.servers();
-      if (method === 'kernel.server.skill') return host.serverSkill(b.server, b.name);
-    }
-    // A plot the live R session drew, with its marks bound to their rows. The person and their
-    // Agent read it and keep the marks they point to; a kept selection reaches open pages.
-    if (method.startsWith('figure.')) {
-      await capabilities.assertAvailable(method, principal);
-      const figures = this.hosts.figuresFor(p);
-      const ref = { cellId: b.cellId, plot: b.plot, path: b.path, sha256: b.sha256 };
-      if (method === 'figure.read') {
-        const res = await figures.read({ ...ref, form: b.form, marks: b.marks, selection: b.selection, where: b.where, limit: b.limit });
-        if (principal.id.startsWith('agent:')) {
-          const hints = await this.openAnnotationHints(owners, principal.id, { figure: { cellId: b.cellId, plot: b.plot, path: b.path, sha256: b.sha256 } });
-          if (hints.length) return { ...res, openAnnotations: hints };
-        }
-        return res;
-      }
-      if (method === 'figure.select') {
-        const result = await figures.select({ ...ref, marks: b.marks, note: b.note, changeId: b.changeId }, principal.id);
-        const kept = result.selection;
-        await this.emit(p, 'figure.changed', kept.sha256 ? 'file:' + kept.sha256 : kept.cellId + ':' + kept.plot, principal.id);
-        return result;
-      }
-    }
-    // How work is done in the project: the person and their Agent read its skills, and record and
-    // undo changes to them, each kept with who made it, why and from what.
-    if (method.startsWith('skills.')) {
-      await capabilities.assertAvailable(method, principal);
-      const host = this.hosts.skillsFor(p);
-      if (method === 'skills.list') return host.list();
-      if (method === 'skills.read') return host.read(b.name, b.limit);
-      if (method === 'skills.change') return host.change({ name: b.name, description: b.description, body: b.body, remove: b.remove, reason: b.reason, evidence: b.evidence, expectedVersion: b.expectedVersion, changeId: b.changeId }, principal.id);
-      if (method === 'skills.undo') return host.undo({ name: b.name, change: b.change, changeId: b.changeId }, principal.id);
-    }
+    const runtimeResult = await handleRuntimeDispatch({
+      project: p,
+      principal,
+      capabilities,
+      hosts: this.hosts,
+      owners,
+      emit: (proj, type, subject, principalId) => this.emit(proj, type, subject, principalId),
+      openAnnotationHints: (projectOwners, principalId, target) => this.openAnnotationHints(projectOwners, principalId, target),
+    }, method, b);
+    if (runtimeResult.handled) return runtimeResult.value;
     if (method === 'capability.index' || method === 'capability.resolve' || contractRef) {
       const route = await routing.read(), bindings = await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), []);
       const reader = new Discovery(this.plugins, p, principal, route, bindings);
@@ -1803,91 +1514,7 @@ export class RhoService {
       }
     }
     if (method === 'capture.export') {
-      requireThat(principal.id === localBrowserId, 'scope', 'Only the person at this machine can export UI captures.');
-      const rootExists = await fs.stat(p.root).then(s => s.isDirectory(), () => false);
-      requireThat(rootExists, 'not_found', `Registered project folder is missing on disk: ${p.root}. Recreate the folder or run "rho remove --missing" to clean stale entries.`, { projectId: p.id, missingRoot: true });
-      const mode: 'shot' | 'replay' = b.mode ?? 'shot';
-      const format: CaptureFormat = b.format ?? (mode === 'replay' ? 'mp4' : 'png');
-      requireThat(mode === 'replay' || format === 'png', 'invalid', 'Screen snapshots (mode: "shot") export PNG images; use mode: "replay" for GIF, MP4 or WebM.');
-      const stamp = new Date().toISOString().replace(/[-:.]/g, '');
-      const exportId: string = b.exportId ?? `${mode}-${format}-${stamp}-${randomBytes(2).toString('hex')}`;
-      requireThat(/^[A-Za-z0-9._-]{1,80}$/.test(exportId) && exportId !== '.' && exportId !== '..' && !exportId.includes('..'), 'invalid', 'exportId must be a safe folder name without path traversal.');
-      const relativeDir = path.posix.join('exports/captures', exportId);
-      const destDir = await confined(p.root, relativeDir, true);
-      await fs.mkdir(path.dirname(destDir), { recursive: true });
-      await fs.mkdir(destDir).catch((e: NodeJS.ErrnoException) => {
-        throw e.code === 'EEXIST' ? new Fault('conflict', `Export folder ${relativeDir} already exists. Choose a new exportId.`, { destination: relativeDir }) : e;
-      });
-      const fileName = `${mode}.${format}`;
-      const outFile = path.join(destDir, fileName);
-      const manifestFile = path.join(destDir, 'capture-manifest.json');
-      const viewport: [number, number] | undefined = b.viewport ? [b.viewport.width, b.viewport.height] : undefined;
-      try {
-        const outcome = mode === 'shot'
-          ? await captureShot({
-              baseUrl: this.url,
-              projectId: p.id,
-              projectName: p.name ?? path.basename(p.root),
-              page: b.page,
-              workspace: b.workspace,
-              conversation: b.conversationId,
-              panel: b.panel,
-              replayAt: b.replayAt,
-              chrome: b.chrome,
-              viewport,
-              dpr: b.dpr,
-              out: outFile,
-              manifestPath: manifestFile,
-              extraRedactPrefixes: [p.root],
-            })
-          : await captureReplay({
-              baseUrl: this.url,
-              projectId: p.id,
-              projectName: p.name ?? path.basename(p.root),
-              projectRoot: p.root,
-              conversationId: b.conversationId,
-              granularity: b.granularity,
-              panel: b.panel,
-              chrome: b.chrome,
-              viewport,
-              dpr: b.dpr,
-              outputs: [{ path: outFile, format }],
-              width: b.width,
-              fps: b.fps,
-              manifestPath: manifestFile,
-              extraRedactPrefixes: [p.root],
-            });
-        return {
-          exportId,
-          destination: relativeDir,
-          mode,
-          outputs: outcome.manifest.outputs.map(o => ({
-            path: path.posix.join(relativeDir, path.basename(o.path)),
-            format: o.format,
-            bytes: o.bytes,
-            sha256: o.sha256,
-            ...(o.width !== undefined ? { width: o.width } : {}),
-            ...(o.height !== undefined ? { height: o.height } : {}),
-            ...(o.frames !== undefined ? { frames: o.frames } : {}),
-            ...(o.durationSeconds !== undefined ? { durationSeconds: o.durationSeconds } : {}),
-            ...(o.warning ? { warning: o.warning } : {}),
-          })),
-          manifestPath: path.posix.join(relativeDir, 'capture-manifest.json'),
-          partial: outcome.manifest.partial,
-          ...(outcome.manifest.partialReason ? { partialReason: outcome.manifest.partialReason } : {}),
-        };
-      } catch (error) {
-        await fs.rmdir(destDir).catch(() => {});
-        if (error instanceof CaptureError) {
-          const kind = error.kind === 'busy' ? 'conflict'
-            : error.kind === 'usage' ? 'invalid'
-            : error.kind === 'limit' ? 'limit'
-            : ['browser_missing', 'encoder_missing', 'unreachable'].includes(error.kind) ? 'unavailable'
-            : 'condition';
-          throw new Fault(kind, error.message, { captureKind: error.kind, next: error.next });
-        }
-        throw error;
-      }
+      return handleCaptureExport(this.url, p, principal, b);
     }
     if (method === 'resource.capture') {
       const files = owners.need('files');
@@ -1983,7 +1610,22 @@ export class RhoService {
     if (['workspace.save', 'workspace.export', 'workspace.restore'].includes(method)) requireThat(!await routing.read(), 'condition', 'Existing workspace formats omit active native-task metadata/history; do not claim a complete checkpoint or restore over it.');
     if (method === 'workspace.save') return workspace.save(b.format);
     if (method === 'workspace.export') return workspace.export(b.destination, b.format);
-    if (method === 'workspace.restore') { const result = await workspace.restore(b.source, principal.id); await this.emit(p, 'workspace.restored', p.id); return result; }
+    if (method === 'workspace.restore') {
+      return handleWorkspaceRestore({
+        project: p,
+        principal,
+        stateDir: this.state.directory,
+        limits: { ...projectRemovalLimits, ...this.config.projectRemoval },
+        workspace,
+        conversations: this.conversations,
+        hosts: this.hosts,
+        barrier: this.barrier,
+        workGraph: this.workGraph,
+        tornRestores: this.tornRestores,
+        runningIn: (proj, commandsRead) => this.runningIn(proj, commandsRead),
+        emit: (proj, type, subject) => this.emit(proj, type, subject),
+      }, b);
+    }
     if (method === 'selection.set') {
       const data = await owners.need('tables').rows(b.resource);
       requireThat(data.entityKey, 'condition', 'Selection requires an explicit unique key and namespace.');
@@ -2204,7 +1846,7 @@ export class RhoService {
     await this.visualLens.close();
     this.workGraph.close();
     // What the projects' queues already hold is written before their state is released.
-    while (this.queues.size) await Promise.allSettled([...this.queues.values()]);
+    await this.barrier.drainAll();
     this.closed = true;
     const shutdown = await this.bridge.close(); await this.state.close(); return shutdown;
   }

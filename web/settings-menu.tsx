@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { agentLabel, effortSetting, modelSetting, ModelList, NotAsked, split, valueName, type AgentSettingsState, type Backend, type SettingOption, type SettingValue } from './agent-settings.js';
 import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
+import { isImeComposing } from './platform.js';
 import { directionalSlideVariants, popoverVariants, stepFocus, useOutside } from './ui/index.js';
 import './settings-menu.css';
 
@@ -49,7 +50,7 @@ export function SettingsMenu({ agent, options, values, allowDefault, disabled, d
   function key(event: KeyboardEvent<HTMLDivElement>) {
     if (event.defaultPrevented || !menu.current) return;
     const typing = (event.target as HTMLElement).tagName === 'INPUT';
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); if (view.kind === 'root') show(false); else back(); }
+    if (event.key === 'Escape' && !isImeComposing(event)) { event.preventDefault(); event.stopPropagation(); if (view.kind === 'root') show(false); else back(); }
     else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && !typing) { event.preventDefault(); stepFocus(menu.current, document.activeElement, event.key === 'ArrowDown' ? 1 : -1); }
     else if (event.key === 'ArrowLeft' && !typing && view.kind !== 'root') { event.preventDefault(); back(); }
     else if (event.key === 'ArrowRight' && !typing && (event.target as HTMLElement).dataset.opens) { event.preventDefault(); (event.target as HTMLElement).click(); }

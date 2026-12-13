@@ -118,6 +118,15 @@ export interface ShellServices {
   // Runs code from a view (a script's line) as the person's cell in the live session of its
   // language, on a page that shows the Notebook; absent where the person cannot run code there.
   runCode?(run: { viewId: string; language: 'r' | 'python'; code: string; purpose: string }): Promise<void>;
+  // Opens a comparison for a stale claim surfaced inside Project notes.
+  compareStaleClaim?(claim: {
+    id: string;
+    text: string;
+    quote?: { exact?: string };
+    staleFiles: ReadonlyArray<{ path: string; boundResourceUri?: string | null; latestResourceUri?: string | null }>;
+  }): void;
+  // Project files currently known to the browser shell (read-only snapshot for sibling table/script lookup).
+  projectFiles?(): ReadonlyArray<{ path: string; bytes?: number; modifiedAt?: string }>;
   // Draws a plot whose marks are bound to their rows (the figures plugin), with the picture standing
   // in until it is read; asking about a selection hands it to the Agent panel's next message. The
   // figure is a Notebook cell's plot, or a project file a cell saved it as, named by the SHA-256 of

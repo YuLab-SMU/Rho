@@ -11,6 +11,21 @@ through npm and runs as a local service with a WebUI. People and Agents can join
 the same project state, inspect the same resources, make changes and leave
 explicit context for whoever continues the work.
 
+## Quick start (5 steps, no Agent required)
+
+You do not need Claude Code, Codex, or any AI Agent to start using Rho on your own project folder.
+
+1. **Check Node.js** (22.22 or later, below 27): `node -v`
+2. **Install Rho**:
+   - macOS / Linux: `npm install -g @rho-workspace/rho`
+   - Windows PowerShell: `npm.cmd install -g @rho-workspace/rho`
+3. **Open a project folder** (or run `rho` with no arguments to try the bundled `City bike-share demand` example):
+   - macOS / Linux: `rho open /path/to/your/project`
+   - Windows PowerShell: `rho.cmd open C:\path\to\your\project`
+4. **Optional — enable live R Notebook cells** (skip if you only inspect files or use Python):
+   - `Rscript -e "if (!requireNamespace('jsonlite', quietly = TRUE)) install.packages('jsonlite', repos = 'https://cloud.r-project.org')"`
+5. **Work in the browser page that opens** — edit R/Python scripts, inspect CSV tables, plots, and PDFs, compare table changes, and record findings in `project-notes.md`. Connect an external Agent later whenever you want (`rho --grant`).
+
 ## Architecture
 
 | Repository | Responsibility |

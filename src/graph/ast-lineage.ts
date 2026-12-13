@@ -337,12 +337,22 @@ function analyzePythonAst(root: SyntaxNode): { reads: string[]; writes: string[]
           }
         }
         if (fnName === 'open') {
-          const target = kwargs.get('file') ?? positional[0] ?? null;
-          const modeNode = kwargs.get('mode') ?? positional[1] ?? null;
-          const mode = evalPyString(modeNode) ?? 'r';
-          const resolved = evalPyString(target);
-          if (resolved && FILE_PATH_LOOK.test(resolved.replace(/^\.\//, ''))) {
-            (/[wax+]/.test(mode) ? writes : reads).add(resolved.replace(/^\.\//, ''));
+          const moduleOpenReceivers = new Set(['io', 'builtins', 'codecs', 'gzip', 'bz2', 'lzma', 'smart_open']);
+          const pathTarget = isMethod && receiverNode && !moduleOpenReceivers.has(receiverNode.text)
+            ? evalPyString(receiverNode)
+            : null;
+          if (pathTarget && FILE_PATH_LOOK.test(pathTarget.replace(/^\.\//, ''))) {
+            const modeNode = kwargs.get('mode') ?? positional[0] ?? null;
+            const mode = evalPyString(modeNode) ?? 'r';
+            (/[wax+]/.test(mode) ? writes : reads).add(pathTarget.replace(/^\.\//, ''));
+          } else {
+            const target = kwargs.get('file') ?? kwargs.get('filename') ?? positional[0] ?? null;
+            const modeNode = kwargs.get('mode') ?? positional[1] ?? null;
+            const mode = evalPyString(modeNode) ?? 'r';
+            const resolved = evalPyString(target);
+            if (resolved && FILE_PATH_LOOK.test(resolved.replace(/^\.\//, ''))) {
+              (/[wax+]/.test(mode) ? writes : reads).add(resolved.replace(/^\.\//, ''));
+            }
           }
         } else if (fnName === 'File' && isMethod && receiverNode?.text === 'h5py') {
           const target = kwargs.get('name') ?? positional[0] ?? null;

@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { autoUpdate, computePosition, flip, offset, shift, size, type Placement, type VirtualElement } from '@floating-ui/dom';
 import { AnimatePresence, motion } from 'motion/react';
 import { popoverVariants } from './motion.js';
+import { isImeComposing } from '../platform.js';
 
 export type AnchorTarget = Element | VirtualElement | null | undefined;
 
@@ -198,7 +199,7 @@ export function AnchoredPopover({
       if (!ref.current?.contains(target) && !inAnchor) onClose(false);
     };
     const onEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape' && !event.defaultPrevented) {
+      if (event.key === 'Escape' && !event.defaultPrevented && !isImeComposing(event)) {
         event.preventDefault();
         event.stopPropagation();
         onClose(true);

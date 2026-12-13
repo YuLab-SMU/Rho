@@ -1050,8 +1050,8 @@
     "workspace.restore": {
       "summary": "workspace.restore",
       "path": "operations/workspace.restore.json",
-      "bytes": 6046,
-      "sha256": "f8b586e84b5f6e03e67d5072a2cbef6cf87bfc0d98aa85a22474568c1f86001b"
+      "bytes": 6337,
+      "sha256": "957391b53a8472144a239b803cc96e273597d248c48b5c217039b555c5966683"
     },
     "workspace.save": {
       "summary": "workspace.save",

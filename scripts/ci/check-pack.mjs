@@ -17,3 +17,10 @@ for (const name of await fs.readdir(opsDir)) {
 if (opsBytes > 1200 * 1024) throw new Error(`protocol/operations/*.json exceeds 1200 KiB budget (${opsBytes} bytes).`);
 const contractTypesBytes = (await fs.stat(new URL('src/contracts/contract.generated.ts', root))).size;
 if (contractTypesBytes > 400 * 1024) throw new Error(`src/contracts/contract.generated.ts exceeds 400 KiB budget (${contractTypesBytes} bytes).`);
+
+// Guard against regressions back to eager 1.8+ MB main entry chunks (keep Home/initial paint < 450 KiB raw).
+const webManifest = JSON.parse(await fs.readFile(new URL('dist/web/.vite/manifest.json', root), 'utf8'));
+const entryAsset = webManifest['index.html']?.file;
+if (!entryAsset) throw new Error('dist/web/.vite/manifest.json is missing index.html entry.');
+const entryBytes = (await fs.stat(new URL('dist/web/' + entryAsset, root))).size;
+if (entryBytes > 450 * 1024) throw new Error(`dist/web/${entryAsset} exceeds 450 KiB raw entry budget (${entryBytes} bytes).`);

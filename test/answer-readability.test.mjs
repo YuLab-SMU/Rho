@@ -1,0 +1,221 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { RhoService } from '../dist/server.js';
+import { CheckedClient as RhoClient } from './checked-client.mjs';
+import { launchCaptureBrowser } from '../dist/capture/browser.js';
+
+const MINIMAL_PDF = Buffer.from(
+  '%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >> endobj\nxref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \ntrailer << /Size 4 /Root 1 0 R >>\nstartxref\n190\n%%EOF\n',
+  'utf8',
+);
+
+const PNG_1X1 = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+  'base64',
+);
+
+test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1-click TableComparison, single-line Graph fit, zero-404 static PNG, and native PDF viewer', async t => {
+  let launched;
+  try {
+    launched = await launchCaptureBrowser('auto');
+  } catch {
+    t.skip('No local Chromium/Chrome binary available');
+    return;
+  }
+
+  const shotDir = process.env.RHO_EP2_SHOT_DIR ? path.resolve(process.env.RHO_EP2_SHOT_DIR) : null;
+  if (shotDir) await fs.mkdir(shotDir, { recursive: true });
+
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-ep2-answer-')));
+  const projectsRoot = path.join(root, 'projects');
+  const stateDir = path.join(root, 'state');
+  const projDir = path.join(projectsRoot, 'base-r-airquality-dirty');
+  await fs.mkdir(path.join(projDir, 'analysis'), { recursive: true });
+  await fs.mkdir(path.join(projDir, 'results'), { recursive: true });
+  await fs.mkdir(stateDir, { recursive: true });
+
+  const csvV1 = [
+    'month_key,month,n,mean_ozone',
+    'month-05,May,24,24.125',
+    'month-06,Jun,9,29.444444',
+    'month-07,Jul,26,59.115385',
+    'month-08,Aug,23,60.0',
+    'month-09,Sep,29,31.448276',
+  ].join('\n') + '\n';
+
+  const csvV2 = [
+    'month_key,month,n,mean_ozone',
+    'month-05,May,26,23.615385',
+    'month-06,Jun,9,29.444444',
+    'month-07,Jul,26,59.115385',
+    'month-08,Aug,26,59.961538',
+    'month-09,Sep,29,31.448276',
+  ].join('\n') + '\n';
+
+  await fs.writeFile(path.join(projDir, 'analysis', 'ozone.R'), '# Monthly ozone summary\nwrite.csv(df, "results/monthly_ozone.csv", row.names = FALSE)\n', 'utf8');
+  await fs.writeFile(path.join(projDir, 'results', 'monthly_ozone_v1_complete.csv'), csvV1, 'utf8');
+  await fs.writeFile(path.join(projDir, 'results', 'monthly_ozone.csv'), csvV1, 'utf8');
+  await fs.writeFile(path.join(projDir, 'results', 'monthly_bar_external.png'), PNG_1X1);
+  await fs.writeFile(path.join(projDir, 'results', 'qc_report.pdf'), MINIMAL_PDF);
+  await fs.writeFile(
+    path.join(projDir, 'project-notes.md'),
+    [
+      '# Airquality monthly ozone analysis',
+      '',
+      '## Monthly ozone summary',
+      '<!-- rho:session=c-airq-01 -->',
+      '',
+      '### Finding',
+      'With complete-cases filtering, **May has n = 24 observations (mean = 24.125 ppb) and August has n = 23 observations (mean = 60.000 ppb)** in [results/monthly_ozone.csv](results/monthly_ozone.csv).',
+      '',
+    ].join('\n'),
+    'utf8',
+  );
+
+  const service = await new RhoService({
+    root: projectsRoot,
+    stateDir,
+    port: 0,
+    example: false,
+    coreBinary: '/missing',
+    rscript: '/missing',
+  }).start();
+
+  const browser = launched.browser;
+  const pageErrors = [];
+  const consoleErrors = [];
+  const failedRequests = [];
+
+  try {
+    const admin = new RhoClient({ url: service.url, token: service.adminToken });
+    const proj = await admin.call('project.open', { path: 'base-r-airquality-dirty' });
+
+    // Record v1 claim birth hashes in the work graph, then mutate results/monthly_ozone.csv to v2.
+    await admin.call('graph.read', { projectId: proj.id, mode: 'overview' });
+    await fs.writeFile(path.join(projDir, 'results', 'monthly_ozone.csv'), csvV2, 'utf8');
+    // Touch analysis/ozone.R and open it so project has a workspace composition too.
+    await admin.call('project.openFile', {
+      projectId: proj.id,
+      path: 'analysis/ozone.R',
+      compositionId: 'workspace',
+      expectedVersion: 0,
+      changeId: 'ep2-open-ozone',
+    });
+
+    const afterGraph = await admin.call('graph.read', { projectId: proj.id, mode: 'overview' });
+    assert.equal(afterGraph.staleClaims.total, 1, 'server work graph must detect 1 stale claim after CSV mutation');
+
+    const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const page = await context.newPage();
+    page.on('pageerror', err => pageErrors.push(String(err)));
+    page.on('console', msg => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('response', res => {
+      if (res.status() >= 400) failedRequests.push(`${res.status()} ${res.url()}`);
+    });
+
+    // 1. Overview (1440px): stale card visible on non-conversation project + table thumbnail shows month-08.
+    await page.goto(`${service.url}/#project=${encodeURIComponent(proj.id)}&page=overview`, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('.overview-stale-card', { timeout: 15000 });
+    const staleCardText = await page.locator('.overview-stale-card').textContent();
+    assert.match(staleCardText ?? '', /outdated/i);
+    assert.match(staleCardText ?? '', /monthly_ozone\.csv/);
+    // Wait for featured table thumbnail to render and check month-08 is visible (6-row preview).
+    await page.waitForSelector('.figure-thumb.table', { timeout: 10000 });
+    const thumbText = await page.locator('.figure-thumb.table').first().textContent();
+    assert.match(thumbText ?? '', /month-08/, 'table thumbnail on Overview should show August (month-08)');
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, '01-overview-1440.png') });
+
+    // 2. Project notes (1440px): header stale pill + inline Outdated banner beside falsified sentence + [See diff] button.
+    await page.locator('.overview-stale-card button:has-text("Open notes")').first().click();
+    await page.waitForSelector('.notes-stale-pill', { timeout: 10000 });
+    await page.waitForSelector('.rho-md-stale-block', { timeout: 10000 });
+    await page.waitForSelector('.rho-md-stale-bar', { timeout: 10000 });
+    const notesPill = await page.locator('.notes-stale-pill').textContent();
+    assert.match(notesPill ?? '', /1 outdated/i);
+    const staleBarText = await page.locator('.rho-md-stale-bar').first().textContent();
+    assert.match(staleBarText ?? '', /Outdated/i);
+    assert.match(staleBarText ?? '', /monthly_ozone\.csv/);
+    assert.ok(await page.locator('.rho-md-stale-bar .rho-md-stale-btn:has-text("See diff")').count() >= 1);
+
+    // 3. Click [See diff] directly inside Project notes -> Studio opens monthly_ozone.csv right into TableComparison!
+    await page.locator('.rho-md-stale-bar .rho-md-stale-btn').first().click();
+    await page.waitForSelector('.rho-comparison table tbody tr', { timeout: 15000 });
+    const diffText = await page.locator('.rho-comparison').textContent();
+    assert.match(diffText ?? '', /What changed/);
+    assert.match(diffText ?? '', /2\s*changed/);
+    assert.match(diffText ?? '', /month-05/);
+    assert.match(diffText ?? '', /month-08/);
+    assert.match(diffText ?? '', /\+2/);
+    assert.match(diffText ?? '', /\+3/);
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, '02-studio-notes-diff-1440.png') });
+
+    // Close comparison back to AG Grid and verify Compare with... button exists in Studio header.
+    await page.locator('.rho-comparison button:has-text("Back to table")').click();
+    await page.waitForSelector('button:has-text("Compare with")', { timeout: 10000 });
+
+    // 4. Mobile viewport (390x844): Project notes still visibly displays Outdated badge and inline warning.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForSelector('.context-sheet .notes-stale-pill', { timeout: 10000 });
+    await page.waitForTimeout(350);
+    assert.ok(await page.locator('.context-sheet .notes-stale-pill').first().isVisible(), '390px notes header pill must be visible');
+    assert.ok(await page.locator('.context-sheet .rho-md-stale-bar').first().isVisible(), '390px inline stale banner must be visible');
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, '03-notes-390.png') });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.waitForTimeout(350);
+    await page.locator('button[aria-label="Hide notes"]').first().click();
+
+    // 5. Graph (1440px): single-line auto-expand fits cleanly in viewport with Concluded stale claim visible and zero empty Work column.
+    await page.locator('button:has-text("Graph")').first().click();
+    await page.waitForSelector('.lg-claim', { timeout: 15000 });
+    await page.waitForTimeout(350);
+    const graphMetrics = await page.evaluate(() => {
+      const claim = document.querySelector('.lg-claim');
+      const rect = claim?.getBoundingClientRect();
+      const labels = [...document.querySelectorAll('.lg-label')].map(el => el.textContent?.trim());
+      const allText = document.querySelector('.graph-canvas')?.textContent ?? '';
+      return {
+        claimVisible: !!rect && rect.left >= 0 && rect.right <= window.innerWidth + 2 && rect.width > 40,
+        claimRect: rect ? { left: Math.round(rect.left), right: Math.round(rect.right), top: Math.round(rect.top), bottom: Math.round(rect.bottom) } : null,
+        labels,
+        hasConcluded: labels.includes('Concluded') || allText.includes('Concluded'),
+        hasEmptyWorkLabel: labels.includes('Work'),
+      };
+    });
+    assert.equal(graphMetrics.claimVisible, true, `Stale claim card must fit inside 1440px viewport without clipping: ${JSON.stringify(graphMetrics)}`);
+    assert.equal(graphMetrics.hasConcluded, true);
+    assert.equal(graphMetrics.hasEmptyWorkLabel, false, `Single-line graph with 0 steps must collapse empty Work column: ${JSON.stringify(graphMetrics)}`);
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, '04-graph-1440.png') });
+
+    // 6. External static PNG: renders honest "Static image · not row-bound" pill + sibling shortcut + ZERO 404 figure.read requests!
+    await page.locator('button:has-text("Overview")').first().click();
+    await page.waitForSelector('button:has-text("monthly_bar_external.png")', { timeout: 10000 });
+    await page.locator('button:has-text("monthly_bar_external.png")').first().click();
+    await page.waitForSelector('.media-static-badge', { timeout: 10000 });
+    const staticBadge = await page.locator('.media-static-badge').textContent();
+    assert.match(staticBadge ?? '', /Static image.*not row-bound/i);
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, '05-static-png-1440.png') });
+
+    // 7. Native PDF preview: opens cleanly in Studio with blob iframe + Open in new tab + Download, zero notice-bar error!
+    await page.locator('button:has-text("Overview")').first().click();
+    await page.waitForSelector('button:has-text("qc_report.pdf")', { timeout: 10000 });
+    await page.locator('button:has-text("qc_report.pdf")').first().click();
+    await page.waitForSelector('.rho-media-pdf iframe[src^="blob:"]', { timeout: 10000 });
+    assert.equal(await page.locator('.rho-media-pdf a:has-text("Open in new tab")').count(), 1);
+    assert.equal(await page.locator('.rho-media-pdf a:has-text("Download")').count(), 1);
+    assert.equal(await page.locator('.notice-bar').count(), 0, 'PDF must open cleanly without an unsupported-file error notice');
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, '06-pdf-viewer-1440.png') });
+
+    assert.deepEqual(failedRequests, [], `Zero 404/4xx/5xx requests expected, got: ${failedRequests.join('; ')}`);
+    assert.deepEqual(pageErrors, [], `Zero page errors expected, got: ${pageErrors.join('; ')}`);
+    assert.deepEqual(consoleErrors, [], `Zero console errors expected, got: ${consoleErrors.join('; ')}`);
+  } finally {
+    await browser.close().catch(() => {});
+    if (service.server.listening) await service.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

@@ -23,7 +23,7 @@ function Media(props: UiViewProps) {
   const collab = useStudioCollab();
   const ref = props.view.bindings.data as { id?: string; version?: string } | undefined;
   const resource = props.snapshot.resources.find(r => r.id === ref?.id && r.version === ref?.version);
-  const mediaPath = resource?.path ?? null;
+  const mediaPath = (resource?.provenance as { originalPath?: string } | undefined)?.originalPath ?? resource?.path ?? null;
   const mimeType = typeof resource?.format === 'object' && typeof resource.format.mimeType === 'string' ? resource.format.mimeType : undefined;
   const canAnnotate = props.snapshot.catalog.operations.some(o => o.method === 'annotation.create' && o.state === 'available' && o.authorized);
 
@@ -305,7 +305,44 @@ function Media(props: UiViewProps) {
     </div>
   );
 
-  const figure = props.active && props.shell?.figure && sha256 && /^[a-f0-9]{64}$/.test(sha256) && /\.(png|jpe?g|svg|tiff?|webp)$/i.test(title)
+  const isPdf = mimeType === 'application/pdf' || /\.pdf$/i.test(title);
+  const canReadKernel = props.snapshot.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
+  const [savedFigureDigests, setSavedFigureDigests] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    if (!props.active || isPdf || !canReadKernel || !sha256 || !/^[a-f0-9]{64}$/.test(sha256)) {
+      setSavedFigureDigests(null);
+      return;
+    }
+    let live = true;
+    props.client.call('kernel.read', { projectId: props.projectId, limit: 200 }).then(
+      res => {
+        if (!live) return;
+        const set = new Set<string>();
+        for (const cell of (res as { cells?: Array<{ saved?: Array<{ sha256?: string; figure?: unknown }> }> })?.cells ?? []) {
+          for (const saved of cell.saved ?? []) {
+            if (saved?.sha256 && saved.figure) set.add(saved.sha256);
+          }
+        }
+        setSavedFigureDigests(set);
+      },
+      () => { if (live) setSavedFigureDigests(new Set()); },
+    );
+    return () => { live = false; };
+  }, [props.client, props.projectId, props.snapshot.cursor, props.active, isPdf, canReadKernel, sha256]);
+
+  const isBoundFigure = Boolean(!isPdf && sha256 && savedFigureDigests?.has(sha256));
+  const siblingLink = useMemo(() => {
+    if (isPdf || isBoundFigure || !props.shell?.openPath) return null;
+    const files = [...(props.shell.projectFiles?.() ?? [])].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+    const folder = mediaPath && mediaPath.includes('/') ? mediaPath.slice(0, mediaPath.lastIndexOf('/')) : '';
+    const sameFolderCsv = files.find(f => /\.csv$/i.test(f.path) && (!folder || f.path.startsWith(folder + '/')));
+    if (sameFolderCsv) return { path: sameFolderCsv.path, label: sameFolderCsv.path.split('/').at(-1) ?? sameFolderCsv.path };
+    const anyScript = files.find(f => /\.(R|r|py)$/i.test(f.path));
+    if (anyScript) return { path: anyScript.path, label: anyScript.path.split('/').at(-1) ?? anyScript.path };
+    return null;
+  }, [isPdf, isBoundFigure, mediaPath, props.shell]);
+
+  const figure = props.active && props.shell?.figure && isBoundFigure && sha256 && /^[a-f0-9]{64}$/.test(sha256) && /\.(png|jpe?g|svg|tiff?|webp)$/i.test(title)
     ? props.shell.figure({
       client: props.client,
       projectId: props.projectId,
@@ -322,8 +359,24 @@ function Media(props: UiViewProps) {
 
   return (
     <div className="rho-sticky-layer">
-      {props.headerTarget && (size || canAnnotate) && createPortal(
+      {props.headerTarget && !isPdf && (size || canAnnotate || (!isBoundFigure && savedFigureDigests !== null)) && createPortal(
         <span className="media-controls">
+          {!isBoundFigure && (
+            <span className="media-static-badge" title="Saved outside a live Notebook cell; data rows are not linked to marks in this image">
+              Static image · not row-bound
+            </span>
+          )}
+          {siblingLink && props.shell?.openPath && (
+            <button
+              type="button"
+              className="rho-view-notes-btn"
+              title={`Open ${siblingLink.path}`}
+              onClick={() => props.shell?.openPath?.(siblingLink.path)}
+            >
+              <Icon name="table" size={12} />
+              <span>{siblingLink.label}</span>
+            </button>
+          )}
           {size && <span className="media-size">{size.width} × {size.height}</span>}
           {size && (
             <span className="segmented" role="group" aria-label="Figure size">

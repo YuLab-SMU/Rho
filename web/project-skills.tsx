@@ -5,7 +5,7 @@ import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { when } from './home.js';
 import { Icon } from './icons.js';
 import { AgentMarkdown } from './markdown.js';
-import { askCell } from '@rho-workspace/plugin-kernel/ui';
+import { askCell } from '@rho-workspace/plugin-kernel/ui-light';
 import { didWhat, failure, headline, skillPath, skillTitle, askedSkill, answeredSkill, useAuthor, useSkillList, type Author, type SkillList } from './skills-work.js';
 import { ActionButton, easings, RollingNumber, springs } from './ui/index.js';
 import './skills.css';

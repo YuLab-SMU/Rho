@@ -12,7 +12,7 @@ import { RhoClient } from '../dist/client.js';
 import { runtime } from '../dist/runtime.js';
 import { WorkLayersService } from '../dist/graph/service.js';
 import { reconcileNotesLedger } from '../dist/graph/notes-ledger.js';
-import { WorkGraphSqliteStore } from '../dist/graph/sqlite-store.js';
+import { WorkGraphSqliteStore, workGraphCachePath } from '../dist/graph/sqlite-store.js';
 
 const repoRoot = path.resolve(import.meta.dirname, '..');
 const cliPath = path.join(repoRoot, 'dist', 'cli.js');
@@ -230,9 +230,12 @@ test('P2-5: claim staleness persists across disposable SQLite cache rebuild, ign
     assert.notEqual(edited.revision, before.revision);
 
     // Delete disposable SQLite cache completely: durable `.rho/rho/claims-ledger.json` preserves staleness!
+    // Also confirm SQLite cache lives off-project (outside <projectRoot>/.rho/cache/).
     svc.close();
+    await assert.rejects(() => fs.stat(path.join(root, '.rho', 'cache', 'work-graph.sqlite')));
+    const cacheDbPath = workGraphCachePath(root);
     for (const suffix of ['', '-wal', '-shm']) {
-      await fs.rm(path.join(root, '.rho', 'cache', 'work-graph.sqlite' + suffix), { force: true });
+      await fs.rm(cacheDbPath + suffix, { force: true });
     }
     const svc2 = new WorkLayersService();
     try {

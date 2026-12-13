@@ -13,6 +13,7 @@ import type { AgentNow } from './agent-now.js';
 import { openInWorkspace } from './canvas.js';
 import { kindOf, type ProjectFiles } from './sources.js';
 import { Icon, type IconName } from './icons.js';
+import { isImeComposing, useImeGuard } from './platform.js';
 import { BrandMark, brandOf } from './brand-marks.js';
 import { size } from './project.js';
 import { AgentMarkdown } from './markdown.js';
@@ -467,6 +468,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
   }, [query, serverHits, layers, lines, scene, open]);
 
   // Toolbar popovers: Stale claims, Open to-dos, and symmetric Agent view (server topology).
+  const searchIme = useImeGuard();
   const [drawer, setDrawer] = useState<'stale' | 'todos' | 'agent' | null>(null);
   const [agentOverview, setAgentOverview] = useState<ServerGraphOverviewSummary | null>(null);
   const [copiedTopo, setCopiedTopo] = useState(false);
@@ -476,7 +478,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
     const onDown = (e: MouseEvent) => {
       if (toolsPopoverRef.current && !toolsPopoverRef.current.contains(e.target as Node)) setDrawer(null);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setDrawer(null); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !isImeComposing(e)) setDrawer(null); };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
@@ -657,7 +659,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
   // its names can be read, and the rest is a scroll away. Only one too wide for that as well opens
   // small, as names. Until the person moves, opens or chooses something, sessions that are read
   // later bring it into view again.
-  const shape = scene.items.filter(i => i.kind === 'line' || i.kind === 'frame').map(i => i.id).join('|');
+  const shape = scene.items.filter(i => i.kind === 'line' || i.kind === 'frame').map(i => `${i.id}:${i.kind}`).join('|') + `@${Math.round(scene.width)}x${Math.round(scene.height)}`;
   useLayoutEffect(() => {
     if (touched.current || cursor !== null || !scene.items.length || loading) return;
     const box = canvas.current?.getBoundingClientRect();
@@ -953,7 +955,9 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
         <label className="graph-search"><Icon name="search" size={14} /><input type="search" placeholder="Search graph…" aria-label="Find in all the work" value={query}
           onFocus={() => setSearchFocused(true)}
           onChange={e => { setQuery(e.target.value); setSearchFocused(true); }}
+          {...searchIme.bind}
           onKeyDown={e => {
+            if (searchIme.isBlocked(e)) { if (e.key === 'Escape') e.stopPropagation(); return; }
             const list = found?.matches ?? [];
             if (e.key === 'ArrowDown' && list.length) { e.preventDefault(); setSearchFocused(true); setSearchCursor(c => (c + 1) % list.length); return; }
             if (e.key === 'ArrowUp' && list.length) { e.preventDefault(); setSearchFocused(true); setSearchCursor(c => (c - 1 + list.length) % list.length); return; }
@@ -964,7 +968,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
               setSearchCursor((idx + (e.shiftKey ? -1 : 1) + list.length) % list.length);
               return;
             }
-            if (e.key === 'Escape') {
+            if (searchIme.isEscape(e)) {
               e.preventDefault();
               if (searchFocused) setSearchFocused(false);
               else if (query) setQuery('');

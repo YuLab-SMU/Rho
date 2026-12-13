@@ -17,10 +17,11 @@ import { AgentPage } from './agent-manage.js';
 import type { AgentTab } from './agent-tab.js';
 import { AgentAccess } from './agents.js';
 import { SharedNotes, TouchedFiles, useProjectWork, WorkSessions } from './work-progress.js';
-import { NotebookWorkSection, useNotebookWork } from '@rho-workspace/plugin-kernel/ui';
+import { NotebookWorkSection, useNotebookWork } from '@rho-workspace/plugin-kernel/ui-light';
 import { SkillsWorkSection, useSkillList } from './skills-work.js';
 import { AnswerBoard } from './answer-board.js';
 import { readPreview, type Preview } from './previews.js';
+import type { ServerClaimSummary } from './use-graph-projection.js';
 import { ActionButton, easings, RollingNumber, staggerDelay } from './ui/index.js';
 import './overview.css';
 
@@ -48,6 +49,7 @@ function Thumb({ client, snapshot, item, modifiedAt }: { client: BrowserClient; 
       {preview.rows.map((row, i) => preview.columns.map(c => <i key={i + c}>{row[c] === null || row[c] === undefined ? '' : String(row[c])}</i>))}
     </span>
   </span>;
+  if (/\.pdf$/i.test(item.path)) return <span className="figure-thumb kind pdf" aria-hidden="true"><Icon name="document" size={26} stroke={1.4} /><small>PDF</small></span>;
   return <span className="figure-thumb kind" aria-hidden="true"><Icon name={fileIcon(item)} size={26} stroke={1.4} /></span>;
 }
 
@@ -95,8 +97,10 @@ interface Props {
   // The Console, at one message's commands.
   onConsole?: (turn?: string) => void;
   onNotebook?: (notebook?: string | null) => void;
+  onOpenNotes?: () => void;
+  onCompareStaleClaim?: (claim: ServerClaimSummary) => void;
 }
-export function ProjectOverview({ project, snapshot, client, section, notesText = '', workspace, onExplore, onSection, onAgent, onLayout, onProjectChanged, onOpened, category, files, sources, onFile, linked = false, onPath, onNewConversation, agentTab, onAgentTab, onConsole, onNotebook }: Props) {
+export function ProjectOverview({ project, snapshot, client, section, notesText = '', workspace, onExplore, onSection, onAgent, onLayout, onProjectChanged, onOpened, category, files, sources, onFile, linked = false, onPath, onNewConversation, agentTab, onAgentTab, onConsole, onNotebook, onOpenNotes, onCompareStaleClaim }: Props) {
   // A linked tab's Agent sessions with access are read only while their section is open.
   const [outsideOpen, setOutsideOpen] = useState(false);
   const { runs, problem: runsProblem, readAgain } = useRuns(client, project.id, snapshot.cursor);
@@ -113,6 +117,24 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
   const work = useProjectWork(client, snapshot, section === 'overview' && workAllowed, setHasWork);
   const readsKernel = snapshot.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
   const notebook = useNotebookWork(client, project.id, snapshot.cursor, section === 'overview' && readsKernel);
+  const graphSupported = snapshot.catalog.operations.some(o => o.method === 'project.graph.read' && o.state === 'available' && o.authorized);
+  const [staleClaims, setStaleClaims] = useState<ServerClaimSummary[]>([]);
+  const [graphTruncatedDirs, setGraphTruncatedDirs] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (section !== 'overview' || !graphSupported) { setStaleClaims([]); setGraphTruncatedDirs(null); return; }
+    let live = true;
+    client.call('project.graph.read', { projectId: project.id }).then(
+      res => {
+        if (!live) return;
+        const proj = res as unknown as { claims?: ServerClaimSummary[]; filesTruncated?: boolean; truncatedDirs?: string[] };
+        const list = Array.isArray(proj?.claims) ? proj.claims.filter(c => c.stale) : [];
+        setStaleClaims(list);
+        setGraphTruncatedDirs(proj?.filesTruncated ? (Array.isArray(proj.truncatedDirs) ? proj.truncatedDirs : []) : null);
+      },
+      () => { if (live) { setStaleClaims([]); setGraphTruncatedDirs(null); } },
+    );
+    return () => { live = false; };
+  }, [client, project.id, snapshot.cursor, notesText, section, graphSupported]);
   const names = notebookNames(snapshot.compositions);
   const notebookRead = !readsKernel || notebook.read !== null || !!notebook.problem;
   const readsSkills = snapshot.catalog.operations.some(o => o.method === 'skills.list' && o.state === 'available' && o.authorized);
@@ -221,6 +243,20 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
     </header>
     {section === 'sources' && files && onFile && <SourceList category={category ?? 'data'} files={files} items={sources?.[category ?? 'data'] ?? null} artifacts={artifacts} onFile={onFile} />}
     {section === 'overview' && workAllowed && <WorkSessions state={work} boarded={boarded} openConversation={onAgent} openActivity={() => onSection('agent')} />}
+    {section === 'overview' && (files?.truncated || graphTruncatedDirs !== null) && (
+      <div className="overview-truncated-note" role="status">
+        <span>
+          <strong>Large project index capped</strong>
+          {graphTruncatedDirs && graphTruncatedDirs.length > 0 ? ` (${graphTruncatedDirs.slice(0, 4).join(', ')})` : ''}
+          {' — bulk folders are only partially listed. Add raw data folders to '}
+          <code>.rhoignore</code>
+          {' or '}
+          <code>.gitignore</code>
+          {' to keep indexing fast.'}
+        </span>
+        {files && <button type="button" onClick={files.refresh}>Refresh</button>}
+      </div>
+    )}
     {section === 'overview' && fileError && <p role="alert">{fileError}</p>}
     {emptyProject && <div className="empty-project rho-grid-crosshair">
       <span className="empty-symbol"><Icon name="grid" size={26} stroke={1.5} /></span>
@@ -230,6 +266,40 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
     {section === 'overview' && !emptyProject && settled && <>
       {snapshot.taskMap?.question && <div className="project-question"><Icon name="prompt" size={18} /><h2>{snapshot.taskMap.question}</h2></div>}
       {files && boarded && <AnswerBoard client={client} snapshot={snapshot} files={files} notesText={notesText} onConversation={id => onAgent(id)} onPath={path => onPath?.(path)} onExplore={onExplore} onConsole={turn => onConsole ? onConsole(turn) : onSection('console')} onGraph={() => onSection('graph')} />}
+      {!boarded && staleClaims.length > 0 && (
+        <section className="overview-stale-card" aria-label="Outdated notes">
+          <div className="overview-stale-head">
+            <strong>Notes out of sync with updated results</strong>
+            <span className="overview-stale-count">{staleClaims.length} outdated {staleClaims.length === 1 ? 'finding' : 'findings'}</span>
+          </div>
+          <ul className="overview-stale-list">
+            {staleClaims.slice(0, 3).map(claim => {
+              const changedNames = [...new Set(claim.staleFiles.map(f => f.path.split('/').at(-1) || f.path))];
+              const hasCsv = claim.staleFiles.some(f => /\.(csv|tsv)$/i.test(f.path));
+              return (
+                <li key={claim.id} className="overview-stale-item">
+                  <div className="overview-stale-copy">
+                    <p>{claim.text}</p>
+                    <small>Changed since written: {changedNames.join(', ')}</small>
+                  </div>
+                  <div className="overview-stale-actions">
+                    {onCompareStaleClaim && (
+                      <button type="button" className="primary" onClick={() => onCompareStaleClaim(claim)}>
+                        {hasCsv ? 'Compare changes' : 'Open changed file'}
+                      </button>
+                    )}
+                    {onOpenNotes && (
+                      <button type="button" onClick={onOpenNotes}>
+                        Open notes
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
       <div className={'project-columns' + (side ? '' : ' single')}>
         <div className="project-primary">
           {/* What was done over time: the Agents' conversations and the person's cells and commands. */}

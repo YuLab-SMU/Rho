@@ -6,16 +6,63 @@ import { addSpend, describeLimits, describable, fileFacts, figureContext, raster
 import { agentTurnLimit, displayCommand, toolActivity } from './conversation-presentation.js';
 import {privateEvidencePath, type CapturePort, type TurnEvidence} from './evidence-capture.js';
 import * as fs from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import path from 'node:path';
 import type { AgentConversation, AgentPermission, ConversationStep, ConversationEvent, ClaudeAcpOptions, CodexAcpOptions, SessionObservation, ConfigOption, ClaudeAcpConversation } from '@rho-workspace/plugin-agent/conversation';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { atomicJson, canonical, digest, Fault, now, readJson, requireThat } from '@rho-workspace/plugin-contracts';
 import { acpEnvironment, installedAcpAgents, knownAcpAgent, locate, missingClient } from '@rho-workspace/plugin-agent/acp-command';
+import { ProjectWriteBarrier } from './project-write-barrier.js';
 import type { Project } from './state.js';
 
 const isTransientWinWriteError = (error: unknown) =>
   process.platform === 'win32' && ['EPERM', 'EBUSY', 'EACCES'].includes((error as NodeJS.ErrnoException)?.code ?? '');
+
+// Cross-platform process-liveness check for orphaned Agent subprocesses across service restarts.
+// Filters Linux zombie (`Z`) states and compares OS process start time against `turnStartedAt`
+// when available so recycled PIDs from unrelated later processes do not deadlock conversations.
+export function isSameProcessAlive(pid: number, turnStartedAt?: string | null): boolean {
+  if (!Number.isSafeInteger(pid) || pid <= 0) return false;
+  let alive = false;
+  try {
+    process.kill(pid, 0);
+    alive = true;
+  } catch (error) {
+    alive = (error as NodeJS.ErrnoException)?.code === 'EPERM';
+  }
+  if (!alive) return false;
+  if (process.platform === 'linux') {
+    try {
+      const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+      if (/\)\s+Z(?:\s|$)/.test(stat)) return false;
+    } catch {
+      return false;
+    }
+  }
+  if (turnStartedAt && process.platform !== 'win32') {
+    const turnMs = Date.parse(turnStartedAt);
+    if (Number.isFinite(turnMs)) {
+      try {
+        const res = spawnSync('ps', ['-o', 'lstart=', '-p', String(pid)], {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore'],
+          timeout: 1500,
+        });
+        const lstart = res.status === 0 ? res.stdout.trim() : '';
+        if (lstart) {
+          const procMs = Date.parse(lstart);
+          // Allow 120s tolerance for clock granularity / slow adapter startup after turn record.
+          if (Number.isFinite(procMs) && procMs - turnMs > 120_000) return false;
+        }
+      } catch {
+        // Fall through to signal-0 result when `ps` is unavailable.
+      }
+    }
+  }
+  return true;
+}
 
 async function writeConversationJson(file: string, value: unknown) {
   for (let attempt = 0; ; attempt++) {
@@ -189,6 +236,10 @@ interface Conversation {
   // The command an ACP Agent other than Claude Code or Codex was started with, kept so the same
   // Agent continues the conversation whatever is added, removed or named at a later start.
   acpCommand?: Command;
+  // Byte/turn watermark of the Agent's own session file as last seen when a turn settled in Rho.
+  // Replaces the 5s wall-clock heuristic so concurrent/rapid edits in another window are detected
+  // immediately while mtime-only touches without byte/turn growth do not falsely tear down drivers.
+  nativeWatermark?: { bytes: number; turns?: number; lastAt: string };
 }
 // An Agent Rho starts: Claude Code or Codex through their adapters, the ACP command named when
 // this service started ('acp'), or an ACP Agent the person added in Rho ('acp:' and a name).
@@ -253,10 +304,12 @@ export interface ConversationPorts {
   modelFacts?(model: string): Promise<{ images: boolean; listed: string } | null>;
   // Whether the project's live R and Python sessions are selected, which the session is told about.
   notebook?(): boolean;
+  // Shared project-level write barrier with RhoService so conversation writes and workspace.restore
+  // serialize on one lock/epoch authority without duplicating separate Map queues.
+  barrier?: ProjectWriteBarrier;
   // The Agent's own record of this session: a live process holding it open (a terminal, an editor,
-  // the Agent's own app, or Rho's own connection) and when it last changed. Rho does not write
-  // into a session another process holds.
-  nativeSession?(project: Project, producer: 'claude-code' | 'codex', sessionId: string): Promise<{ open: { where: string; since?: string; pid?: number } | null; lastAt: string } | null>;
+  // the Agent's own app, or Rho's own connection), when it last changed, and its byte/turn watermark.
+  nativeSession?(project: Project, producer: 'claude-code' | 'codex', sessionId: string): Promise<{ open: { where: string; since?: string; pid?: number } | null; lastAt: string; bytes?: number; turns?: number } | null>;
 }
 // A session started elsewhere that this conversation continues: in place, or as a copy.
 export interface ContinueSession { producer: 'claude-code' | 'codex' | 'dsh'; sessionId: string; title: string; where: string; copy: boolean; backend: Backend }
@@ -400,10 +453,24 @@ for ($i = 0; $i -lt 5; $i++) {
     (error, out) => resolve(error ? [] : String(out).split(/\s+/).filter(Boolean).map(Number).filter(Number.isSafeInteger))));
 }
 
+export function hasNativeSessionChanged(
+  watermark: Conversation['nativeWatermark'],
+  found: { lastAt: string; bytes?: number; turns?: number } | null | undefined,
+  previousEndedAt?: string | null,
+): boolean {
+  if (!found) return false;
+  if (watermark && typeof found.bytes === 'number') {
+    if (found.bytes !== watermark.bytes) return true;
+    if (typeof found.turns === 'number' && typeof watermark.turns === 'number' && found.turns !== watermark.turns) return true;
+    return false;
+  }
+  return !!previousEndedAt && Date.parse(found.lastAt) > Date.parse(previousEndedAt) + 5000;
+}
+
 export class Conversations {
   limits: typeof conversationLimits;
   private live = new Map<string, Live>();
-  private queues = new Map<string, Promise<unknown>>();
+  private barrier: ProjectWriteBarrier;
   private flushes = new Map<string, ReturnType<typeof setTimeout>>();
   private closing = false;
   private drivers = new Map<string, { driver: AgentConversation; project: Project; conversation: Conversation; timer?: ReturnType<typeof setTimeout> }>();
@@ -418,14 +485,16 @@ export class Conversations {
   describing = { ...describeLimits };
   constructor(private ports: ConversationPorts, public binary = 'claude', limits: Partial<typeof conversationLimits> = {}, private config: ConversationConfig = {}) {
     this.limits = { ...conversationLimits, ...limits };
+    this.barrier = ports.barrier ?? new ProjectWriteBarrier();
     for (const key of ['maxCaptureFiles','maxCaptureBytes','maxSnapshotBytes','maxCaptureConcurrent'] as const) requireThat(Number.isSafeInteger(this.limits[key]) && this.limits[key]>0 && this.limits[key]<=conversationLimits[key], 'invalid', 'Capture budgets must be positive integers no greater than the supported defaults.', {limit:key,maximum:conversationLimits[key]});
     requireThat(!config.backend || ['claude-acp', 'codex-acp', 'claude-cli', 'acp'].includes(config.backend), 'invalid', 'Choose claude-acp, codex-acp, claude-cli or acp.');
   }
 
   private serial<T>(key: string, run: () => Promise<T>) {
-    const task = (this.queues.get(key) ?? Promise.resolve()).catch(() => {}).then(run);
-    this.queues.set(key, task);
-    return task.finally(() => { if (this.queues.get(key) === task) this.queues.delete(key); });
+    // Namespace under `conv:` inside the shared ProjectWriteBarrier so foreground RhoService
+    // operations that already hold `projectId` do not self-deadlock while workspace.restore can
+    // still fence and drain `conv:<projectId>` before writing restored files.
+    return this.barrier.serial('conv:' + key, run);
   }
   private async folder(project: Project) {
     const directory = path.join(await this.ports.directory(project), 'conversations');
@@ -456,6 +525,7 @@ export class Conversations {
       origin: c.origin ? { producer: c.origin.producer, where: c.origin.where, ...(c.origin.copy ? { copyOf: c.origin.sessionId } : {}) } : null };
   }
   private async write(project: Project, c: Conversation) {
+    this.barrier.assertWritable(project.id);
     const directory = await this.folder(project);
     c.version++; c.updatedAt = now();
     await writeConversationJson(path.join(directory, c.id + '.json'), c);
@@ -505,7 +575,15 @@ export class Conversations {
             if (!hasGhostRunning && !hasPendingPerm && !hasPendingEvidence && !hasDescribing) return t;
             convChanged = true;
             turnsConverged++;
-            return this.view(project, conv, t);
+            const converged = this.view(project, conv, t);
+            if (hasGhostRunning && typeof t.pid === 'number' && isSameProcessAlive(t.pid, t.startedAt)) {
+              return {
+                ...converged,
+                pid: t.pid,
+                problem: `The Agent from before Rho restarted may still be answering (process ${t.pid}). Wait for it or end that process before sending another message.`,
+              };
+            }
+            return converged;
           });
           if (convChanged || s.state === 'running' || s.waitingPermission) {
             conv.turns = nextTurns;
@@ -746,9 +824,9 @@ export class Conversations {
       const last = c.turns.at(-1);
       if (input.continuationOf) requireThat(last?.id === input.continuationOf && agentTurnLimit(last), 'condition', 'That message is not the latest confirmed Agent turn-limit stop. Nothing was continued.');
       requireThat(!last || last.state !== 'running' || !this.liveTurn(project, c, last), 'conflict', 'The Agent is still answering the previous message. Wait for it, or stop it, before sending another.');
-      if (last?.state === 'running' && last.pid) {
-        let alive = false; try { process.kill(last.pid, 0); alive = true; } catch {}
-        requireThat(!alive, 'conflict', `The Agent from before Rho restarted may still be answering (process ${last.pid}). End that process before sending another message.`);
+      if ((last?.state === 'running' || last?.state === 'unknown') && last.pid) {
+        const alive = isSameProcessAlive(last.pid, last.startedAt);
+        requireThat(!alive, 'conflict', `The Agent from before Rho restarted may still be answering (process ${last.pid}). End that process before sending another message.`, { pid: last.pid, turnId: last.id, reason: 'orphan_agent_alive' });
       }
       requireThat(c.turns.length < this.limits.maxTurns, 'limit', `A conversation keeps at most ${this.limits.maxTurns} messages. Start a new conversation.`, { limit: 'maxTurns', maximum: this.limits.maxTurns });
       // A session continued in a terminal or another app may be open there now.
@@ -1012,7 +1090,7 @@ export class Conversations {
     for (const live of this.live.values()) live.stop('closing', 'rho');
     await Promise.all([...this.live.values()].map(live => live.done));
     for (const key of [...this.drivers.keys()]) await this.retire(key);
-    await Promise.all([...this.queues.values()].map(task => task.catch(() => {})));
+    await this.barrier.drainPrefix('conv:');
   }
   private async retire(key: string) {
     const entry = this.drivers.get(key); if (!entry) return;
@@ -1057,6 +1135,16 @@ export class Conversations {
         for (const step of turn.steps) if (step.kind === 'tool' && step.outcome === 'requested') step.outcome = 'unknown';
         this.cancelPermissions(project, c);
         const pending = this.flushes.get(project.id + '/' + c.id); if (pending) { clearTimeout(pending); this.flushes.delete(project.id + '/' + c.id); }
+        if (c.acpSessionId && (c.client === 'claude-code' || c.client === 'codex') && this.ports.nativeSession) {
+          const snapped = await this.ports.nativeSession(project, c.client, c.acpSessionId).catch(() => null);
+          if (snapped && typeof snapped.bytes === 'number') {
+            c.nativeWatermark = {
+              bytes: snapped.bytes,
+              ...(typeof snapped.turns === 'number' ? { turns: snapped.turns } : {}),
+              lastAt: snapped.lastAt,
+            };
+          }
+        }
         await this.serial(project.id, () => this.write(project, c)).catch(() => {});
         await this.ports.turnSettled?.(project, c.id).catch(() => {});
         this.live.delete(key);
@@ -1070,7 +1158,7 @@ export class Conversations {
   private async changedElsewhere(project: Project, c: Conversation) {
     if (!c.acpSessionId || (c.client !== 'claude-code' && c.client !== 'codex')) return false;
     const previous = c.turns.at(-2), found = await this.ports.nativeSession?.(project, c.client, c.acpSessionId).catch(() => null);
-    return !!found && !!previous?.endedAt && Date.parse(found.lastAt) > Date.parse(previous.endedAt) + 5000;
+    return hasNativeSessionChanged(c.nativeWatermark, found, previous?.endedAt);
   }
   private async driver(project: Project, c: Conversation) {
     return this.serial('driver-pool', async () => {

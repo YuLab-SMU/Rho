@@ -29,6 +29,19 @@ const clean = (node: GraphNode) => node.outcome === 'returned' && (!node.end || 
 const troubled = (node: GraphNode) => node.outcome === 'failed' || node.outcome === 'rejected' || node.outcome === 'unknown' || /^exit [1-9]/i.test(node.end ?? '');
 // Earlier records kept only a command's first line; a here-document without its body cannot run again.
 const whole = (command: string) => !/<<-?\s*['"]?\w+['"]?\s*$/.test(command.trim());
+function commandPlaceholder(paths: Iterable<string>): string {
+  let firstR: string | null = null;
+  let firstPy: string | null = null;
+  for (const raw of paths) {
+    if (!firstR && /\.[rR]$/.test(raw)) firstR = raw;
+    if (!firstPy && /\.py$/i.test(raw)) firstPy = raw;
+    if (firstR && firstPy) break;
+  }
+  if (firstR && !firstPy) return 'Rscript ' + firstR;
+  if (firstPy && !firstR) return 'python3 ' + firstPy;
+  if (firstR) return 'Rscript ' + firstR;
+  return 'python3 analysis.py';
+}
 function QuietRun({ runs, root, onPath, onRunAgain }: { runs: GraphNode[]; root: string; onPath: (path: string) => void; onRunAgain?: (command: string, from: string) => void }) {
   const named = runs.flatMap(run => run.purpose ? [run.purpose] : briefOf(inProject(run.command!, root)).split(' → ')).filter((word, i, all) => all.indexOf(word) === i);
   const took = runs.reduce((sum, run) => sum + (run.durationMs ?? 0), 0);
@@ -158,7 +171,7 @@ export function ConsolePage({ client, snapshot, files, focusTurn, onPath, onConv
   const nothing = !loading && !problem && !runsProblem && !mineProblem && !typedProblem && !blocks.length && !managed.length;
   return <div className="console-page">
     {children}
-    {!off && <CommandLine folder={projectName(snapshot.project)} line={line} />}
+    {!off && <CommandLine folder={projectName(snapshot.project)} line={line} placeholder={commandPlaceholder(files.files.map(f => f.path))} />}
     {off && <p className="console-note">Running commands here needs the Console plugin, which is off for this project.</p>}
     {mineProblem && !off && <p className="inline-error" role="alert">{mineProblem}</p>}
     {typedProblem && <p className="inline-error" role="alert">{typedProblem}</p>}
@@ -250,6 +263,6 @@ export function CommandPane({ client, snapshot }: { client: BrowserClient; snaps
     </ol>
     {at !== null ? <p className="console-note command-pane-replay">Replaying · commands run from here use the project as it is now.</p>
       : off ? <p className="console-note">Running commands here needs the Console plugin, which is off for this project.</p>
-      : <CommandLine folder={projectName(snapshot.project)} line={line} problem={problem} />}
+      : <CommandLine folder={projectName(snapshot.project)} line={line} problem={problem} placeholder={commandPlaceholder((process?.files ?? []).map(f => f.path))} />}
   </div>;
 }

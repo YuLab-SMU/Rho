@@ -3,7 +3,7 @@ import type { ProjectSummary, ResourceSummary, WorkspaceSnapshot, CompositionSum
 import { compositionName, processConversation } from './canvas.js';
 import { Icon, type IconName } from './icons.js';
 import { when } from './home.js';
-import { isImeComposing } from './platform.js';
+import { useImeGuard } from './platform.js';
 import { ProviderMark } from './brand-marks.js';
 
 export type Section = 'overview' | 'documents' | 'files' | 'agent' | 'settings' | 'sources' | 'file' | 'graph' | 'review' | 'console' | 'notebook' | 'skills' | 'rho-skills';
@@ -22,7 +22,7 @@ export function availability(resource: ResourceSummary) {
 export function views(composition: CompositionSummary) { return composition.views.length + (composition.views.length === 1 ? ' view' : ' views'); }
 
 import { baseRows, sourceRowOrder, type SourceItem, type SourceRow } from './sources.js';
-import { notebookName, type LiveSession, type LiveValues, type ValueLanguage } from '@rho-workspace/plugin-kernel/ui';
+import { notebookName, type LiveSession, type LiveValues, type ValueLanguage } from '@rho-workspace/plugin-kernel/ui-light';
 import { notebookNames } from './explore.js';
 export type { SourceRow } from './sources.js';
 // One of the project's places: a page of its own, shown as a tab above the work, or as a row
@@ -65,6 +65,7 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
   const [unfolded, setUnfolded] = useState<string[]>(() => { try { return JSON.parse(sessionStorage.getItem(openKey) ?? '[]'); } catch { return []; } });
   const [editing, setEditing] = useState<{ kind: 'workspace' | 'session'; id: string; draft: string } | null>(null);
   const editRef = useRef<HTMLInputElement | null>(null), editCancelled = useRef(false);
+  const editIme = useImeGuard();
   useEffect(() => { try { setUnfolded(JSON.parse(sessionStorage.getItem(openKey) ?? '[]')); } catch { setUnfolded([]); } }, [openKey]);
   function startEdit(kind: 'workspace' | 'session', id: string, currentTitle: string) {
     editCancelled.current = false;
@@ -118,11 +119,14 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
             <ProviderMark name={s.agent} size={15} />
             <input ref={el => { if (el && editRef.current !== el) { editRef.current = el; el.focus(); el.select(); } }} className="nav-rename-input" value={editing.draft} maxLength={80} aria-label={'Rename ' + s.title}
               onChange={e => setEditing(now => now && { ...now, draft: e.target.value })}
-              onBlur={() => { if (!editCancelled.current) commitEdit(); else editCancelled.current = false; }}
+              onCompositionStart={editIme.onCompositionStart}
+              onCompositionEnd={editIme.onCompositionEnd}
+              onBlur={() => { editIme.onBlur(); if (!editCancelled.current) commitEdit(); else editCancelled.current = false; }}
               onKeyDown={e => {
                 e.stopPropagation();
-                if (e.key === 'Enter' && !isImeComposing(e)) { e.preventDefault(); commitEdit(); }
-                else if (e.key === 'Escape') { e.preventDefault(); editCancelled.current = true; setEditing(null); editRef.current = null; }
+                if (editIme.isBlocked(e)) return;
+                if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
+                else if (editIme.isEscape(e)) { e.preventDefault(); editCancelled.current = true; setEditing(null); editRef.current = null; }
               }} />
           </div>;
           return <button key={s.id} className={'nav-row nav-session' + (talking === s.id ? ' talking' : '')} title={s.title + '\n' + s.agent + (at.full ? ' · ' + at.full : '') + (talking === s.id ? '\nIn the Agent panel' : '') + (onRenameSession ? '\nDouble-click to rename' : '')} aria-current={current === 'studio:' + s.id ? 'page' : talking === s.id ? 'true' : undefined} onClick={() => onLayout(s.id)}
@@ -148,11 +152,14 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
               <Icon name="layout" size={16} />
               <input ref={el => { if (el && editRef.current !== el) { editRef.current = el; el.focus(); el.select(); } }} className="nav-rename-input" value={editing.draft} maxLength={60} aria-label={'Rename ' + wsName}
                 onChange={e => setEditing(now => now && { ...now, draft: e.target.value })}
-                onBlur={() => { if (!editCancelled.current) commitEdit(); else editCancelled.current = false; }}
+                onCompositionStart={editIme.onCompositionStart}
+                onCompositionEnd={editIme.onCompositionEnd}
+                onBlur={() => { editIme.onBlur(); if (!editCancelled.current) commitEdit(); else editCancelled.current = false; }}
                 onKeyDown={e => {
                   e.stopPropagation();
-                  if (e.key === 'Enter' && !isImeComposing(e)) { e.preventDefault(); commitEdit(); }
-                  else if (e.key === 'Escape') { e.preventDefault(); editCancelled.current = true; setEditing(null); editRef.current = null; }
+                  if (editIme.isBlocked(e)) return;
+                  if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
+                  else if (editIme.isEscape(e)) { e.preventDefault(); editCancelled.current = true; setEditing(null); editRef.current = null; }
                 }} />
             </div> : <button className="nav-row nav-workspace" title={wsName + ' · ' + views(c) + (onRenameLayout ? ' · Double-click to rename' : '')} aria-current={current === 'studio:' + c.compositionId ? 'page' : undefined} onClick={() => onLayout(c.compositionId)}
               onDoubleClick={onRenameLayout ? e => { e.preventDefault(); e.stopPropagation(); startEdit('workspace', c.compositionId, wsName); } : undefined}

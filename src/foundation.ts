@@ -644,10 +644,23 @@ export async function doctorFoundation(paths = foundationPaths(), options: { sca
   if (secretFiles.length) checks.push(check('secrets', secretFiles.some(item => item.state === 'fail') ? 'fail' : 'ok', `${secretFiles.length} secret-file input(s) were checked.`, secretFiles.some(item => item.state === 'fail') ? 'Use a 0600 secret file and do not put its value on the command line.' : undefined, secretFiles));
   const temp = await temporaryReport(paths);
   const tempState = temp.entries > defaultFoundationBudgets.tempMaxEntries || temp.bytes > defaultFoundationBudgets.tempMaxBytes ? 'fail' : temp.entries > 0 ? 'warn' : 'ok';
-  checks.push(check('temporary', tempState, `${temp.entries} temporary entries use ${temp.bytes} bytes.`, tempState === 'fail' ? 'Run rho cache prune before creating more temporary work.' : undefined, temp));
+  const doctorSampleLimit = 100;
+  const tempDetail = {
+    ...temp,
+    files: temp.files.slice(0, doctorSampleLimit),
+    ...(temp.files.length > doctorSampleLimit ? { filesOmitted: temp.files.length - doctorSampleLimit } : {}),
+    external: temp.external.slice(0, doctorSampleLimit),
+    ...(temp.external.length > doctorSampleLimit ? { externalOmitted: temp.external.length - doctorSampleLimit } : {}),
+  };
+  checks.push(check('temporary', tempState, `${temp.entries} temporary entries use ${temp.bytes} bytes.`, tempState === 'fail' ? 'Run rho cache prune before creating more temporary work.' : undefined, tempDetail));
   const cache = await cacheReport(paths);
   const cacheState = cache.bytes > defaultFoundationBudgets.cacheMaxBytes ? 'fail' : cache.bytes > 0 ? 'warn' : 'ok';
-  checks.push(check('cache', cacheState, `${cache.entries} rebuildable cache files use ${cache.bytes} bytes.`, cacheState === 'fail' ? 'Run rho cache prune before creating more cached work.' : undefined, cache));
+  const cacheDetail = {
+    ...cache,
+    files: cache.files.slice(0, doctorSampleLimit),
+    ...(cache.files.length > doctorSampleLimit ? { filesOmitted: cache.files.length - doctorSampleLimit } : {}),
+  };
+  checks.push(check('cache', cacheState, `${cache.entries} rebuildable cache files use ${cache.bytes} bytes.`, cacheState === 'fail' ? 'Run rho cache prune before creating more cached work.' : undefined, cacheDetail));
   const pluginRoot = process.env.RHO_PLUGINS_ROOT;
   const plugins = pluginRoot ? await readFoundationJson<{ name?: string; version?: string } | null>(path.join(pluginRoot, 'package.json'), null) : null;
   checks.push(check('components', identity || plugins || process.env.RHO_CORE_BINARY ? 'ok' : 'unknown', `Rho${identity ? ` ${identity.version}` : ''}${plugins ? `, Plugins ${plugins.version ?? 'unknown'}` : ''}${process.env.RHO_CORE_BINARY ? `, Core ${path.resolve(process.env.RHO_CORE_BINARY)}` : ''}.`, identity || plugins || process.env.RHO_CORE_BINARY ? undefined : 'Set RHO_CORE_BINARY/RHO_PLUGINS_ROOT or run from the selected component composition.', { rho: identity, plugins, core: process.env.RHO_CORE_BINARY ?? null }));
@@ -824,11 +837,13 @@ export async function temporaryReport(paths: FoundationPaths) {
   const entries = await walk(root, { maxEntries: defaultFoundationBudgets.doctorMaxEntries, maxDepth: 3, maxMs: defaultFoundationBudgets.doctorMaxMs, startedAt: Date.now() });
   const systemTemp = process.env.TMPDIR ?? process.env.TMP ?? process.env.TEMP ?? os.tmpdir();
   const external = [] as typeof entries;
-  for (const name of (await fs.readdir(systemTemp, { withFileTypes: true }).catch(() => [])).filter(entry => entry.name.startsWith('rho-'))) {
+  const externalNames = (await fs.readdir(systemTemp, { withFileTypes: true }).catch(() => [])).filter(entry => entry.name.startsWith('rho-'));
+  const externalTruncated = externalNames.length > defaultFoundationBudgets.doctorMaxEntries;
+  for (const name of externalNames.slice(0, defaultFoundationBudgets.doctorMaxEntries)) {
     const stat = await fs.lstat(path.join(systemTemp, name.name)).catch(() => null);
     if (stat) external.push({ path: path.join(systemTemp, name.name), kind: name.isDirectory() ? 'directory' : 'file', bytes: name.isFile() ? stat.size : 0, mtimeMs: stat.mtimeMs });
   }
-  return { path: root, entries: entries.filter(entry => entry.kind === 'directory').length + external.filter(entry => entry.kind === 'directory').length, bytes: entries.reduce((sum, entry) => sum + entry.bytes, 0) + external.reduce((sum, entry) => sum + entry.bytes, 0), files: entries, external };
+  return { path: root, entries: entries.filter(entry => entry.kind === 'directory').length + external.filter(entry => entry.kind === 'directory').length, bytes: entries.reduce((sum, entry) => sum + entry.bytes, 0) + external.reduce((sum, entry) => sum + entry.bytes, 0), files: entries, external, ...(externalTruncated ? { externalTruncated: true } : {}) };
 }
 
 export async function cacheReport(paths: FoundationPaths) {

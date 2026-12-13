@@ -9,9 +9,13 @@
 .terminal-new-btn:hover { background: var(--color-hover) !important; border-color: var(--color-hairline-strong) !important; }
 .terminal-restart-btn { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 2px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--color-muted); font-size: 12px; font-weight: 500; white-space: nowrap; cursor: pointer; }
 .terminal-restart-btn:hover { background: var(--color-hover); color: var(--color-ink); }
+.terminal-opt-btn { display: inline-flex; align-items: center; min-height: 24px; padding: 1px 7px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--color-meta); font-size: 11px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.terminal-opt-btn:hover { background: var(--color-hover); color: var(--color-ink); }
+.terminal-opt-btn.active { border-color: var(--color-control-border); background: var(--color-well); color: var(--color-ink); }
 .shell-header-slot .tool-forms { order: 2; }
 @container (max-width: 445px) {
   .terminal-status code { display: none; }
+  .terminal-opt-btn { display: none; }
   .terminal-bar-actions button > span { display: none; }
   .terminal-bar-actions button { padding: 2px 6px; }
 }

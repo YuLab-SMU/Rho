@@ -22,9 +22,35 @@ export default defineConfig({
     resolveId(id) { if (id === 'virtual:rho-ui-registry' || id === 'virtual:rho-ui-registry-meta') return '\0' + id; },
     load(id) {
       if (id === '\0virtual:rho-ui-registry-meta') return 'export const rendered = ' + JSON.stringify(chosen.map(e => ({ component: e.component, version: e.version }))) + ';';
-      if (id === '\0virtual:rho-ui-registry') return chosen.map((e, i) => e.extension
-        ? `import { ${e.extension.export} as View${i} } from ${JSON.stringify(path.resolve(e.source))};\nconst e${i} = { ...${JSON.stringify(contributionMetadata(e))}, View: View${i} };`
-        : 'import { ' + (e.export ?? 'entry') + ' as e' + i + ' } from ' + JSON.stringify(path.resolve(e.source)) + ';').join('\n') + '\nexport const registry = { entries: [' + chosen.map((_, i) => 'e' + i).join(',') + '] };';
+      if (id === '\0virtual:rho-ui-registry') {
+        const defs = chosen.map((e, i) => {
+          const abs = JSON.stringify(path.resolve(e.source));
+          if (e.extension) {
+            const meta = JSON.stringify(contributionMetadata(e));
+            const exp = JSON.stringify(e.extension.export);
+            return `const e${i} = { ...${meta}, View: lazy(() => import(${abs}).then(m => ({ default: m[${exp}] }))) };`;
+          }
+          const exp = JSON.stringify(e.export ?? 'entry');
+          const meta = JSON.stringify({
+            entryVersion: '0.1-draft',
+            owner: 'rho-plugins.' + e.plugin,
+            package: e.package,
+            packageVersion: '0.0.0',
+            component: e.component,
+            componentVersion: e.version,
+            propsSchema: {},
+            bindings: {},
+            requiredOperations: e.requiredOperations ?? [],
+            selection: [],
+            commands: [],
+          });
+          const tq = e.hasTableQuestion
+            ? `, TableQuestion: lazy(() => import(${abs}).then(m => ({ default: m[${exp}].TableQuestion })))`
+            : '';
+          return `const e${i} = { ...${meta}, View: lazy(() => import(${abs}).then(m => ({ default: m[${exp}].View })))${tq} };`;
+        });
+        return `import { lazy } from 'react';\n${defs.join('\n')}\nexport const registry = { entries: [${chosen.map((_, i) => 'e' + i).join(',')}] };`;
+      }
     },
   }],
   base: '/',

@@ -3,7 +3,7 @@ import { useDraggable } from '@dnd-kit/core';
 import { motion } from 'motion/react';
 import { resize, type Region, type Side } from '../../src/shell-layout.js';
 import { Icon } from '../icons.js';
-import { isImeComposing } from '../platform.js';
+import { useImeGuard } from '../platform.js';
 import { RollingNumber, springs } from '../ui/index.js';
 import { FloatingMenu, MenuItems, under, type MenuItem, type MenuPoint } from './menu.js';
 
@@ -131,6 +131,7 @@ function DraggableTab({
   tabKey: (event: KeyboardEvent<HTMLButtonElement>, id: string) => void;
   tabMenu: (event: MouseEvent<HTMLButtonElement>, id: string) => void;
 }) {
+  const renameIme = useImeGuard();
   const { setNodeRef, listeners } = useDraggable({
     id: 'view:' + id,
     data: { kind: 'view', id } satisfies Dragged,
@@ -159,11 +160,14 @@ function DraggableTab({
             maxLength={60}
             aria-label={'Rename ' + render.label(id)}
             onChange={e => setDraft(e.target.value)}
-            onBlur={() => { if (!cancelled.current) commitRename(id); else cancelled.current = false; }}
+            onCompositionStart={renameIme.onCompositionStart}
+            onCompositionEnd={renameIme.onCompositionEnd}
+            onBlur={() => { renameIme.onBlur(); if (!cancelled.current) commitRename(id); else cancelled.current = false; }}
             onKeyDown={e => {
               e.stopPropagation();
-              if (e.key === 'Enter' && !isImeComposing(e)) { e.preventDefault(); commitRename(id); }
-              else if (e.key === 'Escape') { e.preventDefault(); cancelled.current = true; editInput.current = null; commitRename(''); requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()); }
+              if (renameIme.isBlocked(e)) return;
+              if (e.key === 'Enter') { e.preventDefault(); commitRename(id); }
+              else if (renameIme.isEscape(e)) { e.preventDefault(); cancelled.current = true; editInput.current = null; commitRename(''); requestAnimationFrame(() => list.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()); }
             }}
           />
         </div>

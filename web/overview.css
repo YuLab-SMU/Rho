@@ -51,6 +51,8 @@
 .figure-thumb.image { background: white; }
 .figure-thumb.image img { width: 100%; height: 100%; object-fit: contain; padding: 6px; }
 .figure-thumb.kind { color: var(--color-meta); }
+.figure-thumb.kind.pdf { flex-direction: column; gap: 5px; }
+.figure-thumb.kind.pdf small { font-size: 11px; font-weight: 650; letter-spacing: 0.08em; color: var(--color-meta); }
 .figure-thumb.loading { background: var(--color-well); }
 .figure-thumb.table { align-items: flex-start; justify-content: flex-start; padding: 10px; background: var(--color-surface); }
 .figure-thumb.table > span { display: grid; width: 100%; gap: 1px; overflow: hidden; border: 1px solid var(--color-divider); border-radius: 6px; background: var(--color-divider); font-size: 11px; line-height: 1.5; }
@@ -157,3 +159,21 @@
 .notebook-work-sessions li > small { margin-left: auto; flex: none; font-variant-numeric: tabular-nums; }
 /* A skill change reads as its reason: two lines at most, so three changes keep the side column short. */
 .skills-work .activity-name strong { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 500; white-space: normal; }
+
+/* Outdated Project notes summary card on non-conversation projects (direct path to TableComparison). */
+.overview-stale-card { display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; border: 1px solid var(--color-amber-line); border-radius: 12px; background: var(--color-amber-soft); }
+.overview-stale-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.overview-stale-head strong { font-size: 13.5px; font-weight: 650; color: var(--color-ink); }
+.overview-stale-count { padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--color-amber-text); background: var(--color-surface); border: 1px solid var(--color-amber-line); }
+.overview-stale-list { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.overview-stale-item { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 8px; border-top: 1px solid var(--color-divider); }
+.overview-stale-item:first-child { padding-top: 0; border-top: 0; }
+.overview-stale-copy { flex: 1 1 260px; min-width: 0; }
+.overview-stale-copy p { margin: 0 0 3px; font-size: 13px; color: var(--color-ink); line-height: 1.45; }
+.overview-stale-copy small { color: var(--color-meta); font-size: 12px; }
+.overview-stale-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+.overview-truncated-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 9px 12px; border: 1px solid var(--color-divider); border-radius: 10px; background: var(--color-well); color: var(--color-meta); font-size: 12.5px; line-height: 1.45; }
+.overview-truncated-note > span { flex: 1 1 320px; min-width: 0; }
+.overview-truncated-note > button { flex: none; }
+.overview-truncated-note strong { color: var(--color-ink); font-weight: 600; }
+.overview-truncated-note code { font-family: var(--font-mono); font-size: 11.5px; }

@@ -267,7 +267,7 @@ as a downloader.
 
    ```powershell
    Rscript -e "cat(requireNamespace('jsonlite', quietly = TRUE), '\n')"
-   Rscript -e "p <- c('ggplot2', 'dplyr', 'tidyr', 'patchwork', 'scales', 'car', 'DESeq2'); cat('missing:', p[!vapply(p, requireNamespace, logical(1), quietly = TRUE)], '\n')"
+   Rscript -e "p <- c('ggplot2', 'dplyr', 'tidyr', 'patchwork', 'scales'); cat('missing:', p[!vapply(p, requireNamespace, logical(1), quietly = TRUE)], '\n')"
    ```
 
    Install `jsonlite` with `Rscript -e "install.packages('jsonlite', repos = 'https://cloud.r-project.org')"`.

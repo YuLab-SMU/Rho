@@ -21,7 +21,7 @@ export function kindOf(path: string): SourceKind | null {
   return kind === 'data' && segments.slice(0, -1).some(part => outputs.has(part.toLowerCase())) ? 'results' : kind;
 }
 // Files the canvas can show in their own owner view; anything else that is text opens as a document.
-export const capturable = (path: string) => /\.(csv|png|jpe?g|svg)$/i.test(path);
+export const capturable = (path: string) => /\.(csv|png|jpe?g|svg|pdf)$/i.test(path);
 
 export interface ProjectFile extends Entry { category: SourceKind | null }
 export interface ProjectFiles { files: ProjectFile[]; truncated: boolean; reading: boolean; problem: string; readAt: number; refresh(): void }
@@ -70,11 +70,19 @@ export function useProjectFiles(client: BrowserClient, projectId: string | undef
   const [state, setState] = useState<Omit<ProjectFiles, 'refresh'>>({ files: [], truncated: false, reading: false, problem: '', readAt: 0 });
   const [request, setRequest] = useState(0);
   const last = useRef(0), timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const truncatedRef = useRef(false);
   const [due, setDue] = useState(0);
-  useEffect(() => { setState({ files: [], truncated: false, reading: false, problem: '', readAt: 0 }); last.current = 0; }, [projectId]);
+  useEffect(() => {
+    truncatedRef.current = false;
+    setState({ files: [], truncated: false, reading: false, problem: '', readAt: 0 });
+    last.current = 0;
+  }, [projectId]);
   // Changes arrive several times a second while an Agent works; the walk follows at most every 5 s.
+  // Once a large project hits walk limits (`truncated: true`), skip automatic cursor-driven re-walks
+  // so 50k+ directories do not burn disk I/O every 5 s; explicit `refresh()` still re-walks on demand.
   useEffect(() => {
     if (!projectId) return;
+    if (truncatedRef.current && last.current > 0) return;
     const wait = Math.max(0, last.current + 5000 - Date.now());
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setDue(d => d + 1), wait);
@@ -85,7 +93,11 @@ export function useProjectFiles(client: BrowserClient, projectId: string | undef
     const abort = new AbortController();
     last.current = Date.now();
     setState(s => ({ ...s, reading: true }));
-    walk(client, projectId, abort.signal).then(result => setState({ ...result, reading: false, problem: '', readAt: Date.now() }),
+    walk(client, projectId, abort.signal).then(
+      result => {
+        truncatedRef.current = result.truncated;
+        setState({ ...result, reading: false, problem: '', readAt: Date.now() });
+      },
       error => { if (!abort.signal.aborted) setState(s => ({ ...s, reading: false, problem: error instanceof Error ? error.message : 'The project folder could not be read.' })); });
     return () => abort.abort();
   }, [client, projectId, due]);

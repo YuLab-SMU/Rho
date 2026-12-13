@@ -9,7 +9,7 @@ export interface PreviewFile { path: string; bytes?: number | null; modifiedAt?:
 // Graph cards and the Overview preview a table's first rows and a figure's pixels. The protected resource is the
 // service and the browser: at most this many previews per page, read one or two at a time,
 // each figure within this many bytes; past a limit the card simply has no preview.
-export const previewLimits = { files: 64, concurrent: 6, figureBytes: 4 * 1024 * 1024, rows: 3, columns: 4 };
+export const previewLimits = { files: 64, concurrent: 6, figureBytes: 4 * 1024 * 1024, rows: 6, columns: 4 };
 
 // A table's first rows or a figure's pixels for a card, read once per file version.
 // An image names the SHA-256 of its bytes (a Files version is that digest), so a page can ask

@@ -9,7 +9,8 @@ import { ScriptFlowView } from '@rho-workspace/plugin-kernel/ui';
 import type { FrameBodyProps, UiContribution, UiViewProps } from '../../src/ui-contract.js';
 import { Icon } from '../icons.js';
 import { ProviderMark } from '../brand-marks.js';
-import { languageExtensions } from '../languages.js';
+import { languageExtensions, languageOf } from '../languages.js';
+import { editorAutocompleteExtensions } from '../editor-autocomplete.js';
 import { WorkspaceViewsContext } from '../shell/workspace-views.js';
 import { useStudioCollab } from '../studio-collab.js';
 import {
@@ -287,9 +288,33 @@ function Editor(props: UiViewProps) {
     const endLine = state.doc.lineAt(endPos).number;
     setSelRange({ from: main.from, to: main.to, lines: [startLine, endLine] });
   };
-  const extensionsFor = useMemo(() => async (file: string) => [
-    ...await languageExtensions(file),
-    collabMarks,
+  const canCompleteKernel = Boolean(
+    language && props.snapshot.catalog.operations.some(o => o.method === 'kernel.complete' && o.state === 'available' && o.authorized),
+  );
+  const completionEnv = useRef({ client: props.client, projectId: props.projectId, shell: props.shell, canCompleteKernel, language });
+  completionEnv.current = { client: props.client, projectId: props.projectId, shell: props.shell, canCompleteKernel, language };
+  const extensionsFor = useMemo(() => async (file: string) => {
+    const langKind = languageOf(file);
+    const base = await languageExtensions(file);
+    const ac = canType
+      ? await editorAutocompleteExtensions({
+        language: langKind,
+        projectFiles: () => completionEnv.current.shell?.projectFiles?.() ?? [],
+        completeKernel: langKind === 'r' || langKind === 'python'
+          ? async (line: string) => {
+            const env = completionEnv.current;
+            if (!env.canCompleteKernel || !env.language) return null;
+            const res = await env.client.call('kernel.complete', { projectId: env.projectId, language: env.language, line }).catch(() => null) as { state?: string; from?: number; items?: Array<{ label: string; type: string }> } | null;
+            if (!res || res.state !== 'shown' || !Array.isArray(res.items) || !res.items.length) return null;
+            return { from: res.from ?? line.length, items: res.items };
+          }
+          : undefined,
+      }).catch(() => [])
+      : [];
+    return [
+      ...base,
+      ...ac,
+      collabMarks,
     ViewPlugin.define(view => {
       collabWatcher.current(view.state, true);
       return { update: update => { if (update.docChanged || update.selectionSet) collabWatcher.current(update.state, update.docChanged); } };
@@ -300,9 +325,10 @@ function Editor(props: UiViewProps) {
         watched.current.text(view.state); watched.current.line(view.state);
         return { update: update => { if (update.docChanged) watched.current.text(update.state); if (update.docChanged || update.selectionSet) watched.current.line(update.state); } };
       }),
-      ...(runnable ? [Prec.highest(keymap.of([{ key: 'Mod-Enter', preventDefault: true, run: view => { runAt.current(view); return true; } }]))] : []),
+      ...(runnable ? [Prec.highest(keymap.of([{ key: 'Mod-Enter', preventDefault: true, run: view => { if (view.composing) return false; runAt.current(view); return true; } }]))] : []),
     ] : []),
-  ], [language, runnable]);
+    ];
+  }, [language, runnable, canType]);
   const mac = /Mac|iPhone|iPad/.test(navigator.platform);
   const openNoteForSelection = (btnEl?: HTMLElement | null) => {
     if (!editor || !doc) return;

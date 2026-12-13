@@ -1,6 +1,8 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   TableCardBody,
+  TableComparison,
   TableView,
   tableEntry,
   tableForms,
@@ -11,6 +13,9 @@ import {
 } from '@rho-workspace/plugin-tables/ui';
 import { describeAnchor, projectTableNote, rowSignature } from '@rho-workspace/plugin-annotations/ui';
 import type { FrameBodyProps, UiContribution, UiViewProps } from '../../src/ui-contract.js';
+import { Icon } from '../icons.js';
+import { isImeComposing } from '../platform.js';
+import { consumeTableCompare, subscribeTableCompare } from '../table-compare-link.js';
 import { sharedSelection } from './selection.js';
 import { useActiveFigureSelection } from '../figure-link.js';
 import { useStudioCollab } from '../studio-collab.js';
@@ -50,7 +55,7 @@ function Table(props: UiViewProps) {
   const collab = useStudioCollab();
   const ref = props.view.bindings.data as { id?: string; version?: string } | undefined;
   const resource = props.snapshot.resources.find(r => r.id === ref?.id && r.version === ref?.version);
-  const tablePath = resource?.path ?? null;
+  const tablePath = (resource?.provenance as { originalPath?: string } | undefined)?.originalPath ?? resource?.path ?? null;
   const canAnnotate = props.snapshot.catalog.operations.some(o => o.method === 'annotation.create' && o.state === 'available' && o.authorized);
 
   const [tableData, setTableData] = useState<{ columns: string[]; entityKey: string | null; total: number; rows: Record<string, unknown>[] }>({
@@ -63,6 +68,100 @@ function Table(props: UiViewProps) {
   const sticky = useFloatingStickyNotes();
   const focusSeq = useRef(0);
   const [focusTarget, setFocusTarget] = useState<{ column?: string; rowIndex?: number; rowIndices?: number[]; seq: number } | null>(null);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareBusy, setCompareBusy] = useState(false);
+  const [compareError, setCompareError] = useState('');
+  const [compareTarget, setCompareTarget] = useState<{ left: { id: string; version: string }; label: string } | null>(null);
+  const compareWrapRef = useRef<HTMLDivElement>(null);
+
+  const canCapture = props.snapshot.catalog.operations.some(o => o.method === 'agent.activity.capture' && o.state === 'available' && o.authorized);
+  const tableDir = tablePath && tablePath.includes('/') ? tablePath.slice(0, tablePath.lastIndexOf('/')) : '';
+  const compareOptions = useMemo(() => {
+    if (!ref?.id || !ref?.version) return [] as Array<{ key: string; label: string; meta: string; ref?: { id: string; version: string }; path?: string }>;
+    const out: Array<{ key: string; label: string; meta: string; ref?: { id: string; version: string }; path?: string }> = [];
+    const seenPaths = new Set<string>();
+    const origOf = (r: any) => (r.provenance as { originalPath?: string } | undefined)?.originalPath ?? r.path;
+    for (const r of props.snapshot.resources) {
+      if (r.kind !== 'table' || (r.id === ref.id && r.version === ref.version)) continue;
+      const rPath = origOf(r);
+      if (tablePath && rPath === tablePath) {
+        out.push({ key: 'res:' + r.id + '@' + r.version, label: `${rPath.split('/').at(-1) ?? rPath} (earlier)`, meta: `version ${r.version.slice(0, 7)}`, ref: { id: r.id, version: r.version }, path: rPath });
+      }
+    }
+    for (const r of props.snapshot.resources) {
+      if (r.kind !== 'table' || (r.id === ref.id && r.version === ref.version)) continue;
+      const rPath = origOf(r);
+      if (tablePath && rPath === tablePath) continue;
+      if (seenPaths.has(rPath)) continue;
+      seenPaths.add(rPath);
+      out.push({ key: 'res:' + r.id + '@' + r.version, label: rPath.split('/').at(-1) ?? rPath, meta: rPath, ref: { id: r.id, version: r.version }, path: rPath });
+    }
+    if (canCapture) {
+      const files = (props.shell?.projectFiles?.() ?? []).filter(f => /\.csv$/i.test(f.path) && f.path !== tablePath && !seenPaths.has(f.path));
+      files.sort((a, b) => {
+        const aSame = tableDir && a.path.startsWith(tableDir + '/') ? 0 : 1;
+        const bSame = tableDir && b.path.startsWith(tableDir + '/') ? 0 : 1;
+        return aSame - bSame || a.path.localeCompare(b.path);
+      });
+      for (const f of files.slice(0, 12)) {
+        out.push({ key: 'path:' + f.path, label: f.path.split('/').at(-1) ?? f.path, meta: f.path, path: f.path });
+      }
+    }
+    return out;
+  }, [props.snapshot.resources, props.shell, ref?.id, ref?.version, tablePath, tableDir, canCapture]);
+
+  const startCompareOption = useCallback(async (opt: { label: string; ref?: { id: string; version: string }; path?: string }) => {
+    setCompareOpen(false);
+    setCompareError('');
+    if (opt.ref) {
+      setCompareTarget({ left: opt.ref, label: opt.label });
+      return;
+    }
+    if (!opt.path) return;
+    setCompareBusy(true);
+    try {
+      const captured = await props.client.call('agent.activity.capture', { projectId: props.projectId, path: opt.path });
+      setCompareTarget({ left: { id: captured.id, version: captured.version }, label: opt.label });
+    } catch (e: any) {
+      setCompareError(e?.error?.message ?? e?.message ?? 'Could not open table for comparison.');
+    } finally {
+      setCompareBusy(false);
+    }
+  }, [props.client, props.projectId]);
+
+  useEffect(() => {
+    if (!compareOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (compareWrapRef.current && !compareWrapRef.current.contains(e.target as Node)) setCompareOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isImeComposing(e)) setCompareOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [compareOpen]);
+
+  useEffect(() => {
+    if (!tablePath || !ref?.id || !ref?.version) return;
+    const applyPending = () => {
+      const intent = consumeTableCompare(props.projectId, tablePath);
+      if (!intent) return;
+      if (intent.leftRef && !(intent.leftRef.id === ref.id && intent.leftRef.version === ref.version)) {
+        setCompareTarget({ left: intent.leftRef, label: intent.leftLabel ?? `${tablePath.split('/').at(-1)} (previous)` });
+        return;
+      }
+      if (intent.leftPath && intent.leftPath !== tablePath) {
+        void startCompareOption({ label: intent.leftLabel ?? intent.leftPath.split('/').at(-1) ?? intent.leftPath, path: intent.leftPath });
+        return;
+      }
+      if (compareOptions.length > 0) {
+        void startCompareOption(compareOptions[0]!);
+      }
+    };
+    applyPending();
+    return subscribeTableCompare(applyPending);
+  }, [props.projectId, tablePath, ref?.id, ref?.version, compareOptions, startCompareOption]);
 
   const onTableData = useCallback((info: { columns: string[]; entityKey: string | null; total: number; rows: Record<string, unknown>[] }) => {
     setTableData(info);
@@ -321,6 +420,19 @@ function Table(props: UiViewProps) {
   return (
     <div className="rho-sticky-layer">
       <div className="rho-sticky-main">
+        {compareError && <p className="inline-error" role="alert" style={{ margin: '8px 12px' }}>{compareError}</p>}
+        {compareTarget && ref?.id && ref?.version ? (
+          <TableComparison
+            client={props.client}
+            projectId={props.projectId}
+            left={compareTarget.left}
+            right={{ id: ref.id, version: ref.version }}
+            leftLabel={compareTarget.label}
+            rightLabel={tablePath?.split('/').at(-1) ?? String(props.view.props.title ?? 'Current')}
+            autoRun
+            onClose={() => setCompareTarget(null)}
+          />
+        ) : (
         <TableView
           view={props.view}
           projectId={props.projectId}
@@ -347,7 +459,51 @@ function Table(props: UiViewProps) {
           onOpenRowNote={onOpenRowNote}
           onClearPreview={previewId => void collab.clearPreview(previewId)}
         />
+        )}
       </div>
+      {props.active && props.headerTarget && (compareOptions.length > 0 || compareTarget) && createPortal(
+        <div ref={compareWrapRef} className="rho-view-notes-wrap">
+          <button
+            type="button"
+            className={'rho-view-notes-btn' + (compareTarget || compareOpen ? ' open has-open' : '')}
+            aria-haspopup="menu"
+            aria-expanded={compareOpen}
+            disabled={compareBusy}
+            title="Compare this table against an earlier version or sibling CSV"
+            onClick={() => {
+              if (compareTarget) { setCompareTarget(null); setCompareOpen(false); }
+              else setCompareOpen(v => !v);
+            }}
+          >
+            <Icon name="table" size={12} />
+            <span>{compareBusy ? 'Loading…' : compareTarget ? 'Close diff' : 'Compare with…'}</span>
+          </button>
+          {compareOpen && !compareTarget && (
+            <div className="rho-view-notes-pop" role="menu" aria-label="Compare table with">
+              <div className="rho-view-notes-pop-head">
+                <strong>Compare with</strong>
+                <span>{compareOptions.length}</span>
+              </div>
+              <ul className="rho-view-notes-list">
+                {compareOptions.map(opt => (
+                  <li key={opt.key}>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="rho-view-notes-item"
+                      onClick={() => void startCompareOption(opt)}
+                    >
+                      <span className="rho-view-notes-item-top"><strong>{opt.label}</strong></span>
+                      <span className="rho-view-notes-item-text">{opt.meta}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>,
+        props.headerTarget,
+      )}
       <ViewNotesHeaderPill
         headerTarget={props.headerTarget}
         active={props.active}

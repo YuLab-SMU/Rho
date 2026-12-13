@@ -1,14 +1,16 @@
 /* The project's notes in the panel beside the work: its section for the session on screen marked,
    and the reader's text sized for a column rather than a page. */
 .notes-panel { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--color-surface); }
-.notes-head { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--color-hairline); }
+.notes-head { display: flex; align-items: center; gap: 6px; min-height: 52px; padding: 8px 8px 8px 12px; border-bottom: 1px solid var(--color-hairline); }
 .notes-head > svg { flex: none; color: var(--color-accent); }
 .notes-title { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; white-space: nowrap; }
-.notes-title strong { overflow: hidden; text-overflow: ellipsis; font-weight: 650; font-size: 14px; color: var(--color-ink); }
-.notes-save { color: var(--color-meta); font-size: 11.5px; }
+.notes-title strong { overflow: hidden; text-overflow: ellipsis; font-weight: 650; font-size: 13.5px; color: var(--color-ink); }
+.notes-save { color: var(--color-meta); font-size: 11px; }
 .notes-save.failed { color: var(--color-failed); }
-.notes-modes { display: flex; align-items: center; margin-left: auto; }
+.notes-stale-pill { flex: none; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--color-amber-text); background: var(--color-amber-soft); border: 1px solid var(--color-amber-line); white-space: nowrap; }
+.notes-modes { display: flex; align-items: center; margin-left: auto; flex: none; }
 .notes-modes .rho-md-modes { margin-right: 0; }
+.notes-modes .rho-md-modes button { padding: 1px 7px; }
 /* The notes save themselves, so the editor's own pane controls stay out of this column. */
 .notes-modes > :not(.rho-md-modes) { display: none; }
 .notes-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }

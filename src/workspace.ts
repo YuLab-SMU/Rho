@@ -6,6 +6,7 @@ import { atomicBytes, atomicJson, canonical, confined, digest, now, readJson, re
 import type { ProjectPlugins } from './plugins.js';
 import type { Extensions } from './extensions.js';
 import type { DocumentState } from '@rho-workspace/plugin-documents';
+import { clearRestoreJournal, writeRestoreJournal } from './restore-guard.js';
 import type { Project } from './state.js';
 import { protocol } from './protocol.js';
 import { Capabilities } from './capabilities.js';
@@ -184,9 +185,9 @@ export class Workspace {
     await atomicJson(path.join(target, 'manifest.json'), { schemaVersion: format, complete: true, exportedAt: now(), sourceProjectId: this.project.id, inventory, scope: 'Acknowledged drafts, resource bytes/provenance, selections and composition intent. No native execution is replayed.' });
     return { destination, state: 'complete', files: inventory.length, writeCondition: 'new-directory', manifestDigest: digest(await fs.readFile(path.join(target, 'manifest.json'))) };
   }
-  async restore(source: string, author: string) {
-    // Verify the archive before applying imports; absent owners retain their
-    // recoverable source content and are reported instead of installed.
+  async restore(source: string, author: string, options: { stateDir?: string; workspaceEpoch?: number; faultInjectAfter?: 'documents' | 'files' | 'compositions' } = {}) {
+    // Phase 1: Pure read-only preflight. Verify the archive, every blob digest, every owner's
+    // schema and every capacity budget BEFORE mutating a single file on disk.
     const fileLimits = this.owners.files?.limits ?? { maxResources: 1024, maxFileBytes: 64 * 1024 * 1024, maxArtifactBytes: 512 * 1024 * 1024 };
     requireThat(!source.split('/').some(p => ['.rho', '.git'].includes(p)), 'scope', 'Select an import outside internal owner state.');
     const directory = await confined(this.project.root, source);
@@ -197,6 +198,7 @@ export class Workspace {
     requireThat(manifest.inventory.every((f: any) => typeof f.path === 'string' && Number.isSafeInteger(f.bytes) && f.bytes >= 0 && /^[a-f0-9]{64}$/.test(f.sha256) && (!f.resource || /^[a-f0-9]{64}$/.test(f.resource))) && new Set(manifest.inventory.map((f: any) => f.path)).size === manifest.inventory.length, 'invalid', 'Invalid or duplicate export inventory entries.');
     requireThat(manifest.inventory.filter((f: any) => f.path === 'workspace.json' && !f.resource).length === 1, 'condition', 'Workspace metadata must be covered by the verified manifest.');
     const missing = new Set<string>();
+    const artifactBytes = new Map<string, Buffer>();
     let total = 0;
     for (const file of manifest.inventory) {
       const location = await confined(directory, file.path, true);
@@ -206,10 +208,52 @@ export class Workspace {
       requireThat(stat.isFile() && stat.size <= (file.path === 'workspace.json' ? this.limits.maxMetadataBytes : fileLimits.maxFileBytes) && total <= fileLimits.maxArtifactBytes + this.limits.maxMetadataBytes, 'limit', 'Restore bytes exceed artifact budgets.', { limit: 'maxArtifactBytes' });
       const bytes = await fs.readFile(location);
       requireThat(bytes.length === file.bytes && digest(bytes) === file.sha256, 'condition', 'An exported file failed byte verification.', { file: file.path });
+      if (file.path !== 'workspace.json') artifactBytes.set(file.path, bytes);
     }
     const workspace = await readJson<any>(await confined(directory, 'workspace.json'));
     const validate = manifest.schemaVersion === 3 ? validateWorkspace3 : validateWorkspace;
     requireThat(workspace.schemaVersion === manifest.schemaVersion && validate(workspace), 'invalid', 'Workspace metadata does not match the versioned schemas.', { fields: validate.errors ?? [] });
+
+    // Preflight owner quotas and schemas upfront so write loops cannot fail mid-apply on limits.
+    if (this.owners.documents && typeof (this.owners.documents as any).preflightRestore === 'function') {
+      await (this.owners.documents as any).preflightRestore(workspace.documents as DocumentState[]);
+    }
+    if (this.owners.files && typeof (this.owners.files as any).preflightRestore === 'function') {
+      const presentResources: Array<{ id: string; version: string; bytes: number }> = [];
+      for (const resource of workspace.resources as Resource[]) {
+        const entry = manifest.inventory.find((f: any) => f.resource === resource.id && f.sha256 === resource.version);
+        if (!entry || missing.has(entry.path)) continue;
+        presentResources.push({ id: resource.id, version: resource.version, bytes: artifactBytes.get(entry.path)?.length ?? resource.bytes });
+      }
+      await (this.owners.files as any).preflightRestore(presentResources);
+    }
+    // Strip dynamically computed `availability` when comparing compositions so retrying after a
+    // partial crash does not misclassify its own previously written composition as a conflict.
+    const stripAvailability = (c: any) => {
+      if (!c || typeof c !== 'object') return c;
+      const { availability: _avail, ...rest } = c;
+      return rest;
+    };
+    const existingCompositions = await this.compositions(true);
+    const existingCompIds = new Set(existingCompositions.map((c: any) => c.compositionId));
+    let newCompCount = 0;
+    const compositionPlan: Array<{ composition: any; current: any | null; conflict: boolean }> = [];
+    for (const composition of workspace.compositions) {
+      const current = await readJson<any>(await this.file(composition.compositionId), null);
+      const conflict = Boolean(current && canonical(stripAvailability(current)) !== canonical(stripAvailability(composition)));
+      if (!current && !conflict && !existingCompIds.has(composition.compositionId)) {
+        existingCompIds.add(composition.compositionId);
+        newCompCount++;
+      }
+      compositionPlan.push({ composition, current, conflict });
+    }
+    requireThat(existingCompositions.length + newCompCount <= this.limits.maxCompositions, 'limit', 'Composition retention limit reached during restore.', { limit: 'maxCompositions' });
+
+    let preparedAnnotations: { state: any[]; report: any[]; preExistingRetained?: number } | null = null;
+    let preparedInteractions: { state: any; report: any[] } | null = null;
+    const contextDir = await confined(this.project.root, '.rho/rho/contexts', true);
+    const existingContextNames = await fs.readdir(contextDir).catch((e: any) => (e.code === 'ENOENT' ? [] as string[] : Promise.reject(e)));
+    const existingContextIds = new Set(existingContextNames.filter(n => /^[a-f0-9]{64}\.json$/.test(n)).map(n => n.slice(0, -5)));
     if (workspace.schemaVersion === 3) {
       const imported = workspace.capabilities;
       requireThat(imported?.schemaVersion === 1 && Number.isSafeInteger(imported.version) && imported.version >= 0 && Array.isArray(imported.enabled) && new Set(imported.enabled).size === imported.enabled.length && imported.enabled.every((id: string) => this.owners.assembly.isKnown(id)) && Array.isArray(imported.receipts) && imported.receipts.length <= new Capabilities(this.owners.assembly, this.project).limits.maxReceipts, 'invalid', 'Invalid archived capability state.');
@@ -218,28 +262,66 @@ export class Workspace {
         requireThat(c.history.length <= this.limits.maxUndo && c.receipts.length <= this.limits.maxReceipts, 'limit', 'Archived composition history exceeds configured retention.');
         for (const history of c.history) this.structured().validate({ ...history.snapshot, format: c.format });
       }
-      await this.owners.annotations?.prepareRestore(workspace.annotations);
-      await new Interactions(this.project, this.owners, this.interactions).prepareRestore(workspace.interactions);
+      if (this.owners.annotations) preparedAnnotations = await this.owners.annotations.prepareRestore(workspace.annotations);
+      preparedInteractions = await new Interactions(this.project, this.owners, this.interactions).prepareRestore(workspace.interactions);
       requireThat(new Set(workspace.contexts.map((item: any) => item?.contextId)).size === workspace.contexts.length, 'invalid', 'Archived contexts must have unique identities.');
-      for (const item of workspace.contexts) requireThat(/^[a-f0-9]{64}$/.test(item?.contextId) && item.context && typeof item.context.principal === 'string' && typeof item.context.projectId === 'string' && ['not-fetched', 'tool-fetched'].includes(item.context.delivery) && Buffer.byteLength(JSON.stringify(item.context)) <= (this.owners.assembly.config.maxContextBytes ?? 1024 * 1024), 'invalid', 'Invalid archived context.');
+      let newContextCount = 0;
+      for (const item of workspace.contexts) {
+        requireThat(/^[a-f0-9]{64}$/.test(item?.contextId) && item.context && typeof item.context.principal === 'string' && typeof item.context.projectId === 'string' && ['not-fetched', 'tool-fetched'].includes(item.context.delivery) && Buffer.byteLength(JSON.stringify(item.context)) <= (this.owners.assembly.config.maxContextBytes ?? 1024 * 1024), 'invalid', 'Invalid archived context.');
+        if (this.owners.agent && !existingContextIds.has(item.contextId)) {
+          existingContextIds.add(item.contextId);
+          newContextCount++;
+        }
+      }
+      requireThat(existingContextNames.length + newContextCount <= (this.owners.assembly.config.maxContexts ?? 128), 'limit', 'Context restore retention limit reached.');
     }
-    const report: any = { sourceProjectId: workspace.sourceProjectId, documents: [], resources: [], compositions: [], execution: 'not-replayed', retainedArchive: source };
+
+    // Phase 2: Persist local-stateDir restore intent journal BEFORE the first owner write,
+    // apply each owner idempotently, commit restore-report.json, and only then clear the journal.
+    if (options.stateDir) {
+      await writeRestoreJournal(options.stateDir, {
+        schemaVersion: 1,
+        state: 'applying',
+        projectId: this.project.id,
+        projectRoot: this.project.root,
+        archiveSource: source,
+        workspaceEpoch: options.workspaceEpoch ?? 0,
+        startedAt: now(),
+        pid: process.pid,
+      });
+    }
+
+    const report: any = {
+      sourceProjectId: workspace.sourceProjectId,
+      mode: 'additive-merge',
+      ...(options.workspaceEpoch !== undefined ? { workspaceEpoch: options.workspaceEpoch } : {}),
+      documents: [],
+      resources: [],
+      compositions: [],
+      execution: 'not-replayed',
+      retainedArchive: source,
+      ...(preparedAnnotations && typeof preparedAnnotations.preExistingRetained === 'number'
+        ? { preExistingRetained: { annotations: preparedAnnotations.preExistingRetained } }
+        : {}),
+    };
     for (const doc of workspace.documents as DocumentState[]) report.documents.push(this.owners.documents ? await this.owners.documents.restore(doc, author) : { documentId: doc.id, state: 'unavailable', owner: 'documents' });
+    if (options.faultInjectAfter === 'documents') throw new Error('Injected crash after documents restore.');
     for (const resource of workspace.resources as Resource[]) {
       const entry = manifest.inventory.find((f: any) => f.resource === resource.id && f.sha256 === resource.version);
       if (!entry || missing.has(entry.path)) { report.resources.push({ resource: { id: resource.id, version: resource.version }, state: 'missing' }); continue; }
-      report.resources.push(this.owners.files ? await this.owners.files.restore(resource, await fs.readFile(await confined(directory, entry.path))) : { resource: { id: resource.id, version: resource.version }, state: 'unavailable', owner: 'files' });
+      const data = artifactBytes.get(entry.path) ?? await fs.readFile(await confined(directory, entry.path));
+      report.resources.push(this.owners.files ? await this.owners.files.restore(resource, data) : { resource: { id: resource.id, version: resource.version }, state: 'unavailable', owner: 'files' });
     }
-    for (const composition of workspace.compositions) {
-      const current = await readJson<any>(await this.file(composition.compositionId), null);
-      if (current && canonical(current) !== canonical(composition)) { report.compositions.push({ compositionId: composition.compositionId, state: 'conflict' }); continue; }
-      requireThat(current || (await this.compositions(true)).length < this.limits.maxCompositions, 'limit', 'Composition retention limit reached during restore.', { limit: 'maxCompositions' });
+    if (options.faultInjectAfter === 'files') throw new Error('Injected crash after files restore.');
+    for (const { composition, conflict } of compositionPlan) {
+      if (conflict) { report.compositions.push({ compositionId: composition.compositionId, state: 'conflict' }); continue; }
       // Restore references even if a UI entry is missing. Reading or restoring
       // this intent never submits scientific work.
       const availability = Object.fromEntries(composition.views.map((v: any) => [v.id, v.component === actionFormComponent.id ? { state: 'entry-installed', visibility: 'unobserved' } : this.owners.assembly.viewAvailability(v.component, v.version)]));
       await atomicJson(await this.file(composition.compositionId), { ...composition, availability });
       report.compositions.push({ compositionId: composition.compositionId, state: 'unavailable', views: composition.views.length });
     }
+    if (options.faultInjectAfter === 'compositions') throw new Error('Injected crash after compositions restore.');
     if (workspace.selection) {
       const file = path.join(await stateDirectory(this.project.root, '.rho/rho'), 'selection.json');
       const current = await readJson<any>(file, null);
@@ -253,32 +335,33 @@ export class Workspace {
       }
     }
     if (workspace.schemaVersion === 3) {
-      const directory = await stateDirectory(this.project.root, '.rho/rho');
+      const rhoDir = await stateDirectory(this.project.root, '.rho/rho');
       const imported = workspace.capabilities;
-      requireThat(imported.schemaVersion === 1 && Number.isSafeInteger(imported.version) && Array.isArray(imported.enabled) && new Set(imported.enabled).size === imported.enabled.length && imported.enabled.every((id: string) => this.owners.assembly.isKnown(id)), 'invalid', 'Invalid archived capability selection.');
-      const existing = await readJson<any>(path.join(directory, 'capabilities.json'), null);
+      const existing = await readJson<any>(path.join(rhoDir, 'capabilities.json'), null);
       report.capabilities = { state: existing && canonical(existing) !== canonical(imported) ? 'conflict' : 'available', missing: imported.enabled.filter((id: string) => !this.owners.assembly.descriptor(id)) };
-      if (report.capabilities.state === 'available') await atomicJson(path.join(directory, 'capabilities.json'), imported);
+      if (report.capabilities.state === 'available') await atomicJson(path.join(rhoDir, 'capabilities.json'), imported);
       // Importing selection never imports credentials, grants, bindings or tasks.
       // Private caller selections are deliberately absent from format 3.
-      const selections = await new Interactions(this.project, this.owners, this.interactions).prepareRestore(workspace.interactions);
-      report.interactions = selections.report;
-      await atomicJson(path.join(directory, 'interactions.json'), selections.state);
-      report.annotations = this.owners.annotations ? await this.owners.annotations.restore(workspace.annotations) : workspace.annotations.map((t: any) => ({ annotationId: t.annotationId, state: 'unavailable', owner: 'annotations' }));
+      report.interactions = preparedInteractions!.report;
+      await atomicJson(path.join(rhoDir, 'interactions.json'), preparedInteractions!.state);
+      report.annotations = this.owners.annotations && preparedAnnotations
+        ? (typeof (this.owners.annotations as any).commitRestore === 'function'
+            ? await (this.owners.annotations as any).commitRestore(preparedAnnotations)
+            : await this.owners.annotations.restore(workspace.annotations))
+        : workspace.annotations.map((t: any) => ({ annotationId: t.annotationId, state: 'unavailable', owner: 'annotations' }));
       report.contexts = [];
-      const contextDir = await stateDirectory(this.project.root, '.rho/rho/contexts');
+      const writableContextDir = await stateDirectory(this.project.root, '.rho/rho/contexts');
       for (const item of workspace.contexts) {
-        requireThat(/^[a-f0-9]{64}$/.test(item.contextId) && item.context && Buffer.byteLength(JSON.stringify(item.context)) <= (this.owners.assembly.config.maxContextBytes ?? 1024 * 1024), 'invalid', 'Invalid archived context.');
-        const file = path.join(contextDir, item.contextId + '.json'), old = await readJson<any>(file, null);
+        const file = path.join(writableContextDir, item.contextId + '.json'), old = await readJson<any>(file, null);
         const state = !this.owners.agent ? 'unavailable' : old && canonical(old) !== canonical(item.context) ? 'conflict' : 'available';
         if (state === 'available' && !old) {
-          requireThat((await fs.readdir(contextDir)).length < (this.owners.assembly.config.maxContexts ?? 128), 'limit', 'Context restore retention limit reached.');
           await atomicJson(file, item.context);
         }
         report.contexts.push({ contextId: item.contextId, state });
       }
     }
     await atomicJson(path.join(await stateDirectory(this.project.root, '.rho/rho'), 'restore-report.json'), report);
+    if (options.stateDir) await clearRestoreJournal(options.stateDir, this.project.id);
     return report;
   }
 }

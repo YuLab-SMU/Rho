@@ -18,6 +18,7 @@ import { useEventMarks } from './timeline-events.js';
 import { useTurns } from './work-turns.js';
 import { processComposition } from './canvas.js';
 import { Icon } from './icons.js';
+import { isImeComposing } from './platform.js';
 import { Workspace } from './shell/workspace.js';
 import './studio.css';
 import { fileDescriptions, notesMeaning } from '../src/notes-meaning.js';
@@ -46,7 +47,7 @@ function StepsChip({ turns, then, root, at, onAt }: { turns: GraphTurn[]; then: 
   if (!whole) return null;
   const current = sofar ?? whole, rounds = whole.rounds.filter(r => at === null || r.start <= at).length;
   const meta = (c: Chapter) => [c.rounds.length ? c.rounds.length + ' rounds' : '', c.edits ? c.edits + (c.edits === 1 ? ' edit' : ' edits') : '', c.runs ? c.runs + (c.runs === 1 ? ' command' : ' commands') : '', ...c.notes].filter(Boolean).join(' · ');
-  return <details ref={ref} className="steps-chip" onKeyDown={event => { if (event.key === 'Escape' && ref.current?.open) { event.preventDefault(); event.stopPropagation(); ref.current.open = false; } }}>
+  return <details ref={ref} className="steps-chip" onKeyDown={event => { if (event.key === 'Escape' && !isImeComposing(event) && ref.current?.open) { event.preventDefault(); event.stopPropagation(); ref.current.open = false; } }}>
     <summary title={current.title}>
       <span className={'steps-dot' + (current.running && at === null ? ' live' : '')} aria-hidden="true" />
       <span className="steps-title">{current.title}</span>

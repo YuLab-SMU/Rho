@@ -8,6 +8,7 @@ import {
   type OpenAnnotationSummary,
 } from '@rho-workspace/plugin-annotations';
 import { isIgnoredProjectEntry } from '../project-ignore.js';
+import { loadProjectIgnoreMatcher, type ProjectIgnoreMatcher } from '../project-ignore-fs.js';
 import { peekDocument } from '@rho-workspace/plugin-documents';
 
 let consolePluginPromise: Promise<typeof import('@rho-workspace/plugin-console') | null> | null = null;
@@ -51,8 +52,10 @@ import { profileTabularFile, profileXlsxFile, type TableProfile, type WorkbookPr
 // L2 `graphology` + `MiniSearch` hot caching (5-minute idle TTL eviction).
 
 export const HOT_GRAPH_IDLE_MS = 5 * 60_000;
-const MAX_WALK_FILES = 2000;
+export const MAX_WALK_FILES = 2000;
+export const MAX_FILES_PER_DIR = 250;
 const MAX_WALK_DEPTH = 6;
+const WALK_STAT_CONCURRENCY = 16;
 const MAX_CLAIM_HASH_BYTES = 64 * 1024 * 1024;
 
 export function classifyFileKind(relPath: string): FileKind {
@@ -107,6 +110,8 @@ export interface ProjectGraphProjection {
   notesText: string;
   notesModifiedAt: number | null;
   claims: ReturnType<HotWorkGraph['claimSummary']>[];
+  filesTruncated?: boolean;
+  truncatedDirs?: string[];
 }
 
 type ColdConvRecord = {
@@ -183,44 +188,95 @@ export async function readColdManagedOperations(projectRoot: string): Promise<Pe
   return pending;
 }
 
-async function walkProjectFiles(project: PathScope): Promise<Array<GraphFile & { absPath: string }>> {
-  const results: Array<GraphFile & { absPath: string }> = [];
-  const walkRoot = async (rootDir: string, prefix: string, depth: number) => {
-    if (depth > MAX_WALK_DEPTH || results.length >= MAX_WALK_FILES) return;
-    let entries;
-    try {
-      entries = await fs.readdir(rootDir, { withFileTypes: true });
-    } catch {
-      return;
-    }
-    entries.sort((a, b) => a.name.localeCompare(b.name));
-    for (const entry of entries) {
-      if (results.length >= MAX_WALK_FILES) break;
-      if (isIgnoredProjectEntry(entry.name, entry.isDirectory())) continue;
-      if (entry.isSymbolicLink()) continue;
-      const absPath = path.join(rootDir, entry.name);
-      const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
-      if (entry.isDirectory()) {
-        await walkRoot(absPath, relPath, depth + 1);
-      } else if (entry.isFile()) {
-        const st = await fs.stat(absPath).catch(() => null);
-        if (!st) continue;
-        results.push({
-          path: relPath,
-          absPath,
-          bytes: st.size,
-          modifiedAt: st.mtime.toISOString(),
-          category: classifyFileKind(relPath),
-        });
-      }
+export interface ProjectWalkResult {
+  files: Array<GraphFile & { absPath: string }>;
+  filesTruncated: boolean;
+  truncatedDirs: string[];
+}
+
+async function mapBounded<T, R>(items: readonly T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const idx = next++;
+      out[idx] = await fn(items[idx]!);
     }
   };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+  return out;
+}
 
-  await walkRoot(project.root, '', 0);
+export async function walkProjectFiles(project: PathScope): Promise<ProjectWalkResult> {
+  const results: Array<GraphFile & { absPath: string }> = [];
+  let filesTruncated = false;
+  const truncatedDirs: string[] = [];
+  const markTruncated = (dirLabel: string) => {
+    filesTruncated = true;
+    if (truncatedDirs.length < 16 && !truncatedDirs.includes(dirLabel)) truncatedDirs.push(dirLabel);
+  };
+
+  const queue: Array<{ dir: string; prefix: string; depth: number; ignore: ProjectIgnoreMatcher }> = [
+    { dir: project.root, prefix: '', depth: 0, ignore: await loadProjectIgnoreMatcher(project.root) },
+  ];
   for (const src of project.sources ?? []) {
-    await walkRoot(src.root, `@${src.id}`, 0);
+    queue.push({ dir: src.root, prefix: `@${src.id}`, depth: 0, ignore: await loadProjectIgnoreMatcher(src.root) });
   }
-  return results;
+
+  while (queue.length > 0) {
+    if (results.length >= MAX_WALK_FILES) {
+      markTruncated(queue[0]!.prefix || '.');
+      break;
+    }
+    const { dir, prefix, depth, ignore } = queue.shift()!;
+    let entries;
+    try {
+      entries = await fs.readdir(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+
+    const fileCandidates: Array<{ absPath: string; relPath: string }> = [];
+    for (const entry of entries) {
+      if (entry.isSymbolicLink()) continue;
+      const isDir = entry.isDirectory();
+      if (isIgnoredProjectEntry(entry.name, isDir)) continue;
+      const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (ignore(relPath, isDir)) continue;
+      const absPath = path.join(dir, entry.name);
+      if (isDir) {
+        if (depth + 1 > MAX_WALK_DEPTH) {
+          markTruncated(relPath);
+        } else {
+          queue.push({ dir: absPath, prefix: relPath, depth: depth + 1, ignore });
+        }
+      } else if (entry.isFile()) {
+        fileCandidates.push({ absPath, relPath });
+      }
+    }
+
+    const remainingGlobal = MAX_WALK_FILES - results.length;
+    const perDirLimit = Math.min(MAX_FILES_PER_DIR, remainingGlobal);
+    if (fileCandidates.length > perDirLimit) {
+      markTruncated(prefix || '.');
+    }
+    const kept = fileCandidates.slice(0, perDirLimit);
+    const statted = await mapBounded(kept, WALK_STAT_CONCURRENCY, async item => {
+      const st = await fs.stat(item.absPath).catch(() => null);
+      if (!st) return null;
+      return {
+        path: item.relPath,
+        absPath: item.absPath,
+        bytes: st.size,
+        modifiedAt: st.mtime.toISOString(),
+        category: classifyFileKind(item.relPath),
+      };
+    });
+    for (const f of statted) if (f) results.push(f);
+  }
+
+  return { files: results, filesTruncated, truncatedDirs };
 }
 
 async function statColdRhoConversations(projectRoot: string): Promise<{ names: string[]; sig: string }> {
@@ -479,7 +535,8 @@ export class WorkLayersService {
     // Migrate any pre-v2.1 claim_birth_ledger rows from SQLite into durable `.rho/rho/claims-ledger.json`.
     entry.ledger.migrateLegacyRows(store.listClaimLedger());
 
-    const walkedFiles = await walkProjectFiles(project);
+    const walk = await walkProjectFiles(project);
+    const walkedFiles = walk.files;
     let notesText = '';
     let notesModifiedAt: number | null = null;
     if (ports.readNotesBuffer) {
@@ -779,6 +836,9 @@ export class WorkLayersService {
         pendingOperations,
         tableProfiles,
         workbookProfiles,
+        scriptAst,
+        filesTruncated: walk.filesTruncated,
+        truncatedDirs: walk.truncatedDirs,
       },
     );
     const projection: ProjectGraphProjection = {
@@ -790,6 +850,7 @@ export class WorkLayersService {
       notesText,
       notesModifiedAt,
       claims: finalLayers.claims.map(c => hot.claimSummary(c)),
+      ...(walk.filesTruncated ? { filesTruncated: true, truncatedDirs: walk.truncatedDirs } : {}),
     };
 
     entry.hot = hot;

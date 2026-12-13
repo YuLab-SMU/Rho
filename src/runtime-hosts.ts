@@ -38,7 +38,7 @@ export class RuntimeHosts {
   existingTerminal(projectId: string): TerminalHost | undefined { return this.terminals.get(projectId); }
   existingConsole(projectId: string): ConsoleRunner | undefined { return this.consoles.get(projectId); }
 
-  private async hasLiveKernelLease(p: Project): Promise<boolean> {
+  async hasLiveKernelLease(p: Project): Promise<boolean> {
     const kernel = this.plugins.optional('kernel');
     if (!kernel) return false;
     const leases = await kernel.inspectKernelLeases(p.root).catch(() => []);
@@ -191,7 +191,7 @@ export class RuntimeHosts {
   }
 
   async runningIn<T>(p: Project, answeringConversations: T[], commandsRead: number) {
-    if (this.config.keepSessions && !this.kernels.has(p.id) && await this.hasLiveKernelLease(p)) {
+    if (!this.kernels.has(p.id) && await this.hasLiveKernelLease(p)) {
       this.kernelFor(p);
     }
     return {

@@ -7118,6 +7118,7 @@ export interface WorkspacePreviewSetOutput {
 export interface WorkspaceRestoreInput {
   projectId: string;
   source: string;
+  stopLiveRuntimes?: boolean;
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -7159,6 +7160,8 @@ export interface WorkspaceRestoreOutput {
     key: string;
     state: 'available' | 'conflict' | 'unavailable' | 'missing';
   }[];
+  mode?: 'additive-merge';
+  preExistingRetained?: {};
   /**
    * @maxItems 1024
    */
@@ -7174,6 +7177,7 @@ export interface WorkspaceRestoreOutput {
     state: 'available' | 'conflict' | 'unavailable' | 'missing';
   };
   sourceProjectId: string;
+  workspaceEpoch?: number;
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema

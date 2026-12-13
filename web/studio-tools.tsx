@@ -1,28 +1,17 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
-import { ConsolePage } from './console.js';
 import { Icon, type IconName } from './icons.js';
 import { fileIcon, size, sourceLabels, type Entry } from './project.js';
-import { TerminalPane } from './terminal.js';
 import { agentDisplayName } from './brand-marks.js';
-import { folderName, kindOf, sourceRowOrder, type ProjectFiles, type ResourceRef, type SourceItem, type SourceRow } from './sources.js';
+import { folderName, kindOf, sourceRowOrder, type SourceItem, type SourceRow } from './sources.js';
+import { StudioToolsContext, type StudioTools } from './studio-tools-context.js';
 import './studio-tools.css';
 
-// The project's own tools as views of a Studio workspace, beside the files and sessions they
-// work on: the Console, the folders as a file explorer, and each kind of file as a list. A file
-// chosen in one opens as a view of the same workspace, so the person stays where the work is.
-export interface StudioTools {
-  files: ProjectFiles; sources: Record<SourceRow, SourceItem[]> | null;
-  filesFilter: 'all' | SourceRow;
-  setFilesFilter(next: 'all' | SourceRow): void;
-  // A project file, or a registered result as exactly that version, as a view of this workspace.
-  open(target: string | ResourceRef): void;
-  conversation(id: string): void;
-  // The message whose commands the Console opens at.
-  consoleTurn: string | null;
-}
-export const StudioToolsContext = createContext<StudioTools | null>(null);
+export { StudioToolsContext, type StudioTools } from './studio-tools-context.js';
+
+const ConsolePage = lazy(() => import('./console.js').then(m => ({ default: m.ConsolePage })));
+const TerminalPane = lazy(() => import('./terminal.js').then(m => ({ default: m.TerminalPane })));
 const outside = <p className="tool-note">This view shows in a Studio workspace.</p>;
 
 // The Terminal view has two forms. Terminal is a shell in the project folder, which the person and
@@ -52,10 +41,10 @@ export function ConsoleView({ client, snapshot, view, headerTarget, onProps, onN
     </div>, headerTarget, 'term-form-' + (view.id ?? 'console'))}
     {form === 'commands' && headerTarget && onNewTerminal && createPortal(<button type="button" className="terminal-new-btn" onClick={onNewTerminal} title="Open another terminal tab">+ New</button>, headerTarget, 'term-new-' + (view.id ?? 'console'))}
     {form === 'terminal'
-      ? <TerminalPane client={client} projectId={snapshot.project.id} terminalId={typeof view.props.terminal === 'string' ? view.props.terminal : null} onTerminal={terminal => onProps?.({ terminal })} onCommands={() => choose('commands')}
+      ? <Suspense fallback={<p className="loading-inline loading-state" role="status" data-rho-view-state="loading">Opening terminal…</p>}><TerminalPane client={client} projectId={snapshot.project.id} terminalId={typeof view.props.terminal === 'string' ? view.props.terminal : null} onTerminal={terminal => onProps?.({ terminal })} onCommands={() => choose('commands')}
           toolbar={toolbar} onNewTerminal={onNewTerminal}
-          cursor={snapshot.cursor} who={principal => agentDisplayName(snapshot.agents?.find(a => a.principal === principal)?.label ?? 'An Agent')} />
-      : <div className="tool-pane tool-console"><ConsolePage client={client} snapshot={snapshot} files={tools.files} focusTurn={tools.consoleTurn} onPath={tools.open} onConversation={tools.conversation} /></div>}
+          cursor={snapshot.cursor} who={principal => agentDisplayName(snapshot.agents?.find(a => a.principal === principal)?.label ?? 'An Agent')} /></Suspense>
+      : <div className="tool-pane tool-console"><Suspense fallback={<p className="loading-inline loading-state" role="status" data-rho-view-state="loading">Opening console…</p>}><ConsolePage client={client} snapshot={snapshot} files={tools.files} focusTurn={tools.consoleTurn} onPath={tools.open} onConversation={tools.conversation} /></Suspense></div>}
   </>;
 }
 

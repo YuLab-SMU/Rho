@@ -1123,6 +1123,11 @@ button.explore-in-one:hover:not(:disabled) { background: var(--color-accent-soft
 .page-add-kind h3 { padding: 0 8px 3px; color: var(--color-meta); font-size: 11.5px; font-weight: 650; letter-spacing: .3px; text-transform: uppercase; }
 .page-add button.page-add-all { color: var(--color-accent-strong); font-size: 12px; font-weight: 600; }
 .page-add-note { padding: 0 8px; color: var(--color-meta); font-size: 12px; }
+.page-add-more { display: flex; flex-direction: column; gap: 6px; }
+.page-add button.page-add-more-toggle { color: var(--color-meta); font-size: 12px; font-weight: 600; border: 1px dashed var(--color-hairline); }
+.page-add button.page-add-more-toggle > svg { flex: none; transition: transform .15s ease; }
+.page-add button.page-add-more-toggle[aria-expanded=true] > svg { transform: rotate(90deg); }
+.page-add-more-group { display: flex; flex-direction: column; gap: 6px; }
 .page-empty .page-add { width: min(560px, 100%); max-height: none; margin-top: 8px; }
 .nav-new { color: var(--color-meta); }
 .nav-new:hover { color: var(--color-accent-strong); }

@@ -55,7 +55,9 @@ Reads are bounded observations and must not start or recover a runtime.
 Existing authorization receives mechanical scope, resource and native-condition
 checks. Models and retrieved content cannot expand it. Rho does not add another
 approval to already authorized Agent work. Execution completion, artifact
-integrity, domain checks and model judgments remain separate facts.
+integrity, domain checks and model judgments remain separate facts. Managed-task
+and Agent completion wakeups stay strictly in-panel as silent status indicators;
+never emit OS-level desktop popups, sound alerts, or steal window/input focus.
 
 Each document has one logical unsaved-buffer owner across views. Preserve undo
 and detect concurrent writes before saving. Direct file edits use their actual

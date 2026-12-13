@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalSto
 import { BrowserApiError, type BrowserClient } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { Icon } from './icons.js';
+import { isImeComposing, useImeGuard } from './platform.js';
 import { agentDisplayName, BrandMark, brandOf, ProviderMark } from './brand-marks.js';
 
 // The person's Agent and its settings (model, effort, mode…) for new conversations, and the
@@ -157,6 +158,7 @@ export function ModelList({ option, value, agent, allowDefault, onChoose, onEsca
   const showDefault = allowDefault && !words.length;
   const items: Array<string | null> = [...(showDefault ? [null] : []), ...ordered.map(v => v.value)];
   const [active, setActive] = useState(() => Math.max(0, items.indexOf(value)));
+  const ime = useImeGuard();
   const current = Math.min(active, items.length - 1), defaultName = valueName(option, option.current as string);
   useEffect(() => { search.current?.focus({ preventScroll: true }); }, []);
   useEffect(() => {
@@ -166,7 +168,8 @@ export function ModelList({ option, value, agent, allowDefault, onChoose, onEsca
     else if (item.offsetTop + item.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = item.offsetTop + item.offsetHeight - box.clientHeight + 4;
   }, [current]);
   function key(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); onEscape?.(); }
+    if (ime.isBlocked(event)) { if (event.key === 'Escape') event.stopPropagation(); return; }
+    if (ime.isEscape(event)) { event.preventDefault(); event.stopPropagation(); onEscape?.(); }
     else if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && items.length) { event.preventDefault(); setActive((current + (event.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length); }
     else if (event.key === 'Enter' && items.length) { event.preventDefault(); onChoose(items[current]); }
   }
@@ -174,7 +177,7 @@ export function ModelList({ option, value, agent, allowDefault, onChoose, onEsca
     <div className="model-search"><Icon name="search" size={14} />
       <input ref={search} role="combobox" aria-expanded="true" aria-controls={id + '-list'} aria-autocomplete="list" aria-activedescendant={items.length ? id + '-' + current : undefined}
         aria-label="Search models" placeholder={'Search ' + option.values!.length + ' models'} value={query} spellCheck={false} autoComplete="off"
-        onChange={event => { setQuery(event.target.value); setActive(0); }} onKeyDown={key} /></div>
+        onChange={event => { setQuery(event.target.value); setActive(0); }} {...ime.bind} onKeyDown={key} /></div>
     <div ref={list} id={id + '-list'} className="model-list" role="listbox" aria-label="Models">
       {showDefault && <div id={id + '-0'} role="option" aria-selected={value === null} className={'model-option' + (current === 0 ? ' active' : '')} onMouseMove={() => setActive(0)} onClick={() => onChoose(null)}>
         <span className="model-name">{agent}'s default</span>{defaultName && <span className="model-meta">{defaultName}</span>}{value === null && <Icon name="check" size={14} />}</div>}
@@ -242,7 +245,7 @@ export function ModelPicker({ option, value, agent, allowDefault, disabled, disa
   return <div ref={root} className={'model-picker' + (className ? ' ' + className : '')}>
     <button ref={button} className="setting-chip" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} aria-label={summaryText} title={disabled ? disabledNote : summaryText ?? 'Model: ' + shown}
       onClick={() => show(!open)}>{summary ?? <><span className="setting-chip-label">Model</span><span className="setting-chip-value">{shown}</span></>}<Icon name="updown" size={12} /></button>
-    {open && <div className={'model-popover ' + (place?.up ? 'up' : 'down')} style={place ? { left: place.left, width: place.width, maxHeight: place.height } : { visibility: 'hidden' }} role="dialog" aria-label={'Choose the model ' + agent + ' uses'} onKeyDown={event => { if (event.key === 'Escape') { event.stopPropagation(); show(false); } }}>
+    {open && <div className={'model-popover ' + (place?.up ? 'up' : 'down')} style={place ? { left: place.left, width: place.width, maxHeight: place.height } : { visibility: 'hidden' }} role="dialog" aria-label={'Choose the model ' + agent + ' uses'} onKeyDown={event => { if (event.key === 'Escape' && !isImeComposing(event)) { event.stopPropagation(); show(false); } }}>
       {known ? <ModelList option={option!} value={value} agent={agent} allowDefault={allowDefault} onChoose={choose} onEscape={() => show(false)} />
         : <NotAsked agent={agent} checking={checking} checkProblem={checkProblem} onCheck={onCheck} />}
     </div>}

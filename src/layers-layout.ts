@@ -66,7 +66,8 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
   // Files the notes rest a statement on that no recorded step of this line touched.
   const unrecorded = [...new Set(claims.flatMap(c => c.paths))].filter(p => !touched.has(p));
   const items: Item[] = [], wires: Wire[] = [], top = S.head + S.label;
-  const usedX = S.pad, workX = usedX + (files.used.length ? S.file.width + S.column : 0), madeX = workX + S.work + S.column;
+  const hasWork = line.children.length > 0;
+  const usedX = S.pad, workX = usedX + (files.used.length ? S.file.width + S.column : 0), madeX = workX + (hasWork ? S.work + S.column : 0);
   const hasMade = files.made.length + unrecorded.length > 0, saidX = hasMade ? madeX + S.file.width + S.column : madeX;
 
   // The work column: each message, opened into its activities, each opened into its steps.
@@ -142,9 +143,9 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
   }
   for (const claim of claims) for (const path of claim.paths) { const file = bundled.get(path) ?? fileId(path); wire(file + '>' + claim.id, { id: file + '>' + claim.id, from: file, to: claim.id, kind: 'rests', basis: 'declared', label: claim.kind === 'finding' ? 'supports' : 'shows', n: 1 }); }
 
-  const columns: Array<[string, number, boolean]> = [['Used', usedX, files.used.length > 0], ['Work', workX, true], ['Made', madeX, hasMade], ['Concluded', saidX, claims.length > 0]];
+  const columns: Array<[string, number, boolean]> = [['Used', usedX, files.used.length > 0], ['Work', workX, hasWork], ['Made', madeX, hasMade], ['Concluded', saidX, claims.length > 0]];
   for (const [text, x, shown] of columns) if (shown) items.push({ id: line.id + '|label|' + text, kind: 'label', ref: text, line: line.id, x, y: S.head, width: 160, height: S.label });
-  const right = claims.length ? saidX + S.claim.width : hasMade ? madeX + S.file.width : workX + S.work;
+  const right = claims.length ? saidX + S.claim.width : hasMade ? madeX + S.file.width : workX + (hasWork ? S.work : S.file.width);
   return { items, wires, width: right + S.pad, height: bottom + S.pad };
 }
 

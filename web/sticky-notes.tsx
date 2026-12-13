@@ -4,7 +4,7 @@ import { describeAnchor } from '@rho-workspace/plugin-annotations/ui';
 import type { BrowserClient } from '../src/browser.js';
 import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
-import { isMessageSubmitKey } from './platform.js';
+import { isImeComposing, useImeGuard } from './platform.js';
 import { useStudioCollab } from './studio-collab.js';
 import './sticky-notes.css';
 
@@ -248,6 +248,8 @@ export function StickyNoteCard({
   const replyInputRef = useRef<HTMLTextAreaElement>(null);
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyText, setReplyText] = useState('');
+  const editIme = useImeGuard();
+  const replyIme = useImeGuard();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [handoffNotice, setHandoffNotice] = useState('');
@@ -562,12 +564,16 @@ export function StickyNoteCard({
                     autoFocus
                     value={editDraft}
                     onChange={e => setEditDraft(e.target.value)}
+                    {...editIme.bind}
                     onKeyDown={e => {
-                      if (isMessageSubmitKey(e)) {
+                      if (editIme.isBlocked(e)) {
+                        if (e.key === 'Escape') e.stopPropagation();
+                        return;
+                      }
+                      if (editIme.isSubmitKey(e)) {
                         e.preventDefault();
                         void saveEdit(m.id, rawText);
-                      }
-                      if (e.key === 'Escape') {
+                      } else if (editIme.isEscape(e)) {
                         e.preventDefault();
                         e.stopPropagation();
                         setEditingId(null);
@@ -623,12 +629,16 @@ export function StickyNoteCard({
               value={replyText}
               disabled={busy}
               onChange={e => setReplyText(e.target.value)}
+              {...replyIme.bind}
               onKeyDown={e => {
-                if (isMessageSubmitKey(e)) {
+                if (replyIme.isBlocked(e)) {
+                  if (e.key === 'Escape') e.stopPropagation();
+                  return;
+                }
+                if (replyIme.isSubmitKey(e)) {
                   e.preventDefault();
                   void sendReply();
-                }
-                if (e.key === 'Escape') {
+                } else if (replyIme.isEscape(e)) {
                   e.preventDefault();
                   e.stopPropagation();
                   setReplyOpen(false);
@@ -713,6 +723,7 @@ export function StickyNoteComposer({
   const boxRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
+  const ime = useImeGuard();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const textRef = useRef('');
@@ -814,12 +825,16 @@ export function StickyNoteComposer({
           value={text}
           disabled={busy}
           onChange={e => setText(e.target.value)}
+          {...ime.bind}
           onKeyDown={e => {
-            if (isMessageSubmitKey(e)) {
+            if (ime.isBlocked(e)) {
+              if (e.key === 'Escape') e.stopPropagation();
+              return;
+            }
+            if (ime.isSubmitKey(e)) {
               e.preventDefault();
               void submit(false);
-            }
-            if (e.key === 'Escape') {
+            } else if (ime.isEscape(e)) {
               e.preventDefault();
               e.stopPropagation();
               onCancel();
@@ -902,7 +917,7 @@ export function useFloatingStickyNotes() {
       setOpenNote(null);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpenNote(null);
+      if (e.key === 'Escape' && !isImeComposing(e)) setOpenNote(null);
     };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
@@ -962,7 +977,7 @@ export function ViewNotesHeaderPill({
     const onDown = (e: MouseEvent) => {
       if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) setOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !isImeComposing(e)) setOpen(false); };
     document.addEventListener('mousedown', onDown);
     document.addEventListener('keydown', onKey);
     return () => {

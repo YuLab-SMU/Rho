@@ -5,7 +5,8 @@
     "entry": "./ui",
     "component": "rho.editor",
     "version": "0.2.0",
-    "source": "web/entries/documents.tsx"
+    "source": "web/entries/documents.tsx",
+    "requiredOperations": ["document.read"]
   },
   {
     "plugin": "tables",
@@ -13,7 +14,8 @@
     "entry": "./ui",
     "component": "rho.table",
     "version": "0.2.0",
-    "source": "web/entries/tables.tsx"
+    "source": "web/entries/tables.tsx",
+    "requiredOperations": ["data.page"]
   },
   {
     "plugin": "charts",
@@ -21,7 +23,8 @@
     "entry": "./ui",
     "component": "rho.scatter",
     "version": "0.2.0",
-    "source": "web/entries/charts.tsx"
+    "source": "web/entries/charts.tsx",
+    "requiredOperations": ["data.plot"]
   },
   {
     "plugin": "media",
@@ -29,7 +32,8 @@
     "entry": "./ui",
     "component": "rho.media",
     "version": "0.2.0",
-    "source": "web/entries/media.tsx"
+    "source": "web/entries/media.tsx",
+    "requiredOperations": ["resource.read"]
   },
   {
     "plugin": "annotations",
@@ -37,7 +41,9 @@
     "entry": "./ui",
     "component": "rho.feedback",
     "version": "0.2.0",
-    "source": "web/entries/annotations.tsx"
+    "source": "web/entries/annotations.tsx",
+    "requiredOperations": ["feedback.submit", "feedback.status", "interaction.selection.read", "annotation.read", "document.read", "document.edit", "document.undoOwn", "document.revert", "document.change.read"],
+    "hasTableQuestion": true
   },
   {
     "plugin": "agent",
@@ -45,7 +51,8 @@
     "entry": "./ui",
     "component": "rho.agent-note",
     "version": "0.2.0",
-    "source": "web/entries/agent.tsx"
+    "source": "web/entries/agent.tsx",
+    "requiredOperations": []
   },
   {
     "plugin": "kernel",
@@ -54,7 +61,8 @@
     "component": "rho.notebook",
     "version": "1",
     "source": "web/entries/kernel.tsx",
-    "export": "notebook"
+    "export": "notebook",
+    "requiredOperations": ["kernel.read"]
   },
   {
     "plugin": "kernel",
@@ -63,7 +71,8 @@
     "component": "rho.sessions",
     "version": "1",
     "source": "web/entries/kernel.tsx",
-    "export": "sessions"
+    "export": "sessions",
+    "requiredOperations": ["kernel.read"]
   },
   {
     "plugin": "kernel",
@@ -72,7 +81,8 @@
     "component": "rho.variables",
     "version": "1",
     "source": "web/entries/kernel.tsx",
-    "export": "variables"
+    "export": "variables",
+    "requiredOperations": ["kernel.read"]
   },
   {
     "plugin": "kernel",
@@ -81,7 +91,8 @@
     "component": "rho.plots",
     "version": "1",
     "source": "web/entries/kernel.tsx",
-    "export": "plots"
+    "export": "plots",
+    "requiredOperations": ["kernel.read", "kernel.plot"]
   },
   {
     "plugin": "kernel",
@@ -90,7 +101,8 @@
     "component": "rho.flow",
     "version": "1",
     "source": "web/entries/kernel.tsx",
-    "export": "flow"
+    "export": "flow",
+    "requiredOperations": ["kernel.read"]
   },
   {
     "plugin": "kernel",
@@ -99,7 +111,8 @@
     "component": "rho.servers",
     "version": "1",
     "source": "web/entries/kernel.tsx",
-    "export": "servers"
+    "export": "servers",
+    "requiredOperations": ["kernel.places"]
   },
   {
     "plugin": "kernel",
@@ -108,6 +121,7 @@
     "component": "rho.object",
     "version": "1",
     "source": "web/entries/kernel.tsx",
-    "export": "object"
+    "export": "object",
+    "requiredOperations": ["kernel.inspect"]
   }
 ]

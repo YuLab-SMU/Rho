@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type DragStartEvent } from '@dnd-kit/core';
 import { AnimatePresence, motion } from 'motion/react';
@@ -6,7 +6,7 @@ import type { BrowserClient, CompositionSummary, WorkspaceSnapshot } from '../..
 import { addBeside, closeView, dockView, groupNode, groupOf, moveGroup, moveTab, moveToEdge, moveView, placeView, regions, resizeSplit, selectionScope, setViewProps, splitView, tabGroups, viewOrder, type LayoutNode, type LayoutTree, type Region, type Side } from '../../src/shell-layout.js';
 import type { Command, CommandGroup } from '../commands.js';
 import { Icon } from '../icons.js';
-import { isImeComposing } from '../platform.js';
+import { useImeGuard } from '../platform.js';
 import { ProviderMark } from '../brand-marks.js';
 import type { ViewAgentPresence } from '../../src/studio-agents.js';
 import { registry } from '../registry.js';
@@ -19,7 +19,7 @@ import { CommandPane } from '../console.js';
 import { ConsoleView, FilesView, KindView } from '../studio-tools.js';
 import { FigureTablePane } from '../figure-table.js';
 import type { SourceRow } from '../sources.js';
-import { askCell, askPlot, showOnServer, type Prepared, type SessionScope } from '@rho-workspace/plugin-kernel/ui';
+import { askCell, askPlot, type Prepared, type SessionScope } from '@rho-workspace/plugin-kernel/ui-light';
 import { addNewNotebook, addNewTerminal, addNotebook, addObject, addProjectNotebook, addSessionView, canExplore, type SessionView, explorableTable, freshNotebook, languageNames, loadTable, nextNotebookTitle, notebookComponent, notebookNames, notebookOf, projectPath, scriptLanguage, scriptPrepared, sessionComponents, type Language } from '../explore.js';
 import { ExploreIn } from '../explore-in.js';
 import { useProcess } from '../process-context.js';
@@ -198,7 +198,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   }
   // A file a session on a server named is shown in the Servers view, in its folder there.
   function openRemote(placeId: string, path: string) {
-    showOnServer(placeId, path);
+    void import('@rho-workspace/plugin-kernel/ui').then(m => m.showOnServer(placeId, path));
     const servers = layout.views.find(v => v.component === sessionComponents.servers)?.id;
     if (servers) { show(servers); return; }
     setLayoutProblem('');
@@ -539,7 +539,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     if (process) return <>{explorer}<ProcessFrame view={view} process={process} client={client} snapshot={snapshot}>{owner}</ProcessFrame></>;
     if (!resource) return <>{explorer}{owner}</>;
     return <>{explorer}<SourceLine live={live} snapshot={snapshot} resource={resource} viewId={id} onOpenRef={openRef}>
-      {Question && <Question key={resource.id + resource.version + id} projectId={snapshot.project.id} viewId={id} resource={resource} snapshot={snapshot} client={client} principalId={principalId} headerTarget={isVisible ? ownHeader(id) : null} selectionScope={selectionScope(view)} onOpenResource={openRef} requestFeedback={requestFeedback ? () => requestFeedback(id) : undefined} />}
+      {Question && <Suspense fallback={null}><Question key={resource.id + resource.version + id} projectId={snapshot.project.id} viewId={id} resource={resource} snapshot={snapshot} client={client} principalId={principalId} headerTarget={isVisible ? ownHeader(id) : null} selectionScope={selectionScope(view)} onOpenResource={openRef} requestFeedback={requestFeedback ? () => requestFeedback(id) : undefined} /></Suspense>}
     </SourceLine>{owner}</>;
   };
   const presenceByView = useMemo(() => {
@@ -674,6 +674,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const [narrowMoreAt, setNarrowMoreAt] = useState<MenuPoint | null>(null);
   const [narrowEditingId, setNarrowEditingId] = useState<string | null>(null);
   const [narrowDraft, setNarrowDraft] = useState('');
+  const narrowRenameIme = useImeGuard();
   const narrowOverflow = useTabOverflow(narrowList, focused, narrow);
   function startNarrowRename(id: string) {
     if (!canArrange || !canRenameTab(id)) return;
@@ -715,11 +716,14 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
                   <input ref={el => { if (el && narrowEditInput.current !== el) { narrowEditInput.current = el; el.focus(); el.select(); } }} className="shell-tab-input" style={{ width: Math.min(176, Math.max(76, narrowDraft.length * 8 + 18)) }}
                     value={narrowDraft} maxLength={60} aria-label={'Rename ' + title(byId.get(id)!)}
                     onChange={e => setNarrowDraft(e.target.value)}
-                    onBlur={() => { if (!narrowCancelled.current) commitNarrowRename(id); else narrowCancelled.current = false; }}
+                    onCompositionStart={narrowRenameIme.onCompositionStart}
+                    onCompositionEnd={narrowRenameIme.onCompositionEnd}
+                    onBlur={() => { narrowRenameIme.onBlur(); if (!narrowCancelled.current) commitNarrowRename(id); else narrowCancelled.current = false; }}
                     onKeyDown={e => {
                       e.stopPropagation();
-                      if (e.key === 'Enter' && !isImeComposing(e)) { e.preventDefault(); commitNarrowRename(id); }
-                      else if (e.key === 'Escape') { e.preventDefault(); narrowCancelled.current = true; setNarrowEditingId(null); narrowEditInput.current = null; requestAnimationFrame(() => narrowList.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()); }
+                      if (narrowRenameIme.isBlocked(e)) return;
+                      if (e.key === 'Enter') { e.preventDefault(); commitNarrowRename(id); }
+                      else if (narrowRenameIme.isEscape(e)) { e.preventDefault(); narrowCancelled.current = true; setNarrowEditingId(null); narrowEditInput.current = null; requestAnimationFrame(() => narrowList.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()); }
                     }} />
                 </div> : <>
                   <button aria-label={render.name?.(id) ?? title(byId.get(id)!)} title={title(byId.get(id)!) + (renamable ? ' · Double-click to rename' : '')} id={tabId + i} role="tab" aria-selected={id === focused} aria-controls={tabId + 'panel'} tabIndex={id === focused ? 0 : -1} aria-keyshortcuts={canArrange ? 'Delete' : undefined} onClick={() => { if (id !== focused) onPersonMoved?.(); show(id); }}

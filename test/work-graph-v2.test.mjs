@@ -24,7 +24,7 @@ import { parseScriptAstLineage } from '../dist/graph/ast-lineage.js';
 import { estimateTokens } from '../dist/graph/hot-graph.js';
 import { reconcileNotesLedger } from '../dist/graph/notes-ledger.js';
 import { WorkLayersService } from '../dist/graph/service.js';
-import { WorkGraphSqliteStore } from '../dist/graph/sqlite-store.js';
+import { WorkGraphSqliteStore, workGraphCachePath } from '../dist/graph/sqlite-store.js';
 
 const isoAt = (sec) => new Date(Date.UTC(2026, 11, 1, 9, 0, 0) + sec * 1000).toISOString();
 const kindOf = (p) =>
@@ -405,10 +405,12 @@ test('G3 & G4: WASM Tree-Sitter R/Python constant folding, 80-session / 30,000-s
     const searchQc = await svc.read(proj, { mode: 'search', query: 'QC' });
     assert.ok(searchQc.totalHits >= 1, '2-char code token "QC" hits MiniSearch');
 
-    // Corrupt `.rho/cache/work-graph.sqlite` with garbage bytes and verify zero-error self-healing rebuild!
+    // Corrupt local work-graph SQLite cache with garbage bytes and verify zero-error self-healing rebuild!
+    // Also verify no SQLite WAL/DB file is written inside <projectRoot>/.rho/cache/ (NFS-safe).
     svc.close();
     svc = null;
-    const dbFile = path.join(tmpDir, '.rho', 'cache', 'work-graph.sqlite');
+    await assert.rejects(() => fs.stat(path.join(tmpDir, '.rho', 'cache', 'work-graph.sqlite')));
+    const dbFile = workGraphCachePath(tmpDir);
     await fs.writeFile(dbFile, 'CORRUPT_SQLITE_HEADER_BYTES_NOT_A_DB');
 
     svcRecovered = new WorkLayersService();

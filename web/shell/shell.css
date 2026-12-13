@@ -229,6 +229,7 @@ button.agent-output-name { border: 0; background: transparent; padding: 0; justi
 .view-reference { flex-basis: 100%; font-size: 12px; color: var(--color-meta); }
 .view-reference dl { display: flex; flex-direction: column; margin-top: 12px; }
 .media-controls { display: contents; }
+.media-static-badge { order: -11; display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px; font-size: 11px; font-weight: 550; color: var(--color-muted); background: var(--color-well); border: 1px solid var(--color-hairline); white-space: nowrap; }
 .media-size { order: -10; margin-right: auto; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--color-muted); }
 .segmented { display: inline-flex; border: 1px solid var(--color-hairline); border-radius: 6px; padding: 2px; }
 .segmented button { min-height: 24px; padding: 2px 7px; font-size: 11px; background: transparent; border: 0; border-radius: 4px; }

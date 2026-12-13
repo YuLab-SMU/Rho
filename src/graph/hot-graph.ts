@@ -2,7 +2,7 @@ import graphologyPkg from 'graphology';
 import MiniSearch from 'minisearch';
 import { redactSecrets } from '@rho-workspace/plugin-agent/native-sessions';
 import type { ColdAnnotationThread, OpenAnnotationSummary } from '@rho-workspace/plugin-annotations';
-import type { Basis, FileKind, GraphNode } from '../work-graph.js';
+import type { Basis, FileKind, GraphNode, ScriptAstSummary } from '../work-graph.js';
 import {
   ancestors,
   flows,
@@ -184,6 +184,9 @@ export interface HotGraphExtras {
   pendingOperations?: ReadonlyArray<PendingManagedOperation>;
   tableProfiles?: ReadonlyMap<string, TableProfile>;
   workbookProfiles?: ReadonlyMap<string, WorkbookProfile>;
+  scriptAst?: ReadonlyMap<string, ScriptAstSummary>;
+  filesTruncated?: boolean;
+  truncatedDirs?: ReadonlyArray<string>;
 }
 
 function summarizeInputDataList(paths: readonly string[], maxItems = 5): string[] {
@@ -218,6 +221,9 @@ export class HotWorkGraph {
   readonly pendingOperations: ReadonlyArray<PendingManagedOperation>;
   readonly tableProfiles: ReadonlyMap<string, TableProfile>;
   readonly workbookProfiles: ReadonlyMap<string, WorkbookProfile>;
+  readonly scriptAst: ReadonlyMap<string, ScriptAstSummary>;
+  readonly filesTruncated: boolean;
+  readonly truncatedDirs: ReadonlyArray<string>;
   lastAccessedAt: number;
 
   constructor(
@@ -234,6 +240,9 @@ export class HotWorkGraph {
     this.pendingOperations = extras.pendingOperations ?? [];
     this.tableProfiles = extras.tableProfiles ?? new Map();
     this.workbookProfiles = extras.workbookProfiles ?? new Map();
+    this.scriptAst = extras.scriptAst ?? new Map();
+    this.filesTruncated = Boolean(extras.filesTruncated);
+    this.truncatedDirs = extras.truncatedDirs ? [...extras.truncatedDirs] : [];
     this.lastAccessedAt = Date.now();
     this.graph = new MultiDirectedGraphCtor({ multi: true, type: 'directed' });
     this.searchIndex = new MiniSearch<SearchDoc>({
@@ -367,6 +376,25 @@ export class HotWorkGraph {
       }
     }
 
+    // Static script-AST lineage edges (clearly labeled `basis: 'declared'`, never conflated with
+    // runtime execution) so external/unrecorded R and Python scripts still link inputs to outputs.
+    for (const [scriptPath, ast] of this.scriptAst) {
+      const sid = 'file:' + scriptPath;
+      if (!this.graph.hasNode(sid)) {
+        this.graph.addNode(sid, { kind: 'artifact', path: scriptPath, category: 'code', exists: true });
+      }
+      for (const readPath of ast.staticReads) {
+        const rid = 'file:' + readPath;
+        if (!this.graph.hasNode(rid)) this.graph.addNode(rid, { kind: 'artifact', path: readPath, category: null, exists: false });
+        this.graph.addDirectedEdge(rid, sid, { rel: 'static_reads', basis: 'declared', source: 'script-ast' });
+      }
+      for (const writePath of ast.staticWrites) {
+        const wid = 'file:' + writePath;
+        if (!this.graph.hasNode(wid)) this.graph.addNode(wid, { kind: 'artifact', path: writePath, category: null, exists: false });
+        this.graph.addDirectedEdge(sid, wid, { rel: 'static_writes', basis: 'declared', source: 'script-ast' });
+      }
+    }
+
     for (const c of this.layers.claims) {
       this.graph.mergeNode(c.id, { kind: 'claim', claimKind: c.kind, line: c.line, ground: c.ground });
       if (this.graph.hasNode(c.line)) {
@@ -435,6 +463,27 @@ export class HotWorkGraph {
     const touchedPaths = new Set<string>();
     for (const t of this.layers.touches) touchedPaths.add(t.path);
     return this.rawInputDataFiles().filter(p => !touchedPaths.has(p));
+  }
+
+  // External workflow/shell runners (Nextflow, Snakemake, WDL, Bash, Make, targets, DVC) whose
+  // internal file reads are not statically traced by Rho's R/Python AST extractor.
+  private hasExternalPipelineFiles(): boolean {
+    for (const art of this.layers.artifacts.values()) {
+      if (!art.exists) continue;
+      const base = art.path.split('/').at(-1)?.toLowerCase() ?? '';
+      if (
+        base === 'snakefile'
+        || base === 'nextflow.config'
+        || base === 'makefile'
+        || base === 'gnumakefile'
+        || base === '_targets.r'
+        || base === 'dvc.yaml'
+        || /\.(?:nf|smk|wdl|sh|bash)$/i.test(base)
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private compactPaths(maxSources = 8): GraphProjectPaths | null {
@@ -608,8 +657,12 @@ export class HotWorkGraph {
           }
         : undefined;
       const topoLines: string[] = [
-        `[WorkGraph Overview] project=${this.projectName} rev=${this.revision} lines=${counts.lines}${counts.quietLines ? `+${counts.quietLines}q` : ''} steps=${counts.steps} files=${counts.files} claims=${counts.claims} stale=${counts.staleClaims}${rankedOpenNotes.length ? ` notes=${rankedOpenNotes.length}` : ''}`,
+        `[WorkGraph Overview] project=${this.projectName} rev=${this.revision} lines=${counts.lines}${counts.quietLines ? `+${counts.quietLines}q` : ''} steps=${counts.steps} files=${counts.files}${this.filesTruncated ? '+' : ''} claims=${counts.claims} stale=${counts.staleClaims}${rankedOpenNotes.length ? ` notes=${rankedOpenNotes.length}` : ''}`,
       ];
+      if (this.filesTruncated) {
+        const dirsPart = this.truncatedDirs.length ? ` (${this.truncatedDirs.slice(0, 6).join(', ')})` : '';
+        topoLines.push(`ℹ walk-truncated: file scan hit cap${dirsPart}; add bulk data folders to .rhoignore or .gitignore.`);
+      }
       if (paths && (paths.kind === 'managed-workspace' || (paths.sources?.length ?? 0) > 0)) {
         topoLines.push(formatCompactPathsLine({
           root: paths.root,
@@ -667,6 +720,7 @@ export class HotWorkGraph {
         ...(openTodosAll.length > openTodos.length ? { totalOpenTodos: openTodosAll.length } : {}),
         totalLines: orderedLines.length,
         truncated: nextCursor !== null,
+        ...(this.filesTruncated ? { filesTruncated: true, truncatedDirs: [...this.truncatedDirs] } : {}),
         nextCursor,
         topology: topoLines.join('\n'),
       };
@@ -1087,9 +1141,41 @@ export class HotWorkGraph {
 
     const nextCursor = this.encodeCursor(offset + limit, allWorkIds.length, `support:${claimId ?? ''}:${targetPath ?? ''}`);
     const claimReport = claim ? this.claimSummary(claim) : null;
+    // Collect declared static script-AST lineage upstream of seed paths (clearly marked `declared` /
+    // unobserved so external Bash/Slurm/Nextflow runs still expose script-to-file provenance honestly).
+    const staticLineage: Array<{ script: string; language: 'r' | 'python'; reads: string[]; writes: string[]; basis: 'declared'; source: 'script-ast' }> = [];
+    if (this.scriptAst.size > 0 && uniqueSeeds.length > 0) {
+      const frontier = [...uniqueSeeds];
+      const visitedPaths = new Set<string>(uniqueSeeds);
+      const addedScripts = new Set<string>();
+      while (frontier.length > 0 && staticLineage.length < 16) {
+        const current = frontier.shift()!;
+        for (const [scriptPath, ast] of this.scriptAst) {
+          if (addedScripts.has(scriptPath)) continue;
+          if (ast.staticWrites.includes(current) || scriptPath === current) {
+            addedScripts.add(scriptPath);
+            staticLineage.push({
+              script: scriptPath,
+              language: /\.py$/i.test(scriptPath) ? 'python' : 'r',
+              reads: [...ast.staticReads],
+              writes: [...ast.staticWrites],
+              basis: 'declared',
+              source: 'script-ast',
+            });
+            for (const r of ast.staticReads) {
+              if (!visitedPaths.has(r)) {
+                visitedPaths.add(r);
+                frontier.push(r);
+              }
+            }
+          }
+        }
+      }
+    }
+    const staticLinkedPaths = new Set<string>(staticLineage.flatMap(s => [s.script, ...s.reads, ...s.writes]));
     // Orthogonal scope coverage fact (separate from byte freshness `stale`): workspace raw input
     // data tables outside this claim/artifact's upstream `support()` closure.
-    const unlinkedInputData = this.rawInputDataFiles().filter(p => !sup.paths.has(p));
+    const unlinkedInputData = this.rawInputDataFiles().filter(p => !sup.paths.has(p) && !staticLinkedPaths.has(p));
     const summarizedUnlinked = summarizeInputDataList(unlinkedInputData, 6);
 
     const topo: string[] = [
@@ -1100,6 +1186,9 @@ export class HotWorkGraph {
       for (const sf of claimReport.staleFiles) {
         topo.push(`  ⚠ stale file ${sf.path}: ${sf.reason}${sf.changedByStep ? ` by ${sf.changedByStep.stepId} ("${sf.changedByStep.title}")` : ''}`);
       }
+    }
+    for (const sl of staticLineage.slice(0, 6)) {
+      topo.push(`  ◇ static script ${sl.script} (declared AST, unobserved): [${sl.reads.join(', ')}] -> [${sl.writes.join(', ')}]`);
     }
     for (const sw of subsetWarnings.slice(0, 3)) {
       const keyPart = sw.keyColumn && sw.derivedKeys && sw.parentKeys ? `, ${sw.keyColumn}: ${sw.derivedKeys}/${sw.parentKeys}` : '';
@@ -1117,7 +1206,7 @@ export class HotWorkGraph {
     return {
       mode: 'support',
       revision: this.revision,
-      found: !!(claim || (targetPath && (this.layers.artifacts.has(targetPath.replace(/^\.\//, '')) || sup.work.size > 0 || relatedClaims.length > 0))),
+      found: !!(claim || staticLineage.length > 0 || (targetPath && (this.layers.artifacts.has(targetPath.replace(/^\.\//, '')) || sup.work.size > 0 || relatedClaims.length > 0))),
       claim: claimReport,
       relatedClaims,
       seedPaths: uniqueSeeds,
@@ -1125,6 +1214,7 @@ export class HotWorkGraph {
       supportingSteps: pagedSteps,
       totalSupportingSteps: allWorkIds.length,
       unrecordedInputs: sup.open,
+      ...(staticLineage.length ? { staticLineage } : {}),
       ...(subsetWarnings.length ? { subsetWarnings } : {}),
       ...(unlinkedInputData.length ? { unlinkedInputData: unlinkedInputData.slice(0, 24), unlinkedInputSummary: summarizedUnlinked } : {}),
       truncated: nextCursor !== null,
@@ -1276,7 +1366,7 @@ export class HotWorkGraph {
       : 'Tools: `rho_graph_read` (overview/node/support/search) before rerunning; `rho_call({ operation: "notes.append", ... })` for zero-read notes.';
     const notesPart = openNotes.length > 0 ? `, ${openNotes.length} open notes` : '';
     const opsPart = this.pendingOperations.length > 0 ? `, ${this.pendingOperations.length} pending ops` : '';
-    const summaryHeader = `Summary: ${activeLines.length} work lines (${root.steps} steps, ${this.layers.artifacts.size} files, ${claimSummaries.length} claims, ${staleClaims.length} stale${notesPart}${opsPart}).`;
+    const summaryHeader = `Summary: ${activeLines.length} work lines (${root.steps} steps, ${this.layers.artifacts.size}${this.filesTruncated ? '+' : ''} files, ${claimSummaries.length} claims, ${staleClaims.length} stale${notesPart}${opsPart}).`;
 
     const selectedLines: string[] = [openTag, summaryHeader];
     const tryAppend = (line: string): boolean => {
@@ -1304,6 +1394,12 @@ export class HotWorkGraph {
         workspace: paths.kind === 'managed-workspace',
         sources: paths.sources,
       }));
+    }
+
+    // Priority 0a1: Honest file-walk truncation warning so large HPC projects never appear silently complete.
+    if (this.filesTruncated) {
+      const dirsPart = this.truncatedDirs.length ? `: ${this.truncatedDirs.slice(0, 4).join(', ')}` : '';
+      tryAppend(`FILES: Project walk capped${dirsPart} — add bulk folders to .rhoignore/.gitignore.`);
     }
 
     // Priority 0b: Open sticky notes (handed-off & unread first) with full relative path, bound
@@ -1375,7 +1471,9 @@ export class HotWorkGraph {
 
     // Priority 1.5: Orthogonal cohort/input-scope warning when workspace contains unconsumed raw
     // input data files not referenced by prior work lines (distinct from byte-freshness `stale`).
-    if (activeLines.length > 0) {
+    // Suppressed when no line has recorded execution steps or external pipeline scripts (.sh/.nf/Snakefile)
+    // are present, preventing false "unused" claims on unmonitored workflows.
+    if (activeLines.some(l => l.steps > 0) && !this.hasExternalPipelineFiles()) {
       const unconsumed = summarizeInputDataList(this.unconsumedInputDataFiles(), 4);
       if (unconsumed.length > 0) {
         tryAppend(`SCOPE: Input data unused by earlier lines: ${unconsumed.join(', ')} — verify sample N & filter scope before reusing stale=false summaries.`);

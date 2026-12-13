@@ -4,7 +4,7 @@ import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import type { UiLocation } from '../src/ui-context.js';
 import { agentTurnLimit, activitySummary, conversationBlocks, currentPlanEntry, durationText, shortPath, stepDuration, type Activity, type AgentAction, type Block } from '../src/conversation-presentation.js';
 import { projectName } from './home.js';
-import { isMessageSubmitKey } from './platform.js';
+import { isImeComposing, useImeGuard } from './platform.js';
 import { AgentMarkdown, CopyButton } from './markdown.js';
 import { agentLabel, backendOf, otherAcp, modelSetting, split, useAgentSettings, valueName, type Backend, type SettingValue } from './agent-settings.js';
 import { day } from './agent-work.js';
@@ -248,7 +248,7 @@ function SessionStrip({ observation, agent, spend, describing, onDescribing }: {
   const usage = observation.usage, share = usage && usage.size > 0 ? Math.min(1, usage.used / usage.size) : null;
   const spent = usage?.cost ? money(usage.cost.amount, usage.cost.currency) : null;
   // Escape closes the record and stays here: it does not also close the panel.
-  return <details ref={ref} className="conversation-plan" onKeyDown={event => { if (event.key === 'Escape' && ref.current?.open) { event.preventDefault(); event.stopPropagation(); ref.current.open = false; ref.current.querySelector('summary')?.focus(); } }}>
+  return <details ref={ref} className="conversation-plan" onKeyDown={event => { if (event.key === 'Escape' && !isImeComposing(event) && ref.current?.open) { event.preventDefault(); event.stopPropagation(); ref.current.open = false; ref.current.querySelector('summary')?.focus(); } }}>
     <summary title={plan?.content ?? 'Session details'}>
       <span className="strip-plan">{plan ? <><span className={'plan-state ' + plan.status} aria-hidden="true" />Plan · {plan.content}</>
         : entries.length ? <><span className="plan-state completed" aria-hidden="true" />Plan · complete</> : !usage ? 'Session details' : <span className="visually-hidden">Session details</span>}</span>
@@ -384,7 +384,7 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
   const [outside, setOutside] = useState<{ id: string; turns: SessionTurn[]; earlier: boolean } | null>(null), [copy, setCopy] = useState(false);
   const agentName = sessionOpen ? (session ? sessionAgent(session) : 'Agent') : openId ? (openClient ? (otherAcp(openBackend) && !settings.available(openBackend)?.found && (summary?.adapter?.name || read?.conversation.adapter?.name)) || settings.name(openBackend) : 'Agent') : settings.name(settings.backend);
   const mark = sessionOpen ? (session ? sessionAgent(session) : null) : agentName === 'Agent' ? null : agentName;
-  const end = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), compositionEndAt = useRef(0);
+  const end = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), ime = useImeGuard();
   useEffect(() => { setDraft(stored(draftKey) ?? ''); }, [draftKey]);
   // 'new' asks for the composer of a new conversation.
   useEffect(() => { if (selectedId) { open(selectedId === 'new' ? null : selectedId); onSelected?.(); if (selectedId === 'new') setTimeout(() => input.current?.focus()); } }, [selectedId]);
@@ -555,8 +555,11 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
         <label htmlFor="conversation-input" className="visually-hidden">{openId ? 'Message ' + agentName : 'Start a conversation'}</label>
         <textarea id="conversation-input" ref={input} rows={2} value={text} readOnly={!!waiting} disabled={blocked && !waiting}
           placeholder={blocked ? (!session?.continueWith ? 'Continue this session in ' + where + '.' : 'Continue it where it is open, or continue a copy.') : attachment && !answering ? 'Ask about the selected marks…' : answering ? agentName + ' is answering. You can write your next message.' : sessionOpen ? 'Continue this session with ' + agentName + '…' : openId ? 'Reply to ' + agentName + '…' : 'What should ' + agentName + ' look at or change?'} onChange={e => edit(e.target.value)}
-          onCompositionEnd={() => { compositionEndAt.current = performance.now(); }}
-          onKeyDown={e => { if (isMessageSubmitKey(e, compositionEndAt.current) && !answering && canSend) { e.preventDefault(); send(); } }} />
+          {...ime.bind}
+          onKeyDown={e => {
+            if (ime.isBlocked(e)) { if (e.key === 'Escape') e.stopPropagation(); return; }
+            if (ime.isSubmitKey(e) && !answering && canSend) { e.preventDefault(); send(); }
+          }} />
         <div className="composer-bar">
           {sessionOpen ? <span /> : openId ? (openClient && <OpenSettings options={read?.observation?.config?.options ?? settings.offered(openBackend)?.options ?? null} values={read?.config ?? {}} agent={agentName}
             disabled={answering || configuring || !read} checking={settings.checking.has(openBackend)} checkProblem={settings.checkProblem[openBackend]} onCheck={() => void settings.check(openBackend)}

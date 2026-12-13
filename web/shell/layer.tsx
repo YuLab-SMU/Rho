@@ -3,6 +3,7 @@ import type { WorkspaceSnapshot } from '../../src/browser.js';
 import type { DigestLine, ObjectState, QuestionState, RunObject, Screen } from '../../src/expression.js';
 import { liveLimits } from '../../src/live-workspace.js';
 import { Icon } from '../icons.js';
+import { isImeComposing } from '../platform.js';
 import type { Live } from './live.js';
 import { fileIcon } from './facts.js';
 
@@ -111,7 +112,7 @@ export function AgentColumn({ live, agents, contexts = [], prepare, principalId,
   // Nothing to report and not asked for: the conversation above stays the whole panel. The
   // recorded calls are in Graph.
   if (!running && !screen.items.length && !outputs?.declared.length && !questions.length && !evidence) return null;
-  return <aside ref={column} className={'agent-column' + (onClose ? ' drawer' : '')} aria-label={who} data-scroll-region="" tabIndex={0} onKeyDown={event => { if (onClose && event.key === 'Escape') { event.stopPropagation(); onClose(); } }}>
+  return <aside ref={column} className={'agent-column' + (onClose ? ' drawer' : '')} aria-label={who} data-scroll-region="" tabIndex={0} onKeyDown={event => { if (onClose && event.key === 'Escape' && !isImeComposing(event)) { event.stopPropagation(); onClose(); } }}>
     <section className="agent-card">
       <header className="agent-card-head"><span className={'agent-dot' + (running ? ' running' : '')} aria-hidden="true" /><strong>{who}</strong>
         <span className="agent-card-meta">{running ? 'running' + (since ? ' ' + minutes(now - Date.parse(since)) : '') : lastAt ? 'last action ' + when(lastAt) : 'no recorded action'}</span>

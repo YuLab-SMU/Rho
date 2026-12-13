@@ -8,6 +8,7 @@ import { foundationPaths } from '../foundation.js';
 import { running } from '../running.js';
 import { warnIfStaleService } from '../background.js';
 import { isIgnoredProjectEntry } from '../project-ignore.js';
+import { loadProjectIgnoreMatcher } from '../project-ignore-fs.js';
 import { projectNotesPath } from '../project-notes.js';
 import { externalProjectSources } from '../project-paths.js';
 
@@ -143,23 +144,41 @@ async function readStdinJsonBounded(maxBytes = 65536, timeoutMs = 250): Promise<
   });
 }
 
-async function hasRecentProjectFileWrite(projectRoot: string, sinceMs: number, depth = 0): Promise<boolean> {
-  if (depth > 3 || !Number.isFinite(sinceMs) || sinceMs <= 0) return false;
-  let entries;
-  try {
-    entries = await fs.readdir(projectRoot, { withFileTypes: true });
-  } catch {
-    return false;
-  }
-  for (const ent of entries) {
-    if (isIgnoredProjectEntry(ent.name, ent.isDirectory()) || ent.isSymbolicLink()) continue;
-    if (depth === 0 && ent.name === projectNotesPath) continue;
-    const full = path.join(projectRoot, ent.name);
-    if (ent.isDirectory()) {
-      if (await hasRecentProjectFileWrite(full, sinceMs, depth + 1)) return true;
-    } else if (ent.isFile()) {
-      const st = await fs.stat(full).catch(() => null);
-      if (st && st.mtimeMs >= sinceMs - 1000) return true;
+const MAX_STOP_CHECK_FILES = 1000;
+const MAX_STOP_CHECK_PER_DIR = 200;
+
+async function hasRecentProjectFileWrite(projectRoot: string, sinceMs: number): Promise<boolean> {
+  if (!Number.isFinite(sinceMs) || sinceMs <= 0) return false;
+  const ignore = await loadProjectIgnoreMatcher(projectRoot);
+  const queue: Array<{ dir: string; prefix: string; depth: number }> = [{ dir: projectRoot, prefix: '', depth: 0 }];
+  let scanned = 0;
+
+  while (queue.length > 0 && scanned < MAX_STOP_CHECK_FILES) {
+    const { dir, prefix, depth } = queue.shift()!;
+    let entries;
+    try {
+      entries = await fs.readdir(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    let dirFiles = 0;
+    for (const ent of entries) {
+      if (ent.isSymbolicLink()) continue;
+      const isDir = ent.isDirectory();
+      if (isIgnoredProjectEntry(ent.name, isDir)) continue;
+      if (depth === 0 && ent.name === projectNotesPath) continue;
+      const relPath = prefix ? `${prefix}/${ent.name}` : ent.name;
+      if (ignore(relPath, isDir)) continue;
+      const full = path.join(dir, ent.name);
+      if (isDir) {
+        if (depth < 3) queue.push({ dir: full, prefix: relPath, depth: depth + 1 });
+      } else if (ent.isFile()) {
+        if (dirFiles >= MAX_STOP_CHECK_PER_DIR || scanned >= MAX_STOP_CHECK_FILES) break;
+        dirFiles++;
+        scanned++;
+        const st = await fs.stat(full).catch(() => null);
+        if (st && st.mtimeMs >= sinceMs - 1000) return true;
+      }
     }
   }
   return false;

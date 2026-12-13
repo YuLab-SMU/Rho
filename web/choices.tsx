@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { BrowserClient } from '../src/browser.js';
+import { useImeGuard } from './platform.js';
 import { capital, topicOf, withoutPaths, type Statement, type Trace } from '../src/notes-meaning.js';
 import { Icon } from './icons.js';
 import './choices.css';
@@ -41,6 +42,7 @@ function SendInstead({ conversationId, client, projectId, taken, option, onCance
   const [text, setText] = useState(`Use this option instead: “${option}” (in place of “${taken}”). Redo what depends on it and update the notes.`);
   const [busy, setBusy] = useState(false), [problem, setProblem] = useState('');
   const sending = useRef<{ text: string; changeId: string } | null>(null);
+  const ime = useImeGuard();
   async function send() {
     if (!text.trim() || busy) return;
     if (sending.current?.text !== text) sending.current = { text, changeId: 'choice-' + crypto.randomUUID() };
@@ -49,8 +51,8 @@ function SendInstead({ conversationId, client, projectId, taken, option, onCance
     catch (error) { setProblem(error instanceof Error ? error.message : 'The message could not be sent.'); }
     finally { setBusy(false); }
   }
-  return <form className="choice-send" onSubmit={event => { event.preventDefault(); void send(); }} onKeyDown={event => { if (event.key === 'Escape') onCancel(); }}>
-    <textarea rows={3} value={text} aria-label="Message to the Agent" onChange={event => setText(event.target.value)} autoFocus />
+  return <form className="choice-send" onSubmit={event => { event.preventDefault(); void send(); }} onKeyDown={event => { if (ime.isBlocked(event)) { if (event.key === 'Escape') event.stopPropagation(); return; } if (ime.isEscape(event)) { event.stopPropagation(); onCancel(); } }}>
+    <textarea rows={3} value={text} aria-label="Message to the Agent" onChange={event => setText(event.target.value)} {...ime.bind} autoFocus />
     {problem && <p className="inline-error" role="alert">{problem}</p>}
     <div className="choice-send-actions"><button type="button" onClick={onCancel}>Cancel</button><button type="submit" className="primary" disabled={busy || !text.trim()}>{busy ? 'Sending…' : 'Send to the Agent'}</button></div>
   </form>;
