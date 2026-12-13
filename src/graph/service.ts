@@ -374,7 +374,10 @@ export class WorkLayersService {
     } else {
       const refreshed: NativeSessionFileEntry[] = [];
       for (const kf of entry.knownNativeFiles) {
-        const st = await fs.stat(kf.file).catch(() => null);
+        const statPath = kf.file.startsWith('opencode-sqlite:')
+          ? kf.file.slice('opencode-sqlite:'.length).replace(/#v[12]:[^#]+$/, '')
+          : kf.file;
+        const st = await fs.stat(statPath).catch(() => null);
         if (st) refreshed.push({ ...kf, inode: Number(st.ino || 0), size: st.size, mtimeMs: st.mtimeMs });
       }
       nativeFiles = refreshed;

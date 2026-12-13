@@ -31,6 +31,10 @@
               "minimum": 1,
               "type": "integer"
             },
+            "handoffEpoch": {
+              "minimum": 1,
+              "type": "integer"
+            },
             "replyTo": {
               "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
               "type": "string"
@@ -43,7 +47,6 @@
           },
           "required": [
             "annotationId",
-            "expectedVersion",
             "text"
           ],
           "type": "object"

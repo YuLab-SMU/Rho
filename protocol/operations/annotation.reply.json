@@ -30,6 +30,10 @@
         "minimum": 1,
         "type": "integer"
       },
+      "handoffEpoch": {
+        "minimum": 1,
+        "type": "integer"
+      },
       "projectId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
@@ -56,7 +60,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/createOutput_05b07851"
+    "$ref": "shared.json#/definitions/createOutput_130c0a0e"
   },
   "description": null
 }

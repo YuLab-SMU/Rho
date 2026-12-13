@@ -29,7 +29,7 @@ export function notesInstructions(
       '- Orientation: call `rho_graph_read` (`{}` overview, `{ claimId }`/`{ path }` lineage & subset check, `{ nodeId }` expand, `{ query }` search) before scanning folders or logs. Skills (`rho.work-graph`, `rho.analysis-run`, `rho.studio-layout`) are in `skill.list`/`skill.read` or MCP `skills/list`.',
     ] : []),
     ...(hasOpenNotes ? [
-      `- Open sticky notes: reply via \`rho_call({ operation: "annotation.reply", input: { annotationId, expectedVersion, changeId, text } })\` (or bundle \`replies\` in \`notes.append\`; \`replyTo\` is optional).${hasDataPage ? ' Page bound table versions via `rho_call({ operation: "data.page", input: { resource: { id, version }, offset: 0, limit: 50 } })`.' : ''}`,
+      `- Open sticky notes: reply via \`rho_call({ operation: "annotation.reply", input: { annotationId, expectedVersion, handoffEpoch?, changeId, text } })\` or \`notes.append\` \`replies: [{ annotationId, expectedVersion?, handoffEpoch?, text }]\`.${hasDataPage ? ' Page bound tables via `rho_call({ operation: "data.page", input: { resource: { id, version }, offset: 0, limit: 50 } })`.' : ''}`,
     ] : []),
     ...(hasManagedOps ? [
       '- Managed operations: inspect via `rho_call({ operation: "action.lookup", input: { operationId } })` and `resource.list`/`data.page` (never read `.rho/`). When Core reports `execution: "unknown"`, preserve `"unknown"` honestly and never replay under a new identity.',

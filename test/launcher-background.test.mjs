@@ -79,26 +79,37 @@ test('--background returns once Rho is ready, --status says how it runs and how 
   }
 });
 
-test('--install-skill copies the Skill this version ships, and leaves another skill alone', async () => {
+test('--install-skill writes the thin anti-drift stub by default, --full copies every shipped Skill file, and leaves another skill alone', async () => {
   const root = await fs.mkdtemp(path.join(await fs.realpath(tmpdir()), 'rho-skill-'));
   const rho = (...args) => new Promise(resolve => execFile(process.execPath, [cli, ...args], { timeout: 30000, windowsHide: true }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr })));
   try {
     const target = path.join(root, 'skills', 'rho');
     const shipped = (await fs.readdir(fileURLToPath(new URL('../skills/rho/', import.meta.url)), { recursive: true })).map(f => f.split(path.sep).join('/')).filter(f => f.endsWith('.md')).sort();
-    const done = await rho('--install-skill', target);
-    assert.equal(done.code, 0, done.stderr);
-    const { skill } = JSON.parse(done.stdout);
     const version = JSON.parse(await fs.readFile(new URL('../package.json', import.meta.url), 'utf8')).version;
+    // Default mode: compact anti-drift thin stub (<= 2.5 KB) + references/README.md.
+    const doneStub = await rho('--install-skill', target);
+    assert.equal(doneStub.code, 0, doneStub.stderr);
+    const { skill: stubSkill } = JSON.parse(doneStub.stdout);
+    assert.deepEqual(stubSkill, {
+      kind: 'agent-local', owner: 'agent', name: 'rho', version, mode: 'stub', mutable: true,
+      source: 'skills/rho/SKILL.md',
+      access: { list: ['agent.native'], read: ['agent.native'], write: ['rho --install-skill'] },
+      dir: target, files: ['SKILL.md', 'references/README.md'],
+    });
+    assert.ok(Buffer.byteLength(await fs.readFile(path.join(target, 'SKILL.md'), 'utf8'), 'utf8') <= 2500);
+    // --full mode: copies every shipped markdown file and replaces older copies.
+    const doneFull = await rho('--install-skill', target, '--full');
+    assert.equal(doneFull.code, 0, doneFull.stderr);
+    const { skill } = JSON.parse(doneFull.stdout);
     assert.deepEqual(skill, {
-      kind: 'agent-local', owner: 'agent', name: 'rho', version, mutable: true,
+      kind: 'agent-local', owner: 'agent', name: 'rho', version, mode: 'full', mutable: true,
       source: 'skills/rho/SKILL.md',
       access: { list: ['agent.native'], read: ['agent.native'], write: ['rho --install-skill'] },
       dir: target, files: shipped,
     });
     for (const file of shipped) assert.equal(await fs.readFile(path.join(target, file), 'utf8'), await fs.readFile(new URL('../skills/rho/' + file, import.meta.url), 'utf8'));
-    // Again over an earlier copy: replaced.
     await fs.writeFile(path.join(target, 'references', 'install.md'), 'old');
-    assert.equal((await rho('--install-skill', target)).code, 0);
+    assert.equal((await rho('--install-skill', target, '--full')).code, 0);
     assert.notEqual(await fs.readFile(path.join(target, 'references', 'install.md'), 'utf8'), 'old');
     const other = path.join(root, 'other');
     await fs.mkdir(other); await fs.writeFile(path.join(other, 'SKILL.md'), '---\nname: other\n---\n');

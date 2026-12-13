@@ -207,19 +207,37 @@ export async function startInBackground(args: string[], stateDirectory: string, 
   return 0;
 }
 
-// The Agent Skill that ships with this version, copied into the folder an Agent loads skills from.
-// The files come from the installed package, which npm checked against the registry, so the Skill
-// matches the Rho it describes and nothing is downloaded.
-export async function installSkill(directory: string, version: string) {
+// The Agent Skill that ships with this version, installed into the folder an Agent loads skills from.
+// By default (`mode: 'stub'`) this writes a compact <=2.5 KB anti-drift stub plus `references/README.md`
+// pointing to zero-daemon `rho skills get`, avoiding stale multi-file copies across Agent homes.
+// Pass `{ mode: 'full' }` (CLI `--full`) to copy the complete static markdown tree for offline sandboxes.
+export async function installSkill(directory: string, version: string, options: { mode?: 'stub' | 'full' } = {}) {
+  const mode = options.mode ?? 'stub';
   const source = fileURLToPath(new URL('../skills/rho/', import.meta.url)), target = path.resolve(directory);
   const named = async (file: string) => (await fs.readFile(file, 'utf8').catch(() => '')).match(/^name:\s*(\S+)\s*$/m)?.[1];
   const existing = await named(path.join(target, 'SKILL.md'));
   if (existing !== undefined && existing !== 'rho') throw Object.assign(new Error(`${target} holds another skill, named ${existing}. Choose another folder, or ask the person what it is.`), { kind: 'refused' });
-  const files = (await fs.readdir(source, { recursive: true })).map(f => String(f).split(path.sep).join('/')).filter(f => f.endsWith('.md')).sort();
-  if (!files.includes('SKILL.md')) throw new Error(`This installation has no Rho skill at ${source}.`);
-  for (const file of files) {
-    await fs.mkdir(path.dirname(path.join(target, file)), { recursive: true });
-    await fs.copyFile(path.join(source, file), path.join(target, file));
+  let files: string[];
+  if (mode === 'stub') {
+    const { renderThinRhoSkillStub, renderThinRhoSkillReferencesIndex } = await import('./skills-cli.js');
+    const stubText = renderThinRhoSkillStub(version);
+    const refsIndexText = await renderThinRhoSkillReferencesIndex(version);
+    await fs.mkdir(path.join(target, 'references'), { recursive: true });
+    await fs.writeFile(path.join(target, 'SKILL.md'), stubText, 'utf8');
+    await fs.writeFile(path.join(target, 'references', 'README.md'), refsIndexText, 'utf8');
+    files = ['SKILL.md', 'references/README.md'];
+  } else {
+    files = (await fs.readdir(source, { recursive: true })).map(f => String(f).split(path.sep).join('/')).filter(f => f.endsWith('.md')).sort();
+    if (!files.includes('SKILL.md')) throw new Error(`This installation has no Rho skill at ${source}.`);
+    for (const file of files) {
+      await fs.mkdir(path.dirname(path.join(target, file)), { recursive: true });
+      await fs.copyFile(path.join(source, file), path.join(target, file));
+    }
+    // Remove a prior stub-only references/README.md marker file if switching from stub -> full.
+    const stubReadme = path.join(target, 'references', 'README.md');
+    const stubReadmeText = await fs.readFile(stubReadme, 'utf8').catch(() => '');
+    const { isThinSkillStubText } = await import('./skills-cli.js');
+    if (stubReadmeText && isThinSkillStubText(stubReadmeText)) await fs.rm(stubReadme, { force: true }).catch(() => {});
   }
   // Best-effort: record installed Agent-local Skill directories in an existing manifest so
   // `rho doctor [--repair]` can check and refresh them after future upgrades.
@@ -235,7 +253,7 @@ export async function installSkill(directory: string, version: string) {
     }
   } catch { /* never fail skill installation over optional manifest tracking */ }
   return { skill: {
-    kind: 'agent-local', owner: 'agent', name: await named(path.join(target, 'SKILL.md')), version,
+    kind: 'agent-local', owner: 'agent', name: await named(path.join(target, 'SKILL.md')), version, mode,
     mutable: true, source: 'skills/rho/SKILL.md',
     access: { list: ['agent.native'], read: ['agent.native'], write: ['rho --install-skill'] },
     dir: target, files,

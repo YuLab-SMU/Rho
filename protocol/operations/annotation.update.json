@@ -11,6 +11,30 @@
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       },
+      "claim": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "label": {
+                "maxLength": 128,
+                "minLength": 1,
+                "type": "string"
+              },
+              "ttlMs": {
+                "maximum": 900000,
+                "minimum": 1000,
+                "type": "integer"
+              }
+            },
+            "required": [],
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "editMessage": {
         "additionalProperties": false,
         "properties": {
@@ -82,7 +106,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/createOutput_05b07851"
+    "$ref": "shared.json#/definitions/createOutput_130c0a0e"
   },
   "description": "Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message."
 }

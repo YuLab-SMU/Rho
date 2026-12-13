@@ -813,12 +813,14 @@ export async function foundationCli(command: string, args: string[]) {
     if (command === 'service') return serviceCommand(args);
     if (command === 'paths') return pathsCommand(args);
     if (command === 'doctor') {
-      const parsed = parseArgs({ args, options: { repair: { type: 'boolean' }, 'refresh-skills': { type: 'boolean' }, 'check-update': { type: 'boolean' }, scan: { type: 'boolean' }, json: { type: 'boolean' }, bundle: { type: 'string' } } });
+      const parsed = parseArgs({ args, options: { repair: { type: 'boolean' }, 'refresh-skills': { type: 'boolean' }, stub: { type: 'boolean' }, full: { type: 'boolean' }, 'check-update': { type: 'boolean' }, scan: { type: 'boolean' }, json: { type: 'boolean' }, bundle: { type: 'string' } } });
+      if (parsed.values.stub && parsed.values.full) return fail('Choose either --stub or --full with --refresh-skills, not both.', 2);
+      const refreshMode = parsed.values.full ? 'full' : parsed.values.stub ? 'stub' : undefined;
       const doctorOpts = { scan: !!parsed.values.scan, checkUpdate: !!parsed.values['check-update'] };
       const result = parsed.values.repair
         ? await (await import('./foundation.js')).repairFoundation(foundationPaths())
         : parsed.values['refresh-skills']
-          ? { refreshed: (await refreshInstalledRhoSkills(foundationPaths())).refreshed, report: await doctorFoundation(foundationPaths(), doctorOpts) }
+          ? { refreshed: (await refreshInstalledRhoSkills(foundationPaths(), refreshMode ? { mode: refreshMode } : {})).refreshed, report: await doctorFoundation(foundationPaths(), doctorOpts) }
           : await doctorFoundation(foundationPaths(), doctorOpts);
       const diagnosis = 'report' in result ? result.report : result;
       if (parsed.values.bundle) {

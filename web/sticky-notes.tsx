@@ -108,6 +108,18 @@ function deliveryReceipt(thread: any, agentInfo: (p: string) => { name: string; 
       who,
     };
   }
+  const activeClaim = thread.claim && typeof thread.claim.expiresAt === 'string' && Date.parse(thread.claim.expiresAt) > Date.now()
+    ? thread.claim
+    : null;
+  if (activeClaim) {
+    const who = agentInfo(activeClaim.label || activeClaim.principal);
+    return {
+      tone: 'read' as const,
+      shortText: `Claimed by ${activeClaim.label || who.name}`,
+      title: `Claimed by ${activeClaim.label || who.name} (${shortClock(activeClaim.claimedAt)}) · non-blocking advisory lease`,
+      who,
+    };
+  }
   const reads: Array<{ principal: string; at: string; versionRead: number }> = Array.isArray(thread.reads) ? thread.reads : [];
   const latestRead = [...reads].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0];
   if (latestRead) {
@@ -120,10 +132,11 @@ function deliveryReceipt(thread: any, agentInfo: (p: string) => { name: string; 
     };
   }
   if (thread.handoff?.requestedAt) {
+    const epochPart = typeof thread.handoff.epoch === 'number' ? ` · epoch ${thread.handoff.epoch}` : '';
     return {
       tone: 'handed' as const,
       shortText: 'Sent to Agent',
-      title: 'Handed to Agent · waiting to be read',
+      title: `Handed to Agent${epochPart} · waiting to be read`,
       who: null,
     };
   }

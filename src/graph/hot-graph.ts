@@ -582,6 +582,8 @@ export class HotWorkGraph {
       const compactNotes = rankedOpenNotes.slice(0, maxOpenNotes).map(n => ({
         annotationId: n.annotationId,
         handedOff: n.handedOff,
+        ...(typeof n.handoffEpoch === 'number' ? { handoffEpoch: n.handoffEpoch } : {}),
+        ...(n.claim ? { claim: { principal: n.claim.principal, ...(n.claim.label ? { label: n.claim.label } : {}), expiresAt: n.claim.expiresAt } } : {}),
         unread: n.unread,
         anchorSummary: clipText(n.anchorSummary, 96),
         ...(n.path ? { path: n.path } : {}),
@@ -1313,7 +1315,9 @@ export class HotWorkGraph {
       const tag = note.handedOff ? (note.unread ? '[HANDED-OFF,UNREAD] ' : '[HANDED-OFF] ') : note.unread ? '[UNREAD] ' : '';
       const resTag = note.resource ? `, res=${note.resource.id.slice(0, 8)}@${note.resource.version.slice(0, 8)}` : '';
       const vTag = typeof note.version === 'number' ? `, v=${note.version}` : '';
-      const anchor = `${clipText(note.anchorSummary, 96)}${resTag}${vTag}`;
+      const epochTag = note.handedOff && typeof note.handoffEpoch === 'number' ? `, epoch=${note.handoffEpoch}` : '';
+      const claimTag = note.claim ? `, claimed=${note.claim.label || note.claim.principal}` : '';
+      const anchor = `${clipText(note.anchorSummary, 96)}${resTag}${vTag}${epochTag}${claimTag}`;
       const cleanPreview = redactSecrets(note.preview);
       let appended = false;
       for (const maxChars of previewSteps) {

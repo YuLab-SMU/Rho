@@ -490,28 +490,37 @@ async function shippedRhoSkillFiles(): Promise<{ root: string; files: Map<string
 
 export async function inspectInstalledRhoSkills(paths: FoundationPaths, manifest: FoundationManifest | null) {
   const shipped = await shippedRhoSkillFiles();
-  if (!shipped) return { checked: [] as { dir: string; state: 'current' | 'stale'; missingFiles: string[]; changedFiles: string[] }[], stale: [] as string[] };
+  if (!shipped) return { checked: [] as { dir: string; mode: 'stub' | 'full'; state: 'current' | 'stale'; missingFiles: string[]; changedFiles: string[] }[], stale: [] as string[] };
+  const activeVersion = (await packageIdentity())?.version ?? '0.0.0';
+  const { isThinSkillStubText, renderThinRhoSkillStub, renderThinRhoSkillReferencesIndex } = await import('./skills-cli.js');
+  const expectedStubFiles = new Map<string, string>([
+    ['SKILL.md', digest(renderThinRhoSkillStub(activeVersion))],
+    ['references/README.md', digest(await renderThinRhoSkillReferencesIndex(activeVersion))],
+  ]);
   const candidates = new Set<string>([
     path.join(paths.home, '.claude', 'skills', 'rho'),
     path.join(paths.home, '.codex', 'skills', 'rho'),
     path.join(paths.home, '.agents', 'skills', 'rho'),
     path.join(paths.home, '.gemini', 'antigravity', 'skills', 'rho'),
     path.join(paths.home, '.cursor', 'skills', 'rho'),
+    path.join(paths.home, '.config', 'opencode', 'skills', 'rho'),
     ...(manifest?.skills ?? []).map(dir => path.resolve(dir)),
   ]);
-  const checked: { dir: string; state: 'current' | 'stale'; missingFiles: string[]; changedFiles: string[] }[] = [];
+  const checked: { dir: string; mode: 'stub' | 'full'; state: 'current' | 'stale'; missingFiles: string[]; changedFiles: string[] }[] = [];
   for (const dir of candidates) {
     const skillText = await fs.readFile(path.join(dir, 'SKILL.md'), 'utf8').catch(() => null);
     if (!skillText) continue;
     const named = skillText.match(/^name:\s*(\S+)\s*$/m)?.[1];
     if (named !== 'rho') continue;
+    const mode: 'stub' | 'full' = isThinSkillStubText(skillText) ? 'stub' : 'full';
+    const expected = mode === 'stub' ? expectedStubFiles : shipped.files;
     const missingFiles: string[] = [], changedFiles: string[] = [];
-    for (const [rel, expectedDigest] of shipped.files) {
+    for (const [rel, expectedDigest] of expected) {
       const actual = await fs.readFile(path.join(dir, rel)).catch(() => null);
       if (!actual) missingFiles.push(rel);
       else if (digest(actual) !== expectedDigest) changedFiles.push(rel);
     }
-    checked.push({ dir, state: missingFiles.length || changedFiles.length ? 'stale' : 'current', missingFiles, changedFiles });
+    checked.push({ dir, mode, state: missingFiles.length || changedFiles.length ? 'stale' : 'current', missingFiles, changedFiles });
   }
   return { checked, stale: checked.filter(item => item.state === 'stale').map(item => item.dir) };
 }
@@ -762,15 +771,16 @@ export async function repairFoundation(paths: FoundationPaths, diagnosis?: Await
   return { repaired, report: await doctorFoundation(paths) };
 }
 
-export async function refreshInstalledRhoSkills(paths = foundationPaths()) {
+export async function refreshInstalledRhoSkills(paths = foundationPaths(), options: { mode?: 'stub' | 'full' } = {}) {
   const manifest = await readFoundationJson<FoundationManifest | null>(paths.manifest, null);
   const installedSkills = await inspectInstalledRhoSkills(paths, manifest);
   const refreshed: string[] = [];
-  if (installedSkills.stale.length) {
+  const targets = installedSkills.checked.filter(item => item.state === 'stale' || (options.mode && item.mode !== options.mode));
+  if (targets.length) {
     const activeVersion = (await packageIdentity())?.version ?? '0.0.0';
     const { installSkill } = await import('./background.js');
-    for (const dir of installedSkills.stale) {
-      await installSkill(dir, activeVersion).then(() => refreshed.push(dir), () => {});
+    for (const item of targets) {
+      await installSkill(item.dir, activeVersion, { mode: options.mode ?? item.mode }).then(() => refreshed.push(item.dir), () => {});
     }
   }
   return { checked: installedSkills.checked, refreshed };

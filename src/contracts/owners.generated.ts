@@ -16,6 +16,73 @@ export interface OwnerContractSnapshot {
   readonly selected: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly provenance: Readonly<Record<string, OwnerContractProvenance>>;
 }
+const _s_0642b16617: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "content": { "type": "string" },
+    "digest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+    "version": { "minimum": 1, "type": "integer" }
+  },
+  "required": ["version", "digest", "content"],
+  "type": "object"
+};
+const _s_dd6bd4ea8f: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "at": { "format": "date-time", "type": "string" },
+    "bindingId": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+    "contextId": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+    "deliveryId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+    "fetchId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+    "nativeToolUseId": { "anyOf": [{ "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" }, { "type": "null" }] },
+    "observation": { "enum": ["owner-served", "client-tool-returned"] },
+    "principal": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+    "receiptId": { "pattern": "^[a-f0-9]{64}$", "type": "string" }
+  },
+  "required": [
+    "receiptId",
+    "fetchId",
+    "deliveryId",
+    "contextId",
+    "bindingId",
+    "principal",
+    "observation",
+    "nativeToolUseId",
+    "at"
+  ],
+  "type": "object"
+};
+const _s_074f31bb0a: unknown = { "items": _s_dd6bd4ea8f, "maxItems": 128, "minItems": 0, "type": "array" };
+const _s_0ba9351925: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "additionalProperties": false,
+      "properties": { "mimeType": { "minLength": 1, "type": "string" } },
+      "required": ["mimeType"],
+      "type": "object"
+    },
+    "kind": { "const": "file" },
+    "path": { "minLength": 1, "type": "string" }
+  },
+  "required": ["path", "kind", "format"],
+  "type": "object"
+};
+const _s_0c3368ff35: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "caller": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+    "requestId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" }
+  },
+  "required": ["caller", "requestId"],
+  "type": "object"
+};
+const _s_0fa6368445: unknown = {
+  "changeId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+  "documentId": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+  "expectedRevision": { "minimum": 0, "type": "integer" },
+  "expectedVersion": { "minimum": 1, "type": "integer" }
+};
 const _s_1056da899c: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -23,6 +90,39 @@ const _s_1056da899c: unknown = {
     "version": { "pattern": "^[a-f0-9]{64}$", "type": "string" }
   },
   "required": ["id", "version"],
+  "type": "object"
+};
+const _s_a20f97c52b: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "dirty": { "type": "boolean" },
+    "documentId": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+    "kind": { "const": "buffer" },
+    "path": { "maxLength": 4096, "minLength": 1, "type": "string" },
+    "version": { "minimum": 1, "type": "integer" }
+  },
+  "required": ["kind", "documentId", "version", "path", "dirty"],
+  "type": "object"
+};
+const _s_12443c96fc: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "at": { "format": "date-time", "type": "string" },
+    "author": { "maxLength": 128, "minLength": 1, "type": "string" },
+    "draft": {
+      "additionalProperties": false,
+      "properties": {
+        "sha256": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+        "source": _s_a20f97c52b,
+        "text": { "maxLength": 1048576, "type": "string" }
+      },
+      "required": ["source", "sha256", "text"],
+      "type": "object"
+    },
+    "id": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+    "replyTo": { "pattern": "^[a-f0-9]{64}$", "type": "string" }
+  },
+  "required": ["id", "author", "at", "draft"],
   "type": "object"
 };
 const _s_3fefa0745a: unknown = {
@@ -176,18 +276,6 @@ const _s_f2069dfa2c: unknown = {
   ]
 };
 const _s_e60e39d986: unknown = { "items": _s_1056da899c, "maxItems": 16, "type": "array", "uniqueItems": true };
-const _s_a20f97c52b: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "dirty": { "type": "boolean" },
-    "documentId": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-    "kind": { "const": "buffer" },
-    "path": { "maxLength": 4096, "minLength": 1, "type": "string" },
-    "version": { "minimum": 1, "type": "integer" }
-  },
-  "required": ["kind", "documentId", "version", "path", "dirty"],
-  "type": "object"
-};
 const _s_68ad445c3e: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -233,11 +321,28 @@ const _s_d896778a83: unknown = {
     }
   ]
 };
-const _s_05b0785125: unknown = {
+const _s_130c0a0e40: unknown = {
   "additionalProperties": false,
   "properties": {
     "anchor": _s_f2069dfa2c,
     "annotationId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+    "claim": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "claimedAt": { "format": "date-time", "type": "string" },
+            "expiresAt": { "format": "date-time", "type": "string" },
+            "label": { "maxLength": 128, "minLength": 1, "type": "string" },
+            "principal": { "minLength": 1, "type": "string" },
+            "ttlMs": { "maximum": 900000, "minimum": 1000, "type": "integer" }
+          },
+          "required": ["principal", "claimedAt", "expiresAt"],
+          "type": "object"
+        },
+        { "type": "null" }
+      ]
+    },
     "decisions": {
       "items": {
         "additionalProperties": false,
@@ -264,6 +369,7 @@ const _s_05b0785125: unknown = {
         {
           "additionalProperties": false,
           "properties": {
+            "epoch": { "minimum": 1, "type": "integer" },
             "requestedAt": { "format": "date-time", "type": "string" },
             "requestedBy": { "minLength": 1, "type": "string" },
             "targetConversationId": { "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }] }
@@ -275,6 +381,7 @@ const _s_05b0785125: unknown = {
       ]
     },
     "kind": { "enum": ["question", "note", "explanation"] },
+    "lastHandoffEpoch": { "minimum": 1, "type": "integer" },
     "messages": {
       "items": {
         "additionalProperties": false,
@@ -377,94 +484,6 @@ const _s_05b0785125: unknown = {
     "version": { "minimum": 1, "type": "integer" }
   },
   "required": ["annotationId", "version", "anchor", "source", "messages", "receipts", "retainedFromVersion"],
-  "type": "object"
-};
-const _s_0642b16617: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "content": { "type": "string" },
-    "digest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-    "version": { "minimum": 1, "type": "integer" }
-  },
-  "required": ["version", "digest", "content"],
-  "type": "object"
-};
-const _s_dd6bd4ea8f: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "at": { "format": "date-time", "type": "string" },
-    "bindingId": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-    "contextId": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-    "deliveryId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
-    "fetchId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
-    "nativeToolUseId": { "anyOf": [{ "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" }, { "type": "null" }] },
-    "observation": { "enum": ["owner-served", "client-tool-returned"] },
-    "principal": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
-    "receiptId": { "pattern": "^[a-f0-9]{64}$", "type": "string" }
-  },
-  "required": [
-    "receiptId",
-    "fetchId",
-    "deliveryId",
-    "contextId",
-    "bindingId",
-    "principal",
-    "observation",
-    "nativeToolUseId",
-    "at"
-  ],
-  "type": "object"
-};
-const _s_074f31bb0a: unknown = { "items": _s_dd6bd4ea8f, "maxItems": 128, "minItems": 0, "type": "array" };
-const _s_0ba9351925: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "format": {
-      "additionalProperties": false,
-      "properties": { "mimeType": { "minLength": 1, "type": "string" } },
-      "required": ["mimeType"],
-      "type": "object"
-    },
-    "kind": { "const": "file" },
-    "path": { "minLength": 1, "type": "string" }
-  },
-  "required": ["path", "kind", "format"],
-  "type": "object"
-};
-const _s_0c3368ff35: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "caller": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
-    "requestId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" }
-  },
-  "required": ["caller", "requestId"],
-  "type": "object"
-};
-const _s_0fa6368445: unknown = {
-  "changeId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
-  "documentId": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-  "expectedRevision": { "minimum": 0, "type": "integer" },
-  "expectedVersion": { "minimum": 1, "type": "integer" }
-};
-const _s_12443c96fc: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "at": { "format": "date-time", "type": "string" },
-    "author": { "maxLength": 128, "minLength": 1, "type": "string" },
-    "draft": {
-      "additionalProperties": false,
-      "properties": {
-        "sha256": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-        "source": _s_a20f97c52b,
-        "text": { "maxLength": 1048576, "type": "string" }
-      },
-      "required": ["source", "sha256", "text"],
-      "type": "object"
-    },
-    "id": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-    "replyTo": { "pattern": "^[a-f0-9]{64}$", "type": "string" }
-  },
-  "required": ["id", "author", "at", "draft"],
   "type": "object"
 };
 const _s_16ed0377af: unknown = {
@@ -3642,6 +3661,7 @@ export const ownerContracts: OwnerContractSnapshot = {
             "changeId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
             "draft": _s_b15b847406,
             "expectedVersion": { "minimum": 1, "type": "integer" },
+            "handoffEpoch": { "minimum": 1, "type": "integer" },
             "replyTo": { "minLength": 1, "type": "string" },
             "resources": _s_e60e39d986,
             "text": { "maxLength": 32768, "minLength": 1, "type": "string" }
@@ -3654,6 +3674,20 @@ export const ownerContracts: OwnerContractSnapshot = {
           "properties": {
             "annotationId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
             "changeId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+            "claim": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "label": { "maxLength": 128, "minLength": 1, "type": "string" },
+                    "ttlMs": { "maximum": 900000, "minimum": 1000, "type": "integer" }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                { "type": "null" }
+              ]
+            },
             "editMessage": {
               "additionalProperties": false,
               "properties": {
@@ -3685,8 +3719,8 @@ export const ownerContracts: OwnerContractSnapshot = {
         }
       },
       "outputs": {
-        "annotation.create": _s_05b0785125,
-        "annotation.decide": _s_05b0785125,
+        "annotation.create": _s_130c0a0e40,
+        "annotation.decide": _s_130c0a0e40,
         "annotation.delete": {
           "additionalProperties": false,
           "properties": {
@@ -3696,10 +3730,10 @@ export const ownerContracts: OwnerContractSnapshot = {
           "required": ["annotationId", "deleted"],
           "type": "object"
         },
-        "annotation.list": { "items": _s_05b0785125, "type": "array" },
-        "annotation.read": _s_05b0785125,
-        "annotation.reply": _s_05b0785125,
-        "annotation.update": _s_05b0785125
+        "annotation.list": { "items": _s_130c0a0e40, "type": "array" },
+        "annotation.read": _s_130c0a0e40,
+        "annotation.reply": _s_130c0a0e40,
+        "annotation.update": _s_130c0a0e40
       }
     },
     "console": {
@@ -4961,10 +4995,10 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.5.2",
       "entry": "./contract",
       "entryPath": "@rho-workspace/plugin-annotations/dist/contract.js",
-      "entrySha256": "38b20b821625ef4b45f30da356f1797ad876cbb36b899dc8672f93dcf108a091",
+      "entrySha256": "886a3e9af80eb63af353e463ee8ea230b2a834ded699ab4e705e9ea20163ac16",
       "exports": {
-        "inputs": "6e5e95dcf3eb7c7ec215a2be2f090c0737c8172205cfd89a05221ef1a20467ae",
-        "outputs": "a146f39bee6fc746056ec6a93659b198d2bb4a090871c7045579eea0d57e1c9b"
+        "inputs": "468781562ea45d42f56eef95efd3ff66d4553f4b23a6bf3c80edb2cb0c4848e0",
+        "outputs": "1b1dc8584b1502b65e4ee699e7e3cb1e9308d1c74cf095d943f73e60597c4084"
       }
     },
     "console": {

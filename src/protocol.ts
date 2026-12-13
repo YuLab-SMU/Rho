@@ -121,10 +121,11 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
       items: obj({
         annotationId: changeId,
         expectedVersion: positive,
+        handoffEpoch: positive,
         text: { type: 'string', minLength: 1, maxLength: 16384 },
         changeId,
         replyTo: changeId,
-      }, ['annotationId', 'expectedVersion', 'text']),
+      }, ['annotationId', 'text']),
     },
   }, ['projectId', 'changeId', 'title']),
   // One run as ordinary files in a new folder, with where they came from and what was checked.

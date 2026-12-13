@@ -611,6 +611,7 @@ export class RhoService {
     // capabilities (such as graph.read and read-only skill.list/skill.read) without rotating tokens.
     if (earlierUrl && earlierUrl !== this.url) await this.followAddress(earlierUrl);
     await this.reconcileAgentGrants();
+    await this.conversations.reconcileAfterProcessLoss(this.state.projects);
     await this.hosts.reattachSupervisedProjects(this.state.projects);
     return this;
     } catch (e) {
@@ -1472,10 +1473,16 @@ export class RhoService {
         for (let i = 0; i < b.replies.length; i++) {
           const item = b.replies[i]!;
           const replyChangeId = item.changeId ?? `${b.changeId}:r${i + 1}`.slice(0, 128);
+          let expectedVersion = item.expectedVersion;
+          if (!Number.isSafeInteger(expectedVersion)) {
+            const currentNote = await annotations.read(item.annotationId);
+            expectedVersion = currentNote.version;
+          }
           const replied = await annotations.reply(
             {
               annotationId: item.annotationId,
-              expectedVersion: item.expectedVersion,
+              expectedVersion,
+              ...(item.handoffEpoch !== undefined ? { handoffEpoch: item.handoffEpoch } : {}),
               ...(item.replyTo ? { replyTo: item.replyTo } : {}),
               changeId: replyChangeId,
               text: item.text,
@@ -1554,6 +1561,8 @@ export class RhoService {
           ? 'Rho continues DeepSeek Harness sessions through Harness\'s ACP command. Add DeepSeek Harness under Agents in Rho, or continue in Harness. Nothing was sent.'
           : listed.producer === 'antigravity'
           ? 'Rho reads Antigravity sessions as read-only history. Continue this session in Antigravity. Nothing was sent.'
+          : listed.producer === 'opencode'
+          ? 'Rho reads OpenCode sessions as read-only history. Continue in OpenCode or start a new OpenCode ACP conversation in Rho. Nothing was sent.'
           : 'Rho cannot continue this Agent\'s sessions. Nothing was sent.');
         requireThat(!listed.conversationId, 'conflict', 'This session already continues as a conversation here. Open it to send your message.');
         requireThat(!b.continue.copy || listed.producer !== 'dsh', 'condition', 'DeepSeek Harness cannot copy a session. Continue it in place once it is not answering. Nothing was sent.');
@@ -2106,6 +2115,7 @@ export class RhoService {
         : a.kind === 'table'
           ? (a.columns?.length ? `column ${a.columns.join(', ')}` : a.entities?.length ? `rows ${a.entities.slice(0, 3).join(', ')}` : a.filter ? `filter ${a.filter.column}` : 'table')
           : a.kind === 'figure' ? (a.label || 'plot marks') : a.kind === 'media' ? (a.label || 'image region') : 'file';
+      const activeClaim = t.claim && typeof t.claim.expiresAt === 'string' && Date.parse(t.claim.expiresAt) > Date.now() ? t.claim : undefined;
       hits.push({
         annotationId: t.annotationId,
         version: t.version,
@@ -2115,6 +2125,8 @@ export class RhoService {
         preview,
         unread,
         handedOff: !!t.handoff,
+        ...(t.handoff ? { handoffEpoch: typeof t.handoff.epoch === 'number' ? t.handoff.epoch : 1 } : {}),
+        ...(activeClaim ? { claim: activeClaim } : {}),
       });
       if (hits.length >= 8) break;
     }

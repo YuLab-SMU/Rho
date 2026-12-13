@@ -75,7 +75,7 @@ test('buildStudioAgents merges concurrent live sessions and external MCP/CLI Age
     [
       ['Claude Code', 'waiting-input', 'Allow writing results/plot.png'],
       ['Antigravity', 'operating', 'Reading analyze.R'],
-      ['opencode', 'operating', 'Ran notebook cell'],
+      ['OpenCode', 'operating', 'Ran notebook cell'],
       ['Claude Code', 'operating', 'Opened analyze.R'],
       ['Codex', 'rejected', 'Refused · Edited project-notes.md'],
       ['hermes-agent', 'waiting', 'Waiting for first call'],
@@ -117,7 +117,7 @@ test('buildStudioAgents merges concurrent live sessions and external MCP/CLI Age
   assert.deepEqual(onNotes.map(p => [p.agentName, p.verb, p.warn]), [['Codex', 'Refused', true]]);
 
   const onNb = presences.filter(p => p.viewId === 'v-nb');
-  assert.deepEqual(onNb.map(p => [p.agentName, p.verb, p.live]), [['opencode', 'Running', true]]);
+  assert.deepEqual(onNb.map(p => [p.agentName, p.verb, p.live]), [['OpenCode', 'Running', true]]);
 });
 
 test('stale external file calls and idle Agents clear out of Studio attention items and tab presences', () => {

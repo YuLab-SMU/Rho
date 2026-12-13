@@ -9,7 +9,7 @@ export interface WorkSession {
   id: string; title: string; agent: string; state: string; lastAt: string; version: string;
   owned?: Owned; external?: Summary;
 }
-export const workAgent = (name: string) => name === 'dsh' ? 'DeepSeek Harness' : name === 'codex' ? 'Codex' : name === 'claude-code' ? 'Claude Code' : name === 'antigravity' ? 'Antigravity' : name === 'acp' ? 'Agent' : name;
+export const workAgent = (name: string) => name === 'dsh' ? 'DeepSeek Harness' : name === 'codex' ? 'Codex' : name === 'claude-code' ? 'Claude Code' : name === 'antigravity' ? 'Antigravity' : name === 'opencode' ? 'OpenCode' : name === 'acp' ? 'Agent' : name;
 
 // A native session continued here is one session, not an outside copy beside a Rho copy.
 // Trashed conversations do not reappear through their native records.

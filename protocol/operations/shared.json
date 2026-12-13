@@ -3107,7 +3107,7 @@
       ],
       "type": "object"
     },
-    "createOutput_05b07851": {
+    "createOutput_130c0a0e": {
       "additionalProperties": false,
       "properties": {
         "anchor": {
@@ -3116,6 +3116,46 @@
         "annotationId": {
           "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
           "type": "string"
+        },
+        "claim": {
+          "anyOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "claimedAt": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "expiresAt": {
+                  "format": "date-time",
+                  "type": "string"
+                },
+                "label": {
+                  "maxLength": 128,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "principal": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "ttlMs": {
+                  "maximum": 900000,
+                  "minimum": 1000,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "principal",
+                "claimedAt",
+                "expiresAt"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "decisions": {
           "items": {
@@ -3181,6 +3221,10 @@
             {
               "additionalProperties": false,
               "properties": {
+                "epoch": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
                 "requestedAt": {
                   "format": "date-time",
                   "type": "string"
@@ -3218,6 +3262,10 @@
             "note",
             "explanation"
           ]
+        },
+        "lastHandoffEpoch": {
+          "minimum": 1,
+          "type": "integer"
         },
         "messages": {
           "items": {

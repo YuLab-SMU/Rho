@@ -1672,6 +1672,13 @@ export interface RhoSharedReceipt {
 export interface RhoSharedCreateOutput {
   anchor: RhoSharedAnchor;
   annotationId: string;
+  claim?: {
+    claimedAt: string;
+    expiresAt: string;
+    label?: string;
+    principal: string;
+    ttlMs?: number;
+  } | null;
   /**
    * @maxItems 256
    */
@@ -1688,11 +1695,13 @@ export interface RhoSharedCreateOutput {
     version: number;
   }[];
   handoff?: {
+    epoch?: number;
     requestedAt: string;
     requestedBy: string;
     targetConversationId?: string | null;
   } | null;
   kind?: 'question' | 'note' | 'explanation';
+  lastHandoffEpoch?: number;
   /**
    * @minItems 1
    * @maxItems 256
@@ -3698,6 +3707,7 @@ export interface AnnotationReplyInput1 {
   changeId: string;
   draft?: RhoSharedDraft;
   expectedVersion: number;
+  handoffEpoch?: number;
   projectId: string;
   replyTo?: string;
   resources?: RhoSharedResources;
@@ -3710,6 +3720,10 @@ export interface AnnotationReplyInput1 {
 export interface AnnotationUpdateInput {
   annotationId: string;
   changeId: string;
+  claim?: {
+    label?: string;
+    ttlMs?: number;
+  } | null;
   editMessage?: {
     messageId: string;
     text: string;
@@ -5637,7 +5651,8 @@ export interface NotesAppendInput {
   replies?: {
     annotationId: string;
     changeId?: string;
-    expectedVersion: number;
+    expectedVersion?: number;
+    handoffEpoch?: number;
     replyTo?: string;
     text: string;
   }[];

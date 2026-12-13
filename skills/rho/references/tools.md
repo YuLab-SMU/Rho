@@ -2,7 +2,8 @@
 
 Six MCP tools reach a default-granted project: `rho_graph_read` for zero-round-trip orientation on the project's layered work graph, `rho_visual_read` for read-only Agent Visual Lens inspection (synced live browser tab or warm headless tree + multimodal image), plus the progressive-disclosure loop `rho_index`, `rho_resolve`, `rho_call`, `rho_read`.
 
-There are two Skill operation families. `skill.list` and `skill.read` expose immutable application and provider Skills (`rho.work-graph`, `rho.capture`, `rho.studio-layout`, `rho.analysis-run`, `kernel.session`, etc.). `skills.list`, `skills.read`, `skills.change` and `skills.undo` expose the mutable project Skill store (`.claude/skills/`). On a default layered connection, immutable operation Skills are reachable three ways from the same canonical source:
+There are two Skill operation families. `skill.list` and `skill.read` expose immutable application and provider Skills (`rho.work-graph`, `rho.capture`, `rho.studio-layout`, `rho.analysis-run`, `kernel.session`, etc.). `skills.list`, `skills.read`, `skills.change` and `skills.undo` expose the mutable project Skill store (`.claude/skills/`). On a default layered connection, immutable operation Skills are reachable four ways from the same canonical source:
+- cold and zero-daemon from shell via `rho skills list` / `rho skills get <id> [--reference <topic>]`;
 - automatically bundled with resolved contracts via `rho_resolve`;
 - directly via SEP-2640 `skills/list` & `skills/get` (or `rho tool skills [SKILL_ID] --as NAME` from a shell);
 - via `skill.list` / `skill.read` through `rho_call`.

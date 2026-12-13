@@ -57,7 +57,8 @@ For an Agent:
   rho tool index --as NAME                   call the same tools from your shell now (rho tool --help)
   rho graph digest [PROJECT_FOLDER]          print the bounded work-graph digest or inspect lineage (rho graph --help)
   rho visual tree [PROJECT_FOLDER]           inspect live or rendered WebUI visual tree and screenshots (rho visual --help)
-  rho --install-skill SKILL_DIRECTORY        install the Rho Agent Skill this version ships
+  rho skills list|get [ID] [--reference R]   read version-matched Rho Skills and references locally (zero-daemon)
+  rho --install-skill SKILL_DIRECTORY [--full|--stub]  install Rho's thin anti-drift Skill stub (or --full static copy)
 
 Start Rho using ~/.rho as the default project root, silently adopting existing ~/Rho/projects entries:
   rho
@@ -114,7 +115,7 @@ async function harnessAcp() {
   return undefined;
 }
 const options = { example: { type: 'string' }, profile: { type: 'string' }, 'verify-evidence': { type: 'string' }, acp: { type: 'string' }, 'acp-agent': { type: 'string' }, root: { type: 'string' }, 'state-dir': { type: 'string' }, core: { type: 'string' }, rscript: { type: 'string' }, python: { type: 'string' }, 'terminal-shell': { type: 'string' }, ssh: { type: 'string' }, serverctl: { type: 'string' }, claude: { type: 'string' }, codex: { type: 'string' }, 'agent-backend': { type: 'string' }, 'acp-command': { type: 'string' }, port: { type: 'string' }, limits: { type: 'string' }, plugins: { type: 'string' }, pair: { type: 'string' }, open: { type: 'boolean' }, background: { type: 'boolean' }, status: { type: 'boolean' }, 'install-skill': { type: 'string' }, version: { type: 'boolean' },
-  grant: { type: 'string' }, project: { type: 'string' }, 'project-id': { type: 'string' }, session: { type: 'string' }, agent: { type: 'string' }, mcp: { type: 'string' }, stop: { type: 'boolean' }, 'stop-sessions': { type: 'boolean' }, 'no-keep-sessions': { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } as const;
+  grant: { type: 'string' }, project: { type: 'string' }, 'project-id': { type: 'string' }, session: { type: 'string' }, agent: { type: 'string' }, mcp: { type: 'string' }, stop: { type: 'boolean' }, 'stop-sessions': { type: 'boolean' }, 'no-keep-sessions': { type: 'boolean' }, full: { type: 'boolean' }, stub: { type: 'boolean' }, json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } as const;
 async function configuredState(values: { ['state-dir']?: string; profile?: string }) {
   if (values['state-dir']) return path.resolve(values['state-dir']);
   if (values.profile) {
@@ -158,6 +159,8 @@ if (command === 'restart') {
   process.exitCode = await (await import('./graph/cli.js')).graphCli(process.argv.slice(3));
 } else if (process.argv[2] === 'visual') {
   process.exitCode = await (await import('./visual/cli.js')).visualCli(process.argv.slice(3));
+} else if (process.argv[2] === 'skills') {
+  process.exitCode = await (await import('./skills-cli.js')).skillsCli(process.argv.slice(3));
 } else if (process.argv[2] === 'capture') {
   process.exitCode = await (await import('./capture-cli.js')).captureCli(process.argv.slice(3));
 } else {
@@ -180,7 +183,9 @@ if (values.status) {
 if (values['install-skill'] !== undefined) {
   const { installSkill } = await import('./background.js');
   if (!values['install-skill']) { process.stderr.write('Give --install-skill the skills folder to install into, such as ~/.claude/skills/rho.\n'); process.exit(2); }
-  try { process.stdout.write(JSON.stringify(await installSkill(values['install-skill'], await version())) + '\n'); process.exit(0); }
+  if (values.full && values.stub) { process.stderr.write('Choose either --stub (default) or --full with --install-skill, not both.\n'); process.exit(2); }
+  const mode = values.full ? 'full' : 'stub';
+  try { process.stdout.write(JSON.stringify(await installSkill(values['install-skill'], await version(), { mode })) + '\n'); process.exit(0); }
   catch (error) { process.stderr.write((error instanceof Error ? error.message : String(error)) + '\n'); process.exit(1); }
 }
 if (values.stop) {

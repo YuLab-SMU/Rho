@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 300920,
-    "sha256": "101e25d82c1af4334f563d882545ac28634fce88651eea1375f45ccf6bdb7642"
+    "bytes": 302205,
+    "sha256": "f049dfef0fafbbc5324bd97b4a1ba4947b848c4ac1ab47c867ec1466794e6d0c"
   },
   "operations": {
     "action.cancel": {
@@ -91,13 +91,13 @@
       "summary": "annotation.create",
       "path": "operations/annotation.create.json",
       "bytes": 1429,
-      "sha256": "cf7693749ed27b91ac593be6094b354d1a15ba40aaa423a3c77961f272e2b713"
+      "sha256": "ee9b3e2d2b86269ae7accd568cc893caf03b17595a113db33f50594b43bf184f"
     },
     "annotation.decide": {
       "summary": "annotation.decide",
       "path": "operations/annotation.decide.json",
       "bytes": 1412,
-      "sha256": "fa80a1b7a20b9907586dcdc0fe5977082895bf95dcef8236499f4a42cd6b3c3d"
+      "sha256": "9256071f03c5fab01cbd88d17861d61ec763eb7eb0ccd13d68c41d77407ae688"
     },
     "annotation.delete": {
       "summary": "Remove a sticky note thread from the workspace. A person in the browser may remove any sticky note; an Agent may remove only an un-replied sticky note it authored itself.",
@@ -109,25 +109,25 @@
       "summary": "annotation.list",
       "path": "operations/annotation.list.json",
       "bytes": 269,
-      "sha256": "65b7977c33a8072121fe63d3210a40f5413ea253655ecfef8d642984d19bed09"
+      "sha256": "d0f9e6fd7729b4f5cbd36d9670180a5b7dda3cb655e9e3137dda78d9ddec5bf1"
     },
     "annotation.read": {
       "summary": "annotation.read",
       "path": "operations/annotation.read.json",
       "bytes": 225,
-      "sha256": "3238f5be4e169b5992d196f3e02f8009cfb2b96bc166c5c5f65b314aa0fe594c"
+      "sha256": "0cc7edd0bb65ef3001ed6b0bf17d6e79258886dfea10c802504767fa38cc95c8"
     },
     "annotation.reply": {
       "summary": "annotation.reply",
       "path": "operations/annotation.reply.json",
-      "bytes": 1262,
-      "sha256": "1fbad966dd9083b7dde74b3116a930b50102116bd5fbf5196231961371fe41e2"
+      "bytes": 1343,
+      "sha256": "52ac6bd71de9c040c5336bf186798f363264c81932bb225eaff1d7c38e553cb5"
     },
     "annotation.update": {
       "summary": "Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message.",
       "path": "operations/annotation.update.json",
-      "bytes": 2041,
-      "sha256": "0c67e8247de22557dfd498389dc377308c96d5abc82e0f4cc5d47239694dbc2e"
+      "bytes": 2599,
+      "sha256": "077c9cf074042a36a73bd7d22201b407aabc860d3e4065dc4b350b783562d1e3"
     },
     "artifact.check": {
       "summary": "Verify the selected completion inventory and file bytes only; domain check reports remain project resources.",
@@ -720,8 +720,8 @@
     "notes.append": {
       "summary": "Atomically append or update only your own `<!-- rho:session <id> -->` section in project-notes.md through the shared document buffer (zero prior full-file read, preserving human unsaved edits and undo stack), optionally submitting open sticky-note replies in the same call.",
       "path": "operations/notes.append.json",
-      "bytes": 4684,
-      "sha256": "15540ddb9f90748616a4856b92947d856f4afb6809a1c72ae9982316a4f10be4"
+      "bytes": 4758,
+      "sha256": "38c37d566bca9761ee78752c862d05dab20c9009d96b5be6cbdd33754ac9a50d"
     },
     "object.read": {
       "summary": "Read a bounded exported JSON object snapshot, not live R memory.",
