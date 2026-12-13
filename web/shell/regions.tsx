@@ -12,7 +12,7 @@ type Tabs = Extract<Region, { kind: 'tabs' }>;
 export interface TabRender { title: (id: string) => ReactNode; icon?: (id: string) => ReactNode; label: (id: string) => string; name?: (id: string) => string; container: (id: string) => HTMLElement }
 // What the person can do with a group's tabs besides choosing one: close a tab, open its menu,
 // rename a tab in place, add a view into the group, maximize the group, and move the whole group by its empty strip.
-export interface TabTools { close?: (id: string) => void; rename?: (id: string, nextTitle: string) => void; canRename?: (id: string) => boolean; menu?: (id: string) => MenuItem[]; add?: () => ReactNode; movable?: boolean; maximized?: boolean; onMaximize?: () => void }
+export interface TabTools { close?: (id: string) => void; rename?: (id: string, nextTitle: string) => void; canRename?: (id: string) => boolean; menu?: (id: string) => MenuItem[]; add?: () => ReactNode; movable?: boolean; maximized?: boolean; onMaximize?: () => void; popOut?: (id: string) => void; popOutLabel?: string; dockBack?: (id: string) => void }
 export interface GhostTabItem {
   previewId: string;
   title: string;
@@ -373,6 +373,8 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
         <DraggableGroupFill groupId={group.id} movable={movable} maximized={tools?.maximized} onMaximize={tools?.onMaximize} />
       </div>
       <div className="shell-pane-actions">
+        {tools?.dockBack && selected && <button className="shell-pane-action" aria-label={'Dock ' + render.label(selected) + ' back to main window'} title="Dock back to main window" onClick={() => tools.dockBack!(selected)}><Icon name="dock-back" size={14} /></button>}
+        {!tools?.dockBack && tools?.popOut && selected && <button className="shell-pane-action" aria-label={'Pop out ' + render.label(selected) + ' to new window'} title={tools.popOutLabel ?? 'Pop out to new window'} onClick={() => tools.popOut!(selected)}><Icon name="pop-out" size={14} /></button>}
         {tools?.menu && selected && <button ref={paneMenuButton} className="shell-pane-action" aria-label={'Split or arrange ' + name} title="Split pane or manage tabs" aria-haspopup="menu" aria-expanded={menu?.from === paneMenuButton.current}
           onClick={event => setMenu(menu?.from === event.currentTarget ? null : { id: selected, at: under(event.currentTarget), from: event.currentTarget })}><Icon name="layout" size={14} /></button>}
         {tools?.onMaximize && (tools.movable || tools.maximized) && (tools.maximized

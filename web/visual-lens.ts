@@ -1,17 +1,19 @@
 import { useEffect, useRef } from 'react';
 import type { BrowserClient } from '../src/browser.js';
 import { extractVisualTreeInBrowser } from '../src/visual/dom-probe.js';
-import type { VisualChrome, VisualPage, VisualPanel, VisualSessionAddress } from '../src/visual/types.js';
+import type { VisualChrome, VisualPage, VisualPanel, VisualSessionAddress, VisualWindowRole } from '../src/visual/types.js';
 import { installVisualBridgeGlobals } from './visual-bridge.js';
 
 const tabStorageKey = 'rho.visual.tab.v1';
 
-function getVisualTabId(): string {
+function getVisualTabId(override?: string | null, role?: VisualWindowRole): string {
+  if (override && /^[A-Za-z0-9._:@-]{4,64}$/.test(override)) return override;
+  const key = role === 'companion' ? 'rho.visual.tab.companion.v1' : tabStorageKey;
   try {
-    const existing = sessionStorage.getItem(tabStorageKey);
+    const existing = sessionStorage.getItem(key);
     if (existing && /^[A-Za-z0-9._:@-]{4,64}$/.test(existing)) return existing;
     const created = 'tab-' + crypto.randomUUID().replace(/-/g, '').slice(0, 16);
-    sessionStorage.setItem(tabStorageKey, created);
+    sessionStorage.setItem(key, created);
     return created;
   } catch {
     return 'tab-' + Math.random().toString(36).slice(2, 14);
@@ -28,6 +30,8 @@ export interface VisualLensSyncOptions {
   panel?: VisualPanel;
   replayAt?: number | null;
   chrome: VisualChrome;
+  windowRole?: VisualWindowRole;
+  tabIdOverride?: string | null;
   note?: string | null;
   lines?: string | null;
   revisionKey: string;
@@ -38,10 +42,12 @@ export interface VisualLensSyncOptions {
 // and never runs inside headless capture/visual render tabs (`navigator.webdriver` guard
 // prevents the server's own warm headless renderer from overwriting the human's live tab!).
 export function useVisualLensSync(opts: VisualLensSyncOptions): void {
-  const { enabled, client, projectId, page, workspace, conversationId, panel, replayAt, chrome, note, lines, revisionKey } = opts;
+  const { enabled, client, projectId, page, workspace, conversationId, panel, replayAt, chrome, windowRole, tabIdOverride, note, lines, revisionKey } = opts;
   const tabIdRef = useRef<string>('');
-  if (!tabIdRef.current && typeof window !== 'undefined') {
-    tabIdRef.current = getVisualTabId();
+  if (typeof window !== 'undefined') {
+    const desired = tabIdOverride && /^[A-Za-z0-9._:@-]{4,64}$/.test(tabIdOverride) ? tabIdOverride : null;
+    if (desired) tabIdRef.current = desired;
+    else if (!tabIdRef.current) tabIdRef.current = getVisualTabId(null, windowRole);
   }
 
   const latestRef = useRef(opts);
@@ -104,6 +110,7 @@ export function useVisualLensSync(opts: VisualLensSyncOptions): void {
         const payload = {
           projectId: cur.projectId,
           tabId: tabIdRef.current,
+          ...(cur.windowRole ? { windowRole: cur.windowRole } : {}),
           visible,
           viewport,
           ...(theme ? { theme } : {}),

@@ -8,6 +8,8 @@ import {
   type VisualSessionSyncInput,
   type VisualSessionSyncOutput,
   type VisualTree,
+  type VisualWindowRole,
+  type VisualWindowSummary,
 } from './types.js';
 
 const secretLike = /("(?:token|secret|password|authorization)"\s*:\s*")[^"]{8,}(")|(Bearer\s+)[A-Za-z0-9._-]{16,}/gi;
@@ -51,7 +53,7 @@ export function sanitizeAndBoundTree(
     compositionId: raw.compositionId ?? null,
     compositionVersion: typeof raw.compositionVersion === 'number' && Number.isFinite(raw.compositionVersion) ? raw.compositionVersion : null,
     replayAt: typeof raw.replayAt === 'number' && Number.isFinite(raw.replayAt) ? raw.replayAt : null,
-    chrome: raw.chrome === 'stage' ? 'stage' : 'full',
+    chrome: raw.chrome === 'companion' ? 'companion' : raw.chrome === 'stage' ? 'stage' : 'full',
     viewport: {
       width: Math.max(1, Math.round(Number(raw.viewport?.width) || visualLimits.defaultWidth)),
       height: Math.max(1, Math.round(Number(raw.viewport?.height) || visualLimits.defaultHeight)),
@@ -82,6 +84,8 @@ export function sanitizeAndBoundTree(
       ...(p.title ? { title: sanitizeVisualString(String(p.title), extraPrefixes, 140) } : {}),
       state: sanitizeVisualString(String(p.state ?? 'ready'), [], 32),
       ...(typeof p.active === 'boolean' ? { active: p.active } : {}),
+      ...(p.windowId ? { windowId: sanitizeVisualString(String(p.windowId), [], 64) } : {}),
+      ...(p.windowRole === 'primary' || p.windowRole === 'companion' ? { windowRole: p.windowRole } : {}),
       rect: [
         Math.round(Number(p.rect?.[0]) || 0),
         Math.round(Number(p.rect?.[1]) || 0),
@@ -206,9 +210,18 @@ export class VisualSessionStore {
       ? sanitizeAndBoundTree(input.tree, this.limits.maxTreeBytes, extraPrefixes)
       : undefined;
 
+    const windowRole: VisualWindowRole = input.windowRole === 'companion'
+      ? 'companion'
+      : input.windowRole === 'primary'
+        ? 'primary'
+        : input.address.chrome === 'companion'
+          ? 'companion'
+          : 'primary';
+
     const record: VisualSessionRecord = {
       projectId: input.projectId,
       tabId: input.tabId,
+      windowRole,
       visible: Boolean(input.visible),
       viewport: {
         width: Math.min(this.limits.maxWidth, Math.max(this.limits.minWidth, Math.round(input.viewport.width))),
@@ -247,6 +260,17 @@ export class VisualSessionStore {
     };
   }
 
+  visibleSessions(projectId: string, nowMs: number = Date.now()): VisualSessionRecord[] {
+    const tabs = this.pruneProject(projectId, nowMs);
+    if (!tabs || tabs.size === 0) return [];
+    return [...tabs.values()]
+      .filter(rec => rec.visible && nowMs - rec.updatedAtMs <= this.limits.staleAfterMs)
+      .sort((a, b) => {
+        if (a.windowRole !== b.windowRole) return a.windowRole === 'primary' ? -1 : 1;
+        return b.updatedAtMs - a.updatedAtMs;
+      });
+  }
+
   latest(projectId: string, nowMs: number = Date.now()): { status: VisualLiveStatus; record: VisualSessionRecord | null } {
     const tabs = this.pruneProject(projectId, nowMs);
     if (!tabs || tabs.size === 0) {
@@ -256,12 +280,15 @@ export class VisualSessionStore {
       };
     }
 
-    // Prefer the most recently synced visible tab; otherwise fall back to the freshest hidden tab.
+    // Prefer a visible primary window over a companion window so opening a companion
+    // view on a second monitor never hijacks the primary window's live address.
     let best: VisualSessionRecord | null = null;
     for (const rec of tabs.values()) {
       if (!best) { best = rec; continue; }
       if (rec.visible !== best.visible) {
         if (rec.visible) best = rec;
+      } else if (rec.windowRole !== best.windowRole) {
+        if (rec.windowRole === 'primary') best = rec;
       } else if (rec.updatedAtMs > best.updatedAtMs) {
         best = rec;
       }
@@ -273,6 +300,23 @@ export class VisualSessionStore {
 
     const ageMs = Math.max(0, nowMs - best.updatedAtMs);
     const stale = ageMs > this.limits.staleAfterMs || !best.visible;
+    const windows: VisualWindowSummary[] = [...tabs.values()]
+      .sort((a, b) => {
+        if (a.windowRole !== b.windowRole) return a.windowRole === 'primary' ? -1 : 1;
+        if (a.visible !== b.visible) return a.visible ? -1 : 1;
+        return b.updatedAtMs - a.updatedAtMs;
+      })
+      .map(rec => ({
+        tabId: rec.tabId,
+        role: rec.windowRole,
+        visible: rec.visible,
+        chrome: rec.address.chrome ?? 'full',
+        ...(rec.address.workspace ? { workspace: rec.address.workspace } : {}),
+        ...(rec.address.activeViewId ? { activeViewId: rec.address.activeViewId } : {}),
+        viewport: rec.viewport,
+        observedAt: rec.updatedAt,
+        paneIds: rec.tree?.panes.map(p => p.id) ?? [],
+      }));
 
     return {
       status: {
@@ -286,6 +330,7 @@ export class VisualSessionStore {
         address: best.address,
         viewport: best.viewport,
         ...(best.theme ? { theme: best.theme } : {}),
+        ...(windows.length ? { windows } : {}),
       },
       record: best,
     };

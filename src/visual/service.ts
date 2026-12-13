@@ -4,7 +4,7 @@ import { buildHashFragment } from '../capture/browser.js';
 import { CaptureError } from '../capture/types.js';
 import type { Project } from '../state.js';
 import { VisualRenderer } from './renderer.js';
-import { VisualSessionStore } from './session-store.js';
+import { sanitizeAndBoundTree, VisualSessionStore } from './session-store.js';
 import {
   visualLimits,
   type VisualAddress,
@@ -14,9 +14,11 @@ import {
   type VisualMode,
   type VisualReadInput,
   type VisualReadOutput,
+  type VisualSessionRecord,
   type VisualSessionSyncInput,
   type VisualSessionSyncOutput,
   type VisualTarget,
+  type VisualTree,
 } from './types.js';
 
 function hasExplicitNavigationOverride(input: VisualReadInput): boolean {
@@ -86,6 +88,31 @@ export class VisualLensService {
     const { status: liveSession, record: liveRecord } = this.sessions.latest(project.id);
     const hasOverride = hasExplicitNavigationOverride(input);
     const useLiveHydration = requestedTarget !== 'headless' && liveRecord !== null;
+    const mergeLiveWindows = (base: VisualTree): VisualTree => {
+      if (!liveRecord) return base;
+      const peers = this.sessions
+        .visibleSessions(project.id)
+        .filter(rec => rec.tabId !== liveRecord.tabId && rec.tree && (!liveRecord.address.workspace || !rec.address.workspace || rec.address.workspace === liveRecord.address.workspace));
+      if (!peers.length) return base;
+      const paneById = new Map(base.panes.map(p => [p.id, { ...p, windowId: p.windowId ?? liveRecord.tabId, windowRole: p.windowRole ?? liveRecord.windowRole }]));
+      const alerts = [...base.alerts];
+      let shadowRootCount = base.shadowRootCount;
+      let frameCount = base.frameCount;
+      for (const peer of peers) {
+        for (const pane of peer.tree!.panes) {
+          const existing = paneById.get(pane.id);
+          if (existing && peer.updatedAtMs < liveRecord.updatedAtMs) continue;
+          paneById.set(pane.id, { ...pane, windowId: peer.tabId, windowRole: peer.windowRole });
+        }
+        for (const alert of peer.tree!.alerts) {
+          if (!alerts.includes(alert)) alerts.push(alert);
+        }
+        shadowRootCount += peer.tree!.shadowRootCount;
+        frameCount += peer.tree!.frameCount;
+      }
+      const mergedPanes = [...paneById.values()];
+      return sanitizeAndBoundTree({ ...base, panes: mergedPanes, alerts, shadowRootCount, frameCount }, this.limits.maxTreeBytes, [project.root]);
+    };
 
     // Resolve effective address by layering explicit overrides atop the live human tab address.
     const liveAddr = useLiveHydration ? liveRecord.address : undefined;
@@ -132,7 +159,7 @@ export class VisualLensService {
         partial: false,
         address: addressSummary,
         liveSession,
-        tree: liveRecord.tree,
+        tree: mergeLiveWindows(liveRecord.tree),
       };
     }
 
@@ -170,7 +197,7 @@ export class VisualLensService {
       // Prefer the fresher real-tab visual tree when no explicit navigation override was given
       // (it captures transient client-only dialogs, AG Grid filters and scroll state).
       const preferLiveTree = Boolean(useLiveHydration && !hasOverride && liveRecord?.tree && !liveSession.stale);
-      const tree = mode === 'shot' ? undefined : (preferLiveTree ? liveRecord!.tree : rendered.tree);
+      const tree = mode === 'shot' ? undefined : (preferLiveTree ? mergeLiveWindows(liveRecord!.tree!) : rendered.tree);
       const source = useLiveHydration && !hasOverride ? 'live-session' : 'headless-render';
       const pixelSource = rendered.image
         ? (source === 'live-session' ? 'headless-hydrated' : 'headless-render')

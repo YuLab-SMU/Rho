@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom';
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type DragStartEvent } from '@dnd-kit/core';
 import { AnimatePresence, motion } from 'motion/react';
 import type { BrowserClient, CompositionSummary, WorkspaceSnapshot } from '../../src/browser.js';
-import { addBeside, closeView, dockView, groupNode, groupOf, moveGroup, moveTab, moveToEdge, moveView, placeView, regions, resizeSplit, selectionScope, setViewProps, splitView, tabGroups, viewOrder, type LayoutNode, type LayoutTree, type Region, type Side } from '../../src/shell-layout.js';
+import { addBeside, closeView, dockView, groupNode, groupOf, moveGroup, moveTab, moveToEdge, moveView, placeView, regions, regionsForViews, resizeSplit, selectionScope, setViewProps, splitView, tabGroups, viewOrder, type LayoutNode, type LayoutTree, type Region, type Side } from '../../src/shell-layout.js';
+import { getWindowId, openCompanionWindow, readLastCompanionViews, screenToClient, WindowCoordinator, type CrossWindowDragItem, type RoutedAction, type WindowRole } from '../window-coordinator.js';
 import type { Command, CommandGroup } from '../commands.js';
 import { Icon } from '../icons.js';
 import { useImeGuard } from '../platform.js';
@@ -47,17 +48,74 @@ export const workspaceLimits = { minSplitPx: 640 };
 // The workspace shell: the owner's composition tree drawn as
 // splits and tab groups, owner views mounted within the rendering budget, and a slot for
 // what Rho adds above the work. It decides nothing about attention; useLive does.
-export function Workspace({ composition: recorded, snapshot, client, onAbout, contextTarget, principalId, onShowContext, feedbackContextActive, openView, onCommands, agentTarget, onShowAgent, presence, presences, onPersonMoved, onConversation, onExplore, onObject, empty, prepared: given, onPrepare, following = false, arrange = true, addView }: { addView?: (into: string) => ReactNode; onConversation?: (id: string) => void; onExplore?: (path: string, language: Language) => void; onObject?: (language: Language, name: string, notebook?: string) => void; empty?: ReactNode; prepared?: Prepared | null; onPrepare?: (prepared: Prepared | null) => void; following?: boolean; arrange?: boolean; presence?: { viewId: string; label: string; verb: string; live: boolean; markName?: string; agentName?: string; warn?: boolean } | null; presences?: readonly ViewAgentPresence[]; onPersonMoved?: () => void; onCommands?: (group: CommandGroup | null) => void; composition: CompositionSummary; snapshot: WorkspaceSnapshot; client: BrowserClient; onAbout: (pluginId: string) => void; contextTarget: HTMLElement | null; principalId?: string; onShowContext: () => void; feedbackContextActive: boolean; mapChipTarget?: HTMLElement | null; openView?: string; agentTarget?: HTMLElement | null; onShowAgent?: () => void }) {
+export function Workspace({ composition: recorded, snapshot, client, onAbout, contextTarget, principalId, onShowContext, feedbackContextActive, openView, onCommands, agentTarget, onShowAgent, presence, presences, onPersonMoved, onConversation, onExplore, onObject, empty, prepared: given, onPrepare, following = false, arrange = true, addView, windowMode = 'primary', windowId: givenWindowId = null, initialWindowViews = null, onDockAllComplete, onWindowCoordinator, onRoutedAction, onWindowLayoutChanged }: { addView?: (into: string) => ReactNode; onConversation?: (id: string) => void; onExplore?: (path: string, language: Language) => void; onObject?: (language: Language, name: string, notebook?: string) => void; empty?: ReactNode; prepared?: Prepared | null; onPrepare?: (prepared: Prepared | null) => void; following?: boolean; arrange?: boolean; presence?: { viewId: string; label: string; verb: string; live: boolean; markName?: string; agentName?: string; warn?: boolean } | null; presences?: readonly ViewAgentPresence[]; onPersonMoved?: () => void; onCommands?: (group: CommandGroup | null) => void; composition: CompositionSummary; snapshot: WorkspaceSnapshot; client: BrowserClient; onAbout: (pluginId: string) => void; contextTarget: HTMLElement | null; principalId?: string; onShowContext: () => void; feedbackContextActive: boolean; mapChipTarget?: HTMLElement | null; openView?: string; agentTarget?: HTMLElement | null; onShowAgent?: () => void; windowMode?: WindowRole; windowId?: string | null; initialWindowViews?: readonly string[] | null; onDockAllComplete?: () => void; onWindowCoordinator?: (coordinator: WindowCoordinator | null) => void; onRoutedAction?: (action: RoutedAction) => void; onWindowLayoutChanged?: (key: string) => void }) {
   // A conversation's Studio: its files' views show their versions, and a replay arranges nothing.
   const process = useProcess();
   const live = useLive(snapshot, recorded, client, principalId, !!process), layout = live.layout;
+  const effectiveWindowId = useMemo(() => getWindowId(givenWindowId), [givenWindowId]);
+  // Views owned by this companion window (empty/unused in primary mode).
+  const [ownedViews, setOwnedViews] = useState<string[]>(() => initialWindowViews ? [...new Set(initialWindowViews.filter(Boolean))] : []);
+  const ownedViewsRef = useRef(ownedViews);
+  ownedViewsRef.current = ownedViews;
+  const knownViewIdsRef = useRef<Set<string>>(new Set(layout.views.map(v => v.id)));
+  const [peersVersion, setPeersVersion] = useState(0);
+  const [popupFallback, setPopupFallback] = useState<{ url: string; count: number } | null>(null);
+  const [remoteDrag, setRemoteDrag] = useState<{ fromWindowId: string; item: CrossWindowDragItem; target: DropTarget | null } | null>(null);
+  const coordinatorRef = useRef<WindowCoordinator | null>(null);
+  const lastCompanionKeyRef = useRef('');
+  useEffect(() => {
+    const key = snapshot.project.id + ':' + layout.compositionId + ':' + (initialWindowViews?.join(',') ?? '');
+    if (windowMode === 'companion' && initialWindowViews?.length && lastCompanionKeyRef.current !== key) {
+      lastCompanionKeyRef.current = key;
+      setOwnedViews([...new Set(initialWindowViews.filter(Boolean))]);
+    }
+  }, [windowMode, snapshot.project.id, layout.compositionId, initialWindowViews]);
+  // In a companion window, if a new view is added via the companion's "+" button while visible,
+  // automatically claim it in ownedViews so it appears right in this companion window.
+  useEffect(() => {
+    const currentIds = new Set(layout.views.map(v => v.id));
+    if (windowMode === 'companion' && document.visibilityState === 'visible') {
+      const added = [...currentIds].filter(id => !knownViewIdsRef.current.has(id));
+      if (added.length && document.hasFocus()) {
+        setOwnedViews(prev => [...new Set([...prev, ...added])]);
+      }
+    }
+    knownViewIdsRef.current = currentIds;
+  }, [layout.views, windowMode]);
+  // Keep only views that still exist in layout when pruning companion lease, preserving initial
+  // IDs briefly while the layout is hydrating.
+  const activeOwnedViews = useMemo(() => {
+    if (windowMode !== 'companion') return [];
+    if (!layout.views.length) return ownedViews;
+    const present = new Set(layout.views.map(v => v.id));
+    return ownedViews.filter(id => present.has(id));
+  }, [windowMode, ownedViews, layout.views]);
+  const companionPeers = useMemo(() => {
+    void peersVersion;
+    return coordinatorRef.current?.getCompanionPeers() ?? [];
+  }, [peersVersion]);
+  const leasedElsewhere = useMemo(() => {
+    void peersVersion;
+    if (windowMode !== 'primary' || process) return new Set<string>();
+    return coordinatorRef.current?.getLeasedViewsElsewhere() ?? new Set<string>();
+  }, [peersVersion, windowMode, process]);
   // A question sent from another browser session has no context in this one. Preparing it under
   // the question's own changeId (as the table's send does) keeps one context per question version.
   async function prepareQuestion(annotationId: string) {
     const version = (snapshot.annotations as Array<{ annotationId: string; version: number }>).find(a => a.annotationId === annotationId)?.version ?? 1;
     return ((await client.call('context.create', { projectId: snapshot.project.id, changeId: version === 1 ? annotationId : annotationId + '@' + version, expectedVersion: 0, annotations: [{ annotationId, version }] } as never, AbortSignal.timeout(30000))) as { contextId: string }).contextId;
   }
-  const root = useMemo(() => regions(layout), [layout]);
+  const root = useMemo(() => {
+    if (process) return regions(layout);
+    if (windowMode === 'companion') {
+      const allowedIds = new Set(activeOwnedViews);
+      return regionsForViews(layout, id => allowedIds.has(id));
+    }
+    if (leasedElsewhere.size > 0) {
+      return regionsForViews(layout, id => !leasedElsewhere.has(id));
+    }
+    return regions(layout);
+  }, [layout, process, windowMode, activeOwnedViews, leasedElsewhere]);
   const order = useMemo(() => viewOrder(root), [root]);
   const byId = useMemo(() => new Map(layout.views.map(v => [v.id, v])), [layout]);
   const [narrowWindow, setNarrowWindow] = useState(() => matchMedia('(max-width: 767px)').matches);
@@ -170,6 +228,9 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const exploreOn = canExplore(snapshot) && (process ? !!onExplore : !!tree);
   async function explore(viewId: string, path: string, language: Language, script: { dirty: boolean } | null) {
     if (process) { onExplore?.(path, language); return; }
+    if (windowMode === 'companion' && !notebooks.some(n => activeOwnedViews.includes(n.id)) && coordinatorRef.current?.routeActionToPrimary({ type: 'explore', path, language, script })) {
+      return;
+    }
     setLayoutProblem(''); setExploring(true);
     try {
       let notebook = target?.id, own = notebookOf(target);
@@ -193,6 +254,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   useEffect(() => { if (opening && byId.has(opening)) { setOpening(null); show(opening); } }, [opening, byId]);
   function openObject(language: Language, name: string, notebook?: string) {
     if (process) { onObject?.(language, name, notebook); return; }
+    if (windowMode === 'companion' && coordinatorRef.current?.routeActionToPrimary({ type: 'open-object', language, name, notebook })) return;
     setLayoutProblem('');
     addObject(client, snapshot.project.id, layout.compositionId, language, name, stage.current?.clientWidth, notebook).then(id => { onPersonMoved?.(); setOpening(id); }, refusal);
   }
@@ -215,6 +277,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     addSessionView(client, snapshot.project.id, layout.compositionId, kind).then(id => { onPersonMoved?.(); setOpening(id); }, refusal);
   }
   function showCell(cellId: string, notebook: string | null) {
+    if (windowMode === 'companion' && !notebooks.some(n => activeOwnedViews.includes(n.id)) && coordinatorRef.current?.routeActionToPrimary({ type: 'show-cell', cellId, notebook })) return;
     askCell(cellId);
     const view = notebooks.find(v => notebookOf(v) === notebook);
     if (view) { onPersonMoved?.(); show(view.id); return; }
@@ -266,8 +329,18 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     openValue: openObject, openRemote, toNotebook: (language, code, from) => useInNotebook(language, code, from),
     prepared, taken: () => setPrepared(null), setProps: saveProps, has: component => layout.views.some(v => v.component === component),
     notebookTarget: target?.id ?? null, notebookNames: names,
-    scope, openConversation: onConversation,
-    ...(linking ? { showPlot: (cellId: string, plot: number) => { askPlot(cellId, plot); showSessionView('plots'); }, showCell, showSessions: () => showSessionView('sessions') } : {}),
+    scope, openConversation: id => {
+      if (windowMode === 'companion' && coordinatorRef.current?.routeActionToPrimary({ type: 'open-conversation', conversationId: id })) return;
+      onConversation?.(id);
+    },
+    ...(linking ? {
+      showPlot: (cellId: string, plot: number) => {
+        if (windowMode === 'companion' && !layout.views.some(v => v.component === sessionComponents.plots && activeOwnedViews.includes(v.id)) && coordinatorRef.current?.routeActionToPrimary({ type: 'show-plot', cellId, plot })) return;
+        askPlot(cellId, plot); showSessionView('plots');
+      },
+      showCell,
+      showSessions: () => showSessionView('sessions'),
+    } : {}),
   };
   // A divider is written back once the person stops moving it.
   const resizing = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -280,20 +353,26 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   // A tab or a whole group dragged to another place via dnd-kit pointer sensor:
   // lifts a crisp floating ghost, leaves a dashed slot at the origin, lets sibling tabs
   // smoothly make room, and writes the same one conditional layout update on drop.
-  const [dragging, setDragging] = useState<{ item: Dragged; target: DropTarget | null } | null>(null);
+  // Dragging across windows broadcasts screen coordinates over BroadcastChannel so an open
+  // companion/primary window highlights drop targets, and dropping past the viewport edge
+  // pops the dragged view(s) out into a new companion window.
+  const [dragging, setDragging] = useState<{ item: Dragged; target: DropTarget | null; tearOff: boolean; remoteWindowId: string | null } | null>(null);
   const pointerStart = useRef<{ x: number; y: number } | null>(null);
+  const lastPointer = useRef<{ clientX: number; clientY: number; screenX: number; screenY: number } | null>(null);
+  const remoteHoverWindowRef = useRef<string | null>(null);
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   const hitTestDropTarget = useCallback((item: Dragged, clientX: number, clientY: number): DropTarget | null => {
     const stageEl = stage.current;
     if (!stageEl || narrow) return null;
     const stageRect = stageEl.getBoundingClientRect();
-    if (clientX >= stageRect.left && clientX <= stageRect.right && clientY >= stageRect.top && clientY <= stageRect.bottom) {
-      if (clientX - stageRect.left < 18) return { edge: 'left' };
-      if (stageRect.right - clientX < 18) return { edge: 'right' };
-      if (clientY - stageRect.top < 18) return { edge: 'top' };
-      if (stageRect.bottom - clientY < 18) return { edge: 'bottom' };
+    if (clientX < stageRect.left || clientX > stageRect.right || clientY < stageRect.top || clientY > stageRect.bottom) {
+      return null;
     }
+    if (clientX - stageRect.left < 18) return { edge: 'left' };
+    if (stageRect.right - clientX < 18) return { edge: 'right' };
+    if (clientY - stageRect.top < 18) return { edge: 'top' };
+    if (stageRect.bottom - clientY < 18) return { edge: 'bottom' };
     const strips = [...stageEl.querySelectorAll<HTMLElement>('[data-tabstrip-group]')];
     for (const strip of strips) {
       const groupId = strip.dataset.tabstripGroup;
@@ -323,6 +402,240 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     return null;
   }, [narrow]);
 
+  const draggedViewIdsOf = useCallback((item: Dragged): string[] => {
+    if (item.kind === 'view') return [item.id];
+    const region = groups.find(g => g.id === item.id);
+    return region ? [...region.views] : [];
+  }, [groups]);
+
+  function popOutViews(ids: string[], screenPos?: { screenX: number; screenY: number } | null) {
+    const clean = [...new Set(ids.filter(id => byId.has(id)))];
+    if (!clean.length || process) return;
+    const res = openCompanionWindow({
+      projectId: snapshot.project.id,
+      compositionId: layout.compositionId,
+      viewIds: clean,
+      screenPos: screenPos ?? null,
+    });
+    if (!res.opened) {
+      setPopupFallback({ url: res.url, count: clean.length });
+      return;
+    }
+    setPopupFallback(null);
+    setPeersVersion(v => v + 1);
+  }
+
+  function moveToCompanion(ids: string[], targetWindowId: string) {
+    const clean = [...new Set(ids.filter(id => byId.has(id)))];
+    if (!clean.length || !coordinatorRef.current) return;
+    coordinatorRef.current.adoptInCompanion(targetWindowId, clean, clean[0]);
+    if (windowMode === 'companion') {
+      const remaining = ownedViewsRef.current.filter(v => !clean.includes(v));
+      setOwnedViews(remaining);
+      if (!remaining.length) onDockAllComplete?.();
+    }
+  }
+
+  function dockBackViews(ids: string[]) {
+    const clean = [...new Set(ids.filter(Boolean))];
+    if (!clean.length || windowMode !== 'companion') return;
+    const remaining = ownedViewsRef.current.filter(v => !clean.includes(v));
+    setOwnedViews(remaining);
+    coordinatorRef.current?.updateSelf({ viewIds: remaining });
+    coordinatorRef.current?.dockBackToPrimary(clean, clean[0]);
+    if (!remaining.length) onDockAllComplete?.();
+  }
+
+  function dockAllBack() {
+    if (windowMode === 'companion') {
+      const all = [...ownedViewsRef.current];
+      setOwnedViews([]);
+      coordinatorRef.current?.releaseNow();
+      if (all.length) coordinatorRef.current?.dockBackToPrimary(all, focused || all[0]);
+      onDockAllComplete?.();
+      return;
+    }
+    coordinatorRef.current?.requestDockAll();
+  }
+
+  // Keep latest handlers in refs so the WindowCoordinator subscription never misses updates.
+  const latestWorkspaceOps = useRef({
+    explore,
+    openObject,
+    showCell,
+    showSessionView,
+    onConversation,
+    onRoutedAction,
+    onDockAllComplete,
+    show,
+    hitTestDropTarget,
+    dropDragged,
+  });
+  latestWorkspaceOps.current = {
+    explore,
+    openObject,
+    showCell,
+    showSessionView,
+    onConversation,
+    onRoutedAction,
+    onDockAllComplete,
+    show,
+    hitTestDropTarget,
+    dropDragged,
+  };
+
+  useEffect(() => {
+    if (process) {
+      coordinatorRef.current = null;
+      onWindowCoordinator?.(null);
+      return;
+    }
+    const coord = new WindowCoordinator({
+      windowId: effectiveWindowId,
+      role: windowMode,
+      projectId: snapshot.project.id,
+      compositionId: layout.compositionId,
+      initialViewIds: windowMode === 'companion' ? ownedViewsRef.current : order,
+      hasAgentPanel: !!agentTarget,
+      hasNotebook: notebooks.some(n => order.includes(n.id)),
+    });
+    coordinatorRef.current = coord;
+    onWindowCoordinator?.(coord);
+    setPeersVersion(v => v + 1);
+    const offPeers = coord.subscribePeers(() => setPeersVersion(v => v + 1));
+    const offMessages = coord.subscribeMessages(msg => {
+      if (msg.kind === 'views.adopt' && msg.targetWindowId === coord.windowId && windowMode === 'companion') {
+        setOwnedViews(prev => [...new Set([...prev, ...msg.viewIds])]);
+        if (msg.focusViewId) latestWorkspaceOps.current.show(msg.focusViewId);
+        return;
+      }
+      if (msg.kind === 'views.dock-back' && windowMode === 'primary') {
+        setPeersVersion(v => v + 1);
+        if (msg.focusViewId) setTimeout(() => latestWorkspaceOps.current.show(msg.focusViewId!), 30);
+        return;
+      }
+      if (msg.kind === 'views.dock-all' && windowMode === 'companion') {
+        if (!msg.targetWindowId || msg.targetWindowId === coord.windowId) {
+          const all = [...ownedViewsRef.current];
+          setOwnedViews([]);
+          coord.releaseNow();
+          if (all.length) coord.dockBackToPrimary(all, all[0]);
+          latestWorkspaceOps.current.onDockAllComplete?.();
+        }
+        return;
+      }
+      if (msg.kind === 'window.focus' && msg.targetWindowId === coord.windowId) {
+        if (msg.viewId) latestWorkspaceOps.current.show(msg.viewId);
+        return;
+      }
+      if (msg.kind === 'action.route' && windowMode === 'primary') {
+        const action = msg.action;
+        if (action.type === 'explore') void latestWorkspaceOps.current.explore('', action.path, action.language, action.script);
+        else if (action.type === 'show-cell') latestWorkspaceOps.current.showCell(action.cellId, action.notebook);
+        else if (action.type === 'show-plot') { askPlot(action.cellId, action.plot); latestWorkspaceOps.current.showSessionView('plots'); }
+        else if (action.type === 'open-object') latestWorkspaceOps.current.openObject(action.language, action.name, action.notebook);
+        else if (action.type === 'open-conversation') latestWorkspaceOps.current.onConversation?.(action.conversationId);
+        latestWorkspaceOps.current.onRoutedAction?.(action);
+        return;
+      }
+      if (msg.kind === 'drag.move') {
+        const pt = screenToClient(msg.screenX, msg.screenY);
+        const stageEl = stage.current;
+        const inBounds = !!(pt && stageEl && (() => {
+          const r = stageEl.getBoundingClientRect();
+          return pt.clientX >= r.left && pt.clientX <= r.right && pt.clientY >= r.top && pt.clientY <= r.bottom;
+        })());
+        if (!inBounds || !pt) {
+          setRemoteDrag(prev => (prev && prev.fromWindowId === msg.fromWindowId ? null : prev));
+          coord.post({ kind: 'drag.hover', fromWindowId: coord.windowId, targetWindowId: msg.fromWindowId, projectId: coord.projectId, compositionId: coord.compositionId, hit: false });
+          return;
+        }
+        const syntheticItem: Dragged = { kind: msg.item.kind, id: msg.item.id };
+        const target = latestWorkspaceOps.current.hitTestDropTarget(syntheticItem, pt.clientX, pt.clientY);
+        setRemoteDrag({ fromWindowId: msg.fromWindowId, item: msg.item, target });
+        coord.post({ kind: 'drag.hover', fromWindowId: coord.windowId, targetWindowId: msg.fromWindowId, projectId: coord.projectId, compositionId: coord.compositionId, hit: true });
+        return;
+      }
+      if (msg.kind === 'drag.hover' && msg.targetWindowId === coord.windowId) {
+        if (msg.hit) {
+          remoteHoverWindowRef.current = msg.fromWindowId;
+          setDragging(prev => (prev ? { ...prev, remoteWindowId: msg.fromWindowId, tearOff: false } : prev));
+        } else if (remoteHoverWindowRef.current === msg.fromWindowId) {
+          remoteHoverWindowRef.current = null;
+          setDragging(prev => (prev ? { ...prev, remoteWindowId: null } : prev));
+        }
+        return;
+      }
+      if (msg.kind === 'drag.drop' && msg.targetWindowId === coord.windowId) {
+        setRemoteDrag(null);
+        const ids = msg.item.viewIds;
+        if (windowMode === 'companion') {
+          setOwnedViews(prev => [...new Set([...prev, ...ids])]);
+        }
+        const pt = screenToClient(msg.screenX, msg.screenY);
+        if (pt) {
+          const syntheticItem: Dragged = { kind: msg.item.kind, id: msg.item.id };
+          const dropTarget = latestWorkspaceOps.current.hitTestDropTarget(syntheticItem, pt.clientX, pt.clientY);
+          if (dropTarget) {
+            setTimeout(() => latestWorkspaceOps.current.dropDragged(syntheticItem, dropTarget), 20);
+          }
+        }
+        if (ids[0]) setTimeout(() => latestWorkspaceOps.current.show(ids[0]!), 30);
+        return;
+      }
+      if (msg.kind === 'drag.cancel') {
+        setRemoteDrag(prev => (prev && prev.fromWindowId === msg.fromWindowId ? null : prev));
+      }
+    });
+    return () => {
+      offPeers();
+      offMessages();
+      coord.dispose();
+      if (coordinatorRef.current === coord) coordinatorRef.current = null;
+      onWindowCoordinator?.(null);
+    };
+  }, [process, effectiveWindowId, windowMode, snapshot.project.id, layout.compositionId]);
+
+  useEffect(() => {
+    const viewIds = windowMode === 'companion' ? activeOwnedViews : order;
+    coordinatorRef.current?.updateSelf({
+      viewIds,
+      hasAgentPanel: !!agentTarget,
+      hasNotebook: notebooks.some(n => order.includes(n.id)),
+    });
+    onWindowLayoutChanged?.(viewIds.join(','));
+  }, [windowMode, activeOwnedViews, order, agentTarget, notebooks, onWindowLayoutChanged]);
+
+  // Track exact native pointer screen coordinates while dragging for cross-window drag & tear-off.
+  const draggingItemRef = useRef<Dragged | null>(null);
+  draggingItemRef.current = dragging?.item ?? null;
+  useEffect(() => {
+    if (!dragging) return;
+    const onLiveMove = (ev: globalThis.PointerEvent) => {
+      lastPointer.current = { clientX: ev.clientX, clientY: ev.clientY, screenX: ev.screenX, screenY: ev.screenY };
+      const item = draggingItemRef.current;
+      const coord = coordinatorRef.current;
+      if (!item || !coord) return;
+      const viewIds = draggedViewIdsOf(item);
+      if (!viewIds.length) return;
+      const label = item.kind === 'view' ? (byId.get(item.id) ? title(byId.get(item.id)!) : item.id) : `${viewIds.length} views`;
+      coord.post({
+        kind: 'drag.move',
+        fromWindowId: coord.windowId,
+        projectId: coord.projectId,
+        compositionId: coord.compositionId,
+        item: { kind: item.kind, id: item.id, viewIds, label },
+        screenX: ev.screenX,
+        screenY: ev.screenY,
+      });
+      const outOfViewport = ev.clientX < -36 || ev.clientX > window.innerWidth + 36 || ev.clientY < -36 || ev.clientY > window.innerHeight + 36;
+      const nextTearOff = windowMode === 'primary' && !process && !remoteHoverWindowRef.current && outOfViewport;
+      setDragging(prev => (prev && prev.tearOff !== nextTearOff ? { ...prev, tearOff: nextTearOff } : prev));
+    };
+    window.addEventListener('pointermove', onLiveMove, { passive: true });
+    return () => window.removeEventListener('pointermove', onLiveMove);
+  }, [!!dragging, draggedViewIdsOf, byId, windowMode, process]);
+
   function dropDragged(item: Dragged, target: DropTarget) {
     const now = treeNow();
     if (!now) return;
@@ -351,29 +664,80 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     const item = event.active.data.current as Dragged | undefined;
     if (!item) return;
     const ev = event.activatorEvent as MouseEvent | TouchEvent | null;
-    if (ev && 'clientX' in ev) pointerStart.current = { x: ev.clientX, y: ev.clientY };
-    else if (ev && 'touches' in ev && ev.touches[0]) pointerStart.current = { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
-    else pointerStart.current = null;
+    if (ev && 'clientX' in ev) {
+      pointerStart.current = { x: ev.clientX, y: ev.clientY };
+      lastPointer.current = { clientX: ev.clientX, clientY: ev.clientY, screenX: ev.screenX, screenY: ev.screenY };
+    } else if (ev && 'touches' in ev && ev.touches[0]) {
+      pointerStart.current = { x: ev.touches[0].clientX, y: ev.touches[0].clientY };
+      lastPointer.current = { clientX: ev.touches[0].clientX, clientY: ev.touches[0].clientY, screenX: ev.touches[0].screenX, screenY: ev.touches[0].screenY };
+    } else {
+      pointerStart.current = null;
+      lastPointer.current = null;
+    }
+    remoteHoverWindowRef.current = null;
     setMaximized(null);
-    setDragging({ item, target: null });
+    setDragging({ item, target: null, tearOff: false, remoteWindowId: null });
+    const coord = coordinatorRef.current;
+    const viewIds = draggedViewIdsOf(item);
+    if (coord && viewIds.length) {
+      const label = item.kind === 'view' ? (byId.get(item.id) ? title(byId.get(item.id)!) : item.id) : `${viewIds.length} views`;
+      coord.post({ kind: 'drag.start', fromWindowId: coord.windowId, projectId: coord.projectId, compositionId: coord.compositionId, item: { kind: item.kind, id: item.id, viewIds, label } });
+    }
   }
 
   function onDndMove(event: DragMoveEvent) {
     const item = event.active.data.current as Dragged | undefined;
     const start = pointerStart.current;
     if (!item || !start) return;
-    const next = hitTestDropTarget(item, start.x + event.delta.x, start.y + event.delta.y);
+    const cx = start.x + event.delta.x, cy = start.y + event.delta.y;
+    const next = hitTestDropTarget(item, cx, cy);
+    const outOfViewport = cx < -36 || cx > window.innerWidth + 36 || cy < -36 || cy > window.innerHeight + 36;
+    const nextTearOff = windowMode === 'primary' && !process && !remoteHoverWindowRef.current && !next && outOfViewport;
     setDragging(prev => {
       if (!prev) return prev;
-      if (JSON.stringify(prev.target) === JSON.stringify(next)) return prev;
-      return { ...prev, target: next };
+      if (JSON.stringify(prev.target) === JSON.stringify(next) && prev.tearOff === nextTearOff) return prev;
+      return { ...prev, target: next, tearOff: nextTearOff };
     });
   }
 
   function onDndEnd(_event: DragEndEvent) {
     const currentDrag = dragging;
+    const ptr = lastPointer.current;
+    const targetRemote = remoteHoverWindowRef.current;
     setDragging(null);
     pointerStart.current = null;
+    lastPointer.current = null;
+    remoteHoverWindowRef.current = null;
+    const coord = coordinatorRef.current;
+    if (currentDrag?.item && targetRemote && coord) {
+      const viewIds = draggedViewIdsOf(currentDrag.item);
+      const label = currentDrag.item.kind === 'view' ? (byId.get(currentDrag.item.id) ? title(byId.get(currentDrag.item.id)!) : currentDrag.item.id) : `${viewIds.length} views`;
+      coord.post({
+        kind: 'drag.drop',
+        fromWindowId: coord.windowId,
+        targetWindowId: targetRemote,
+        projectId: coord.projectId,
+        compositionId: coord.compositionId,
+        item: { kind: currentDrag.item.kind, id: currentDrag.item.id, viewIds, label },
+        screenX: ptr?.screenX ?? 0,
+        screenY: ptr?.screenY ?? 0,
+      });
+      if (windowMode === 'companion') {
+        const remaining = ownedViewsRef.current.filter(v => !viewIds.includes(v));
+        setOwnedViews(remaining);
+        coord.updateSelf({ viewIds: remaining });
+        if (!remaining.length) onDockAllComplete?.();
+      }
+      return;
+    }
+    if (coord) {
+      coord.post({ kind: 'drag.cancel', fromWindowId: coord.windowId, projectId: coord.projectId, compositionId: coord.compositionId });
+    }
+    if (currentDrag?.item && currentDrag.tearOff && windowMode === 'primary' && !process) {
+      const viewIds = draggedViewIdsOf(currentDrag.item);
+      popOutViews(viewIds, ptr ? { screenX: ptr.screenX, screenY: ptr.screenY } : null);
+      return;
+    }
     if (currentDrag?.item && currentDrag.target) {
       dropDragged(currentDrag.item, currentDrag.target);
     }
@@ -382,11 +746,18 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   function onDndCancel() {
     setDragging(null);
     pointerStart.current = null;
+    lastPointer.current = null;
+    remoteHoverWindowRef.current = null;
+    const coord = coordinatorRef.current;
+    if (coord) {
+      coord.post({ kind: 'drag.cancel', fromWindowId: coord.windowId, projectId: coord.projectId, compositionId: coord.compositionId });
+    }
   }
 
   const canArrange = !!tree && allowed('composition.apply');
   const drag: TabDrag | undefined = canArrange ? {
-    dragging: dragging?.item ?? null, target: dragging?.target ?? null,
+    dragging: dragging?.item ?? (remoteDrag ? { kind: remoteDrag.item.kind, id: remoteDrag.item.id } : null),
+    target: dragging?.target ?? remoteDrag?.target ?? null,
   } : undefined;
   // Closing a view the person chose: its node leaves the saved layout and its records, input and
   // runs stay with their owners. Undo is offered until the layout changes again.
@@ -429,12 +800,27 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     const split = (axis: 'horizontal' | 'vertical') => { const t = treeNow(), r = t && placeView(t, view, newId), next = r && splitView(r, id, axis, newId); if (next) { onPersonMoved?.(); show(id); void writeLayout(next); } };
     if (ready && splitView(ready, id, 'horizontal', newId)) items.push({ id: 'split-right', label: 'Split right', icon: 'layout', run: () => split('horizontal') }, { id: 'split-down', label: 'Split down', icon: 'layout', run: () => split('vertical') });
     if (groups.length > 1) items.push(alone ? { id: 'restore', label: 'Show every group', icon: 'restore', run: () => setMaximized(null) } : { id: 'maximize', label: 'Maximize this group', icon: 'fit', run: () => { show(id); setMaximized(group.id); } });
+    if (!process) {
+      if (windowMode === 'companion') {
+        items.push({ id: 'dock-back', label: 'Dock back to main window', icon: 'dock-back', run: () => dockBackViews([id]) });
+      } else {
+        items.push({ id: 'pop-out', label: 'Pop out to new window', icon: 'pop-out', run: () => popOutViews([id]) });
+        if (companionPeers.length > 0) {
+          items.push({ id: 'move-companion', label: 'Move to companion window', icon: 'monitor', run: () => moveToCompanion([id], companionPeers[0]!.windowId) });
+        }
+      }
+    }
     return items;
   }
   const toolsFor = (region: Tabs): TabTools | undefined => canArrange ? {
     close: closeTab, rename: commitTabRename, canRename: canRenameTab, menu: tabMenu, add: addView ? () => addView(groupNode(region.id)) : undefined,
     movable: !alone && groups.length > 1, maximized: alone?.id === region.id, onMaximize: () => setMaximized(m => m === region.id ? null : region.id),
-  } : undefined;
+    ...(!process && windowMode === 'primary' ? { popOut: (id: string) => popOutViews([id]), popOutLabel: 'Pop out to new window' } : {}),
+    ...(!process && windowMode === 'companion' ? { dockBack: (id: string) => dockBackViews([id]) } : {}),
+  } : (!process ? {
+    ...(windowMode === 'primary' ? { popOut: (id: string) => popOutViews([id]), popOutLabel: 'Pop out to new window' } : {}),
+    ...(windowMode === 'companion' ? { dockBack: (id: string) => dockBackViews([id]) } : {}),
+  } : undefined);
   // Eight mounted heavy entries is a rendering budget, never a buffer eviction: the views on
   // screen always render, then the most recently shown, then the rest in layout order. A view
   // mounts the first time it shows; a hidden one past the budget unmounts and mounts again from
@@ -666,9 +1052,26 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       offer('layout-previous', 'Move to the previous group', t => moveView(t, viewId, -1, newId));
       commands.push({ id: 'layout-close', label: 'Close view', icon: 'close', meta: name, run: () => closeTab(viewId) });
     }
+    if (!process && view) {
+      if (windowMode === 'companion') {
+        commands.push({ id: 'window-dock-back', label: 'Dock view back to main window', icon: 'dock-back', meta: name, run: () => dockBackViews([view.id]) });
+        commands.push({ id: 'window-dock-all', label: 'Dock all views back to main window', icon: 'dock-back', run: () => dockAllBack() });
+      } else {
+        commands.push({ id: 'window-pop-out', label: 'Pop out view to new window', icon: 'pop-out', meta: name, run: () => popOutViews([view.id]) });
+        if (companionPeers.length > 0) {
+          commands.push({ id: 'window-move-companion', label: 'Move view to companion window', icon: 'monitor', meta: name, run: () => moveToCompanion([view.id], companionPeers[0]!.windowId) });
+          commands.push({ id: 'window-dock-all', label: 'Dock all companion views back', icon: 'dock-back', run: () => dockAllBack() });
+        } else {
+          const last = readLastCompanionViews(snapshot.project.id, layout.compositionId).filter(id => byId.has(id));
+          if (last.length) {
+            commands.push({ id: 'window-reopen-companion', label: 'Reopen last companion window', icon: 'pop-out', meta: `${last.length} view${last.length === 1 ? '' : 's'}`, run: () => popOutViews(last) });
+          }
+        }
+      }
+    }
     if (allowed('composition.undo') && (recorded as { history?: unknown[] }).history?.length) commands.push({ id: 'layout-undo', label: 'Undo layout change', icon: 'refresh', run: () => void undoLayout() });
     onCommands(commands.length ? { label: 'Layout', commands } : null);
-  }, [focused, recorded, snapshot.catalog, layout.views]);
+  }, [focused, recorded, snapshot.catalog, layout.views, windowMode, companionPeers, process]);
   useEffect(() => () => onCommands?.(null), []);
   const tabId = useId(), narrowList = useRef<HTMLDivElement>(null), narrowMoreBtn = useRef<HTMLButtonElement>(null), narrowEditInput = useRef<HTMLInputElement | null>(null), narrowCancelled = useRef(false);
   const [narrowMoreAt, setNarrowMoreAt] = useState<MenuPoint | null>(null);
@@ -702,11 +1105,41 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     {agentTarget && createPortal(<AgentColumn live={live} agents={snapshot.agents} contexts={snapshot.contexts} prepare={prepareQuestion} principalId={principalId} evidence={evidence} onEvidence={toggleEvidence} focusObject={focusObject} />, agentTarget)}
     <Interruption live={live} items={unhidden} onHide={key => setHidden(h => [...h, key])} />
     {layoutProblem && <div className="shell-interruption problem" data-rho-layer="transient" data-rho-interruption="" role="alert"><span className="shell-interruption-text">{layoutProblem}</span><button className="shell-quiet" onClick={() => setLayoutProblem('')}>Dismiss</button></div>}
+    {popupFallback && <div className="shell-interruption" data-rho-layer="transient" role="status"><span className="shell-interruption-text">The browser blocked opening the companion window ({popupFallback.count} view{popupFallback.count === 1 ? '' : 's'}).</span><a className="shell-link" href={popupFallback.url} target="_blank" rel="noopener" onClick={() => setPopupFallback(null)}>Open in new tab</a><button className="shell-quiet" onClick={() => setPopupFallback(null)}>Dismiss</button></div>}
+    {!process && windowMode === 'primary' && leasedElsewhere.size > 0 && (
+      <div className="shell-companion-strip" data-rho-companion-strip="true" role="status">
+        <Icon name="monitor" size={14} stroke={1.9} />
+        <span className="shell-companion-summary">{leasedElsewhere.size} view{leasedElsewhere.size === 1 ? '' : 's'} in companion window</span>
+        <div className="shell-companion-actions">
+          {companionPeers[0] && <button type="button" className="shell-companion-btn" onClick={() => coordinatorRef.current?.focusPeer(companionPeers[0]!.windowId)}>Focus</button>}
+          <button type="button" className="shell-companion-btn primary" onClick={dockAllBack}>Dock back</button>
+        </div>
+      </div>
+    )}
     <Digest live={live} />
     <DndContext sensors={sensors} onDragStart={onDndStart} onDragMove={onDndMove} onDragEnd={onDndEnd} onDragCancel={onDndCancel}>
     <div ref={stage} className="shell-stage rho-grid-surface" onPointerDownCapture={event => live.hold((event.target as HTMLElement).closest<HTMLElement>('[data-owner-view]')?.dataset.ownerView ?? focused)} onKeyDownCapture={event => { live.hold(focused); if (!event.metaKey && !event.ctrlKey && event.key.length === 1) onPersonMoved?.(); }} onCompositionStartCapture={() => live.hold(focused)}>
       {contextTarget && feedbackContextActive && feedbackSource && feedbackAllowed && feedbackEntry && snapshot.feedback?.draftDocumentId && createPortal(feedbackLimit ? <section className="unavailable" role="status"><h3>Close a view before opening feedback</h3><p>Existing views and input are kept within this layout's view limit.</p></section> : <feedbackEntry.View key={[snapshot.project.id, snapshot.feedback.taskId, feedbackSource, principalId].join(':')} viewId={'feedback:' + feedbackSource} view={{ id: 'feedback:' + feedbackSource, component: feedbackEntry.component, version: feedbackEntry.componentVersion, props: { title: 'Your question', taskId: snapshot.feedback.taskId, sourceSelectionScope: byId.get(feedbackSource) ? selectionScope(byId.get(feedbackSource)!) : { kind: 'shared', id: feedbackSource } }, bindings: { draft: { kind: 'live-document', documentId: snapshot.feedback.draftDocumentId } } }} projectId={snapshot.project.id} snapshot={snapshot} client={client} active principalId={principalId} contextTarget={null} feedbackConfiguration={{ ...snapshot.feedback, draftDocumentId: snapshot.feedback.draftDocumentId }} />, contextTarget)}
-      {!root ? empty ?? <div className="empty"><h2>No views in this layout</h2><p>The saved layout is empty. No view is created automatically.</p></div>
+      {!root ? (
+        !process && windowMode === 'primary' && leasedElsewhere.size > 0 ? (
+          <div className="empty shell-companion-empty">
+            <h2>Views are open in your companion window</h2>
+            <p>{leasedElsewhere.size} view{leasedElsewhere.size === 1 ? '' : 's'} from this workspace {leasedElsewhere.size === 1 ? 'is' : 'are'} currently displayed in another window. Closing that window automatically returns them here.</p>
+            <div className="unavailable-actions">
+              {companionPeers[0] && <button type="button" onClick={() => coordinatorRef.current?.focusPeer(companionPeers[0]!.windowId)}>Focus companion window</button>}
+              <button type="button" className="primary" onClick={dockAllBack}>Dock all views back</button>
+            </div>
+          </div>
+        ) : !process && windowMode === 'companion' ? (
+          <div className="empty shell-companion-empty">
+            <h2>No views in this companion window</h2>
+            <p>Drag a tab from your main Rho window onto this stage, or dock back to the main window.</p>
+            <div className="unavailable-actions">
+              <button type="button" className="primary" onClick={dockAllBack}>Return to main window</button>
+            </div>
+          </div>
+        ) : empty ?? <div className="empty"><h2>No views in this layout</h2><p>The saved layout is empty. No view is created automatically.</p></div>
+      )
         : narrow ? <section className="shell-group">
           <div className="shell-tabbar shell-tabbar-narrow"><div className="shell-tabstrip shell-tabstrip-narrow"><div ref={narrowList} className="shell-tabs" role="tablist" aria-label="Views" onKeyDown={moveNarrow}>
             {order.map((id, i) => {
@@ -753,18 +1186,22 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       <AnimatePresence>
         {closed && canArrange && <motion.div key={closed.version + closed.label} className="shell-closed" role="status" variants={hudVariants} initial="hidden" animate="visible" exit="exit"><span>Closed {closed.label}</span><button className="shell-link" onClick={() => void undoClose()}>Undo</button><button className="shell-quiet" aria-label="Dismiss" onClick={() => setClosed(null)}><Icon name="close" size={13} /></button></motion.div>}
       </AnimatePresence>
-      {[...seen.current].filter(id => byId.has(id)).map(id => createPortal(body(id), container(id), id))}
+      {[...seen.current].filter(id => byId.has(id) && (process ? true : windowMode === 'companion' ? activeOwnedViews.includes(id) : !leasedElsewhere.has(id))).map(id => createPortal(body(id), container(id), id))}
     </div>
     <DragOverlay dropAnimation={{ duration: 190, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}>
       {dragging?.item.kind === 'view' && byId.has(dragging.item.id) ? (
-        <div className="rho-drag-tab-ghost">
+        <div className={'rho-drag-tab-ghost' + (dragging.tearOff ? ' is-tear-off' : '')}>
           {render.icon?.(dragging.item.id)}
           <span>{title(byId.get(dragging.item.id)!)}</span>
+          {dragging.tearOff && <em className="rho-drag-hint">Release to pop out ↗</em>}
+          {dragging.remoteWindowId && <em className="rho-drag-hint">{windowMode === 'companion' ? 'Dock in main window' : 'Move to companion window'}</em>}
         </div>
       ) : dragging?.item.kind === 'group' ? (
-        <div className="rho-drag-tab-ghost">
+        <div className={'rho-drag-tab-ghost' + (dragging.tearOff ? ' is-tear-off' : '')}>
           <Icon name="layout" size={14} stroke={2} />
           <span>{groups.find(g => g.id === dragging.item.id)?.views.length ?? 1} views</span>
+          {dragging.tearOff && <em className="rho-drag-hint">Release to pop out ↗</em>}
+          {dragging.remoteWindowId && <em className="rho-drag-hint">{windowMode === 'companion' ? 'Dock in main window' : 'Move to companion window'}</em>}
         </div>
       ) : null}
     </DragOverlay>

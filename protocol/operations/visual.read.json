@@ -6,7 +6,8 @@
       "chrome": {
         "enum": [
           "full",
-          "stage"
+          "stage",
+          "companion"
         ]
       },
       "conversationId": {
@@ -118,7 +119,8 @@
           "chrome": {
             "enum": [
               "full",
-              "stage"
+              "stage",
+              "companion"
             ]
           },
           "conversationId": {
@@ -361,6 +363,12 @@
           },
           "visible": {
             "type": "boolean"
+          },
+          "windows": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
           }
         },
         "required": [

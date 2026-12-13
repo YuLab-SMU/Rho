@@ -1008,14 +1008,14 @@
     "visual.read": {
       "summary": "Read-only Agent Visual Lens: inspect the Rho WebUI as a compact Shadow-DOM/iframe visual semantic tree and/or rendered WebP/PNG screenshot. Defaults to target=\"live\" (hydrating from the person's active browser tab when open, or honestly falling back to headless-render) and mode=\"both\". Pass mode=\"tree\" for sub-20ms zero-image visual structure, or view/page/workspace/lines/note to inspect a specific deep-linked screen. Never starts Core Hosts, kernels or Agents.",
       "path": "operations/visual.read.json",
-      "bytes": 9277,
-      "sha256": "bca1fad9cf9ff9413a9dfdb0d8de7dd38af617b63f27a7650e30b37097d3fde0"
+      "bytes": 9460,
+      "sha256": "5156ef46feceab8914101df9f3a1d2e990a701654f33592e777c5cbede2ccf7b"
     },
     "visual.session.sync": {
       "summary": "Person at this machine only: sync the active browser tab's current deep-link address, viewport, theme and compact visual tree into server memory so external Agents can observe what the person currently sees.",
       "path": "operations/visual.session.sync.json",
-      "bytes": 3575,
-      "sha256": "a431e73265c19b00efd90bf6f75eb7fceff75ccc456f1f040f8e9b5bcce81c7e"
+      "bytes": 3704,
+      "sha256": "4ef70a727e2f119e8bb8f2d2ecb12e78f0e8c596b3ce12efce3c2eda9a9eaa98"
     },
     "workspace.enhance": {
       "summary": "Assigned presenter only: conditional display emphasis/title/plain Agent note using exact current generation, witness and observation. Does not modify business resources, feedback or protection.",

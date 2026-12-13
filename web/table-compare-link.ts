@@ -7,9 +7,26 @@ export interface TableCompareIntent {
   seq: number;
 }
 
+const COMPARE_CHANNEL_NAME = 'rho.table-compare.v1';
+const windowToken = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+  ? crypto.randomUUID()
+  : Math.random().toString(36).slice(2);
+
 let seq = 0;
 let pending: TableCompareIntent | null = null;
 const listeners = new Set<() => void>();
+
+let channel: BroadcastChannel | null = null;
+if (typeof BroadcastChannel !== 'undefined') {
+  channel = new BroadcastChannel(COMPARE_CHANNEL_NAME);
+  channel.onmessage = ev => {
+    const msg = ev.data as { kind?: string; from?: string; intent?: TableCompareIntent } | null;
+    if (!msg || msg.from === windowToken || msg.kind !== 'table.compare' || !msg.intent) return;
+    seq = Math.max(seq, msg.intent.seq) + 1;
+    pending = { ...msg.intent, seq };
+    for (const fn of listeners) fn();
+  };
+}
 
 export function parseResourceUri(uri: string | null | undefined): { id: string; version: string } | null {
   if (!uri) return null;
@@ -25,6 +42,7 @@ export function parseResourceUri(uri: string | null | undefined): { id: string; 
 export function requestTableCompare(intent: Omit<TableCompareIntent, 'seq'>): TableCompareIntent {
   pending = { ...intent, seq: ++seq };
   for (const fn of listeners) fn();
+  try { channel?.postMessage({ kind: 'table.compare', from: windowToken, intent: pending }); } catch {}
   return pending;
 }
 

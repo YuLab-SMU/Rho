@@ -13,7 +13,8 @@
           "chrome": {
             "enum": [
               "full",
-              "stage"
+              "stage",
+              "companion"
             ]
           },
           "conversationId": {
@@ -113,6 +114,12 @@
       },
       "visible": {
         "type": "boolean"
+      },
+      "windowRole": {
+        "enum": [
+          "primary",
+          "companion"
+        ]
       }
     },
     "required": [

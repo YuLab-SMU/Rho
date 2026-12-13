@@ -6843,7 +6843,7 @@ export interface ViewProtectionSetInput {
  * via the `definition` "VisualReadInput".
  */
 export interface VisualReadInput {
-  chrome?: 'full' | 'stage';
+  chrome?: 'full' | 'stage' | 'companion';
   conversationId?: string;
   dpr?: number;
   format?: 'webp' | 'png';
@@ -6869,7 +6869,7 @@ export interface VisualReadInput {
  */
 export interface VisualReadOutput {
   address: {
-    chrome: 'full' | 'stage';
+    chrome: 'full' | 'stage' | 'companion';
     conversationId: string | null;
     hash: string;
     lines: string | null;
@@ -6910,6 +6910,7 @@ export interface VisualReadOutput {
     theme?: {};
     viewport?: {};
     visible?: boolean;
+    windows?: {}[];
   };
   mode: 'both' | 'shot' | 'tree';
   partial: boolean;
@@ -6928,7 +6929,7 @@ export interface VisualReadOutput {
 export interface VisualSessionSyncInput {
   address: {
     activeViewId?: string;
-    chrome?: 'full' | 'stage';
+    chrome?: 'full' | 'stage' | 'companion';
     conversationId?: string;
     lines?: string;
     note?: string;
@@ -6950,6 +6951,7 @@ export interface VisualSessionSyncInput {
     width: number;
   };
   visible: boolean;
+  windowRole?: 'primary' | 'companion';
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema

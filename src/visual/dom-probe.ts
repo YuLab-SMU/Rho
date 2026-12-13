@@ -158,7 +158,7 @@ export async function extractVisualTreeInBrowser(options: ProbeOptions = {}): Pr
   const compositionVersion = rawVersion !== undefined && rawVersion !== '' ? Number(rawVersion) : null;
   const rawReplay = app?.dataset.rhoReplayAt;
   const replayAt = rawReplay !== undefined && rawReplay !== '' ? Number(rawReplay) : null;
-  const chrome: 'full' | 'stage' = app?.dataset.rhoChrome === 'stage' ? 'stage' : 'full';
+  const chrome: 'full' | 'stage' | 'companion' = app?.dataset.rhoChrome === 'companion' ? 'companion' : app?.dataset.rhoChrome === 'stage' ? 'stage' : 'full';
 
   if (app) {
     walkShadowAndLight(app, () => {});

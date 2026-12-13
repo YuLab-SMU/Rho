@@ -9,8 +9,8 @@ export type Region =
   | { kind: 'split'; id: string; axis: Axis; weights: number[]; children: Region[] }
   | { kind: 'tabs'; id: string; views: string[] };
 
-export function regions(composition: CompositionSummary): Region | null {
-  const present = new Set(composition.views.map(v => v.id)), placed = new Set<string>();
+export function regionsForViews(composition: CompositionSummary, include: (viewId: string) => boolean): Region | null {
+  const present = new Set(composition.views.filter(v => include(v.id)).map(v => v.id)), placed = new Set<string>();
   const nodes = new Map((composition.nodes ?? []).map(n => [n.id, n]));
   const leaves = (id: string): string[] => { const n = nodes.get(id); return !n ? [] : n.kind === 'view' ? (present.has(n.id) ? [n.id] : []) : n.children.flatMap(leaves); };
   const build = (id: string): Region | null => {
@@ -28,12 +28,15 @@ export function regions(composition: CompositionSummary): Region | null {
     return views.length ? { kind: 'tabs', id: n.id, views } : null;
   };
   let root = composition.rootId && nodes.size ? build(composition.rootId) : null;
-  const rest = composition.views.map(v => v.id).filter(id => !placed.has(id));
+  const rest = composition.views.map(v => v.id).filter(id => present.has(id) && !placed.has(id));
   if (!rest.length) return root;
   if (!root) return { kind: 'tabs', id: 'tabs:root', views: rest };
   const groups = tabGroups(root), last = groups[groups.length - 1];
   root = replace(root, last.id, { ...last, views: [...last.views, ...rest] });
   return root;
+}
+export function regions(composition: CompositionSummary): Region | null {
+  return regionsForViews(composition, () => true);
 }
 export function tabGroups(region: Region): Extract<Region, { kind: 'tabs' }>[] {
   return region.kind === 'tabs' ? [region] : region.children.flatMap(tabGroups);

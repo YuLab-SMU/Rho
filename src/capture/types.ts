@@ -56,7 +56,7 @@ export type CapturePage =
   | 'plugins'
   | 'processes';
 
-export type CaptureChrome = 'full' | 'stage';
+export type CaptureChrome = 'full' | 'stage' | 'companion';
 export type CapturePanel = 'none' | 'agent' | 'notes';
 export type CaptureFormat = 'png' | 'gif' | 'mp4' | 'webm';
 export type CaptureMode = 'shot' | 'script' | 'replay' | 'motion';

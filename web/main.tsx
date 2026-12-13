@@ -35,6 +35,7 @@ import { ActionButton, AnchoredPopover, easings, HoldButton, RollingNumber, spri
 import { initTheme, themeModes, themePresets, useTheme } from './theme.js';
 import { useVisualLensSync } from './visual-lens.js';
 import type { VisualPage } from '../src/visual/types.js';
+import type { RoutedAction, WindowCoordinator } from './window-coordinator.js';
 import './theme.css';
 import './ui/ui.css';
 import './themes.css';
@@ -73,7 +74,9 @@ interface HashAddress {
   conversation: string | null;
   panel: 'none' | 'agent' | 'notes' | null;
   replayAt: number | null;
-  chrome: 'full' | 'stage';
+  chrome: 'full' | 'stage' | 'companion';
+  win: string | null;
+  views: string[] | null;
   view: string | null;
   note: string | null;
   lines: string | null;
@@ -84,9 +87,15 @@ function parseAddress(hash = location.hash): HashAddress {
   const rawPanel = params.get('panel');
   const rawReplayAt = params.get('replayAt');
   const rawWorkspace = params.get('workspace');
+  const rawChrome = params.get('chrome');
+  const rawWin = params.get('win');
+  const rawViews = params.get('views');
   const rawView = params.get('view');
   const rawNote = params.get('note');
   const rawLines = params.get('lines');
+  const parsedViews = rawViews
+    ? rawViews.split(',').map(s => s.trim()).filter(s => /^[A-Za-z0-9._:@-]{1,128}$/.test(s)).slice(0, 32)
+    : null;
   return {
     project: params.get('project'),
     page: rawPage && validHashPages.has(rawPage) ? rawPage : null,
@@ -94,7 +103,9 @@ function parseAddress(hash = location.hash): HashAddress {
     conversation: params.get('conversation'),
     panel: rawPanel === 'none' || rawPanel === 'agent' || rawPanel === 'notes' ? rawPanel : null,
     replayAt: rawReplayAt !== null && /^\d+$/.test(rawReplayAt) ? Number(rawReplayAt) : null,
-    chrome: params.get('chrome') === 'stage' ? 'stage' : 'full',
+    chrome: rawChrome === 'companion' ? 'companion' : rawChrome === 'stage' ? 'stage' : 'full',
+    win: rawWin && /^[A-Za-z0-9._-]{4,64}$/.test(rawWin) ? rawWin : null,
+    views: parsedViews && parsedViews.length ? parsedViews : null,
     view: rawView && /^[A-Za-z0-9._:@-]{1,128}$/.test(rawView) ? rawView : null,
     note: rawNote && /^[A-Za-z0-9._:@-]{1,128}$/.test(rawNote) ? rawNote : null,
     lines: rawLines && /^[1-9][0-9]{0,5}(?:-[1-9][0-9]{0,5})?$/.test(rawLines) ? rawLines : null,
@@ -210,7 +221,11 @@ function App() {
   const [replay, setReplay] = useState<{ at: number | null; playing: boolean; speed: number }>({ at: null, playing: false, speed: 1 });
   const [replayTimeline, setReplayTimeline] = useState(false);
   const pendingReplayAt = useRef<{ process: string; at: number } | null>(null);
-  const [chrome, setChrome] = useState<'full' | 'stage'>(() => parseAddress().chrome);
+  const [chrome, setChrome] = useState<'full' | 'stage' | 'companion'>(() => parseAddress().chrome);
+  const [companionWindowId, setCompanionWindowId] = useState<string | null>(() => parseAddress().win);
+  const [companionViews, setCompanionViews] = useState<string[] | null>(() => parseAddress().views);
+  const [windowLayoutKey, setWindowLayoutKey] = useState('');
+  const windowCoordinatorRef = useRef<WindowCoordinator | null>(null);
   const [deepLinkFocus, setDeepLinkFocus] = useState<{ view: string | null; note: string | null; lines: string | null }>(() => {
     const parsed = parseAddress();
     return { view: parsed.view, note: parsed.note, lines: parsed.lines };
@@ -266,6 +281,8 @@ function App() {
   }, []);
   function applyAddress(target: HashAddress, list: ProjectSummary[], initial: boolean) {
     setChrome(target.chrome);
+    setCompanionWindowId(target.win);
+    setCompanionViews(target.views);
     if (target.page === 'processes' && !link) {
       setFollowing(false);
       setScreen('processes');
@@ -995,7 +1012,12 @@ function App() {
   const reviewNavigation=useRef<(id?:string,anchor?:any)=>void>(()=>{});
   reviewNavigation.current=(id,anchor)=>{showSection('review');setReviewId(id??'');setReviewAnchor(anchor??null);};
   const askFigure = useRef<(ask: FigureAsk) => void>(() => {});
-  askFigure.current = ask => { setFigureAsk(ask); setAgentOpen(true); setContext(false); };
+  askFigure.current = ask => {
+    if (chrome === 'companion' && windowCoordinatorRef.current?.routeActionToPrimary({ type: 'ask-agent', ask })) {
+      return;
+    }
+    setFigureAsk(ask); setAgentOpen(true); setContext(false);
+  };
   const openFigureTable = useRef<(dataset: FigureTableDataset) => void>(() => {});
   openFigureTable.current = dataset => {
     if (!snapshot || !client) return;
@@ -1278,7 +1300,34 @@ function App() {
   const placeName = screen === 'processes' ? 'Processes' : !project || !inProject ? 'Projects' : elsewhere && (screen === 'plugins' || section === 'file') ? elsewhere.label
     : section === 'rho-skills' ? 'Rho Skills' : studioOpen ? (shownProcess ? 'Studio' : compositionName(composition?.compositionId ?? compositionId, project.id)) : name(project);
   const followingHere = following && shownId === followTarget.current;
-  const stageChrome = chrome === 'stage';
+  const companionChrome = chrome === 'companion';
+  const stageChrome = chrome === 'stage' || companionChrome;
+  const companionOpenBtnRef = useRef<HTMLButtonElement>(null);
+  const [companionMenuOpen, setCompanionMenuOpen] = useState(false);
+  function exitCompanionWindow() {
+    windowCoordinatorRef.current?.releaseNow();
+    if (typeof window !== 'undefined' && window.opener && !window.opener.closed) {
+      try { window.opener.focus(); } catch {}
+      try { window.close(); } catch {}
+    }
+    const url = new URL(location.href);
+    const fragment = new URLSearchParams(url.hash.slice(1));
+    fragment.delete('chrome');
+    fragment.delete('win');
+    fragment.delete('views');
+    url.hash = fragment.toString();
+    history.replaceState(null, '', url.pathname + url.search + url.hash);
+    setChrome('full');
+    setCompanionWindowId(null);
+    setCompanionViews(null);
+  }
+  function handleRoutedAction(action: RoutedAction) {
+    if (action.type === 'ask-agent') {
+      setFigureAsk(action.ask);
+      setAgentOpen(true);
+      setContext(false);
+    }
+  }
   const appPage = screen === 'processes' ? 'processes' : studioOpen ? 'studio' : screen === 'plugins' ? 'plugins' : screen === 'home' ? 'home' : section;
   const placeOrder = ['home', 'overview', 'studio', 'graph', 'console', 'notebook', 'skills', 'review', 'plugins', 'processes'];
   const currentPlaceIdx = Math.max(0, placeOrder.indexOf(appPage));
@@ -1330,9 +1379,11 @@ function App() {
     panel: side === 'agent' ? 'agent' : side === 'notes' ? 'notes' : 'none',
     replayAt: studioOpen ? replay.at : null,
     chrome,
+    windowRole: companionChrome ? 'companion' : 'primary',
+    tabIdOverride: companionChrome ? companionWindowId : null,
     note: deepLinkFocus.note,
     lines: deepLinkFocus.lines,
-    revisionKey: `${appPage}:${shownId}:${composition?.version ?? 0}:${side ?? 'none'}:${replay.at ?? 'now'}:${chrome}:${deepLinkFocus.view ?? ''}:${deepLinkFocus.note ?? ''}:${deepLinkFocus.lines ?? ''}`,
+    revisionKey: `${appPage}:${shownId}:${composition?.version ?? 0}:${side ?? 'none'}:${replay.at ?? 'now'}:${chrome}:${companionWindowId ?? ''}:${windowLayoutKey}:${deepLinkFocus.view ?? ''}:${deepLinkFocus.note ?? ''}:${deepLinkFocus.lines ?? ''}`,
   });
   return <ExternalConversationsContext.Provider value={snapshot && !link ? { projectId: snapshot.project.id, value: externalConversations } : null}><ShellContext.Provider value={shell}><StudioToolsContext.Provider value={studioTools}><StudioCollabContext.Provider value={studioCollab}><div className="application"
     data-rho-phase={phase} data-rho-screen={screen} data-rho-page={appPage} data-rho-project-id={project?.id ?? ''}
@@ -1496,6 +1547,40 @@ function App() {
                     {arrangeable && <button className="small-button studio-quick" onClick={() => layout(sharedWorkspace())} title="Switch to your editable Workspace"><Icon name="layout" size={14} /><span>Workspace</span></button>}
                   </div>
                 </div>}
+                {companionChrome && project && <header className="companion-bar" data-rho-companion-bar="true" aria-label="Companion window">
+                  <span className="companion-bar-brand">
+                    <Icon name="monitor" size={14} stroke={1.9} />
+                    <span>{name(project)}</span>
+                    <span className="companion-bar-sep" aria-hidden="true">·</span>
+                    <span className="companion-bar-place">{compositionName(composition?.compositionId ?? compositionId, project.id)}</span>
+                    <span className="companion-bar-badge">Companion</span>
+                  </span>
+                  {studioAgents.operatingItems.length > 0 && (
+                    <span className="companion-bar-status" title={studioAgents.operatingItems.map(a => `${a.name} · ${a.action}`).join('\n')}>
+                      <span className="pulse-dot" aria-hidden="true" />
+                      <span>{studioAgents.operatingItems.length === 1 ? studioAgents.operatingItems[0]!.name : `${studioAgents.operatingItems.length} Agents active`}</span>
+                    </span>
+                  )}
+                  <div className="companion-bar-actions">
+                    {snapshot && arrangeable && <>
+                      <button ref={companionOpenBtnRef} type="button" className="shell-companion-btn" aria-haspopup="menu" aria-expanded={companionMenuOpen} onClick={() => setCompanionMenuOpen(v => !v)}><Icon name="plus" size={13} /><span>Views</span></button>
+                      <AnchoredPopover
+                        open={companionMenuOpen}
+                        anchor={companionOpenBtnRef.current}
+                        placement="bottom-end"
+                        role="menu"
+                        label="Open a view in this companion window"
+                        className="topbar-open-pop"
+                        onClose={refocus => { setCompanionMenuOpen(false); if (refocus) companionOpenBtnRef.current?.focus({ preventScroll: true }); }}
+                        onClick={e => { if ((e.target as HTMLElement).closest('button')) setCompanionMenuOpen(false); }}
+                      >
+                        <div className="topbar-open-head"><span>Open in companion window</span></div>
+                        {addMenu(undefined, sharedWorkspace())}
+                      </AnchoredPopover>
+                    </>}
+                    <button type="button" className="shell-companion-btn primary" onClick={exitCompanionWindow}><Icon name="dock-back" size={13} /><span>Dock all back</span></button>
+                  </div>
+                </header>}
                 {!stageChrome && <Suspense fallback={null}><StudioAgentsBar
                   projectId={snapshot.project.id}
                   summary={studioAgents}
@@ -1518,6 +1603,13 @@ function App() {
                 : composition ? <Suspense fallback={<Loading text="Opening workspace…" />}><Workspace key={snapshot.project.id + composition.compositionId} composition={composition} snapshot={snapshot} client={client!} onAbout={about} contextTarget={context ? contextSlot : null} principalId={connection.principalId} feedbackContextActive={feedbackContext} onShowContext={() => { setFeedbackContext(true); setContext(true); setAgentOpen(false); }} openView={openView} onCommands={setLayoutCommands} agentTarget={agentOpen ? agentSlot : null} onShowAgent={() => setAgentOpen(true)}
                     presences={presences} onPersonMoved={() => setFollowing(false)} following={followingHere && openFollowed}
                     onConversation={openConversation} prepared={prepared} onPrepare={setPrepared} addView={arrangeable ? addMenu : undefined}
+                    windowMode={companionChrome ? 'companion' : 'primary'}
+                    windowId={companionChrome ? companionWindowId : null}
+                    initialWindowViews={companionChrome ? companionViews : null}
+                    onDockAllComplete={companionChrome ? exitCompanionWindow : undefined}
+                    onWindowCoordinator={coord => { windowCoordinatorRef.current = coord; }}
+                    onRoutedAction={!companionChrome ? handleRoutedAction : undefined}
+                    onWindowLayoutChanged={setWindowLayoutKey}
                     empty={arrangeable ? <div className="studio-empty page-empty"><span className="empty-symbol"><Icon name="layout" size={26} stroke={1.5} /></span><h2>This workspace is empty</h2><p>Put the Notebook here to work in the live R and Python sessions, or a project file to look at it beside them.</p>{pageAdd}</div> : undefined} /></Suspense>
                   : <StudioEmpty root={project.root} agent={agentNow} operatingCount={studioAgents.operatingItems.length} operatingNames={studioAgents.operatingItems.map(a => a.name)} following={followingHere} onAgent={() => { setAgentOpen(true); setContext(false); }} onFiles={showFiles} add={arrangeable ? pageAdd : null} />}
                 </div>

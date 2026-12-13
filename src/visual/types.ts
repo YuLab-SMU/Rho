@@ -39,6 +39,7 @@ export type VisualSource = 'live-session' | 'headless-render';
 export type VisualPage = CapturePage;
 export type VisualChrome = CaptureChrome;
 export type VisualPanel = CapturePanel;
+export type VisualWindowRole = 'primary' | 'companion';
 
 export interface VisualViewport {
   width: number;
@@ -69,6 +70,8 @@ export interface VisualPaneSummary {
   title?: string;
   state: string;
   active?: boolean;
+  windowId?: string;
+  windowRole?: VisualWindowRole;
   rect: [number, number, number, number];
   empty: boolean;
   shadowRootCount?: number;
@@ -135,6 +138,7 @@ export interface VisualSessionAddress {
 export interface VisualSessionSyncInput {
   projectId: string;
   tabId: string;
+  windowRole?: VisualWindowRole;
   visible: boolean;
   viewport: VisualViewport;
   theme?: VisualTheme;
@@ -145,6 +149,7 @@ export interface VisualSessionSyncInput {
 export interface VisualSessionRecord {
   projectId: string;
   tabId: string;
+  windowRole: VisualWindowRole;
   visible: boolean;
   viewport: VisualViewport;
   theme?: VisualTheme;
@@ -152,6 +157,18 @@ export interface VisualSessionRecord {
   tree?: VisualTree;
   updatedAt: string;
   updatedAtMs: number;
+}
+
+export interface VisualWindowSummary {
+  tabId: string;
+  role: VisualWindowRole;
+  visible: boolean;
+  chrome: VisualChrome;
+  workspace?: string;
+  activeViewId?: string;
+  viewport: VisualViewport;
+  observedAt: string;
+  paneIds: string[];
 }
 
 export interface VisualSessionSyncOutput {
@@ -172,6 +189,7 @@ export interface VisualLiveStatus {
   address?: VisualSessionAddress;
   viewport?: VisualViewport;
   theme?: VisualTheme;
+  windows?: VisualWindowSummary[];
 }
 
 export interface VisualReadInput {
