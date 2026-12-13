@@ -9,12 +9,13 @@ A whole analysis has to survive interruption. Rho keeps no step cap and no wall 
 by default, and a long analysis may still be stopped by the person or by the Agent
 client, so write results as you go instead of holding them until the end.
 
-1. Spend calls on the analysis, not on discovery. Resolve the operations you will use
-   once each (kernel.run, kernel.read, kernel.interrupt, resource.list) and reuse the
-   contractRef you were given; verified contracts are cached across sessions of the same
-   project and profile. In the runs behind this Skill one Agent spent 36
-   capability.index calls in a single analysis and ended with only its quality-control
-   table written.
+1. Spend calls on the analysis, not on discovery. Pre-cached core operations (`kernel.run`,
+   `kernel.read`) can be called directly in 1 step via `rho_call({ operation: "kernel.run",
+   input: { language: "python", code: "...", changeId: "step1-load" } })` without repeating
+   `rho_index`/`rho_resolve`. For any other operation, resolve once and reuse the verified
+   contract across sessions of the same project and profile. In the runs behind this Skill
+   one Agent spent 36 capability.index calls in a single analysis and ended with only its
+   quality-control table written.
 2. Do not guess what a result reference contains. Oversized replies include an inline
    `preview` (cell state, errors and tail text output) alongside the retained `ref`, and
    a missing `rho_read` pointer reports `availableKeys`. Check the preview first and page
@@ -25,11 +26,11 @@ client, so write results as you go instead of holding them until the end.
    normalisation over 90,000 nuclei can take many minutes), or read the cell with
    kernel.read in your own next call.
 4. Load once, build on it. A session keeps what a cell defines, so read the data in one
-   cell and derive in the next. When exploring directories with many raw workbooks or
-   compressed tables (e.g. >10 `.xlsx`/`.tsv.gz` files), either load them once into a
-   live `kernel.run` session or consolidate them once into a compact binary/tabular
-   cache (`.parquet`/`.tsv`/`.rds`/`.pkl`) instead of cold-parsing dozens of spreadsheets
-   across repeated shell probes. Local sessions stay alive across a normal Rho service
+   cell and derive in the next. When exploring directories with multiple raw workbooks or
+   compressed tables (e.g. >=5 `.xlsx`/`.rds`/`.tsv.gz` files) or heavy scientific stacks
+   (Bioconductor/tidyverse), load them once into a live `kernel.run` session (or consolidate
+   them once on turn 1 into a compact `.parquet`/`.tsv`/`.rds`/`.pkl` cache) instead of
+   cold-parsing spreadsheets across repeated shell probes. Local sessions stay alive across a normal Rho service
    restart, and stopping an idle local session (or calling kernel.checkpoint after an
    expensive preprocessing or modeling step) saves serializable objects within the
    checkpoint budget so the next session restores them; oversized values, external

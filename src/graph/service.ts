@@ -39,7 +39,7 @@ import { projectNotesPath } from '../project-notes.js';
 import type { KeptVersion, NotesVersion } from '../notes-meaning.js';
 import { detectScriptLanguage, parseProjectScriptFile } from './ast-lineage.js';
 import { ClaimsLedgerStore } from './claims-ledger.js';
-import { HotWorkGraph, type GraphReadInput } from './hot-graph.js';
+import { HotWorkGraph, type GraphReadInput, type PendingManagedOperation } from './hot-graph.js';
 import { reconcileNotesLedger, type MakerTouchCandidate } from './notes-ledger.js';
 import { WorkGraphSqliteStore, type NormalizedTurnRow } from './sqlite-store.js';
 
@@ -140,6 +140,44 @@ async function readJsonSafe<T>(filePath: string, fallback: T): Promise<T> {
   } catch {
     return fallback;
   }
+}
+
+// Pure cold disk inspection of `.rho/rho/operations/*.json` without waking or contacting any Core Host.
+// Surfaces unconfirmed or `unknown` managed operations in `<rho_work_state_digest>` and `overview`.
+export async function readColdManagedOperations(projectRoot: string): Promise<PendingManagedOperation[]> {
+  const opsDir = path.join(projectRoot, '.rho', 'rho', 'operations');
+  let names: string[];
+  try {
+    names = (await fs.readdir(opsDir)).filter(n => /^[a-f0-9]{64}\.json$/.test(n)).sort();
+  } catch {
+    return [];
+  }
+  if (!names.length) return [];
+  const pending: PendingManagedOperation[] = [];
+  for (const name of names) {
+    const op = await readJsonSafe<any>(path.join(opsDir, name), null);
+    if (!op || typeof op.operationId !== 'string') continue;
+    const confirmedTerminal = ['completed', 'failed'].includes(op.execution)
+      || Boolean(op.native?.terminal)
+      || Boolean(op.native?.status?.Finished);
+    if (confirmedTerminal) continue;
+    const needsRecon = ['answered', 'sending', 'unknown'].includes(op.delivery) || op.execution === 'unknown';
+    if (!needsRecon) continue;
+    // Cold reads never probe a Core Host socket (a stale `.rho/host.sock` survives SIGKILL),
+    // so non-terminal persisted records are always surfaced as `unknown` or `unconfirmed`, never `active`.
+    const status = (op.execution === 'unknown' || op.delivery === 'unknown')
+      ? 'unknown'
+      : 'unconfirmed';
+    pending.push({
+      operationId: op.operationId,
+      action: typeof op.action === 'string' ? op.action : 'managed',
+      execution: status,
+      delivery: typeof op.delivery === 'string' ? op.delivery : 'unknown',
+      ...(typeof op.acceptedAt === 'string' ? { acceptedAt: op.acceptedAt } : {}),
+    });
+  }
+  pending.sort((a, b) => (b.acceptedAt ?? '').localeCompare(a.acceptedAt ?? '') || a.operationId.localeCompare(b.operationId));
+  return pending;
 }
 
 async function walkProjectFiles(project: PathScope): Promise<Array<GraphFile & { absPath: string }>> {
@@ -464,6 +502,7 @@ export class WorkLayersService {
     const openNotes = ports.readOpenNotes
       ? await ports.readOpenNotes()
       : await readOpenAnnotationSummaries(project.root);
+    const pendingOperations = await readColdManagedOperations(project.root);
 
     // Check fast L2 fingerprint before rebuilding graphology + MiniSearch!
     const cursorSig = store.listCursors().map(c => `${c.sourceKey}:${c.inode}:${c.byteOffset}`).sort().join('|');
@@ -475,8 +514,9 @@ export class WorkLayersService {
     const harnessSig = harnessTurns.map(t => `${t.conversationId}/${t.turn.id}:${t.turn.state}:${t.turn.steps.length}`).join('|');
     const pathSig = `${project.workspace ? 'ws' : 'dir'}:${(project.sources ?? []).map(s => `${s.id}=${s.root}`).join(',')}`;
     const notesSig = openNotes.map(n => `${n.annotationId}:${n.version ?? 0}:${n.handedOff ? 1 : 0}:${n.unread ? 1 : 0}:${n.preview.length}`).sort().join('|');
+    const opsSig = pendingOperations.map(op => `${op.operationId}:${op.execution}:${op.delivery}`).join('|');
     const ledgerSigOf = () => entry.ledger.listClaimLedger().map(r => `${r.anchorHash}:${r.substantiveSig}:${r.substantiveAt}:${r.boundResourcesJson}`).sort().join('|');
-    const buildFingerprint = (ledgerSig: string) => [cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, pathSig, notesSig, ledgerSig, String(notesText.length), notesText].join('\0');
+    const buildFingerprint = (ledgerSig: string) => [cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, pathSig, notesSig, opsSig, ledgerSig, String(notesText.length), notesText].join('\0');
     const fingerprint = buildFingerprint(ledgerSigOf());
 
     if (entry.hot && entry.projection && entry.fingerprint === fingerprint && !store.rebuiltOnOpen) {
@@ -700,6 +740,7 @@ export class WorkLayersService {
       {
         openNotes,
         notesTotalLines,
+        pendingOperations,
       },
     );
     const projection: ProjectGraphProjection = {
@@ -764,7 +805,8 @@ export class WorkLayersService {
       hasCompletedOrClaimedLine
       || (rootNode?.steps ?? 0) > 0
       || hot.layers.claims.length > 0
-      || openNotes.length > 0,
+      || openNotes.length > 0
+      || hot.pendingOperations.length > 0,
     );
     const text = hot.formatDigest(maxTokens, openNotes, preseededRefs);
     const { estimateTokens } = await import('./hot-graph.js');

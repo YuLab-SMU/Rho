@@ -6748,6 +6748,23 @@
       ],
       "type": "object"
     },
+    "page_134d8b9c": {
+      "enum": [
+        "overview",
+        "studio",
+        "graph",
+        "skills",
+        "review",
+        "agent",
+        "settings",
+        "console",
+        "notebook",
+        "rho-skills",
+        "files",
+        "plugins",
+        "processes"
+      ]
+    },
     "participants_8de0a453": {
       "items": {
         "additionalProperties": false,

@@ -158,9 +158,18 @@ export interface GraphProjectPathInput {
   sources?: ReadonlyArray<{ id: string; name?: string; root: string }> | null;
 }
 
+export interface PendingManagedOperation {
+  operationId: string;
+  action: string;
+  execution: string;
+  delivery: string;
+  acceptedAt?: string;
+}
+
 export interface HotGraphExtras {
   openNotes?: ReadonlyArray<OpenAnnotationSummary>;
   notesTotalLines?: number;
+  pendingOperations?: ReadonlyArray<PendingManagedOperation>;
 }
 
 function summarizeInputDataList(paths: readonly string[], maxItems = 5): string[] {
@@ -192,6 +201,7 @@ export class HotWorkGraph {
   readonly revision: string;
   readonly openNotes: ReadonlyArray<OpenAnnotationSummary>;
   readonly notesTotalLines: number;
+  readonly pendingOperations: ReadonlyArray<PendingManagedOperation>;
   lastAccessedAt: number;
 
   constructor(
@@ -205,6 +215,7 @@ export class HotWorkGraph {
     this.revision = shortHash8(revisionSeed);
     this.openNotes = extras.openNotes ?? [];
     this.notesTotalLines = extras.notesTotalLines ?? 0;
+    this.pendingOperations = extras.pendingOperations ?? [];
     this.lastAccessedAt = Date.now();
     this.graph = new MultiDirectedGraphCtor({ multi: true, type: 'directed' });
     this.searchIndex = new MiniSearch<SearchDoc>({
@@ -526,6 +537,7 @@ export class HotWorkGraph {
       claims: claimSummaries.length,
       staleClaims: staleClaimsAll.length,
       ...(rankedOpenNotes.length ? { openNotes: rankedOpenNotes.length } : {}),
+      ...(this.pendingOperations.length ? { pendingOperations: this.pendingOperations.length } : {}),
     };
 
     const makeStaleItems = (maxItems: number, previewChars: number) =>
@@ -585,8 +597,11 @@ export class HotWorkGraph {
           sources: paths.sources,
         }));
       }
-      if (notesIndex && notesIndex.totalLines > 60) {
+      if (notesIndex && notesIndex.totalLines > 0) {
         topoLines.push(`Notes: project-notes.md (${notesIndex.totalLines}L; tail Read offset=${notesIndex.tailOffset})`);
+      }
+      for (const op of this.pendingOperations.slice(0, 3)) {
+        topoLines.push(`⚠ EXECUTION ${op.operationId} [status=${op.execution}, action=${op.action}]: inspect via action.lookup; preserve "${op.execution}", never replay.`);
       }
       for (const n of compactNotes) {
         const tag = n.handedOff ? (n.unread ? '[HANDED-OFF,UNREAD] ' : '[HANDED-OFF] ') : n.unread ? '[UNREAD] ' : '';
@@ -614,6 +629,7 @@ export class HotWorkGraph {
         ...(paths ? { paths } : {}),
         ...(notesIndex ? { notesIndex } : {}),
         counts,
+        ...(this.pendingOperations.length ? { pendingOperations: this.pendingOperations.slice(0, 4) } : {}),
         ...(compactNotes.length ? { openNotes: compactNotes } : {}),
         lines: linesSlice,
         flows: compactFlows,
@@ -1143,10 +1159,11 @@ export class HotWorkGraph {
     const closeTag = '</rho_work_state_digest>';
     const replyRef = preseededRefs?.['annotation.reply'];
     const pointer = openNotes.length > 0
-      ? `Tools: Call \`rho_graph_read\` (\`{ nodeId: "note:<id>" }\` for full OPEN NOTES & rows); reply via ${replyRef ? `\`rho_call\` on \`annotation.reply\` (contractRef="${replyRef}")` : '`rho_call` on `annotation.reply`'}.`
+      ? `Tools: Call \`rho_graph_read\` (\`{ nodeId: "note:<id>" }\` for full OPEN NOTES & rows); reply via \`rho_call({ operation: "annotation.reply", input: { annotationId, expectedVersion, changeId, text } })\`${replyRef ? ` (pre-cached contractRef="${replyRef}")` : ''}.`
       : 'Tools: Call `rho_graph_read` (or `graph.read`) with mode="overview"|"node"|"support"|"search" before re-running scripts.';
     const notesPart = openNotes.length > 0 ? `, ${openNotes.length} open notes` : '';
-    const summaryHeader = `Summary: ${activeLines.length} work lines (${root.steps} steps, ${this.layers.artifacts.size} files, ${claimSummaries.length} claims, ${staleClaims.length} stale${notesPart}).`;
+    const opsPart = this.pendingOperations.length > 0 ? `, ${this.pendingOperations.length} pending ops` : '';
+    const summaryHeader = `Summary: ${activeLines.length} work lines (${root.steps} steps, ${this.layers.artifacts.size} files, ${claimSummaries.length} claims, ${staleClaims.length} stale${notesPart}${opsPart}).`;
 
     const selectedLines: string[] = [openTag, summaryHeader];
     const tryAppend = (line: string): boolean => {
@@ -1157,6 +1174,15 @@ export class HotWorkGraph {
       }
       return false;
     };
+
+    // Priority 0a0: Unconfirmed / unknown managed Core operations — surfaced cold from `.rho/rho/operations`
+    // without waking any Host so Agents observe the original identity and never replay or override `unknown`.
+    for (const op of this.pendingOperations.slice(0, 2)) {
+      const stateTag = op.execution === 'unknown' ? 'status=unknown' : 'outcome=unconfirmed';
+      const fullLine = `EXECUTION ${op.operationId} [${stateTag}, ${op.action}]: Call rho_call("action.lookup") & "resource.list" with { operationId: "${op.operationId}" }; report returned status (e.g. "unknown", never guess "active"/"failed") & NEVER replay.`;
+      const compactLine = `EXECUTION ${op.operationId} [${stateTag}]: Call action.lookup & resource.list ({ operationId }); report returned status & NEVER replay.`;
+      if (!tryAppend(fullLine)) tryAppend(compactLine);
+    }
 
     // Priority 0a: Project path orientation whenever the project is a managed workspace or mounts external sources.
     if (paths && (paths.kind === 'managed-workspace' || (paths.sources?.length ?? 0) > 0)) {
@@ -1171,7 +1197,7 @@ export class HotWorkGraph {
     // resource version, thread version, and adaptive preview length when token budget has room.
     const rankedNotes = [...openNotes].sort((a, b) => Number(b.handedOff) - Number(a.handedOff) || Number(b.unread) - Number(a.unread));
     const shownNotes = rankedNotes.slice(0, 3);
-    const previewSteps = shownNotes.length === 1 ? [800, 600, 480, 380, 300, 220, 140, 96] : [320, 240, 160, 110, 72];
+    const previewSteps = shownNotes.length === 1 ? [800, 600, 480, 380, 300, 260, 220, 140, 96] : [320, 240, 160, 110, 72];
     for (const note of shownNotes) {
       const tag = note.handedOff ? (note.unread ? '[HANDED-OFF,UNREAD] ' : '[HANDED-OFF] ') : note.unread ? '[UNREAD] ' : '';
       const resTag = note.resource ? `, res=${note.resource.id.slice(0, 8)}@${note.resource.version.slice(0, 8)}` : '';
@@ -1188,9 +1214,9 @@ export class HotWorkGraph {
       if (!appended) break;
     }
 
-    // Priority 0c: Notes tail-append pointer when project-notes.md grows beyond a short single section,
-    // eliminating O(K^2) full-file re-reads after digest injection.
-    if (this.notesTotalLines > 60) {
+    // Priority 0c: Notes tail-append pointer whenever project-notes.md exists,
+    // eliminating O(K^2) full-file re-reads after digest injection even below 60 lines.
+    if (this.notesTotalLines > 0) {
       const sectionCount = allLines.filter(l => l.section).length;
       const tailOffset = Math.max(1, this.notesTotalLines - 25);
       tryAppend(`Notes: project-notes.md (${this.notesTotalLines}L${sectionCount ? `, ${sectionCount} sections` : ''}; Read offset=${tailOffset} limit=35 to append — avoid full re-read).`);
@@ -1201,8 +1227,11 @@ export class HotWorkGraph {
     const appendWorkLine = (l: WorkNode): boolean => {
       const lf = lineFiles(this.layers, l.id);
       const outputs = lf.made.slice(-3).map(f => f.path).join(', ');
-      const tag = l.running ? '[RUNNING] ' : l.failed > 0 ? `[failed:${l.failed}] ` : '';
-      const range = l.section && this.notesTotalLines > 60
+      const lineAsks = talksOf(this.layers, l.id).flatMap(t => t.asks);
+      const latestAskState = lineAsks.at(-1)?.state;
+      const terminalProblem = latestAskState && ['failed', 'stopped', 'unknown'].includes(latestAskState) ? latestAskState : null;
+      const tag = l.running ? '[RUNNING] ' : terminalProblem ? `[${terminalProblem}] ` : '';
+      const range = l.section && this.notesTotalLines > 0
         ? `[L${l.section.line + 1}-${(l.section.endLine ?? l.section.line) + 1}] `
         : '';
       return tryAppend(`Line ${l.id}: ${tag}${range}"${clipText(l.title, 54)}" (${l.steps}s${outputs ? ` -> ${outputs}` : ''})`);

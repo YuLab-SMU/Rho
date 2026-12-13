@@ -34,10 +34,12 @@
         "type": "object"
       },
       "limit": {
+        "default": 50,
         "minimum": 1,
         "type": "integer"
       },
       "offset": {
+        "default": 0,
         "minimum": 0,
         "type": "integer"
       },
@@ -71,9 +73,7 @@
     },
     "required": [
       "projectId",
-      "resource",
-      "offset",
-      "limit"
+      "resource"
     ],
     "type": "object"
   },

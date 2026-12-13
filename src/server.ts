@@ -47,7 +47,7 @@ import { fileURLToPath } from 'node:url';
 import { describeLimits } from './file-describer.js';
 import { projectWork } from './project-work.js';
 import { describeProjectPaths, externalProjectSources } from './project-paths.js';
-import { WorkLayersService } from './graph/service.js';
+import { WorkLayersService, readColdManagedOperations } from './graph/service.js';
 import { createProjectGraphPorts } from './graph/ports.js';
 import { RuntimeHosts } from './runtime-hosts.js';
 import { checkServiceBuildFreshness, currentBuildStamp, processBuildStamp } from './build-stamp.js';
@@ -472,11 +472,18 @@ export class RhoService {
         const seenNames = new Set(declared.skills.map(s => s.name));
         const skills = [...declared.skills, ...rhoClaudeSkills.filter(s => !seenNames.has(s.name))];
         const hooks = [...declared.hooks];
+        const cliScript = fileURLToPath(new URL('./cli.js', import.meta.url));
         if (graphEnabled && process.env.RHO_DISABLE_WORK_DIGEST !== '1') {
-          const cliScript = fileURLToPath(new URL('./cli.js', import.meta.url));
           hooks.push({
             event: 'SessionStart',
             command: { file: process.execPath, args: [cliScript, 'graph', 'digest', '--project', project.root, '--hook-json'] },
+            timeoutSeconds: 10,
+          });
+        }
+        if (!bareSession && graphEnabled && process.env.RHO_DISABLE_STOP_CHECK !== '1') {
+          hooks.push({
+            event: 'Stop',
+            command: { file: process.execPath, args: [cliScript, 'graph', 'stop-check', '--project', project.root, '--hook-json'] },
             timeoutSeconds: 10,
           });
         }
@@ -489,11 +496,15 @@ export class RhoService {
         if (!principal) return {};
         const openNotes = await readOpenAnnotationSummaries(project.root).catch(() => []);
         const hasBoundTableNote = openNotes.some(n => n.resource && n.anchorKind === 'table');
+        const pendingOps = await readColdManagedOperations(project.root).catch(() => []);
+        const hasAnyManagedOps = pendingOps.length > 0 || await fs.readdir(path.join(project.root, '.rho', 'rho', 'operations'))
+          .then(list => list.some(n => n.endsWith('.json'))).catch(() => false);
         const targetMethods = [
           'visual.read',
           ...(this.plugins.availableIds().includes('kernel') ? ['kernel.run', 'kernel.read'] : []),
           ...(openNotes.length > 0 ? ['annotation.read', 'annotation.reply'] : []),
-          ...(hasBoundTableNote && this.plugins.availableIds().includes('tables') ? ['data.page'] : []),
+          ...((hasBoundTableNote || hasAnyManagedOps) && this.plugins.availableIds().includes('tables') ? ['data.page'] : []),
+          ...(hasAnyManagedOps ? ['action.lookup', 'action.observe', 'resource.list'] : []),
         ];
         if (!targetMethods.length) return {};
         const routing = new TaskRouting(project, this.config.capabilityLimits?.maxReceipts, this.config.maxRetainedMetadataBytes);

@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 300621,
-    "sha256": "0e8a44a419c43ad163f61e1777e1cf62a14595b8c9f6a5f4065155ad4b892b47"
+    "bytes": 300920,
+    "sha256": "101e25d82c1af4334f563d882545ac28634fce88651eea1375f45ccf6bdb7642"
   },
   "operations": {
     "action.cancel": {
@@ -120,8 +120,8 @@
     "annotation.reply": {
       "summary": "annotation.reply",
       "path": "operations/annotation.reply.json",
-      "bytes": 1279,
-      "sha256": "bfb3a1821218db1831e4feea09318e92a559f1619316f8abf6d22e1c893051d2"
+      "bytes": 1262,
+      "sha256": "1fbad966dd9083b7dde74b3116a930b50102116bd5fbf5196231961371fe41e2"
     },
     "annotation.update": {
       "summary": "Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message.",
@@ -192,8 +192,8 @@
     "capture.export": {
       "summary": "Person at this machine only: capture the current Rho screen (PNG) or replay a recorded conversation (GIF, MP4, WebM or PNG) strictly read-only into a new project folder under exports/captures/<exportId> with a redacted capture-manifest.json. Starts no R/Python session or Core Host and never overwrites an existing export folder.",
       "path": "operations/capture.export.json",
-      "bytes": 4676,
-      "sha256": "35acaeedf21aca0ab07163b04b2b93619a09c02ce73d88a632350bcc5a250c76"
+      "bytes": 4457,
+      "sha256": "f61fad5a9ae43f776c61a6907e29e3a4b0a53a49e5280f3958701111993b5a97"
     },
     "composition.apply": {
       "summary": "composition.apply",
@@ -426,8 +426,8 @@
     "data.page": {
       "summary": "data.page",
       "path": "operations/data.page.json",
-      "bytes": 3613,
-      "sha256": "b5954553ab1c674d1ab1f1df03ac0858fde3b31a6d8ca1ee33208318ebf86ac9"
+      "bytes": 3627,
+      "sha256": "820689b8834316a2484e9c6956dbd8974f0cfd52e367e0f9b4245a5f90595018"
     },
     "data.plot": {
       "summary": "data.plot",
@@ -894,8 +894,8 @@
     "session.grant": {
       "summary": "session.grant",
       "path": "operations/session.grant.json",
-      "bytes": 5822,
-      "sha256": "133cdc3d0ff163ca430d3cfc049100dab58bf284ab02f9b847f4bc422ac24272"
+      "bytes": 5849,
+      "sha256": "1cd4e0b9a1f642b2da58e83fce7f35ce9b5ad957369e3644506118a6e59ea745"
     },
     "session.instructions": {
       "summary": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.",
@@ -992,6 +992,18 @@
       "path": "operations/view.protection.set.json",
       "bytes": 948,
       "sha256": "316138637df4c08f5328e4717cf233a29ec8e6aa77777dfb731c54699ce142c6"
+    },
+    "visual.read": {
+      "summary": "Read-only Agent Visual Lens: inspect the Rho WebUI as a compact Shadow-DOM/iframe visual semantic tree and/or rendered WebP/PNG screenshot. Defaults to target=\"live\" (hydrating from the person's active browser tab when open, or honestly falling back to headless-render) and mode=\"both\". Pass mode=\"tree\" for sub-20ms zero-image visual structure, or view/page/workspace/lines/note to inspect a specific deep-linked screen. Never starts Core Hosts, kernels or Agents.",
+      "path": "operations/visual.read.json",
+      "bytes": 9277,
+      "sha256": "bca1fad9cf9ff9413a9dfdb0d8de7dd38af617b63f27a7650e30b37097d3fde0"
+    },
+    "visual.session.sync": {
+      "summary": "Person at this machine only: sync the active browser tab's current deep-link address, viewport, theme and compact visual tree into server memory so external Agents can observe what the person currently sees.",
+      "path": "operations/visual.session.sync.json",
+      "bytes": 3575,
+      "sha256": "a431e73265c19b00efd90bf6f75eb7fceff75ccc456f1f040f8e9b5bcce81c7e"
     },
     "workspace.enhance": {
       "summary": "Assigned presenter only: conditional display emphasis/title/plain Agent note using exact current generation, witness and observation. Does not modify business resources, feedback or protection.",

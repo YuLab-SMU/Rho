@@ -12,8 +12,9 @@ export interface Principal { id: string; tokenHash: string; projectId?: string; 
 export const rhoFolderNote = `# .rho
 
 Rho keeps this project's own state here: Notebook sessions, cells and figures, kept versions of
-files, conversations and layouts. These files are internal and change between versions; reading
-them does not tell you what Rho can do, and editing them can break the project.
+files, conversations and layouts. These files are internal host storage and change between versions;
+do not parse \`.rho/rho/*\`, \`.rho/plugins/*\`, or \`.rho/cache/*\` (e.g. via \`cat\`, \`sqlite3\`, or scripts)
+as project data, exclude \`.rho/\` from \`find\`/\`grep\` scans, and never edit these files directly.
 
 The person sees this folder in Rho, a workspace in their web browser. To open it there:
 

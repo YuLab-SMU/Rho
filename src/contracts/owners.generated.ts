@@ -2647,8 +2647,8 @@ export const ownerContracts: OwnerContractSnapshot = {
                 "required": ["column", "op"],
                 "type": "object"
               },
-              "limit": { "minimum": 1, "type": "integer" },
-              "offset": { "minimum": 0, "type": "integer" },
+              "limit": { "default": 50, "minimum": 1, "type": "integer" },
+              "offset": { "default": 0, "minimum": 0, "type": "integer" },
               "resource": _s_1056da899c,
               "sort": {
                 "additionalProperties": false,
@@ -2657,7 +2657,7 @@ export const ownerContracts: OwnerContractSnapshot = {
                 "type": "object"
               }
             },
-            "required": ["resource", "offset", "limit"],
+            "required": ["resource"],
             "type": "object"
           },
           "outputSchema": {
@@ -3636,7 +3636,7 @@ export const ownerContracts: OwnerContractSnapshot = {
             "resources": _s_e60e39d986,
             "text": { "maxLength": 32768, "minLength": 1, "type": "string" }
           },
-          "required": ["annotationId", "expectedVersion", "changeId", "replyTo"],
+          "required": ["annotationId", "expectedVersion", "changeId"],
           "type": "object"
         },
         "annotation.update": {
@@ -4880,9 +4880,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.5.2",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-tables/dist/operations.js",
-      "entrySha256": "d81a4871e7a3af64932a01c329e06d46619f1457a4a6f069e7bf0c7e297535f6",
+      "entrySha256": "32adbb0af5aa05a67b67334b01a5195f85d55eb6051dcebcf9d3410e0b17d81d",
       "exports": {
-        "operationContracts": "9da9ccc4b8a6becc1e268410443392d02aa24297536407993d25434aa4925db4"
+        "operationContracts": "a2962f6f8e7f6e49e6f4e6a8fa97ba5e851a1c9bf2ed75b0a616ce7a4f7f7aee"
       }
     },
     "media": {
@@ -4951,9 +4951,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.5.2",
       "entry": "./contract",
       "entryPath": "@rho-workspace/plugin-annotations/dist/contract.js",
-      "entrySha256": "4501b3e433c5c1507c93d9b31dba8d195033abdedd2dd7d1439bdb8395c4a064",
+      "entrySha256": "38b20b821625ef4b45f30da356f1797ad876cbb36b899dc8672f93dcf108a091",
       "exports": {
-        "inputs": "2bd84589c8c59e7af718923fc82c6b6a3d55168317eca387803d126db73e7060",
+        "inputs": "6e5e95dcf3eb7c7ec215a2be2f090c0737c8172205cfd89a05221ef1a20467ae",
         "outputs": "a146f39bee6fc746056ec6a93659b198d2bb4a090871c7045579eea0d57e1c9b"
       }
     },

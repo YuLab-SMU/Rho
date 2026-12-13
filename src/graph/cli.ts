@@ -1,11 +1,14 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { readAnnotationThreadCold, readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
 import { WorkLayersService } from './service.js';
 import { createProjectGraphPorts } from './ports.js';
 import { foundationPaths } from '../foundation.js';
 import { running } from '../running.js';
 import { warnIfStaleService } from '../background.js';
+import { isIgnoredProjectEntry } from '../project-ignore.js';
+import { projectNotesPath } from '../project-notes.js';
 import { externalProjectSources } from '../project-paths.js';
 
 export interface DiscoveredProject {
@@ -95,10 +98,173 @@ async function readColdAgentLabels(stateDir?: string, projectId?: string): Promi
   }
 }
 
-export const graphCliUsage = `Inspect a project's layered work graph or emit a bounded SessionStart digest without starting any runtime:
+export const graphCliUsage = `Inspect a project's layered work graph, emit a bounded SessionStart digest, or run a one-shot Stop handoff check without starting any runtime:
   rho graph digest [PROJECT_FOLDER] [--project FOLDER] [--state-dir DIR] [--max-tokens 350] [--json] [--hook-json]
+  rho graph stop-check [PROJECT_FOLDER] [--project FOLDER] [--hook-json]
   rho graph read [PROJECT_FOLDER] [--project FOLDER] [--state-dir DIR] [--mode overview|node|support|search] [--node ID] [--claim ID] [--path FILE] [--query TEXT] [--before ISO] [--limit 50] [--cursor TOKEN]
 `;
+
+async function readStdinJsonBounded(maxBytes = 65536, timeoutMs = 250): Promise<Record<string, unknown>> {
+  if (process.stdin.isTTY) return {};
+  return new Promise(resolve => {
+    const chunks: Buffer[] = [];
+    let total = 0;
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      process.stdin.removeListener('data', onData);
+      process.stdin.removeListener('end', onEnd);
+      process.stdin.removeListener('error', onEnd);
+      try {
+        const raw = Buffer.concat(chunks).toString('utf8').trim();
+        const parsed = raw ? JSON.parse(raw) : {};
+        resolve(parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {});
+      } catch {
+        resolve({});
+      }
+    };
+    const onData = (chunk: Buffer | string) => {
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+      if (total < maxBytes) {
+        chunks.push(buf.subarray(0, maxBytes - total));
+        total += buf.byteLength;
+      }
+      if (total >= maxBytes) finish();
+    };
+    const onEnd = () => finish();
+    const timer = setTimeout(finish, timeoutMs);
+    timer.unref();
+    process.stdin.on('data', onData);
+    process.stdin.once('end', onEnd);
+    process.stdin.once('error', onEnd);
+    process.stdin.resume();
+  });
+}
+
+async function hasRecentProjectFileWrite(projectRoot: string, sinceMs: number, depth = 0): Promise<boolean> {
+  if (depth > 3 || !Number.isFinite(sinceMs) || sinceMs <= 0) return false;
+  let entries;
+  try {
+    entries = await fs.readdir(projectRoot, { withFileTypes: true });
+  } catch {
+    return false;
+  }
+  for (const ent of entries) {
+    if (isIgnoredProjectEntry(ent.name, ent.isDirectory()) || ent.isSymbolicLink()) continue;
+    if (depth === 0 && ent.name === projectNotesPath) continue;
+    const full = path.join(projectRoot, ent.name);
+    if (ent.isDirectory()) {
+      if (await hasRecentProjectFileWrite(full, sinceMs, depth + 1)) return true;
+    } else if (ent.isFile()) {
+      const st = await fs.stat(full).catch(() => null);
+      if (st && st.mtimeMs >= sinceMs - 1000) return true;
+    }
+  }
+  return false;
+}
+
+export async function evaluateStopCheck(
+  projectRoot: string,
+  payload: Record<string, unknown> = {},
+): Promise<{ decision?: 'block'; reason?: string }> {
+  if (
+    process.env.RHO_DISABLE_NOTES_INSTRUCTIONS === '1'
+    || process.env.RHO_DISABLE_STOP_CHECK === '1'
+    || payload.stop_hook_active === true
+  ) {
+    return {};
+  }
+  const rawSid = typeof payload.session_id === 'string' && payload.session_id.trim()
+    ? payload.session_id.trim()
+    : '';
+  const safeSid = rawSid ? rawSid.replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 96) : '';
+  const markerDir = path.join(projectRoot, '.rho', 'cache', 'stop-check');
+  const markerFile = safeSid ? path.join(markerDir, `${safeSid}.done`) : '';
+  if (markerFile && await fs.stat(markerFile).then(() => true, () => false)) {
+    return {};
+  }
+
+  // 1. Check for unanswered handed-off sticky notes (even if read via annotation.read without replying).
+  const openNotes = await readOpenAnnotationSummaries(projectRoot).catch(() => []);
+  const pendingHandoff = [];
+  for (const n of openNotes) {
+    if (!n.handedOff) continue;
+    if (n.unread) {
+      pendingHandoff.push(n);
+      continue;
+    }
+    const thread = await readAnnotationThreadCold(projectRoot, n.annotationId).catch(() => null);
+    const latestAuthor = String(thread?.messages?.at(-1)?.author ?? '');
+    if (!latestAuthor.startsWith('agent:')) {
+      pendingHandoff.push(n);
+    }
+  }
+
+  // 2. Check active Rho conversation & project-notes.md section continuity (cold disk read only).
+  let runningConvId: string | null = null;
+  let runningSentMs = 0;
+  const convDir = path.join(projectRoot, '.rho', 'rho', 'conversations');
+  const convFiles = await fs.readdir(convDir).then(list => list.filter(n => n.startsWith('c-') && n.endsWith('.json'))).catch(() => []);
+  for (const name of convFiles) {
+    const conv = await fs.readFile(path.join(convDir, name), 'utf8').then(t => JSON.parse(t)).catch(() => null);
+    if (!conv || conv.trashedAt || !Array.isArray(conv.turns)) continue;
+    const lastTurn = conv.turns.at(-1);
+    if (lastTurn?.state === 'running') {
+      const sentMs = Date.parse(String(lastTurn.sentAt ?? conv.updatedAt ?? ''));
+      if (!runningConvId || sentMs >= runningSentMs) {
+        runningConvId = String(conv.id);
+        runningSentMs = Number.isFinite(sentMs) ? sentMs : Date.now() - 60_000;
+      }
+    }
+  }
+
+  const notesFile = path.join(projectRoot, projectNotesPath);
+  const notesText = await fs.readFile(notesFile, 'utf8').catch(() => null);
+  const notesLines = notesText ? notesText.replace(/\r\n/g, '\n').split('\n').length : 0;
+  let missingNotesUpdate = false;
+  if (runningConvId) {
+    const markerStr = `<!-- rho:session ${runningConvId} -->`;
+    const hasSessionSection = Boolean(notesText && notesText.includes(markerStr));
+    if (!hasSessionSection) {
+      const wroteFiles = await hasRecentProjectFileWrite(projectRoot, runningSentMs);
+      if (wroteFiles || pendingHandoff.length > 0) {
+        missingNotesUpdate = true;
+      }
+    }
+  }
+
+  if (!pendingHandoff.length && !missingNotesUpdate) {
+    return {};
+  }
+
+  if (markerFile) {
+    await fs.mkdir(markerDir, { recursive: true, mode: 0o700 }).catch(() => {});
+    await fs.writeFile(markerFile, new Date().toISOString() + '\n', { mode: 0o600 }).catch(() => {});
+  }
+
+  const actions: string[] = [];
+  if (pendingHandoff.length) {
+    const first = pendingHandoff[0]!;
+    const vStr = typeof first.version === 'number' ? String(first.version) : '<version>';
+    actions.push(
+      `Reply to handed-off sticky note "${first.annotationId}" (${pendingHandoff.length} unread) via rho_call({ operation: "annotation.reply", input: { annotationId: "${first.annotationId}", expectedVersion: ${vStr}, changeId: "reply-${first.annotationId}", text: "<concise status & verified artifact>" } })`,
+    );
+  }
+  if (missingNotesUpdate && runningConvId) {
+    const tailOffset = Math.max(1, notesLines - 25);
+    actions.push(
+      notesText
+        ? `Append your concise <=25-line session section (with <!-- rho:session ${runningConvId} -->) to project-notes.md (Read offset=${tailOffset} limit=30 — avoid full re-read)`
+        : `Create project-notes.md with a concise <=25-line session section (including <!-- rho:session ${runningConvId} -->, Question, Data & method, Key results with file links, Files)`,
+    );
+  }
+  return {
+    decision: 'block',
+    reason: `One-time Rho continuity check before finishing: ${actions.join('; ')}.`,
+  };
+}
 
 export async function graphCli(args: string[]): Promise<number> {
   const sub = args[0] && !args[0].startsWith('-') ? args[0] : 'digest';
@@ -139,13 +305,25 @@ export async function graphCli(args: string[]): Promise<number> {
     process.stdout.write(graphCliUsage);
     return 0;
   }
-  if (!['digest', 'read'].includes(sub)) {
-    return fail(2, `Unknown graph subcommand "${sub}". Use "digest" or "read".\n\n` + graphCliUsage);
+  if (!['digest', 'read', 'stop-check'].includes(sub)) {
+    return fail(2, `Unknown graph subcommand "${sub}". Use "digest", "read" or "stop-check".\n\n` + graphCliUsage);
   }
 
   const rawFolder = values.project ?? positionals[0] ?? process.cwd();
   const folder = await fs.realpath(path.resolve(rawFolder)).catch(() => null);
-  if (!folder) return fail(1, `Project folder does not exist: ${rawFolder}`);
+  if (!folder) {
+    if (sub === 'stop-check' && values['hook-json']) {
+      process.stdout.write('{}\n');
+      return 0;
+    }
+    return fail(1, `Project folder does not exist: ${rawFolder}`);
+  }
+  if (sub === 'stop-check') {
+    const stdinPayload = values['hook-json'] ? await readStdinJsonBounded() : {};
+    const decision = await evaluateStopCheck(folder, stdinPayload);
+    process.stdout.write(JSON.stringify(decision) + '\n');
+    return 0;
+  }
   const discovered = await discoverProjectRecord(folder, values['state-dir']).catch(() => null);
   if (!values['hook-json'] && discovered) await warnIfStaleService(discovered.stateDir).catch(() => {});
 

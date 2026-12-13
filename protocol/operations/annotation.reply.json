@@ -51,8 +51,7 @@
       "projectId",
       "annotationId",
       "expectedVersion",
-      "changeId",
-      "replyTo"
+      "changeId"
     ],
     "type": "object"
   },
