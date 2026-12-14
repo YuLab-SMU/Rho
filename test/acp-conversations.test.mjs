@@ -275,7 +275,13 @@ test('Agent permission choices are scoped, conditional, retained, and cancelled 
     await assert.rejects(f.call('conversation.permission', choice));
     assert.equal((await f.call('conversation.read', { conversationId: id })).turns[0].permissions[0].state, 'pending');
     assert.equal((await f.calls()).filter(x => x.kind === 'choice').length, 0);
-    await fs.rmdir(file); await fs.rename(file + '.saved', file);
+    await fs.rmdir(file);
+    for (let attempt = 0; ; attempt++) {
+      try { await fs.rename(file + '.saved', file); break; } catch (error) {
+        if (attempt >= 20 || !['EPERM', 'EBUSY', 'EACCES'].includes(error?.code)) throw error;
+        await new Promise(resolve => setTimeout(resolve, 25));
+      }
+    }
     await f.call('conversation.permission', choice); await f.wait(id, ended); await f.call('conversation.permission', choice);
     await assert.rejects(f.call('conversation.permission', { ...choice, optionId: 'no' }), e => e.error.kind === 'conflict');
     assert.equal((await f.calls()).filter(x => x.kind === 'choice').length, 1);

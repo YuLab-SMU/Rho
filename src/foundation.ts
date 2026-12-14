@@ -252,7 +252,9 @@ export async function readSecretInput(name: string, env: NodeJS.ProcessEnv = pro
       ? (() => {
         const acl = spawnSync('icacls.exe', [file], { encoding: 'utf8', windowsHide: true, timeout: 2000 });
         if (acl.status !== 0) return false;
-        const text = `${acl.stdout ?? ''}\n${acl.stderr ?? ''}`.split(/\r?\n/).slice(1).join('\n');
+        const lines = `${acl.stdout ?? ''}\n${acl.stderr ?? ''}`.split(/\r?\n/);
+        if (lines[0]?.toLowerCase().startsWith(file.toLowerCase())) lines[0] = lines[0].slice(file.length);
+        const text = lines.join('\n');
         return !/(?:Everyone|Authenticated Users|(?:^|\s)(?:BUILTIN\\)?Users\s*:|S-1-1-0|S-1-5-11|S-1-5-32-545)/i.test(text);
       })()
       : (stat.mode & 0o077) === 0;
