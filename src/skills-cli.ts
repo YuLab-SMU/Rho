@@ -173,7 +173,7 @@ rho graph digest [FOLDER]           # cold <=350-token work-graph & open-notes d
 ## Working inside a connected project
 
 - **MCP tools**: start with \`rho_graph_read {}\` to orient; use \`rho_visual_read\` for live/rendered UI; use \`rho_kernel_run\` (when granted) or \`rho_call\` for R/Python & project actions; use \`rho_index\` / \`rho_resolve\` / \`rho_read\` only when you need an unfamiliar operation or a large result.
-- **No MCP loaded yet**: run the same surface from shell via \`rho tool index|resolve|call|read|graph_read|visual_read|skills --as NAME\`, cold \`rho paths --project [FOLDER]\`, or \`rho visual tree|shot\`.
+- **No MCP loaded yet**: run the same surface from shell via \`rho tool index|resolve|call|read|graph_read|visual_read|kernel_run|skills --as NAME\`, cold \`rho paths --project [FOLDER]\`, or \`rho visual tree|shot\`.
 - **Boundaries**: reads are cold and never wake a service/kernel; never inspect \`.rho/\` directly; never invent missing inputs or citations; honour \`expectedVersion\` and \`handoffEpoch\` on sticky-note replies.
 
 ## Live version-matched docs (zero-daemon, <30 ms)

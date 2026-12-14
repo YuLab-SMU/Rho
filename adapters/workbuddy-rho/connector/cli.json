@@ -14,7 +14,7 @@
       "linux": "rho --version",
       "win32": "rho.cmd --version"
     },
-    "minVersion": "0.5.8"
+    "minVersion": "0.5.20"
   },
   "status": {
     "darwin": "rho --version",

@@ -66,6 +66,21 @@ test('rho open starts Rho, opens a folder outside its projects folder for the pe
     const graphOverview = await tool(['graph_read']);
     assert.equal(graphOverview.code, 0, graphOverview.stderr);
     assert.equal(JSON.parse(graphOverview.stdout).value.mode, 'overview');
+    // rho tool kernel_run accepts valid schema checks (and rejects invalid args with schema hint, rather than exit 2 unknown tool).
+    const badKernel = await tool(['kernel_run', '{"unknownField":true}']);
+    assert.equal(badKernel.code, 1, badKernel.stdout + badKernel.stderr);
+    assert.match(badKernel.stdout, /Invalid arguments for rho_kernel_run/);
+    assert.match(badKernel.stderr, /rho tool list --as shell-agent shows it/);
+    // When Python is available on this machine, verify live direct cell execution via `rho tool kernel_run`.
+    const runPy = await tool(['kernel_run', JSON.stringify({ language: 'python', code: 'print(6 * 7)', purpose: 'Verify rho tool kernel_run' })]);
+    if (runPy.code === 0) {
+      const pyReply = JSON.parse(runPy.stdout);
+      assert.equal(pyReply.ok, true);
+      assert.equal(pyReply.value.state, 'done');
+      assert.match(pyReply.value.output ?? '', /\b42\b/);
+    } else {
+      assert.match(runPy.stdout + runPy.stderr, /python|interpreter|not found/i);
+    }
     const wrong = await tool(['resolve', '{"operation":"project.entries"}']);
     assert.equal(wrong.code, 1);
     assert.match(wrong.stderr, /rho tool list --as shell-agent shows it/);
@@ -79,7 +94,7 @@ test('rho open starts Rho, opens a folder outside its projects folder for the pe
     assert.equal(JSON.parse(restarted.stdout).open.projectId, open.projectId);
     assert.deepEqual((await person()).selectedProjects, [open.projectId]);
   } finally {
-    await rho(['--stop', '--state-dir', state]);
+    await rho(['--stop', '--stop-sessions', '--state-dir', state]);
     await fs.rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
   }
 });

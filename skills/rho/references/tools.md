@@ -1,6 +1,6 @@
 # Calling Rho's tools without guessing
 
-Six MCP tools reach a default-granted project: `rho_graph_read` for zero-round-trip orientation on the project's layered work graph, `rho_visual_read` for read-only Agent Visual Lens inspection (synced live browser tab or warm headless tree + multimodal image), plus the progressive-disclosure loop `rho_index`, `rho_resolve`, `rho_call`, `rho_read`.
+Seven MCP tools reach a default-granted project: `rho_graph_read` for zero-round-trip orientation on the project's layered work graph, `rho_visual_read` for read-only Agent Visual Lens inspection (synced live browser tab or warm headless tree + multimodal image), `rho_kernel_run` for direct R/Python Notebook cell execution with compact inline output, plus the progressive-disclosure loop `rho_index`, `rho_resolve`, `rho_call`, `rho_read`.
 
 There are two Skill operation families. `skill.list` and `skill.read` expose immutable application and provider Skills (`rho.work-graph`, `rho.capture`, `rho.studio-layout`, `rho.analysis-run`, `kernel.session`, etc.). `skills.list`, `skills.read`, `skills.change` and `skills.undo` expose the mutable project Skill store (`.claude/skills/`). On a default layered connection, immutable operation Skills are reachable four ways from the same canonical source:
 - cold and zero-daemon from shell via `rho skills list` / `rho skills get <id> [--reference <topic>]`;
@@ -34,6 +34,16 @@ rho_visual_read {"page":"studio","workspace":"workspace","view":"v1"} # deep-lin
 ```
 
 From a shell without MCP loaded, run `rho visual tree|shot|live|doctor [PROJECT_FOLDER]` or `rho tool visual_read '{"mode":"tree"}' --as NAME [--out screen.webp]`.
+
+## 0c. `rho_kernel_run`: run Notebook cells directly
+
+Call `rho_kernel_run` when you want to run R or Python in the project's shared Notebook without resolving `kernel.run` first. It keeps up to 6,144 characters of stdout/stderr inline (retaining longer output under `resultRef` for `rho_read`) and preserves user tracebacks as structured cell results:
+
+```json
+rho_kernel_run {"language":"python","code":"import pandas as pd; df = pd.read_csv('data/counts.csv'); print(df.shape)","purpose":"Load counts"}
+```
+
+From a shell without MCP loaded, run `rho tool kernel_run - --as NAME < cell.json` (on Rho > 0.5.20; or `rho tool call - --as NAME` with `{"operation":"kernel.run","input":{…}}` on 0.5.18+).
 
 ## 1. `rho_index`: what may be done
 
@@ -70,11 +80,11 @@ session. If your context lost a contract, resolve it again; do not index again.
 ## 3. `rho_call`: one operation
 
 ```json
-rho_call {"operation":"kernel.run","contractRef":"cd85…",
+rho_call {"operation":"kernel.run",
           "input":{"language":"r","code":"nrow(x)","purpose":"Count rows","changeId":"count-rows","waitMs":30000}}
 ```
 
-Once a contract is cached under its `contractRef`, `operation` is optional (derived automatically from the verified contract).
+In live MCP (`0.5.18+`), `rho_call` automatically verifies and resolves `contractRef` on first call when omitted (`autoResolve: true`; opt out with `RHO_MCP_REQUIRE_EXPLICIT_RESOLVE=1`). Once a contract is cached under its `contractRef`, `operation` is also optional (derived automatically from the verified contract). For updating shared notes without reading the full file first, use `notes.append` (supports idempotent `changeId` and inline sticky-note `replies[]`).
 
 A small reply comes inline:
 
@@ -148,7 +158,7 @@ new work a new `changeId`.
 
 | Owner | For | Main operations |
 | --- | --- | --- |
-| `rho` | Layered work graph, canonical Skills, project paths & folder entries, Studio layout, task map, managed runs, extensions | `graph.read` (also direct `rho_graph_read`), `skill.list`, `skill.read`, `project.paths`, `project.entries`, `composition.read`, `composition.apply`, `composition.undo`, `composition.delete`, `view.close`, `interaction.selection.read`, `task.map.declare`, `task.map.read`, `observation.snapshot`, `extension.list`, `extension.describe`, `extension.call`, `action.lookup`, `action.output` |
+| `rho` | Layered work graph, canonical Skills, project paths & folder entries, shared notes, Studio layout, task map, managed runs, extensions | `graph.read` (`rho_graph_read`), `visual.read` (`rho_visual_read`), `skill.list`, `skill.read`, `project.paths`, `project.entries`, `notes.append`, `composition.read`, `composition.apply`, `composition.undo`, `composition.delete`, `view.close`, `interaction.selection.read`, `task.map.declare`, `task.map.read`, `observation.snapshot`, `extension.list`, `extension.describe`, `extension.call`, `action.lookup`, `action.output` |
 | `kernel` (Notebook) | Live R and Python sessions shared with the person, plus checkpoints and remote places | `kernel.run`, `kernel.read`, `kernel.inspect`, `kernel.complete`, `kernel.interrupt`, `kernel.checkpoint`, `kernel.plot`; servers: `kernel.places`, `kernel.place.set`, `kernel.place.check`, `kernel.servers`, `kernel.server.skill` |
 | `figures` | Row-bound interactive figures drawn or saved from R/Python Notebook cells | `figure.read`, `figure.select`, `figure.clear` |
 | `documents` | Editing a file the person also has open, with shared undo and conditional save | `document.open`, `document.read`, `document.edit`, `document.save`, `document.undoOwn` |

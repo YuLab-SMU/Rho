@@ -39,11 +39,11 @@ command: an Agent runs it only when the person asked for that project to be remo
 `;
 export const toolUsage = `Call Rho's Agent tools from a shell, for an Agent whose client cannot load Rho's MCP server
 in this session (most load MCP servers only when a session starts):
-  rho tool index|resolve|call|read|graph_read|visual_read [INPUT_JSON | -] --as NAME [--project FOLDER] [--out IMAGE_FILE] [--state-dir SERVICE_STATE]
+  rho tool index|resolve|call|read|graph_read|visual_read|kernel_run [INPUT_JSON | -] --as NAME [--project FOLDER] [--out IMAGE_FILE] [--state-dir SERVICE_STATE]
   rho tool skills [SKILL_ID] --as NAME [--project FOLDER] [--state-dir SERVICE_STATE]
                                              list or read canonical Rho & plugin operation Skills
   rho tool list --as NAME                    each tool's description and input schema
-INPUT_JSON is the tool's input, exactly as the MCP tool rho_index, rho_resolve, rho_call, rho_read, rho_graph_read or rho_visual_read
+INPUT_JSON is the tool's input, exactly as the MCP tool rho_index, rho_resolve, rho_call, rho_read, rho_graph_read, rho_visual_read or rho_kernel_run
 takes it ("-" reads it from standard input; none is {}). For "skills", pass an optional skill id, name or URI (e.g.
 rho.visual-lens, rho.capture or rho.work-graph). Pass --out FILE with visual_read (or visual.read) to save the returned multimodal image to disk.
 The reply is JSON, and the exit code is 1 when it is an error. NAME and FOLDER are
@@ -51,11 +51,13 @@ those of rho connect: the same NAME keeps the same grant, so a client that also 
 The usual round:
   rho tool graph_read --as NAME                              orient on work lines, stale claims and lineage
   rho tool visual_read '{"mode":"tree"}' --as NAME           inspect the live browser tab or rendered WebUI visual tree
+  rho tool kernel_run '{"language":"r","code":"summary(cars)"}' --as NAME
+                                                             run a Notebook cell directly with compact inline output
   rho tool skills --as NAME                                  list canonical operation Skills (rho.visual-lens, rho.capture, etc.)
   rho tool index --as NAME                                   the operations, and a catalogRef
   rho tool resolve '{"catalogRef":"…","selected":["kernel.run"]}' --as NAME
                                                              each one's contract (its ref) and rules
-  rho tool call - --as NAME < input.json                     {"operation":"kernel.run","contractRef":"…","input":{…}}
+  rho tool call - --as NAME < input.json                     {"operation":"kernel.run","input":{…}} (auto-resolves contractRef)
 `;
 
 const quoted = (value: string) => /^[A-Za-z0-9_./:@=+,-]+$/.test(value) ? value : `"${value}"`;
@@ -438,7 +440,7 @@ export async function toolCli(args: string[]): Promise<number> {
   const { values, positionals } = parsed;
   if (values.help || !positionals.length) { process.stdout.write(toolUsage); return values.help ? 0 : 2; }
   const tool = positionals[0]!.replace(/^rho_/, '');
-  if (!['index', 'resolve', 'call', 'read', 'graph_read', 'visual_read', 'skills', 'list'].includes(tool)) return fail(2, `There is no tool ${positionals[0]}: choose index, resolve, call, read, graph_read, visual_read, skills or list.\n\n${toolUsage}`);
+  if (!['index', 'resolve', 'call', 'read', 'graph_read', 'visual_read', 'kernel_run', 'skills', 'list'].includes(tool)) return fail(2, `There is no tool ${positionals[0]}: choose index, resolve, call, read, graph_read, visual_read, kernel_run, skills or list.\n\n${toolUsage}`);
   if (positionals.length > 2) return fail(2, 'Give the input as one JSON argument, quoted, or "-" to read it from standard input.');
   const session = values.as;
   if (!session || session === 'NAME' || !/^[A-Za-z0-9._:@-]{1,128}$/.test(session)) return fail(2, 'Add --as and a short, stable name for yourself (1–128 characters from A–Z, a–z, 0–9, dot, underscore, colon, @ or hyphen), the same each time.');

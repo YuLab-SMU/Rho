@@ -22,6 +22,11 @@ test('the WorkBuddy connector builds, with the Skill and its references', async 
     assert.equal(built.connector.source, 'rho-workspace');
     const references = (await fs.readdir(path.join(root, 'skills/rho/references'))).filter(f => f.endsWith('.md')).sort();
     assert.deepEqual(built.files.filter(f => f.startsWith('skills/rho/references/')).map(f => path.basename(f)).sort(), references);
+    const opDirs = (await fs.readdir(path.join(root, 'skills/rho/operations'), { withFileTypes: true })).filter(d => d.isDirectory()).map(d => d.name).sort();
+    assert.deepEqual(
+      built.files.filter(f => /^skills\/rho\/operations\/[^/]+\/SKILL\.md$/.test(f)).map(f => f.split('/')[3]).sort(),
+      opDirs,
+    );
     for (const f of ['connector-meta.json', 'cli.json', 'icon.svg', 'skills/rho/SKILL.md']) assert.ok(built.files.includes(f), f);
   } finally { await fs.rm(out, { recursive: true, force: true }); }
 });
@@ -37,9 +42,9 @@ test('cli.json commands answer as WorkBuddy expects on this build', async () => 
     const [a, b] = [stdout.trim(), cli.versionCheck.minVersion].map(v => v.split('.').map(Number));
     assert.ok(a[0] > b[0] || (a[0] === b[0] && (a[1] > b[1] || (a[1] === b[1] && a[2] >= b[2]))), `${stdout.trim()} is at least minVersion ${cli.versionCheck.minVersion}`);
   }
-  // The Skill's two commands exist in this build.
+  // The Skill's core commands exist in this build, including anti-drift `rho skills`.
   const skill = await fs.readFile(path.join(root, 'adapters/workbuddy-rho/connector/skills/rho/SKILL.md'), 'utf8');
-  for (const sub of ['open', 'tool']) {
+  for (const sub of ['open', 'tool', 'skills', 'graph', 'visual']) {
     assert.ok(skill.includes(`rho ${sub} `), `the Skill uses rho ${sub}`);
     assert.equal((await rho(sub, '--help')).stdout.length > 0, true);
   }

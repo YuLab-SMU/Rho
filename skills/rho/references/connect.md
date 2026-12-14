@@ -45,11 +45,13 @@ gives the same NAME:
 ```sh
 rho graph digest [PROJECT_FOLDER]                               # cold <=350-token work-graph digest
 rho tool graph_read '{}' --as my-agent                          # layered work graph overview / lineage
+rho tool visual_read '{"mode":"tree"}' --as my-agent            # live/rendered WebUI visual tree
+rho tool kernel_run - --as my-agent < cell.json                 # direct R/Python Notebook cell (>0.5.20)
 rho tool skills --as my-agent                                   # list canonical Rho & plugin Skills
 rho tool skills rho.capture --as my-agent                       # read one canonical Skill
 rho tool index --as my-agent                                    # operations and a catalogRef
 rho tool resolve '{"catalogRef":"…","selected":["kernel.run"]}' --as my-agent
-rho tool call - --as my-agent < cell.json                       # {"operation":"kernel.run","contractRef":"…","input":{…}}
+rho tool call - --as my-agent < cell.json                       # {"operation":"kernel.run","input":{…}}
 rho tool read '{"ref":"…","path":"…"}' --as my-agent
 ```
 

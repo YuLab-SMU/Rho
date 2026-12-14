@@ -7,16 +7,16 @@
 
 ## 0. 当前状态与决定
 
-> 2026-11-10 更新。第 1–9 节是 2026-11-09 打包前的观察，保留原样；第 10 节的顺序已被下表的实际进展取代。
+> 2026-12-14 更新。第 1–9 节是 2026-11-09 打包前的观察，保留原样；第 10 节的顺序已被下表的实际进展取代。
 
 | 项 | 状态 |
 | --- | --- |
 | 开放平台注册 / 开发者认证 | 已完成（用户 2026-11-09 确认） |
-| Connector 包 | **已生成**（提交 `ea5bc3d2`）：`connector/` 下的 `connector-meta.json`（`source` `rho-workspace`、`type` `cli`、`version` 1.0.0）、`cli.json`、`icon.svg`、内嵌 `skills/rho/`；`build.mjs` 打成 `work/workbuddy-rho/rho-workspace-1.0.0.zip`。走 CLI 方案（`npm install -g @rho-workspace/rho@latest`，状态 `rho --version`，最低 0.5.8），不带 `mcp.json`。见 [README](README.md) 与 [WorkBuddy connector 记录](../../docs/WORKBUDDY-CONNECTOR-EPISODE.md) |
-| 依赖的 Rho 版本 | npm `@rho-workspace/rho@0.5.8` 已发布，2026-11-10 05:03 UTC 起 registry 可装（`latest`） |
-| 提交审核 | 用户已在开放平台上传 v1.0.0 并提交；2026-11-10 已通过基础安全、内容安全、类目审核，进入质量评测（授权方式选「不需要用户授权」）。质量评测结果未知 |
-| 点击发布 | **未进行**，等质量评测通过 |
-| 独立 Skill zip（技能市场） | **未生成**，Skill 目前只随 Connector 包内嵌 |
+| 线上已上架版本（v1.0.0） | 已上架于 `workbuddy-connector-plugins-official`（`rho-workspace` `1.0.0+wb.189d608d6941f964`，`minVersion: 0.5.8`，内嵌 2026-11-09 旧版 Skill，不含 `operations/`、`references/capture.md` 及 0.5.13–0.5.20 新能力） |
+| 待提审新版包（v1.1.0） | **已准备**：`connector-meta.json` 升至 `version: 1.1.0`、`cli.json` 抬高 `minVersion: 0.5.20`，内嵌最新 `skills/rho/`（含全部 `references/` 与 9 个 `operations/`）并加入 `rho skills list\|get` 零 daemon 防漂移查文档入口；`node adapters/workbuddy-rho/build.mjs` 输出 `work/workbuddy-rho/rho-workspace-1.1.0.zip` |
+| 依赖的 Rho 版本 | npm `@rho-workspace/rho@0.5.20` 已发布（`latest`） |
+| 提交审核 / 点击发布 | v1.1.0 需人工在 `open.workbuddy.cn` 上传新 zip 提交审核并在通过后点击发布（平台无发布 API） |
+| 独立 Skill zip（技能市场） | **未生成**，Skill 目前随 Connector 包内嵌并通过 `rho skills` 动态读取 |
 | 本机已有连接 | `~/.workbuddy/mcp.json` 里两条 Rho stdio server（`rho-project`、`rho-ggtree`），为本地调试配置，**不能复制进市场包** |
 | 其他通道 | 本机另有已生成的 Agent 型专家包产物，属于第三个市场通道，不在本记录范围内 |
 

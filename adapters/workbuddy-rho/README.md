@@ -3,30 +3,32 @@
 A WorkBuddy connector, `rho-workspace`, submitted through WorkBuddy's open platform
 (<https://open.workbuddy.cn/>). When a person connects it, WorkBuddy installs
 `@rho-workspace/rho` with its own Node, and its Agent gets the Rho Skill in [connector/skills/rho](connector/skills/rho/SKILL.md):
-open a folder with `rho open`, tell the person Rho is a page in their browser, and work through
-Rho's four tools with `rho tool`. Nothing of Rho runs in WorkBuddy's cloud; there is no account.
+open a local or `ssh://` remote folder with `rho open`, tell the person Rho is a page in their
+browser, work through Rho's tools with `rho tool` (plus cold `rho graph`, `rho visual`, `rho capture`),
+and fetch live version-matched docs directly from the installed binary via `rho skills list|get` so
+WorkBuddy stays aligned across future Rho updates. Nothing of Rho runs in WorkBuddy's cloud; there is no account.
 
 ## Why a CLI connector with a Skill
 
-What WorkBuddy did with Rho before this package is in the
-[WorkBuddy connector episode](../../docs/WORKBUDDY-CONNECTOR-EPISODE.md):
+Observed behavior with WorkBuddy before this package:
 
 - WorkBuddy's Agent wrote Rho's MCP server into `~/.workbuddy/mcp.json` three times. WorkBuddy runs
   a server added there only after the person approves it, and a new grant changes its arguments, so
   it needs approving again; none was approved, and no conversation had Rho's tools.
 - Rho's MCP server needs the path of a project's grant file in its arguments. A connector's
   `mcp.json` cannot hold a per-machine path or a placeholder in `args`.
-- `rho tool` (Rho 0.5.8) gives the same four tools from the shell, in the conversation, under one
-  grant per project. A CLI connector installs `rho` and carries the Skill that says so.
+- `rho tool` gives the same MCP tools and canonical Skills from the shell, in the conversation, under one
+  grant per project. A CLI connector installs `rho` and carries the Skill that says so (and points to
+  zero-daemon `rho skills` for anti-drift doc lookups as Rho evolves).
 
 ## Files
 
 | File | What it is |
 | --- | --- |
 | [connector-meta.json](connector/connector-meta.json) | Name, descriptions and examples in Chinese and English, `source` `rho-workspace`, `type` `cli`, and the connector's own `version` |
-| [cli.json](connector/cli.json) | `init` installs `@rho-workspace/rho@latest` with a Node WorkBuddy provides in Rho's own range (`>=22.22.0 <27`); `versionCheck` reinstalls below 0.5.8; `status` is `rho --version` (Rho has no sign-in, so an installed `rho` is a connected one); `unAuth` changes nothing |
+| [cli.json](connector/cli.json) | `init` installs `@rho-workspace/rho@latest` with a Node WorkBuddy provides in Rho's own range (`>=22.22.0 <27`); `versionCheck` reinstalls below `0.5.20`; `status` is `rho --version` (Rho has no sign-in, so an installed `rho` is a connected one); `unAuth` changes nothing |
 | [icon.svg](connector/icon.svg) | Rho's icon |
-| [skills/rho/SKILL.md](connector/skills/rho/SKILL.md) | The Skill for WorkBuddy. The build adds the references of [skills/rho](../../skills/rho/references) beside it, so they follow Rho's own |
+| [skills/rho/SKILL.md](connector/skills/rho/SKILL.md) | The Skill for WorkBuddy (with `rho skills list\|get` anti-drift lookup). The build bundles the references and operation Skills of [skills/rho](../../skills/rho) beside it, so they follow Rho's own |
 
 `connector-meta.json`'s `version` is the connector's; Rho's version is `cli.json`'s
 `versionCheck.minVersion` and what npm serves as `latest`.
@@ -34,7 +36,7 @@ What WorkBuddy did with Rho before this package is in the
 ## Build
 
 ```sh
-node adapters/workbuddy-rho/build.mjs            # → work/workbuddy-rho/rho-workspace/ and rho-workspace-1.0.0.zip
+node adapters/workbuddy-rho/build.mjs            # → work/workbuddy-rho/rho-workspace/ and rho-workspace-1.1.0.zip
 ```
 
 It checks the fields WorkBuddy's connector page requires, that `runtime.version` is Rho's
@@ -45,9 +47,11 @@ its root. `test/workbuddy-connector.test.mjs` runs the same build.
 
 ## Submit
 
-Rho 0.5.8 must be on npm first: `versionCheck` asks for it, and the Skill uses `rho open` and
-`rho tool`. Then, at <https://open.workbuddy.cn/>: create a **连接器** (connector), fill in the
-form from `connector-meta.json`, upload the zip, and submit it for review. After approval it is
+The minimum Rho version in `cli.json` (`0.5.20`) must be on npm first: `versionCheck` asks for it,
+and the Skill uses `rho open` (including `ssh://`), `rho graph`, `rho visual`, `rho capture`,
+`rho skills`, `rho paths`, `rho upgrade` and `rho tool`. Then, at <https://open.workbuddy.cn/>:
+open the **连接器** (connector) entry (`rho-workspace`), update the form from `connector-meta.json`,
+upload the new zip (`rho-workspace-1.1.0.zip`), and submit it for review. After approval it is
 published by pressing **发布**. If the platform cannot parse the zip, write to
 `openworkbuddy@tencent.com`, as its pages say; a zip whose root holds the files themselves is the
 other layout to try.

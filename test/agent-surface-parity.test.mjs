@@ -56,21 +56,21 @@ test('Agent-surface parity: every operation Skill, MCP tool and Agent CLI verb s
   assert.match(layoutSkill, /rho_graph_read|graph\.read/);
 
   // 2. Every default-grant MCP tool appears in skills/rho/SKILL.md and references/tools.md.
-  const defaultTools = mcpToolsForConnection({ profile: 'layered-business', methods: ['graph.read', 'visual.read', 'skill.list', 'skill.read'] });
+  const defaultTools = mcpToolsForConnection({ profile: 'layered-business', methods: ['graph.read', 'visual.read', 'kernel.run', 'skill.list', 'skill.read'] });
   for (const tool of defaultTools) {
     assert.ok(mainSkill.includes(tool.name), `skills/rho/SKILL.md must name MCP tool ${tool.name}`);
     assert.ok(toolsRef.includes(tool.name), `skills/rho/references/tools.md must document MCP tool ${tool.name}`);
   }
 
   // 3. Every Agent-facing CLI subcommand and `rho tool` verb is documented.
-  for (const cmd of ['rho open', 'rho remove', 'rho connect', 'rho tool', 'rho graph', 'rho visual', 'rho capture', 'rho plugin', 'rho doctor', 'rho paths', 'rho upgrade']) {
+  for (const cmd of ['rho open', 'rho remove', 'rho connect', 'rho tool', 'rho graph', 'rho visual', 'rho capture', 'rho skills', 'rho plugin', 'rho doctor', 'rho paths', 'rho upgrade']) {
     assert.ok(allSkillDocs.includes(cmd), `skills/rho must document "${cmd}"`);
   }
-  for (const verb of ['index', 'resolve', 'call', 'read', 'graph_read', 'visual_read', 'skills', 'list']) {
+  for (const verb of ['index', 'resolve', 'call', 'read', 'graph_read', 'visual_read', 'kernel_run', 'skills', 'list']) {
     assert.ok(allSkillDocs.includes(verb), `skills/rho must document "rho tool ${verb}"`);
     assert.ok(workbuddySkill.includes(verb), `WorkBuddy SKILL.md must document "rho tool ${verb}"`);
   }
-  for (const cmd of ['rho open', 'rho tool', 'rho graph', 'rho visual', 'rho capture', 'rho doctor', 'rho paths', 'rho upgrade', 'rho remove']) {
+  for (const cmd of ['rho open', 'rho tool', 'rho graph', 'rho visual', 'rho capture', 'rho skills', 'rho doctor', 'rho paths', 'rho upgrade', 'rho remove']) {
     assert.ok(workbuddySkill.includes(cmd), `WorkBuddy SKILL.md must document "${cmd}"`);
   }
 });
