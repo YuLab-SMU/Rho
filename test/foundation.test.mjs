@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
-import { tmpdir } from 'node:os';
+import { tmpdir, userInfo } from 'node:os';
 import {
   doctorFoundation,
   ensureFoundationPaths,
@@ -247,10 +248,19 @@ test('secret file input requires private mode and never returns a command-line v
   try {
     const secret = path.join(f.root, 'secret');
     await fs.writeFile(secret, 'token\n', { mode: 0o600 });
+    if (process.platform === 'win32') {
+      const user = process.env.USERNAME || userInfo().username;
+      const acl = spawnSync('icacls.exe', [secret, '/inheritance:r', '/grant:r', `${user}:(F)`], { encoding: 'utf8', windowsHide: true });
+      assert.equal(acl.status, 0, acl.stderr || acl.stdout);
+    }
     const value = await readSecretInput('RHO_API_KEY', { RHO_API_KEY_FILE: secret });
     assert.deepEqual(value, { value: 'token', source: 'RHO_API_KEY_FILE', path: secret });
     if (process.platform !== 'win32') {
       await fs.chmod(secret, 0o644);
+      await assert.rejects(readSecretInput('RHO_API_KEY', { RHO_API_KEY_FILE: secret }), /private file/);
+    } else {
+      const grant = spawnSync('icacls.exe', [secret, '/grant', '*S-1-5-32-545:(R)'], { encoding: 'utf8', windowsHide: true });
+      assert.equal(grant.status, 0, grant.stderr || grant.stdout);
       await assert.rejects(readSecretInput('RHO_API_KEY', { RHO_API_KEY_FILE: secret }), /private file/);
     }
   } finally { await f.cleanup(); }
