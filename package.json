@@ -58,6 +58,7 @@
     "test:platform": "node scripts/ci/test-platform.mjs",
     "acceptance": "node scripts/acceptance.mjs",
     "prepack": "npm run build && node scripts/ci/check-pack.mjs",
+    "check:pack": "node scripts/ci/check-pack-preflight.mjs",
     "pack:local": "node scripts/ci/pack-local.mjs",
     "recovery": "node scripts/recovery-acceptance.mjs",
     "build:service": "node scripts/build/clean-dist.mjs && node scripts/build/contract-owners.mjs && npm run build:protocol-artifact && node scripts/build/contract-types.mjs && tsc && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\" && node scripts/build/plugin-inventory.mjs",

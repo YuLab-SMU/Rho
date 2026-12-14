@@ -48,6 +48,7 @@ jobs:
     with:
       full: true
     permissions:
+      actions: read
       contents: read
 
   verify:

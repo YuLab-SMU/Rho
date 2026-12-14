@@ -63,7 +63,10 @@ async function writeJson(file, value) {
   await fs.writeFile(file, JSON.stringify(value, null, 2) + '\n', { mode: 0o600 });
 }
 
-const root = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'rho-foundation-'));
+// On Windows GitHub runners, os.tmpdir() lies on C: (~30 ms/file) whereas RUNNER_TEMP lies
+// on local SSD D: (~4 ms/file), matching ci-install-check.mjs.
+const tmpBase = process.platform === 'win32' ? (process.env.RUNNER_TEMP ?? os.tmpdir()) : os.tmpdir();
+const root = await fs.mkdtemp(path.join(await fs.realpath(tmpBase), 'rho-foundation-'));
 const fixtureHome = path.join(root, 'home');
 const npmPrefix = path.join(root, 'npm-prefix');
 const npmCache = path.join(root, 'npm-cache');

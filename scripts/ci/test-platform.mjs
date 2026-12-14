@@ -56,13 +56,21 @@ const baseline = new Set([
 // mention platform strings in fixtures.
 const linuxOnly = new Set([
   'agent-surface-parity.test.mjs',
+  'answer-readability.test.mjs',
   'browser.test.mjs',
   'capture-columns.test.mjs',
   'capture.test.mjs',
+  'editor-autocomplete.test.mjs',
+  'episode5-ssh-bundle-barrier.test.mjs',
+  'ime-matrix.test.mjs',
+  'lifecycle-continuity-matrix.test.mjs',
+  'multi-window-studio.test.mjs',
   'screen-check-skill.test.mjs',
   'screen-check.test.mjs',
+  'visual-lens.test.mjs',
 ]);
 
+const browserSuiteMarker = /\blaunchCaptureBrowser\b|\bplaywright(?:-core)?\b/;
 const platformMarker = /process\.platform|['"]win32['"]|['"]darwin['"]|\bicacls\b|cmd\.exe|\blaunchctl\b|\bschtasks\b|C\.UTF-8|Git Bash|RHO_CORE_BINARY|await runtime\(\)/;
 
 const entries = (await fs.readdir(testDir)).filter(name => name.endsWith('.test.mjs')).sort();
@@ -74,6 +82,8 @@ for (const name of entries) {
     continue;
   }
   const source = await fs.readFile(path.join(testDir, name), 'utf8');
+  // Never leak headless-Chrome UI suites onto Windows/macOS just because a fixture checks process.platform.
+  if (browserSuiteMarker.test(source)) continue;
   if (platformMarker.test(source)) selected.push(path.join('test', name));
 }
 

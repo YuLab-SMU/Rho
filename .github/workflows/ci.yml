@@ -1,11 +1,15 @@
 # Tests Rho on macOS, Linux and Windows using the prebuilt rho-core binaries published by
 # YuLab-SMU/Rho-core (release tag core-<commit> from components.json).
 # Routine pushes run docs and one unified Test+Foundation job per OS (Linux runs full contract,
-# browser/Chrome and unit suites + platform matrix; macOS and Windows run platform-sensitive suites
-# and native OS service registration), and only run the plugins' figure describers when
-# components.json changes. Full runs (workflow_dispatch with full=true, or workflow_call from
-# release.yml) also run figure describers, pack one candidate for all four platforms and install
-# it offline on each; a v* tag publishes that candidate without building it again (release.yml).
+# pack preflight, browser/Chrome and unit suites + platform matrix; macOS and Windows run
+# platform-sensitive suites and native OS service registration), and only run the plugins'
+# figure describers when components.json changes. Full runs (automatic on a package.json version
+# bump on main, workflow_dispatch with full=true, or workflow_call from release.yml) also pack
+# one candidate for all four platforms and install it offline on each; macOS reuses its single
+# macos-15 VM (with R already installed) to run the hermetic offline install check, avoiding
+# multi-VM macOS runner queue starvation, and figure describers skip automatically when the
+# pinned immutable Rho-plugins commit already passed all 3 OS describers on main (override with
+# force_describers=true). A v* tag publishes that candidate without building it again (release.yml).
 name: CI
 
 # Documentation alone does not run CI, except the pages the package ships and the Status and
@@ -51,16 +55,26 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: 'Run full release matrix (figure describers, pack, and 6-platform offline install)'
+        description: 'Run full release matrix (pack and 6-platform offline install)'
         required: false
         default: true
+        type: boolean
+      force_describers:
+        description: 'Force running all 3 OS figure describers even if the pinned Plugins commit already passed'
+        required: false
+        default: false
         type: boolean
   workflow_call:
     inputs:
       full:
-        description: 'Run full release matrix (figure describers, pack, and 6-platform offline install)'
+        description: 'Run full release matrix (pack and 6-platform offline install)'
         required: false
         default: true
+        type: boolean
+      force_describers:
+        description: 'Force running all 3 OS figure describers even if the pinned Plugins commit already passed'
+        required: false
+        default: false
         type: boolean
 
 permissions:
@@ -82,6 +96,9 @@ jobs:
     name: Resolve pins and scope
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     outputs:
       core: ${{ steps.pins.outputs.core }}
       plugins: ${{ steps.pins.outputs.plugins }}
@@ -89,7 +106,7 @@ jobs:
       pack: ${{ steps.scope.outputs.pack }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { path: Rho, sparse-checkout: components.json, sparse-checkout-cone-mode: false, persist-credentials: false }
+        with: { path: Rho, sparse-checkout: "components.json\npackage.json", sparse-checkout-cone-mode: false, persist-credentials: false }
       - id: pins
         run: |
           node -e '
@@ -101,27 +118,73 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FULL: ${{ inputs.full == true }}
+          FORCE_DESCRIBERS: ${{ inputs.force_describers == true }}
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PUSH_BEFORE: ${{ github.event.before }}
+          PLUGINS_COMMIT: ${{ steps.pins.outputs.plugins }}
         run: |
-          if [ "$FULL" = "true" ]; then
-            echo "describers=true" >> "$GITHUB_OUTPUT"
-            echo "pack=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "pack=false" >> "$GITHUB_OUTPUT"
+          pack="false"
           changed=""
           if [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_NUMBER" ]; then
             changed="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename' || true)"
           elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
             changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/$PUSH_BEFORE...$GITHUB_SHA" --jq '.files[].filename' || true)"
           fi
-          if [ -z "$changed" ] || printf '%s\n' "$changed" | grep -qx 'components.json'; then
-            echo "describers=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "describers=false" >> "$GITHUB_OUTPUT"
+
+          if [ "$FULL" = "true" ]; then
+            pack="true"
+          elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            curr_version="$(node -p 'require("./Rho/package.json").version')"
+            prev_b64="$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$PUSH_BEFORE" --jq '.content // empty' 2>/dev/null || true)"
+            prev_version=""
+            if [ -n "$prev_b64" ]; then
+              prev_version="$(node -e 'const s = Buffer.from(process.argv[1], "base64").toString("utf8"); console.log(JSON.parse(s).version || "");' "$prev_b64" 2>/dev/null || true)"
+            fi
+            if [ -n "$prev_version" ] && [ "$prev_version" != "$curr_version" ]; then
+              echo "package.json version bumped ($prev_version -> $curr_version); enabling release candidate pack."
+              pack="true"
+            fi
           fi
+
+          # Determine whether Figure describers (which only test immutable Rho-plugins) need to run.
+          describers="false"
+          if [ "$FORCE_DESCRIBERS" = "true" ]; then
+            describers="true"
+          elif [ -n "$changed" ] && printf '%s\n' "$changed" | grep -qx 'components.json'; then
+            describers="true"
+          elif [ -z "$changed" ] && [ "$FULL" != "true" ]; then
+            describers="true"
+          elif [ "$pack" = "true" ]; then
+            # On release/full runs where components.json did not change, reuse a recent green
+            # main CI run whose 3 OS figure describers already passed for the exact same
+            # immutable plugins.commit. Fall back to running describers if unverified.
+            verified_run=""
+            while read -r rid sha; do
+              [ -z "$rid" ] && continue
+              comp_b64="$(gh api "repos/$GITHUB_REPOSITORY/contents/components.json?ref=$sha" --jq '.content // empty' 2>/dev/null || true)"
+              [ -z "$comp_b64" ] && continue
+              run_plugins="$(node -e 'const s = Buffer.from(process.argv[1], "base64").toString("utf8"); console.log(JSON.parse(s).plugins?.commit || "");' "$comp_b64" 2>/dev/null || true)"
+              [ "$run_plugins" != "$PLUGINS_COMMIT" ] && continue
+              passed_desc="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$rid/jobs?per_page=30" --jq '[.jobs[] | select((.name == "Figure describers darwin-arm64" or .name == "Figure describers linux-x64" or .name == "Figure describers win32-x64") and .conclusion == "success")] | length' 2>/dev/null || echo 0)"
+              if [ "$passed_desc" = "3" ]; then
+                verified_run="$rid"
+                break
+              fi
+            done < <(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&status=success&per_page=10" --jq '.workflow_runs[] | "\(.id) \(.head_sha)"' 2>/dev/null || true)
+
+            if [ -n "$verified_run" ]; then
+              echo "Figure describers already passed on all 3 OSes for Plugins $PLUGINS_COMMIT in CI run $verified_run; skipping redundant describers."
+              describers="false"
+            else
+              echo "No prior 3-OS Figure describers pass found for Plugins $PLUGINS_COMMIT; running describers."
+              describers="true"
+            fi
+          fi
+
+          echo "Scope: pack=$pack describers=$describers plugins=$PLUGINS_COMMIT"
+          echo "pack=$pack" >> "$GITHUB_OUTPUT"
+          echo "describers=$describers" >> "$GITHUB_OUTPUT"
 
   docs:
     name: Documentation site
@@ -134,7 +197,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ needs.scope.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with: { node-version: '${{ env.NODE_VERSION }}', package-manager-cache: false }
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          cache: 'npm'
+          cache-dependency-path: Rho/package-lock.json
       # The site is assembled from docs/ and fails when a document is neither
       # published nor withheld; the build fails on a dead link.
       - name: Build the documentation site
@@ -153,7 +219,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: darwin-arm64, os: macos-15, exe: rho-core, asset: rho-core-darwin-arm64 }
           - { platform: linux-x64, os: ubuntu-24.04, exe: rho-core, asset: rho-core-linux-x64 }
           - { platform: win32-x64, os: windows-2022, exe: rho-core.exe, asset: rho-core-win32-x64.exe }
     steps:
@@ -163,7 +228,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ needs.scope.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with: { node-version: '${{ env.NODE_VERSION }}', package-manager-cache: false }
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          cache: 'npm'
+          cache-dependency-path: |
+            Rho/package-lock.json
+            Rho-plugins/package-lock.json
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with: { python-version: '3.13' }
       # The suite's R scripts use base R of 4.5 and later (tools::sha256sum); Ubuntu's own R is 4.3.
@@ -200,13 +270,20 @@ jobs:
         env:
           RHO_CORE_BINARY: '${{ runner.temp }}/core/${{ matrix.exe }}'
         run: |
+          # On Windows runners, RUNNER_TEMP lies on fast local D: (~4 ms/file) vs C: (~30 ms/file).
+          if [ "$RUNNER_OS" = Windows ]; then
+            export TEMP="$RUNNER_TEMP"
+            export TMP="$RUNNER_TEMP"
+          fi
           node --version && Rscript --version && python --version
           npm ci --no-audit --no-fund
           npm run build
-          # Linux runs contract checks and the full 97-file suite (including platform-neutral contract,
-          # fold and headless-Chrome checks); macOS and Windows run the platform-sensitive subset.
+          # Linux runs contract checks, fast pack preflight, and the full suite (including
+          # platform-neutral contract, fold and headless-Chrome checks); Windows runs the
+          # platform-sensitive subset.
           if [ "$RUNNER_OS" = Linux ]; then
             npm run check:contracts
+            npm run check:pack
             node --test test/*.test.mjs
           else
             npm run test:platform
@@ -217,10 +294,14 @@ jobs:
       - name: Test the Plugins' terminals and Agent starts
         if: ${{ !cancelled() }}
         working-directory: Rho-plugins
-        run: node --test --test-timeout=300000 test/console.test.mjs test/agent-describe.test.mjs
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            export TEMP="$RUNNER_TEMP"
+            export TMP="$RUNNER_TEMP"
+          fi
+          node --test --test-timeout=300000 test/console.test.mjs test/agent-describe.test.mjs
       # Reuses the built Plugins and Rho checkout to verify npm pack/install/upgrade/uninstall and
-      # native user service registration (launchctl, systemd --user, schtasks) without spinning up
-      # three duplicate OS jobs.
+      # native user service registration (systemd --user, schtasks) without spinning up duplicate VMs.
       - name: Run foundation episode
         working-directory: Rho
         env:
@@ -246,6 +327,8 @@ jobs:
             npm run acceptance:foundation
             systemctl --user disable --now rho-foundation.service >/dev/null 2>&1 || true
           else
+            export TEMP="$RUNNER_TEMP"
+            export TMP="$RUNNER_TEMP"
             npm run acceptance:foundation
           fi
       - name: Upload foundation reports
@@ -281,8 +364,121 @@ jobs:
           probe
           if [ "$RUNNER_OS" = Windows ] && [ -d /c/rtools45/usr/bin ]; then echo '--- with Rtools first on PATH'; PATH="/c/rtools45/usr/bin:$PATH" probe; fi
 
+  # Single-VM macOS job: runs platform tests, Plugins terminal/Agent checks, foundation episode
+  # (launchctl), and—when pack=true—reuses the already-installed R runtime to run the hermetic
+  # offline candidate installation check in /tmp with an isolated empty npm cache. This cuts
+  # macos-15 VM demand from 3 -> 1 on routine Rho releases and avoids 15-minute runner queue timeouts.
+  test-darwin:
+    name: Test darwin-arm64
+    needs: [scope, pack]
+    if: ${{ !cancelled() && needs.scope.result == 'success' && (needs.pack.result == 'success' || needs.pack.result == 'skipped') }}
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: Rho, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ needs.scope.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          cache: 'npm'
+          cache-dependency-path: |
+            Rho/package-lock.json
+            Rho-plugins/package-lock.json
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with: { python-version: '3.13' }
+      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with: { r-version: release, windows-path-include-rtools: false }
+      - name: Download Rho-core
+        run: |
+          core_commit="${{ needs.scope.outputs.core }}"
+          base="https://github.com/YuLab-SMU/Rho-core/releases/download/core-$core_commit"
+          mkdir -p "$RUNNER_TEMP/core"
+          if ! curl -fsSL "$base/SHA256SUMS" -o "$RUNNER_TEMP/core/SHA256SUMS" \
+            || ! curl -fsSL "$base/rho-core-darwin-arm64" -o "$RUNNER_TEMP/core/rho-core-darwin-arm64"; then
+            echo "::error::Prebuilt rho-core release core-$core_commit not found in YuLab-SMU/Rho-core. Run Rho-core's Build binaries workflow for $core_commit first."
+            exit 1
+          fi
+          node -e '
+            const fs = require("fs"), crypto = require("crypto"), path = require("path");
+            const dir = process.argv[1], asset = "rho-core-darwin-arm64";
+            const line = fs.readFileSync(path.join(dir, "SHA256SUMS"), "utf8").trim().split(/\r?\n/).find(l => l.endsWith(" " + asset));
+            if (!line) throw new Error("Missing checksum for " + asset);
+            const expected = line.split(/\s+/)[0];
+            const actual = crypto.createHash("sha256").update(fs.readFileSync(path.join(dir, asset))).digest("hex");
+            if (actual !== expected) throw new Error(`Checksum mismatch for ${asset}: expected ${expected}, got ${actual}`);
+            console.log("Verified", asset, actual);
+          ' "$RUNNER_TEMP/core"
+          mv "$RUNNER_TEMP/core/rho-core-darwin-arm64" "$RUNNER_TEMP/core/rho-core"
+          chmod +x "$RUNNER_TEMP/core/rho-core"
+      - name: Build the Plugins
+        working-directory: Rho-plugins
+        run: npm ci --no-audit --no-fund && npm run build
+      - name: Build and test Rho
+        working-directory: Rho
+        env:
+          RHO_CORE_BINARY: '${{ runner.temp }}/core/rho-core'
+        run: |
+          node --version && Rscript --version && python --version
+          npm ci --no-audit --no-fund
+          npm run build
+          npm run test:platform
+      - name: Test the Plugins' terminals and Agent starts
+        if: ${{ !cancelled() }}
+        working-directory: Rho-plugins
+        run: node --test --test-timeout=300000 test/console.test.mjs test/agent-describe.test.mjs
+      - name: Run foundation episode
+        working-directory: Rho
+        env:
+          RHO_SERVICE_NO_APPLY: '1'
+          RHO_FOUNDATION_SERVICE_APPLY: '1'
+        run: npm run acceptance:foundation
+      - name: Upload foundation reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: foundation-darwin-arm64-reports
+          path: Rho/work/foundation-episode/*.json
+          if-no-files-found: ignore
+      - name: Download candidate for offline install check
+        if: ${{ needs.scope.outputs.pack == 'true' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: candidate, path: '${{ runner.temp }}/candidate' }
+      - name: Install and run the candidate (darwin-arm64)
+        if: ${{ needs.scope.outputs.pack == 'true' }}
+        run: node Rho/scripts/ci/ci-install-check.mjs "$RUNNER_TEMP/candidate" Rho-plugins/examples/ordinary-r-project "install-darwin-arm64.json"
+      - name: Upload darwin-arm64 install report
+        if: ${{ always() && needs.scope.outputs.pack == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: install-darwin-arm64
+          path: install-darwin-arm64.json
+          if-no-files-found: warn
+      - name: Show the R dependency probe
+        if: failure()
+        run: |
+          node --input-type=module - <<'EOF'
+          import { spawnSync } from 'node:child_process';
+          import path from 'node:path';
+          import { pathToFileURL } from 'node:url';
+          const load = file => import(pathToFileURL(path.resolve(file)).href);
+          const { runtime } = await load('Rho/dist/runtime.js');
+          const { checkRequirements, libraryPrefix } = await load('Rho-plugins/plugins/requirements/dist/index.js');
+          const { rscript } = await runtime();
+          console.log('Rscript selected by Rho:', rscript, JSON.stringify({ HOME: process.env.HOME, R_USER: process.env.R_USER, TMP: process.env.TMP, TEMP: process.env.TEMP }));
+          console.log('checkRequirements:', JSON.stringify((await checkRequirements(process.cwd(), [], rscript)).native));
+          const code = libraryPrefix({ libraryPaths: [path.join(process.cwd(), '.rho/plugins/R-library')] }) + 'cat("R\\t", R.version.string, "\\n", sep="")\npkgs <- c()\n';
+          for (const args of [['--vanilla', '-e', 'cat("R\\t", R.version.string, "\\n", sep="")'], ['--vanilla', '-e', code]]) {
+            const p = spawnSync(rscript, args, { encoding: 'utf8' });
+            console.log(JSON.stringify({ expression: args[2], status: p.status, error: p.error?.message, stdout: p.stdout, stderr: p.stderr?.slice(-2000) }));
+          }
+          EOF
+
   # The figure describers of the selected Plugins, in live R and Python sessions with the packages
-  # whose plots they describe. Runs when components.json changes or on full/release runs.
+  # whose plots they describe. Runs when components.json changes, when unverified for the pinned
+  # Plugins commit on a full/release run, or when force_describers=true.
   describers:
     name: Figure describers ${{ matrix.platform }}
     needs: scope
@@ -301,7 +497,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ needs.scope.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with: { node-version: '${{ env.NODE_VERSION }}', package-manager-cache: false }
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          cache: 'npm'
+          cache-dependency-path: Rho-plugins/package-lock.json
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with: { python-version: '3.13' }
       # R's cairo devices (svg(), cairo_pdf()) load XQuartz's libraries on macOS; without them svg()
@@ -348,7 +547,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: YuLab-SMU/Rho-core, ref: '${{ needs.scope.outputs.core }}', path: Rho-core, persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with: { node-version: '${{ env.NODE_VERSION }}', package-manager-cache: false }
+        with:
+          node-version: '${{ env.NODE_VERSION }}'
+          cache: 'npm'
+          cache-dependency-path: |
+            Rho/package-lock.json
+            Rho-plugins/package-lock.json
       - name: Download Rho-core binaries
         run: |
           core_commit="${{ needs.scope.outputs.core }}"
@@ -393,8 +597,8 @@ jobs:
             ${{ runner.temp }}/candidate/composition.json
             ${{ runner.temp }}/candidate/SHA256SUMS
 
-  # The four platforms on Node 22, and Linux x64 again on each later LTS line the engine range
-  # admits, so a person whose Node is 24 or 26 installs a candidate that was installed there.
+  # Linux x64/arm64 and Windows x64 on Node 22, plus Linux x64 on Node 24 & 26.
+  # darwin-arm64 runs the exact same hermetic ci-install-check.mjs inside test-darwin above.
   install:
     name: Install ${{ matrix.report }}
     needs: [scope, pack]
@@ -405,7 +609,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: darwin-arm64, os: macos-15, report: darwin-arm64 }
           - { platform: linux-x64, os: ubuntu-24.04, report: linux-x64 }
           - { platform: linux-arm64, os: ubuntu-24.04-arm, report: linux-arm64 }
           - { platform: win32-x64, os: windows-2022, report: win32-x64 }
