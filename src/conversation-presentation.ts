@@ -19,8 +19,8 @@ export type ConversationTurn = Omit<WireTurn, 'steps'> & { steps: ConversationSt
 export type SessionObservation = NonNullable<ConversationRead['observation']>;
 // A command that ran and exited with a failing code failed; the Agent may report it as refused.
 export type ActivityOutcome = NonNullable<ConversationStep['outcome']> | 'failed';
-export type AgentAction = 'read' | 'edit' | 'write' | 'delete' | 'move' | 'search' | 'execute' | 'fetch' | 'project' | 'agents' | 'plan' | 'other';
-export type TargetKind = 'path' | 'command' | 'query' | 'operation' | 'packages' | 'text' | null;
+export type AgentAction = 'read' | 'edit' | 'write' | 'delete' | 'move' | 'search' | 'execute' | 'fetch' | 'project' | 'skill' | 'agents' | 'plan' | 'other';
+export type TargetKind = 'path' | 'command' | 'query' | 'operation' | 'packages' | 'skill' | 'text' | null;
 
 export interface Activity {
   key: string;
@@ -35,13 +35,15 @@ export interface Activity {
   outcome: ActivityOutcome;
   // What a command installed, when it was an install.
   installed?: Installed;
+  // The skill loaded or invoked by this step, when observed.
+  skillName?: string;
 }
 export type Block =
   | { kind: 'text'; key: string; step: ConversationStep; streaming: boolean }
   | { kind: 'error'; key: string; step: ConversationStep }
   | { kind: 'activity'; key: string; activities: Activity[]; running: boolean; summary: string };
 
-const verbs: Record<AgentAction, string> = { read: 'Read', edit: 'Edited', write: 'Wrote', delete: 'Deleted', move: 'Moved', search: 'Searched', execute: 'Ran', fetch: 'Fetched', project: 'Called', agents: 'Used', plan: 'Updated', other: 'Used' };
+const verbs: Record<AgentAction, string> = { read: 'Read', edit: 'Edited', write: 'Wrote', delete: 'Deleted', move: 'Moved', search: 'Searched', execute: 'Ran', fetch: 'Fetched', project: 'Called', skill: 'Used skill', agents: 'Used', plan: 'Updated', other: 'Used' };
 const byTool: Record<string, AgentAction> = {
   read: 'read', read_file: 'read', view: 'read', view_file: 'read', view_file_outline: 'read', view_code_item: 'read', view_image: 'read', notebookread: 'read', bashoutput: 'read',
   edit: 'edit', edit_file: 'edit', multiedit: 'edit', notebookedit: 'edit', str_replace_editor: 'edit', apply_patch: 'edit', replace_file_content: 'edit', multi_replace_file_content: 'edit',
@@ -50,7 +52,7 @@ const byTool: Record<string, AgentAction> = {
   grep: 'search', grep_search: 'search', glob: 'search', ls: 'search', list_dir: 'search', find: 'search', find_by_name: 'search', websearch: 'search', search_web: 'search',
   webfetch: 'fetch', read_url_content: 'fetch', webview_browser: 'fetch',
   bash: 'execute', shell: 'execute', run: 'execute', run_command: 'execute', command: 'execute', killshell: 'execute',
-  task: 'agents', agent: 'agents', skill: 'agents', toolsearch: 'agents', invoke_subagent: 'agents', send_message: 'agents', manage_subagents: 'agents',
+  task: 'agents', agent: 'agents', skill: 'skill', slashcommand: 'skill', toolsearch: 'agents', invoke_subagent: 'agents', send_message: 'agents', manage_subagents: 'agents',
   todowrite: 'plan', todoread: 'plan', enterplanmode: 'plan', exitplanmode: 'plan', update_focus: 'plan', update_steps: 'plan'
 };
 const byKind: Record<string, AgentAction> = { read: 'read', edit: 'edit', delete: 'delete', move: 'move', search: 'search', execute: 'execute', fetch: 'fetch', think: 'other', switch_mode: 'other', other: 'other' };
@@ -59,6 +61,7 @@ const summaries: Record<AgentAction, [string, string]> = {
   delete: ['Deleted {n} item', 'Deleted {n} items'], move: ['Moved {n} item', 'Moved {n} items'],
   search: ['Searched {n} time', 'Searched {n} times'], execute: ['Ran {n} command', 'Ran {n} commands'],
   fetch: ['Fetched {n} page', 'Fetched {n} pages'], project: ['Used {n} project operation', 'Used {n} project operations'],
+  skill: ['Used {n} skill', 'Used {n} skills'],
   agents: ['Used {n} Agent tool', 'Used {n} Agent tools'], plan: ['Updated the plan', 'Updated the plan {n} times'],
   other: ['Used {n} tool', 'Used {n} tools']
 };
@@ -159,6 +162,35 @@ function rhoTool(tool: string, step: ConversationStep): Pick<Activity, 'action' 
   return null;
 }
 
+function extractSkillNameFromPath(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const norm = value.replace(/\\/g, '/');
+  const match = norm.match(/(?:^|\/)(?:\.(?:claude|codex|agents|cursor|workbuddy|codebuddy)\/skills|(?:gemini\/antigravity|config\/opencode)\/skills|skills\/rho\/operations|skills)\/(?:\.system\/)?([^/\s'"]+)\/SKILL\.md(?:\b|$)/i);
+  if (match?.[1]) return match[1];
+  if (/(?:^|\/)skills\/rho\/SKILL\.md(?:\b|$)/i.test(norm)) return 'rho';
+  return null;
+}
+
+function detectSkillInvocation(tool: string, detail: string | null, title: string | null, location: string | null, operation: string | null): string | null {
+  const lower = tool.toLowerCase();
+  if (lower === 'skill' || lower === 'slashcommand') {
+    const raw = (detail ?? title ?? '').replace(/^(?:skill|use skill|invoke skill)[:\s]+/i, '').replace(/^[/$]+/, '').trim();
+    const first = raw.split(/[\s,]+/)[0];
+    return first ? first.slice(0, 120) : 'skill';
+  }
+  if (operation === 'skills.read' || operation === 'skill.read') {
+    const raw = detail ?? title;
+    return raw ? raw.slice(0, 120) : null;
+  }
+  const fromPath = extractSkillNameFromPath(detail) ?? extractSkillNameFromPath(location) ?? extractSkillNameFromPath(title);
+  if (fromPath) return fromPath;
+  if (detail) {
+    const cli = detail.match(/\brho\s+(?:skills\s+get|tool\s+skills)\s+([A-Za-z0-9._:/-]+)/);
+    if (cli?.[1]) return cli[1].replace(/^['"]|['"]$/g, '').slice(0, 120);
+  }
+  return null;
+}
+
 export function toolActivity(step: ConversationStep, location: string | null, root?: string | null, key?: string): Activity {
   const tool = step.tool ?? '';
   const detail = clean(step.detail), rawTitle = clean(step.title);
@@ -168,6 +200,13 @@ export function toolActivity(step: ConversationStep, location: string | null, ro
   const outcome: ActivityOutcome = step.failed || step.exitCode !== undefined && step.exitCode !== 0 || step.outcome === 'rejected' && ran ? 'failed' : step.outcome ?? 'requested';
   const special = rhoTool(tool, step);
   if (special) return { key: key ?? step.id ?? tool, step, title, location, outcome, ...special };
+  const skillName = detectSkillInvocation(tool, detail, title, location, clean(step.operation));
+  if (skillName) {
+    const isReadOrSkill = ['read', 'read_file', 'view', 'view_file', 'skill', 'slashcommand', 'bash', 'shell', 'run', 'run_command', 'command', ''].includes(tool.toLowerCase()) || step.toolKind === 'read' || step.toolKind === 'execute';
+    if (isReadOrSkill) {
+      return { key: key ?? step.id ?? tool + '-' + step.at, step, action: 'skill', verb: 'Used skill', target: skillName, targetKind: 'skill', skillName, title, location, outcome };
+    }
+  }
   const action = byTool[tool.toLowerCase()] ?? byKind[step.toolKind ?? ''] ?? 'other';
   const verb = tool.toLowerCase() === 'toolsearch' ? 'Found' : tool.toLowerCase() === 'task' ? 'Delegated' : verbs[action];
   const path = action === 'read' || action === 'edit' || action === 'write' || action === 'delete' || action === 'move';
@@ -194,15 +233,17 @@ const onFiles = new Set<AgentAction>(['read', 'edit', 'write', 'delete', 'move']
 export function activitySummary(activities: Activity[]) {
   const seen = new Map<string, Set<string>>();
   activities.forEach((activity, i) => {
-    const group = activity.installed ? activity.verb : activity.action;
+    const group = activity.installed ? activity.verb : activity.skillName ? 'Used skill' : activity.action;
     const file = activity.installed ? activity.installed.packages.map(p => p.name).join('\n') || 'packages from ' + activity.installed.from
+      : activity.skillName ? activity.skillName
       : onFiles.has(activity.action) ? activity.location ?? activity.step.detail ?? activity.target : null;
     const named = seen.get(group) ?? new Set<string>();
     for (const name of activity.installed ? file!.split('\n') : [file ?? '#' + i]) named.add(name);
     seen.set(group, named);
   });
   const listed = (names: string[]) => names.length > 3 ? names.slice(0, 3).join(', ') + ` and ${names.length - 3} more` : names.join(', ');
-  const parts = [...seen].map(([group, named]) => group in summaries ? summaries[group as AgentAction][named.size === 1 ? 0 : 1].replace('{n}', String(named.size)) : group + ' ' + listed([...named]));
+  const parts = [...seen].map(([group, named]) => group === 'Used skill' ? (named.size === 1 ? 'Used skill ' : 'Used skills ') + listed([...named])
+    : group in summaries ? summaries[group as AgentAction][named.size === 1 ? 0 : 1].replace('{n}', String(named.size)) : group + ' ' + listed([...named]));
   const count = (outcome: ActivityOutcome) => activities.filter(a => a.outcome === outcome).length;
   const failed = count('failed'), refused = count('rejected'), unknown = count('unknown');
   if (failed) parts.push(failed + ' failed');

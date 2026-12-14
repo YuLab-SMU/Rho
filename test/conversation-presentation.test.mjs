@@ -115,3 +115,21 @@ test('a command without the Agent\'s words is named by what each part runs, and 
   assert.equal(inProject('cd /tmp/p/swarm && python3 analysis.py', '/private/tmp/p/swarm'), 'python3 analysis.py');
   assert.equal(inProject('ls -la /tmp/p/swarm', '/tmp/p/swarm'), 'ls -la .');
 });
+
+test('skill invocations via Skill tool, SKILL.md reads, and rho skills get surface explicitly in activitySummary', () => {
+  const claudeSkill = toolActivity(step({ id: 'sk1', tool: 'Skill', detail: 'xinye-plot' }), null, '/tmp/p');
+  assert.equal(claudeSkill.action, 'skill');
+  assert.equal(claudeSkill.verb, 'Used skill');
+  assert.equal(claudeSkill.target, 'xinye-plot');
+
+  const codexRead = toolActivity(step({ id: 'sk2', tool: 'Read', toolKind: 'read', detail: '/Users/alice/.codex/skills/get-paper/SKILL.md' }), null, '/tmp/p');
+  assert.equal(codexRead.action, 'skill');
+  assert.equal(codexRead.skillName, 'get-paper');
+
+  const cliGet = toolActivity(step({ id: 'sk3', tool: 'Bash', toolKind: 'execute', detail: 'rho skills get rho.work-graph' }), null, '/tmp/p');
+  assert.equal(cliGet.action, 'skill');
+  assert.equal(cliGet.skillName, 'rho.work-graph');
+
+  assert.equal(activitySummary([claudeSkill, codexRead]), 'Used skills xinye-plot, get-paper');
+  assert.equal(activitySummary([codexRead, toolActivity(step({ id: 'b1', tool: 'Bash', detail: 'python3 run.py' }), null, '/tmp/p')]), 'Used skill get-paper · Ran 1 command');
+});

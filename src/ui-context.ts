@@ -65,7 +65,7 @@ export async function captureUiContext(project: Project, location: UiLocation,
   }
   if (location.page === 'studio' && location.compositionId) {
     const id = location.compositionId, derived = id.startsWith('conversation-');
-    const title = id === 'workspace' ? 'Workspace' : /^workspace-\d+$/.test(id) ? 'Workspace ' + id.slice(10) : id;
+    const title = id === 'workspace' ? 'Workspace' : /^workspace-\d+$/.test(id) ? 'Workspace ' + id.slice(10) : derived ? 'Conversation Studio' : id;
     const workspace: NonNullable<UiContext['workspace']> = {
       compositionId: id, title, observedVersion: location.compositionVersion ?? null, currentVersion: null,
       state: derived ? 'derived' : 'unavailable', empty: null, viewCount: null, omittedViews: 0, views: []

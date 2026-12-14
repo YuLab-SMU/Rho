@@ -7,15 +7,30 @@ type Owned = NonNullable<RhoOutput<'observation.snapshot'>['conversations']>[num
 type Read = RhoOutput<'agent.sessions.read'>;
 export interface WorkSession {
   id: string; title: string; agent: string; state: string; lastAt: string; version: string;
+  origin?: { producer: string; where: string; mode?: 'native' | 'context-fork' } | null;
   owned?: Owned; external?: Summary;
 }
 export const workAgent = (name: string) => name === 'dsh' ? 'DeepSeek Harness' : name === 'codex' ? 'Codex' : name === 'claude-code' ? 'Claude Code' : name === 'antigravity' ? 'Antigravity' : name === 'opencode' ? 'OpenCode' : name === 'acp' ? 'Agent' : name;
 
+/** Canonical Agent display/icon name for a Rho-owned conversation across Sidebar, Agent page, and Switcher. */
+export function conversationAgentName(c: { client: string; backend?: string | null; adapter?: { name: string } | null; origin?: { producer: string } | null }): string {
+  if (c.client === 'codex') return 'Codex';
+  if (c.client === 'claude-code') return 'Claude Code';
+  if (c.client === 'acp') {
+    if (c.adapter?.name) return c.adapter.name;
+    if (c.backend === 'acp:opencode') return 'OpenCode';
+    if (c.backend === 'acp:antigravity') return 'Antigravity';
+    if (c.origin?.producer) return workAgent(c.origin.producer);
+    return 'ACP Agent';
+  }
+  return workAgent(c.client);
+}
+
 // A native session continued here is one session, not an outside copy beside a Rho copy.
 // Trashed conversations do not reappear through their native records.
 export function workSessions(owned: readonly Owned[], outside: readonly Summary[]): WorkSession[] {
-  return [...owned.filter(c => !c.trashedAt).map(c => ({ id: c.conversationId, title: c.agentTitle || c.title, agent: workAgent(c.client), state: c.state, lastAt: c.lastAt, version: String(c.version), owned: c })),
-    ...outside.filter(s => !s.conversationId).map(s => ({ id: s.id, title: s.title, agent: workAgent(s.producer), state: s.state, lastAt: s.lastAt, version: [s.sourceCursor, s.lastAt, s.state].join(':'), external: s }))]
+  return [...owned.filter(c => !c.trashedAt).map(c => ({ id: c.conversationId, title: c.agentTitle || c.title, agent: conversationAgentName(c), origin: c.origin ?? null, state: c.state, lastAt: c.lastAt, version: String(c.version), owned: c })),
+    ...outside.filter(s => !s.conversationId).map(s => ({ id: s.id, title: s.title, agent: workAgent(s.producer), origin: null, state: s.state, lastAt: s.lastAt, version: [s.sourceCursor, s.lastAt, s.state].join(':'), external: s }))]
     .sort((a, b) => b.lastAt.localeCompare(a.lastAt));
 }
 
