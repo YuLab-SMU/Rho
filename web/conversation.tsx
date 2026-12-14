@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { BrowserApiError, type BrowserClient, type WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import type { UiLocation } from '../src/ui-context.js';
@@ -16,10 +16,12 @@ import { spendAmount, spendBasis, spendOf } from './holds.js';
 import type { Spend } from '../src/file-describer.js';
 import { stepFocus, useOutside } from './ui/index.js';
 import { turnAt } from '../src/replay.js';
-import { externalTurnAt } from '../src/external-work.js';
+import { conversationAgentName, externalTurnAt, workAgent } from '../src/external-work.js';
 import { clock as clockAt } from './timeline-kinds.js';
 import { sessionAgent, sessionWhere, type ExternalSummary, type SessionTurn } from './external-conversations.js';
-import { customConversationTitle } from './canvas.js';
+import { customConversationTitle, processConversation } from './canvas.js';
+import { applyComposerInsert, detectComposerTrigger, formatSkillToken, targetAgentFromBackend, type ComposerSuggestion, type ComposerTrigger } from './composer-autocomplete.js';
+import { ComposerSkillPopover, useComposerSuggestions, useLocalAgentSkills } from './composer-skills.js';
 
 // A conversation with an Agent in this project: the person's messages, the Agent's words as they
 // arrive, the actions it takes and how each message ended. A session started in a terminal, an
@@ -35,7 +37,56 @@ const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour:
 const seconds = (ms: number) => ms < 60000 ? Math.max(1, Math.round(ms / 1000)) + ' s' : Math.round(ms / 60000) + ' min';
 const liveTime = (s: number) => s < 60 ? s + ' s' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 const clientName = (client?: string | null) => client === 'codex' ? 'Codex' : client === 'claude-code' ? 'Claude Code' : '';
-const actionIcon: Record<AgentAction, IconName> = { read: 'file', edit: 'pencil', write: 'pencil', delete: 'trash', move: 'move', search: 'search', execute: 'prompt', fetch: 'globe', project: 'spark', agents: 'spark', plan: 'list', other: 'tool' };
+const actionIcon: Record<AgentAction, IconName> = { read: 'file', edit: 'pencil', write: 'pencil', delete: 'trash', move: 'move', search: 'search', execute: 'prompt', fetch: 'globe', project: 'spark', skill: 'book', agents: 'spark', plan: 'list', other: 'tool' };
+
+/** Highlight `$skill-name` and leading `/command` tokens in user chat bubbles. */
+function UserPromptText({ text }: { text: string }) {
+  const parts: ReactNode[] = [];
+  const pattern = /(^|[\s([{\u3000-\u303F\uFF00-\uFFEF])(\$[A-Za-z][A-Za-z0-9._:/-]{0,80}|\/[A-Za-z][A-Za-z0-9._:-]{0,80})(?=$|[\s.,;:!?)\]}\u3000-\u303F\uFF00-\uFFEF])/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let idx = 0;
+  while ((match = pattern.exec(text)) !== null) {
+    const lead = match[1] ?? '';
+    const token = match[2] ?? '';
+    const tokenStart = match.index + lead.length;
+    // Highlight inline `$skill` anywhere; highlight `/skill` only at start of line or after whitespace when not a filesystem path.
+    if (token.startsWith('/') && (token.includes('//') || token.slice(1).includes('/'))) continue;
+    if (tokenStart > lastIndex) parts.push(text.slice(lastIndex, tokenStart));
+    parts.push(<span key={idx++} className="user-skill-token">{token}</span>);
+    lastIndex = tokenStart + token.length;
+  }
+  if (lastIndex < text.length) parts.push(text.slice(lastIndex));
+  return <>{parts.length ? parts : text}</>;
+}
+
+/** Detect macOS TCC protected-folder denials (`~/Downloads`, `~/Desktop`, `~/Documents`), which cannot be approved via ACP prompts. */
+function hasMacOsTccDenial(turn: Turn): boolean {
+  const haystacks: string[] = [];
+  for (const step of turn.steps) {
+    if (step.output?.text) haystacks.push(step.output.text);
+    if (step.detail) haystacks.push(step.detail);
+  }
+  if (turn.problem) haystacks.push(turn.problem);
+  const combined = haystacks.join('\n');
+  return /operation not permitted/i.test(combined) && /(?:\/Users\/[^/\s]+\/|~\/)(?:Downloads|Desktop|Documents)\b/.test(combined);
+}
+
+/** Human-readable workspace label for a turn's sending Studio tab (never exposes raw `conversation-<hex>` IDs). */
+function studioPlaceLabel(
+  workspace: NonNullable<NonNullable<Turn['uiContext']>['workspace']>,
+  currentConversationId: string | null,
+  resolveTitle: (conversationId: string) => string | null,
+): string {
+  const cid = processConversation(workspace.compositionId);
+  if (cid) {
+    if (currentConversationId && cid === currentConversationId) return 'Studio';
+    const resolved = resolveTitle(cid);
+    return resolved ? `Studio · ${resolved}` : 'Studio';
+  }
+  if (/^conversation-[a-z0-9-]+$/i.test(workspace.title)) return 'Studio';
+  return `Studio · ${workspace.title}`;
+}
 // A failure the Agent already put in its own words above is not said a second time. Rho masks
 // private values in its copy, so those parts match anything.
 function repeats(message: string, turn: Turn) {
@@ -141,8 +192,9 @@ function BlockView({ block }: { block: Block }) {
     : <ActivityRun activities={block.activities} running={block.running} summary={block.summary} />;
 }
 
-function TurnView({ turn, running, observation, projectRoot, choose, choosing, askAgain, continueWork, at }: {
-  turn: Turn; running: boolean; observation?: Observation; projectRoot?: string; at?: number | null;
+function TurnView({ turn, running, observation, projectRoot, conversationId, resolveConversationTitle, choose, choosing, askAgain, continueWork, at }: {
+  turn: Turn; running: boolean; observation?: Observation; projectRoot?: string; conversationId: string | null;
+  resolveConversationTitle: (id: string) => string | null; at?: number | null;
   choose(turnId: string, permissionId: string, optionId: string): void; choosing: string | null; askAgain(text: string): void; continueWork?: () => void;
 }) {
   const blocks = conversationBlocks(turn, observation, projectRoot);
@@ -161,8 +213,10 @@ function TurnView({ turn, running, observation, projectRoot, choose, choosing, a
   const said = [activitySummary(activities), choices.length ? choices.length + (choices.length === 1 ? ' choice' : ' choices') : '', errors ? errors + (errors === 1 ? ' error' : ' errors') : ''].filter(Boolean).join(' · ');
   const answerText = answer.map(block => block.kind === 'text' ? block.step.text ?? '' : '').join('\n\n').trim();
   const model = turn.model ? valueName(modelSetting(observation?.config?.options), turn.model) : '';
+  const placeLabel = turn.uiContext?.workspace ? studioPlaceLabel(turn.uiContext.workspace, conversationId, resolveConversationTitle) : null;
+  const tccBlocked = !running && hasMacOsTccDenial(turn);
   return <li className={'turn ' + turn.state}>
-    <div className="turn-person"><p data-user-text="">{turn.text}</p>{turn.uiContext?.workspace && <small className="turn-place">Studio · {turn.uiContext.workspace.title}</small>}{figureNote(turn.uiContext?.figureSelection)}</div>
+    <div className="turn-person"><p data-user-text=""><UserPromptText text={turn.text} /></p>{placeLabel && <small className="turn-place" title={placeLabel}>{placeLabel}</small>}{figureNote(turn.uiContext?.figureSelection)}</div>
     {(work.length > 0 || choices.length > 0) && <details className="turn-work" open={open} onToggle={event => { const next = event.currentTarget.open; if (next !== open) setShown(next); }}>
       <summary><span className="turn-work-label">{running ? 'Working' : 'Worked'}</span>{said && <span className="turn-work-said">{said}</span>}</summary>
       <div className="turn-work-body">
@@ -174,6 +228,10 @@ function TurnView({ turn, running, observation, projectRoot, choose, choosing, a
       </div>
     </details>}
     {answer.map(block => <BlockView key={block.key} block={block} />)}
+    {tccBlocked && <div className="turn-tcc-hint" role="note">
+      <Icon name="lock" size={14} />
+      <span>macOS folder privacy (TCC) blocked background access to a protected folder such as <code>~/Downloads</code>. Unlike Agent sandbox approvals (which prompt here in chat), macOS folder permissions must be granted in System Settings &gt; Privacy &amp; Security, or by moving the file into this project folder.</span>
+    </div>}
     {turn.continued && <p className="turn-note">The Agent session this conversation had been using had ended, so this message ran in a new one, told what was said here before.</p>}
     {turn.continuationOf && <p className="turn-note">Continues {turn.continuationOf} after the Agent reached its turn limit.</p>}
     {turn.omitted > 0 && <p className="turn-note">{turn.omitted} later {turn.omitted === 1 ? 'step was' : 'steps were'} not kept.</p>}
@@ -292,12 +350,12 @@ function SessionStrip({ observation, agent, spend, describing, onDescribing }: {
 type Summary = NonNullable<WorkspaceSnapshot['conversations']>[number];
 
 // One conversation as the panel's title lists it: its Agent's mark, its name and when it last moved.
-type Listed = { id: string; title: string; mark: string; lastAt: string; meta: string };
+type Listed = { id: string; title: string; mark: string; originLabel?: string | null; lastAt: string; meta: string };
 // The panel's title opens the project's conversations, the same ones the sidebar lists as tasks:
 // the way to another one without leaving the page beside it. The whole list, with its search,
 // usage and trash, is the Agent page's.
-function ConversationSwitcher({ list, openId, title, mark, onOpen, onAll }: {
-  list: Listed[]; openId: string | null; title: string; mark: string | null; onOpen: (id: string) => void; onAll?: () => void;
+function ConversationSwitcher({ list, openId, title, mark, originLabel, onOpen, onAll }: {
+  list: Listed[]; openId: string | null; title: string; mark: string | null; originLabel?: string | null; onOpen: (id: string) => void; onAll?: () => void;
 }) {
   const [open, setOpen] = useState(false), [query, setQuery] = useState('');
   const root = useRef<HTMLDivElement>(null), trigger = useRef<HTMLButtonElement>(null), menu = useRef<HTMLDivElement>(null);
@@ -316,15 +374,15 @@ function ConversationSwitcher({ list, openId, title, mark, onOpen, onAll }: {
   }
   return <div ref={root} className="conversation-switch">
     <button ref={trigger} className="conversation-title" aria-haspopup="dialog" aria-expanded={open} disabled={!list.length}
-      aria-label={title + (list.length ? ', recent conversations' : '')} title={list.length ? 'Recent conversations' : undefined} onClick={() => show(!open)}>
-      {mark && <ProviderMark name={mark} size={15} />}<strong>{title}</strong>{list.length > 0 && <span className="conversation-title-chevron"><Icon name="chevron" size={11} /></span>}
+      aria-label={title + (originLabel ? ', ' + originLabel : '') + (list.length ? ', recent conversations' : '')} title={list.length ? (originLabel ? `${originLabel} · Recent conversations` : 'Recent conversations') : undefined} onClick={() => show(!open)}>
+      {mark && <ProviderMark name={mark} size={15} />}<strong>{title}</strong>{originLabel && <span className="conv-origin-tag">{originLabel}</span>}{list.length > 0 && <span className="conversation-title-chevron"><Icon name="chevron" size={11} /></span>}
     </button>
     {open && <div ref={menu} className="menu-pop history-pop" role="dialog" aria-label="Recent conversations" onKeyDown={key}>
       {recent.length > 6 && <div className="model-search"><Icon name="search" size={14} /><input aria-label="Search conversations" placeholder="Search conversations" value={query} spellCheck={false} autoComplete="off" onChange={event => setQuery(event.target.value)} /></div>}
       <div className="history-list">
         {shown.map(c => <button key={c.id} data-item className="history-row" aria-current={c.id === openId ? 'true' : undefined} onClick={() => { show(false); onOpen(c.id); }}>
           {c.mark ? <ProviderMark name={c.mark} size={14} /> : <span className="history-mark" aria-hidden="true" />}
-          <span className="history-text"><strong>{c.title}</strong><span>{c.meta}</span></span>
+          <span className="history-text"><strong>{c.title}</strong><span>{c.meta}{c.originLabel ? ' · ' + c.originLabel : ''}</span></span>
           {c.id === openId && <span className="history-check"><Icon name="check" size={14} /></span>}
         </button>)}
         {!shown.length && <p className="model-none">No conversation matches “{query.trim()}”.</p>}
@@ -344,7 +402,7 @@ function figureNote(brief: any) {
   const where = brief.plot !== undefined ? `plot ${brief.plot}${brief.cell ? ' of cell ' + brief.cell : ''}` : `${brief.path ?? 'a saved figure'}${brief.cell ? ', saved by cell ' + brief.cell : ''}`;
   return <small className="turn-place">{brief.unavailable ? 'A figure selection that could not be read' : `${brief.count} selected mark${brief.count === 1 ? '' : 's'} · ${where}`}</small>;
 }
-export function AgentConversation({ snapshot, client, uiContext, notesTitles, attachment, onDetach, selectedId, onSelected, onOpen, onSent, onStarted, onClose, onAll, onShown, tasksBeside = false, replayOf, replayAt: replaying = null, onNow, sessions, onPath }: {
+export function AgentConversation({ snapshot, client, uiContext, notesTitles, attachment, onDetach, selectedId, onSelected, onOpen, onSent, onStarted, onClose, onAll, onShown, tasksBeside = false, replayOf, replayAt: replaying = null, onNow, sessions, onPath, insertSkill, onInsertedSkill }: {
   snapshot: WorkspaceSnapshot; client: BrowserClient; selectedId?: string | null; onSelected?: () => void; onOpen?: (id: string | null) => void;
   notesTitles?: ReadonlyMap<string, string>;
   // The conversation on show, said whenever it changes and null when the panel goes; and whether the
@@ -356,6 +414,8 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
   uiContext?: UiLocation;
   // Marks selected in a figure that go with the next message (uiContext names them), and dropping them.
   attachment?: { label: string; count: number } | null; onDetach?: () => void;
+  // A skill chosen on the Skills page ("Use in chat") to insert into the composer.
+  insertSkill?: { name: string; seq: number } | null; onInsertedSkill?: () => void;
 }) {
   const projectId = snapshot.project.id, openKey = 'rho.conversation.open.v1:' + projectId;
   const [openId, setOpenId] = useState<string | null>(() => selectedId ? (selectedId === 'new' ? null : selectedId) : stored(openKey));
@@ -371,9 +431,16 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
   // Every conversation here, whichever window its session began in: Rho's own, then the sessions
   // of the project folder that no conversation here continues yet.
   const when = (state: string, lastAt: string) => state === 'running' ? 'Answering now' : state === 'unknown' ? 'Outcome unknown' : day(lastAt);
+  const originTagOf = (c: { client: string; backend?: string; adapter?: { name: string } | null; origin?: { producer: string; mode?: string } | null }) => {
+    if (!c.origin?.producer) return null;
+    const fromAgent = workAgent(c.origin.producer);
+    const runAgent = conversationAgentName(c);
+    if (fromAgent === runAgent) return null;
+    return `From ${fromAgent}`;
+  };
   const listed: Listed[] = [
-    ...list.filter(c => !c.trashedAt).map(c => ({ id: c.conversationId, title: customConversationTitle(projectId, c.conversationId) || notesTitles?.get(c.conversationId) || c.agentTitle || c.title, mark: c.client === 'acp' ? c.adapter?.name || (c.backend === 'acp:opencode' ? 'OpenCode' : c.backend === 'acp:antigravity' ? 'Antigravity' : c.origin?.producer ? sessionAgent({ producer: c.origin.producer }) : 'ACP Agent') : clientName(c.client), lastAt: c.lastAt, meta: when(c.state, c.lastAt) + ' · ' + c.turns + ' ' + (c.turns === 1 ? 'message' : 'messages') })),
-    ...(sessions ?? []).filter(s => !s.conversationId).map(s => ({ id: s.id, title: customConversationTitle(projectId, s.id) || notesTitles?.get(s.id) || s.title, mark: sessionAgent(s), lastAt: s.lastAt, meta: when(s.state, s.lastAt) })),
+    ...list.filter(c => !c.trashedAt).map(c => ({ id: c.conversationId, title: customConversationTitle(projectId, c.conversationId) || notesTitles?.get(c.conversationId) || c.agentTitle || c.title, mark: conversationAgentName(c), originLabel: originTagOf(c), lastAt: c.lastAt, meta: when(c.state, c.lastAt) + ' · ' + c.turns + ' ' + (c.turns === 1 ? 'message' : 'messages') })),
+    ...(sessions ?? []).filter(s => !s.conversationId).map(s => ({ id: s.id, title: customConversationTitle(projectId, s.id) || notesTitles?.get(s.id) || s.title, mark: sessionAgent(s), originLabel: null, lastAt: s.lastAt, meta: when(s.state, s.lastAt) })),
   ];
   const summary = list.find(c => c.conversationId === openId);
   const openClient = summary?.client ?? read?.conversation.client;
@@ -384,7 +451,14 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
   const [outside, setOutside] = useState<{ id: string; turns: SessionTurn[]; earlier: boolean } | null>(null), [copy, setCopy] = useState(false), [handoff, setHandoff] = useState(false);
   const agentName = sessionOpen ? (session ? sessionAgent(session) : 'Agent') : openId ? (openClient ? (otherAcp(openBackend) && !settings.available(openBackend)?.found && (summary?.adapter?.name || read?.conversation.adapter?.name)) || settings.name(openBackend) : 'Agent') : settings.name(settings.backend);
   const mark = sessionOpen ? (session ? sessionAgent(session) : null) : agentName === 'Agent' ? null : agentName;
-  const end = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), ime = useImeGuard();
+  const activeOriginLabel = !sessionOpen && (summary || read?.conversation) ? originTagOf(summary ?? read!.conversation) : null;
+  const end = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), composerBoxRef = useRef<HTMLDivElement>(null), ime = useImeGuard();
+  const localSkills = useLocalAgentSkills(client, snapshot, true);
+  const [caret, setCaret] = useState(0);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerQuery, setPickerQuery] = useState('');
+  const [dismissedTriggerKey, setDismissedTriggerKey] = useState<string | null>(null);
+  const [activeSuggestion, setActiveSuggestion] = useState(0);
   useEffect(() => { setDraft(stored(draftKey) ?? ''); }, [draftKey]);
   // 'new' asks for the composer of a new conversation.
   useEffect(() => { if (selectedId) { open(selectedId === 'new' ? null : selectedId); onSelected?.(); if (selectedId === 'new') setTimeout(() => input.current?.focus()); } }, [selectedId]);
@@ -524,9 +598,74 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
   const items: Array<{ at: number; rho?: Turn; outside?: SessionTurn }> = [...(turns ?? []).map(t => ({ at: Date.parse(t.sentAt), rho: t })), ...others.map(t => ({ at: Date.parse(t.at), outside: t }))].sort((a, b) => a.at - b.at);
   const blocked = sessionOpen && (!session || (!useContextFork && !!session.open && !copy));
   const canSend = !busy && !waiting && !!draft.trim() && !blocked;
+  const targetAgent = targetAgentFromBackend(
+    sessionOpen
+      ? (useContextFork ? { backend: settings.backend } : { producer: session?.producer })
+      : openId
+        ? { backend: openBackend, client: openClient }
+        : { backend: settings.backend },
+  );
+  const activeAgentDisplay = sessionOpen && useContextFork ? settings.name(settings.backend) : agentName;
+  const rawTrigger: ComposerTrigger | null = !waiting && !blocked && !pickerOpen ? detectComposerTrigger(text, caret) : null;
+  const triggerKey = rawTrigger ? `${rawTrigger.from}:${rawTrigger.sigil}:${rawTrigger.query}` : null;
+  const activeTrigger = rawTrigger && dismissedTriggerKey !== triggerKey ? rawTrigger : null;
+  const acMode: 'trigger' | 'picker' | null = pickerOpen ? 'picker' : activeTrigger ? 'trigger' : null;
+  const { items: acItems, total: acTotal } = useComposerSuggestions({
+    targetAgent,
+    observedCommands: read?.observation?.commands?.items,
+    localSkills: localSkills.list?.skills,
+    snapshot,
+    query: acMode === 'picker' ? pickerQuery : (activeTrigger?.query ?? ''),
+    sigil: acMode === 'trigger' ? activeTrigger?.sigil ?? null : null,
+  });
+  const acOpen = Boolean(acMode && (acMode === 'picker' || acItems.length > 0 || localSkills.loading));
+  const safeActiveIndex = acItems.length ? Math.min(activeSuggestion, acItems.length - 1) : 0;
+
+  useEffect(() => { setActiveSuggestion(0); }, [triggerKey, pickerQuery, acMode]);
+  useEffect(() => { if (!rawTrigger && dismissedTriggerKey) setDismissedTriggerKey(null); }, [rawTrigger, dismissedTriggerKey]);
+  useEffect(() => {
+    if (!insertSkill?.name) return;
+    const token = formatSkillToken(insertSkill.name, targetAgent, 'skill');
+    if (!token) return;
+    const box = input.current;
+    const pos = box ? (box.selectionStart ?? draft.length) : draft.length;
+    const applied = applyComposerInsert(draft, pos, token, null);
+    edit(applied.nextValue);
+    setCaret(applied.nextCaret);
+    setPickerOpen(false);
+    setDismissedTriggerKey(null);
+    onInsertedSkill?.();
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.setSelectionRange(applied.nextCaret, applied.nextCaret);
+    });
+  }, [insertSkill?.seq]);
+
+  function selectSuggestion(item: ComposerSuggestion) {
+    const box = input.current;
+    const pos = box ? (box.selectionStart ?? caret) : caret;
+    const triggerForApply = acMode === 'trigger' ? activeTrigger : null;
+    const applied = applyComposerInsert(text, pos, item.insertText, triggerForApply);
+    edit(applied.nextValue);
+    setCaret(applied.nextCaret);
+    setPickerOpen(false);
+    setPickerQuery('');
+    setDismissedTriggerKey(null);
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.setSelectionRange(applied.nextCaret, applied.nextCaret);
+    });
+  }
+
+  const resolveConversationTitle = (cid: string) => {
+    const found = listed.find(item => item.id === cid);
+    return found?.title ?? notesTitles?.get(cid) ?? customConversationTitle(projectId, cid) ?? null;
+  };
+  const totalAvailableSkills = (localSkills.list?.skills.length ?? 0) + (read?.observation?.commands?.items.filter(c => c.kind === 'skill').length ?? 0);
+
   return <section className="conversation" aria-label={openId ? 'Conversation' : 'New conversation'}>
     <header className="conversation-head">
-      <ConversationSwitcher list={listed} openId={openId} title={openId ? title : 'New conversation'} mark={openId ? mark : null} onOpen={open} onAll={onAll} />
+      <ConversationSwitcher list={listed} openId={openId} title={openId ? title : 'New conversation'} mark={openId ? mark : null} originLabel={openId ? activeOriginLabel : null} onOpen={open} onAll={onAll} />
       {openId && !tasksBeside && <button className="icon-button" aria-label="New conversation" title="New conversation" onClick={() => { open(null); setTimeout(() => input.current?.focus()); }}><Icon name="plus" size={16} /></button>}
       {onClose && <button className="icon-button" aria-label="Close Agent" title="Close" onClick={onClose}><Icon name="close" size={16} /></button>}
     </header>
@@ -535,7 +674,7 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
       {(read?.first ?? 0) > 0 && <li className="turn-note">{read!.first} earlier {read!.first === 1 ? 'message is' : 'messages are'} kept but not shown.</li>}
       {sessionOpen && outside?.earlier && <li className="turn-note">Earlier messages of this session are not shown. {agentName} keeps them.</li>}
       {sessionOpen && !outside && <li className="turn-note">{session ? 'Reading this session…' : 'Looking for this session in the project folder…'}</li>}
-      {items.map(({ rho: turn, outside: other }) => other ? <OutsideTurn key={'o-' + other.id} turn={other} where={where} projectRoot={snapshot.project.root} onPath={onPath} /> : read && turn && <TurnView key={turn.id} turn={turn} at={replayAt} running={turn.state === 'running' && turn.id === turns?.at(-1)?.id} observation={read.observation} projectRoot={snapshot.project.root} choosing={choosing} askAgain={askAgain} continueWork={replayAt === null && turn.id === last?.id && agentTurnLimit(turn) && !waiting && !busy ? () => continueWork(turn) : undefined} choose={(turnId, permissionId, optionId) => {
+      {items.map(({ rho: turn, outside: other }) => other ? <OutsideTurn key={'o-' + other.id} turn={other} where={where} projectRoot={snapshot.project.root} onPath={onPath} /> : read && turn && <TurnView key={turn.id} turn={turn} at={replayAt} running={turn.state === 'running' && turn.id === turns?.at(-1)?.id} observation={read.observation} projectRoot={snapshot.project.root} conversationId={openId} resolveConversationTitle={resolveConversationTitle} choosing={choosing} askAgain={askAgain} continueWork={replayAt === null && turn.id === last?.id && agentTurnLimit(turn) && !waiting && !busy ? () => continueWork(turn) : undefined} choose={(turnId, permissionId, optionId) => {
         setChoosing(permissionId); setProblem('');
         void client.call('conversation.permission', { projectId, conversationId: openId!, turnId, permissionId, optionId }).then(reply => {
           setRead(current => current ? { ...current, conversation: reply.conversation, turns: current.turns.map(t => t.id === reply.turn.id ? reply.turn : t) } : current);
@@ -545,7 +684,7 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
       <div className="intro-lead">
         {mark && <ProviderMark name={mark} size={24} />}
         <p>Ask {agentName} to explore or change {projectName(snapshot.project)}.</p>
-        <small>It runs on this machine with access to this project, and its replies appear here.</small>
+        <small>Runs locally with access to this project and your installed Skills. Type <code>/</code> or <code>$</code> to autocomplete a skill.</small>
       </div>
     </div>}
     <div className="conversation-composer">
@@ -553,22 +692,74 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
       {waiting && unconfirmed && <p role="alert">Your message was not confirmed. Retry sends the same message once.<button className="small-button" disabled={busy} onClick={() => void deliver(waiting)}>Retry</button></p>}
       {problem && <p role="alert">{problem}</p>}
       {sessionOpen && session && <div className="session-notice" role="status">
-        {useContextFork ? <p>Started in {where}. Your message continues a copy here with <strong>{settings.name(settings.backend)}</strong>; the original {agentName} session stays untouched.{session.continueWith && <> <button className="text-button" onClick={() => setHandoff(false)}>Continue natively in {agentName}</button></>}</p>
+        {useContextFork ? <p>Matched this project folder in local {agentName} history (started in {where}). Your message continues a copy here with <strong>{settings.name(settings.backend)}</strong>; the original {agentName} session stays untouched.{session.continueWith && <> <button className="text-button" onClick={() => setHandoff(false)}>Continue natively in {agentName}</button></>}</p>
           : session.open && !copy ? session.producer === 'dsh' ? <p><strong>{session.open.where} is answering in this session now.</strong> Continue it once that turn ends, or <button className="text-button" onClick={() => setHandoff(true)}>hand off a copy</button>.</p>
             : <p><strong>Open in {session.open.where} now.</strong> Close it there to continue it here, or <button className="text-button" onClick={() => setCopy(true)}>continue a copy</button>.</p>
           : copy ? <p>Your message starts a copy of this session; the original stays as it is.{!session.open && <> <button className="text-button" onClick={() => setCopy(false)}>Continue the original</button></>}</p>
-          : <p>Started in {where}. Your message continues this same {agentName} session. <button className="text-button" onClick={() => setHandoff(true)}>Hand off to another Agent</button></p>}
+          : <p>Matched this project folder in local {agentName} history (started in {where}). Your message continues this same {agentName} session. <button className="text-button" onClick={() => setHandoff(true)}>Hand off to another Agent</button></p>}
         {session.resume && !session.open && <CopyCommand text={session.resume} />}
       </div>}
-      <div className="composer-box" onMouseDown={event => { if (event.target === event.currentTarget) { event.preventDefault(); input.current?.focus(); } }}>
+      <div ref={composerBoxRef} className="composer-box" onMouseDown={event => { if (event.target === event.currentTarget) { event.preventDefault(); input.current?.focus(); } }}>
+        <ComposerSkillPopover
+          open={acOpen}
+          anchor={composerBoxRef.current}
+          mode={acMode ?? 'trigger'}
+          targetAgent={targetAgent}
+          agentLabel={activeAgentDisplay}
+          items={acItems}
+          total={acTotal}
+          activeIndex={safeActiveIndex}
+          search={pickerQuery}
+          loading={localSkills.loading}
+          onSearch={setPickerQuery}
+          onHover={setActiveSuggestion}
+          onSelect={selectSuggestion}
+          onClose={refocus => {
+            setPickerOpen(false);
+            setPickerQuery('');
+            if (triggerKey) setDismissedTriggerKey(triggerKey);
+            if (refocus) input.current?.focus({ preventScroll: true });
+          }}
+        />
         {attachment && <div className="composer-attachment" role="status" title="These marks and their rows go with your next message"><Icon name="chart" size={14} /><span>{attachment.label}</span>
           <button type="button" className="icon-button" aria-label="Don't send the selected marks" title="Don't send the selected marks" onClick={onDetach}><Icon name="close" size={13} /></button></div>}
         <label htmlFor="conversation-input" className="visually-hidden">{openId ? 'Message ' + agentName : 'Start a conversation'}</label>
         <textarea id="conversation-input" ref={input} rows={2} value={text} readOnly={!!waiting} disabled={blocked && !waiting}
-          placeholder={blocked ? 'Continue it where it is open, or continue a copy.' : attachment && !answering ? 'Ask about the selected marks…' : answering ? agentName + ' is answering. You can write your next message.' : useContextFork ? 'Continue a copy of this ' + agentName + ' session with ' + settings.name(settings.backend) + '…' : sessionOpen ? 'Continue this session with ' + agentName + '…' : openId ? 'Reply to ' + agentName + '…' : 'What should ' + agentName + ' look at or change?'} onChange={e => edit(e.target.value)}
+          placeholder={blocked ? 'Continue it where it is open, or continue a copy.' : attachment && !answering ? 'Ask about the selected marks…' : answering ? agentName + ' is answering. You can write your next message.' : useContextFork ? 'Continue a copy of this ' + agentName + ' session with ' + settings.name(settings.backend) + '…' : sessionOpen ? 'Continue this session with ' + agentName + '…' : openId ? `Reply to ${agentName}… (type / or $ for skills)` : `Ask ${agentName}… (type / or $ for skills)`}
+          onChange={e => {
+            const nextVal = e.target.value;
+            const nextPos = e.target.selectionStart ?? nextVal.length;
+            edit(nextVal);
+            setCaret(nextPos);
+          }}
+          onSelect={e => setCaret(e.currentTarget.selectionStart ?? 0)}
+          onClick={e => setCaret(e.currentTarget.selectionStart ?? 0)}
           {...ime.bind}
           onKeyDown={e => {
             if (ime.isBlocked(e)) { if (e.key === 'Escape') e.stopPropagation(); return; }
+            if (acOpen && acMode === 'trigger') {
+              if (e.key === 'ArrowDown' && acItems.length > 0) {
+                e.preventDefault();
+                setActiveSuggestion(prev => (prev + 1) % acItems.length);
+                return;
+              }
+              if (e.key === 'ArrowUp' && acItems.length > 0) {
+                e.preventDefault();
+                setActiveSuggestion(prev => (prev - 1 + acItems.length) % acItems.length);
+                return;
+              }
+              if ((e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey)) && acItems[safeActiveIndex]) {
+                e.preventDefault();
+                selectSuggestion(acItems[safeActiveIndex]!);
+                return;
+              }
+              if (e.key === 'Escape') {
+                e.preventDefault();
+                e.stopPropagation();
+                if (triggerKey) setDismissedTriggerKey(triggerKey);
+                return;
+              }
+            }
             if (ime.isSubmitKey(e) && !answering && canSend) { e.preventDefault(); send(); }
           }} />
         <div className="composer-bar">
@@ -576,6 +767,24 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
             disabled={answering || configuring || !read} checking={settings.checking.has(openBackend)} checkProblem={settings.checkProblem[openBackend]} onCheck={() => void settings.check(openBackend)}
             onChoose={(id, value) => void configure(id, value)} />)
             : !waiting && <ComposerSettings state={settings} />}
+          {localSkills.allowed && !waiting && !blocked && (
+            <button
+              type="button"
+              className="composer-skills-btn"
+              aria-haspopup="listbox"
+              aria-expanded={pickerOpen}
+              title={`Insert a skill or command for ${activeAgentDisplay} (/ or $)`}
+              onClick={() => {
+                setPickerOpen(v => !v);
+                setPickerQuery('');
+                setDismissedTriggerKey(null);
+              }}
+            >
+              <Icon name="book" size={13} />
+              <span>Skills</span>
+              {totalAvailableSkills > 0 && <span className="composer-skills-btn-count">{totalAvailableSkills}</span>}
+            </button>
+          )}
           {answering ? <button className="composer-send stop" aria-label={last?.stop ? 'Stopping…' : 'Stop'} title={last?.stop ? 'Stopping…' : 'Stop this message'} onClick={() => void stop()} disabled={!!last?.stop}><span className="stop-square" aria-hidden="true" /></button>
             : <button className="composer-send" aria-label={busy ? 'Sending…' : openId ? 'Send' : 'Start'} title={(openId ? 'Send' : 'Start') + ' (Enter · Shift+Enter for new line)'} disabled={!canSend} onClick={send}><Icon name="arrow-up" size={16} stroke={2} /></button>}
         </div>

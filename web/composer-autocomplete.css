@@ -1,0 +1,304 @@
+/* IME-safe Skill & Command autocomplete popover anchored above the Agent composer. */
+.composer-ac-pop {
+  z-index: 65;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-width: min(460px, calc(100vw - 24px));
+  max-height: min(52vh, 360px);
+  overflow: hidden;
+  padding: 6px;
+  border: 1px solid var(--color-hairline-strong);
+  border-radius: 12px;
+  background: var(--color-surface);
+  box-shadow: 0 14px 36px rgba(20, 30, 25, 0.18);
+}
+
+.composer-ac-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 6px;
+  border-bottom: 1px solid var(--color-divider);
+  font-size: 11px;
+  color: var(--color-meta);
+}
+
+.composer-ac-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.composer-ac-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composer-ac-hint code {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--color-well);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--color-ink);
+}
+
+.composer-ac-search {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--color-divider);
+  color: var(--color-meta);
+}
+
+.composer-ac-search input {
+  flex: 1;
+  min-width: 0;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--color-ink);
+}
+
+.composer-ac-search input:focus-visible {
+  outline: none;
+}
+
+.composer-ac-clear {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+}
+
+.composer-ac-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.composer-ac-item {
+  flex: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  width: 100%;
+  min-height: 0;
+  padding: 7px 9px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  font-weight: 400;
+  overflow: hidden;
+}
+
+.composer-ac-item:hover,
+.composer-ac-item.active {
+  background: var(--color-selected);
+}
+
+.composer-ac-item.other-agent {
+  opacity: .78;
+}
+
+.composer-ac-icon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: 1px;
+  border-radius: 6px;
+  background: var(--color-well);
+  color: var(--color-muted);
+}
+
+.composer-ac-icon.kind-skill {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
+.composer-ac-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.composer-ac-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.composer-ac-token {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.composer-ac-arg {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--color-meta);
+}
+
+.composer-ac-badge {
+  flex: none;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--color-well);
+  color: var(--color-meta);
+  font-size: 10.5px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.composer-ac-badge.scope-project {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
+.composer-ac-badge.scope-live {
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+}
+
+.composer-ac-desc {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--color-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.composer-ac-empty {
+  margin: 0;
+  padding: 14px 10px;
+  text-align: center;
+  color: var(--color-meta);
+  font-size: 12.5px;
+}
+
+.composer-ac-foot {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px 2px;
+  border-top: 1px solid var(--color-divider);
+  color: var(--color-meta);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Composer toolbar Skills trigger button */
+.composer-skills-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.composer-skills-btn:hover:not(:disabled),
+.composer-skills-btn[aria-expanded=true] {
+  background: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.composer-skills-btn-count {
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--color-well);
+  color: var(--color-meta);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Highlighted $skill / /skill pill tokens inside user chat bubbles */
+.user-skill-token {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+  font-weight: 600;
+}
+
+/* Permission / macOS TCC hint banner inside turns */
+.turn-tcc-hint {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--color-amber-line);
+  border-radius: 9px;
+  background: var(--color-amber-soft);
+  color: var(--color-amber-text);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.turn-tcc-hint > svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Origin badge for cross-Agent context-fork conversations */
+.conv-origin-tag {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--color-well);
+  color: var(--color-meta);
+  font-size: 10.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
