@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
@@ -7,75 +7,347 @@ import { Icon } from './icons.js';
 import { AgentMarkdown } from './markdown.js';
 import { askCell } from '@rho-workspace/plugin-kernel/ui-light';
 import { didWhat, failure, headline, skillPath, skillTitle, askedSkill, answeredSkill, useAuthor, useSkillList, type Author, type SkillList } from './skills-work.js';
-import { ActionButton, easings, RollingNumber, springs } from './ui/index.js';
+import { ActionButton, easings, RollingNumber, ScrollSnapRail, springs } from './ui/index.js';
+import { localAgentLabel, type LocalSkillItem } from './composer-autocomplete.js';
+import { useLocalAgentSkills } from './composer-skills.js';
 import './skills.css';
 
-// How work is done in this project: the skills every Agent here reads, as the person and their
-// Agent keep them. The newest change of the chosen skill leads, with who made it, why, from what
-// and what it changed, beside an Undo; then the skill as Agents read it, then its earlier changes.
-// This page is limited to the project's mutable Skill journal. Rho-owned and externally owned
-// system sources have their own Rho Skills page.
+// Unified Skills workbench:
+// 1. Installed Agent Skills (cold-read from local ~/.codex/skills, ~/.claude/skills, ~/.agents/skills,
+//    ~/.gemini/antigravity/skills, ~/.workbuddy/skills, ~/.codebuddy/skills, and project skill dirs)
+//    with full SKILL.md preview and one-click "Use in chat".
+// 2. Project Skills (.claude/skills change journal, evidence chips, diff & Undo).
 type List = SkillList;
 type Summary = List['skills'][number];
 type Read = RhoOutput<'skills.read'>;
+type LocalRead = RhoOutput<'agent.skills.read'>;
 type Change = Read['changes'][number];
 type Evidence = Change['evidence'][number];
 type Diff = Change['diff'];
 export const skillsPageLimits = { changes: 20 };
 const subtitleVerb = { recorded: 'changed', removed: 'removed', undone: 'undid a change to', outside: 'changed' } as const;
 
-export function SkillsPage({ client, snapshot, onPath, onConversation, onNotebook, onRhoSkills, onAskAgent }: { client: BrowserClient; snapshot: WorkspaceSnapshot; onPath: (path: string) => void; onConversation: (id: string) => void; onNotebook: () => void; onRhoSkills?: () => void; onAskAgent?: () => void }) {
+type SkillsTab = 'installed' | 'project';
+
+export function SkillsPage({ client, snapshot, onPath, onConversation, onNotebook, onRhoSkills, onAskAgent, onUseSkill }: {
+  client: BrowserClient; snapshot: WorkspaceSnapshot;
+  onPath: (path: string) => void; onConversation: (id: string) => void; onNotebook: () => void;
+  onRhoSkills?: () => void; onAskAgent?: () => void; onUseSkill?: (skillName: string) => void;
+}) {
   const projectId = snapshot.project.id;
   const { list, problem, again } = useSkillList(client, projectId, snapshot.cursor);
+  const local = useLocalAgentSkills(client, snapshot, true);
   const author = useAuthor(snapshot);
-  // A skill chosen on another page opens here, on a narrow page too.
-  const [chosen, setChosen] = useState<string | null>(askedSkill);
-  const [showing, setShowing] = useState(chosen !== null);
+  // A project skill chosen on another page opens directly on Project Skills.
+  const initialProjectSkill = askedSkill();
+  const [chosen, setChosen] = useState<string | null>(initialProjectSkill);
+  const [showing, setShowing] = useState(initialProjectSkill !== null);
+  const [tabChoice, setTabChoice] = useState<SkillsTab | null>(initialProjectSkill ? 'project' : null);
+  const [query, setQuery] = useState('');
+  const [agentFilter, setAgentFilter] = useState<string>('all');
+  const [selectedLocalId, setSelectedLocalId] = useState<string | null>(null);
+  const [showingLocal, setShowingLocal] = useState(false);
   useEffect(answeredSkill, []);
+
   const skills = list?.skills ?? [], removed = list?.removed ?? [];
-  // The skill changed last leads until the person chooses one.
+  const installedSkills = local.list?.skills ?? [];
+  const tab: SkillsTab = !local.allowed
+    ? 'project'
+    : tabChoice ?? (skills.length > 0 || removed.length > 0 ? 'project' : 'installed');
+
+  // Project skills selection
   const newest = [...skills, ...removed].filter(s => s.last).sort((a, b) => b.last!.at.localeCompare(a.last!.at))[0] ?? skills[0] ?? null;
   const name = chosen && [...skills, ...removed].some(s => s.name === chosen) ? chosen : newest?.name ?? null;
   const choose = (next: string) => { setChosen(next); setShowing(true); };
   const latest = newest?.last;
+
+  // Installed skills filtering (supports skill name, Chinese/English description, and Agent family)
+  const agentCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of installedSkills) {
+      for (const a of item.agents) counts.set(a, (counts.get(a) ?? 0) + 1);
+    }
+    return [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  }, [installedSkills]);
+
+  const visibleInstalled = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    return installedSkills.filter(item => {
+      if (agentFilter !== 'all' && !item.agents.includes(agentFilter)) return false;
+      if (!needle) return true;
+      return [item.name, item.description, item.displayPath, ...item.agents.map(localAgentLabel)]
+        .join(' ')
+        .toLowerCase()
+        .includes(needle);
+    });
+  }, [installedSkills, agentFilter, query]);
+
+  const selectedLocal = visibleInstalled.find(s => s.id === selectedLocalId) ?? visibleInstalled[0] ?? null;
+  const chooseLocal = (id: string) => { setSelectedLocalId(id); setShowingLocal(true); };
+
   return <section className="project-page skills-page" aria-labelledby="skills-title">
-    <header className="page-heading skills-page-heading"><div><h1 id="skills-title">Skills</h1>
-      {list && skills.length === 0 && <p>How work is done in this project, read by every Agent here</p>}
-      {list && skills.length > 0 && <p><RollingNumber value={skills.length} /> {skills.length === 1 ? 'skill' : 'skills'} every Agent here reads{latest ? ` · ${latest.kind === 'outside' ? skillTitle(newest!.name) + ' was changed outside Rho' : author(latest.by).name + ' ' + subtitleVerb[latest.kind] + ' ' + skillTitle(newest!.name)} ${when(latest.at).text.toLowerCase()}` : ''}</p>}
-    </div>
-    {onRhoSkills && <div className="skills-head-links"><button className="small-button" onClick={onRhoSkills}><Icon name="tool" size={14} />Built-in Rho Skills</button></div>}
+    <header className="page-heading skills-page-heading">
+      <div>
+        <h1 id="skills-title">Skills</h1>
+        {tab === 'installed' ? (
+          <p>
+            {local.loading && !local.list
+              ? 'Scanning installed Agent skills on this machine…'
+              : <>
+                  <RollingNumber value={installedSkills.length} /> installed {installedSkills.length === 1 ? 'skill' : 'skills'} your Agents load natively · type <code>/</code> or <code>$</code> in chat to autocomplete
+                </>}
+          </p>
+        ) : (
+          <>
+            {list && skills.length === 0 && <p>Project-scoped conventions saved in <code>.claude/skills/</code> for every Agent here</p>}
+            {list && skills.length > 0 && <p><RollingNumber value={skills.length} /> {skills.length === 1 ? 'skill' : 'skills'} every Agent here reads{latest ? ` · ${latest.kind === 'outside' ? skillTitle(newest!.name) + ' was changed outside Rho' : author(latest.by).name + ' ' + subtitleVerb[latest.kind] + ' ' + skillTitle(newest!.name)} ${when(latest.at).text.toLowerCase()}` : ''}</p>}
+          </>
+        )}
+      </div>
+      <div className="skills-head-links">
+        {tab === 'installed' && local.allowed && (
+          <ActionButton className="small-button" loading={local.loading} loadingLabel="Refreshing…" onClick={local.refresh}>
+            <Icon name="refresh" size={14} />Refresh
+          </ActionButton>
+        )}
+        {onRhoSkills && <button className="small-button" onClick={onRhoSkills}><Icon name="tool" size={14} />Built-in Rho Skills</button>}
+      </div>
     </header>
-    {problem && <div className="inline-error" role="alert"><p>The skills could not be read. {problem}</p><button onClick={() => void again()}>Try again</button></div>}
-    {!list && !problem ? <p className="quiet-empty" role="status">Reading the skills…</p>
-      : list && !name ? <div className="skills-empty rho-grid-crosshair">
-          <div className="skills-empty-head">
-            <span className="skills-empty-mark" aria-hidden="true"><Icon name="book" size={18} /></span>
-            <div>
-              <h2>No project skills yet</h2>
-              <p>When you correct how your Agent works, or it finds why something failed, it records that here so the next conversation starts from it.</p>
+
+    {local.allowed && (
+      <div className="skills-bar">
+        <ScrollSnapRail className="skills-layer-pills" role="tablist" aria-label="Skill sources">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'installed'}
+            className={'skills-layer-pill layer-agent-local' + (tab === 'installed' ? ' selected' : '')}
+            onClick={() => setTabChoice('installed')}
+          >
+            {tab === 'installed' && <motion.span layoutId="project-skills-tab-pill" className="skills-layer-pill-bg" transition={springs.pill} aria-hidden="true" />}
+            <span className="skills-layer-pill-content">
+              <Icon name="spark" size={13} />
+              <span>Installed Agent Skills</span>
+              <em><RollingNumber value={installedSkills.length} /></em>
+            </span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'project'}
+            className={'skills-layer-pill layer-project' + (tab === 'project' ? ' selected' : '')}
+            onClick={() => setTabChoice('project')}
+          >
+            {tab === 'project' && <motion.span layoutId="project-skills-tab-pill" className="skills-layer-pill-bg" transition={springs.pill} aria-hidden="true" />}
+            <span className="skills-layer-pill-content">
+              <Icon name="book" size={13} />
+              <span>Project Conventions</span>
+              <em><RollingNumber value={skills.length} /></em>
+            </span>
+          </button>
+        </ScrollSnapRail>
+
+        {tab === 'installed' && (
+          <label className="skills-search">
+            <Icon name="search" size={15} />
+            <span className="visually-hidden">Search installed skills</span>
+            <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Search by name or topic…" />
+            {query && <button type="button" className="icon-button skills-search-clear" aria-label="Clear search" onClick={() => setQuery('')}><Icon name="close" size={13} /></button>}
+          </label>
+        )}
+      </div>
+    )}
+
+    {tab === 'installed' && local.allowed ? (
+      <>
+        {agentCounts.length > 1 && (
+          <div className="skills-agent-chips" role="group" aria-label="Filter by Agent directory">
+            <button type="button" className={'skills-agent-chip' + (agentFilter === 'all' ? ' selected' : '')} onClick={() => setAgentFilter('all')}>
+              All <em>{installedSkills.length}</em>
+            </button>
+            {agentCounts.map(([agentId, count]) => (
+              <button key={agentId} type="button" className={'skills-agent-chip' + (agentFilter === agentId ? ' selected' : '')} onClick={() => setAgentFilter(agentId)}>
+                {localAgentLabel(agentId)} <em>{count}</em>
+              </button>
+            ))}
+          </div>
+        )}
+        {local.problem && <div className="inline-error" role="alert"><p>{local.problem}</p><button onClick={local.refresh}>Try again</button></div>}
+        {local.loading && !local.list ? (
+          <p className="quiet-empty" role="status">Reading installed Agent skill folders…</p>
+        ) : installedSkills.length === 0 ? (
+          <div className="skills-empty rho-grid-crosshair">
+            <div className="skills-empty-head">
+              <span className="skills-empty-mark" aria-hidden="true"><Icon name="spark" size={18} /></span>
+              <div>
+                <h2>No installed Agent skills found</h2>
+                <p>Rho reads installed <code>SKILL.md</code> folders from your local Codex, Claude Code, Antigravity, OpenCode, Cursor, WorkBuddy, and shared <code>~/.agents/skills</code> directories without starting an Agent.</p>
+              </div>
             </div>
+            <small>Install a skill into <code>~/.agents/skills/</code>, <code>~/.codex/skills/</code>, or <code>~/.claude/skills/</code> and click Refresh.</small>
           </div>
-          <ul className="skills-empty-examples" aria-label="Example conventions to tell the Agent">
-            {['For this project we report proportions as percentages.', 'Remember how we filter the cells, so the next analysis does the same.'].map(t => <li key={t}><Icon name="prompt" size={13} /><span>“{t}”</span></li>)}
-          </ul>
-          {onAskAgent && <div className="skills-empty-actions"><button className="primary small-button" onClick={onAskAgent}><Icon name="chat" size={14} />Tell the Agent a convention</button></div>}
-          <small>Saved as <code>SKILL.md</code> files under <code>.claude/skills/</code>. Claude Code loads them natively; other Agents read them through Rho.</small>
-        </div>
-      : list && <div className={'skills-layout' + (showing && name ? ' showing' : '')}>
-        <nav className="skills-index" aria-label="Skills">
-          <div className="skills-index-sticky">
-            <div className="skills-index-head"><h2>Project skills</h2><span><RollingNumber value={skills.length} /></span></div>
-            {skills.length > 0 && <ul className="skills-list">{skills.map(s => <li key={s.name}><SkillRow skill={s} current={s.name === name} author={author} onChoose={() => choose(s.name)} /></li>)}</ul>}
-            {removed.length > 0 && <details className="skills-removed" open={removed.some(s => s.name === name)}>
-              <summary><Twisty />Removed <span className="section-count"><RollingNumber value={removed.length} /></span></summary>
-              <ul className="skills-list">{removed.map(s => <li key={s.name}><SkillRow skill={s} current={s.name === name} author={author} onChoose={() => choose(s.name)} /></li>)}</ul>
-            </details>}
+        ) : (
+          <div className={'skills-layout' + (showingLocal && selectedLocal ? ' showing' : '') + (selectedLocal ? '' : ' none-yet')}>
+            <nav className="skills-index" aria-label="Installed Agent skills">
+              <div className="skills-index-sticky">
+                <div className="skills-index-head">
+                  <h2>{agentFilter === 'all' ? 'Installed skills' : localAgentLabel(agentFilter)}</h2>
+                  <span><RollingNumber value={visibleInstalled.length} />{(query.trim() || agentFilter !== 'all') && <> / {installedSkills.length}</>}</span>
+                </div>
+                {visibleInstalled.length > 0 ? (
+                  <ul className="skills-list">
+                    {visibleInstalled.map(item => (
+                      <li key={item.id}>
+                        <button
+                          className={'skills-row layer-' + (item.scope === 'project' ? 'project' : 'agent-local')}
+                          aria-current={item.id === selectedLocal?.id ? 'true' : undefined}
+                          title={item.displayPath}
+                          onClick={() => chooseLocal(item.id)}
+                        >
+                          {item.id === selectedLocal?.id && <motion.span layoutId="installed-skills-active-bar" className="skills-row-bar" transition={springs.snappy} aria-hidden="true" />}
+                          <span className="skills-row-head">
+                            <strong>{item.name}</strong>
+                            <span className="skills-row-layer">{item.scope === 'project' ? 'Project' : item.system ? 'Built-in' : localAgentLabel(item.agents[0] ?? 'agents')}</span>
+                          </span>
+                          {item.description && <span className="skills-row-desc">{item.description}</span>}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <div className="skills-index-empty">
+                    <p>No matching skills</p>
+                    <button className="text-button" onClick={() => { setQuery(''); setAgentFilter('all'); }}>Reset filter</button>
+                  </div>
+                )}
+              </div>
+            </nav>
+            {selectedLocal ? (
+              <InstalledSkillDetail
+                key={selectedLocal.id}
+                client={client}
+                projectId={projectId}
+                item={selectedLocal}
+                onBack={() => setShowingLocal(false)}
+                onUseSkill={onUseSkill}
+              />
+            ) : (
+              <div className="skills-detail-empty rho-grid-crosshair">
+                <h2>No matching skills</h2>
+                <p>Try a different skill name or keyword.</p>
+                <button className="small-button" onClick={() => { setQuery(''); setAgentFilter('all'); }}>Show all installed skills</button>
+              </div>
+            )}
           </div>
-        </nav>
-        {name && <SkillDetail key={name} client={client} snapshot={snapshot} name={name} summary={[...skills, ...removed].find(s => s.name === name)!} author={author}
-          onBack={() => setShowing(false)} onPath={onPath} onConversation={onConversation} onNotebook={onNotebook} onChanged={() => void again()} />}
-      </div>}
+        )}
+      </>
+    ) : (
+      <>
+        {problem && <div className="inline-error" role="alert"><p>The skills could not be read. {problem}</p><button onClick={() => void again()}>Try again</button></div>}
+        {!list && !problem ? <p className="quiet-empty" role="status">Reading the skills…</p>
+          : list && !name ? <div className="skills-empty rho-grid-crosshair">
+              <div className="skills-empty-head">
+                <span className="skills-empty-mark" aria-hidden="true"><Icon name="book" size={18} /></span>
+                <div>
+                  <h2>No project conventions yet</h2>
+                  <p>When you correct how your Agent works in this project, or it finds why something failed, it records that here so the next conversation starts from it.</p>
+                </div>
+              </div>
+              <ul className="skills-empty-examples" aria-label="Example conventions to tell the Agent">
+                {['For this project we report proportions as percentages.', 'Remember how we filter the cells, so the next analysis does the same.'].map(t => <li key={t}><Icon name="prompt" size={13} /><span>“{t}”</span></li>)}
+              </ul>
+              {onAskAgent && <div className="skills-empty-actions"><button className="primary small-button" onClick={onAskAgent}><Icon name="chat" size={14} />Tell the Agent a convention</button></div>}
+              <small>Saved as <code>SKILL.md</code> files under <code>.claude/skills/</code>. Claude Code loads them natively; other Agents read them through Rho.</small>
+            </div>
+          : list && <div className={'skills-layout' + (showing && name ? ' showing' : '')}>
+            <nav className="skills-index" aria-label="Project skills">
+              <div className="skills-index-sticky">
+                <div className="skills-index-head"><h2>Project skills</h2><span><RollingNumber value={skills.length} /></span></div>
+                {skills.length > 0 && <ul className="skills-list">{skills.map(s => <li key={s.name}><SkillRow skill={s} current={s.name === name} author={author} onChoose={() => choose(s.name)} /></li>)}</ul>}
+                {removed.length > 0 && <details className="skills-removed" open={removed.some(s => s.name === name)}>
+                  <summary><Twisty />Removed <span className="section-count"><RollingNumber value={removed.length} /></span></summary>
+                  <ul className="skills-list">{removed.map(s => <li key={s.name}><SkillRow skill={s} current={s.name === name} author={author} onChoose={() => choose(s.name)} /></li>)}</ul>
+                </details>}
+              </div>
+            </nav>
+            {name && <SkillDetail key={name} client={client} snapshot={snapshot} name={name} summary={[...skills, ...removed].find(s => s.name === name)!} author={author}
+              onBack={() => setShowing(false)} onPath={onPath} onConversation={onConversation} onNotebook={onNotebook} onChanged={() => void again()} onUseSkill={onUseSkill} />}
+          </div>}
+      </>
+    )}
   </section>;
+}
+
+function InstalledSkillDetail({ client, projectId, item, onBack, onUseSkill }: {
+  client: BrowserClient; projectId: string; item: LocalSkillItem; onBack: () => void; onUseSkill?: (name: string) => void;
+}) {
+  const [read, setRead] = useState<LocalRead | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [problem, setProblem] = useState('');
+
+  const load = () => {
+    setLoading(true);
+    setProblem('');
+    void client.call('agent.skills.read', { projectId, id: item.id }).then(
+      value => { setRead(value); setLoading(false); },
+      error => { setProblem(failure(error)); setLoading(false); },
+    );
+  };
+
+  useEffect(() => { load(); }, [client, projectId, item.id]);
+
+  return (
+    <motion.article
+      className="skills-detail"
+      aria-labelledby="skill-title"
+      initial={{ opacity: 0, x: 14 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ duration: 0.2, ease: easings.outExpo }}
+    >
+      <button className="text-button skills-back" onClick={onBack}><Icon name="back" size={14} />All skills</button>
+      <header className="skills-detail-head">
+        <div>
+          <div className="skills-detail-kicker">
+            <span className={'skills-layer-badge layer-' + (item.scope === 'project' ? 'project' : 'agent-local')}>
+              <Icon name={item.scope === 'project' ? 'book' : 'spark'} size={12} />
+              {item.scope === 'project' ? 'Project skill' : 'Installed locally'}
+            </span>
+            {item.agents.map(a => <span key={a} className="skills-identity-state">{localAgentLabel(a)}</span>)}
+          </div>
+          <h2 id="skill-title">{item.name}</h2>
+          {item.description && <p>{item.description}</p>}
+        </div>
+        {onUseSkill && (
+          <button type="button" className="primary small-button" onClick={() => onUseSkill(item.name)}>
+            <Icon name="chat" size={14} />Use in chat
+          </button>
+        )}
+      </header>
+      <section className="skills-identity" aria-label="Skill locations">
+        <dl className="skills-metadata">
+          <dt>Invoke in chat</dt>
+          <dd><code>${item.name}</code> (Codex) or <code>/{item.name}</code> (Claude / ACP)</dd>
+          <dt>Source file</dt>
+          <dd><code>{item.displayPath}</code></dd>
+          {item.sources.length > 1 && (
+            <>
+              <dt>Also found in</dt>
+              <dd>{item.sources.slice(1).map(s => <code key={s.displayPath} style={{ marginRight: 6 }}>{s.displayPath}</code>)}</dd>
+            </>
+          )}
+        </dl>
+      </section>
+      {problem && <div className="inline-error" role="alert"><p>{problem}</p><button onClick={load}>Try again</button></div>}
+      {loading && <p className="quiet-empty" role="status">Reading {item.name}…</p>}
+      {!loading && !problem && read && (
+        <section className="skills-text" aria-labelledby="skills-text-title">
+          <h3 id="skills-text-title">Instructions (SKILL.md)</h3>
+          <div className="skills-md"><AgentMarkdown text={withoutFrontmatter(read.content, item.name)} streaming={false} /></div>
+          {read.truncated && <p className="skills-note">Preview truncated to the first 64 KiB of this skill file.</p>}
+        </section>
+      )}
+    </motion.article>
+  );
 }
 
 function SkillRow({ skill, current, author, onChoose }: { skill: Summary; current: boolean; author: (by: string) => Author; onChoose: () => void }) {
@@ -91,7 +363,7 @@ function SkillRow({ skill, current, author, onChoose }: { skill: Summary; curren
   </button>;
 }
 
-function SkillDetail({ client, snapshot, name, summary, author, onBack, onPath, onConversation, onNotebook, onChanged }: { client: BrowserClient; snapshot: WorkspaceSnapshot; name: string; summary: Summary; author: (by: string) => Author; onBack: () => void; onPath: (path: string) => void; onConversation: (id: string) => void; onNotebook: () => void; onChanged: () => void }) {
+function SkillDetail({ client, snapshot, name, summary, author, onBack, onPath, onConversation, onNotebook, onChanged, onUseSkill }: { client: BrowserClient; snapshot: WorkspaceSnapshot; name: string; summary: Summary; author: (by: string) => Author; onBack: () => void; onPath: (path: string) => void; onConversation: (id: string) => void; onNotebook: () => void; onChanged: () => void; onUseSkill?: (name: string) => void }) {
   const projectId = snapshot.project.id;
   const [read, setRead] = useState<Read | null>(null);
   const [problem, setProblem] = useState('');
@@ -108,8 +380,8 @@ function SkillDetail({ client, snapshot, name, summary, author, onBack, onPath, 
     catch (error) { setUndoProblem(failure(error)); }
     finally { setBusy(false); }
   }
-  const who = (change: Change) => { const a = author(change.by); const name = didWhat(change, a.name);
-    return a.conversationId ? <button className="text-button skills-who" onClick={() => onConversation(a.conversationId!)} title="Open the conversation">{name}</button> : name; };
+  const who = (change: Change) => { const a = author(change.by); const label = didWhat(change, a.name);
+    return a.conversationId ? <button className="text-button skills-who" onClick={() => onConversation(a.conversationId!)} title="Open the conversation">{label}</button> : label; };
   const conversations = new Set((snapshot.conversations ?? []).map(c => c.conversationId));
   const evidence = (e: Evidence) => <EvidenceChip key={e.kind + e.ref} evidence={e} known={conversations.has(e.ref)} onPath={onPath} onConversation={onConversation} onNotebook={onNotebook} />;
   return <motion.article
@@ -122,7 +394,10 @@ function SkillDetail({ client, snapshot, name, summary, author, onBack, onPath, 
     <button className="text-button skills-back" onClick={onBack}><Icon name="back" size={14} />All skills</button>
     <header className="skills-detail-head">
       <div><h2 id="skill-title">{skillTitle(name)}</h2>{(read?.skill?.description ?? summary.description) && <p>{read?.skill?.description ?? summary.description}</p>}</div>
-      {read?.skill && <button onClick={() => onPath(skillPath(name))} title={skillPath(name)}><Icon name="document" size={15} />Edit the file</button>}
+      <div className="skills-head-links">
+        {read?.skill && onUseSkill && <button className="primary small-button" onClick={() => onUseSkill(name)}><Icon name="chat" size={14} />Use in chat</button>}
+        {read?.skill && <button className="small-button" onClick={() => onPath(skillPath(name))} title={skillPath(name)}><Icon name="document" size={14} />Edit the file</button>}
+      </div>
     </header>
     {problem && <div className="inline-error" role="alert"><p>{problem}</p><button onClick={() => void again()}>Try again</button></div>}
     {!read && !problem && <p className="quiet-empty" role="status">Reading {skillTitle(name)}…</p>}
@@ -169,6 +444,7 @@ const Twisty = () => <span className="skills-twisty" aria-hidden="true"><Icon na
 // The text's own first heading is left out when it only repeats the skill's name.
 const words = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const withoutTitle = (body: string, name: string) => body.replace(/^\s*# (.+)\n+/, (line, title: string) => words(title) === words(name) ? '' : line);
+const withoutFrontmatter = (text: string, name: string) => withoutTitle(text.replace(/^---[\s\S]*?\n---\n?/, ''), name);
 const Counts = ({ added, removed }: { added: number; removed: number }) => <span className="skills-counts" aria-label={`${added} lines added, ${removed} removed`}><span className="added">+{added}</span> <span className="removed">−{removed}</span></span>;
 
 // A change that writes or removes the whole file says enough in its reason; the text is a click away.

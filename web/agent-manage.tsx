@@ -12,6 +12,7 @@ import { OutsideAgents } from './outside-agents.js';
 import { ActionButton, HoldButton, listRowVariants, RollingNumber, springs } from './ui/index.js';
 import './agent-manage.css';
 import { SessionRow, useExternalConversations, type ExternalSummary } from './external-conversations.js';
+import { conversationAgentName, workAgent } from '../src/external-work.js';
 
 // The Agent page: every conversation with an Agent in this project, wherever it was started, to
 // find, continue, export or clear away; and the Agents on this computer, with the model new
@@ -25,8 +26,8 @@ const agentKeys: AgentKey[] = ['claude-code', 'codex', 'other'];
 const agentNames: Record<AgentKey, string> = { 'claude-code': 'Claude Code', codex: 'Codex', other: 'Other Agents' };
 const backendOf = (summary: Pick<Summary, 'backend' | 'client'>): Backend | null => isBackend(summary.backend) ? summary.backend : summary.client === 'codex' ? 'codex-acp' : summary.client === 'acp' ? 'acp' : summary.backend === 'claude-cli' ? null : 'claude-acp';
 // An ACP Agent is named as it named itself; its mark is its maker's when Rho has one, else its initial.
-const agentOf = (s: { client: string; adapter?: { name: string } | null }) => s.client === 'codex' ? 'Codex' : s.client === 'acp' ? s.adapter?.name || 'ACP Agent' : 'Claude Code';
-const AgentMark = ({ summary, size }: { summary: { client: string; adapter?: { name: string } | null }; size: number }) => <ProviderMark name={agentOf(summary)} size={size} />;
+const agentOf = (s: { client: string; backend?: string; adapter?: { name: string } | null; origin?: { producer: string; where: string; mode?: 'native' | 'context-fork' } | null }) => conversationAgentName(s);
+const AgentMark = ({ summary, size }: { summary: { client: string; backend?: string; adapter?: { name: string } | null; origin?: { producer: string; where: string; mode?: 'native' | 'context-fork' } | null }; size: number }) => <ProviderMark name={agentOf(summary)} size={size} />;
 export function tokens(n: number) { return n < 1000 ? String(Math.round(n)) : n < 1e6 ? (n / 1000).toFixed(n < 1e4 ? 1 : 0).replace(/\.0$/, '') + 'K' : (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M'; }
 export function money(amount: number, currency = 'USD') {
   const sign = currency === 'USD' ? '$' : currency + ' ';
@@ -172,6 +173,7 @@ function ConversationRow({ index, client, snapshot, summary, settings, expanded,
     setExporting(true);
     try { await exportMarkdown(client, snapshot, summary, named.modelFull); } catch (error) { onProblem(error instanceof Error ? error.message : 'The conversation could not be exported.'); } finally { setExporting(false); }
   }
+  const originFrom = summary.origin?.producer && workAgent(summary.origin.producer) !== agentOf(summary) ? workAgent(summary.origin.producer) : null;
   return <motion.li layout="position" custom={index} variants={listRowVariants} initial="initial" animate="animate" exit="exit" transition={{ layout: springs.snappy }} className={'conv-row' + (expanded ? ' open' : '') + (running ? ' running' : '')}>
     <div className="conv-line">
       <button className="conv-toggle" onClick={() => onContinue(summary.conversationId)}>
@@ -179,6 +181,7 @@ function ConversationRow({ index, client, snapshot, summary, settings, expanded,
         <span className="conv-text">
           <span className="conv-title">{title}</span>
           <span className="conv-meta">{meta.map((part, i) => <span key={i} title={i === 1 ? named.modelFull : undefined}>{part}</span>)}
+            {originFrom && <span className="conv-origin-tag" title={`Continued copy in ${agentOf(summary)} from ${originFrom}`}>From {originFrom}</span>}
             {(stateNames[summary.state] || summary.turnLimit) && <span className={'conv-state ' + summary.state}>{running && <span className="pulse-dot" aria-hidden="true" />}{summary.turnLimit ? 'Turn limit reached' : summary.waitingPermission ? 'Needs your choice' : stateNames[summary.state]}</span>}</span>
         </span>
       </button>
@@ -215,6 +218,7 @@ function Facts({ summary, modelFull, settings }: { summary: Summary | Listed; mo
     {summary.agentTitle && summary.agentTitle !== summary.title && <><dt>Asked</dt><dd>{summary.title}</dd></>}
     <dt>Time</dt><dd>{span}</dd>
     <dt>Agent</dt><dd>{agentOf(summary)}{summary.adapter && summary.adapter.name !== agentOf(summary) ? ' · ' + summary.adapter.name.split('/').at(-1) : ''}{summary.adapter?.version ? ' ' + summary.adapter.version : ''}</dd>
+    {summary.origin && <><dt>Origin</dt><dd>{summary.origin.mode === 'context-fork' ? `Continued copy from ${workAgent(summary.origin.producer)} (${summary.origin.where})` : `Continued from ${workAgent(summary.origin.producer)} (${summary.origin.where})`}</dd></>}
     {summary.model && <><dt>Model</dt><dd>{modelFull !== summary.model ? <>{modelFull} <code className="conv-value">{summary.model}</code></> : <code className="conv-value">{summary.model}</code>}</dd></>}
     {chosen.length > 0 && <><dt>Settings</dt><dd>{chosen.join(' · ')}</dd></>}
     {usage && <><dt>Context</dt><dd>{tokens(usage.used)} of {tokens(usage.size)} tokens · {Math.round(usage.used / Math.max(1, usage.size) * 100)}%</dd></>}

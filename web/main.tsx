@@ -10,7 +10,7 @@ import { fileIcon, ProjectNavigation, sourceLabels, type PlaceRow, type Section,
 import { sourceItems, sourceRowOrder, useProjectFiles, type SourceItem } from './sources.js';
 import { savedForm, saveForm, useLiveValues, type Prepared } from '@rho-workspace/plugin-kernel/ui-light';
 import { ExternalConversationsContext, useExternalConversations } from './external-conversations.js';
-import { workSessions } from '../src/external-work.js';
+import { workAgent, workSessions } from '../src/external-work.js';
 import type { InstalledExtension } from '../src/extensions.js';
 import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
 import { useAgentSessionsNow, type AgentNow } from './agent-now.js';
@@ -519,6 +519,12 @@ function App() {
   const [, bumpCustomNames] = useState(0);
   useEffect(() => subscribeCustomNames(() => bumpCustomNames(n => n + 1)), []);
   const [editingStudioTitle, setEditingStudioTitle] = useState<string | null>(null);
+  const [chatSkillInsert, setChatSkillInsert] = useState<{ name: string; seq: number } | null>(null);
+  function useSkillInChat(skillName: string) {
+    setChatSkillInsert(prev => ({ name: skillName, seq: (prev?.seq ?? 0) + 1 }));
+    setAgentOpen(true);
+    setContext(false);
+  }
   const studioTitleIme = useImeGuard();
   const studioTitleInput = useRef<HTMLInputElement | null>(null), studioTitleCancelled = useRef(false);
   useEffect(() => setEditingStudioTitle(null), [compositionId, project?.id]);
@@ -659,7 +665,7 @@ function App() {
   }
   // The conversations shown as Studios, newest first; those moved to the trash are left out.
   function shownConversations() {
-    return workSessions(snapshot?.conversations ?? [], externalConversations.sessions).map(s => ({ conversationId: s.id, title: s.title, agent: s.agent, lastAt: s.lastAt, state: s.state }));
+    return workSessions(snapshot?.conversations ?? [], externalConversations.sessions).map(s => ({ conversationId: s.id, title: s.title, agent: s.agent, originAgent: s.origin?.producer ? workAgent(s.origin.producer) : null, lastAt: s.lastAt, state: s.state }));
   }
   function plugins() { setFollowing(false); setPluginId(''); setPluginReturn(false); setScreen('plugins'); }
   function openProcesses() { remember(); setFollowing(false); setScreen('processes'); setMainFocus(true); }
@@ -1220,7 +1226,7 @@ function App() {
           sessions={shownConversations().map(c => {
             const live = agentSessions.all.find(a => a.conversationId === c.conversationId && a.running);
             const running = c.state === 'running' || !!live;
-            return { id: processComposition(c.conversationId), title: sessionTitle(c), agent: c.agent, running, waiting: !!live?.waiting, when: c.lastAt };
+            return { id: processComposition(c.conversationId), title: sessionTitle(c), agent: c.agent, originAgent: c.originAgent, running, waiting: !!live?.waiting, when: c.lastAt };
           })}
           talking={agentOpen && !narrow && panelConversation ? processComposition(panelConversation) : null}
           agentState={agentNow?.waiting ? ', needs your choice' : agentNow?.running ? ', working' : ''} onAgents={pick(() => showAgentPage('agents'))}
@@ -1290,7 +1296,7 @@ function App() {
     {snapshot && (link ? <Suspense fallback={<Loading text="Opening Agent panel…" />}><AgentRequest key={snapshot.project.id} snapshot={snapshot} principalId={connection.principalId ?? 'local'} /></Suspense>
       : <Suspense fallback={<Loading text="Opening Agent panel…" />}><AgentConversation key={snapshot.project.id} snapshot={snapshot} client={client} uiContext={uiContext} notesTitles={notes.titles} attachment={figureAsk} onDetach={() => setFigureAsk(null)} selectedId={selectedConversation} onSelected={() => setSelectedConversation(null)} onOpen={id => address(snapshot.project.id, id)} onSent={() => { if (!studioOpen) follow(undefined, false); }} onStarted={id => { if (shownProcess) follow(id, true); }}
         replayOf={processConversation(shownId)} replayAt={studioOpen ? replay.at : null} onNow={() => setReplay(r => ({ ...r, at: null, playing: false }))}
-        onClose={closeAgent} onAll={() => { showAgentPage('conversations'); if (narrow) setAgentOpen(false); }} onShown={setPanelConversation} tasksBeside={tasksListed} sessions={externalConversations.sessions} onPath={showPath} /></Suspense>)}
+        onClose={closeAgent} onAll={() => { showAgentPage('conversations'); if (narrow) setAgentOpen(false); }} onShown={setPanelConversation} tasksBeside={tasksListed} sessions={externalConversations.sessions} onPath={showPath} insertSkill={chatSkillInsert} onInsertedSkill={() => setChatSkillInsert(null)} /></Suspense>)}
     <div ref={setAgentSlot} className="agent-slot" />
   </>;
   // The project's notes, one file shared by the person and every session, opening at the section of
@@ -1622,7 +1628,7 @@ function App() {
                   <Suspense fallback={<Loading text="Opening the Console…" />}><ConsolePage client={client!} snapshot={snapshot} files={files} focusTurn={consoleTurn} onPath={showPath} onConversation={id => { setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense></section>
               : section === 'notebook' ? <section className="project-page notebook-section" aria-labelledby="notebook-title"><header className="page-heading"><div><h1 id="notebook-title">Notebook</h1><p>Live R and Python sessions you share with the Agent</p></div><Suspense fallback={null}><FormSwitch form={notebookForm} onForm={form => { setNotebookForm(form); saveForm(form); }} /></Suspense></header>
                   <Suspense fallback={<Loading text="Opening the Notebook…" />}><NotebookPage client={client!} snapshot={snapshot} onConversation={openConversation} onObject={openObject} form={notebookForm} shell={shell} /></Suspense></section>
-              : section === 'skills' ? <Suspense fallback={<Loading text="Opening the project skills…" />}><ProjectSkillsPage client={client!} snapshot={snapshot} onPath={showPath} onConversation={openConversation} onNotebook={showNotebook} onRhoSkills={() => showSection('rho-skills')} onAskAgent={() => talk()} /></Suspense>
+              : section === 'skills' ? <Suspense fallback={<Loading text="Opening skills…" />}><ProjectSkillsPage client={client!} snapshot={snapshot} onPath={showPath} onConversation={openConversation} onNotebook={showNotebook} onRhoSkills={() => showSection('rho-skills')} onAskAgent={() => talk()} onUseSkill={useSkillInChat} /></Suspense>
               : section === 'rho-skills' ? <Suspense fallback={<Loading text="Opening Rho Skills…" />}><RhoSkillsPage client={client!} snapshot={snapshot} onProjectSkills={hasPlugin('skills') ? () => showSection('skills') : undefined} onPlugins={plugins} /></Suspense>
               : section === 'graph' ? <Suspense fallback={<Loading text="Opening the graph…" />}><WorkGraph initialResource={graphResource} client={client!} snapshot={snapshot} files={files} agentNow={agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
                   onFollow={() => follow()} onStopFollowing={() => setFollowing(false)} onStudio={layout} workspace={sharedWorkspace} onAbout={about} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense>

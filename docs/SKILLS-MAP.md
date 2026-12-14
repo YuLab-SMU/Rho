@@ -15,7 +15,7 @@ package that serves it.
 | Plugin operation | `../Rho-plugins/plugins/<plugin>/skills/*/SKILL.md` | The workflow for each selected functional plugin, such as documents, tables, R/Python sessions, figures and feedback | Immutable, served with the selected plugin |
 | Project | `.claude/skills/<name>/SKILL.md` in the project | The person's methods, conventions, decisions and lessons for this project | Mutable, journaled through `skills.*` |
 | Server | A configured server's Skill files | Server-specific compute and data-use rules | Externally mutable, observed through `kernel.servers` and `kernel.server.skill` |
-| Agent-local | The Agent's own Skill folders | That Agent's personal or installed guidance | User-managed, loaded by the Agent's native loader; Rho reports the install target |
+| Agent-local | The Agent's own Skill folders (`~/.codex/skills`, `~/.claude/skills`, `~/.agents/skills`, `~/.gemini/antigravity/skills`, `~/.config/opencode/skills`, `~/.cursor/skills`, `~/.workbuddy/skills`, `~/.codebuddy/skills`) | That Agent's personal or installed guidance | User-managed, loaded by the Agent's native loader; Rho cold-indexes them on the local machine (`agent.skills.list` / `agent.skills.read`, never `--pair` or external Agent grants) for the Skills workbench and Composer autocomplete |
 | Extension | A third-party `rho-plugin.json` package | Independent package workflows | Digest-bound, read through `extension.content` |
 
 The package source is the canonical body. TypeScript declarations supply the
@@ -61,7 +61,14 @@ discovery and execution; they do not grant authorization. A layered connection
 receives the exact operation Skill references needed by `rho_resolve`, and the
 same metadata identifies `rho_index` and `rho_resolve` as its list/read route.
 `skills.list`, `skills.read`, `skills.change` and `skills.undo` operate on the
-project's mutable `.claude/skills` files and their change journal.
+project's mutable `.claude/skills` files and their change journal. On the local
+machine (`browser:local` / `operator` only), `agent.skills.list` and
+`agent.skills.read` cold-index installed Agent-local and project `SKILL.md`
+directories (`maxSkills: 512`, `maxReadBytes: 128 KiB`, symlinks confined to
+`$HOME` for user skills and `projectRoot` for project skills) without starting
+any Agent, feeding both the unified `Skills` page (`Installed Agent Skills` +
+`Project Conventions`) and IME-safe Composer `/` / `$` autocomplete alongside
+live ACP `available_commands_update` commands.
 
 The public ids and file names have one rule. `owner.topic` is the id,
 `owner-topic` is the package-local directory and frontmatter `name`. The

@@ -32,7 +32,7 @@ export interface PlaceRow { key: string; label: string; icon: IconName; current:
 // own Studio, then the person's workspaces, then its contents by the kind of file a person
 // looks for. Counts come from one bounded walk of the project folders; a partial walk says so
 // instead of claiming totals.
-export interface SessionRow { id: string; title: string; agent: string; running: boolean; waiting: boolean; when: string }
+export interface SessionRow { id: string; title: string; agent: string; originAgent?: string | null; running: boolean; waiting: boolean; when: string }
 // How many sessions the sidebar lists before the rest are reached from the Agent's place.
 export const sessionRows = 8;
 // How long ago a task last moved, short enough to sit beside its title: 11m, 3h, 2d, then the
@@ -129,10 +129,15 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
                 else if (editIme.isEscape(e)) { e.preventDefault(); editCancelled.current = true; setEditing(null); editRef.current = null; }
               }} />
           </div>;
-          return <button key={s.id} className={'nav-row nav-session' + (talking === s.id ? ' talking' : '')} title={s.title + '\n' + s.agent + (at.full ? ' · ' + at.full : '') + (talking === s.id ? '\nIn the Agent panel' : '') + (onRenameSession ? '\nDouble-click to rename' : '')} aria-current={current === 'studio:' + s.id ? 'page' : talking === s.id ? 'true' : undefined} onClick={() => onLayout(s.id)}
+          const crossOrigin = s.originAgent && s.originAgent !== s.agent ? s.originAgent : null;
+          return <button key={s.id} className={'nav-row nav-session' + (talking === s.id ? ' talking' : '')} title={s.title + '\n' + (crossOrigin ? `Continued in ${s.agent} from ${crossOrigin}` : s.agent) + (at.full ? ' · ' + at.full : '') + (talking === s.id ? '\nIn the Agent panel' : '') + (onRenameSession ? '\nDouble-click to rename' : '')} aria-current={current === 'studio:' + s.id ? 'page' : talking === s.id ? 'true' : undefined} onClick={() => onLayout(s.id)}
             onDoubleClick={onRenameSession ? e => { e.preventDefault(); e.stopPropagation(); startEdit('session', cid, s.title); } : undefined}
             onKeyDown={onRenameSession ? e => { if (e.key === 'F2') { e.preventDefault(); startEdit('session', cid, s.title); } } : undefined}>
-            <ProviderMark name={s.agent} size={15} /><span className="nav-row-name">{s.title}</span>
+            <span className="nav-session-mark" aria-hidden="true">
+              <ProviderMark name={s.agent} size={15} />
+              {crossOrigin && <span className="nav-session-origin"><ProviderMark name={crossOrigin} size={9} /></span>}
+            </span>
+            <span className="nav-row-name">{s.title}</span>
             {s.waiting ? <span className="nav-badge waiting">Needs you</span> : s.running ? <span className="pulse-dot" aria-label="Working" /> : <span className="nav-when" aria-hidden="true">{shortWhen(s.when)}</span>}
           </button>;
         })}

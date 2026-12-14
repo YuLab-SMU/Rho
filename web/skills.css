@@ -16,6 +16,7 @@
 
 .skills-layer-pills {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
   max-width: 100%;
@@ -586,7 +587,7 @@ details[open] > summary > .skills-twisty { transform: rotate(90deg); }
 
 .skills-metadata {
   display: grid;
-  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-columns: 96px minmax(0, 1fr);
   gap: 5px 12px;
   font-size: 12px;
 }
@@ -754,6 +755,74 @@ button.skills-chip:hover { border-color: var(--color-hairline-strong); backgroun
 .skills-native-guide p { color: var(--color-meta); font-size: 13px; line-height: 1.55; max-width: 64ch; }
 .skills-native-guide pre { margin: 0; padding: 11px 12px; border: 1px solid var(--color-hairline); border-radius: 7px; background: var(--color-surface); font-size: 12px; overflow-x: auto; }
 
+.skills-agent-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.skills-agent-chip {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 26px;
+  padding: 2px 9px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.skills-agent-chip:hover {
+  border-color: var(--color-hairline-strong);
+  color: var(--color-ink);
+}
+
+.skills-agent-chip.selected {
+  border-color: var(--color-accent);
+  background: var(--color-accent-soft);
+  color: var(--color-accent-strong);
+  font-weight: 600;
+}
+
+.skills-agent-chip em {
+  font-style: normal;
+  font-size: 11px;
+  opacity: 0.78;
+  font-variant-numeric: tabular-nums;
+}
+
+.skills-dir-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 2px 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+.skills-dir-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 9px;
+  border: 1px solid var(--color-divider);
+  border-radius: 7px;
+  background: var(--color-surface);
+  font-size: 12px;
+}
+
+.skills-dir-list span {
+  flex: none;
+  color: var(--color-meta);
+  font-variant-numeric: tabular-nums;
+}
+
 /* One region at a time on a narrow container: list, then detail with a clean back link. */
 @container (max-width: 720px) {
   .skills-bar { align-items: stretch; }
@@ -771,6 +840,7 @@ button.skills-chip:hover { border-color: var(--color-hairline-strong); backgroun
 @media (max-width: 640px) {
   .skills-bar { align-items: stretch; }
   .skills-layer-pills { width: 100%; }
+  .skills-layer-pill { flex: 1 1 auto; justify-content: center; }
   .skills-search { max-width: none; }
   .skills-empty { padding: 20px; }
 }

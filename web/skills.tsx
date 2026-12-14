@@ -6,6 +6,7 @@ import { Icon, type IconName } from './icons.js';
 import { AgentMarkdown } from './markdown.js';
 import { failure } from './skills-work.js';
 import { ActionButton, easings, RollingNumber, ScrollSnapRail, springs } from './ui/index.js';
+import { useLocalAgentSkills, type LocalSkillList } from './composer-skills.js';
 import './skills.css';
 
 type OperationSummary = NonNullable<WorkspaceSnapshot['catalog']['skills']>[number];
@@ -86,11 +87,12 @@ function useExtensionInventory(client: BrowserClient, snapshot: WorkspaceSnapsho
 export function RhoSkillsPage({ client, snapshot, onProjectSkills, onPlugins }: { client: BrowserClient; snapshot: WorkspaceSnapshot; onProjectSkills?: () => void; onPlugins?: () => void }) {
   const servers = useServerInventory(client, snapshot);
   const extensions = useExtensionInventory(client, snapshot);
+  const localSkills = useLocalAgentSkills(client, snapshot, true);
   const [query, setQuery] = useState('');
   const [layer, setLayer] = useState<SkillLayer | 'all'>('all');
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
   const [showing, setShowing] = useState(selectedKey !== null);
-  const items = useMemo(() => buildSkillItems(snapshot, servers.value, extensions.value), [snapshot, servers.value, extensions.value]);
+  const items = useMemo(() => buildSkillItems(snapshot, servers.value, extensions.value, localSkills.list), [snapshot, servers.value, extensions.value, localSkills.list]);
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase();
     return items.filter(item => (layer === 'all' || item.layer === layer) && (!needle || [item.title, item.name, item.description, item.owner, item.ownerLabel, item.source, item.status].join(' ').toLowerCase().includes(needle)));
@@ -133,7 +135,7 @@ export function RhoSkillsPage({ client, snapshot, onProjectSkills, onPlugins }: 
             : <div className="skills-index-empty"><p>No matching skills</p>{filtered && <button className="text-button" onClick={() => { setLayer('all'); setQuery(''); }}>Reset filter</button>}</div>}
         </div>
       </nav>
-      {selected ? <SystemSkillDetail key={selected.key} client={client} snapshot={snapshot} item={selected} onBack={() => setShowing(false)} />
+      {selected ? <SystemSkillDetail key={selected.key} client={client} snapshot={snapshot} item={selected} localSkills={localSkills.list} onProjectSkills={onProjectSkills} onBack={() => setShowing(false)} />
         : <div className="skills-detail-empty rho-grid-crosshair">
             <h2>No matching Rho Skills</h2>
             <p>Try a different keyword or switch back to all sources.</p>
@@ -146,7 +148,7 @@ export function RhoSkillsPage({ client, snapshot, onProjectSkills, onPlugins }: 
 // Keep the previous module export available for callers that load the catalog page directly.
 export const SkillsPage = RhoSkillsPage;
 
-function buildSkillItems(snapshot: WorkspaceSnapshot, serverInventory: RhoOutput<'kernel.servers'> | null, extensionInventory: ExtensionPackage[] | null): UnifiedSkill[] {
+function buildSkillItems(snapshot: WorkspaceSnapshot, serverInventory: RhoOutput<'kernel.servers'> | null, extensionInventory: ExtensionPackage[] | null, localSkills: LocalSkillList | null): UnifiedSkill[] {
   const operationItems: UnifiedSkill[] = (snapshot.catalog.skills ?? []).filter(operation => (operation.owner ?? 'rho') === 'rho').map(operation => ({
     key: `operation:${operation.owner ?? 'rho'}:${operation.id}@${operation.digest}`, layer: 'operation', title: operation.presentation?.displayName || operation.name || operation.id, name: operation.name || operation.id, description: operation.presentation?.description || operation.intent || '', owner: operation.owner || 'rho', ownerLabel: ownerLabel(snapshot, operation.owner || 'rho'), mutable: false, source: operation.source || operation.id, access: operation.access || { list: ['skill.list'], read: ['skill.read'] }, status: operation.mutable === false ? 'Versioned' : 'Catalogued', operation,
   }));
@@ -156,7 +158,22 @@ function buildSkillItems(snapshot: WorkspaceSnapshot, serverInventory: RhoOutput
   const extensionItems: UnifiedSkill[] = (extensionInventory ?? []).flatMap(({ plugin, descriptor }) => descriptor.manifest.skills.map(skill => ({
     key: `extension:${plugin.id}:${skill.id}@${plugin.digest}`, layer: 'extension' as const, title: skill.title || skill.id, name: skill.id, description: descriptor.manifest.description || plugin.description, owner: plugin.id, ownerLabel: plugin.title || plugin.id, mutable: false, source: `${plugin.id}@${plugin.digest.slice(0, 12)} · ${skill.file}`, access: { list: ['extension.list', 'extension.describe'], read: ['extension.content'] }, status: plugin.enabled ? 'Installed' : 'Disabled', problem: plugin.enabled ? null : 'This extension is disabled.', extension: { plugin, descriptor, skill },
   })));
-  const agentLocal: UnifiedSkill = { key: 'agent-local:rho', layer: 'agent-local', title: 'Rho integration', name: 'rho', description: 'Instructions loaded by the connected Agent from its native Skill directory.', owner: 'agent', ownerLabel: 'Agent', mutable: true, source: 'skills/rho/SKILL.md', access: { list: ['agent.native'], read: ['agent.native'], write: ['rho --install-skill'] }, status: 'Native loader' };
+  const installedCount = localSkills?.skills.length ?? 0;
+  const agentLocal: UnifiedSkill = {
+    key: 'agent-local:rho',
+    layer: 'agent-local',
+    title: 'Rho integration & local Agent skills',
+    name: 'rho',
+    description: installedCount > 0
+      ? `${installedCount} local Agent skills indexed on this machine alongside the Rho integration skill.`
+      : 'Instructions loaded by the connected Agent from its native Skill directory.',
+    owner: 'agent',
+    ownerLabel: 'Agent',
+    mutable: true,
+    source: 'skills/rho/SKILL.md',
+    access: { list: ['agent.skills.list', 'agent.native'], read: ['agent.skills.read', 'agent.native'], write: ['rho --install-skill'] },
+    status: installedCount > 0 ? `${installedCount} indexed` : 'Native loader',
+  };
   return [...operationItems, ...serverItems, ...extensionItems, agentLocal];
 }
 
@@ -228,7 +245,7 @@ function SkillIdentity({ item }: { item: UnifiedSkill }) {
   </section>;
 }
 
-function SystemSkillDetail({ client, snapshot, item, onBack }: { client: BrowserClient; snapshot: WorkspaceSnapshot; item: UnifiedSkill; onBack: () => void }) {
+function SystemSkillDetail({ client, snapshot, item, localSkills, onProjectSkills, onBack }: { client: BrowserClient; snapshot: WorkspaceSnapshot; item: UnifiedSkill; localSkills: LocalSkillList | null; onProjectSkills?: () => void; onBack: () => void }) {
   const projectId = snapshot.project.id;
   const [body, setBody] = useState<string | null>(item.layer === 'operation' ? item.operation?.content ?? null : null);
   const [title, setTitle] = useState(item.title);
@@ -275,7 +292,7 @@ function SystemSkillDetail({ client, snapshot, item, onBack }: { client: Browser
     {item.layer === 'operation' && item.operation && <OperationProvenance skill={item.operation} />}
     {item.layer === 'extension' && item.extension && <p className="skills-note">This Skill is read from the installed extension digest <code>{item.extension.plugin.digest}</code>. Read it again after an extension update.</p>}
     {item.layer === 'server' && <p className="skills-note">The server owns this file. Rho observes its current bytes through serverctl and does not add project history to it.</p>}
-    {item.layer === 'agent-local' && <AgentLocalGuide />}
+    {item.layer === 'agent-local' && <AgentLocalGuide localSkills={localSkills} onOpenSkills={onProjectSkills} />}
   </motion.article>;
 }
 
@@ -285,8 +302,29 @@ function OperationProvenance({ skill }: { skill: OperationSummary }) {
   return <details className="skills-provenance"><summary><Icon name="chevron" size={11} />Requirements and provenance</summary>{skill.intent && <p>{skill.intent}</p>}{skill.requires && skill.requires.length > 0 && <p>Requires {skill.requires.map(method => <code key={method}>{method} </code>)}</p>}{skill.example && <><h3>Example operation</h3><pre>{JSON.stringify(skill.example, null, 2)}</pre></>}{skill.failureRecipes && skill.failureRecipes.length > 0 && <><h3>Failure guidance</h3>{skill.failureRecipes.map((recipe, index) => <p key={index}><strong>{recipe.kind}: </strong>{recipe.message} {recipe.next}</p>)}</>}{skill.verify && <><h3>Verification command</h3><code>{skill.verify.command}</code><p>{skill.verify.description}</p></>}</details>;
 }
 
-function AgentLocalGuide() {
-  return <section className="skills-native-guide"><h3>Loaded by the Agent</h3><p>Agent-local Skills live in the Agent's native skill directory. Rho can show the install contract here, but it cannot inspect or edit those local folders through the browser connection.</p><pre>rho --install-skill "$HOME/.claude/skills/rho"</pre></section>;
+function AgentLocalGuide({ localSkills, onOpenSkills }: { localSkills: LocalSkillList | null; onOpenSkills?: () => void }) {
+  return <section className="skills-native-guide">
+    <h3>Loaded by your local Agents</h3>
+    {localSkills ? (
+      <>
+        <p>On this machine, Rho cold-reads your Agent skill directories (read-only) to power <code>/</code> and <code>$</code> autocomplete in chat and full previews in the Skills tab. Currently indexed: <strong>{localSkills.skills.length}</strong> {localSkills.skills.length === 1 ? 'skill' : 'skills'} across {localSkills.scannedDirs.length} {localSkills.scannedDirs.length === 1 ? 'directory' : 'directories'}.</p>
+        {localSkills.scannedDirs.length > 0 && (
+          <ul className="skills-dir-list">
+            {localSkills.scannedDirs.map(d => (
+              <li key={`${d.scope}:${d.agent}:${d.displayPath}`}>
+                <code>{d.displayPath}</code>
+                <span>{d.count} {d.count === 1 ? 'skill' : 'skills'}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {onOpenSkills && <div><button type="button" className="small-button" onClick={onOpenSkills}><Icon name="spark" size={14} />Browse Installed Agent Skills</button></div>}
+      </>
+    ) : (
+      <p>Agent-local Skills live in the Agent's native skill directory on the host machine. Narrowed pairing links do not inspect host home folders.</p>
+    )}
+    <pre>rho --install-skill "$HOME/.claude/skills/rho"</pre>
+  </section>;
 }
 
 function withoutFrontmatter(text: string, title: string) {
