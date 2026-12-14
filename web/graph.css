@@ -16,15 +16,15 @@
 .graph-quiet-btn.open, .graph-agent-view-btn.open { border-color: var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent-strong); }
 .graph-popover { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; display: flex; flex-direction: column; gap: 8px; width: min(390px, calc(100vw - 32px)); max-height: min(65vh, 460px); padding: 12px; border: 1px solid var(--color-hairline-strong); border-radius: 11px; background: var(--color-surface); box-shadow: 0 14px 36px -12px #1c2a2444; }
 .graph-popover.agent-popover { width: min(520px, calc(100vw - 32px)); }
-.graph-popover-head { display: flex; align-items: center; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--color-divider); font-size: 12.5px; }
+.graph-popover-head { flex: none; display: flex; align-items: center; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--color-divider); font-size: 12.5px; }
 .graph-popover-head strong { font-weight: 600; color: var(--color-ink); }
 .graph-popover-head > span { margin-left: auto; color: var(--color-meta); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .graph-popover-head .agent-rev { font-family: var(--font-mono); }
 .graph-popover-head .text-button { min-height: 0; padding: 2px 6px; font-size: 12px; gap: 4px; }
 .graph-popover-note { margin: 0; color: var(--color-muted); font-size: 12px; line-height: 1.45; }
 .graph-popover-note code { font-family: var(--font-mono); font-size: 11.5px; }
-.graph-popover-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; overflow-y: auto; }
-.stale-row { display: flex; flex-direction: column; gap: 5px; padding: 8px 9px; border: 1px solid var(--color-amber-line); border-radius: 8px; background: color-mix(in srgb, var(--color-amber-soft) 55%, var(--color-surface)); }
+.graph-popover-list { display: flex; flex: 1 1 auto; flex-direction: column; gap: 6px; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+.stale-row { flex: none; display: flex; flex-direction: column; gap: 5px; padding: 8px 9px; border: 1px solid var(--color-amber-line); border-radius: 8px; background: color-mix(in srgb, var(--color-amber-soft) 55%, var(--color-surface)); }
 .stale-claim-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 0; padding: 0; border: 0; background: transparent; text-align: left; }
 .stale-claim-btn:hover .stale-claim-title { color: var(--color-accent-strong); }
 .stale-claim-title { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 12.5px; font-weight: 500; line-height: 1.4; color: var(--color-ink); }
@@ -32,7 +32,7 @@
 .stale-step-btn { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; max-width: 100%; min-height: 24px; padding: 2px 8px; border: 1px solid var(--color-amber-line); border-radius: 6px; background: var(--color-amber-soft); color: var(--color-amber-text); font-size: 11.5px; font-weight: 550; }
 .stale-step-btn:hover { background: color-mix(in srgb, var(--color-amber) 18%, var(--color-amber-soft)); }
 .stale-step-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.graph-pop-row { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 0; padding: 7px 9px; border: 1px solid var(--color-divider); border-radius: 8px; background: var(--color-surface); text-align: left; font-size: 12.5px; line-height: 1.4; }
+.graph-pop-row { flex: none; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-height: 0; padding: 7px 9px; border: 1px solid var(--color-divider); border-radius: 8px; background: var(--color-surface); text-align: left; font-size: 12.5px; line-height: 1.4; }
 .graph-pop-row:hover { border-color: var(--color-control-border); background: var(--color-hover); }
 .graph-pop-row small { color: var(--color-meta); font-size: 11.5px; }
 .agent-topology { margin: 0; max-height: 300px; overflow: auto; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--color-hairline); background: var(--color-well); font: 11.5px/1.5 var(--font-mono); white-space: pre; color: var(--color-ink); }
@@ -47,8 +47,8 @@
 .graph-search-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--color-divider); background: var(--color-well); color: var(--color-muted); font-size: 11.5px; font-weight: 550; font-variant-numeric: tabular-nums; }
 .graph-search-steppers { display: inline-flex; align-items: center; gap: 2px; }
 .graph-search-steppers .icon-button { width: 24px; height: 24px; min-height: 24px; }
-.graph-search-list { display: flex; flex-direction: column; margin: 0; padding: 4px; list-style: none; overflow-y: auto; }
-.graph-search-item { display: flex; align-items: flex-start; gap: 8px; width: 100%; min-height: 0; padding: 7px 8px; border: 0; border-radius: 7px; background: transparent; text-align: left; }
+.graph-search-list { display: flex; flex: 1 1 auto; flex-direction: column; min-height: 0; margin: 0; padding: 4px; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+.graph-search-item { flex: none; display: flex; align-items: flex-start; gap: 8px; width: 100%; min-height: 0; padding: 7px 8px; border: 0; border-radius: 7px; background: transparent; text-align: left; }
 .graph-search-item:hover, .graph-search-item.active { background: var(--color-selected); }
 .search-kind { flex: none; margin-top: 1px; padding: 1px 6px; border-radius: 4px; background: var(--color-well); color: var(--color-muted); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; }
 .search-kind.kind-claim { background: var(--color-hue-clay); color: var(--color-hue-clay-ink); }
