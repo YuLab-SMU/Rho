@@ -1,0 +1,48 @@
+{
+  "method": "agent.skills.read",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "id": {
+        "maxLength": 200,
+        "minLength": 1,
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "id"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "bytes": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "content": {
+        "type": "string"
+      },
+      "skill": {
+        "$ref": "shared.json#/definitions/skillItem_d2b552b2"
+      },
+      "truncated": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "skill",
+      "content",
+      "bytes",
+      "truncated"
+    ],
+    "type": "object"
+  },
+  "description": "Person at this machine only: read one indexed local Agent or project SKILL.md body within maxReadBytes. Excluded from narrowed pairing links and external Agent grants."
+}

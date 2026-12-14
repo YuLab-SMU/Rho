@@ -47,7 +47,7 @@
         "$ref": "shared.json#/definitions/conversation_0c3b11ed"
       },
       "observation": {
-        "$ref": "shared.json#/definitions/observation_beae38dc"
+        "$ref": "shared.json#/definitions/observation_8efedd56"
       }
     },
     "required": [

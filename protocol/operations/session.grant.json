@@ -23,6 +23,8 @@
             "agent.activity.read",
             "agent.sessions.list",
             "agent.sessions.read",
+            "agent.skills.list",
+            "agent.skills.read",
             "annotation.create",
             "annotation.decide",
             "annotation.delete",

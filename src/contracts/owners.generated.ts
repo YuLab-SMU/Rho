@@ -2072,6 +2072,37 @@ const _s_c892afcebc: unknown = {
   "required": ["places", "use", "copies"],
   "type": "object"
 };
+const _s_d2b552b20b: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "agents": { "items": { "type": "string" }, "maxItems": 16, "type": "array" },
+    "bytes": { "minimum": 0, "type": "integer" },
+    "description": { "type": "string" },
+    "displayPath": { "type": "string" },
+    "id": { "maxLength": 200, "minLength": 1, "type": "string" },
+    "modifiedAt": { "type": "string" },
+    "name": { "type": "string" },
+    "scope": { "enum": ["project", "user"] },
+    "sources": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "agent": { "type": "string" },
+          "displayPath": { "type": "string" },
+          "scope": { "enum": ["project", "user"] },
+          "system": { "type": "boolean" }
+        },
+        "required": ["scope", "agent", "displayPath"],
+        "type": "object"
+      },
+      "maxItems": 16,
+      "type": "array"
+    },
+    "system": { "type": "boolean" }
+  },
+  "required": ["id", "name", "description", "scope", "agents", "displayPath", "sources", "bytes", "modifiedAt"],
+  "type": "object"
+};
 const _s_d3e1a15b47: unknown = [
   "operationId",
   "principal",
@@ -3023,6 +3054,56 @@ export const ownerContracts: OwnerContractSnapshot = {
           },
           "requires": []
         },
+        "agent.skills.list": {
+          "effect": "read",
+          "inputSchema": { "additionalProperties": false, "properties": {}, "required": [], "type": "object" },
+          "outputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "omitted": { "minimum": 0, "type": "integer" },
+              "scannedDirs": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "agent": { "type": "string" },
+                    "count": { "minimum": 0, "type": "integer" },
+                    "displayPath": { "type": "string" },
+                    "scope": { "enum": ["project", "user"] }
+                  },
+                  "required": ["scope", "agent", "displayPath", "count"],
+                  "type": "object"
+                },
+                "maxItems": 16,
+                "type": "array"
+              },
+              "skills": { "items": _s_d2b552b20b, "maxItems": 500, "type": "array" }
+            },
+            "required": ["skills", "omitted", "scannedDirs"],
+            "type": "object"
+          },
+          "requires": []
+        },
+        "agent.skills.read": {
+          "effect": "read",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": { "id": { "maxLength": 200, "minLength": 1, "type": "string" } },
+            "required": ["id"],
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "bytes": { "minimum": 0, "type": "integer" },
+              "content": { "type": "string" },
+              "skill": _s_d2b552b20b,
+              "truncated": { "type": "boolean" }
+            },
+            "required": ["skill", "content", "bytes", "truncated"],
+            "type": "object"
+          },
+          "requires": []
+        },
         "binding.activity": {
           "effect": "read",
           "inputSchema": {
@@ -3459,6 +3540,36 @@ export const ownerContracts: OwnerContractSnapshot = {
         "additionalProperties": false,
         "properties": {
           "at": { "type": "string" },
+          "commands": {
+            "anyOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "at": { "type": "string" },
+                  "items": {
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "description": { "type": "string" },
+                        "hint": { "type": "string" },
+                        "kind": { "enum": ["skill", "command"] },
+                        "name": { "type": "string" }
+                      },
+                      "required": ["name", "description"],
+                      "type": "object"
+                    },
+                    "maxItems": 256,
+                    "type": "array"
+                  },
+                  "omitted": { "minimum": 0, "type": "integer" },
+                  "origin": { "enum": ["initial", "history", "live"] }
+                },
+                "required": ["at", "origin", "items", "omitted"],
+                "type": "object"
+              },
+              { "type": "null" }
+            ]
+          },
           "config": {
             "anyOf": [
               {
@@ -4954,9 +5065,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.4.35",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-agent/dist/operations.js",
-      "entrySha256": "07d3fb2e6d5a666de3a89e8fe6c0c5b2daea15d3eb5c814ca65931aabdcfe588",
+      "entrySha256": "fd3c8281e25202ecfece2ec3503b0cb8aa00ceef0b1e33dc679f193286b454ef",
       "exports": {
-        "operationContracts": "cd03c9b887775272d4a72652c1abe88f7588e827e787bfdcec6adf39dc11e71d"
+        "operationContracts": "344b13c378e2bf0ea967c2d9d5226355864a794298ab2212840a22b79ae10f52"
       }
     },
     "agent-feedback": {
@@ -4984,9 +5095,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.4.35",
       "entry": "./session-contract",
       "entryPath": "@rho-workspace/plugin-agent/dist/session-contract.js",
-      "entrySha256": "bb5b118f965e208617781af3e8ad6b6739869bcc19f0092eab14468824693123",
+      "entrySha256": "c83dfe3832eb0a050aa0e011d04a7c667e01ad415e78c40cf1a8916d080cf5b9",
       "exports": {
-        "sessionObservationSchema": "c87b93bc392f92ab360f3c07ecc0c8d3cedec3289a44c511062cf9cb3532381c",
+        "sessionObservationSchema": "113006e05a333a10b2d6e77e6f7ddc4a2ef0220305c0946ca6ef980890470c3b",
         "configOptionSchema": "1b13634d27b5de9adaef31ab8f50f9aebdb869f35c72353b2b12f02b5af586b5"
       }
     },

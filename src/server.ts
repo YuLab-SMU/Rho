@@ -209,7 +209,7 @@ const extraReadOnlyMethods = new Set([
   'resource.list', 'resource.read', 'data.page', 'data.plot',
   'media.describe', 'object.read', 'figure.read',
   'annotation.list', 'annotation.read', 'context.read',
-  'agent.activity.read', 'agent.activity.outputs', 'agent.sessions.list', 'agent.sessions.read',
+  'agent.activity.read', 'agent.activity.outputs', 'agent.sessions.list', 'agent.sessions.read', 'agent.skills.list', 'agent.skills.read',
   'binding.list', 'binding.activity', 'feedback.read', 'feedback.status',
   'view.observations.read', 'visual.session.sync', 'capability.index', 'capability.resolve',
   'requirements.check', 'conversation.list', 'conversation.read', 'conversation.settings.read', 'conversation.settings.check',
@@ -654,7 +654,7 @@ export class RhoService {
     }
   }
   private availableAgentMethods() {
-    return Object.keys(operations).filter(m => !extensionManagement.includes(m) && !m.startsWith('agent.activity.') && !m.startsWith('agent.sessions.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !m.startsWith('requirements.prepare') && !m.startsWith('workspace.restore') && !['task.routing.put', 'binding.activity.append', 'feedback.submit', 'view.observe', 'view.observations.read', 'task.map.respond', 'annotation.decide', 'evidence.export', 'evidence.preview', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m));
+    return Object.keys(operations).filter(m => !extensionManagement.includes(m) && !m.startsWith('agent.activity.') && !m.startsWith('agent.sessions.') && !m.startsWith('agent.skills.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !m.startsWith('requirements.prepare') && !m.startsWith('workspace.restore') && !['task.routing.put', 'binding.activity.append', 'feedback.submit', 'view.observe', 'view.observations.read', 'task.map.respond', 'annotation.decide', 'evidence.export', 'evidence.preview', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m));
   }
   private async defaultLayeredBusinessMethods(project: Project) {
     const capabilities = new Capabilities(this.plugins, project);
@@ -702,7 +702,7 @@ export class RhoService {
     const profileMethods = profile === 'layered-presentation' ? ['binding.open', 'capability.index', 'capability.resolve', 'workspace.observe', 'workspace.enhance'] : available.filter(m => !['workspace.observe', 'workspace.enhance', ...(profile ? ['protocol.describe'] : [])].includes(m));
     const selected = methods ?? (profile === 'layered-presentation' ? profileMethods : (await Promise.all(profileMethods.map(async method => [method, await capabilities.isAvailable(method, state)] as const))).filter(([, enabled]) => enabled).map(([method]) => method));
     requireThat(profile !== 'layered-presentation' || selected.every(m => profileMethods.includes(m)), 'scope', 'The selected role cannot receive broader methods.');
-    requireThat(selected.every(m => !extensionManagement.includes(m) && !!operations[m] && !m.startsWith('agent.sessions.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !['task.routing.put', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m)), 'invalid', 'Unknown or operator-only Agent capability.');
+    requireThat(selected.every(m => !extensionManagement.includes(m) && !!operations[m] && !m.startsWith('agent.sessions.') && !m.startsWith('agent.skills.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !['task.routing.put', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m)), 'invalid', 'Unknown or operator-only Agent capability.');
     requireThat(await Promise.all(selected.map(method => capabilities.isAvailable(method, state))).then(values => values.every(Boolean)), 'unavailable', 'A requested Agent operation has no selected provider.');
     requireThat(!profile || new Set(['capability.index', 'capability.resolve', ...selected]).size <= layeredGrantLimits.maxMethods, 'limit', `Layered connection methods exceed the ${layeredGrantLimits.maxMethods}-method profile; choose an explicit narrower grant.`, { limit: 'maxMethods', maximum: layeredGrantLimits.maxMethods });
     const id = 'agent:' + digest(projectId + ':' + externalSessionId).slice(0, 32);
@@ -1306,6 +1306,14 @@ export class RhoService {
         : this.plugins.need('agent').readExternalSession(p.root, b);
       requireThat(read, 'not_found', 'That Agent session is no longer in this project.');
       return { ...read, session: { ...read.session, ...listed } };
+    }
+    if (method.startsWith('agent.skills.')) {
+      requireThat(principal.id === localBrowserId || principal.id === 'operator', 'unauthorized', 'Installed Agent Skills belong to the person at this machine.');
+      const localSkills = await import('@rho-workspace/plugin-agent/local-skills');
+      if (method === 'agent.skills.list') return localSkills.listLocalAgentSkills(p.root);
+      const read = localSkills.readLocalAgentSkill(p.root, b.id);
+      requireThat(read, 'not_found', 'That local Skill is not available.');
+      return read;
     }
     if (method === 'graph.read') {
       const result = await this.workGraph.read(p, b, this.graphPorts(p));

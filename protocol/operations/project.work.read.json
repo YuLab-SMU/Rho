@@ -181,7 +181,7 @@
               "type": "string"
             },
             "observation": {
-              "$ref": "shared.json#/definitions/observation_beae38dc"
+              "$ref": "shared.json#/definitions/observation_8efedd56"
             },
             "omittedMessageChars": {
               "minimum": 0,

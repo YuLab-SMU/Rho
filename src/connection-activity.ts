@@ -202,6 +202,8 @@ const METHOD_LABELS: Record<string, string> = {
   'annotation.decide': 'Resolved feedback',
   'skill.list': 'Listed Rho skills',
   'skill.read': 'Read Rho skill',
+  'agent.skills.list': 'Listed installed Agent skills',
+  'agent.skills.read': 'Read installed Agent skill',
   'skills.list': 'Listed project skills',
   'skills.read': 'Read project skill',
   'skills.change': 'Updated project skill',

@@ -6300,13 +6300,75 @@
       "maxItems": 256,
       "type": "array"
     },
-    "observation_beae38dc": {
+    "observation_8efedd56": {
       "anyOf": [
         {
           "additionalProperties": false,
           "properties": {
             "at": {
               "type": "string"
+            },
+            "commands": {
+              "anyOf": [
+                {
+                  "additionalProperties": false,
+                  "properties": {
+                    "at": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "description": {
+                            "type": "string"
+                          },
+                          "hint": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "enum": [
+                              "skill",
+                              "command"
+                            ]
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "description"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 256,
+                      "type": "array"
+                    },
+                    "omitted": {
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "origin": {
+                      "enum": [
+                        "initial",
+                        "history",
+                        "live"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "at",
+                    "origin",
+                    "items",
+                    "omitted"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             },
             "config": {
               "anyOf": [
@@ -9918,6 +9980,90 @@
         "places",
         "use",
         "copies"
+      ],
+      "type": "object"
+    },
+    "skillItem_d2b552b2": {
+      "additionalProperties": false,
+      "properties": {
+        "agents": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "type": "array"
+        },
+        "bytes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "description": {
+          "type": "string"
+        },
+        "displayPath": {
+          "type": "string"
+        },
+        "id": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        "modifiedAt": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "scope": {
+          "enum": [
+            "project",
+            "user"
+          ]
+        },
+        "sources": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "agent": {
+                "type": "string"
+              },
+              "displayPath": {
+                "type": "string"
+              },
+              "scope": {
+                "enum": [
+                  "project",
+                  "user"
+                ]
+              },
+              "system": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "scope",
+              "agent",
+              "displayPath"
+            ],
+            "type": "object"
+          },
+          "maxItems": 16,
+          "type": "array"
+        },
+        "system": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "scope",
+        "agents",
+        "displayPath",
+        "sources",
+        "bytes",
+        "modifiedAt"
       ],
       "type": "object"
     },

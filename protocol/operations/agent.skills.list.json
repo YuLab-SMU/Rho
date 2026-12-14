@@ -1,0 +1,61 @@
+{
+  "method": "agent.skills.list",
+  "inputSchema": {
+    "$ref": "shared.json#/definitions/listInput_5e97e688"
+  },
+  "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "omitted": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "scannedDirs": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "agent": {
+              "type": "string"
+            },
+            "count": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "displayPath": {
+              "type": "string"
+            },
+            "scope": {
+              "enum": [
+                "project",
+                "user"
+              ]
+            }
+          },
+          "required": [
+            "scope",
+            "agent",
+            "displayPath",
+            "count"
+          ],
+          "type": "object"
+        },
+        "maxItems": 16,
+        "type": "array"
+      },
+      "skills": {
+        "items": {
+          "$ref": "shared.json#/definitions/skillItem_d2b552b2"
+        },
+        "maxItems": 500,
+        "type": "array"
+      }
+    },
+    "required": [
+      "skills",
+      "omitted",
+      "scannedDirs"
+    ],
+    "type": "object"
+  },
+  "description": "Person at this machine only: cold-read installed Agent-local and project SKILL.md metadata without starting an Agent or Host. Excluded from narrowed pairing links and external Agent grants."
+}

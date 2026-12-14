@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 302363,
-    "sha256": "c70b99d109db9d3f2f911d688bdb473a5d6086c45d42aafadea0ecbd32b45bd6"
+    "bytes": 306115,
+    "sha256": "7f6e1582083aab1893475ea6086e5f39d78a7a47b89f13aa28385255ab939552"
   },
   "operations": {
     "action.cancel": {
@@ -86,6 +86,18 @@
       "path": "operations/agent.sessions.read.json",
       "bytes": 5074,
       "sha256": "db64edfe46c3c1bb76fdeca5ec875a9de7765e35cd38d03f72d022bbcf6b72c2"
+    },
+    "agent.skills.list": {
+      "summary": "Person at this machine only: cold-read installed Agent-local and project SKILL.md metadata without starting an Agent or Host. Excluded from narrowed pairing links and external Agent grants.",
+      "path": "operations/agent.skills.list.json",
+      "bytes": 1471,
+      "sha256": "74ecbaea5a4a352221717a6e532dfedca2d366383a38c6edf7cab833840c04b0"
+    },
+    "agent.skills.read": {
+      "summary": "Person at this machine only: read one indexed local Agent or project SKILL.md body within maxReadBytes. Excluded from narrowed pairing links and external Agent grants.",
+      "path": "operations/agent.skills.read.json",
+      "bytes": 1054,
+      "sha256": "cc727c71d1b7497b56d44b529e2b775bff6fb713505f002f840bfba03382ca85"
     },
     "annotation.create": {
       "summary": "annotation.create",
@@ -337,7 +349,7 @@
       "summary": "Person at this machine only: change one setting the Agent offers (model, effort, mode…) for the next messages of a conversation started in Rho. An open session changes now; otherwise the choice is applied when the session next opens. Refused while a message is being answered.",
       "path": "operations/conversation.configure.json",
       "bytes": 1557,
-      "sha256": "5a5cad580dad3958d7c2cf0e3d69acd321fdf94873385adf677a03293ebc6d09"
+      "sha256": "ae9654f06a1397b428a04f8c395a74d503a185e680b5db12107ca8c094233515"
     },
     "conversation.decide": {
       "summary": "Person at this machine only: say to use an answer, or that it needs changes and why. The decision holds for the file versions that message kept when it was given and says nothing of later versions. A new decision supersedes the one before; none is removed. Refused while the Agent is still answering.",
@@ -367,7 +379,7 @@
       "summary": "Read a conversation started in Rho: the person's messages, the Agent's visible text and tool steps, and how each message ended. Reading starts and resumes nothing.",
       "path": "operations/conversation.read.json",
       "bytes": 1458,
-      "sha256": "ab0e3a48f9cfc9ae36b5359a5ad05996eea1f3961376c50c4f8de19325b0abb0"
+      "sha256": "0f9cbda9530c6833fd3f0c986f8f0be9b98f6f6a96e86f9698f2c17ecb78313c"
     },
     "conversation.restore": {
       "summary": "Person at this machine only: return a conversation from the trash to the project's conversations, within the project's conversation limit.",
@@ -829,7 +841,7 @@
       "summary": "Person at this machine only: read linked Agent sessions, retained native activity identities, current referenced files and the shared notes document. Source cursors and resource versions remain independent. Does not start an Agent, collector or Host.",
       "path": "operations/project.work.read.json",
       "bytes": 7082,
-      "sha256": "03536eacf32e00c7a28831f2d9f88945c56f49c1709f1221f401c0f2565d74a8"
+      "sha256": "9bf88ff30351c81abcd83384d902dd215ecd0de1278310523c2385b6e4a64c13"
     },
     "protocol.describe": {
       "summary": "protocol.describe",
@@ -906,8 +918,8 @@
     "session.grant": {
       "summary": "session.grant",
       "path": "operations/session.grant.json",
-      "bytes": 5905,
-      "sha256": "774291e10f423694307923948abdf5890cc30f6bf6f24e0fff44065ccd587c21"
+      "bytes": 5971,
+      "sha256": "644155348dcad23fb38217d98182199b0fa53386ee697f78321298f504c74401"
     },
     "session.instructions": {
       "summary": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.",

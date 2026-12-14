@@ -41,7 +41,7 @@
         "type": "integer"
       },
       "observation": {
-        "$ref": "shared.json#/definitions/observation_beae38dc"
+        "$ref": "shared.json#/definitions/observation_8efedd56"
       },
       "turns": {
         "items": {
