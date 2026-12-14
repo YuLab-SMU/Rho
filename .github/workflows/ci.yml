@@ -1,15 +1,16 @@
 # Tests Rho on macOS, Linux and Windows using the prebuilt rho-core binaries published by
 # YuLab-SMU/Rho-core (release tag core-<commit> from components.json).
-# Routine pushes run docs and one unified Test+Foundation job per OS (Linux runs full contract,
-# pack preflight, browser/Chrome and unit suites + platform matrix; macOS and Windows run
-# platform-sensitive suites and native OS service registration), and only run the plugins'
-# figure describers when components.json changes. Full runs (automatic on a package.json version
-# bump on main, workflow_dispatch with full=true, or workflow_call from release.yml) also pack
-# one candidate for all four platforms and install it offline on each; macOS reuses its single
-# macos-15 VM (with R already installed) to run the hermetic offline install check, avoiding
-# multi-VM macOS runner queue starvation, and figure describers skip automatically when the
-# pinned immutable Rho-plugins commit already passed all 3 OS describers on main (override with
-# force_describers=true). A v* tag publishes that candidate without building it again (release.yml).
+# Routine pushes always run docs and unified Test+Foundation jobs on Linux (full contract,
+# pack preflight, browser/Chrome and unit suites + platform matrix) and Windows (platform-sensitive
+# suites + schtasks), and run macOS (Test darwin-arm64 + launchctl) whenever platform/lifecycle/pin
+# files change, on full/release runs, or when force_darwin=true. Figure describers run when
+# components.json changes. Full runs (automatic on a package.json version bump on main,
+# workflow_dispatch with full=true, or workflow_call from release.yml) always pack one candidate
+# for all four platforms, require Test darwin-arm64 + hermetic offline install on its single
+# macos-15 VM (avoiding multi-VM macOS runner queue starvation), and skip redundant figure
+# describers when the pinned immutable Rho-plugins commit already passed all 3 OS describers on
+# main (override with force_describers=true). A v* tag publishes that candidate without building
+# it again (release.yml).
 name: CI
 
 # Documentation alone does not run CI, except the pages the package ships and the Status and
@@ -64,6 +65,11 @@ on:
         required: false
         default: false
         type: boolean
+      force_darwin:
+        description: 'Force running Test darwin-arm64 even on non-release runs without platform file changes'
+        required: false
+        default: false
+        type: boolean
   workflow_call:
     inputs:
       full:
@@ -73,6 +79,11 @@ on:
         type: boolean
       force_describers:
         description: 'Force running all 3 OS figure describers even if the pinned Plugins commit already passed'
+        required: false
+        default: false
+        type: boolean
+      force_darwin:
+        description: 'Force running Test darwin-arm64 even on non-release runs without platform file changes'
         required: false
         default: false
         type: boolean
@@ -103,6 +114,7 @@ jobs:
       core: ${{ steps.pins.outputs.core }}
       plugins: ${{ steps.pins.outputs.plugins }}
       describers: ${{ steps.scope.outputs.describers }}
+      darwin: ${{ steps.scope.outputs.darwin }}
       pack: ${{ steps.scope.outputs.pack }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -119,6 +131,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           FULL: ${{ inputs.full == true }}
           FORCE_DESCRIBERS: ${{ inputs.force_describers == true }}
+          FORCE_DARWIN: ${{ inputs.force_darwin == true }}
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PUSH_BEFORE: ${{ github.event.before }}
@@ -153,7 +166,7 @@ jobs:
             describers="true"
           elif [ -n "$changed" ] && printf '%s\n' "$changed" | grep -qx 'components.json'; then
             describers="true"
-          elif [ -z "$changed" ] && [ "$FULL" != "true" ]; then
+          elif [ -z "$changed" ] && [ "$EVENT_NAME" != "workflow_dispatch" ] && [ "$FULL" != "true" ]; then
             describers="true"
           elif [ "$pack" = "true" ]; then
             # On release/full runs where components.json did not change, reuse a recent green
@@ -182,9 +195,27 @@ jobs:
             fi
           fi
 
-          echo "Scope: pack=$pack describers=$describers plugins=$PLUGINS_COMMIT"
+          # Determine whether Test darwin-arm64 (macos-15) needs to run:
+          # - Always required on release / full / pack runs (including package.json version bumps)
+          # - Always runs when force_darwin=true, or fail-safes to true if push/PR file diff is unavailable
+          # - On routine pushes/PRs, runs when any macOS/platform/lifecycle/pin/packaging file changed
+          darwin="false"
+          darwin_paths='^(components\.json|package(-lock)?\.json|src/(background|bridge|cli|foundation|foundation-cli|native-folders|open-cli|processes|programs|restore-guard|running|runtime|runtime-hosts|state|update-check)\.ts|src/graph/sqlite-store\.ts|scripts/(acceptance|recovery-acceptance)\.mjs|scripts/ci/(ci-install-check|foundation-episode|foundation-matrix|pack-local|release-check|test-platform)\.mjs|test/(foundation|service|launcher-background|launcher-stop|open-folder|process-lifecycle|doctor|update-check)\.test\.mjs)$'
+          if [ "$FORCE_DARWIN" = "true" ] || [ "$pack" = "true" ]; then
+            darwin="true"
+          elif [ -z "$changed" ] && [ "$EVENT_NAME" != "workflow_dispatch" ]; then
+            darwin="true"
+          elif [ -n "$changed" ] && printf '%s\n' "$changed" | grep -Eq "$darwin_paths"; then
+            echo "Platform/macOS-sensitive files changed; enabling Test darwin-arm64."
+            darwin="true"
+          else
+            echo "No macOS/platform-sensitive files changed on routine run; skipping Test darwin-arm64 (mandatory on version bumps / full releases)."
+          fi
+
+          echo "Scope: pack=$pack describers=$describers darwin=$darwin plugins=$PLUGINS_COMMIT"
           echo "pack=$pack" >> "$GITHUB_OUTPUT"
           echo "describers=$describers" >> "$GITHUB_OUTPUT"
+          echo "darwin=$darwin" >> "$GITHUB_OUTPUT"
 
   docs:
     name: Documentation site
@@ -371,7 +402,7 @@ jobs:
   test-darwin:
     name: Test darwin-arm64
     needs: [scope, pack]
-    if: ${{ !cancelled() && needs.scope.result == 'success' && (needs.pack.result == 'success' || needs.pack.result == 'skipped') }}
+    if: ${{ !cancelled() && needs.scope.result == 'success' && needs.scope.outputs.darwin == 'true' && (needs.pack.result == 'success' || needs.pack.result == 'skipped') }}
     runs-on: macos-15
     timeout-minutes: 60
     steps:
