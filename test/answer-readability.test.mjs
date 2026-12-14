@@ -60,6 +60,14 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
   await fs.writeFile(path.join(projDir, 'results', 'monthly_ozone.csv'), csvV1, 'utf8');
   await fs.writeFile(path.join(projDir, 'results', 'monthly_bar_external.png'), PNG_1X1);
   await fs.writeFile(path.join(projDir, 'results', 'qc_report.pdf'), MINIMAL_PDF);
+  // Overview shows the 3 most recently modified of these 4 results. Files written back to back
+  // can share a timestamp on Linux, so give each a distinct time: the earlier complete-cases
+  // table is the one folded into "1 more in Files", the PNG and PDF stay on the Overview.
+  const nowSec = Date.now() / 1000;
+  await fs.utimes(path.join(projDir, 'results', 'monthly_ozone_v1_complete.csv'), nowSec - 300, nowSec - 300);
+  await fs.utimes(path.join(projDir, 'results', 'monthly_ozone.csv'), nowSec - 240, nowSec - 240);
+  await fs.utimes(path.join(projDir, 'results', 'monthly_bar_external.png'), nowSec - 180, nowSec - 180);
+  await fs.utimes(path.join(projDir, 'results', 'qc_report.pdf'), nowSec - 120, nowSec - 120);
   await fs.writeFile(
     path.join(projDir, 'project-notes.md'),
     [
