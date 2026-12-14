@@ -590,6 +590,7 @@ export function hasNativeSessionChanged(
 export class Conversations {
   limits: typeof conversationLimits;
   private live = new Map<string, Live>();
+  private settling = new Set<Promise<void>>();
   private barrier: ProjectWriteBarrier;
   private flushes = new Map<string, ReturnType<typeof setTimeout>>();
   private closing = false;
@@ -1267,6 +1268,7 @@ export class Conversations {
     this.closing = true;
     for (const live of this.live.values()) live.stop('closing', 'rho');
     await Promise.all([...this.live.values()].map(live => live.done));
+    await Promise.all([...this.settling]);
     for (const key of [...this.drivers.keys()]) await this.retire(key);
     await this.barrier.drainPrefix('conv:');
   }
@@ -1323,9 +1325,13 @@ export class Conversations {
             };
           }
         }
-        await this.serial(project.id, () => this.write(project, c)).catch(() => {});
-        await this.ports.turnSettled?.(project, c.id).catch(() => {});
-        this.live.delete(key);
+        await this.serial(project.id, async () => {
+          await this.write(project, c);
+          this.live.delete(key);
+        }).catch(() => { this.live.delete(key); });
+        const settle = Promise.resolve(this.ports.turnSettled?.(project, c.id)).catch(() => {});
+        this.settling.add(settle);
+        try { await settle; } finally { this.settling.delete(settle); }
         const entry = this.drivers.get(project.id + '/' + c.id);
         if (entry) { entry.timer = setTimeout(() => void this.serial('driver-pool', async () => {
           if ([...this.live.values()].some(x => x.project.id === project.id && x.conversation.id === c.id)) return;
