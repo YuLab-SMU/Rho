@@ -125,367 +125,6 @@ const _s_12443c96fc: unknown = {
   "required": ["id", "author", "at", "draft"],
   "type": "object"
 };
-const _s_3fefa0745a: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "height": { "maximum": 1, "minimum": 0, "type": "number" },
-    "width": { "maximum": 1, "minimum": 0, "type": "number" },
-    "x": { "maximum": 1, "minimum": 0, "type": "number" },
-    "y": { "maximum": 1, "minimum": 0, "type": "number" }
-  },
-  "required": ["x", "y", "width", "height"],
-  "type": "object"
-};
-const _s_f2069dfa2c: unknown = {
-  "oneOf": [
-    {
-      "additionalProperties": false,
-      "properties": {
-        "documentId": { "minLength": 1, "type": "string" },
-        "from": { "minimum": 0, "type": "integer" },
-        "kind": { "const": "document" },
-        "lines": { "items": { "minimum": 1, "type": "integer" }, "maxItems": 2, "minItems": 2, "type": "array" },
-        "path": { "maxLength": 4096, "minLength": 1, "type": "string" },
-        "quote": {
-          "additionalProperties": false,
-          "properties": {
-            "exact": { "maxLength": 400, "type": "string" },
-            "prefix": { "maxLength": 64, "type": "string" },
-            "sha256": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-            "suffix": { "maxLength": 64, "type": "string" }
-          },
-          "required": ["exact"],
-          "type": "object"
-        },
-        "to": { "minimum": 0, "type": "integer" },
-        "version": { "minimum": 1, "type": "integer" }
-      },
-      "required": ["kind", "documentId", "version", "from", "to"],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": {
-        "columns": {
-          "items": { "minLength": 1, "type": "string" },
-          "maxItems": 64,
-          "minItems": 1,
-          "type": "array",
-          "uniqueItems": true
-        },
-        "entities": {
-          "items": { "minLength": 1, "type": "string" },
-          "maxItems": 1024,
-          "minItems": 1,
-          "type": "array",
-          "uniqueItems": true
-        },
-        "filter": {
-          "additionalProperties": false,
-          "properties": {
-            "column": { "minLength": 1, "type": "string" },
-            "op": { "enum": ["eq", "neq", "lt", "gt", "contains", "isNull"] },
-            "value": { "type": ["string", "number", "boolean", "null"] }
-          },
-          "required": ["column", "op"],
-          "type": "object"
-        },
-        "kind": { "const": "table" },
-        "path": { "maxLength": 4096, "minLength": 1, "type": "string" },
-        "resource": _s_1056da899c,
-        "rowSnapshots": {
-          "items": {
-            "additionalProperties": false,
-            "properties": {
-              "index": { "minimum": 0, "type": "integer" },
-              "label": { "maxLength": 256, "type": "string" },
-              "signature": { "maxLength": 4096, "minLength": 1, "type": "string" },
-              "values": { "additionalProperties": { "type": ["string", "number", "boolean", "null"] }, "type": "object" }
-            },
-            "required": ["index", "signature"],
-            "type": "object"
-          },
-          "maxItems": 128,
-          "minItems": 1,
-          "type": "array"
-        },
-        "target": { "enum": ["rows", "columns", "cells", "filter"] }
-      },
-      "required": ["kind", "resource"],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": {
-        "bbox": _s_3fefa0745a,
-        "entities": {
-          "additionalProperties": false,
-          "properties": {
-            "keyColumn": { "minLength": 1, "type": "string" },
-            "values": {
-              "items": { "minLength": 1, "type": "string" },
-              "maxItems": 1024,
-              "minItems": 1,
-              "type": "array"
-            }
-          },
-          "required": ["keyColumn", "values"],
-          "type": "object"
-        },
-        "figure": {
-          "additionalProperties": false,
-          "properties": {
-            "cellId": { "minLength": 1, "type": "string" },
-            "path": { "maxLength": 4096, "minLength": 1, "type": "string" },
-            "plot": { "minimum": 1, "type": "integer" },
-            "sha256": { "pattern": "^[a-f0-9]{64}$", "type": "string" }
-          },
-          "required": [],
-          "type": "object"
-        },
-        "kind": { "const": "figure" },
-        "label": { "maxLength": 200, "type": "string" },
-        "layer": { "minimum": 0, "type": "integer" },
-        "marks": { "items": { "minLength": 1, "type": "string" }, "maxItems": 5000, "type": "array" }
-      },
-      "required": ["kind", "figure"],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": {
-        "kind": { "const": "media" },
-        "label": { "maxLength": 200, "type": "string" },
-        "path": { "maxLength": 4096, "minLength": 1, "type": "string" },
-        "region": _s_3fefa0745a,
-        "resource": _s_1056da899c
-      },
-      "required": ["kind", "resource", "region"],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": {
-        "kind": { "const": "resource" },
-        "path": { "maxLength": 4096, "minLength": 1, "type": "string" },
-        "resource": _s_1056da899c
-      },
-      "required": ["kind", "resource"],
-      "type": "object"
-    }
-  ]
-};
-const _s_e60e39d986: unknown = { "items": _s_1056da899c, "maxItems": 16, "type": "array", "uniqueItems": true };
-const _s_68ad445c3e: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "at": { "format": "date-time", "type": "string" },
-    "author": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
-    "changeId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
-    "requestDigest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-    "version": { "minimum": 1, "type": "integer" }
-  },
-  "required": ["changeId", "requestDigest", "author", "version", "at"],
-  "type": "object"
-};
-const _s_86df14bee8: unknown = { "items": _s_68ad445c3e, "maxItems": 256, "minItems": 1, "type": "array" };
-const _s_d896778a83: unknown = {
-  "oneOf": [
-    {
-      "additionalProperties": false,
-      "properties": {
-        "anchoredVersion": { "minimum": 1, "type": "integer" },
-        "currentVersion": { "minimum": 1, "type": "integer" },
-        "state": { "enum": ["same-version", "version-differs"] }
-      },
-      "required": ["state", "currentVersion", "anchoredVersion"],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": { "state": { "const": "same-version" } },
-      "required": ["state"],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": { "state": { "const": "snapshot-retained" } },
-      "required": ["state"],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": { "snapshot": { "const": "retained" }, "state": { "const": "source-unavailable" } },
-      "required": ["state", "snapshot"],
-      "type": "object"
-    }
-  ]
-};
-const _s_130c0a0e40: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "anchor": _s_f2069dfa2c,
-    "annotationId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
-    "claim": {
-      "anyOf": [
-        {
-          "additionalProperties": false,
-          "properties": {
-            "claimedAt": { "format": "date-time", "type": "string" },
-            "expiresAt": { "format": "date-time", "type": "string" },
-            "label": { "maxLength": 128, "minLength": 1, "type": "string" },
-            "principal": { "minLength": 1, "type": "string" },
-            "ttlMs": { "maximum": 900000, "minimum": 1000, "type": "integer" }
-          },
-          "required": ["principal", "claimedAt", "expiresAt"],
-          "type": "object"
-        },
-        { "type": "null" }
-      ]
-    },
-    "decisions": {
-      "items": {
-        "additionalProperties": false,
-        "properties": {
-          "at": { "type": "string" },
-          "author": { "minLength": 1, "type": "string" },
-          "draft": { "type": "object" },
-          "id": { "minLength": 1, "type": "string" },
-          "reason": { "type": "string" },
-          "resources": _s_e60e39d986,
-          "status": { "enum": ["accepted", "needs-changes", "withdrawn"] },
-          "supersedes": { "minLength": 1, "type": "string" },
-          "targetMessageId": { "minLength": 1, "type": "string" },
-          "version": { "minimum": 1, "type": "integer" }
-        },
-        "required": ["id", "author", "at", "version", "targetMessageId", "resources", "status", "reason"],
-        "type": "object"
-      },
-      "maxItems": 256,
-      "type": "array"
-    },
-    "handoff": {
-      "anyOf": [
-        {
-          "additionalProperties": false,
-          "properties": {
-            "epoch": { "minimum": 1, "type": "integer" },
-            "requestedAt": { "format": "date-time", "type": "string" },
-            "requestedBy": { "minLength": 1, "type": "string" },
-            "targetConversationId": { "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }] }
-          },
-          "required": ["requestedAt", "requestedBy"],
-          "type": "object"
-        },
-        { "type": "null" }
-      ]
-    },
-    "kind": { "enum": ["question", "note", "explanation"] },
-    "lastHandoffEpoch": { "minimum": 1, "type": "integer" },
-    "messages": {
-      "items": {
-        "additionalProperties": false,
-        "properties": {
-          "at": { "format": "date-time", "type": "string" },
-          "author": { "maxLength": 128, "minLength": 1, "type": "string" },
-          "draft": {
-            "additionalProperties": false,
-            "properties": {
-              "sha256": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-              "source": {
-                "oneOf": [
-                  _s_a20f97c52b,
-                  {
-                    "additionalProperties": false,
-                    "properties": { "kind": { "const": "inline" } },
-                    "required": ["kind"],
-                    "type": "object"
-                  }
-                ]
-              },
-              "text": { "maxLength": 1048576, "type": "string" }
-            },
-            "required": ["source", "sha256", "text"],
-            "type": "object"
-          },
-          "editedAt": { "format": "date-time", "type": "string" },
-          "id": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-          "replyTo": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-          "resources": _s_e60e39d986
-        },
-        "required": ["id", "author", "at", "draft"],
-        "type": "object"
-      },
-      "maxItems": 256,
-      "minItems": 1,
-      "type": "array"
-    },
-    "pinned": { "type": "boolean" },
-    "reads": {
-      "items": {
-        "additionalProperties": false,
-        "properties": {
-          "at": { "format": "date-time", "type": "string" },
-          "principal": { "minLength": 1, "type": "string" },
-          "versionRead": { "minimum": 1, "type": "integer" }
-        },
-        "required": ["principal", "at", "versionRead"],
-        "type": "object"
-      },
-      "maxItems": 128,
-      "type": "array"
-    },
-    "receipt": _s_68ad445c3e,
-    "receipts": _s_86df14bee8,
-    "retainedFromVersion": { "minimum": 1, "type": "integer" },
-    "source": {
-      "oneOf": [
-        {
-          "additionalProperties": true,
-          "properties": { "kind": { "const": "table" }, "resource": _s_1056da899c },
-          "required": ["kind", "resource"],
-          "type": "object"
-        },
-        {
-          "additionalProperties": true,
-          "properties": {
-            "from": { "minimum": 0, "type": "integer" },
-            "kind": { "const": "document" },
-            "sha256": { "type": "string" },
-            "source": { "type": "object" },
-            "text": { "type": "string" },
-            "to": { "minimum": 0, "type": "integer" }
-          },
-          "required": ["kind", "source", "from", "to", "text", "sha256"],
-          "type": "object"
-        },
-        {
-          "additionalProperties": true,
-          "properties": { "kind": { "const": "resource" }, "metadata": { "type": "object" }, "resource": _s_1056da899c },
-          "required": ["kind", "resource", "metadata"],
-          "type": "object"
-        },
-        {
-          "additionalProperties": true,
-          "properties": { "figure": { "type": "object" }, "kind": { "const": "figure" } },
-          "required": ["kind", "figure"],
-          "type": "object"
-        },
-        {
-          "additionalProperties": true,
-          "properties": { "kind": { "const": "media" }, "region": _s_3fefa0745a, "resource": _s_1056da899c },
-          "required": ["kind", "resource", "region"],
-          "type": "object"
-        }
-      ]
-    },
-    "sourceStatus": _s_d896778a83,
-    "status": { "enum": ["open", "resolved"] },
-    "version": { "minimum": 1, "type": "integer" }
-  },
-  "required": ["annotationId", "version", "anchor", "source", "messages", "receipts", "retainedFromVersion"],
-  "type": "object"
-};
 const _s_16ed0377af: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -1046,6 +685,17 @@ const _s_3bdb02e166: unknown = {
   "required": ["list", "read"],
   "type": "object"
 };
+const _s_3fefa0745a: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "height": { "maximum": 1, "minimum": 0, "type": "number" },
+    "width": { "maximum": 1, "minimum": 0, "type": "number" },
+    "x": { "maximum": 1, "minimum": 0, "type": "number" },
+    "y": { "maximum": 1, "minimum": 0, "type": "number" }
+  },
+  "required": ["x", "y", "width", "height"],
+  "type": "object"
+};
 const _s_454fd112fb: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -1420,6 +1070,18 @@ const _s_6359516787: unknown = {
   "required": ["taskId", "submissionId", "query"],
   "type": "object"
 };
+const _s_68ad445c3e: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "at": { "format": "date-time", "type": "string" },
+    "author": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+    "changeId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+    "requestDigest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+    "version": { "minimum": 1, "type": "integer" }
+  },
+  "required": ["changeId", "requestDigest", "author", "version", "at"],
+  "type": "object"
+};
 const _s_9ef701e5ec: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -1532,6 +1194,7 @@ const _s_82c3e96b38: unknown = {
   "required": ["taskVersion", "targetBindingId"],
   "type": "object"
 };
+const _s_86df14bee8: unknown = { "items": _s_68ad445c3e, "maxItems": 256, "minItems": 1, "type": "array" };
 const _s_d7eafb944c: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -2121,6 +1784,344 @@ const _s_d3e1a15b47: unknown = [
   "request",
   "plan"
 ];
+const _s_f2069dfa2c: unknown = {
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "properties": {
+        "documentId": { "minLength": 1, "type": "string" },
+        "from": { "minimum": 0, "type": "integer" },
+        "kind": { "const": "document" },
+        "lines": { "items": { "minimum": 1, "type": "integer" }, "maxItems": 2, "minItems": 2, "type": "array" },
+        "path": { "maxLength": 4096, "minLength": 1, "type": "string" },
+        "quote": {
+          "additionalProperties": false,
+          "properties": {
+            "exact": { "maxLength": 400, "type": "string" },
+            "prefix": { "maxLength": 64, "type": "string" },
+            "sha256": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+            "suffix": { "maxLength": 64, "type": "string" }
+          },
+          "required": ["exact"],
+          "type": "object"
+        },
+        "to": { "minimum": 0, "type": "integer" },
+        "version": { "minimum": 1, "type": "integer" }
+      },
+      "required": ["kind", "documentId", "version", "from", "to"],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "columns": {
+          "items": { "minLength": 1, "type": "string" },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "entities": {
+          "items": { "minLength": 1, "type": "string" },
+          "maxItems": 1024,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "filter": {
+          "additionalProperties": false,
+          "properties": {
+            "column": { "minLength": 1, "type": "string" },
+            "op": { "enum": ["eq", "neq", "lt", "gt", "contains", "isNull"] },
+            "value": { "type": ["string", "number", "boolean", "null"] }
+          },
+          "required": ["column", "op"],
+          "type": "object"
+        },
+        "kind": { "const": "table" },
+        "path": { "maxLength": 4096, "minLength": 1, "type": "string" },
+        "resource": _s_1056da899c,
+        "rowSnapshots": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "index": { "minimum": 0, "type": "integer" },
+              "label": { "maxLength": 256, "type": "string" },
+              "signature": { "maxLength": 4096, "minLength": 1, "type": "string" },
+              "values": { "additionalProperties": { "type": ["string", "number", "boolean", "null"] }, "type": "object" }
+            },
+            "required": ["index", "signature"],
+            "type": "object"
+          },
+          "maxItems": 128,
+          "minItems": 1,
+          "type": "array"
+        },
+        "target": { "enum": ["rows", "columns", "cells", "filter"] }
+      },
+      "required": ["kind", "resource"],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "bbox": _s_3fefa0745a,
+        "entities": {
+          "additionalProperties": false,
+          "properties": {
+            "keyColumn": { "minLength": 1, "type": "string" },
+            "values": {
+              "items": { "minLength": 1, "type": "string" },
+              "maxItems": 1024,
+              "minItems": 1,
+              "type": "array"
+            }
+          },
+          "required": ["keyColumn", "values"],
+          "type": "object"
+        },
+        "figure": {
+          "additionalProperties": false,
+          "properties": {
+            "cellId": { "minLength": 1, "type": "string" },
+            "path": { "maxLength": 4096, "minLength": 1, "type": "string" },
+            "plot": { "minimum": 1, "type": "integer" },
+            "sha256": { "pattern": "^[a-f0-9]{64}$", "type": "string" }
+          },
+          "required": [],
+          "type": "object"
+        },
+        "kind": { "const": "figure" },
+        "label": { "maxLength": 200, "type": "string" },
+        "layer": { "minimum": 0, "type": "integer" },
+        "marks": { "items": { "minLength": 1, "type": "string" }, "maxItems": 5000, "type": "array" }
+      },
+      "required": ["kind", "figure"],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "media" },
+        "label": { "maxLength": 200, "type": "string" },
+        "path": { "maxLength": 4096, "minLength": 1, "type": "string" },
+        "region": _s_3fefa0745a,
+        "resource": _s_1056da899c
+      },
+      "required": ["kind", "resource", "region"],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "resource" },
+        "path": { "maxLength": 4096, "minLength": 1, "type": "string" },
+        "resource": _s_1056da899c
+      },
+      "required": ["kind", "resource"],
+      "type": "object"
+    }
+  ]
+};
+const _s_e60e39d986: unknown = { "items": _s_1056da899c, "maxItems": 16, "type": "array", "uniqueItems": true };
+const _s_d896778a83: unknown = {
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "properties": {
+        "anchoredVersion": { "minimum": 1, "type": "integer" },
+        "currentVersion": { "minimum": 1, "type": "integer" },
+        "state": { "enum": ["same-version", "version-differs"] }
+      },
+      "required": ["state", "currentVersion", "anchoredVersion"],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": { "state": { "const": "same-version" } },
+      "required": ["state"],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": { "state": { "const": "snapshot-retained" } },
+      "required": ["state"],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": { "snapshot": { "const": "retained" }, "state": { "const": "source-unavailable" } },
+      "required": ["state", "snapshot"],
+      "type": "object"
+    }
+  ]
+};
+const _s_d7046da68c: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "anchor": _s_f2069dfa2c,
+    "annotationId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+    "claim": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "claimedAt": { "format": "date-time", "type": "string" },
+            "expiresAt": { "format": "date-time", "type": "string" },
+            "label": { "maxLength": 128, "minLength": 1, "type": "string" },
+            "principal": { "minLength": 1, "type": "string" },
+            "ttlMs": { "maximum": 900000, "minimum": 1000, "type": "integer" }
+          },
+          "required": ["principal", "claimedAt", "expiresAt"],
+          "type": "object"
+        },
+        { "type": "null" }
+      ]
+    },
+    "decisions": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "at": { "type": "string" },
+          "author": { "minLength": 1, "type": "string" },
+          "draft": { "type": "object" },
+          "id": { "minLength": 1, "type": "string" },
+          "reason": { "type": "string" },
+          "resources": _s_e60e39d986,
+          "status": { "enum": ["accepted", "needs-changes", "withdrawn"] },
+          "supersedes": { "minLength": 1, "type": "string" },
+          "targetMessageId": { "minLength": 1, "type": "string" },
+          "version": { "minimum": 1, "type": "integer" }
+        },
+        "required": ["id", "author", "at", "version", "targetMessageId", "resources", "status", "reason"],
+        "type": "object"
+      },
+      "maxItems": 256,
+      "type": "array"
+    },
+    "handoff": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "epoch": { "minimum": 1, "type": "integer" },
+            "requestedAt": { "format": "date-time", "type": "string" },
+            "requestedBy": { "minLength": 1, "type": "string" },
+            "targetConversationId": { "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }] }
+          },
+          "required": ["requestedAt", "requestedBy"],
+          "type": "object"
+        },
+        { "type": "null" }
+      ]
+    },
+    "kind": { "enum": ["question", "note", "explanation"] },
+    "lastHandoffEpoch": { "minimum": 1, "type": "integer" },
+    "messages": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "at": { "format": "date-time", "type": "string" },
+          "author": { "maxLength": 128, "minLength": 1, "type": "string" },
+          "draft": {
+            "additionalProperties": false,
+            "properties": {
+              "sha256": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+              "source": {
+                "oneOf": [
+                  _s_a20f97c52b,
+                  {
+                    "additionalProperties": false,
+                    "properties": { "kind": { "const": "inline" } },
+                    "required": ["kind"],
+                    "type": "object"
+                  }
+                ]
+              },
+              "text": { "maxLength": 1048576, "type": "string" }
+            },
+            "required": ["source", "sha256", "text"],
+            "type": "object"
+          },
+          "editedAt": { "format": "date-time", "type": "string" },
+          "id": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+          "replyTo": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+          "resources": _s_e60e39d986
+        },
+        "required": ["id", "author", "at", "draft"],
+        "type": "object"
+      },
+      "maxItems": 256,
+      "minItems": 1,
+      "type": "array"
+    },
+    "pinned": { "type": "boolean" },
+    "reads": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "at": { "format": "date-time", "type": "string" },
+          "principal": { "minLength": 1, "type": "string" },
+          "versionRead": { "minimum": 1, "type": "integer" }
+        },
+        "required": ["principal", "at", "versionRead"],
+        "type": "object"
+      },
+      "maxItems": 128,
+      "type": "array"
+    },
+    "receipt": _s_68ad445c3e,
+    "receipts": _s_86df14bee8,
+    "retainedFromVersion": { "minimum": 1, "type": "integer" },
+    "source": {
+      "oneOf": [
+        {
+          "additionalProperties": true,
+          "properties": { "kind": { "const": "table" }, "resource": _s_1056da899c },
+          "required": ["kind", "resource"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "properties": {
+            "from": { "minimum": 0, "type": "integer" },
+            "kind": { "const": "document" },
+            "sha256": { "type": "string" },
+            "source": { "type": "object" },
+            "text": { "type": "string" },
+            "to": { "minimum": 0, "type": "integer" }
+          },
+          "required": ["kind", "source", "from", "to", "text", "sha256"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "properties": { "kind": { "const": "resource" }, "metadata": { "type": "object" }, "resource": _s_1056da899c },
+          "required": ["kind", "resource", "metadata"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "properties": { "figure": { "type": "object" }, "kind": { "const": "figure" } },
+          "required": ["kind", "figure"],
+          "type": "object"
+        },
+        {
+          "additionalProperties": true,
+          "properties": { "kind": { "const": "media" }, "region": _s_3fefa0745a, "resource": _s_1056da899c },
+          "required": ["kind", "resource", "region"],
+          "type": "object"
+        }
+      ]
+    },
+    "sourceStatus": _s_d896778a83,
+    "stance": { "enum": ["revise", "audit", "protect", "compare"] },
+    "status": { "enum": ["open", "resolved"] },
+    "version": { "minimum": 1, "type": "integer" }
+  },
+  "required": ["annotationId", "version", "anchor", "source", "messages", "receipts", "retainedFromVersion"],
+  "type": "object"
+};
 const _s_da6fb2abb5: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -3727,6 +3728,7 @@ export const ownerContracts: OwnerContractSnapshot = {
             "kind": { "enum": ["question", "note", "explanation"] },
             "pinned": { "type": "boolean" },
             "resources": _s_e60e39d986,
+            "stance": { "enum": ["revise", "audit", "protect", "compare"] },
             "text": { "maxLength": 32768, "minLength": 1, "type": "string" }
           },
           "required": ["annotationId", "expectedVersion", "changeId", "anchor"],
@@ -3823,6 +3825,7 @@ export const ownerContracts: OwnerContractSnapshot = {
               ]
             },
             "pinned": { "type": "boolean" },
+            "stance": { "anyOf": [{ "enum": ["revise", "audit", "protect", "compare"] }, { "type": "null" }] },
             "status": { "enum": ["open", "resolved"] }
           },
           "required": ["annotationId", "expectedVersion", "changeId"],
@@ -3830,8 +3833,8 @@ export const ownerContracts: OwnerContractSnapshot = {
         }
       },
       "outputs": {
-        "annotation.create": _s_130c0a0e40,
-        "annotation.decide": _s_130c0a0e40,
+        "annotation.create": _s_d7046da68c,
+        "annotation.decide": _s_d7046da68c,
         "annotation.delete": {
           "additionalProperties": false,
           "properties": {
@@ -3841,10 +3844,10 @@ export const ownerContracts: OwnerContractSnapshot = {
           "required": ["annotationId", "deleted"],
           "type": "object"
         },
-        "annotation.list": { "items": _s_130c0a0e40, "type": "array" },
-        "annotation.read": _s_130c0a0e40,
-        "annotation.reply": _s_130c0a0e40,
-        "annotation.update": _s_130c0a0e40
+        "annotation.list": { "items": _s_d7046da68c, "type": "array" },
+        "annotation.read": _s_d7046da68c,
+        "annotation.reply": _s_d7046da68c,
+        "annotation.update": _s_d7046da68c
       }
     },
     "console": {
@@ -5106,10 +5109,10 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.5.2",
       "entry": "./contract",
       "entryPath": "@rho-workspace/plugin-annotations/dist/contract.js",
-      "entrySha256": "886a3e9af80eb63af353e463ee8ea230b2a834ded699ab4e705e9ea20163ac16",
+      "entrySha256": "409719f35103023daeb993d59ad7a48f3749f9a5da654634552667ea37503954",
       "exports": {
-        "inputs": "468781562ea45d42f56eef95efd3ff66d4553f4b23a6bf3c80edb2cb0c4848e0",
-        "outputs": "1b1dc8584b1502b65e4ee699e7e3cb1e9308d1c74cf095d943f73e60597c4084"
+        "inputs": "b5b311a3c6bbc26912a369024db7cd3d7413a1a0d6907956bf0c054b27c0735e",
+        "outputs": "7ae2c76e31fddec8963c109596fdcb862108abca05ec0b8e70b5c6b069eb6450"
       }
     },
     "console": {

@@ -80,9 +80,67 @@ async function writeConversationJson(file: string, value: unknown) {
 // Rho holds user messages and their original identities. The selected Agent plugin
 // owns the connection, native session and protocol. Reads never start a driver.
 // A new Claude Code session opens in Manual mode unless the person's Claude settings name another.
-// Rho prefers Auto ("Claude handles permission decisions"); a mode chosen in Rho or in those
-// settings stays, and a model without Auto falls back to Accept edits with the adapter's warning.
-const claudePreferred = { mode: { value: 'auto', replaces: ['default'] } };
+// Rho prefers Auto ("Claude handles permission decisions") on official Anthropic endpoints with
+// default settings, and falls back to Accept edits on custom third-party gateways (where Anthropic's
+// Auto-Mode safety classifier is unavailable) or when Claude settings explicitly configure dontAsk.
+const OFFICIAL_ANTHROPIC_BASE_RE = /^https:\/\/api\.anthropic\.com(?::443)?(?:\/.*)?$/i;
+
+function readClaudeDefaultMode(cwd?: string, env: NodeJS.ProcessEnv = process.env): string | null {
+  const home = env.HOME || homedir();
+  const candidates = [
+    ...(cwd ? [path.join(cwd, '.claude', 'settings.local.json'), path.join(cwd, '.claude', 'settings.json')] : []),
+    path.join(home, '.claude', 'settings.json'),
+  ];
+  for (const file of candidates) {
+    try {
+      const parsed = JSON.parse(readFileSync(file, 'utf8'));
+      const mode = parsed?.permissions?.defaultMode;
+      if (typeof mode === 'string' && mode.trim()) return mode.trim();
+    } catch {
+      // Missing or unreadable settings file; continue checking lower-precedence files.
+    }
+  }
+  return null;
+}
+
+export function resolveClaudePreferred(
+  options: { env?: NodeJS.ProcessEnv; cwd?: string } = {},
+): Record<string, { value: string | boolean; replaces: Array<string | boolean>; fallback?: string | boolean }> {
+  const env = options.env ?? process.env;
+  const override = env.RHO_CLAUDE_PREFERRED_MODE?.trim();
+  if (override) {
+    return override === 'none' ? {} : { mode: { value: override, replaces: ['default'], fallback: 'acceptEdits' } };
+  }
+  const baseUrl = (env.ANTHROPIC_BASE_URL ?? '').trim();
+  if (baseUrl && !OFFICIAL_ANTHROPIC_BASE_RE.test(baseUrl)) {
+    return { mode: { value: 'acceptEdits', replaces: ['default'] } };
+  }
+  const configuredDefault = readClaudeDefaultMode(options.cwd, env);
+  if (configuredDefault === 'bypassPermissions') return {};
+  if (configuredDefault === 'dontAsk' || configuredDefault === 'acceptEdits') {
+    return { mode: { value: 'acceptEdits', replaces: ['default'] } };
+  }
+  return { mode: { value: 'auto', replaces: ['default'], fallback: 'acceptEdits' } };
+}
+
+export type DescribePolicy = 'live' | 'on-turn-settle' | 'facts-only';
+const DESCRIBE_POLICIES = new Set<DescribePolicy>(['live', 'on-turn-settle', 'facts-only']);
+
+export function resolveDescribePolicy(options: {
+  settings?: { enabled?: boolean; policy?: DescribePolicy };
+  env?: NodeJS.ProcessEnv;
+  hasLiveBrowser?: boolean;
+  hasUiContext?: boolean;
+  customTimings?: boolean;
+}): DescribePolicy {
+  const envPolicy = options.env?.RHO_DESCRIBE_POLICY?.trim() as DescribePolicy | undefined;
+  if (envPolicy && DESCRIBE_POLICIES.has(envPolicy)) return envPolicy;
+  if (options.settings?.enabled === false) return 'facts-only';
+  if (options.settings?.policy && DESCRIBE_POLICIES.has(options.settings.policy)) return options.settings.policy;
+  if (!options.customTimings && options.hasLiveBrowser === false && !options.hasUiContext) return 'facts-only';
+  if (!options.customTimings) return 'on-turn-settle';
+  return 'live';
+}
 export const conversationLimits = {
   // Per-message interface observations: omit and count extra views; refuse an
   // observation still larger than the byte budget before sending the message.
@@ -302,7 +360,7 @@ type Choices = Record<string, string | boolean>;
 interface Offered { at: string; source: 'check' | 'conversation'; adapter: { name: string; version?: string } | null; options: ConfigOption[]; omitted: number }
 // The person's Agent and settings for new conversations, kept by this service for every project.
 // `describe`: whether a model describes the files a message writes (on unless switched off).
-interface AgentSettings { format: 1; version: number; updatedAt: string | null; backend: Backend | null; choices: Partial<Record<Backend, Choices>>; offered: Partial<Record<Backend, Offered>>; describe?: { enabled: boolean }; added?: AddedAgent[] }
+interface AgentSettings { format: 1; version: number; updatedAt: string | null; backend: Backend | null; choices: Partial<Record<Backend, Choices>>; offered: Partial<Record<Backend, Offered>>; describe?: { enabled: boolean; policy?: DescribePolicy }; added?: AddedAgent[] }
 const blankSettings = (): AgentSettings => ({ format: 1, version: 0, updatedAt: null, backend: null, choices: {}, offered: {} });
 type AcpDriver = Pick<ClaudeAcpConversation, 'configure' | 'inspect' | 'connected'>;
 const acpDriver = (driver: AgentConversation | undefined): driver is AgentConversation & AcpDriver => !!driver && 'configure' in driver;
@@ -346,6 +404,8 @@ export interface ConversationPorts {
   modelFacts?(model: string): Promise<{ images: boolean; listed: string } | null>;
   // Whether the project's live R and Python sessions are selected, which the session is told about.
   notebook?(): boolean;
+  // Whether at least one live browser tab is currently connected to this project (gates background LLM file descriptions).
+  hasLiveBrowser?(projectId: string): boolean;
   // Shared project-level write barrier with RhoService so conversation writes and workspace.restore
   // serialize on one lock/epoch authority without duplicating separate Map queues.
   barrier?: ProjectWriteBarrier;
@@ -1143,6 +1203,7 @@ export class Conversations {
     const common = { cwd: project.root, mcpServers: [], limits: this.limits };
     const command = generic(backend) ? this.commandOf(backend, await this.readSettings()) : undefined;
     requireThat(!generic(backend) || command, 'unavailable', backend === 'acp' ? 'No ACP command was named when Rho started.' : 'That Agent is not added in Rho.');
+    const claudePreferred = resolveClaudePreferred({ env: { ...process.env, ...this.config.claudeAcp?.env }, cwd: project.root });
     const driver = backend === 'codex-acp' ? new CodexAcpConversation({ ...this.config.codexAcp, ...common, codex: this.config.codex }) : command ? new GenericAcpConversation({ ...common, command }) : new ClaudeAcpConversation({ preferred: claudePreferred, ...this.config.claudeAcp, ...common, claude: this.binary });
     let found: Awaited<ReturnType<typeof driver.inspect>>;
     try { found = await driver.inspect(); }
@@ -1398,6 +1459,7 @@ export class Conversations {
       // A conversation started before Rho kept its ACP command uses the one named at this start.
       const command = generic(c.backend) ? c.acpCommand ?? (c.backend === 'acp' ? this.config.acpCommand : undefined) : undefined;
       requireThat(!generic(c.backend) || command, 'unavailable', 'This conversation\'s ACP Agent was named when Rho started, and this start names none. Start Rho with the same --acp-command to continue it.');
+      const claudePreferred = resolveClaudePreferred({ env: { ...process.env, ...this.config.claudeAcp?.env }, cwd: project.root });
       const driver = c.backend === 'codex-acp'
         ? new CodexAcpConversation({ ...this.config.codexAcp, ...common, codex: this.config.codex })
         : c.backend === 'claude-acp'
@@ -1558,14 +1620,24 @@ export class Conversations {
     if (live.describing) return live.describing;
     const { project } = live;
     live.describing = (async () => {
-      // The person's switch, read once per check: off keeps the facts and asks no model.
-      const enabled = (await this.readSettings().catch(() => blankSettings())).describe?.enabled !== false;
+      // The person's switch & policy, read once per check: `facts-only` keeps deterministic byte facts
+      // with zero background LLM spend; `on-turn-settle` keeps facts live and writes model sentences
+      // once when the turn settles; `live` polls during the turn.
+      const settings = await this.readSettings().catch(() => blankSettings());
+      const customTimings = this.describing.everyMs < describeLimits.everyMs || this.describing.settleMs < describeLimits.settleMs;
+      const policy = resolveDescribePolicy({
+        settings: settings.describe,
+        env: process.env,
+        hasLiveBrowser: this.ports.hasLiveBrowser ? this.ports.hasLiveBrowser(project.id) : undefined,
+        hasUiContext: Boolean(live.turn.uiContext),
+        customTimings,
+      });
       const changes = final ? live.turn.files?.changed ?? [] : compare(live.before!, await disk(project.root, this.limits.maxComparedFiles), this.limits.maxChangedFiles).changed;
-      for (const change of changes) if (change.change !== 'removed' && change.modifiedAt) await this.describeFile(live, change, final, enabled).catch(() => {});
+      for (const change of changes) if (change.change !== 'removed' && change.modifiedAt) await this.describeFile(live, change, final, policy).catch(() => {});
     })().catch(() => {}).finally(() => { live.describing = undefined; });
     return live.describing;
   }
-  private async describeFile(live: Live, change: FileChange, final: boolean, enabled: boolean) {
+  private async describeFile(live: Live, change: FileChange, final: boolean, policy: DescribePolicy) {
     const { project, conversation: c, turn } = live, file = change.path, limits = this.describing;
     if (!describable(file) || file === projectNotesPath || file.startsWith('@') || privateEvidencePath(file)) return;
     if (!final && Date.now() - Date.parse(change.modifiedAt!) < limits.settleMs) return;
@@ -1591,8 +1663,9 @@ export class Conversations {
       this.schedule(project, c);
     }
     if (record.sentence && (record.sentence.version === record.version || record.sentence.facts === record.facts) || this.writing.has(key)) return;
+    if (policy === 'on-turn-settle' && !final) return;
     const given = shown.get(file)!;
-    const reason = !enabled ? 'Descriptions by a model are switched off; the facts are kept.'
+    const reason = policy === 'facts-only' ? 'Descriptions by a model are switched off or paused (facts-only policy); the facts are kept.'
       : c.backend === 'codex-acp' ? 'Descriptions are written with Claude Code; this session\'s Agent is Codex.'
       : generic(c.backend) ? 'Descriptions are written with Claude Code; this session\'s Agent is another ACP Agent.'
       : !this.ports.describe ? 'No model is set up to describe files.' : null;

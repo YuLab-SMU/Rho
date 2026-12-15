@@ -4,6 +4,7 @@ import { buildHashFragment } from '../capture/browser.js';
 import { CaptureError } from '../capture/types.js';
 import type { Project } from '../state.js';
 import { VisualRenderer } from './renderer.js';
+import { buildAgentScanSheet, type AgentScanContext } from './scan.js';
 import { sanitizeAndBoundTree, VisualSessionStore } from './session-store.js';
 import {
   visualLimits,
@@ -14,12 +15,28 @@ import {
   type VisualMode,
   type VisualReadInput,
   type VisualReadOutput,
+  type VisualScanPreset,
   type VisualSessionRecord,
   type VisualSessionSyncInput,
   type VisualSessionSyncOutput,
   type VisualTarget,
   type VisualTree,
 } from './types.js';
+
+export function normalizeVisualNote(raw?: string): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const compact = raw.replace(/[\r\n\t\x00-\x1f\x7f]+/g, ' ').trim();
+  if (!compact) return undefined;
+  // Preserve exact sticky-note annotation IDs verbatim so WebUI anchor focus stays intact.
+  if (/^[A-Za-z0-9._:@-]{1,128}$/.test(compact)) return compact;
+  // Normalize free-form Agent scan labels/sentences into a safe, bounded single-line slug.
+  const slug = compact
+    .replace(/[^\p{L}\p{N}._:@-]+/gu, '-')
+    .replace(/-{2,}/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 128);
+  return slug || 'note';
+}
 
 function hasExplicitNavigationOverride(input: VisualReadInput): boolean {
   return Boolean(
@@ -70,6 +87,7 @@ export class VisualLensService {
     baseUrl: string,
     project: Project,
     input: VisualReadInput,
+    scanContext?: AgentScanContext,
   ): Promise<VisualReadOutput> {
     const started = Date.now();
     const rootExists = await fs.stat(project.root).then(s => s.isDirectory(), () => false);
@@ -80,12 +98,121 @@ export class VisualLensService {
       { projectId: project.id, missingRoot: true },
     );
 
-    const mode: VisualMode = input.mode ?? 'both';
+    const mode: VisualMode = input.mode ?? (input.preset || input.targets?.length ? 'scan' : 'both');
     const requestedTarget: VisualTarget = input.target ?? 'live';
     const format: VisualImageFormat = input.format ?? 'webp';
     const maxWidth = input.maxWidth ?? this.limits.defaultWidth;
+    const normalizedNote = normalizeVisualNote(input.note);
 
     const { status: liveSession, record: liveRecord } = this.sessions.latest(project.id);
+
+    // Agent-Dedicated High-Density Visual Scan Surface (Dual-Track: Warm Chromium HTML sheet
+    // with zero-Chromium Python PIL / pure-Node SVG fast path for minimal offline containers).
+    if (mode === 'scan') {
+      requireThat(
+        process.env.RHO_DISABLE_VISUAL_SCAN !== '1',
+        'unavailable',
+        'Agent visual scan contact sheet (mode="scan") is disabled in this environment (RHO_DISABLE_VISUAL_SCAN=1). Use mode="both", "shot", or "tree" to inspect the WebUI instead.',
+      );
+      const preset: VisualScanPreset = input.preset ?? 'delta';
+      const scanAddressSummary = {
+        page: 'agent-scan',
+        workspace: input.workspace ?? liveRecord?.address.workspace ?? null,
+        conversationId: input.conversationId ?? liveRecord?.address.conversationId ?? null,
+        panel: null,
+        replayAt: null,
+        chrome: 'stage' as const,
+        view: null,
+        note: normalizedNote ?? null,
+        lines: null,
+        hash: `#/projects/${encodeURIComponent(project.id)}/agent-scan?preset=${preset}`,
+      };
+      const built = await buildAgentScanSheet({
+        projectRoot: project.root,
+        preset,
+        targets: input.targets,
+        format,
+        context: scanContext,
+      });
+
+      const scanViewport = {
+        width: Math.min(this.limits.maxWidth, Math.max(640, Math.round(input.viewport?.width ?? 1536))),
+        height: Math.min(this.limits.maxHeight, Math.max(480, Math.round(input.viewport?.height ?? 1024))),
+        dpr: Math.min(this.limits.maxDpr, Math.max(1, Number(input.dpr ?? 1))),
+      };
+
+      // Track 1: Warm Chromium zero-chrome contact sheet (unless target="node" forces zero-browser path).
+      if (requestedTarget !== 'node') {
+        try {
+          const rendered = await this.renderer.renderHtml({
+            html: built.html,
+            viewport: scanViewport,
+            format,
+            maxWidth: Math.max(maxWidth, 1536),
+          });
+          if (rendered.image) {
+            return {
+              mode: 'scan',
+              source: 'agent-scan-chromium',
+              pixelSource: 'agent-scan-chromium',
+              capturedAt: now(),
+              renderMs: Date.now() - started,
+              settled: true,
+              partial: false,
+              address: scanAddressSummary,
+              liveSession,
+              scan: { ...built.scan, renderer: 'chromium-sheet' },
+              image: rendered.image,
+              diagnostics: {
+                browser: rendered.browserName,
+                warmHit: rendered.warmHit,
+                pageErrors: [],
+                consoleErrors: [],
+                httpErrorsTotal: 0,
+              },
+            };
+          }
+        } catch (error) {
+          // Gracefully degrade to Track 2 when Chromium is missing or busy.
+          if (!(error instanceof CaptureError) || !['browser_missing', 'busy', 'failed'].includes(error.kind)) {
+            throw error;
+          }
+        }
+      }
+
+      // Track 2: Zero-Chromium Python PIL contact-sheet rasterizer (works in offline Docker containers).
+      const pilImage = await built.rasterFallback();
+      if (pilImage) {
+        return {
+          mode: 'scan',
+          source: 'agent-scan-node',
+          pixelSource: 'agent-scan-pil',
+          capturedAt: now(),
+          renderMs: Date.now() - started,
+          settled: true,
+          partial: false,
+          address: scanAddressSummary,
+          liveSession,
+          scan: { ...built.scan, renderer: 'python-pil-sheet' },
+          image: pilImage,
+        };
+      }
+
+      // Track 2b: Pure-Node structured scan + SVG contact sheet fallback (zero external dependencies).
+      return {
+        mode: 'scan',
+        source: 'agent-scan-node',
+        pixelSource: 'node-svg',
+        capturedAt: now(),
+        renderMs: Date.now() - started,
+        settled: true,
+        partial: false,
+        imageOmittedReason: 'No Chromium or Python Pillow rasterizer available; structured Agent scan metadata and fiducial diagnostics returned.',
+        address: scanAddressSummary,
+        liveSession,
+        scan: { ...built.scan, renderer: 'node-svg-sheet' },
+      };
+    }
     const hasOverride = hasExplicitNavigationOverride(input);
     const useLiveHydration = requestedTarget !== 'headless' && liveRecord !== null;
     const mergeLiveWindows = (base: VisualTree): VisualTree => {
@@ -129,7 +256,7 @@ export class VisualLensService {
           : {}),
       chrome: input.chrome ?? liveAddr?.chrome ?? 'full',
       ...(input.view ?? liveAddr?.activeViewId ? { view: input.view ?? liveAddr?.activeViewId } : {}),
-      ...(input.note ?? liveAddr?.note ? { note: input.note ?? liveAddr?.note } : {}),
+      ...(normalizedNote ?? liveAddr?.note ? { note: normalizedNote ?? liveAddr?.note } : {}),
       ...(input.lines ?? liveAddr?.lines ? { lines: input.lines ?? liveAddr?.lines } : {}),
     };
 

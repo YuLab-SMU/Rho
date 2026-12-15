@@ -15,6 +15,8 @@ import type { RuntimeHosts } from '../runtime-hosts.js';
 import type { Principal, Project } from '../state.js';
 import type { PathScope } from '../work-graph.js';
 import type { LiveProjectPorts } from './service.js';
+import { extractPersonPerspective } from '../perspective.js';
+import type { VisualLensService } from '../visual/service.js';
 
 export interface UnifiedGraphPortsOptions {
   // Optional live RhoService collaborators. When omitted (cold CLI), every port reads
@@ -23,6 +25,7 @@ export interface UnifiedGraphPortsOptions {
   hosts?: RuntimeHosts;
   conversations?: Conversations;
   principals?: readonly Principal[];
+  visualLens?: VisualLensService;
   readColdAgentLabels?: () => Promise<Record<string, string>>;
 }
 
@@ -33,10 +36,16 @@ export function createProjectGraphPorts(
   project: PathScope & { id: string; name?: string },
   options: UnifiedGraphPortsOptions = {},
 ): LiveProjectPorts {
-  const { plugins, hosts, conversations, principals, readColdAgentLabels } = options;
+  const { plugins, hosts, conversations, principals, visualLens, readColdAgentLabels } = options;
   const projectObj = project as Project;
 
   return {
+    ...(visualLens ? {
+      readPersonPerspective: () => {
+        const latest = visualLens.sessions.latest(project.id);
+        return extractPersonPerspective(latest.record, latest.status.connected);
+      },
+    } : {}),
     ...(conversations ? {
       readConversations: async () => {
         const [active, trashed] = await Promise.all([

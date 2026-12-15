@@ -1,0 +1,389 @@
+import type { OpenAnnotationSummary } from '@rho-workspace/plugin-annotations';
+import type { ScriptAstSummary } from './work-graph.js';
+import { lineFiles, type WorkLayers } from './work-layers.js';
+import type { VisualSessionRecord } from './visual/types.js';
+
+// Bidirectional Perspective & Empathy Bridge (`PerspectiveBridge`).
+//
+// Projects the human's live Studio/Review perception (open panes, active focus,
+// unseen disk deltas) and static AST lineage partial-propagation risks into
+// bounded, domain-agnostic signals for the external Agent — and mirrors the
+// Agent's exact shared-state projection back to the human (`Agent Lens`).
+//
+// Strict invariants:
+// - Read-only, zero process wakeup, zero LLM calls, <2ms execution budget.
+// - Zero domain/dataset hardcoding: operates solely on file paths, AST read/write
+//   lineage, timestamps, visual session panes, and open annotation stances.
+// - Keeps measured facts separate from advisory suggestions.
+
+export interface PersonViewPane {
+  id: string;
+  component: string;
+  title?: string;
+  path?: string;
+  active?: boolean;
+  empty?: boolean;
+  alerts?: string[];
+}
+
+export interface PersonPerspectiveInput {
+  connected: boolean;
+  page: string | null;
+  workspace: string | null;
+  activeViewId: string | null;
+  updatedAt: string | null;
+  updatedAtMs: number | null;
+  panes: PersonViewPane[];
+  alerts: string[];
+  overflowX?: boolean;
+  truncated?: boolean;
+}
+
+export interface ViewDriftWarning {
+  paneId: string;
+  paneTitle: string;
+  displayedPath: string;
+  newerSiblingPath: string;
+  reason: string;
+}
+
+export interface PartialPropagationRisk {
+  scriptPath: string;
+  upstreamPath: string;
+  downstreamPath: string;
+  upstreamAt: number;
+  downstreamAt: number;
+  reason: string;
+}
+
+export interface LegibilityAudit {
+  flipped: string[];
+  intactK: string[];
+  openOrDeferred: string[];
+  viewDrift: ViewDriftWarning[];
+  partialPropagationRisks: PartialPropagationRisk[];
+}
+
+export interface PerspectiveSummary {
+  person: {
+    connected: boolean;
+    page: string | null;
+    workspace: string | null;
+    activeViewId: string | null;
+    updatedAt: string | null;
+    visiblePanes: PersonViewPane[];
+    unseenOutputs: string[];
+  };
+  legibility: LegibilityAudit;
+}
+
+function normalizePath(p: string | null | undefined): string {
+  return String(p ?? '').replace(/\\/g, '/').replace(/^\.?\//, '').trim();
+}
+
+function extractPanePath(pane: { title?: string; summary?: Record<string, unknown> }): string | undefined {
+  const s = pane.summary ?? {};
+  for (const key of ['path', 'filePath', 'file', 'resourcePath', 'targetPath']) {
+    const v = s[key];
+    if (typeof v === 'string' && v.trim()) return normalizePath(v);
+  }
+  const title = typeof pane.title === 'string' ? pane.title.trim() : '';
+  if (title && /\.[A-Za-z0-9]{1,8}$/.test(title) && !/\s/.test(title)) {
+    return normalizePath(title);
+  }
+  return undefined;
+}
+
+/** Extracts a compact, sanitized human viewport snapshot from VisualSessionStore. */
+export function extractPersonPerspective(
+  record: VisualSessionRecord | null | undefined,
+  connected: boolean,
+): PersonPerspectiveInput | null {
+  if (!record) return null;
+  const tree = record.tree;
+  const panes: PersonViewPane[] = (tree?.panes ?? []).slice(0, 12).map(p => {
+    const path = extractPanePath(p);
+    return {
+      id: p.id,
+      component: p.component,
+      ...(p.title ? { title: p.title.slice(0, 80) } : {}),
+      ...(path ? { path } : {}),
+      ...(p.active ? { active: true } : {}),
+      ...(p.empty ? { empty: true } : {}),
+      ...(p.alerts?.length ? { alerts: p.alerts.slice(0, 4) } : {}),
+    };
+  });
+  return {
+    connected,
+    page: record.address.page ?? tree?.page ?? null,
+    workspace: record.address.workspace ?? tree?.compositionId ?? null,
+    activeViewId: record.address.activeViewId ?? tree?.activeViewId ?? null,
+    updatedAt: record.updatedAt ?? null,
+    updatedAtMs: Number.isFinite(record.updatedAtMs) ? record.updatedAtMs : null,
+    panes,
+    alerts: (tree?.alerts ?? []).slice(0, 6),
+    ...(tree?.overflowX ? { overflowX: true } : {}),
+    ...(tree?.truncated ? { truncated: true } : {}),
+  };
+}
+
+/**
+ * Deterministic AST-based partial-propagation detector:
+ * Walks script `staticReads -> script -> staticWrites` edges and flags cases where
+ * an upstream intermediate artifact is strictly newer (by >= settleMs) than a downstream
+ * artifact that depends on it — catching silent partial overwrites (e.g., recomputing step 02
+ * while leaving downstream step 03 clusters/figures at S0).
+ */
+export function detectPartialPropagationRisks(
+  scriptAst: ReadonlyMap<string, ScriptAstSummary>,
+  diskModifiedMs: ReadonlyMap<string, number>,
+  options: { settleMs?: number; activeModifiedPaths?: ReadonlySet<string>; maxRisks?: number } = {},
+): PartialPropagationRisk[] {
+  const settleMs = options.settleMs ?? 2000;
+  const maxRisks = options.maxRisks ?? 8;
+  if (!scriptAst.size || !diskModifiedMs.size) return [];
+
+  // Identify paths produced by any script (intermediate or derived artifacts) or actively written.
+  const producedPaths = new Set<string>();
+  for (const summary of scriptAst.values()) {
+    for (const w of summary.staticWrites) producedPaths.add(normalizePath(w));
+  }
+
+  // Index known disk paths by normalized full path and unambiguous basename.
+  const byBase = new Map<string, string[]>();
+  for (const rel of diskModifiedMs.keys()) {
+    const clean = normalizePath(rel);
+    const base = clean.split('/').pop() ?? clean;
+    byBase.set(base, [...(byBase.get(base) ?? []), clean]);
+  }
+  const resolveDiskPath = (candidate: string): string | null => {
+    const clean = normalizePath(candidate);
+    if (!clean) return null;
+    if (diskModifiedMs.has(clean)) return clean;
+    if (!clean.includes('/')) {
+      const hits = byBase.get(clean);
+      if (hits && hits.length === 1) return hits[0]!;
+    }
+    return null;
+  };
+
+  const risks: PartialPropagationRisk[] = [];
+  const seen = new Set<string>();
+
+  for (const [scriptPath, summary] of scriptAst.entries()) {
+    const resolvedReads = summary.staticReads
+      .map(resolveDiskPath)
+      .filter((p): p is string => Boolean(p));
+    const resolvedWrites = summary.staticWrites
+      .map(resolveDiskPath)
+      .filter((p): p is string => Boolean(p));
+    if (!resolvedReads.length || !resolvedWrites.length) continue;
+
+    for (const upstream of resolvedReads) {
+      // Only flag upstream artifacts that are either produced by another script or modified
+      // in an active work line — avoids false positives on fresh read-only raw input copies.
+      const isDerivedOrActive = producedPaths.has(upstream) || Boolean(options.activeModifiedPaths?.has(upstream));
+      if (!isDerivedOrActive) continue;
+      const upAt = diskModifiedMs.get(upstream);
+      if (upAt === undefined) continue;
+
+      for (const downstream of resolvedWrites) {
+        if (downstream === upstream) continue;
+        const downAt = diskModifiedMs.get(downstream);
+        if (downAt === undefined) continue;
+        if (upAt > downAt + settleMs) {
+          const key = `${scriptPath}|${upstream}|${downstream}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          risks.push({
+            scriptPath,
+            upstreamPath: upstream,
+            downstreamPath: downstream,
+            upstreamAt: upAt,
+            downstreamAt: downAt,
+            reason: `${upstream} is newer than downstream ${downstream} (linked via ${scriptPath})`,
+          });
+          if (risks.length >= maxRisks) return risks;
+        }
+      }
+    }
+  }
+
+  return risks.sort((a, b) => (b.upstreamAt - b.downstreamAt) - (a.upstreamAt - a.downstreamAt));
+}
+
+function isFigurePath(p: string): boolean {
+  return /\.(?:png|jpe?g|svg|gif|webp|pdf)$/i.test(p);
+}
+
+function isTablePath(p: string): boolean {
+  return /\.(?:csv|tsv|tab|parquet|xlsx)$/i.test(p);
+}
+
+/**
+ * Computes the complete bidirectional PerspectiveSummary from WorkLayers, open notes,
+ * static AST lineage, disk timestamps, and optional live human viewport state.
+ */
+export function buildPerspectiveSummary(options: {
+  layers: WorkLayers;
+  openNotes: ReadonlyArray<OpenAnnotationSummary>;
+  scriptAst: ReadonlyMap<string, ScriptAstSummary>;
+  diskModifiedMs: ReadonlyMap<string, number>;
+  unconsumedInputs: ReadonlyArray<string>;
+  pendingOperationsCount: number;
+  person?: PersonPerspectiveInput | null;
+}): PerspectiveSummary {
+  const { layers, openNotes, scriptAst, diskModifiedMs, unconsumedInputs, pendingOperationsCount, person } = options;
+
+  const root = layers.nodes.get(layers.root);
+  const activeLines = (root?.children ?? [])
+    .map(id => layers.nodes.get(id))
+    .filter((n): n is NonNullable<typeof n> => Boolean(n && !n.quiet))
+    .sort((a, b) => b.end - a.end);
+  const latestLine = activeLines[0];
+  const latestFiles = latestLine ? lineFiles(layers, latestLine.id) : { used: [], made: [] };
+
+  const madeSet = new Set(latestFiles.made.map(f => normalizePath(f.path)));
+  const categoryOf = (p: string) => layers.artifacts.get(p)?.category ?? layers.artifacts.get(normalizePath(p))?.category ?? null;
+  const flipped = latestFiles.made
+    .filter(f => {
+      const cat = categoryOf(f.path);
+      return cat === 'figures' || cat === 'results' || cat === 'data';
+    })
+    .map(f => normalizePath(f.path))
+    .slice(0, 8);
+
+  // Files referenced read-only in the active line (never written by any step in the line).
+  const intactK = latestFiles.used
+    .filter(f => {
+      const cat = categoryOf(f.path);
+      return cat !== 'code' && cat !== 'notes' && !madeSet.has(normalizePath(f.path));
+    })
+    .map(f => normalizePath(f.path))
+    .slice(0, 8);
+
+  const openOrDeferred: string[] = [];
+  for (const n of openNotes.slice(0, 4)) {
+    const stance = n.stance ?? n.suggestedStance;
+    openOrDeferred.push(`note:${n.annotationId}${stance ? ` [${stance}]` : ''} (${n.anchorSummary})`);
+  }
+  if (unconsumedInputs.length > 0) {
+    openOrDeferred.push(`SCOPE unconsumed inputs: ${unconsumedInputs.slice(0, 3).join(', ')}`);
+  }
+  if (pendingOperationsCount > 0) {
+    openOrDeferred.push(`${pendingOperationsCount} pending/unknown managed operation(s)`);
+  }
+
+  const partialPropagationRisks = detectPartialPropagationRisks(scriptAst, diskModifiedMs, {
+    activeModifiedPaths: madeSet,
+  });
+
+  const visiblePanes = person?.panes ?? [];
+  const unseenOutputs: string[] = [];
+  const viewDrift: ViewDriftWarning[] = [];
+
+  if (person?.connected && person.updatedAtMs) {
+    for (const madePath of flipped) {
+      const modAt = diskModifiedMs.get(madePath);
+      if (modAt !== undefined && modAt > person.updatedAtMs + 1000) {
+        unseenOutputs.push(madePath);
+      }
+    }
+    // Detect VIEW_DRIFT: an open human figure/table pane displays an unupdated file while
+    // the active work line produced a different newer figure/table in the same directory/family.
+    const madeFigures = flipped.filter(isFigurePath);
+    const madeTables = flipped.filter(isTablePath);
+    for (const pane of visiblePanes) {
+      if (!pane.path) continue;
+      const displayed = normalizePath(pane.path);
+      if (madeSet.has(displayed)) continue;
+      const siblings = isFigurePath(displayed)
+        ? madeFigures
+        : isTablePath(displayed)
+          ? madeTables
+          : [];
+      const displayedDir = displayed.includes('/') ? displayed.slice(0, displayed.lastIndexOf('/')) : '';
+      const newerSibling = siblings.find(s => {
+        const sDir = s.includes('/') ? s.slice(0, s.lastIndexOf('/')) : '';
+        return s !== displayed && (sDir === displayedDir || !displayedDir);
+      });
+      if (newerSibling) {
+        viewDrift.push({
+          paneId: pane.id,
+          paneTitle: pane.title ?? pane.id,
+          displayedPath: displayed,
+          newerSiblingPath: newerSibling,
+          reason: `Open pane "${pane.title ?? pane.id}" still displays unupdated ${displayed} while active work wrote ${newerSibling}`,
+        });
+      }
+    }
+  }
+
+  return {
+    person: {
+      connected: Boolean(person?.connected),
+      page: person?.page ?? null,
+      workspace: person?.workspace ?? null,
+      activeViewId: person?.activeViewId ?? null,
+      updatedAt: person?.updatedAt ?? null,
+      visiblePanes,
+      unseenOutputs: unseenOutputs.slice(0, 6),
+    },
+    legibility: {
+      flipped,
+      intactK,
+      openOrDeferred: openOrDeferred.slice(0, 6),
+      viewDrift: viewDrift.slice(0, 4),
+      partialPropagationRisks: partialPropagationRisks.slice(0, 4),
+    },
+  };
+}
+
+/**
+ * Formats high-signal, zero-bloat empathy lines for `<rho_work_state_digest>`.
+ * Emits nothing when no live browser is open, no view drift exists, and no partial-propagation risk is present.
+ */
+export function formatPerspectiveDigestLines(
+  perspective: PerspectiveSummary | null | undefined,
+  openNotes: ReadonlyArray<OpenAnnotationSummary> = [],
+): string[] {
+  if (!perspective) return [];
+  const lines: string[] = [];
+
+  // 1. Epistemic stance guidance when open notes carry non-default audit/protect/compare stances.
+  const hasAudit = openNotes.some(n => (n.stance ?? n.suggestedStance) === 'audit');
+  const hasProtect = openNotes.some(n => (n.stance ?? n.suggestedStance) === 'protect');
+  const hasCompare = openNotes.some(n => (n.stance ?? n.suggestedStance) === 'compare');
+  if (hasAudit) {
+    lines.push('STANCE=audit: Verify prerequisite data/covariates first; if missing, reply & defer honestly without editing files.');
+  } else if (hasProtect) {
+    lines.push('STANCE=protect: Anchored baseline/branch is read-only; preserve its bytes intact.');
+  } else if (hasCompare) {
+    lines.push('STANCE=compare: Compare versions/modalities read-only and explain discrepancies before overwriting.');
+  }
+
+  // 2. Live human viewport focus + unseen updates (helps Agent empathize with what the person sees).
+  if (perspective.person.connected) {
+    const paneNames = perspective.person.visiblePanes
+      .map(p => p.path ?? p.title ?? p.component)
+      .filter(Boolean)
+      .slice(0, 3);
+    const unseenTag = perspective.person.unseenOutputs.length > 0
+      ? ` (${perspective.person.unseenOutputs.length} unseen output${perspective.person.unseenOutputs.length === 1 ? '' : 's'})`
+      : '';
+    const pageLabel = perspective.person.page ?? 'studio';
+    lines.push(`PERSON_VIEW: ${pageLabel}${paneNames.length ? ` [${paneNames.join(' | ')}]` : ''}${unseenTag}`);
+  }
+
+  // 3. View drift alert (human pane shows S0 while Agent wrote a differently-named S1 file).
+  for (const drift of perspective.legibility.viewDrift.slice(0, 1)) {
+    lines.push(`VIEW_DRIFT: Open pane shows ${drift.displayedPath} (unupdated) while active work wrote ${drift.newerSiblingPath} — update target or inform person.`);
+  }
+
+  // 4. Partial-propagation alert (upstream artifact newer than downstream AST-dependent artifact).
+  for (const risk of perspective.legibility.partialPropagationRisks.slice(0, 2)) {
+    lines.push(`PARTIAL_PROPAGATION: ${risk.upstreamPath} is newer than downstream ${risk.downstreamPath} (${risk.scriptPath}) — verify downstream is not stale S0.`);
+  }
+
+  return lines;
+}

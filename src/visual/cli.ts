@@ -16,14 +16,17 @@ import {
 } from './types.js';
 
 export const visualUsage = `Inspect rendered Rho WebUI visual state (Agent Visual Lens) from the shell:
+  rho visual scan [PROJECT_FOLDER] [--preset delta|integrity|gallery|empathy] [--out FILE]
   rho visual tree [PROJECT_FOLDER] [OPTIONS]      print compact DOM / Shadow-DOM / iframe visual tree
   rho visual shot [PROJECT_FOLDER] --out FILE     render screenshot via warm server pool + visual tree
   rho visual live [PROJECT_FOLDER] [--json]       inspect active synced browser tab status and visual tree
   rho visual doctor [--json]                      check Chromium availability and visual budgets
 
 Options:
-  --out FILE                Image file path for shot (.webp or .png; required for shot)
-  --target MODE             live|headless (default: live — hydrates from active local browser tab when open)
+  --out FILE                Image file path for shot/scan (.webp or .png; required for shot)
+  --preset NAME             delta|integrity|gallery|empathy (for scan; default: delta)
+  --targets LIST            Comma-separated project-relative figure/table paths (for scan)
+  --target MODE             live|headless|node (default: live; node forces zero-Chromium fast scan)
   --page NAME               overview|studio|graph|skills|review|agent|settings|console|notebook|rho-skills|files|plugins|processes
   --workspace ID            Studio composition ID (e.g. workspace)
   --conversation ID         Conversation ID to show in Studio or Agent panel
@@ -121,8 +124,8 @@ export async function visualCli(args: string[]): Promise<number> {
     return 0;
   }
 
-  const sub = ['tree', 'shot', 'live', 'doctor'].includes(first) ? first : 'tree';
-  const rest = ['tree', 'shot', 'live', 'doctor'].includes(first) ? args.slice(1) : args;
+  const sub = ['scan', 'tree', 'shot', 'live', 'doctor'].includes(first) ? first : 'tree';
+  const rest = ['scan', 'tree', 'shot', 'live', 'doctor'].includes(first) ? args.slice(1) : args;
 
   let parsed;
   try {
@@ -131,6 +134,8 @@ export async function visualCli(args: string[]): Promise<number> {
       allowPositionals: true,
       options: {
         out: { type: 'string' },
+        preset: { type: 'string' },
+        targets: { type: 'string' },
         target: { type: 'string' },
         page: { type: 'string' },
         workspace: { type: 'string' },
@@ -188,9 +193,13 @@ export async function visualCli(args: string[]): Promise<number> {
   }
 
   try {
-    const target: VisualTarget = values.target === 'headless' ? 'headless' : values.target === undefined || values.target === 'live'
+    const target: VisualTarget = values.target === 'headless' ? 'headless' : values.target === 'node' ? 'node' : values.target === undefined || values.target === 'live'
       ? 'live'
-      : (() => { throw new CaptureError('usage', `Unknown --target "${values.target}".`, 'Use --target live or --target headless.'); })();
+      : (() => { throw new CaptureError('usage', `Unknown --target "${values.target}".`, 'Use --target live, headless or node.'); })();
+    const preset = values.preset
+      ? (['delta', 'integrity', 'gallery', 'empathy'].includes(values.preset) ? values.preset as 'delta' | 'integrity' | 'gallery' | 'empathy' : (() => { throw new CaptureError('usage', `Unknown --preset "${values.preset}".`, 'Use delta, integrity, gallery or empathy.'); })())
+      : undefined;
+    const targets = values.targets ? values.targets.split(',').map(s => s.trim()).filter(Boolean) : undefined;
 
     const page = values.page ? (validPages.has(values.page as VisualPage) ? values.page as VisualPage : (() => { throw new CaptureError('usage', `Unknown --page "${values.page}".`, `Use one of: ${[...validPages].join(', ')}.`); })()) : undefined;
     const panel = values.panel ? (['none', 'agent', 'notes'].includes(values.panel) ? values.panel as VisualPanel : (() => { throw new CaptureError('usage', `Unknown --panel "${values.panel}".`, 'Use --panel none, agent or notes.'); })()) : undefined;
@@ -226,11 +235,13 @@ export async function visualCli(args: string[]): Promise<number> {
     if (!search.found) return fail(search.code, search.message);
     await warnIfStaleService(search.found.state);
 
-    const mode = sub === 'shot' ? 'both' : 'tree';
+    const mode = sub === 'scan' ? 'scan' : sub === 'shot' ? 'both' : 'tree';
     const response = await search.found.client.call('visual.read', {
       projectId: search.found.project.id,
       mode,
       target,
+      ...(preset ? { preset } : {}),
+      ...(targets?.length ? { targets } : {}),
       ...(page ? { page } : {}),
       ...(values.workspace ? { workspace: values.workspace } : {}),
       ...(values.conversation ? { conversationId: values.conversation } : {}),

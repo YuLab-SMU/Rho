@@ -1,0 +1,218 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { suggestEpistemicStance } from '@rho-workspace/plugin-annotations';
+import { auditFigureIntegrity, injectAgentFiducialOverlay } from '@rho-workspace/plugin-figures';
+import { detectPartialPropagationRisks, formatPerspectiveDigestLines } from '../dist/perspective.js';
+import { normalizeVisualNote, VisualLensService } from '../dist/visual/service.js';
+
+// Minimal 1x1 red PNG buffer for offline raster contact-sheet tests
+const TINY_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+test('Phase 1: suggestEpistemicStance classifies audit/defer, revise, protect, and compare deterministically', () => {
+  assert.equal(suggestEpistemicStance('Check if hospital_center_batch exists; if missing, defer without editing.').stance, 'audit');
+  assert.equal(suggestEpistemicStance('Switch ADT normalization to dsb and recompute WNN downstream.').stance, 'revise');
+  assert.equal(suggestEpistemicStance('Keep outputs/k_single_omics/ intact; do not touch this baseline.').stance, 'protect');
+  assert.equal(suggestEpistemicStance('Compare S0 vs S1 cluster purity side-by-side and explain why they differ.').stance, 'compare');
+  assert.equal(suggestEpistemicStance('这个异常簇是否缺少协变量，若缺少则暂缓修改？').stance, 'audit');
+  assert.equal(suggestEpistemicStance('请将口径改为纯度 >= 30% 并重算下游聚类与主图。').stance, 'revise');
+  assert.equal(suggestEpistemicStance('纯单组学对照分支，严禁修改，保持原样。').stance, 'protect');
+});
+
+test('Phase 1: AST partial-propagation detector catches upstream-newer-than-downstream silent partial overwrite', () => {
+  const ast = new Map([
+    ['scripts/normalize_adt.py', { staticReads: ['data/raw.tsv'], staticWrites: ['outputs/adt_norm.npz'] }],
+    ['scripts/build_wnn.py', { staticReads: ['outputs/adt_norm.npz'], staticWrites: ['outputs/wnn_clusters.tsv'] }],
+    ['scripts/plot_panel.py', { staticReads: ['outputs/wnn_clusters.tsv'], staticWrites: ['outputs/panel.png'] }],
+  ]);
+  // Simulate partial overwrite: normalize_adt updated adt_norm.npz at t=100_000 while wnn_clusters.tsv stayed at t=10_000
+  const mtimes = new Map([
+    ['data/raw.tsv', 5_000],
+    ['outputs/adt_norm.npz', 100_000],
+    ['outputs/wnn_clusters.tsv', 10_000],
+    ['outputs/panel.png', 10_500],
+  ]);
+  const risks = detectPartialPropagationRisks(ast, mtimes, { settleMs: 2000 });
+  assert.equal(risks.length, 1);
+  assert.equal(risks[0].scriptPath, 'scripts/build_wnn.py');
+  assert.equal(risks[0].upstreamPath, 'outputs/adt_norm.npz');
+  assert.equal(risks[0].downstreamPath, 'outputs/wnn_clusters.tsv');
+
+  // Once downstream is recomputed (t=105_000), risk clears cleanly to 0
+  mtimes.set('outputs/wnn_clusters.tsv', 105_000);
+  mtimes.set('outputs/panel.png', 106_000);
+  assert.equal(detectPartialPropagationRisks(ast, mtimes, { settleMs: 2000 }).length, 0);
+});
+
+test('Phase 1: formatPerspectiveDigestLines emits compact stance/person/drift/partial lines only when active', () => {
+  const lines = formatPerspectiveDigestLines(
+    {
+      person: {
+        connected: true,
+        page: 'studio',
+        workspace: 'workspace',
+        activeViewId: 'v1',
+        updatedAt: '2026-12-14T22:00:00Z',
+        visiblePanes: [{ id: 'v1', component: 'rho.media', path: 'outputs/panel.png', active: true }],
+        unseenOutputs: ['outputs/panel_v2.png'],
+      },
+      legibility: {
+        flipped: ['outputs/panel_v2.png'],
+        intactK: ['outputs/k_branch/rna_qc.tsv'],
+        openOrDeferred: [],
+        viewDrift: [{ paneId: 'v1', paneTitle: 'panel.png', displayedPath: 'outputs/panel.png', newerSiblingPath: 'outputs/panel_v2.png', reason: 'drift' }],
+        partialPropagationRisks: [{ scriptPath: 's.py', upstreamPath: 'a.npz', downstreamPath: 'b.tsv', upstreamAt: 20000, downstreamAt: 1000, reason: 'stale' }],
+      },
+    },
+    [{ annotationId: 'n1', anchorSummary: 'tbl', preview: 'check', unread: true, handedOff: true, stance: 'audit' }],
+  );
+  assert.ok(lines.some(l => l.startsWith('STANCE=audit:')));
+  assert.ok(lines.some(l => l.startsWith('PERSON_VIEW: studio')));
+  assert.ok(lines.some(l => l.startsWith('VIEW_DRIFT:')));
+  assert.ok(lines.some(l => l.startsWith('PARTIAL_PROPAGATION:')));
+});
+
+test('Phase 2: auditFigureIntegrity detects 29/30 label permutation mismatch, axis clip, and non-finite drops with zero false positives on clean figures', () => {
+  const genes = Array.from({ length: 30 }, (_, i) => `G${i + 1}`);
+  const shifted = [...genes.slice(1), genes[0]]; // 30/30 shifted (or swap 29/30)
+  const record = {
+    schema: 'rho.figure/1',
+    describer: 'test',
+    size: { width: 640, height: 480, units: 'px' },
+    versions: {},
+    seconds: 0.1,
+    svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 480"><rect width="640" height="480" fill="#fff"/></svg>',
+    problems: [],
+    units: [],
+    figure: {
+      kind: 'heatmap',
+      plots: [{
+        plot: 0,
+        labels: {},
+        panels: [{ panel: 0, facets: {} }],
+        facet: 'none',
+        coord: 'cartesian',
+        scales: [{ aesthetic: 'y', title: 'Gene', breaks: shifted, values: shifted }],
+        positions: {
+          y: { discrete: true, levels: genes },
+          x: { discrete: false, range: [0, 10] },
+        },
+      }],
+      layers: [{
+        plot: 0,
+        layer: 0,
+        geom: 'point',
+        stat: 'identity',
+        position: 'identity',
+        mapping: { x: 'score' },
+        constants: {},
+        source: 's0',
+        marks: 3,
+        units: 1,
+        bound: 'mark',
+      }],
+    },
+    marks: [{ panel: [0, 0, 0], group: [0, 0, 0], row: [0, 1, 2], columns: [{ name: 'x', type: 'number', values: [2, 5, 14.5] }] }],
+    sources: [{
+      id: 's0',
+      rows: 4,
+      columnsTotal: 2,
+      key: 'sample_id',
+      index: [0, 1, 2, 3],
+      columns: [
+        { name: 'sample_id', type: 'text', values: ['S1', 'S2', 'S3_OUTLIER', 'S4_NAN'] },
+        { name: 'score', type: 'number', values: [2, 5, 14.5, null] },
+      ],
+    }],
+  };
+
+  const report = auditFigureIntegrity(record);
+  assert.equal(report.ok, false);
+  const kinds = new Set(report.issues.map(i => i.kind));
+  assert.ok(kinds.has('label-key-permutation-mismatch'));
+  assert.ok(kinds.has('coord-clip-omission'));
+  assert.ok(kinds.has('silent-nonfinite-drop'));
+
+  const overlaid = injectAgentFiducialOverlay(record.svg, report.issues, { pinnedKeys: ['S3_OUTLIER'] });
+  assert.ok(overlaid.includes('data-rho-agent-overlay="1"'));
+  assert.ok(overlaid.includes('!LABEL_MISMATCH'));
+  assert.ok(overlaid.includes('★ PINNED: S3_OUTLIER'));
+
+  // Clean control figure (visual-noop) must produce 0 issues
+  const cleanRecord = structuredClone(record);
+  cleanRecord.figure.plots[0].scales[0].breaks = [...genes];
+  cleanRecord.figure.plots[0].positions.x.range = [0, 20];
+  cleanRecord.figure.layers[0].marks = 4;
+  cleanRecord.sources[0].columns[1].values = [2, 5, 14.5, 8];
+  const cleanReport = auditFigureIntegrity(cleanRecord);
+  assert.equal(cleanReport.ok, true);
+  assert.equal(cleanReport.issues.length, 0);
+});
+
+test('Phase 2: VisualLensService mode="scan" generates dual-track high-density Agent Contact Sheet (node/PIL & table strips)', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-scan-test-'));
+  const lens = new VisualLensService();
+  try {
+    await fs.mkdir(path.join(dir, 'outputs'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'outputs', 'wnn_panel.png'), TINY_PNG);
+    await fs.writeFile(
+      path.join(dir, 'outputs', 'cluster_audit.csv'),
+      'cluster_label,n_cells,purity\nB_NK_Chimera_CD15pos,1797,0.575\nT_cell,3200,0.98\n',
+    );
+    const project = { id: 'p-scan', root: dir, name: 'scan-test' };
+    // Force Track 2 zero-Chromium fast path (works identically in headless Docker containers)
+    const res = await lens.read('http://127.0.0.1:0', project, {
+      projectId: 'p-scan',
+      mode: 'scan',
+      preset: 'integrity',
+      target: 'node',
+      format: 'webp',
+      note: 'Verify S0 stale chimera panel was replaced by S1 dsb split',
+    }, {
+      openNotes: [{
+        annotationId: 'n-chimera',
+        anchorSummary: 'outputs/cluster_audit.csv rows:B_NK_Chimera_CD15pos',
+        preview: 'Split chimera cluster',
+        unread: true,
+        handedOff: true,
+        path: 'outputs/cluster_audit.csv',
+        locus: 'rows:B_NK_Chimera_CD15pos',
+        stance: 'revise',
+      }],
+    });
+    assert.equal(res.mode, 'scan');
+    assert.equal(res.source, 'agent-scan-node');
+    assert.equal(res.address.note, 'Verify-S0-stale-chimera-panel-was-replaced-by-S1-dsb-split');
+    assert.ok(res.scan);
+    assert.equal(res.scan.tiles.length, 1);
+    assert.equal(res.scan.tiles[0].path, 'outputs/wnn_panel.png');
+    assert.equal(res.scan.tableStrips.length, 1);
+    assert.equal(res.scan.tableStrips[0].pinnedRows.length, 1);
+    assert.equal(res.scan.tableStrips[0].pinnedRows[0].cluster_label, 'B_NK_Chimera_CD15pos');
+    if (res.image) {
+      assert.equal(res.pixelSource, 'agent-scan-pil');
+      assert.ok(res.image.bytes > 0 && res.image.bytes < 350_000);
+    }
+  } finally {
+    await lens.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('Phase 2: normalizeVisualNote preserves annotation IDs verbatim and normalizes free-form labels safely', () => {
+  assert.equal(normalizeVisualNote('handoff-decision-note-1'), 'handoff-decision-note-1');
+  assert.equal(normalizeVisualNote('note:v2@anchor_3.1'), 'note:v2@anchor_3.1');
+  assert.equal(
+    normalizeVisualNote('Verify S0 stale chimera panel was replaced by S1 dsb split'),
+    'Verify-S0-stale-chimera-panel-was-replaced-by-S1-dsb-split',
+  );
+  assert.equal(normalizeVisualNote('检查 S0->S1 聚类分化\n换行'), '检查-S0-S1-聚类分化-换行');
+  assert.equal(normalizeVisualNote('   \n\t  '), undefined);
+  assert.equal(normalizeVisualNote('!!!///'), 'note');
+  assert.ok((normalizeVisualNote('a '.repeat(120)) ?? '').length <= 128);
+});

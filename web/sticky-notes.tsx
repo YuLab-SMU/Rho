@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { describeAnchor } from '@rho-workspace/plugin-annotations/ui';
+import { describeAnchor, EPISTEMIC_STANCES, suggestEpistemicStance, type EpistemicStance } from '@rho-workspace/plugin-annotations/ui';
 import type { BrowserClient } from '../src/browser.js';
 import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
@@ -467,6 +467,11 @@ export function StickyNoteCard({
             </>
           )}
         </span>
+        {thread.stance && (
+          <span className={`rho-postit-stance stance-${thread.stance}`} title={`Human intent stance: ${thread.stance}`}>
+            {thread.stance}
+          </span>
+        )}
         <button
           type="button"
           className="rho-postit-anchor"
@@ -723,6 +728,11 @@ export function StickyNoteComposer({
   const boxRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
+  const [explicitStance, setExplicitStance] = useState<EpistemicStance | null | undefined>(undefined);
+  const suggestion = useMemo(() => suggestEpistemicStance(text), [text]);
+  const activeStance: EpistemicStance | undefined = explicitStance === undefined ? suggestion?.stance : (explicitStance ?? undefined);
+  const stanceRef = useRef<EpistemicStance | undefined>(undefined);
+  stanceRef.current = activeStance;
   const ime = useImeGuard();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -759,6 +769,7 @@ export function StickyNoteComposer({
         expectedVersion: 0,
         changeId: 'create-' + annotationId,
         kind: inferredKind,
+        ...(stanceRef.current ? { stance: stanceRef.current } : {}),
         pinned: true,
         text: trimmed,
         anchor,
@@ -841,6 +852,36 @@ export function StickyNoteComposer({
             }
           }}
         />
+      </div>
+      <div className="rho-postit-stances" role="group" aria-label="Note intent stance">
+        {EPISTEMIC_STANCES.map(st => {
+          const isExplicit = explicitStance === st;
+          const isSuggested = explicitStance === undefined && suggestion?.stance === st;
+          const labelMap: Record<EpistemicStance, string> = {
+            revise: 'Revise',
+            audit: 'Audit',
+            protect: 'Protect',
+            compare: 'Compare',
+          };
+          const titleMap: Record<EpistemicStance, string> = {
+            revise: 'Confirm revision and propagate downstream (Δ)',
+            audit: 'Verify / audit prerequisites first; defer cleanly if missing',
+            protect: 'Keep this branch / baseline untouched (K-set)',
+            compare: 'Compare versions or explain discrepancy without overwriting',
+          };
+          return (
+            <button
+              key={st}
+              type="button"
+              className={'rho-postit-stance-chip' + (isExplicit ? ' active' : isSuggested ? ' suggested' : '')}
+              aria-pressed={isExplicit || isSuggested}
+              title={isSuggested && suggestion ? `Suggested (${suggestion.reason}) — click to confirm or switch` : titleMap[st]}
+              onClick={() => setExplicitStance(curr => (curr === st ? null : st))}
+            >
+              {labelMap[st]}
+            </button>
+          );
+        })}
       </div>
       {error && <p className="rho-postit-err" role="alert">{error}</p>}
       <div className="rho-postit-foot">

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import type { GraphFile, GraphTurn, KernelCellFiles, ScriptAstSummary } from '../src/work-graph.js';
+import type { PerspectiveSummary } from '../src/perspective.js';
 
 export type ServerGraphProjection = RhoOutput<'project.graph.read'>;
 
@@ -71,6 +72,8 @@ export interface BrowserGraphProjectionState {
   notesText: string;
   claims: ServerClaimSummary[];
   claimsById: Map<string, ServerClaimSummary>;
+  perspective: PerspectiveSummary | null;
+  agentDigest: string;
 }
 
 // Single-request homogeneous browser graph loader (`project.graph.read`).
@@ -209,6 +212,8 @@ export function useGraphProjection(
     notesText: current?.notesText ?? '',
     claims,
     claimsById,
+    perspective: ((current as any)?.perspective ?? null) as PerspectiveSummary | null,
+    agentDigest: typeof (current as any)?.agentDigest === 'string' ? (current as any).agentDigest : '',
   };
 }
 

@@ -428,6 +428,7 @@ export class RhoService {
       },
       directory: project => this.dataDir(project),
       notebook: () => this.plugins.availableIds().includes('kernel'),
+      hasLiveBrowser: (projectId: string) => this.visualLens.sessions.latest(projectId).status.connected,
       // start/send already holds the service's project serializer while this
       // observation is frozen, before the conversation is recorded or launched.
       uiContext: (project, location, limits) => captureUiContext(project, location,
@@ -1041,6 +1042,7 @@ export class RhoService {
       hosts: this.hosts,
       conversations: this.conversations,
       principals: this.state.principals,
+      visualLens: this.visualLens,
     });
   }
   // The discriminated union is what gives every branch below a typed body: after the
@@ -1576,7 +1578,19 @@ export class RhoService {
     }
     if (method === 'visual.read') {
       try {
-        return await this.visualLens.read(this.url, p, b);
+        const isScan = b.mode === 'scan' || Boolean(b.preset) || Boolean(b.targets?.length);
+        let scanContext: import('./visual/scan.js').AgentScanContext | undefined;
+        if (isScan) {
+          const [openNotes, synced] = await Promise.all([
+            readOpenAnnotationSummaries(p.root).catch(() => []),
+            this.workGraph.syncProject(p, this.graphPorts(p)).catch(() => null),
+          ]);
+          scanContext = {
+            openNotes,
+            perspective: synced?.hot?.perspective ?? null,
+          };
+        }
+        return await this.visualLens.read(this.url, p, b, scanContext);
       } catch (error) {
         if (error instanceof CaptureError) {
           const kind = error.kind === 'busy' ? 'conflict'

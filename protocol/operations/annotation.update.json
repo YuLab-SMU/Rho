@@ -90,6 +90,21 @@
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       },
+      "stance": {
+        "anyOf": [
+          {
+            "enum": [
+              "revise",
+              "audit",
+              "protect",
+              "compare"
+            ]
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
       "status": {
         "enum": [
           "open",
@@ -106,7 +121,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/createOutput_130c0a0e"
+    "$ref": "shared.json#/definitions/createOutput_d7046da6"
   },
   "description": "Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message."
 }

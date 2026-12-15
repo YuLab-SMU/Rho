@@ -28,6 +28,12 @@ import {
 } from '../project-paths.js';
 import { shortHash8 } from './hash.js';
 import type { TableProfile, WorkbookProfile } from './table-profile.js';
+import {
+  buildPerspectiveSummary,
+  formatPerspectiveDigestLines,
+  type PersonPerspectiveInput,
+  type PerspectiveSummary,
+} from '../perspective.js';
 
 // L2 In-Memory Property Graph (`graphology` MultiDirectedGraph) + CJK/Code BM25 Search (`MiniSearch`)
 // + LocAgent Tree-Topology Renderer + `<rho_work_state_digest>` Token-Budgeted Formatter.
@@ -185,6 +191,8 @@ export interface HotGraphExtras {
   tableProfiles?: ReadonlyMap<string, TableProfile>;
   workbookProfiles?: ReadonlyMap<string, WorkbookProfile>;
   scriptAst?: ReadonlyMap<string, ScriptAstSummary>;
+  diskModifiedMs?: ReadonlyMap<string, number>;
+  personPerspective?: PersonPerspectiveInput | null;
   filesTruncated?: boolean;
   truncatedDirs?: ReadonlyArray<string>;
 }
@@ -222,6 +230,8 @@ export class HotWorkGraph {
   readonly tableProfiles: ReadonlyMap<string, TableProfile>;
   readonly workbookProfiles: ReadonlyMap<string, WorkbookProfile>;
   readonly scriptAst: ReadonlyMap<string, ScriptAstSummary>;
+  readonly diskModifiedMs: ReadonlyMap<string, number>;
+  readonly perspective: PerspectiveSummary;
   readonly filesTruncated: boolean;
   readonly truncatedDirs: ReadonlyArray<string>;
   lastAccessedAt: number;
@@ -241,6 +251,7 @@ export class HotWorkGraph {
     this.tableProfiles = extras.tableProfiles ?? new Map();
     this.workbookProfiles = extras.workbookProfiles ?? new Map();
     this.scriptAst = extras.scriptAst ?? new Map();
+    this.diskModifiedMs = extras.diskModifiedMs ?? new Map();
     this.filesTruncated = Boolean(extras.filesTruncated);
     this.truncatedDirs = extras.truncatedDirs ? [...extras.truncatedDirs] : [];
     this.lastAccessedAt = Date.now();
@@ -257,6 +268,16 @@ export class HotWorkGraph {
       },
     });
     this.populate();
+    const unconsumed = this.hasExternalPipelineFiles() ? [] : this.unconsumedInputDataFiles();
+    this.perspective = buildPerspectiveSummary({
+      layers: this.layers,
+      openNotes: this.openNotes,
+      scriptAst: this.scriptAst,
+      diskModifiedMs: this.diskModifiedMs,
+      unconsumedInputs: unconsumed,
+      pendingOperationsCount: this.pendingOperations.length,
+      person: extras.personPerspective ?? null,
+    });
   }
 
   private lineOfNode(id: string): string | null {
@@ -632,6 +653,8 @@ export class HotWorkGraph {
         annotationId: n.annotationId,
         handedOff: n.handedOff,
         ...(typeof n.handoffEpoch === 'number' ? { handoffEpoch: n.handoffEpoch } : {}),
+        ...(n.stance ? { stance: n.stance } : {}),
+        ...(n.suggestedStance ? { suggestedStance: n.suggestedStance } : {}),
         ...(n.claim ? { claim: { principal: n.claim.principal, ...(n.claim.label ? { label: n.claim.label } : {}), expiresAt: n.claim.expiresAt } } : {}),
         unread: n.unread,
         anchorSummary: clipText(n.anchorSummary, 96),
@@ -677,8 +700,18 @@ export class HotWorkGraph {
         topoLines.push(`⚠ EXECUTION ${op.operationId} [status=${op.execution}, action=${op.action}]: inspect via action.lookup; preserve "${op.execution}", never replay.`);
       }
       for (const n of compactNotes) {
-        const tag = n.handedOff ? (n.unread ? '[HANDED-OFF,UNREAD] ' : '[HANDED-OFF] ') : n.unread ? '[UNREAD] ' : '';
+        const stanceTag = n.stance ? `,STANCE=${n.stance}` : n.suggestedStance ? `,HINT=${n.suggestedStance}` : '';
+        const baseFlags = [
+          ...(n.handedOff ? ['HANDED-OFF'] : []),
+          ...(n.unread ? ['UNREAD'] : []),
+        ].join(',');
+        const tag = (baseFlags || stanceTag) ? `[${baseFlags}${baseFlags && stanceTag ? stanceTag : stanceTag.replace(/^,/, '')}] ` : '';
         topoLines.push(`★ note:${n.annotationId} ${tag}(${clipText(n.anchorSummary, 64)}): "${clipText(n.preview, 96)}"`);
+      }
+      for (const pLine of formatPerspectiveDigestLines(this.perspective, rankedOpenNotes)) {
+        if (pLine.startsWith('VIEW_DRIFT:') || pLine.startsWith('PARTIAL_PROPAGATION:') || pLine.startsWith('PERSON_VIEW:')) {
+          topoLines.push(`👁 ${clipText(pLine, 140)}`);
+        }
       }
       for (const l of linesSlice.slice(0, 12)) {
         const status = l.running ? ' [RUNNING]' : l.staleClaimCount > 0 ? ` [STALE:${l.staleClaimCount}]` : l.quiet ? ' [quiet]' : '';
@@ -700,6 +733,21 @@ export class HotWorkGraph {
         topoLines.push(`  📚 ${clipText(wbManifest.sampleLine, 180)}`);
       }
       const nextCursor = this.encodeCursor(offset + linesSlice.length, orderedLines.length, 'overview');
+      const hasPerspectiveAlert = this.perspective.person.connected
+        || this.perspective.legibility.viewDrift.length > 0
+        || this.perspective.legibility.partialPropagationRisks.length > 0;
+      const compactPerspective = hasPerspectiveAlert && includeMadeInTopo
+        ? {
+            person: {
+              connected: this.perspective.person.connected,
+              page: this.perspective.person.page,
+              visiblePanes: this.perspective.person.visiblePanes.slice(0, 4).map(p => ({ id: p.id, component: p.component, ...(p.path ? { path: p.path } : {}), ...(p.title ? { title: p.title } : {}) })),
+              ...(this.perspective.person.unseenOutputs.length ? { unseenOutputs: this.perspective.person.unseenOutputs.slice(0, 4) } : {}),
+            },
+            ...(this.perspective.legibility.viewDrift.length ? { viewDrift: this.perspective.legibility.viewDrift.slice(0, 2) } : {}),
+            ...(this.perspective.legibility.partialPropagationRisks.length ? { partialPropagationRisks: this.perspective.legibility.partialPropagationRisks.slice(0, 2) } : {}),
+          }
+        : undefined;
       return {
         mode: 'overview',
         revision: this.revision,
@@ -708,6 +756,7 @@ export class HotWorkGraph {
         counts,
         ...(this.pendingOperations.length ? { pendingOperations: this.pendingOperations.slice(0, 4) } : {}),
         ...(compactNotes.length ? { openNotes: compactNotes } : {}),
+        ...(compactPerspective ? { perspective: compactPerspective } : {}),
         ...(wbManifest ? { workbookManifest: wbManifest } : {}),
         lines: linesSlice,
         flows: compactFlows,
@@ -1402,13 +1451,25 @@ export class HotWorkGraph {
       tryAppend(`FILES: Project walk capped${dirsPart} — add bulk folders to .rhoignore/.gitignore.`);
     }
 
+    // Priority 0b1: Bidirectional perspective & empathy signals (stance fast-path, live human focus,
+    // Studio view drift, and AST partial-propagation risk) placed BEFORE greedy open-note expansion
+    // so long note bodies never starve high-signal stance or partial-propagation alerts.
+    for (const pLine of formatPerspectiveDigestLines(this.perspective, openNotes)) {
+      tryAppend(pLine);
+    }
+
     // Priority 0b: Open sticky notes (handed-off & unread first) with full relative path, bound
     // resource version, thread version, and adaptive preview length when token budget has room.
     const rankedNotes = [...openNotes].sort((a, b) => Number(b.handedOff) - Number(a.handedOff) || Number(b.unread) - Number(a.unread));
     const shownNotes = rankedNotes.slice(0, 3);
     const previewSteps = shownNotes.length === 1 ? [800, 600, 480, 380, 300, 260, 220, 140, 96] : [320, 240, 160, 110, 72];
     for (const note of shownNotes) {
-      const tag = note.handedOff ? (note.unread ? '[HANDED-OFF,UNREAD] ' : '[HANDED-OFF] ') : note.unread ? '[UNREAD] ' : '';
+      const stancePart = note.stance ? `,STANCE=${note.stance}` : note.suggestedStance ? `,HINT=${note.suggestedStance}` : '';
+      const baseFlags = [
+        ...(note.handedOff ? ['HANDED-OFF'] : []),
+        ...(note.unread ? ['UNREAD'] : []),
+      ].join(',');
+      const tag = (baseFlags || stancePart) ? `[${baseFlags}${baseFlags && stancePart ? stancePart : stancePart.replace(/^,/, '')}] ` : '';
       const resTag = note.resource ? `, res=${note.resource.id.slice(0, 8)}@${note.resource.version.slice(0, 8)}` : '';
       const vTag = typeof note.version === 'number' ? `, v=${note.version}` : '';
       const epochTag = note.handedOff && typeof note.handoffEpoch === 'number' ? `, epoch=${note.handoffEpoch}` : '';

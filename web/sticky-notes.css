@@ -1005,3 +1005,59 @@
   background: rgba(79, 99, 210, 0.14);
   color: var(--color-ink);
 }
+
+/* Epistemic stance pills & badges (Phase 1: revise / audit / protect / compare) */
+.rho-postit-stance {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+.rho-postit-stance.stance-revise { background: rgba(217, 119, 6, 0.16); color: #9a3412; }
+.rho-postit-stance.stance-audit { background: rgba(37, 99, 235, 0.14); color: #1e40af; }
+.rho-postit-stance.stance-protect { background: rgba(5, 150, 105, 0.14); color: #065f46; }
+.rho-postit-stance.stance-compare { background: rgba(124, 58, 237, 0.14); color: #5b21b6; }
+
+.rho-postit-stances {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 0 12px 6px;
+}
+
+.rho-postit-stance-chip {
+  font: inherit;
+  font-size: 10.5px;
+  font-weight: 550;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid rgba(120, 72, 12, 0.22);
+  background: rgba(255, 255, 255, 0.6);
+  color: var(--postit-muted, #6b5b3e);
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+
+.rho-postit-stance-chip:hover {
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--postit-ink, #2c2416);
+}
+
+.rho-postit-stance-chip.suggested {
+  border-style: dashed;
+  border-color: #d97706;
+  background: rgba(251, 191, 36, 0.16);
+  color: #92400e;
+}
+
+.rho-postit-stance-chip.active {
+  border-style: solid;
+  border-color: #b45309;
+  background: #d97706;
+  color: #fff;
+}

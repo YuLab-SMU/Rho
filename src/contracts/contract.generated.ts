@@ -1823,6 +1823,7 @@ export interface RhoSharedCreateOutput {
         snapshot: 'retained';
         state: 'source-unavailable';
       };
+  stance?: 'revise' | 'audit' | 'protect' | 'compare';
   status?: 'open' | 'resolved';
   version: number;
 }
@@ -3743,6 +3744,7 @@ export interface AnnotationCreateInput1 {
   pinned?: boolean;
   projectId: string;
   resources?: RhoSharedResources;
+  stance?: 'revise' | 'audit' | 'protect' | 'compare';
   text?: string;
 }
 /**
@@ -3814,6 +3816,7 @@ export interface AnnotationUpdateInput {
   } | null;
   pinned?: boolean;
   projectId: string;
+  stance?: ('revise' | 'audit' | 'protect' | 'compare') | null;
   status?: 'open' | 'resolved';
 }
 export interface BindingActivityInput {
@@ -6930,13 +6933,18 @@ export interface VisualReadInput {
   format?: 'webp' | 'png';
   lines?: string;
   maxWidth?: number;
-  mode?: 'both' | 'shot' | 'tree';
+  mode?: 'both' | 'shot' | 'tree' | 'scan';
   note?: string;
   page?: RhoSharedPage;
   panel?: 'none' | 'agent' | 'notes';
+  preset?: 'delta' | 'integrity' | 'gallery' | 'empathy';
   projectId: string;
   replayAt?: number | null;
-  target?: 'live' | 'headless';
+  target?: 'live' | 'headless' | 'node';
+  /**
+   * @maxItems 9
+   */
+  targets?: string[];
   view?: string;
   viewport?: {
     height: number;
@@ -6993,14 +7001,15 @@ export interface VisualReadOutput {
     visible?: boolean;
     windows?: {}[];
   };
-  mode: 'both' | 'shot' | 'tree';
+  mode: 'both' | 'shot' | 'tree' | 'scan';
   partial: boolean;
   partialReason?: string;
-  pixelSource?: 'headless-hydrated' | 'headless-render' | 'none';
+  pixelSource?:
+    'headless-hydrated' | 'headless-render' | 'agent-scan-chromium' | 'agent-scan-pil' | 'node-svg' | 'none';
   renderMs: number;
   settled: boolean;
   settledMs?: number;
-  source: 'live-session' | 'headless-render';
+  source: 'live-session' | 'headless-render' | 'agent-scan-chromium' | 'agent-scan-node';
   tree?: {};
 }
 /**

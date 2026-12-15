@@ -227,6 +227,67 @@ export class VisualRenderer {
     }
   }
 
+  /**
+   * Renders a self-contained zero-chrome HTML contact sheet on a temporary page inside the warm
+   * Chromium context so `slot.page` (the loaded Rho WebUI SPA) stays warm and untouched.
+   */
+  async renderHtml(options: {
+    html: string;
+    viewport: VisualViewport;
+    format: VisualImageFormat;
+    maxWidth: number;
+    browserChoice?: string;
+  }): Promise<{ image?: VisualImagePayload; imageOmittedReason?: string; warmHit: boolean; browserName: string }> {
+    if (this.closed) {
+      throw new CaptureError('failed', 'Visual renderer is closed.', 'Restart the Rho service to re-enable visual rendering.');
+    }
+    if (this.activeOrQueued >= this.limits.maxConcurrentRenders) {
+      throw new CaptureError('busy', `Visual renderer concurrency limit reached (maxConcurrentRenders = ${this.limits.maxConcurrentRenders}).`, 'Retry shortly.');
+    }
+    this.activeOrQueued += 1;
+    const waitTicket = this.tail;
+    let release!: () => void;
+    this.tail = new Promise<void>(resolve => { release = resolve; });
+    try {
+      await Promise.race([
+        waitTicket,
+        new Promise<void>((_, reject) => {
+          const t = setTimeout(() => reject(new CaptureError('busy', 'Visual render queue wait exceeded.', 'Retry shortly.')), this.limits.queueTimeoutMs);
+          t.unref();
+        }),
+      ]);
+      const { slot, warmHit } = await this.ensureWarmSlot(options.viewport, options.browserChoice);
+      const scanPage = await slot.context.newPage();
+      const scanCdp = await slot.context.newCDPSession(scanPage);
+      try {
+        await scanPage.setViewportSize({ width: options.viewport.width, height: options.viewport.height });
+        await scanPage.setContent(options.html, { waitUntil: 'load', timeout: 8000 });
+        const captured = await this.captureBoundedImage(scanPage, scanCdp, {
+          baseUrl: 'about:blank',
+          address: { projectId: 'scan' },
+          viewport: options.viewport,
+          format: options.format,
+          maxWidth: options.maxWidth,
+          captureImage: true,
+          extractTree: false,
+        });
+        return {
+          ...(captured.image ? { image: captured.image } : {}),
+          ...(captured.omittedReason ? { imageOmittedReason: captured.omittedReason } : {}),
+          warmHit,
+          browserName: slot.browserName,
+        };
+      } finally {
+        await scanCdp.detach().catch(() => {});
+        await scanPage.close().catch(() => {});
+      }
+    } finally {
+      this.activeOrQueued = Math.max(0, this.activeOrQueued - 1);
+      release();
+      if (this.activeOrQueued === 0) this.scheduleIdleClose();
+    }
+  }
+
   private async runSerialized(request: RenderRequest): Promise<RenderResult> {
     const { slot, warmHit } = await this.ensureWarmSlot(request.viewport, request.browserChoice);
     const { page, cdp, browserName } = slot;

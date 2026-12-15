@@ -44,6 +44,7 @@ import { HotWorkGraph, type GraphReadInput, type PendingManagedOperation } from 
 import { reconcileNotesLedger, type MakerTouchCandidate } from './notes-ledger.js';
 import { WorkGraphSqliteStore, type NormalizedTurnRow } from './sqlite-store.js';
 import { profileTabularFile, profileXlsxFile, type TableProfile, type WorkbookProfile } from './table-profile.js';
+import type { PersonPerspectiveInput, PerspectiveSummary } from '../perspective.js';
 
 // WorkLayersService:
 // Read-only, zero-process-wakeup graph service backing `/api/v2/graph.read`,
@@ -99,6 +100,7 @@ export interface LiveProjectPorts {
   readCapturedNotesText?: (resource: { id: string; version: string }) => Promise<string | null>;
   readAgentLabels?: () => Promise<Record<string, string>>;
   notebookNames?: () => Promise<Record<string, string>>;
+  readPersonPerspective?: () => PersonPerspectiveInput | null;
 }
 
 export interface ProjectGraphProjection {
@@ -110,6 +112,8 @@ export interface ProjectGraphProjection {
   notesText: string;
   notesModifiedAt: number | null;
   claims: ReturnType<HotWorkGraph['claimSummary']>[];
+  perspective?: PerspectiveSummary;
+  agentDigest?: string;
   filesTruncated?: boolean;
   truncatedDirs?: string[];
 }
@@ -578,10 +582,14 @@ export class WorkLayersService {
     const consoleSig = `${consoleCommands.length}:${consoleCommands.at(-1)?.commandId ?? ''}:${consoleCommands.at(-1)?.state ?? ''}:${consoleCommands.at(-1)?.endedAt ?? ''}`;
     const harnessSig = harnessTurns.map(t => `${t.conversationId}/${t.turn.id}:${t.turn.state}:${t.turn.steps.length}`).join('|');
     const pathSig = `${project.workspace ? 'ws' : 'dir'}:${(project.sources ?? []).map(s => `${s.id}=${s.root}`).join(',')}`;
-    const notesSig = openNotes.map(n => `${n.annotationId}:${n.version ?? 0}:${n.handedOff ? 1 : 0}:${n.unread ? 1 : 0}:${n.preview.length}`).sort().join('|');
+    const personPerspective = ports.readPersonPerspective ? ports.readPersonPerspective() : null;
+    const notesSig = openNotes.map(n => `${n.annotationId}:${n.version ?? 0}:${n.handedOff ? 1 : 0}:${n.unread ? 1 : 0}:${n.stance ?? ''}:${n.preview.length}`).sort().join('|');
+    const personSig = personPerspective
+      ? `${personPerspective.connected ? 1 : 0}:${personPerspective.page ?? ''}:${personPerspective.workspace ?? ''}:${personPerspective.activeViewId ?? ''}:${personPerspective.panes.map(p => `${p.id}=${p.path ?? p.title ?? ''}`).join(',')}`
+      : 'none';
     const opsSig = pendingOperations.map(op => `${op.operationId}:${op.execution}:${op.delivery}`).join('|');
     const ledgerSigOf = () => entry.ledger.listClaimLedger().map(r => `${r.anchorHash}:${r.substantiveSig}:${r.substantiveAt}:${r.boundResourcesJson}`).sort().join('|');
-    const buildFingerprint = (ledgerSig: string) => [cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, pathSig, notesSig, opsSig, ledgerSig, String(notesText.length), notesText].join('\0');
+    const buildFingerprint = (ledgerSig: string) => [cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, pathSig, notesSig, personSig, opsSig, ledgerSig, String(notesText.length), notesText].join('\0');
     const fingerprint = buildFingerprint(ledgerSigOf());
 
     if (entry.hot && entry.projection && entry.fingerprint === fingerprint && !store.rebuiltOnOpen) {
@@ -837,6 +845,8 @@ export class WorkLayersService {
         tableProfiles,
         workbookProfiles,
         scriptAst,
+        diskModifiedMs: diskModifiedMap,
+        personPerspective,
         filesTruncated: walk.filesTruncated,
         truncatedDirs: walk.truncatedDirs,
       },
@@ -850,6 +860,8 @@ export class WorkLayersService {
       notesText,
       notesModifiedAt,
       claims: finalLayers.claims.map(c => hot.claimSummary(c)),
+      perspective: hot.perspective,
+      agentDigest: hot.formatDigest(400, openNotes),
       ...(walk.filesTruncated ? { filesTruncated: true, truncatedDirs: walk.truncatedDirs } : {}),
     };
 
@@ -914,6 +926,8 @@ export class WorkLayersService {
       || hot.layers.claims.length > 0
       || openNotes.length > 0
       || hot.pendingOperations.length > 0
+      || hot.perspective.legibility.partialPropagationRisks.length > 0
+      || hot.perspective.legibility.viewDrift.length > 0
       || hot.workbookProfiles.size >= 2
       || [...hot.workbookProfiles.values()].some(wb => wb.sheetCount >= 2),
     );

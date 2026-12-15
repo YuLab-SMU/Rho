@@ -32,10 +32,11 @@ export const visualLimits = {
 } as const;
 
 export type VisualLimits = typeof visualLimits;
-export type VisualMode = 'both' | 'shot' | 'tree';
-export type VisualTarget = 'live' | 'headless';
+export type VisualMode = 'both' | 'shot' | 'tree' | 'scan';
+export type VisualScanPreset = 'delta' | 'integrity' | 'gallery' | 'empathy';
+export type VisualTarget = 'live' | 'headless' | 'node';
 export type VisualImageFormat = 'webp' | 'png';
-export type VisualSource = 'live-session' | 'headless-render';
+export type VisualSource = 'live-session' | 'headless-render' | 'agent-scan-chromium' | 'agent-scan-node';
 export type VisualPage = CapturePage;
 export type VisualChrome = CaptureChrome;
 export type VisualPanel = CapturePanel;
@@ -192,9 +193,47 @@ export interface VisualLiveStatus {
   windows?: VisualWindowSummary[];
 }
 
+export interface VisualScanTile {
+  badge: string;
+  role: 's0-baseline' | 's1-current' | 'figure' | 'human-pane';
+  path: string;
+  kind: 'png' | 'jpeg' | 'webp' | 'gif' | 'svg';
+  width: number | null;
+  height: number | null;
+  bytes: number;
+  sha256: string;
+  changedSinceBaseline?: boolean;
+  baselineSha256?: string;
+  integrityAlerts: string[];
+  pinnedKeys?: string[];
+}
+
+export interface VisualScanTableStrip {
+  path: string;
+  totalRows: number;
+  columns: string[];
+  pinnedRows: Array<Record<string, string>>;
+  headRows: Array<Record<string, string>>;
+  tailRows: Array<Record<string, string>>;
+}
+
+export interface VisualScanPayload {
+  preset: VisualScanPreset;
+  renderer: 'chromium-sheet' | 'python-pil-sheet' | 'node-svg-sheet';
+  summary: string;
+  tiles: VisualScanTile[];
+  integrityIssues: Array<{ path: string; kind: string; severity: string; message: string }>;
+  tableStrips: VisualScanTableStrip[];
+  legibilityAlerts: string[];
+  kSetIntact: string[];
+  svgSheetBytes?: number;
+}
+
 export interface VisualReadInput {
   projectId: string;
   mode?: VisualMode;
+  preset?: VisualScanPreset;
+  targets?: string[];
   target?: VisualTarget;
   page?: VisualPage;
   workspace?: string;
@@ -225,7 +264,7 @@ export interface VisualImagePayload {
 export interface VisualReadOutput {
   mode: VisualMode;
   source: VisualSource;
-  pixelSource?: 'headless-hydrated' | 'headless-render' | 'none';
+  pixelSource?: 'headless-hydrated' | 'headless-render' | 'agent-scan-chromium' | 'agent-scan-pil' | 'node-svg' | 'none';
   capturedAt: string;
   renderMs: number;
   settled: boolean;
@@ -247,6 +286,7 @@ export interface VisualReadOutput {
   };
   liveSession: VisualLiveStatus;
   tree?: VisualTree;
+  scan?: VisualScanPayload;
   image?: VisualImagePayload;
   diagnostics?: {
     browser?: string;

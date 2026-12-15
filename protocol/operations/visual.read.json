@@ -38,11 +38,13 @@
         "enum": [
           "both",
           "shot",
-          "tree"
+          "tree",
+          "scan"
         ]
       },
       "note": {
-        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "maxLength": 256,
+        "minLength": 1,
         "type": "string"
       },
       "page": {
@@ -53,6 +55,14 @@
           "none",
           "agent",
           "notes"
+        ]
+      },
+      "preset": {
+        "enum": [
+          "delta",
+          "integrity",
+          "gallery",
+          "empathy"
         ]
       },
       "projectId": {
@@ -73,8 +83,18 @@
       "target": {
         "enum": [
           "live",
-          "headless"
+          "headless",
+          "node"
         ]
+      },
+      "targets": {
+        "items": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 9,
+        "type": "array"
       },
       "view": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
@@ -381,7 +401,8 @@
         "enum": [
           "both",
           "shot",
-          "tree"
+          "tree",
+          "scan"
         ]
       },
       "partial": {
@@ -395,6 +416,9 @@
         "enum": [
           "headless-hydrated",
           "headless-render",
+          "agent-scan-chromium",
+          "agent-scan-pil",
+          "node-svg",
           "none"
         ]
       },
@@ -412,7 +436,9 @@
       "source": {
         "enum": [
           "live-session",
-          "headless-render"
+          "headless-render",
+          "agent-scan-chromium",
+          "agent-scan-node"
         ]
       },
       "tree": {
@@ -431,5 +457,5 @@
     ],
     "type": "object"
   },
-  "description": "Read-only Agent Visual Lens: inspect the Rho WebUI as a compact Shadow-DOM/iframe visual semantic tree and/or rendered WebP/PNG screenshot. Defaults to target=\"live\" (hydrating from the person's active browser tab when open, or honestly falling back to headless-render) and mode=\"both\". Pass mode=\"tree\" for sub-20ms zero-image visual structure, or view/page/workspace/lines/note to inspect a specific deep-linked screen. Never starts Core Hosts, kernels or Agents."
+  "description": "Read-only Agent Visual Lens: inspect the Rho WebUI as a compact Shadow-DOM/iframe visual tree and/or screenshot, OR call mode=\"scan\" (preset: delta|integrity|gallery|empathy) to receive a zero-chrome, high-density Agent Visual Contact Sheet with [A1..D4] fiducials, S0->S1 baseline visual diff, mechanical figure-integrity badges, unrolled table strips and K-set read-only locks (dual-track Chromium + zero-browser Pillow/Node fallback). Never starts Core Hosts, kernels or Agents."
 }

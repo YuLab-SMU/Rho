@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 306115,
-    "sha256": "7f6e1582083aab1893475ea6086e5f39d78a7a47b89f13aa28385255ab939552"
+    "bytes": 306266,
+    "sha256": "676cdae036480f00a7caa65369740d0679edf4a19071c0e5ec76b8adf2b0b655"
   },
   "operations": {
     "action.cancel": {
@@ -102,14 +102,14 @@
     "annotation.create": {
       "summary": "annotation.create",
       "path": "operations/annotation.create.json",
-      "bytes": 1429,
-      "sha256": "ee9b3e2d2b86269ae7accd568cc893caf03b17595a113db33f50594b43bf184f"
+      "bytes": 1564,
+      "sha256": "aba806ae9eb815a6719adb838f45bdb01b1beb0992875d6998d5f14ff17055fc"
     },
     "annotation.decide": {
       "summary": "annotation.decide",
       "path": "operations/annotation.decide.json",
       "bytes": 1412,
-      "sha256": "9256071f03c5fab01cbd88d17861d61ec763eb7eb0ccd13d68c41d77407ae688"
+      "sha256": "a212b9a4686211de6cb624c3166b06c17afe241fdd89c0ca5596063923132304"
     },
     "annotation.delete": {
       "summary": "Remove a sticky note thread from the workspace. A person in the browser may remove any sticky note; an Agent may remove only an un-replied sticky note it authored itself.",
@@ -121,25 +121,25 @@
       "summary": "annotation.list",
       "path": "operations/annotation.list.json",
       "bytes": 269,
-      "sha256": "d0f9e6fd7729b4f5cbd36d9670180a5b7dda3cb655e9e3137dda78d9ddec5bf1"
+      "sha256": "702252d06a3527bb8195edd95e215aeadf5e1816ca0e703682f7ae8cbd04d2b3"
     },
     "annotation.read": {
       "summary": "annotation.read",
       "path": "operations/annotation.read.json",
       "bytes": 225,
-      "sha256": "0cc7edd0bb65ef3001ed6b0bf17d6e79258886dfea10c802504767fa38cc95c8"
+      "sha256": "25e16b5d9d56811986bc61e22a9f5260a9cdba4baa333c5aa79f6bae236b246d"
     },
     "annotation.reply": {
       "summary": "annotation.reply",
       "path": "operations/annotation.reply.json",
       "bytes": 1343,
-      "sha256": "52ac6bd71de9c040c5336bf186798f363264c81932bb225eaff1d7c38e553cb5"
+      "sha256": "597a91fbe38e99dfca9022f3b5af5a9601594e141d6e3142401f9bafd1c7b9ac"
     },
     "annotation.update": {
       "summary": "Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message.",
       "path": "operations/annotation.update.json",
-      "bytes": 2599,
-      "sha256": "077c9cf074042a36a73bd7d22201b407aabc860d3e4065dc4b350b783562d1e3"
+      "bytes": 2863,
+      "sha256": "e33f40fccb3889d59850969785566cf714799f5cf384423e65cb59bce8ccd0cc"
     },
     "artifact.check": {
       "summary": "Verify the selected completion inventory and file bytes only; domain check reports remain project resources.",
@@ -1018,10 +1018,10 @@
       "sha256": "316138637df4c08f5328e4717cf233a29ec8e6aa77777dfb731c54699ce142c6"
     },
     "visual.read": {
-      "summary": "Read-only Agent Visual Lens: inspect the Rho WebUI as a compact Shadow-DOM/iframe visual semantic tree and/or rendered WebP/PNG screenshot. Defaults to target=\"live\" (hydrating from the person's active browser tab when open, or honestly falling back to headless-render) and mode=\"both\". Pass mode=\"tree\" for sub-20ms zero-image visual structure, or view/page/workspace/lines/note to inspect a specific deep-linked screen. Never starts Core Hosts, kernels or Agents.",
+      "summary": "Read-only Agent Visual Lens: inspect the Rho WebUI as a compact Shadow-DOM/iframe visual tree and/or screenshot, OR call mode=\"scan\" (preset: delta|integrity|gallery|empathy) to receive a zero-chrome, high-density Agent Visual Contact Sheet with [A1..D4] fiducials, S0->S1 baseline visual diff, mechanical figure-integrity badges, unrolled table strips and K-set read-only locks (dual-track Chromium + zero-browser Pillow/Node fallback). Never starts Core Hosts, kernels or Agents.",
       "path": "operations/visual.read.json",
-      "bytes": 9460,
-      "sha256": "5156ef46feceab8914101df9f3a1d2e990a701654f33592e777c5cbede2ccf7b"
+      "bytes": 9997,
+      "sha256": "4d786342cf97f5070d79b606bc21f2f4c85b03a5927652b62d8f534abd1bd504"
     },
     "visual.session.sync": {
       "summary": "Person at this machine only: sync the active browser tab's current deep-link address, viewport, theme and compact visual tree into server memory so external Agents can observe what the person currently sees.",

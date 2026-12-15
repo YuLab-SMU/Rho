@@ -49,6 +49,14 @@
       "resources": {
         "$ref": "shared.json#/definitions/resources_e60e39d9"
       },
+      "stance": {
+        "enum": [
+          "revise",
+          "audit",
+          "protect",
+          "compare"
+        ]
+      },
       "text": {
         "maxLength": 32768,
         "minLength": 1,
@@ -65,7 +73,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/createOutput_130c0a0e"
+    "$ref": "shared.json#/definitions/createOutput_d7046da6"
   },
   "description": null
 }

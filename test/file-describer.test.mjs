@@ -151,3 +151,40 @@ test('what made a figure: the lines around where the script names it, and the Ag
   assert.match(made.context, /The Agent said before it: I will plot it\./);
   assert.equal(await figureContext('out/fig.png', '2026-10-30T09:00:00Z', steps, async () => null, () => []), null, 'nothing recorded made it');
 });
+
+test('Phase 0 gateway-aware preferred Claude mode and headless describe policy', async () => {
+  const os = await import('node:os');
+  const { resolveClaudePreferred, resolveDescribePolicy } = await import('../dist/conversations.js');
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-p0-pref-'));
+  try {
+    // Official Anthropic / unset base URL keeps auto with acceptEdits fallback
+    assert.deepEqual(
+      resolveClaudePreferred({ env: { HOME: tmp }, cwd: tmp }),
+      { mode: { value: 'auto', replaces: ['default'], fallback: 'acceptEdits' } },
+    );
+    assert.deepEqual(
+      resolveClaudePreferred({ env: { HOME: tmp, ANTHROPIC_BASE_URL: 'https://api.anthropic.com' }, cwd: tmp }),
+      { mode: { value: 'auto', replaces: ['default'], fallback: 'acceptEdits' } },
+    );
+    // Third-party gateway avoids auto mode safety-classifier regressions
+    assert.deepEqual(
+      resolveClaudePreferred({ env: { HOME: tmp, ANTHROPIC_BASE_URL: 'https://gateway.example.local/v1' }, cwd: tmp }),
+      { mode: { value: 'acceptEdits', replaces: ['default'] } },
+    );
+    // Project settings dontAsk is respected via acceptEdits instead of being overridden to auto
+    await fs.mkdir(path.join(tmp, '.claude'), { recursive: true });
+    await fs.writeFile(path.join(tmp, '.claude', 'settings.json'), JSON.stringify({ permissions: { defaultMode: 'dontAsk' } }));
+    assert.deepEqual(
+      resolveClaudePreferred({ env: { HOME: tmp }, cwd: tmp }),
+      { mode: { value: 'acceptEdits', replaces: ['default'] } },
+    );
+    // Headless (no live browser, no uiContext, default timers) pauses background LLM file descriptions
+    assert.equal(resolveDescribePolicy({ settings: { enabled: true }, env: {}, hasLiveBrowser: false, hasUiContext: false, customTimings: false }), 'facts-only');
+    // Live browser uses settle-only batching by default; explicit env overrides always win
+    assert.equal(resolveDescribePolicy({ settings: { enabled: true }, env: {}, hasLiveBrowser: true, hasUiContext: false, customTimings: false }), 'on-turn-settle');
+    assert.equal(resolveDescribePolicy({ settings: { enabled: true }, env: { RHO_DESCRIBE_POLICY: 'live' }, hasLiveBrowser: false, hasUiContext: false, customTimings: false }), 'live');
+    assert.equal(resolveDescribePolicy({ settings: { enabled: false }, env: {}, hasLiveBrowser: true, hasUiContext: true, customTimings: true }), 'facts-only');
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true });
+  }
+});

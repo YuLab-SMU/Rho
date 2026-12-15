@@ -35,6 +35,7 @@ import {
   type ServerGraphOverviewSummary,
   type ServerGraphSearchHit,
 } from './use-graph-projection.js';
+import { AgentLensDrawer } from './agent-lens-drawer.js';
 import './graph.css';
 
 // The project's work as one graph read at several levels (src/work-layers.ts). It opens on the
@@ -792,6 +793,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
     return () => element.removeEventListener('wheel', wheel);
   }, [following]);
   const [keyOpen, setKeyOpen] = useState(false);
+  const [agentLensOpen, setAgentLensOpen] = useState(false);
   // Each move the person makes; the map comes up for those, not for moves the page makes itself.
   const [moves, setMoves] = useState(0), moved = () => setMoves(n => n + 1);
   const dragged = useRef(false);
@@ -995,9 +997,27 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
         </div>}
       </div>
       {waitingWork && <button className="graph-waiting" onClick={() => reveal(waitingWork)}><span className="pulse-dot" aria-hidden="true" />Needs your choice</button>}
+      <button
+        type="button"
+        className={'small-button' + (agentLensOpen ? ' active' : '')}
+        aria-pressed={agentLensOpen}
+        title="Inspect the exact digest, Δ/K boundary, and high-density scan projection visible to the Agent"
+        onClick={() => setAgentLensOpen(open => !open)}
+      >
+        <Icon name="eye" size={14} /> Agent Lens
+      </button>
       {agentNow?.running && <button className={'follow-toggle' + (following ? ' on' : '')} aria-pressed={following} title={following ? 'The graph keeps the Agent in view as it works.' : 'Keep the Agent in view as it works.'} onClick={following ? onStopFollowing : onFollow}>
         {following ? <><span className="pulse-dot" aria-hidden="true" />Following {agentNow.agent}</> : <><Icon name="follow" size={15} />Follow {agentNow.agent}</>}</button>}
     </GraphHead>
+    {agentLensOpen && (
+      <AgentLensDrawer
+        client={client}
+        projectId={snapshot.project.id}
+        perspective={serverProj.perspective}
+        agentDigest={serverProj.agentDigest}
+        onClose={() => setAgentLensOpen(false)}
+      />
+    )}
     {graphProblem && <p className="inline-error graph-problem" role="alert">{graphProblem}</p>}
     <div className={'graph-body' + (target ? ' inspecting' : '')}>
       <div ref={canvas} className={'graph-canvas' + (focus ? ' focusing' : '') + (cursor !== null ? ' replaying' : '')} tabIndex={-1} onPointerDown={pan} onKeyDown={keys}

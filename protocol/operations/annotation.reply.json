@@ -60,7 +60,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/createOutput_130c0a0e"
+    "$ref": "shared.json#/definitions/createOutput_d7046da6"
   },
   "description": null
 }
