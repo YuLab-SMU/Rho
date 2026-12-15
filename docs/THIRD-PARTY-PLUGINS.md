@@ -40,10 +40,12 @@ rho plugin remove my-plugin
 ```
 
 Add `--connection /absolute/service-state/connection.json` for a nondefault
-service. The default is `~/Rho/state/connection.json`. These commands do not start
-a service. Never share the connection file. Public HTTPS `.tgz` URLs are also
-accepted. Git sources require Git; package staging requires npm. Git submodules
-and build hooks are not run. Build and include runtime files before distribution.
+service. The default is the platform state folder's `connection.json` (`rho paths`
+names the folder); when it is absent, an older `~/Rho/state/connection.json` is
+used. These commands do not start a service. Never share the connection file.
+Public HTTPS `.tgz` URLs are also accepted. Git sources require Git; package
+staging requires npm. Git submodules and build hooks are not run. Build and
+include runtime files before distribution.
 
 Installation stages an isolated dependency tree using npm with `--ignore-scripts`
 and `--install-links`, validates the manifest and contained files, hashes the tree,
