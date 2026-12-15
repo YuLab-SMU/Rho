@@ -132,6 +132,7 @@
             "skills.change",
             "skills.list",
             "skills.read",
+            "skills.review",
             "skills.undo",
             "task.map.declare",
             "task.map.present",

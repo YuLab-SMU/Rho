@@ -83,6 +83,10 @@ a stable changeId. Context freezes those messages and their original object snap
 linked replies exist. Prepared, tool-fetched and explicitly replied are distinct
 facts. None proves understanding or task completion. Agent explanations and shared
 outputs remain ordinary documents, and can be checked independently of chat text.
+On `conversation.decide`, accepting an answer remains `browser:local`-only and
+append-only: optional `basis` (`verified` vs `understood`), `note` (evidence
+rationale) and `falsifier` (what would change the person's mind) record human
+accountability without inserting a second runtime approval gate on Agent work.
 
 ## Observation and recovery
 

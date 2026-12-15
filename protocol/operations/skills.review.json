@@ -1,0 +1,43 @@
+{
+  "method": "skills.review",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "changeId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "evidence": {
+        "$ref": "shared.json#/definitions/evidence_d575f6bc"
+      },
+      "expectedVersion": {
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "name": {
+        "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "reason": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "name",
+      "expectedVersion",
+      "changeId"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "$ref": "shared.json#/definitions/changeOutput_14d0ca41"
+  },
+  "description": "Person at this machine only: record an explicit review and acknowledgement of a project skill's current version without modifying SKILL.md. Any unrecorded outside edit is captured first; later edits leave the new version unreviewed."
+}

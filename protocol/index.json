@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 306266,
-    "sha256": "676cdae036480f00a7caa65369740d0679edf4a19071c0e5ec76b8adf2b0b655"
+    "bytes": 307250,
+    "sha256": "3601c4b04ad7cdfe5115b66af4c1d0b6b513e6bcabf8a60b8ba9fe540eb7db8b"
   },
   "operations": {
     "action.cancel": {
@@ -78,14 +78,14 @@
     "agent.sessions.list": {
       "summary": "agent.sessions.list",
       "path": "operations/agent.sessions.list.json",
-      "bytes": 559,
-      "sha256": "71d32f8655213c5d2599d171981e9411f9c3a4ae7dc860afcbb8c0f2ebf85e68"
+      "bytes": 792,
+      "sha256": "13b3c00f4305169d10cc7d51a4acb839022f6fee948bed04bbb990e8a40344e4"
     },
     "agent.sessions.read": {
       "summary": "agent.sessions.read",
       "path": "operations/agent.sessions.read.json",
       "bytes": 5074,
-      "sha256": "db64edfe46c3c1bb76fdeca5ec875a9de7765e35cd38d03f72d022bbcf6b72c2"
+      "sha256": "b9a500cdef4105470184edb91fb54b3944974206fa869444e12777662ff68e7d"
     },
     "agent.skills.list": {
       "summary": "Person at this machine only: cold-read installed Agent-local and project SKILL.md metadata without starting an Agent or Host. Excluded from narrowed pairing links and external Agent grants.",
@@ -352,10 +352,10 @@
       "sha256": "ae9654f06a1397b428a04f8c395a74d503a185e680b5db12107ca8c094233515"
     },
     "conversation.decide": {
-      "summary": "Person at this machine only: say to use an answer, or that it needs changes and why. The decision holds for the file versions that message kept when it was given and says nothing of later versions. A new decision supersedes the one before; none is removed. Refused while the Agent is still answering.",
+      "summary": "Person at this machine only: say to use an answer, or that it needs changes and why. The decision holds for the file versions that message kept when it was given and says nothing of later versions. Optional basis on accepted decisions separates verified (checks passed) from understood (mechanism/reasoning endorsed); optional falsifier records what would change the person's mind. Accepting does not prove unrecorded understanding. A new decision supersedes the one before; none is removed. Refused while the Agent is still answering.",
       "path": "operations/conversation.decide.json",
-      "bytes": 1265,
-      "sha256": "3351033373f4247872c70f1083e0dac1eb070c7d4e693bf4fe15c091e7c28320"
+      "bytes": 1681,
+      "sha256": "96679f255bf7da325474a79aa27d0d68f5491f08f6556f72ce77b420d7423032"
     },
     "conversation.delete": {
       "summary": "Person at this machine only: delete Rho's record of a conversation in the trash. The Agent's own session files are not touched. Repeating the request that started it is then refused.",
@@ -373,13 +373,13 @@
       "summary": "Person at this machine only: record an offered choice for a pending Agent permission request. The original request identity is retained; repeated identical choices do not respond twice.",
       "path": "operations/conversation.permission.json",
       "bytes": 1084,
-      "sha256": "d197c0c7d6a0998be145e0a25f99dff3739e50d96e2dec76a20ad9cbe9fecf9c"
+      "sha256": "83bebd964dbea7fba11100540ef01539c220ae47844e4469b6f72cfbd1dc0cf9"
     },
     "conversation.read": {
       "summary": "Read a conversation started in Rho: the person's messages, the Agent's visible text and tool steps, and how each message ended. Reading starts and resumes nothing.",
       "path": "operations/conversation.read.json",
       "bytes": 1458,
-      "sha256": "0f9cbda9530c6833fd3f0c986f8f0be9b98f6f6a96e86f9698f2c17ecb78313c"
+      "sha256": "259aacfb36616ce5974d2f9303d89ab3ac6ff47cfaef80dcab368d079ed13526"
     },
     "conversation.restore": {
       "summary": "Person at this machine only: return a conversation from the trash to the project's conversations, within the project's conversation limit.",
@@ -391,7 +391,7 @@
       "summary": "Person at this machine only: send the next message to a conversation started in Rho. A continuationOf links a new message to the latest confirmed Agent turn-limit stop; the original request is not resent. Refused while the previous message is being answered. A repeated changeId with the same input returns the original message.",
       "path": "operations/conversation.send.json",
       "bytes": 1463,
-      "sha256": "37bd91906ec84419812784c6e6ffddace30c7e69f4a9ea6c5b20784ce770bd20"
+      "sha256": "cdf8828216b895477f67496f8f037dc8109099906b04187d94935572c520437d"
     },
     "conversation.settings.check": {
       "summary": "Person at this machine only: start the chosen Agent in this project to read the settings it offers, then remove that session and end the process. No message is sent; one check per Agent runs at a time.",
@@ -415,13 +415,13 @@
       "summary": "Person at this machine only: start a conversation with the selected Claude Code or Codex Agent in this project. Rho selects the Agent plugin backend, attaches this project's MCP grant and records the message before sending it. Without backend or config, the person's saved Agent and settings are used and recorded with the conversation. A repeated changeId with the same text returns the original conversation and starts nothing. With continue, the message continues an Agent session listed by agent.sessions.list (one started in a terminal, an editor or the Agent's own app) through that same session, or through a copy of it with copy; a session another live window holds open is refused unless copied.",
       "path": "operations/conversation.start.json",
       "bytes": 2297,
-      "sha256": "e312fcf85bb6e3c676b77c53bb1033d720feb2cda603d166c51da8eac622dc43"
+      "sha256": "472255c1064b4526a43fadd00de9f700b9db5f1443d4354c16fa1b0b352f9e27"
     },
     "conversation.stop": {
       "summary": "Person at this machine only: ask the original Agent to stop answering one message. ACP cancellation is confirmed by the original prompt response; a lost connection keeps the outcome unknown. Legacy CLI conversations confirm process exit. Steps already taken stay done.",
       "path": "operations/conversation.stop.json",
       "bytes": 911,
-      "sha256": "813feed59e9477b31796a693f5bdaafc5297a5048d625223f82d2ab13ba2f7fb"
+      "sha256": "96bf308dadf51abe1b8081f624c969e05d1922ff3ae9c550d69a2c2e4da422c4"
     },
     "conversation.trash": {
       "summary": "Person at this machine only: move a conversation that is not being answered to the trash. It is kept whole and not continued until restored; an idle connection to its Agent ends.",
@@ -918,8 +918,8 @@
     "session.grant": {
       "summary": "session.grant",
       "path": "operations/session.grant.json",
-      "bytes": 5971,
-      "sha256": "644155348dcad23fb38217d98182199b0fa53386ee697f78321298f504c74401"
+      "bytes": 6000,
+      "sha256": "e396b810114288c25bce1ef094a83c2665e6fb3d25c06a3e942080600ca68343"
     },
     "session.instructions": {
       "summary": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.",
@@ -942,26 +942,32 @@
     "skills.change": {
       "summary": "Record in a project skill when the person corrects a method or says how they work, or a failure's cause and fix are found: a new skill, a new text with a one-sentence reason and evidence, or its removal. Record how to work, never results. Made on the version read; the same changeId never writes twice.",
       "path": "operations/skills.change.json",
-      "bytes": 1728,
-      "sha256": "429afbca9736c3979494df520726153ebf71f952c6266006a199c446cbe811c3"
+      "bytes": 1644,
+      "sha256": "72095a62aa0647aebf33a30f989196993d5d3c2d05b3b40241a297db7c1b102e"
     },
     "skills.list": {
       "summary": "The project's skills: how work is done here (the methods the person chose, the conventions they keep, the traps its work ran into), each a SKILL.md in .claude/skills that every Agent here reads, with what it is for and its newest change. Read before analysing.",
       "path": "operations/skills.list.json",
       "bytes": 1215,
-      "sha256": "28218da0a09e5812c1aec359b32252aab5c8cbf73595b95cdf0e623ef94637cb"
+      "sha256": "0f05d92c147d2ed5cda60b247f6c34c3c32c70d362e032f0a701300abe160bb9"
     },
     "skills.read": {
       "summary": "One project skill's text and its changes, newest first: who made each, why, from what (cells, conversations, files) and the lines it added and removed, and what changed outside Rho since.",
       "path": "operations/skills.read.json",
       "bytes": 2188,
-      "sha256": "f0b2b65b341bf75bc39fc7559914f4317e4908607d53e098eda5719ecfe8f1f8"
+      "sha256": "099670ec9f6eec034697f3fcf8d29f409cf3c8022939213a03d85b09ad125072"
+    },
+    "skills.review": {
+      "summary": "Person at this machine only: record an explicit review and acknowledgement of a project skill's current version without modifying SKILL.md. Any unrecorded outside edit is captured first; later edits leave the new version unreviewed.",
+      "path": "operations/skills.review.json",
+      "bytes": 1170,
+      "sha256": "78675df3511f51da5dfe81b88edbb84634ba31e6f2ac1ab438f226069f300501"
     },
     "skills.undo": {
       "summary": "Put a project skill back as it was before its newest change, while the file is still as that change left it. The undo is a change of its own.",
       "path": "operations/skills.undo.json",
       "bytes": 870,
-      "sha256": "37a8efe1e23d90cfe939d5c563aa58626d742919f984f319312870be7de17354"
+      "sha256": "3f90a6cc5e7d5504f1f11c7a6c7c6b09c83ce2b164f0975d2faf5928eacc85f4"
     },
     "task.map.declare": {
       "summary": "Agent only: conditionally declare task items, your own kind/state vocabulary (label, tone, optional role) and the next steps you will take. Rho shows next only from this declaration and never infers it.",

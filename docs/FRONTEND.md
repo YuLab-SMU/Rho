@@ -114,9 +114,12 @@ inspect what happened. The application gives those actions direct places:
   same conversation with what it is about (the exact kept version for a file).
   Questions that make no new results are listed under Asked since with their
   answers, and the board stays on the answer they ask about; a header link names a
-  question being answered now. Use this answer or Needs changes (with a note, also
+  question being answered now. Use this answer (or Accept with note… to record an
+  optional basis separating Checks passed from Understood, an evidence rationale,
+  and what would change your mind) or Needs changes (with a note, also
   sent to the Agent) records the person's word for the file versions that message
-  kept, and the board names results it does not cover and files changed since.
+  kept; before accepting, the board names kept files not shown or opened here,
+  and afterward it names results it does not cover and files changed since.
   Earlier answers are chosen from a menu. Below the board come a count for each kind
   of step (asked, read, edited, ran, changed on disk, answered), which is also the
   legend and filter of the Graph's timeline below it, in at most three rows: each conversation
@@ -403,8 +406,14 @@ inspect what happened. The application gives those actions direct places:
   Notebook at that cell, a file opens the file, a note is quoted) and the lines it added and
   removed, with Undo this change (Bring it back after a removal, Put the change back after an
   undo). A change that writes or removes the whole file folds its text. An edit made outside
-  Rho comes first, amber, with what changed since the last recorded version: Agents read it
-  as it is, the next recorded change starts from it, and it is undone where it was made. Then
+  Rho comes first, amber, tagged as an unreviewed outside edit with what changed since
+  the last recorded version: Agents read it as it is, the next recorded change starts
+  from it, and it is undone where it was made. Active Agent-authored changes recorded
+  via `skills.change` are tagged `Agent-proposed · active` so the person can inspect
+  or undo them, and active changes without attached evidence say so explicitly. On the
+  local machine (`browser:local` only), `Mark reviewed` calls `skills.review` to record
+  an explicit acknowledgement of the current version without altering `SKILL.md` (any
+  later edit leaves the new version unreviewed). Then
   the text as Agents read it (a first heading that repeats the name is left out), Edit the
   file, and the earlier changes, each opening to its evidence and lines. With no skills the
   page says what will appear and how, with two things to tell the Agent. Below 760 px of page

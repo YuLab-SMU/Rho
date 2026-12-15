@@ -123,6 +123,10 @@ export async function handleRuntimeDispatch(
     if (method === 'skills.read') return { handled: true, value: await host.read(b.name, b.limit) };
     if (method === 'skills.change') return { handled: true, value: await host.change({ name: b.name, description: b.description, body: b.body, remove: b.remove, reason: b.reason, evidence: b.evidence, expectedVersion: b.expectedVersion, changeId: b.changeId }, principal.id) };
     if (method === 'skills.undo') return { handled: true, value: await host.undo({ name: b.name, change: b.change, changeId: b.changeId }, principal.id) };
+    if (method === 'skills.review') {
+      requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine can mark a project skill reviewed.');
+      return { handled: true, value: await host.review({ name: b.name, expectedVersion: b.expectedVersion, changeId: b.changeId, reason: b.reason, evidence: b.evidence }, principal.id) };
+    }
   }
 
   return { handled: false };

@@ -174,6 +174,16 @@ export function AgentLensDrawer({
           </div>
         </div>
 
+        {leg?.claimGrounding && leg.claimGrounding.total > 0 && (
+          <div className="rho-agent-lens-sec">
+            <h4>Note Claim Grounding ({leg.claimGrounding.total})</h4>
+            <p style={{ margin: 0, fontSize: '11.5px', lineHeight: 1.45, color: 'var(--color-muted, #5a6a63)' }}>
+              <strong>{leg.claimGrounding.made}</strong> step-backed · <strong>{leg.claimGrounding.named}</strong> file-named · <strong>{leg.claimGrounding.ungrounded}</strong> unlinked prose
+              {leg.claimGrounding.ungrounded > 0 ? ' (statements in project-notes.md naming no project file or recorded step).' : '.'}
+            </p>
+          </div>
+        )}
+
         {(leg?.partialPropagationRisks.length ?? 0) > 0 && (
           <div className="rho-agent-lens-warn" role="status">
             <strong>Partial-propagation risks detected:</strong>

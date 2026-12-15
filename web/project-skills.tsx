@@ -25,7 +25,7 @@ type Change = Read['changes'][number];
 type Evidence = Change['evidence'][number];
 type Diff = Change['diff'];
 export const skillsPageLimits = { changes: 20 };
-const subtitleVerb = { recorded: 'changed', removed: 'removed', undone: 'undid a change to', outside: 'changed' } as const;
+const subtitleVerb = { recorded: 'changed', removed: 'removed', undone: 'undid a change to', outside: 'changed', reviewed: 'reviewed' } as const;
 
 type SkillsTab = 'installed' | 'project';
 
@@ -350,11 +350,27 @@ function InstalledSkillDetail({ client, projectId, item, onBack, onUseSkill }: {
   );
 }
 
+// Honest provenance/review badge for project conventions in `.claude/skills/`.
+// All active files on disk are already loaded by Agents; Rho does not invent a hidden gate or
+// claim a convention was verified unless recorded directly by the person at this machine.
+function skillStatus(outside: boolean, last: { kind: string; by: string; undoneBy?: string | null; evidence?: readonly unknown[] } | null): { label: string; shortLabel: string; tone: 'outside' | 'agent' | 'person' | 'neutral' } | null {
+  if (outside || !last) return { label: 'Unreviewed outside edit', shortLabel: 'Outside edit', tone: 'outside' };
+  if (last.kind === 'removed' || last.undoneBy) return null;
+  if (last.kind === 'outside') return { label: 'Unreviewed outside edit', shortLabel: 'Outside edit', tone: 'outside' };
+  if (last.kind === 'reviewed' && last.by === 'browser:local') return { label: 'Reviewed by you', shortLabel: 'Reviewed', tone: 'person' };
+  if (last.by === 'browser:local') return { label: 'Recorded by you', shortLabel: 'Yours', tone: 'person' };
+  return { label: 'Agent-proposed · active', shortLabel: 'Agent · active', tone: 'agent' };
+}
+
 function SkillRow({ skill, current, author, onChoose }: { skill: Summary; current: boolean; author: (by: string) => Author; onChoose: () => void }) {
   const last = skill.last;
+  const status = skill.version === null && !skill.problem ? null : skillStatus(!!skill.outside, last);
   return <button className="skills-row" aria-current={current ? 'true' : undefined} onClick={onChoose} title={skillPath(skill.name)}>
     {current && <motion.span layoutId="project-skills-active-bar" className="skills-row-bar" transition={springs.snappy} aria-hidden="true" />}
-    <strong>{skillTitle(skill.name)}</strong>
+    <span className="skills-row-head">
+      <strong>{skillTitle(skill.name)}</strong>
+      {status && <span className={'skills-status-badge tone-' + status.tone} title={status.label}>{status.shortLabel}</span>}
+    </span>
     {skill.description && <span className="skills-row-desc">{skill.description}</span>}
     <small>{skill.problem ? <span className="skills-row-problem">{skill.problem}</span>
       : !last ? 'Written outside Rho'
@@ -369,21 +385,32 @@ function SkillDetail({ client, snapshot, name, summary, author, onBack, onPath, 
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [undoProblem, setUndoProblem] = useState('');
+  const [reviewing, setReviewing] = useState(false);
+  const [reviewProblem, setReviewProblem] = useState('');
   const again = () => client.call('skills.read', { projectId, name, limit: skillsPageLimits.changes }).then(value => { setRead(value); setProblem(''); }, error => setProblem(failure(error)));
-  useEffect(() => { void again(); }, [client, projectId, name, snapshot.cursor]);
+  useEffect(() => { setReviewProblem(''); void again(); }, [client, projectId, name, snapshot.cursor]);
   const [newest, ...earlier] = read?.changes ?? [];
-  // Only the newest change Rho recorded is undone here, while the file is as it left it.
-  const undoable = !!newest && newest.kind !== 'outside' && !newest.undoneBy && !read?.outside;
+  // Only the newest file-changing entry Rho recorded is undone here, while the file is as it left it.
+  const undoable = !!newest && newest.kind !== 'outside' && newest.kind !== 'reviewed' && !newest.undoneBy && !read?.outside;
+  const canReview = snapshot.catalog.operations.some(o => o.method === 'skills.review' && o.authorized);
   async function undo(change: Change) {
     setBusy(true); setUndoProblem('');
     try { await client.call('skills.undo', { projectId, name, change: change.id, changeId: 'undo-' + change.id + '-' + Date.now().toString(36) }); onChanged(); await again(); }
     catch (error) { setUndoProblem(failure(error)); }
     finally { setBusy(false); }
   }
+  async function markReviewed(expectedVersion: string) {
+    setReviewing(true); setReviewProblem('');
+    try { await client.call('skills.review', { projectId, name, expectedVersion, changeId: 'review-' + expectedVersion.slice(0, 12) + '-' + Date.now().toString(36), reason: 'Reviewed and acknowledged' }); onChanged(); await again(); }
+    catch (error) { setReviewProblem(failure(error)); }
+    finally { setReviewing(false); }
+  }
   const who = (change: Change) => { const a = author(change.by); const label = didWhat(change, a.name);
     return a.conversationId ? <button className="text-button skills-who" onClick={() => onConversation(a.conversationId!)} title="Open the conversation">{label}</button> : label; };
   const conversations = new Set((snapshot.conversations ?? []).map(c => c.conversationId));
   const evidence = (e: Evidence) => <EvidenceChip key={e.kind + e.ref} evidence={e} known={conversations.has(e.ref)} onPath={onPath} onConversation={onConversation} onNotebook={onNotebook} />;
+  const status = read?.skill ? skillStatus(!!read.outside, newest ?? null) : null;
+  const agentActiveUnreviewed = status?.tone === 'agent' && !!newest;
   return <motion.article
     className="skills-detail"
     aria-labelledby="skill-title"
@@ -393,7 +420,10 @@ function SkillDetail({ client, snapshot, name, summary, author, onBack, onPath, 
   >
     <button className="text-button skills-back" onClick={onBack}><Icon name="back" size={14} />All skills</button>
     <header className="skills-detail-head">
-      <div><h2 id="skill-title">{skillTitle(name)}</h2>{(read?.skill?.description ?? summary.description) && <p>{read?.skill?.description ?? summary.description}</p>}</div>
+      <div>
+        {status && <div className="skills-detail-kicker"><span className={'skills-status-badge tone-' + status.tone}>{status.label}</span></div>}
+        <h2 id="skill-title">{skillTitle(name)}</h2>{(read?.skill?.description ?? summary.description) && <p>{read?.skill?.description ?? summary.description}</p>}
+      </div>
       <div className="skills-head-links">
         {read?.skill && onUseSkill && <button className="primary small-button" onClick={() => onUseSkill(name)}><Icon name="chat" size={14} />Use in chat</button>}
         {read?.skill && <button className="small-button" onClick={() => onPath(skillPath(name))} title={skillPath(name)}><Icon name="document" size={14} />Edit the file</button>}
@@ -403,16 +433,22 @@ function SkillDetail({ client, snapshot, name, summary, author, onBack, onPath, 
     {!read && !problem && <p className="quiet-empty" role="status">Reading {skillTitle(name)}…</p>}
     {summary.problem && <p className="skills-note" role="status">{summary.problem}</p>}
     {read?.outside && (read.outside.since === null && !newest
-      ? <div className="skills-banner" role="status"><Icon name="info" size={14} /><span>Written outside Rho. Agents read it as it is; Rho records changes starting from the first edit made here.</span></div>
+      ? <div className="skills-banner tone-outside" role="status"><Icon name="info" size={14} /><span>Written outside Rho without a recorded review or evidence. Agents read it as it is now; inspect the file or record edits here.</span>
+        {read.skill && canReview && <ActionButton className="small-button skills-review-btn" loading={reviewing} loadingLabel="Saving…" onClick={() => void markReviewed(read.skill!.version)}>Mark reviewed</ActionButton>}</div>
       : <section className="skills-change outside" aria-label="Changed outside Rho">
         <p className="skills-change-reason">Changed outside Rho since the last recorded change</p>
-        <p className="skills-change-meta"><Counts added={read.outside.added} removed={read.outside.removed} /> · Agents read it as it is now; the next change recorded here starts from it</p>
+        <p className="skills-change-meta"><Counts added={read.outside.added} removed={read.outside.removed} /> · Active for Agents now without a recorded review or linked evidence; the next change recorded here starts from it</p>
         <DiffLines diff={read.outside.diff} />
+        {read.skill && canReview && <div className="skills-change-actions"><ActionButton className="small-button" loading={reviewing} loadingLabel="Saving…" onClick={() => void markReviewed(read.skill!.version)}>Mark reviewed</ActionButton></div>}
       </section>)}
+    {agentActiveUnreviewed && <div className="skills-banner tone-agent" role="status"><Icon name="info" size={14} /><span>Last updated by {author(newest.by).name} and active for future sessions now. Review the reason, evidence, and diff below, or undo if you did not intend to adopt this convention.</span>
+      {read?.skill && canReview && <ActionButton className="small-button skills-review-btn" loading={reviewing} loadingLabel="Saving…" onClick={() => void markReviewed(read.skill!.version)}>Mark reviewed</ActionButton>}</div>}
+    {reviewProblem && <p className="inline-error" role="alert">{reviewProblem}</p>}
     {newest && <section className={'skills-change newest' + (newest.undoneBy ? ' undone' : '')} aria-label="Newest change">
       <p className="skills-change-reason">{headline(newest)}</p>
       <p className="skills-change-meta">{who(newest)} · {when(newest.at).text} · <Counts added={newest.added} removed={newest.removed} /></p>
-      {newest.evidence.length > 0 && <div className="skills-evidence">{newest.evidence.map(evidence)}</div>}
+      {newest.evidence.length > 0 ? <div className="skills-evidence">{newest.evidence.map(evidence)}</div>
+        : newest.kind === 'recorded' && !newest.undoneBy && <p className="skills-no-evidence">No linked evidence attached to this change.</p>}
       <ChangeDiff change={newest} />
       {(undoable || undoProblem) && <div className="skills-change-actions">
         {undoable && <ActionButton loading={busy} loadingLabel="Undoing…" onClick={() => void undo(newest)}>{newest.kind === 'removed' ? 'Bring it back' : newest.kind === 'undone' ? 'Put the change back' : 'Undo this change'}</ActionButton>}
@@ -449,6 +485,7 @@ const Counts = ({ added, removed }: { added: number; removed: number }) => <span
 
 // A change that writes or removes the whole file says enough in its reason; the text is a click away.
 function ChangeDiff({ change }: { change: Change }) {
+  if (change.kind === 'reviewed') return null;
   if (change.before !== null && change.after !== null) return <DiffLines diff={change.diff} />;
   return <details className="skills-removed-text"><summary><Twisty />{change.after === null ? 'The text it removed' : 'The text it wrote'}</summary><DiffLines diff={change.diff} /></details>;
 }

@@ -1,4 +1,4 @@
-import { useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { canExplore, explorableTable, languageNames, type Language } from './explore.js';
 import { ExploreIn } from './explore-in.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
@@ -168,36 +168,88 @@ function Item({ client, snapshot, item, onPath, onExplore, said, span, ask, hold
 }
 
 type Turn = RhoOutput<'conversation.read'>['turns'][number];
+type DecisionBasis = 'verified' | 'understood';
+type AcceptDetails = { basis?: DecisionBasis; note?: string; falsifier?: string };
+const basisLabel: Record<DecisionBasis, string> = { verified: 'Checks passed', understood: 'Understood' };
 // The person's word on this answer. It holds for the versions the message kept; a result that
-// changed on disk since is named, because the decision does not cover it.
-function Verdict({ record, graph, shown, onDecide, onNeedsChanges }: { record: Turn; graph: WorkGraph; shown: string[]; onDecide: () => Promise<void>; onNeedsChanges: (note: string) => Promise<void> }) {
+// changed on disk since is named, because the decision does not cover it. Captured files that
+// are not shown on the board or opened here are surfaced honestly before accepting without
+// claiming whether the person read them outside Rho.
+function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, onNeedsChanges }: { record: Turn; graph: WorkGraph; shown: string[]; boardPaths: string[]; opened: ReadonlySet<string>; onPath: (path: string) => void; onDecide: (details?: AcceptDetails) => Promise<void>; onNeedsChanges: (note: string) => Promise<void> }) {
   const last = record.decisions?.at(-1);
   const [changing, setChanging] = useState(false);
   const [writing, setWriting] = useState(false);
+  const [detailing, setDetailing] = useState(false);
+  const [basis, setBasis] = useState<DecisionBasis | ''>('');
+  const [rationale, setRationale] = useState('');
+  const [falsifier, setFalsifier] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
-  useEffect(() => { setChanging(false); setWriting(false); setProblem(''); }, [record.id, last?.changeId]);
+  const ime = useImeGuard();
+  useEffect(() => { setChanging(false); setWriting(false); setDetailing(false); setBasis(''); setRationale(''); setFalsifier(''); setProblem(''); }, [record.id, last?.changeId]);
   if (record.state === 'running' || (agentTurnLimit(record) && !last)) return null;
   const since = last ? last.results.filter(r => { const node = graph.nodes.find(n => n.kind === 'file' && n.path === r.path); return !!node?.modifiedAt && Date.parse(node.modifiedAt) > Date.parse(last.at) + 1000; }) : [];
   // Results on the board of which this message kept no version: the decision cannot name them.
   const uncovered = last ? shown.filter(path => !last.results.some(r => r.path === path)) : [];
-  async function accept() { setBusy(true); setProblem(''); try { await onDecide(); } catch (error) { setProblem(failure(error)); } finally { setBusy(false); } }
+  // Captured files this message kept that are not shown on the board or opened in this view yet.
+  const capturedPaths = [...new Set((record.evidence?.records ?? []).filter(r => r.state === 'captured' && r.snapshots.length).map(r => r.path))];
+  const boardSet = new Set(boardPaths);
+  const unlisted = capturedPaths.filter(p => !boardSet.has(p) && !opened.has(p));
+  async function accept(details?: AcceptDetails) {
+    setBusy(true); setProblem('');
+    try { await onDecide(details); } catch (error) { setProblem(failure(error)); } finally { setBusy(false); }
+  }
+  function submitDetails(event: FormEvent) {
+    event.preventDefault();
+    if (busy) return;
+    const note = rationale.trim(), changeMind = falsifier.trim();
+    void accept({ ...(basis ? { basis } : {}), ...(note ? { note } : {}), ...(changeMind ? { falsifier: changeMind } : {}) });
+  }
   if (writing) return <div className="board-verdict"><AskBox about={{ kind: 'changes' }} onSend={onNeedsChanges} onCancel={() => setWriting(false)} /></div>;
+  const recordedBasis = last?.basis === 'verified' || last?.basis === 'understood' ? last.basis : null;
   return <div className={'board-verdict' + (last && !changing ? ' ' + last.decision : '')}>
     {last && !changing ? <>
       <p><Icon name={last.decision === 'accepted' ? 'check' : 'pencil'} size={14} stroke={2} /> <strong>{last.decision === 'accepted' ? 'You chose to use this answer' : 'You said this needs changes'}</strong>
+        {recordedBasis && <span className={'board-verdict-basis ' + recordedBasis}>{basisLabel[recordedBasis]}</span>}
         <span className="board-meta"> · {day(last.at)} · for the {last.results.length} {last.results.length === 1 ? 'file version' : 'file versions'} this message kept</span></p>
       {last.note && <blockquote>{last.note}</blockquote>}
+      {last.falsifier && <p className="board-verdict-falsifier"><strong>Would reconsider if:</strong> {last.falsifier}</p>}
       {uncovered.length > 0 && <p className="board-meta">Not covered: no version was kept of {uncovered.map(path => path.split('/').at(-1)).join(', ')}.</p>}
       {since.length > 0 && <p className="board-verdict-since">Changed since: {since.map(r => r.path.split('/').at(-1)).join(', ')}. The decision does not cover the new {since.length === 1 ? 'version' : 'versions'}.</p>}
       <button className="text-button" onClick={() => setChanging(true)}>Change</button>
     </> : <>
-      <p className="board-meta">Will you use this answer?</p>
-      <div className="board-verdict-actions">
+      <p className="board-meta">Will you use this answer?{capturedPaths.length > 0 ? ` Covers ${capturedPaths.length} kept ${capturedPaths.length === 1 ? 'file version' : 'file versions'}.` : ''}</p>
+      {unlisted.length > 0 && <p className="board-verdict-unlisted">
+        Not shown on this board or opened here ({unlisted.length}):{' '}
+        {unlisted.slice(0, 6).map((p, i) => <span key={p}>{i > 0 ? ', ' : ''}<button type="button" className="text-button" title={p} onClick={() => onPath(p)}>{p.split('/').at(-1)}</button></span>)}
+        {unlisted.length > 6 ? `, +${unlisted.length - 6} more` : ''}.
+      </p>}
+      {detailing ? <form className="board-verdict-form" onSubmit={submitDetails} onKeyDown={event => { if (ime.isBlocked(event)) { if (event.key === 'Escape') event.stopPropagation(); if (event.key === 'Enter') event.preventDefault(); return; } if (ime.isEscape(event)) { event.stopPropagation(); setDetailing(false); } }}>
+        <div className="board-verdict-basis-row" role="group" aria-label="Acceptance basis (optional)">
+          <span className="board-meta">Basis (optional):</span>
+          {([['', 'Not specified'], ['verified', 'Checks passed'], ['understood', 'Understood']] as const).map(([value, label]) => (
+            <button key={label} type="button" aria-pressed={basis === value} className={'board-verdict-pill' + (basis === value ? ' selected' : '')} onClick={() => setBasis(value)}>{label}</button>
+          ))}
+        </div>
+        <label className="board-verdict-field">
+          <span>Why the evidence supports this (optional)</span>
+          <textarea rows={2} maxLength={4096} value={rationale} placeholder="Key check, plot, or table supporting this choice" onChange={event => setRationale(event.target.value)} {...ime.bind} />
+        </label>
+        <label className="board-verdict-field">
+          <span>What would change your mind? (optional)</span>
+          <input type="text" maxLength={2048} value={falsifier} placeholder="e.g., if donor-paired analysis flips the direction" onChange={event => setFalsifier(event.target.value)} {...ime.bind} />
+        </label>
+        <div className="board-verdict-actions">
+          <ActionButton type="submit" className="primary" loading={busy} loadingLabel="Saving…">Save acceptance</ActionButton>
+          <button type="button" disabled={busy} onClick={() => setDetailing(false)}>Back</button>
+          {changing && <button type="button" className="text-button" onClick={() => setChanging(false)}>Cancel</button>}
+        </div>
+      </form> : <div className="board-verdict-actions">
         <ActionButton className="primary" loading={busy} loadingLabel="Saving…" onClick={() => void accept()}>Use this answer</ActionButton>
-        <button disabled={busy} onClick={() => setWriting(true)}>Needs changes</button>
-        {changing && <button className="text-button" onClick={() => setChanging(false)}>Cancel</button>}
-      </div>
+        <button type="button" disabled={busy} onClick={() => setDetailing(true)}>Accept with note…</button>
+        <button type="button" disabled={busy} onClick={() => setWriting(true)}>Needs changes</button>
+        {changing && <button type="button" className="text-button" onClick={() => setChanging(false)}>Cancel</button>}
+      </div>}
     </>}
     {problem && <p className="inline-error" role="alert">{problem}</p>}
   </div>;
@@ -302,6 +354,9 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   // for the words they are sending.
   const [asking, setAsking] = useState<{ key: string; about: Asking } | null>(null);
   const [selected, setSelected] = useState<{ text: string; top: number; left: number } | null>(null);
+  const [opened, setOpened] = useState<Set<string>>(() => new Set());
+  const openPath = (path: string) => { setOpened(prev => prev.has(path) ? prev : new Set(prev).add(path)); onPath(path); };
+  const explorePath = onExplore ? (path: string, language: Language) => { setOpened(prev => prev.has(path) ? prev : new Set(prev).add(path)); onExplore(path, language); } : undefined;
   const sending = useRef<{ text: string; changeId: string } | null>(null);
   // A decision keeps its request identity until it is recorded; the words sent with "needs
   // changes" keep theirs, so retrying either never records or sends twice.
@@ -319,10 +374,11 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
     sending.current = null; setAsking(null);
     (onAsked ?? onConversation)(conversationId);
   }
-  async function decide(decision: 'accepted' | 'needs-changes', note?: string) {
-    const key = shown!.id + ':' + decision + ':' + (note ?? '');
+  async function decide(decision: 'accepted' | 'needs-changes', note?: string, details?: { basis?: DecisionBasis; falsifier?: string }) {
+    const basis = details?.basis, falsifier = details?.falsifier;
+    const key = shown!.id + ':' + decision + ':' + (basis ?? '') + ':' + (note ?? '') + ':' + (falsifier ?? '');
     if (deciding.current?.key !== key) deciding.current = { key, changeId: 'decide-' + crypto.randomUUID() };
-    await client.call('conversation.decide', { projectId: snapshot.project.id, conversationId, turnId: record!.id, changeId: deciding.current.changeId, decision, ...(note ? { note } : {}) });
+    await client.call('conversation.decide', { projectId: snapshot.project.id, conversationId, turnId: record!.id, changeId: deciding.current.changeId, decision, ...(basis ? { basis } : {}), ...(note ? { note } : {}), ...(falsifier ? { falsifier } : {}) });
     deciding.current = null;
   }
   async function needsChanges(note: string) {
@@ -389,31 +445,31 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
       {/* How the results came about, said once when it is the same for all of them. */}
       <p className="board-results-why"><strong>Results</strong>{said && <> · <Said text={said} /></>}</p>
       <div className={'board-results beside-' + Math.min(supporting.length, 2)}>
-        {primary && <Item client={client} snapshot={snapshot} item={primary} onPath={onPath} onExplore={onExplore} said={said} holds={holds(primary)} ask={shown.running || external ? undefined : askFor(primary)} />}
-        {supporting.map((item, i) => <Item key={item.node.id} client={client} snapshot={snapshot} item={item} onPath={onPath} onExplore={onExplore} said={said} holds={holds(item)} span={i >= supporting.length - tail ? 6 / tail : undefined} ask={shown.running || external ? undefined : askFor(item)} />)}
+        {primary && <Item client={client} snapshot={snapshot} item={primary} onPath={openPath} onExplore={explorePath} said={said} holds={holds(primary)} ask={shown.running || external ? undefined : askFor(primary)} />}
+        {supporting.map((item, i) => <Item key={item.node.id} client={client} snapshot={snapshot} item={item} onPath={openPath} onExplore={explorePath} said={said} holds={holds(item)} span={i >= supporting.length - tail ? 6 / tail : undefined} ask={shown.running || external ? undefined : askFor(item)} />)}
       </div>
       {more('supporting')}
     </div>}
     {(method.length > 0 || runs.length > 0 || inputs.length > 0 || reports.length > 0 || board.otherCommands > 0) && <div className="board-how">
-      {method.length > 0 && <div className="board-row"><span className="board-label">Method</span><div className="board-cells">{method.map(item => <Item key={item.node.id} client={client} snapshot={snapshot} item={item} onPath={onPath} holds={holds(item)} ask={shown.running || external ? undefined : askFor(item)} />)}</div></div>}
+      {method.length > 0 && <div className="board-row"><span className="board-label">Method</span><div className="board-cells">{method.map(item => <Item key={item.node.id} client={client} snapshot={snapshot} item={item} onPath={openPath} holds={holds(item)} ask={shown.running || external ? undefined : askFor(item)} />)}</div></div>}
       {(runs.length > 0 || board.otherCommands > 0) && <div className="board-row"><span className="board-label">Ran</span><div className="board-cells">
-        {runs.map(item => <Item key={item.node.id} client={client} snapshot={snapshot} item={item} onPath={onPath} />)}
+        {runs.map(item => <Item key={item.node.id} client={client} snapshot={snapshot} item={item} onPath={openPath} />)}
         {board.otherCommands > 0 && <button className="text-button board-console" onClick={() => onConsole(shown.id)}>{runs.length ? board.otherCommands + ' other ' + (board.otherCommands === 1 ? 'command' : 'commands') : board.otherCommands + (board.otherCommands === 1 ? ' command' : ' commands')} in the Console <Icon name="chevron" size={12} /></button>}
       </div></div>}
-      {inputs.length > 0 && <div className="board-row"><span className="board-label">From</span><div className="board-chips">{inputs.map(item => <button key={item.node.id} className="work-file" title={item.why.replaceAll('`', '') + ' · ' + item.node.path} onClick={() => onPath(item.node.path!)}><Icon name={pathIcon(item.node.path!)} size={14} stroke={1.7} /><span>{item.node.title}</span></button>)}{more('input')}</div></div>}
-      {reports.length > 0 && <div className="board-row"><span className="board-label">Report</span><div className="board-chips">{reports.map(item => <button key={item.node.id} className="work-file" title={item.why.replaceAll('`', '') + ' · ' + item.node.path} onClick={() => onPath(item.node.path!)}><Icon name="document" size={14} stroke={1.7} /><span>{item.node.title}</span></button>)}</div></div>}
+      {inputs.length > 0 && <div className="board-row"><span className="board-label">From</span><div className="board-chips">{inputs.map(item => <button key={item.node.id} className="work-file" title={item.why.replaceAll('`', '') + ' · ' + item.node.path} onClick={() => openPath(item.node.path!)}><Icon name={pathIcon(item.node.path!)} size={14} stroke={1.7} /><span>{item.node.title}</span></button>)}{more('input')}</div></div>}
+      {reports.length > 0 && <div className="board-row"><span className="board-label">Report</span><div className="board-chips">{reports.map(item => <button key={item.node.id} className="work-file" title={item.why.replaceAll('`', '') + ' · ' + item.node.path} onClick={() => openPath(item.node.path!)}><Icon name="document" size={14} stroke={1.7} /><span>{item.node.title}</span></button>)}</div></div>}
     </div>}
     {/* Choices the Agent took and went on with, each beside what the other options give. Nothing
         here waits on the person; another option is theirs to ask for. */}
     {choices.length > 0 && <div className="board-choices">
       <p className="board-results-why"><strong>Choices</strong> · what the Agent went with{choices.some(c => c.alternatives?.length) ? ', and the other option where the notes name one' : ''}</p>
-      {choices.map(choice => <ChoiceOptions key={choice.line} statement={choice} trace={meaning.traces.get(choice)} conversationId={conversationId} client={client} projectId={snapshot.project.id} onPath={onPath} onSent={id => (onAsked ?? onConversation)(id)} />)}
+      {choices.map(choice => <ChoiceOptions key={choice.line} statement={choice} trace={meaning.traces.get(choice)} conversationId={conversationId} client={client} projectId={snapshot.project.id} onPath={openPath} onSent={id => (onAsked ?? onConversation)(id)} />)}
     </div>}
     {followUps.length > 0 && <div className="board-follow">
       <p className="board-results-why"><strong>Asked since</strong></p>
       <ol>{followUps.map(t => <FollowUp key={t.id} id={t.id} node={graph.nodes.find(n => n.id === 'q:' + t.id)} running={!!t.running} at={t.start} onOpen={() => onConversation(t.conversationId)} />)}</ol>
     </div>}
-    {record && !external && <Verdict record={record} graph={graph} shown={[primary, ...supporting, ...reports].filter((i): i is BoardItem => !!i).map(i => i.node.path!)} onDecide={() => decide('accepted')} onNeedsChanges={needsChanges} />}
+    {record && !external && <Verdict record={record} graph={graph} shown={[primary, ...supporting, ...reports].filter((i): i is BoardItem => !!i && !!i.node.path).map(i => i.node.path!)} boardPaths={board.items.map(i => i.node.path).filter((p): p is string => !!p)} opened={opened} onPath={openPath} onDecide={details => decide('accepted', details?.note, details)} onNeedsChanges={needsChanges} />}
     {external && <p className="board-note">From {shown.agent}’s own record. <button className="text-button" onClick={() => onConversation(conversationId)}>Continue this conversation</button></p>}
     <footer className="board-foot"><button className="text-button" onClick={onGraph}>How each file connects, in the Graph <Icon name="chevron" size={12} /></button></footer>
   </section>;

@@ -18,11 +18,7 @@
         "type": "string"
       },
       "evidence": {
-        "items": {
-          "$ref": "shared.json#/definitions/evidenceItem_fb90577f"
-        },
-        "maxItems": 16,
-        "type": "array"
+        "$ref": "shared.json#/definitions/evidence_d575f6bc"
       },
       "expectedVersion": {
         "anyOf": [
@@ -62,7 +58,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/changeOutput_a23c6d04"
+    "$ref": "shared.json#/definitions/changeOutput_14d0ca41"
   },
   "description": "Record in a project skill when the person corrects a method or says how they work, or a failure's cause and fix are found: a new skill, a new text with a one-sentence reason and evidence, or its removal. Record how to work, never results. Made on the version read; the same changeId never writes twice."
 }

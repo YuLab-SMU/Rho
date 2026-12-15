@@ -28,10 +28,10 @@
         "type": "object"
       },
       "removed": {
-        "$ref": "shared.json#/definitions/removed_b52b46ee"
+        "$ref": "shared.json#/definitions/removed_d8c6e0f1"
       },
       "skills": {
-        "$ref": "shared.json#/definitions/removed_b52b46ee"
+        "$ref": "shared.json#/definitions/removed_d8c6e0f1"
       }
     },
     "required": [

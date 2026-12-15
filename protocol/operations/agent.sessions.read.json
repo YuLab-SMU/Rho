@@ -35,7 +35,7 @@
         "type": "integer"
       },
       "session": {
-        "$ref": "shared.json#/definitions/sessionItem_16ed0377"
+        "$ref": "shared.json#/definitions/sessionItem_a9183645"
       },
       "turns": {
         "items": {

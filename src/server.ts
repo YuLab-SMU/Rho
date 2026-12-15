@@ -655,7 +655,7 @@ export class RhoService {
     }
   }
   private availableAgentMethods() {
-    return Object.keys(operations).filter(m => !extensionManagement.includes(m) && !m.startsWith('agent.activity.') && !m.startsWith('agent.sessions.') && !m.startsWith('agent.skills.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !m.startsWith('requirements.prepare') && !m.startsWith('workspace.restore') && !['task.routing.put', 'binding.activity.append', 'feedback.submit', 'view.observe', 'view.observations.read', 'task.map.respond', 'annotation.decide', 'evidence.export', 'evidence.preview', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m));
+    return Object.keys(operations).filter(m => !extensionManagement.includes(m) && !m.startsWith('agent.activity.') && !m.startsWith('agent.sessions.') && !m.startsWith('agent.skills.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !m.startsWith('requirements.prepare') && !m.startsWith('workspace.restore') && !['task.routing.put', 'binding.activity.append', 'feedback.submit', 'view.observe', 'view.observations.read', 'task.map.respond', 'annotation.decide', 'skills.review', 'evidence.export', 'evidence.preview', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m));
   }
   private async defaultLayeredBusinessMethods(project: Project) {
     const capabilities = new Capabilities(this.plugins, project);
@@ -703,7 +703,7 @@ export class RhoService {
     const profileMethods = profile === 'layered-presentation' ? ['binding.open', 'capability.index', 'capability.resolve', 'workspace.observe', 'workspace.enhance'] : available.filter(m => !['workspace.observe', 'workspace.enhance', ...(profile ? ['protocol.describe'] : [])].includes(m));
     const selected = methods ?? (profile === 'layered-presentation' ? profileMethods : (await Promise.all(profileMethods.map(async method => [method, await capabilities.isAvailable(method, state)] as const))).filter(([, enabled]) => enabled).map(([method]) => method));
     requireThat(profile !== 'layered-presentation' || selected.every(m => profileMethods.includes(m)), 'scope', 'The selected role cannot receive broader methods.');
-    requireThat(selected.every(m => !extensionManagement.includes(m) && !!operations[m] && !m.startsWith('agent.sessions.') && !m.startsWith('agent.skills.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !['task.routing.put', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m)), 'invalid', 'Unknown or operator-only Agent capability.');
+    requireThat(selected.every(m => !extensionManagement.includes(m) && !!operations[m] && !m.startsWith('agent.sessions.') && !m.startsWith('agent.skills.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !['task.routing.put', 'skills.review', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m)), 'invalid', 'Unknown or operator-only Agent capability.');
     requireThat(await Promise.all(selected.map(method => capabilities.isAvailable(method, state))).then(values => values.every(Boolean)), 'unavailable', 'A requested Agent operation has no selected provider.');
     requireThat(!profile || new Set(['capability.index', 'capability.resolve', ...selected]).size <= layeredGrantLimits.maxMethods, 'limit', `Layered connection methods exceed the ${layeredGrantLimits.maxMethods}-method profile; choose an explicit narrower grant.`, { limit: 'maxMethods', maximum: layeredGrantLimits.maxMethods });
     const id = 'agent:' + digest(projectId + ':' + externalSessionId).slice(0, 32);
@@ -981,10 +981,10 @@ export class RhoService {
   // Every Agent session in the project folder, wherever it was started: Harness conversations Rho
   // observes and the sessions Claude Code, Codex and Antigravity keep in their own files. Each names
   // the Agent Rho continues it with (when supported) and the Rho conversation that already continues it. Reads files only.
-  private async agentSessions(p: Project) {
+  private async agentSessions(p: Project, options: { includeSubagents?: boolean } = {}) {
     const agent = this.plugins.optional('agent');
     const external = agent ? agent.listExternalSessions(p.root) : { sessions: [], omitted: 0 };
-    const native = (await import('@rho-workspace/plugin-agent/native-sessions')).listNativeSessions(p.root);
+    const native = (await import('@rho-workspace/plugin-agent/native-sessions')).listNativeSessions(p.root, {}, { includeSubagents: Boolean(options.includeSubagents) });
     const conversations = [...await this.conversations.list(p, {}), ...await this.conversations.list(p, { trashed: true })];
     const bySession = new Map(conversations.filter(c => c.sessionId).map(c => [c.sessionId!, c]));
     const [harness, opencodeTarget, antigravityTarget] = await Promise.all([
@@ -995,6 +995,7 @@ export class RhoService {
     const sessions = [...external.sessions, ...native.sessions].flatMap(s => {
       const conversation = bySession.get(s.sessionId);
       if (conversation?.trashedAt) return [];
+      if (s.parentSessionId && bySession.get(s.parentSessionId)?.trashedAt) return [];
       const continueWith = s.producer === 'claude-code' ? 'claude-acp' as const
         : s.producer === 'codex' ? 'codex-acp' as const
         : s.producer === 'dsh' ? harness
@@ -1299,8 +1300,8 @@ export class RhoService {
     // cannot start one, and an Agent started this way cannot start another.
     if (method.startsWith('agent.sessions.')) {
       requireThat(principal.id === localBrowserId, 'unauthorized', 'Agent session history belongs to the person at this machine.');
-      if (method === 'agent.sessions.list') return this.agentSessions(p);
-      const listed = (await this.agentSessions(p)).sessions.find(s => s.id === b.session);
+      if (method === 'agent.sessions.list') return this.agentSessions(p, { includeSubagents: Boolean(b?.includeSubagents) });
+      const listed = (await this.agentSessions(p, { includeSubagents: true })).sessions.find(s => s.id === b.session);
       requireThat(listed, 'not_found', 'That Agent session is not in this project.');
       const nativeSessions = await import('@rho-workspace/plugin-agent/native-sessions');
       const read = nativeSessions.isNativeProducer(listed.producer)

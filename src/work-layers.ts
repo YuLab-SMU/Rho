@@ -43,6 +43,10 @@ export interface WorkNode {
   person?: boolean;
   // An ask that is commands typed in a terminal, not a message; a line of only such asks.
   terminal?: boolean;
+  // Spawned subagent talk/ask kept collapsed inside its parent line for drill-down and provenance.
+  subagent?: boolean;
+  parentConversationId?: string;
+  agentRole?: string;
   // An ask: the message as the Graph names it (conversation/message), and its answer.
   turn?: string; conversationId?: string; agent?: string; state?: string; text?: string; answer?: string;
   // An activity.
@@ -243,12 +247,12 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
   const asks: WorkNode[] = [], toolStep = new Map<string, string>(), notesSteps = new Map<string, Array<{ id: string; at: number }>>();
   // The conversations that have written in the notes, and what each message's record says happened to a file on disk.
   const begun = new Set<string>(), changes = new Map<string, 'added' | 'modified' | 'removed'>();
-  for (const { conversationId, conversationTitle, agent, turn: message, observation, terminal, person } of ordered) {
+  for (const { conversationId, conversationTitle, agent, turn: message, observation, terminal, person, subagent, parentConversationId, agentRole } of ordered) {
     const turn = conversationId + '/' + message.id, question = byId.get('q:' + turn);
     const sent = time(message.sentAt) ?? input.now, start = time(message.startedAt) ?? sent, running = message.state === 'running';
     const end = time(message.endedAt) ?? (running ? input.now : start);
     const ask: WorkNode = { id: askId(turn), level: 'ask', parent: null, children: [], title: firstLine(plainAsk(askedAbout(message.text).question)) || 'A message', said: firstLine(plainAsk(conversationTitle)) || conversationTitle,
-      start: sent, end: Math.max(end, sent), running, steps: 0, failed: 0, turn, conversationId, agent, state: message.state, text: message.text, ...(question?.answer ? { answer: question.answer } : {}), ...(terminal ? { terminal: true } : {}), ...(person ? { person: true } : {}) };
+      start: sent, end: Math.max(end, sent), running, steps: 0, failed: 0, turn, conversationId, agent, state: message.state, text: message.text, ...(question?.answer ? { answer: question.answer } : {}), ...(terminal ? { terminal: true } : {}), ...(person ? { person: true } : {}), ...(subagent ? { subagent: true } : {}), ...(parentConversationId ? { parentConversationId } : {}), ...(agentRole ? { agentRole } : {}) };
     nodes.set(ask.id, ask); asks.push(ask);
     for (const file of message.files?.changed ?? []) changes.set(ask.id + '\n' + file.path, file.change);
     const raws: Raw[] = [];
@@ -336,16 +340,39 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
   }));
 
   const allConvIds = [...new Set(asks.map(a => a.conversationId!))];
+  const allConvSet = new Set(allConvIds);
+  const parentOfConv = new Map<string, string>();
+  const subagentConvs = new Set<string>();
   const firstAtByConv = new Map<string, number>();
   for (const ask of asks) {
     const cid = ask.conversationId!;
     firstAtByConv.set(cid, Math.min(firstAtByConv.get(cid) ?? Infinity, ask.start));
+    if (ask.subagent) {
+      subagentConvs.add(cid);
+      if (ask.parentConversationId && !parentOfConv.has(cid)) parentOfConv.set(cid, ask.parentConversationId);
+    }
   }
+  const rootParentOf = (cid: string): string | null => {
+    let cur = parentOfConv.get(cid);
+    const seen = new Set<string>([cid]);
+    let lastKnown: string | null = null;
+    for (let depth = 0; depth < 16 && cur && !seen.has(cur); depth++) {
+      seen.add(cur);
+      if (allConvSet.has(cur)) lastKnown = cur;
+      cur = parentOfConv.get(cur);
+    }
+    return lastKnown;
+  };
   const footprints = buildConversationFootprints(allConvIds, firstAtByConv, clusteringTouches, input.scriptAst);
 
   const convToLine = new Map<string, string>();
   const looseConvIds: string[] = [];
+  const attachedSubagents: string[] = [];
   for (const cid of allConvIds) {
+    if (subagentConvs.has(cid) && rootParentOf(cid)) {
+      attachedSubagents.push(cid);
+      continue;
+    }
     const own = sectionOf.get(cid);
     if (own) {
       convToLine.set(cid, lineOfSection.get(own)!);
@@ -365,9 +392,15 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
   for (const cid of looseConvIds) {
     convToLine.set(cid, 'l:' + (clusteredLoose.get(cid) ?? cid));
   }
+  for (const cid of attachedSubagents) {
+    const ancestor = rootParentOf(cid);
+    convToLine.set(cid, (ancestor && convToLine.get(ancestor)) || ('l:' + cid));
+  }
 
   const lineAsks = new Map<string, WorkNode[]>();
-  for (const ask of asks) {
+  // Visit non-subagent asks first so a spawned subagent never overrides its parent line's title.
+  const orderedForLine = [...asks.filter(a => !a.subagent), ...asks.filter(a => a.subagent)];
+  for (const ask of orderedForLine) {
     const id = convToLine.get(ask.conversationId!) ?? ('l:' + ask.conversationId!);
     const node = line(id, ask.said || ask.title);
     if (ask.person) node.person = true;
@@ -404,6 +437,9 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
             ...(ask.agent ? { agent: ask.agent } : {}),
             ...(ask.terminal ? { terminal: true } : {}),
             ...(ask.person ? { person: true } : {}),
+            ...(ask.subagent ? { subagent: true } : {}),
+            ...(ask.parentConversationId ? { parentConversationId: ask.parentConversationId } : {}),
+            ...(ask.agentRole ? { agentRole: ask.agentRole } : {}),
           };
           talksByConv.set(cid, talkNode);
           nodes.set(talkNode.id, talkNode);

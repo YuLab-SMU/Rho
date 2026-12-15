@@ -590,6 +590,7 @@ export class HotWorkGraph {
       const notesLines = l.section
         ? [l.section.line + 1, (l.section.endLine ?? l.section.line) + 1] as const
         : null;
+      const subagentTalks = l.children.filter(cid => this.layers.nodes.get(cid)?.subagent).length;
       return {
         id: l.id,
         title: clipText(l.title, 72),
@@ -600,6 +601,7 @@ export class HotWorkGraph {
         steps: l.steps,
         ...(l.failed > 0 ? { failed: l.failed } : {}),
         talks: talks.length,
+        ...(subagentTalks > 0 ? { subagentTalks } : {}),
         usedCount: lf.used.length,
         madeCount: lf.made.length,
         ...(recentMade.length ? { madeFiles: recentMade } : {}),
@@ -909,6 +911,9 @@ export class HotWorkGraph {
       ...(ch.kind ? { activityKind: ch.kind } : {}),
       ...(ch.action ? { action: ch.action } : {}),
       ...(ch.outcome ? { outcome: ch.outcome } : {}),
+      ...(ch.subagent ? { subagent: true } : {}),
+      ...(ch.parentConversationId ? { parentConversationId: ch.parentConversationId } : {}),
+      ...(ch.agentRole ? { agentRole: ch.agentRole } : {}),
       steps: ch.steps,
       failed: ch.failed,
       running: ch.running,
@@ -1000,7 +1005,8 @@ export class HotWorkGraph {
       `  path: ${breadcrumbs.map(b => `${b.id}`).join(' > ')}`,
     ];
     for (const ch of pageChildren) {
-      topo.push(`  ├─ ${ch.id} (${ch.level}) "${ch.title}"${ch.outcome ? ` [${ch.outcome}]` : ''} (${ch.steps}s)`);
+      const subTag = ch.subagent ? ` [subagent${ch.agentRole ? ':' + ch.agentRole : ''}]` : '';
+      topo.push(`  ├─ ${ch.id} (${ch.level})${subTag} "${ch.title}"${ch.outcome ? ` [${ch.outcome}]` : ''} (${ch.steps}s)`);
     }
     if (childNextCursor) topo.push(`  └─ ... ${validChildren.length - (offset + pageChildren.length)} more children (nextCursor="${childNextCursor}")`);
     if (stepDetail?.outputExcerpt) {
@@ -1022,6 +1028,9 @@ export class HotWorkGraph {
         ...(node.said ? { said: redactSecrets(node.said) } : {}),
         ...(node.conversationId ? { conversationId: node.conversationId } : {}),
         ...(node.agent ? { agent: node.agent } : {}),
+        ...(node.subagent ? { subagent: true } : {}),
+        ...(node.parentConversationId ? { parentConversationId: node.parentConversationId } : {}),
+        ...(node.agentRole ? { agentRole: node.agentRole } : {}),
         ...(node.text ? { prompt: clipText(node.text, 2400) } : {}),
         ...(answerSlice !== null ? { answer: answerSlice, ...(fullAnswer && fullAnswer.length > ANSWER_PAGE_CHARS ? { answerOffset, answerLength: fullAnswer.length } : {}) } : {}),
         steps: node.steps,

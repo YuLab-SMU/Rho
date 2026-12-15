@@ -229,9 +229,12 @@ interface Turn {
   continuationOf?: string;
 }
 // The person's word on an answer: use it, or it needs changes and why. It holds for the file
-// versions this message kept when it was given, and says nothing of later versions. Each new
-// decision supersedes the one before; none is removed.
-interface Decision { changeId: string; requestDigest: string; decision: 'accepted' | 'needs-changes'; note: string | null; by: string; at: string; supersedes: string | null; results: Array<{ path: string; resource: { id: string; version: string } }> }
+// versions this message kept when it was given, and says nothing of later versions. Optional
+// `basis` separates accepting because checks passed (`verified`) from endorsing the underlying
+// reasoning (`understood`); optional `falsifier` records what would change the person's mind.
+// Each new decision supersedes the one before; none is removed.
+export type DecisionBasis = 'verified' | 'understood';
+interface Decision { changeId: string; requestDigest: string; decision: 'accepted' | 'needs-changes'; basis?: DecisionBasis | null; note: string | null; falsifier?: string | null; by: string; at: string; supersedes: string | null; results: Array<{ path: string; resource: { id: string; version: string } }> }
 interface FileChange { path: string; change: 'added' | 'modified' | 'removed'; modifiedAt: string | null; bytes: number | null }
 interface Disk { files: Map<string, { modified: number; bytes: number }>; partial: boolean }
 // A file's first bytes and the digest of all of it, the version they belong to.
@@ -1287,8 +1290,12 @@ export class Conversations {
       return this.reply(project, c, turn);
     });
   }
-  async decide(project: Project, by: string, input: { conversationId: string; turnId: string; changeId: string; decision: Decision['decision']; note?: string }) {
-    const note = input.note?.trim() || null, requestDigest = digest(canonical({ turnId: input.turnId, decision: input.decision, note }));
+  async decide(project: Project, by: string, input: { conversationId: string; turnId: string; changeId: string; decision: Decision['decision']; basis?: DecisionBasis; note?: string; falsifier?: string }) {
+    const note = input.note?.trim() || null;
+    const falsifier = input.falsifier?.trim() || null;
+    const basis = input.basis ?? null;
+    // Keep digest byte-identical to legacy calls when optional `basis` and `falsifier` are omitted.
+    const requestDigest = digest(canonical({ turnId: input.turnId, decision: input.decision, note, ...(basis ? { basis } : {}), ...(falsifier ? { falsifier } : {}) }));
     return this.serial(project.id, async () => {
       const c = await this.load(project, input.conversationId), turn = c.turns.find(t => t.id === input.turnId);
       requireThat(turn, 'not_found', 'No message has that identity in this conversation.');
@@ -1296,12 +1303,13 @@ export class Conversations {
       if (known) { requireThat(known.requestDigest === requestDigest, 'conflict', 'That request identity already recorded a different decision.'); return this.reply(project, c, turn); }
       requireThat(turn.state !== 'running', 'condition', 'The Agent is still answering this message. Decide when it has finished.');
       requireThat(input.decision !== 'needs-changes' || note, 'invalid', 'Say what needs to change.');
+      requireThat(input.decision === 'accepted' || !basis, 'invalid', 'Basis (verified or understood) applies only when accepting an answer.');
       requireThat((turn.decisions?.length ?? 0) < this.limits.maxDecisions, 'limit', `An answer keeps at most ${this.limits.maxDecisions} decisions.`, { limit: 'maxDecisions', maximum: this.limits.maxDecisions });
       // The newest version this message kept of each file it captured.
       const kept = new Map<string, { id: string; version: string }>();
       for (const record of turn.evidence?.records ?? []) if (record.state === 'captured' && record.snapshots.length) kept.set(record.path, record.snapshots.at(-1)!.resource);
       const previous = turn.decisions?.at(-1);
-      turn.decisions = [...turn.decisions ?? [], { changeId: input.changeId, requestDigest, decision: input.decision, note, by, at: now(), supersedes: previous?.changeId ?? null, results: [...kept].map(([path, resource]) => ({ path, resource })) }];
+      turn.decisions = [...turn.decisions ?? [], { changeId: input.changeId, requestDigest, decision: input.decision, ...(basis ? { basis } : {}), note, ...(falsifier ? { falsifier } : {}), by, at: now(), supersedes: previous?.changeId ?? null, results: [...kept].map(([path, resource]) => ({ path, resource })) }];
       await this.write(project, c);
       return this.reply(project, c, turn);
     });

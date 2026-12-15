@@ -1049,3 +1049,70 @@ test('G10: Folder copy (cp -r / git clone) after final turn citing read-only ext
     await fs.rm(dstDir, { recursive: true, force: true });
   }
 });
+
+test('G11: Codex subagent rollouts collapse into their parent work line as drillable talks with provenance while Guardian rollouts stay excluded', async () => {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-wg-subagent-')));
+  const projDir = path.join(dir, 'proj');
+  const day = path.join(dir, 'codex/sessions/2026/12/15');
+  for (const d of [projDir, day, path.join(dir, 'claude'), path.join(dir, 'agy'), path.join(dir, 'oc')]) {
+    await fs.mkdir(d, { recursive: true });
+  }
+  await fs.writeFile(path.join(projDir, 'sub_output.csv'), 'gene,score\nA,1\n');
+  const parentId = '019a0000-0000-7000-8000-000000000201';
+  const subId = '019a0000-0000-7000-8000-000000000202';
+  const guardianId = '019a0000-0000-7000-8000-000000000203';
+
+  await fs.writeFile(path.join(day, `rollout-2026-12-15T09-00-00-${parentId}.jsonl`), [
+    { timestamp: '2026-12-15T09:00:00Z', type: 'session_meta', payload: { id: parentId, cwd: projDir, originator: 'codex_cli_rs', thread_source: 'user' } },
+    { timestamp: '2026-12-15T09:00:01Z', type: 'event_msg', payload: { type: 'user_message', message: 'Run cohort sensitivity check' } },
+    { timestamp: '2026-12-15T09:00:10Z', type: 'event_msg', payload: { type: 'agent_message', message: 'Delegated summary check and verified sub_output.csv.' } },
+    { timestamp: '2026-12-15T09:00:11Z', type: 'event_msg', payload: { type: 'task_complete' } },
+  ].map(l => JSON.stringify(l)).join('\n') + '\n');
+
+  await fs.writeFile(path.join(day, `rollout-2026-12-15T09-00-02-${subId}.jsonl`), [
+    { timestamp: '2026-12-15T09:00:02Z', type: 'session_meta', payload: { id: subId, cwd: projDir, originator: 'Codex Desktop', thread_source: 'subagent', agent_role: 'researcher', source: { subagent: { thread_spawn: { parent_thread_id: parentId, depth: 1 } } } } },
+    { timestamp: '2026-12-15T09:00:03Z', type: 'event_msg', payload: { type: 'item_completed', turn_id: 't1', item: { type: 'UserMessage', id: 'u1', content: [{ type: 'text', text: 'Compute sensitivity table' }] } } },
+    { timestamp: '2026-12-15T09:00:04Z', type: 'event_msg', payload: { type: 'item_completed', turn_id: 't1', item: { type: 'FileChange', id: 'fc1', status: 'completed', changes: { [path.join(projDir, 'sub_output.csv')]: { kind: 'add' } } } } },
+    { timestamp: '2026-12-15T09:00:05Z', type: 'event_msg', payload: { type: 'item_completed', turn_id: 't1', item: { type: 'AgentMessage', id: 'a1', content: [{ type: 'text', text: 'Wrote sub_output.csv.' }] } } },
+    { timestamp: '2026-12-15T09:00:06Z', type: 'event_msg', payload: { type: 'task_complete' } },
+  ].map(l => JSON.stringify(l)).join('\n') + '\n');
+
+  await fs.writeFile(path.join(day, `rollout-2026-12-15T09-00-07-${guardianId}.jsonl`), [
+    { timestamp: '2026-12-15T09:00:07Z', type: 'session_meta', payload: { id: guardianId, cwd: projDir, originator: 'codex_cli_rs', thread_source: 'guardian' } },
+    { timestamp: '2026-12-15T09:00:08Z', type: 'event_msg', payload: { type: 'user_message', message: 'You are reviewing a Codex agent action for approval.' } },
+    { timestamp: '2026-12-15T09:00:09Z', type: 'event_msg', payload: { type: 'agent_message', message: 'Approved.' } },
+  ].map(l => JSON.stringify(l)).join('\n') + '\n');
+
+  const service = new WorkLayersService({
+    nativeSources: {
+      codexHome: path.join(dir, 'codex'),
+      claudeConfigDir: path.join(dir, 'claude'),
+      antigravityDir: path.join(dir, 'agy'),
+      opencodeDataDir: path.join(dir, 'oc'),
+    },
+  });
+  try {
+    const proj = { id: 'p-sub', root: projDir, name: 'proj' };
+    const ov = await service.read(proj, { mode: 'overview' });
+    assert.equal(ov.counts.lines, 1, 'subagent must collapse into its parent work line, not spawn an orphan line');
+    assert.equal(ov.counts.quietLines, 0, 'Guardian rollout must stay excluded');
+    const line = ov.lines[0];
+    assert.equal(line.title, 'Run cohort sensitivity check', 'parent title must stay intact');
+    assert.equal(line.talks, 2);
+    assert.equal(line.subagentTalks, 1);
+
+    const lineNode = await service.read(proj, { mode: 'node', nodeId: line.id });
+    const subTalk = lineNode.children.find(c => c.subagent);
+    assert.ok(subTalk, 'subagent talk node must be drillable under its parent line');
+    assert.equal(subTalk.level, 'talk');
+    assert.equal(subTalk.agentRole, 'researcher');
+    assert.match(lineNode.topology, /\[subagent:researcher\]/);
+
+    const subDetail = await service.read(proj, { mode: 'node', nodeId: subTalk.id });
+    assert.equal(subDetail.node.subagent, true);
+    assert.ok(subDetail.touches.some(t => t.path === 'sub_output.csv' && t.makes));
+  } finally {
+    service.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

@@ -27,7 +27,7 @@ export function useAuthor(snapshot: WorkspaceSnapshot) {
 
 // A change reads as its reason; what kind of change it was goes with who made it.
 export const headline = (change: Change) => change.kind === 'undone' ? 'Undid: ' + change.reason : change.reason;
-export const didWhat = (change: Pick<Change, 'kind'>, name: string) => change.kind === 'removed' ? `${name} removed the skill` : change.kind === 'undone' ? `${name} undid a change` : change.kind === 'outside' ? 'Noticed by Rho' : name;
+export const didWhat = (change: Pick<Change, 'kind'>, name: string) => change.kind === 'removed' ? `${name} removed the skill` : change.kind === 'undone' ? `${name} undid a change` : change.kind === 'outside' ? 'Noticed by Rho' : change.kind === 'reviewed' ? `${name} reviewed the skill` : name;
 
 export function useSkillList(client: BrowserClient, projectId: string, cursor: number, enabled = true) {
   const [state, setState] = useState<{ list: SkillList | null; problem: string }>({ list: null, problem: '' });

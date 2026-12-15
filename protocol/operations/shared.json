@@ -1821,11 +1821,11 @@
       ],
       "type": "object"
     },
-    "changeOutput_a23c6d04": {
+    "changeOutput_14d0ca41": {
       "additionalProperties": false,
       "properties": {
         "change": {
-          "$ref": "shared.json#/definitions/change_9fd4ba71"
+          "$ref": "shared.json#/definitions/change_9d1f0c58"
         },
         "skill": {
           "$ref": "shared.json#/definitions/skill_34ecb45f"
@@ -1925,7 +1925,7 @@
       ],
       "type": "object"
     },
-    "change_9fd4ba71": {
+    "change_9d1f0c58": {
       "additionalProperties": false,
       "properties": {
         "added": {
@@ -1988,7 +1988,8 @@
             "recorded",
             "removed",
             "undone",
-            "outside"
+            "outside",
+            "reviewed"
           ]
         },
         "reason": {
@@ -3688,14 +3689,14 @@
       ],
       "type": "object"
     },
-    "decideOutput_89d2ca6f": {
+    "decideOutput_13025dd3": {
       "additionalProperties": true,
       "properties": {
         "conversation": {
           "$ref": "shared.json#/definitions/conversation_0c3b11ed"
         },
         "turn": {
-          "$ref": "shared.json#/definitions/turn_ca8b8d4d"
+          "$ref": "shared.json#/definitions/turn_5350e245"
         }
       },
       "required": [
@@ -4645,6 +4646,13 @@
       "items": {
         "$ref": "shared.json#/definitions/evidenceItem_fb90577f"
       },
+      "type": "array"
+    },
+    "evidence_d575f6bc": {
+      "items": {
+        "$ref": "shared.json#/definitions/evidenceItem_fb90577f"
+      },
+      "maxItems": 16,
       "type": "array"
     },
     "example_381efb3f": {
@@ -8369,7 +8377,7 @@
       ],
       "type": "object"
     },
-    "removed_b52b46ee": {
+    "removed_d8c6e0f1": {
       "items": {
         "additionalProperties": false,
         "properties": {
@@ -8452,7 +8460,8 @@
                       "recorded",
                       "removed",
                       "undone",
-                      "outside"
+                      "outside",
+                      "reviewed"
                     ]
                   },
                   "reason": {
@@ -9540,125 +9549,6 @@
       ],
       "type": "object"
     },
-    "sessionItem_16ed0377": {
-      "additionalProperties": false,
-      "properties": {
-        "bytes": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "continueWith": {
-          "anyOf": [
-            {
-              "enum": [
-                "claude-acp",
-                "codex-acp",
-                "acp",
-                null
-              ]
-            },
-            {
-              "pattern": "^acp:[a-z0-9][a-z0-9-]{0,39}$",
-              "type": "string"
-            }
-          ]
-        },
-        "conversationId": {
-          "type": "string"
-        },
-        "id": {
-          "pattern": "^x-[a-f0-9]{64}$",
-          "type": "string"
-        },
-        "inputOwner": {
-          "const": "external"
-        },
-        "lastAt": {
-          "type": "string"
-        },
-        "observedAt": {
-          "type": "string"
-        },
-        "omittedTurns": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "open": {
-          "anyOf": [
-            {
-              "type": "null"
-            },
-            {
-              "additionalProperties": false,
-              "properties": {
-                "pid": {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                "since": {
-                  "type": "string"
-                },
-                "where": {
-                  "type": "string"
-                }
-              },
-              "required": [
-                "where"
-              ],
-              "type": "object"
-            }
-          ]
-        },
-        "problem": {
-          "type": "string"
-        },
-        "producer": {
-          "type": "string"
-        },
-        "resume": {
-          "type": "string"
-        },
-        "sessionId": {
-          "type": "string"
-        },
-        "sourceCursor": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "state": {
-          "enum": [
-            "running",
-            "completed",
-            "failed",
-            "stopped",
-            "unknown"
-          ]
-        },
-        "title": {
-          "type": "string"
-        },
-        "turns": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "where": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "id",
-        "producer",
-        "sessionId",
-        "title",
-        "lastAt",
-        "observedAt",
-        "state",
-        "turns",
-        "sourceCursor",
-        "omittedTurns"
-      ],
-      "type": "object"
-    },
     "sessionItem_8aa0bd73": {
       "additionalProperties": false,
       "properties": {
@@ -9888,6 +9778,134 @@
         "variablesOmitted",
         "variablesAt",
         "cells"
+      ],
+      "type": "object"
+    },
+    "sessionItem_a9183645": {
+      "additionalProperties": false,
+      "properties": {
+        "agentRole": {
+          "type": "string"
+        },
+        "bytes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "continueWith": {
+          "anyOf": [
+            {
+              "enum": [
+                "claude-acp",
+                "codex-acp",
+                "acp",
+                null
+              ]
+            },
+            {
+              "pattern": "^acp:[a-z0-9][a-z0-9-]{0,39}$",
+              "type": "string"
+            }
+          ]
+        },
+        "conversationId": {
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^x-[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "inputOwner": {
+          "const": "external"
+        },
+        "lastAt": {
+          "type": "string"
+        },
+        "observedAt": {
+          "type": "string"
+        },
+        "omittedTurns": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "open": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "pid": {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                "since": {
+                  "type": "string"
+                },
+                "where": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "where"
+              ],
+              "type": "object"
+            }
+          ]
+        },
+        "parentSessionId": {
+          "type": "string"
+        },
+        "problem": {
+          "type": "string"
+        },
+        "producer": {
+          "type": "string"
+        },
+        "resume": {
+          "type": "string"
+        },
+        "sessionId": {
+          "type": "string"
+        },
+        "sourceCursor": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "state": {
+          "enum": [
+            "running",
+            "completed",
+            "failed",
+            "stopped",
+            "unknown"
+          ]
+        },
+        "subagent": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        },
+        "turns": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "where": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "producer",
+        "sessionId",
+        "title",
+        "lastAt",
+        "observedAt",
+        "state",
+        "turns",
+        "sourceCursor",
+        "omittedTurns"
       ],
       "type": "object"
     },
@@ -10716,7 +10734,7 @@
       ],
       "type": "object"
     },
-    "turn_ca8b8d4d": {
+    "turn_5350e245": {
       "additionalProperties": true,
       "properties": {
         "by": {
@@ -10767,6 +10785,19 @@
                 "minLength": 1,
                 "type": "string"
               },
+              "basis": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "verified",
+                      "understood"
+                    ]
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "by": {
                 "minLength": 1,
                 "type": "string"
@@ -10779,6 +10810,16 @@
                 "enum": [
                   "accepted",
                   "needs-changes"
+                ]
+              },
+              "falsifier": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
                 ]
               },
               "note": {

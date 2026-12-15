@@ -3,6 +3,12 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
+      "basis": {
+        "enum": [
+          "verified",
+          "understood"
+        ]
+      },
       "changeId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
@@ -16,6 +22,10 @@
           "accepted",
           "needs-changes"
         ]
+      },
+      "falsifier": {
+        "maxLength": 2048,
+        "type": "string"
       },
       "note": {
         "maxLength": 4096,
@@ -40,7 +50,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/decideOutput_89d2ca6f"
+    "$ref": "shared.json#/definitions/decideOutput_13025dd3"
   },
-  "description": "Person at this machine only: say to use an answer, or that it needs changes and why. The decision holds for the file versions that message kept when it was given and says nothing of later versions. A new decision supersedes the one before; none is removed. Refused while the Agent is still answering."
+  "description": "Person at this machine only: say to use an answer, or that it needs changes and why. The decision holds for the file versions that message kept when it was given and says nothing of later versions. Optional basis on accepted decisions separates verified (checks passed) from understood (mechanism/reasoning endorsed); optional falsifier records what would change the person's mind. Accepting does not prove unrecorded understanding. A new decision supersedes the one before; none is removed. Refused while the Agent is still answering."
 }

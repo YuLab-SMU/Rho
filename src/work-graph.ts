@@ -67,7 +67,7 @@ export type FileKind = 'data' | 'code' | 'figures' | 'notes' | 'results' | null;
 export interface GraphFile { path: string; bytes: number; modifiedAt?: string; category: FileKind }
 // `terminal`: commands typed in a project terminal, not a message to an Agent (terminal-work.ts).
 export interface GraphTurn { conversationId: string; conversationTitle: string; agent: string; turn: ConversationTurn; observation?: SessionObservation | null;
-  external?: boolean; terminal?: boolean; person?: boolean; kernelCells?: string[]; reportedResults?: Array<{ path: string; at: string; resource?: { id: string; version: string } }> }
+  external?: boolean; terminal?: boolean; person?: boolean; subagent?: boolean; parentConversationId?: string; agentRole?: string; kernelCells?: string[]; reportedResults?: Array<{ path: string; at: string; resource?: { id: string; version: string } }> }
 export interface KernelCellFiles {
   cellId: string;
   files?: ReadonlyArray<{ path: string; how: 'read' | 'wrote' }>;

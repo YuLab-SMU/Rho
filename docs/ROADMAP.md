@@ -55,9 +55,12 @@ person who did not build it.
 ### Then, provisionally in this order
 
 1. **Can someone else do it?** A researcher who did not build Rho asks the question,
-   follows the Agent's work and says what changed and why, without help. Test in
+   follows the Agent's work and says what changed, why, and what evidence would
+   change their mind (distinguishing checks passed from deeper understanding, and
+   catching unpreviewed or silently flawed outputs rather than rubber-stamping),
+   without help. Test in
    [small, repeated rounds](https://www.nngroup.com/articles/why-you-only-need-to-test-with-5-users/):
-   a few people, fixes, then another round.
+   a few people, fixes, then another round (tracked in `../Rho-research` `E5`).
 2. **Do failures stay understandable?** Run the episode with failures it has not yet
    exercised: an outside edit to the script while the Agent edits it, a lost save
    acknowledgement, a reply that never arrives and a result that arrives in part.

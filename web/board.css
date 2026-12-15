@@ -130,6 +130,17 @@ button.board-live { min-height: 0; padding: 0; font-size: inherit; }
 .board-verdict-since { color: var(--color-failed); font-size: 12px; }
 .board-verdict > .text-button { align-self: flex-start; min-height: 0; padding: 0; font-size: 12px; }
 .board-verdict-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.board-verdict-basis { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--color-well); color: var(--color-ink); }
+.board-verdict-basis.understood { color: var(--color-verified-text); border: 1px solid var(--color-verified-text); background: transparent; }
+.board-verdict .board-verdict-falsifier { margin: 0; font-size: 12px; color: var(--color-muted); display: block; line-height: 1.45; }
+.board-verdict .board-verdict-unlisted { margin: 0; font-size: 12px; color: var(--color-meta); display: block; line-height: 1.5; }
+.board-verdict-unlisted .text-button { min-height: 0; padding: 0; font-size: 12px; display: inline; }
+.board-verdict-form { display: flex; flex-direction: column; gap: 8px; }
+.board-verdict-basis-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.board-verdict-pill { min-height: 26px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--color-hairline-strong); background: var(--color-canvas); color: var(--color-muted); font-size: 11.5px; cursor: pointer; }
+.board-verdict-pill.selected, .board-verdict-pill[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-accent-soft, var(--color-well)); color: var(--color-ink); font-weight: 600; }
+.board-verdict-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--color-muted); }
+.board-verdict-field textarea, .board-verdict-field input { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid var(--color-hairline-strong); border-radius: 6px; background: var(--color-canvas); color: var(--color-ink); font: inherit; font-size: 12.5px; }
 .board-verdict:has(.board-ask-box) { padding: 0; border: 0; }
 
 @container (max-width: 720px) {

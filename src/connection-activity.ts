@@ -207,6 +207,7 @@ const METHOD_LABELS: Record<string, string> = {
   'skills.list': 'Listed project skills',
   'skills.read': 'Read project skill',
   'skills.change': 'Updated project skill',
+  'skills.review': 'Reviewed project skill',
   'task.map.read': 'Read task map',
   'task.map.declare': 'Updated task map',
   'task.map.present': 'Presented task map',

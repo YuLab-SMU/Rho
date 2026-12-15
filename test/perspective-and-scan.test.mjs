@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { suggestEpistemicStance } from '@rho-workspace/plugin-annotations';
 import { auditFigureIntegrity, injectAgentFiducialOverlay } from '@rho-workspace/plugin-figures';
-import { detectPartialPropagationRisks, formatPerspectiveDigestLines } from '../dist/perspective.js';
+import { buildPerspectiveSummary, detectPartialPropagationRisks, formatPerspectiveDigestLines } from '../dist/perspective.js';
 import { normalizeVisualNote, VisualLensService } from '../dist/visual/service.js';
 
 // Minimal 1x1 red PNG buffer for offline raster contact-sheet tests
@@ -75,6 +75,33 @@ test('Phase 1: formatPerspectiveDigestLines emits compact stance/person/drift/pa
   assert.ok(lines.some(l => l.startsWith('PERSON_VIEW: studio')));
   assert.ok(lines.some(l => l.startsWith('VIEW_DRIFT:')));
   assert.ok(lines.some(l => l.startsWith('PARTIAL_PROPAGATION:')));
+});
+
+test('Phase 1: buildPerspectiveSummary summarizes claim grounding counts without adding digest noise', () => {
+  const layers = {
+    root: 'ws',
+    nodes: new Map([
+      ['ws', { id: 'ws', level: 'workspace', parent: null, children: [], title: 'ws', start: 0, end: 0, running: false, steps: 0, failed: 0 }],
+    ]),
+    touches: [],
+    artifacts: new Map(),
+    claims: [
+      { id: 'c1', line: 'l1', kind: 'finding', text: 'made claim', statement: { kind: 'finding', text: 'made claim', line: 1 }, paths: ['a.csv'], written: 's1', ground: 'made' },
+      { id: 'c2', line: 'l1', kind: 'finding', text: 'named claim', statement: { kind: 'finding', text: 'named claim', line: 2 }, paths: ['b.csv'], written: null, ground: 'named' },
+      { id: 'c3', line: 'l1', kind: 'choice', text: 'unlinked prose', statement: { kind: 'choice', text: 'unlinked prose', line: 3 }, paths: [], written: null, ground: 'none' },
+      { id: 'c4', line: 'l1', kind: 'finding', text: 'second unlinked', statement: { kind: 'finding', text: 'second unlinked', line: 4 }, paths: [], written: null, ground: 'none' },
+    ],
+  };
+  const summary = buildPerspectiveSummary({
+    layers,
+    openNotes: [],
+    scriptAst: new Map(),
+    diskModifiedMs: new Map(),
+    unconsumedInputs: [],
+    pendingOperationsCount: 0,
+  });
+  assert.deepEqual(summary.legibility.claimGrounding, { made: 1, named: 1, ungrounded: 2, total: 4 });
+  assert.deepEqual(formatPerspectiveDigestLines(summary, []), []);
 });
 
 test('Phase 2: auditFigureIntegrity detects 29/30 label permutation mismatch, axis clip, and non-finite drops with zero false positives on clean figures', () => {

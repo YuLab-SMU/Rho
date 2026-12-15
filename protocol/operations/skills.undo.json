@@ -29,7 +29,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/changeOutput_a23c6d04"
+    "$ref": "shared.json#/definitions/changeOutput_14d0ca41"
   },
   "description": "Put a project skill back as it was before its newest change, while the file is still as that change left it. The undo is a change of its own."
 }

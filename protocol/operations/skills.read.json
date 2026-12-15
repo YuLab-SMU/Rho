@@ -28,7 +28,7 @@
     "properties": {
       "changes": {
         "items": {
-          "$ref": "shared.json#/definitions/change_9fd4ba71"
+          "$ref": "shared.json#/definitions/change_9d1f0c58"
         },
         "type": "array"
       },

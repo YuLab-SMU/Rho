@@ -1,7 +1,20 @@
 {
   "method": "agent.sessions.list",
   "inputSchema": {
-    "$ref": "shared.json#/definitions/listInput_5e97e688"
+    "additionalProperties": false,
+    "properties": {
+      "includeSubagents": {
+        "type": "boolean"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId"
+    ],
+    "type": "object"
   },
   "outputSchema": {
     "additionalProperties": false,
@@ -12,7 +25,7 @@
       },
       "sessions": {
         "items": {
-          "$ref": "shared.json#/definitions/sessionItem_16ed0377"
+          "$ref": "shared.json#/definitions/sessionItem_a9183645"
         },
         "maxItems": 128,
         "type": "array"

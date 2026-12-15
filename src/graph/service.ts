@@ -15,6 +15,7 @@ let consolePluginPromise: Promise<typeof import('@rho-workspace/plugin-console')
 const loadConsolePlugin = () => (consolePluginPromise ??= import('@rho-workspace/plugin-console').catch(() => null));
 import { ProjectPaths, readCapturedText } from '@rho-workspace/plugin-files';
 import { readKernelHistory } from '@rho-workspace/plugin-kernel';
+import { externalSessionId } from '@rho-workspace/plugin-agent/external-session';
 import {
   listNativeSessionFiles,
   readNativeSessionIncremental,
@@ -417,18 +418,21 @@ export class WorkLayersService {
       }
     }
     const continuedSessionIds = new Set<string>();
+    const continuedBySessionId = new Map<string, string>();
     const trashedSessionIds = new Set<string>();
     for (const c of ownedConvs) {
       if (c.sessionId) {
         if (c.trashed) trashedSessionIds.add(c.sessionId);
-        else continuedSessionIds.add(c.sessionId);
+        else { continuedSessionIds.add(c.sessionId); continuedBySessionId.set(c.sessionId, c.id); }
       }
     }
 
-    // 2. Discover & incrementally tail-read native Claude Code / Codex / Antigravity transcripts into SQLite WAL
+    // 2. Discover & incrementally tail-read native Claude Code / Codex / Antigravity transcripts into SQLite WAL.
+    // Include spawned worker subagent rollouts so they stay collapsed inside their parent work line yet remain
+    // drillable with full file-touch provenance (internal Guardian approval-classifier rollouts stay excluded).
     let nativeFiles: NativeSessionFileEntry[];
     if (nowMs - entry.lastNativeDiscoveryAt >= 1500 || entry.fingerprint === '') {
-      nativeFiles = listNativeSessionFiles(project.root, this.nativeSources).entries;
+      nativeFiles = listNativeSessionFiles(project.root, this.nativeSources, { includeSubagents: true }).entries;
       entry.knownNativeFiles = nativeFiles;
       entry.lastNativeDiscoveryAt = nowMs;
     } else {
@@ -446,6 +450,7 @@ export class WorkLayersService {
 
     for (const nf of nativeFiles) {
       if (continuedSessionIds.has(nf.sessionId) || trashedSessionIds.has(nf.sessionId)) continue;
+      if (nf.summary.parentSessionId && trashedSessionIds.has(nf.summary.parentSessionId)) continue;
       const sourceKey = nf.summary.id;
       activeSourceKeys.add(sourceKey);
       const prevCursor = store.getCursor(sourceKey);
@@ -493,7 +498,14 @@ export class WorkLayersService {
         first: startOrdinal,
         turns: numberedTurns,
       };
-      const converted = externalWork(syntheticRead as any, project);
+      const parentConversationId = nf.summary.subagent && nf.summary.parentSessionId
+        ? (continuedBySessionId.get(nf.summary.parentSessionId) ?? externalSessionId(nf.producer, nf.summary.parentSessionId))
+        : undefined;
+      const converted = externalWork(syntheticRead as any, project).map(gt =>
+        nf.summary.subagent
+          ? { ...gt, subagent: true, ...(parentConversationId ? { parentConversationId } : {}), ...(nf.summary.agentRole ? { agentRole: nf.summary.agentRole } : {}) }
+          : gt,
+      );
       const turnRows: NormalizedTurnRow[] = converted.map((gt, idx) => {
         const ord = startOrdinal + idx;
         const turnPk = `${sourceKey}/${gt.turn.id}`;

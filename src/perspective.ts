@@ -56,12 +56,20 @@ export interface PartialPropagationRisk {
   reason: string;
 }
 
+export interface ClaimGroundingSummary {
+  made: number;
+  named: number;
+  ungrounded: number;
+  total: number;
+}
+
 export interface LegibilityAudit {
   flipped: string[];
   intactK: string[];
   openOrDeferred: string[];
   viewDrift: ViewDriftWarning[];
   partialPropagationRisks: PartialPropagationRisk[];
+  claimGrounding?: ClaimGroundingSummary;
 }
 
 export interface PerspectiveSummary {
@@ -319,6 +327,19 @@ export function buildPerspectiveSummary(options: {
     }
   }
 
+  let madeClaims = 0, namedClaims = 0, ungroundedClaims = 0;
+  for (const c of layers.claims ?? []) {
+    if (c.ground === 'made') madeClaims++;
+    else if (c.ground === 'named') namedClaims++;
+    else ungroundedClaims++;
+  }
+  const claimGrounding: ClaimGroundingSummary = {
+    made: madeClaims,
+    named: namedClaims,
+    ungrounded: ungroundedClaims,
+    total: madeClaims + namedClaims + ungroundedClaims,
+  };
+
   return {
     person: {
       connected: Boolean(person?.connected),
@@ -335,6 +356,7 @@ export function buildPerspectiveSummary(options: {
       openOrDeferred: openOrDeferred.slice(0, 6),
       viewDrift: viewDrift.slice(0, 4),
       partialPropagationRisks: partialPropagationRisks.slice(0, 4),
+      claimGrounding,
     },
   };
 }

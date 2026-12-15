@@ -149,8 +149,12 @@ recover a Host or native session.
 
 Execution completion, artifact integrity, domain checking and model explanation
 are separate facts. Components interpret their own outputs and expose the scope
-and freshness of checks. Core output streams serve bounded observation; scientific
-artifacts use the component's declared files, manifests and checkers.
+and freshness of checks. On the human decision side, accepting an answer also
+distinguishes optional verification (`verified`, checks passed) from deeper
+endorsement (`understood`, reasoning/mechanism endorsed), and neither is a
+runtime approval gate on already authorized Agent actions. Core output streams
+serve bounded observation; scientific artifacts use the component's declared
+files, manifests and checkers.
 
 The application side of the Core boundary, namely request identity, the exit-code
 state machine, Host lifetime and bounded observation, is owned by the

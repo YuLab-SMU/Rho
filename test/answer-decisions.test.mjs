@@ -67,6 +67,17 @@ test('a person decides on an answer for the versions it kept; retries and later 
   await assert.rejects(call('conversation.decide', { conversationId, turnId, changeId: 'accept', decision: 'needs-changes', note: 'x' }), e => e.error?.kind === 'conflict');
   const changed = await call('conversation.decide', { conversationId, turnId, changeId: 'change', decision: 'needs-changes', note: '  Use both measurements. 保留 🧬 ' });
   assert.deepEqual(changed.turn.decisions.map(d => [d.decision, d.note, d.supersedes]), [['accepted', null, null], ['needs-changes', 'Use both measurements. 保留 🧬', 'accept']]);
+  // Optional basis (verified vs understood) and falsifier apply cleanly to accepted decisions, stay
+  // idempotent on retry, refuse conflicting fields under the same changeId, and reject basis on needs-changes.
+  await assert.rejects(call('conversation.decide', { conversationId, turnId, changeId: 'bad-basis', decision: 'needs-changes', note: 'x', basis: 'verified' }), e => e.error?.kind === 'invalid');
+  const verified = await call('conversation.decide', { conversationId, turnId, changeId: 'accept-verified', decision: 'accepted', basis: 'verified', note: '  Row count matches. ', falsifier: '  If batch-adjusted model flips sign. ' });
+  const v = verified.turn.decisions.at(-1);
+  assert.equal(v.basis, 'verified'); assert.equal(v.note, 'Row count matches.'); assert.equal(v.falsifier, 'If batch-adjusted model flips sign.'); assert.equal(v.supersedes, 'change');
+  assert.equal((await call('conversation.decide', { conversationId, turnId, changeId: 'accept-verified', decision: 'accepted', basis: 'verified', note: 'Row count matches.', falsifier: 'If batch-adjusted model flips sign.' })).turn.decisions.length, 3);
+  await assert.rejects(call('conversation.decide', { conversationId, turnId, changeId: 'accept-verified', decision: 'accepted', basis: 'understood', note: 'Row count matches.', falsifier: 'If batch-adjusted model flips sign.' }), e => e.error?.kind === 'conflict');
+  const understood = await call('conversation.decide', { conversationId, turnId, changeId: 'accept-understood', decision: 'accepted', basis: 'understood' });
+  assert.equal(understood.turn.decisions.at(-1).basis, 'understood');
+  assert.equal(understood.turn.decisions.at(-1).falsifier, undefined);
   // Only the person at this machine decides; the operator's credential does not.
   await assert.rejects(admin.call('conversation.decide', { projectId: p.id, conversationId, turnId, changeId: 'operator', decision: 'accepted' }), e => e.error?.kind === 'unauthorized');
 });
@@ -92,4 +103,19 @@ test('the person runs and stops Console commands; an Agent may read them but nev
   const agent = new RhoClient(JSON.parse(await fs.readFile(grant, 'utf8')));
   assert.equal((await agent.call('console.list', { projectId: p.id })).commands.length, 1);
   await assert.rejects(agent.call('console.run', { projectId: p.id, command: 'true', changeId: 'agent' }), e => e.error?.kind === 'unauthorized');
+});
+
+test('only the person at this machine can call skills.review; external Agents cannot be granted it', async t => {
+  const { service, admin, call, p, root } = await setup(t);
+  const grant = path.join(root, 'skills-agent.json');
+  await assert.rejects(service.agentConnection(p.id, 'sneaky', grant, ['skills.review']), /operator-only|Unknown/);
+  const conn = await service.agentConnection(p.id, 'helper', grant);
+  assert.ok(!conn.methods.includes('skills.review'), 'default Agent grant must omit skills.review');
+  const agent = new RhoClient(JSON.parse(await fs.readFile(grant, 'utf8')));
+  const created = await agent.call('skills.change', { projectId: p.id, name: 'pair-donor', description: 'Pair samples by donor.', body: 'Always pair by donor.', reason: 'Initial rule', expectedVersion: null, changeId: 'sk1' });
+  await assert.rejects(agent.call('skills.review', { projectId: p.id, name: 'pair-donor', expectedVersion: created.skill.version, changeId: 'sr-agent' }), e => e.error?.kind === 'unauthorized');
+  await assert.rejects(admin.call('skills.review', { projectId: p.id, name: 'pair-donor', expectedVersion: created.skill.version, changeId: 'sr-admin' }), e => e.error?.kind === 'unauthorized');
+  const reviewed = await call('skills.review', { name: 'pair-donor', expectedVersion: created.skill.version, changeId: 'sr-person', reason: 'Checked against protocol.' });
+  assert.equal(reviewed.change.kind, 'reviewed');
+  assert.equal(reviewed.change.by, 'browser:local');
 });

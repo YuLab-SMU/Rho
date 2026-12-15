@@ -46,7 +46,7 @@ function loadBetterSqliteCtor(): BetterSqliteCtor | null {
   return cachedSqliteCtor;
 }
 
-export const WORK_GRAPH_SCHEMA_VERSION = 201;
+export const WORK_GRAPH_SCHEMA_VERSION = 202;
 const MIN_SQLITE_VERSION: [number, number, number] = [3, 54, 0];
 
 export interface SessionCursorRow {
