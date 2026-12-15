@@ -1,4 +1,5 @@
 import * as fs from 'node:fs/promises';
+import { csvColumnNames, visitDelimitedRecords } from '@rho-workspace/plugin-tables';
 import * as zlib from 'node:zlib';
 
 // Pure cold, zero-wakeup quantitative table & Excel workbook profiler.
@@ -28,6 +29,16 @@ export interface TableProfile {
   distinctKeys?: number;
 }
 
+// Only compare complete, unique, same-column key sets. Keep the actual values
+// out of JSON, graph projections, model prompts and persisted claim records.
+const completeKeys = new WeakMap<TableProfile, Set<string>>();
+export function verifiedKeySubset(child: TableProfile, parent: TableProfile): boolean {
+  const a = completeKeys.get(child), b = completeKeys.get(parent);
+  if (!a || !b || a.size >= b.size || child.keyColumn !== parent.keyColumn) return false;
+  for (const key of a) if (!b.has(key)) return false;
+  return true;
+}
+
 export interface WorkbookSheetSummary {
   name: string;
   dimension?: string;
@@ -42,36 +53,6 @@ export interface WorkbookProfile {
 
 const KEY_COL_EXACT_RE = /^(?:usubjid|subjid|subject_?id|patient_?id|sample_?id|case_?id|donor_?id|specimen_?id|participant_?id|record_?id|individual_?id|id|sample|subject|patient)$/i;
 const KEY_COL_SUFFIX_RE = /(?:_id|id)$/i;
-
-function parseDelimitedRow(line: string, delim: string): string[] {
-  const fields: string[] = [];
-  let cur = '';
-  let inQuotes = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i]!;
-    if (inQuotes) {
-      if (ch === '"') {
-        if (line[i + 1] === '"') {
-          cur += '"';
-          i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        cur += ch;
-      }
-    } else if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === delim) {
-      fields.push(cur.trim());
-      cur = '';
-    } else {
-      cur += ch;
-    }
-  }
-  fields.push(cur.trim());
-  return fields;
-}
 
 function chooseKeyColumnIndex(headers: string[]): number {
   const exact = headers.findIndex(h => KEY_COL_EXACT_RE.test(h));
@@ -96,56 +77,55 @@ export async function profileTabularFile(absPath: string, relPath: string): Prom
     if (bytesRead === 0) return null;
 
     const exact = bytesRead === st.size;
-    let text = buf.subarray(0, bytesRead).toString('utf8');
-    if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
-    const rawLines = text.split(/\r?\n/);
-    // Drop trailing partial line when truncated mid-file.
-    if (!exact && rawLines.length > 1) rawLines.pop();
-
-    const firstNonEmptyIdx = rawLines.findIndex(l => l.trim().length > 0);
-    if (firstNonEmptyIdx < 0) return null;
-    const headerLine = rawLines[firstNonEmptyIdx]!;
+    let data = buf.subarray(0, bytesRead);
+    if (!exact) {
+      const lastBreak = data.lastIndexOf(10);
+      if (lastBreak < 0) return null;
+      data = data.subarray(0, lastBreak + 1);
+    }
+    const headerLine = data.subarray(0, Math.max(0, data.indexOf(10))).toString('utf8');
     let delim = kind === 'tsv' ? '\t' : ',';
     if (kind === 'csv' && !headerLine.includes(',') && headerLine.includes('\t')) delim = '\t';
     else if (kind === 'csv' && !headerLine.includes(',') && headerLine.includes(';')) delim = ';';
 
-    const headers = parseDelimitedRow(headerLine, delim);
-    if (headers.length === 0 || (headers.length === 1 && !headers[0])) return null;
-    const colCount = headers.length;
-    const keyIdx = chooseKeyColumnIndex(headers);
-    const keys = keyIdx >= 0 ? new Set<string>() : null;
-    let keysCapped = false;
-    let rowCount = 0;
-
-    for (let i = firstNonEmptyIdx + 1; i < rawLines.length; i++) {
-      const line = rawLines[i]!;
-      if (!line.trim()) continue;
-      rowCount++;
-      if (keys && !keysCapped) {
-        const fields = parseDelimitedRow(line, delim);
-        const val = fields[keyIdx];
-        if (val && val !== 'NA' && val !== 'NaN' && val !== 'null' && val !== 'NULL') {
-          keys.add(val);
-          if (keys.size >= TABLE_PROFILE_LIMITS.maxDistinctKeys) keysCapped = true;
-        }
+    let headers: string[] = [], keyIdx = -1, rowCount = 0, keysCapped = false;
+    const keys = new Set<string>();
+    visitDelimitedRecords(data, delim, fields => {
+      if (!headers.length) {
+        headers = csvColumnNames(fields);
+        keyIdx = chooseKeyColumnIndex(headers);
+        return;
       }
-    }
+      rowCount++;
+      const val = fields[keyIdx];
+      if (val && !keysCapped && !['NA', 'NaN', 'null', 'NULL'].includes(val)) {
+        keys.add(val);
+        if (keys.size > TABLE_PROFILE_LIMITS.maxDistinctKeys) keysCapped = true;
+      }
+    });
+    // A truncated quoted record, malformed row or invalid delimiter cannot
+    // support an exact count. Parse errors follow the null-profile path below.
+    if (!headers.length) return null;
+    const colCount = headers.length;
 
     const estimatedRows = exact
       ? rowCount
       : Math.max(rowCount, Math.round(rowCount * (st.size / Math.max(1, bytesRead))));
 
-    return {
+    const profile: TableProfile = {
       path: relPath,
       kind,
       rowCount: estimatedRows,
       colCount,
       columns: headers.slice(0, TABLE_PROFILE_LIMITS.maxColumns).map(h => h.slice(0, 48)),
       exact,
-      ...(keyIdx >= 0 && keys && keys.size > 0 && exact && !keysCapped
+      ...(keyIdx >= 0 && keys.size > 0 && exact && !keysCapped
         ? { keyColumn: headers[keyIdx]!.slice(0, 48), distinctKeys: keys.size }
         : {}),
     };
+    if (profile.keyColumn && headers[keyIdx] === profile.keyColumn && keys.size === rowCount &&
+        headers.filter(h => h === profile.keyColumn).length === 1) completeKeys.set(profile, keys);
+    return profile;
   } catch {
     return null;
   } finally {

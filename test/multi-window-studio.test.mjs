@@ -275,13 +275,13 @@ test('WP25-2: real multi-window tear-off, companion sync, action routing, Visual
     }
 
     // Cross-window Plot <-> Table figure-link sync over BroadcastChannel
-    await page1.evaluate(() => {
-      const ch = new BroadcastChannel('rho.workspace.link.v1');
+    await page1.evaluate((projectId) => {
+      const ch = new BroadcastChannel('rho.workspace.link.v2:' + projectId);
       ch.postMessage({
         kind: 'figure.state',
         from: 'test-plot-win1',
         entry: {
-          figureKey: 'test:volcano:1',
+          figureKey: projectId + ':volcano:1',
           label: 'Volcano Plot',
           isAgent: false,
           keyColumn: 'gene',
@@ -292,7 +292,7 @@ test('WP25-2: real multi-window tear-off, companion sync, action routing, Visual
         },
       });
       ch.close();
-    });
+    }, project.id);
     await waitFor(async () => {
       const txt = await page2.locator('section.shell-group').innerText().catch(() => '');
       return /Volcano Plot|1 selected|selected/i.test(txt);

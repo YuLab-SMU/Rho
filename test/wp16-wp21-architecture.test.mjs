@@ -200,7 +200,7 @@ test('WP16 + WP17 + WP20 + WP21: zero-hash auto-resolve MCP, zero-read atomic no
     assert.equal(pageRes.value.rows.length, 2);
 
     // WP17: Zero-read atomic `notes.append` creates project-notes.md AND replies to `note-wp17` in ONE single call!
-    const append1 = await mcpCall(client, 'rho_call', {
+    const notesRequest = {
       operation: 'notes.append',
       input: {
         changeId: 'handoff-call-1',
@@ -212,7 +212,16 @@ test('WP16 + WP17 + WP20 + WP21: zero-hash auto-resolve MCP, zero-read atomic no
         },
         replies: [{ annotationId: 'note-wp17', expectedVersion: 2, text: 'Verified s1=10.5 and s2=20.2.' }],
       },
+    };
+    const failedBatch = await mcpCall(client, 'rho_call', {
+      operation: 'notes.append',
+      input: { ...notesRequest.input, replies: [
+        ...notesRequest.input.replies, { annotationId: 'missing-thread', expectedVersion: 1, text: 'Check result' },
+      ] },
     });
+    assert.equal(failedBatch.ok, false);
+    await assert.rejects(fs.readFile(path.join(proj.root, projectNotesPath)), { code: 'ENOENT' });
+    const append1 = await mcpCall(client, 'rho_call', notesRequest);
     assert.equal(append1.ok, true, JSON.stringify(append1));
     assert.equal(append1.value.action, 'created');
     assert.equal(append1.value.savedToDisk, true);
@@ -224,11 +233,13 @@ test('WP16 + WP17 + WP20 + WP21: zero-hash auto-resolve MCP, zero-read atomic no
     assert.match(diskNotes, /<!-- rho:session c-wp17 -->/);
 
     // WP17: Retrying `notes.append` with the same changeId is idempotent and does NOT duplicate sections.
-    const appendDup = await mcpCall(client, 'rho_call', {
+    const changedRetry = await mcpCall(client, 'rho_call', {
       operation: 'notes.append',
       input: { changeId: 'handoff-call-1', title: 'Cohort score verification', sections: { question: 'Verify s1 and s2 scores.' } },
     });
-    assert.equal(appendDup.ok, true);
+    assert.equal(changedRetry.ok, false);
+    const appendDup = await mcpCall(client, 'rho_call', notesRequest);
+    assert.equal(appendDup.ok, true, JSON.stringify(appendDup));
     assert.equal(appendDup.value.action, 'idempotent');
 
     // WP17: Human unsaved draft in shared `Documents` buffer is strictly preserved when Agent calls `notes.append`!
@@ -238,7 +249,10 @@ test('WP16 + WP17 + WP20 + WP21: zero-hash auto-resolve MCP, zero-read atomic no
       documentId: docOpen.id,
       expectedVersion: docOpen.version,
       undoGroup: 'human-draft',
-      edits: [{ from: 0, to: 0, insert: '<!-- human draft note -->\n' }],
+      edits: [
+        { from: 0, to: 0, insert: '<!-- human draft note -->\n' },
+        { from: docOpen.content.length, to: docOpen.content.length, insert: '\nManual margin note\n' },
+      ],
     });
     assert.equal(humanEdit.dirty, true);
 
@@ -278,6 +292,9 @@ test('WP16 + WP17 + WP20 + WP21: zero-hash auto-resolve MCP, zero-read atomic no
       },
     });
     assert.equal(engNotes.ok, true, JSON.stringify(engNotes));
+    const afterRepeat = await admin.call('document.read', { projectId: proj.id, documentId: docOpen.id });
+    assert.ok(afterRepeat.content.includes('Manual margin note'));
+    assert.equal(await fs.readFile(path.join(proj.root, projectNotesPath), 'utf8'), diskNotes);
 
     const inferredReply = await mcpCall(client, 'rho_call', {
       event: 'reply',

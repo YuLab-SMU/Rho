@@ -70,6 +70,7 @@ export interface GraphTurn { conversationId: string; conversationTitle: string; 
   external?: boolean; terminal?: boolean; person?: boolean; subagent?: boolean; parentConversationId?: string; agentRole?: string; kernelCells?: string[]; reportedResults?: Array<{ path: string; at: string; resource?: { id: string; version: string } }> }
 export interface KernelCellFiles {
   cellId: string;
+  placeId?: string;
   files?: ReadonlyArray<{ path: string; how: 'read' | 'wrote' }>;
   observedFiles?: ReadonlyArray<{ path: string; how: 'read' | 'wrote' }>;
   saved?: ReadonlyArray<{ path: string; bytes?: number }>;
@@ -205,6 +206,15 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
         if (activity.step.id) byStep.set(activity.step.id, run.id);
         note(run, { key: activity.key, at: from, turn: turn.id, action: 'run', label: activity.outcome === 'requested' ? 'Running' : 'Ran', outcome: activity.outcome });
         edge(q.id, run.id, 'ran', 'reported', from);
+        const cid = step.operation === 'kernel.run' ? cellIdFromStep(step, kernelCells) : null;
+        const cellRec = cid ? cellsById.get(cid) : undefined;
+        // Keep the computation, but neither path mentions nor timing in a remote
+        // working directory prove that the local resource was touched.
+        if (cellRec?.placeId) {
+          run.title = '[' + cellRec.placeId + '] ' + run.title;
+          if (isLive) live = { node: run.id, label: 'Running' };
+          return;
+        }
         runs.push({ node: run, ...window });
         // A command names the script it runs and sometimes the files it reads or writes. A script
         // given to a program that runs things is run; which of the other files it reads or writes
@@ -234,8 +244,6 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
         }
         // Kernel cell runtime I/O (`observedFiles`) vs static string mentions (`files`).
         if (step.operation === 'kernel.run') {
-          const cid = cellIdFromStep(step, kernelCells);
-          const cellRec = cid ? cellsById.get(cid) : undefined;
           if (cellRec) {
             const obsPaths = new Set<string>();
             for (const f of cellRec.observedFiles ?? []) {

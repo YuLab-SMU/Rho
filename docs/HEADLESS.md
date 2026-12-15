@@ -1260,7 +1260,9 @@ to run exploratory code there and to keep the code results rest on in scripts.
 | Start | `startTimeoutMs` 30 s | Kill the process; waiting cells are not run, with what it printed. |
 | Stop | `stopGraceMs` 3000 | SIGKILL the process group. |
 | Ended sessions kept | `maxEndedSessions` 20 | The oldest ended session record goes. |
-| Local checkpoints & supervision | `checkpointAutoBytes` 512 MiB (`checkpointAutoObjectBytes` 256 MiB, `checkpointAutoTimeoutMs` 10 s); `checkpointManualBytes` 4 GiB (`checkpointManualObjectBytes` 2 GiB, `checkpointManualTimeoutMs` 60 s); `checkpointRestoreTimeoutMs` 30 s; `idleDetachMs` 7 days | Skip oversized or external-handle values with reason in `skipped`; interrupt slow save/restore; end detached local wrapper after 7 days unattached. |
+| Local checkpoints & supervision | `checkpointAutoBytes` 512 MiB (`checkpointAutoObjectBytes` 256 MiB, `checkpointAutoTimeoutMs` 10 s); `checkpointManualBytes` 4 GiB (`checkpointManualObjectBytes` 2 GiB, `checkpointManualTimeoutMs` 60 s); `checkpointRestoreTimeoutMs` 30 s; `idleDetachMs` 24 hours | Skip oversized or external-handle values with reason in `skipped`; interrupt slow save/restore; end the local wrapper after 24 hours unattached. A failed restore leaves queued cells unexecuted. |
+| Notebook run identities | `maxReceipts` 4,096 detailed receipts, at least `maxCells`, plus `maxRetiredRequests` 65,536 compact identities | Return the original cell ID on retry. Reject new runs when both budgets fill. |
+| Remote supervision | `keepSessions` with the POSIX shim, `idleDetachMs` 24 hours | Reconcile the original session at startup. Unverified remote leases block workspace restore. Cold reads do not connect. |
 | Places | `maxPlaces` 16 | Refuse another (`limit`, named). |
 | Start on a server | `remoteStartTimeoutMs` 90 s | End its ssh or serverctl; waiting cells are not run, with what they and the login printed. |
 | A place's check, listing, signal | `remoteCheckTimeoutMs` 60 s, `remoteListTimeoutMs` 30 s, `remoteSignalTimeoutMs` 15 s | End that ssh or serverctl; say it took too long. |

@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 307250,
-    "sha256": "3601c4b04ad7cdfe5115b66af4c1d0b6b513e6bcabf8a60b8ba9fe540eb7db8b"
+    "bytes": 307366,
+    "sha256": "ecd419445ae3d068bc37db4915b598c5624f406bec74a853755c4efb9eadffb6"
   },
   "operations": {
     "action.cancel": {
@@ -649,7 +649,7 @@
       "summary": "Interrupt one cell: a running cell stops and its session and values stay; a waiting cell is not run. A cell that has ended is returned unchanged.",
       "path": "operations/kernel.interrupt.json",
       "bytes": 787,
-      "sha256": "f530d7bb651cebc860c508b9bf738d2cf0323e78b0c34f72912a946145199f17"
+      "sha256": "9ed6ffa28761dac4d374784b25a637a5dd1eb37f9add524495052c921881ff8f"
     },
     "kernel.place.check": {
       "summary": "Connect to a place on a server and report its system, machine, the folder after its setup lines, and R and Python there. Runs the place's setup lines; starts no session.",
@@ -691,13 +691,13 @@
       "summary": "The live and ended sessions, their cells (oldest first: code, purpose, who ran it, what it printed, its plots and how it ended), each session's variables and any checkpoint it restored from, and the saved checkpoints waiting to restore. Reading never starts a session.",
       "path": "operations/kernel.read.json",
       "bytes": 1460,
-      "sha256": "bba4a10afd9c7655e87f00e205ec97c9acab42577fcf4ef0d4f63f0c45d29f1e"
+      "sha256": "c1e369e48034c45631cec9fae315e9f2216bac2f4087a609f4b7a4b8e567dd1a"
     },
     "kernel.run": {
       "summary": "Run a cell of R or Python in a live session of that language: the project's own, where an Agent's cells run, unless notebook names a notebook, whose sessions are its own (each Notebook on a person's workspace has one). What one cell defines stays for the next in that session. Starts the session when none is live, on this machine or at a place on one of the person's servers (place, or where kernel.places says that language runs next); when a saved local checkpoint is waiting for that language and notebook, its values and attached packages or module aliases are restored before the cell runs unless the person passes restore: false. interpreter names the program a session on this machine starts with, in a folder of the project such as .venv/bin/python; the project keeps it for that language's later sessions, and each cell records the program and version that ran it. replaces names an ended cell of the same notebook and language: within the same session a notebook shows the new cell in its place, with the earlier runs under it. If the session has ended, the new run stands in its new session at its actual time and the old session keeps its cells. The same changeId from the same caller returns the same cell and never runs it twice. waitMs waits for the cell to end.",
       "path": "operations/kernel.run.json",
       "bytes": 2904,
-      "sha256": "dceb115755433b50ec170190e439bfd10456b0299a392852ab1584e9bceece1f"
+      "sha256": "fb2303ab5e125e06884183a75751e1c3921696643e2ae019675db493340d2336"
     },
     "kernel.server.skill": {
       "summary": "One skill bound to a server, as its file reads now: how that server is used. Read it before naming a place there or running work on it.",
@@ -730,10 +730,10 @@
       "sha256": "4c242856e37e5f02fab41989d17fda9b4f77bb6585787d3fc07659d85e9af193"
     },
     "notes.append": {
-      "summary": "Atomically append or update only your own `<!-- rho:session <id> -->` section in project-notes.md through the shared document buffer (zero prior full-file read, preserving human unsaved edits and undo stack), optionally submitting open sticky-note replies in the same call.",
+      "summary": "Append or update only your own `<!-- rho:session <id> -->` section in project-notes.md through the shared document buffer (zero prior full-file read, preserving human unsaved edits and undo stack), preflighting optional replies and reporting completed writes if a later reply fails.",
       "path": "operations/notes.append.json",
-      "bytes": 4758,
-      "sha256": "38c37d566bca9761ee78752c862d05dab20c9009d96b5be6cbdd33754ac9a50d"
+      "bytes": 4767,
+      "sha256": "95586fecd1b53b906efb41d0e708e9c3f58086b698e16dd0a25103acc8020548"
     },
     "object.read": {
       "summary": "Read a bounded exported JSON object snapshot, not live R memory.",

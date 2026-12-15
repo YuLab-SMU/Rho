@@ -67,12 +67,12 @@ const linkPattern = /(!?)\[([^\]]*)\]\(\s*(<[^>]+>|[^)\s]+)(?:\s+"[^"]*")?\s*\)/
 const codePath = /`([\w@.\/-]+\.[A-Za-z0-9]{1,6})`/g;
 const fileExtension = /\.(csv|tsv|txt|json|jsonl|ya?ml|toml|md|qmd|rmd|ipynb|html?|pdf|png|jpe?g|gif|svg|webp|tiff?|py|r|jl|sh|js|mjs|ts|sql|xlsx?|parquet|feather|rds|rdata|h5|h5ad|hdf5|npy|npz|pkl|log|gz|zip|bam|sam|vcf|bed|gtf|gff3?|fasta|fa|fastq|fq|mtx|nc)$/i;
 
-function linksOf(source: string): string[] {
-  const found: string[] = [];
-  const add = (target: string) => { const path = notesPath(target); if (path && !found.includes(path)) found.push(path); };
+export function linksOf(source: string): string[] {
+  const found = new Set<string>();
+  const add = (target: string) => { const path = notesPath(target); if (path) found.add(path); };
   for (const m of source.matchAll(linkPattern)) add(m[3]!);
   for (const m of source.replace(linkPattern, ' ').matchAll(codePath)) if (m[1]!.includes('/') || fileExtension.test(m[1]!)) add(m[1]!);
-  return found;
+  return [...found];
 }
 
 export function plainText(source: string): string {
@@ -525,7 +525,7 @@ export interface Trace {
   files: Array<{
     path: string;
     kept: KeptVersion | null;
-    later: false | 'kept' | 'written';
+    later: false | 'kept' | 'written' | 'unverified';
     changedByStep?: StaleChangeAttribution | null;
   }>;
 }

@@ -18,7 +18,7 @@ export interface ServerClaimSummary {
   stale: boolean;
   staleFiles: Array<{
     path: string;
-    reason: 'kept' | 'written';
+    reason: 'kept' | 'written' | 'unverified';
     boundResourceUri: string | null;
     latestResourceUri: string | null;
     changedByStep: {

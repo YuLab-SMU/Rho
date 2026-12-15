@@ -24,6 +24,7 @@ import {
   type NativeSessionSources,
 } from '@rho-workspace/plugin-agent/native-sessions';
 import { externalWork, workAgent } from '../external-work.js';
+import { linksOf } from '../notes-meaning.js';
 import { notebookWork } from '../kernel-work.js';
 import { consoleCommandWork, terminalWork, type ConsoleCommandRecord, type TerminalCommandRecord, type TerminalOwner } from '../terminal-work.js';
 import {
@@ -41,7 +42,7 @@ import { projectNotesPath } from '../project-notes.js';
 import type { KeptVersion, NotesVersion } from '../notes-meaning.js';
 import { detectScriptLanguage, parseProjectScriptFile } from './ast-lineage.js';
 import { ClaimsLedgerStore } from './claims-ledger.js';
-import { HotWorkGraph, type GraphReadInput, type PendingManagedOperation } from './hot-graph.js';
+import { DEFAULT_DIGEST_TOKENS, HotWorkGraph, type GraphReadInput, type PendingManagedOperation } from './hot-graph.js';
 import { reconcileNotesLedger, type MakerTouchCandidate } from './notes-ledger.js';
 import { WorkGraphSqliteStore, type NormalizedTurnRow } from './sqlite-store.js';
 import { profileTabularFile, profileXlsxFile, type TableProfile, type WorkbookProfile } from './table-profile.js';
@@ -133,6 +134,7 @@ type ColdConvRecord = {
 interface ProjectCacheEntry {
   store: WorkGraphSqliteStore;
   ledger: ClaimsLedgerStore;
+  listings: Map<string, DirectoryListing>;
   fileHashCache: Map<string, { sig: string; sha256: string }>;
   tableProfileCache: Map<string, { sig: string; profile: TableProfile | null }>;
   workbookProfileCache: Map<string, { sig: string; profile: WorkbookProfile | null }>;
@@ -194,7 +196,7 @@ export async function readColdManagedOperations(projectRoot: string): Promise<Pe
 }
 
 export interface ProjectWalkResult {
-  files: Array<GraphFile & { absPath: string }>;
+  files: Array<GraphFile & { absPath: string; changeKey: string }>;
   filesTruncated: boolean;
   truncatedDirs: string[];
 }
@@ -212,8 +214,39 @@ async function mapBounded<T, R>(items: readonly T[], concurrency: number, fn: (i
   return out;
 }
 
-export async function walkProjectFiles(project: PathScope): Promise<ProjectWalkResult> {
-  const results: Array<GraphFile & { absPath: string }> = [];
+// Cache only sorted names, never the result of an ignore rule or a file stat.
+// Oversized listings are still scanned and simply bypass the per-project cache.
+const MAX_CACHED_NAMES = 100_000;
+interface DirectoryListing { signature: string; dirs: string[]; files: string[] }
+async function listDirectory(dir: string, previous?: DirectoryListing): Promise<DirectoryListing | null> {
+  const st = await fs.lstat(dir).catch(() => null);
+  if (!st?.isDirectory()) return null;
+  const signature = [st.dev, st.ino, st.mtimeMs, st.ctimeMs].join(':');
+  if (previous?.signature === signature) return previous;
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => null);
+  if (!entries) return null;
+  const dirs: string[] = [], files: string[] = [], code: string[] = [];
+  for (const item of entries) {
+    if (item.isSymbolicLink() || isIgnoredProjectEntry(item.name, item.isDirectory())) continue;
+    if (item.isDirectory()) dirs.push(item.name);
+    else if (item.isFile()) (detectScriptLanguage(item.name) ? code : files).push(item.name);
+  }
+  return { signature, dirs: dirs.sort(), files: code.sort().concat(files.sort()) };
+}
+
+export async function walkProjectFiles(project: PathScope, listings?: Map<string, DirectoryListing>, references: string[] = []): Promise<ProjectWalkResult> {
+  const priority = new Map<string, Set<string>>();
+  for (const ref of references) {
+    let prefix = '';
+    for (const part of ref.split('/')) {
+      if (!priority.has(prefix)) priority.set(prefix, new Set());
+      priority.get(prefix)!.add(part);
+      prefix = prefix ? prefix + '/' + part : part;
+    }
+  }
+  const nextListings = new Map<string, DirectoryListing>();
+  let cachedNames = 0;
+  const results: Array<GraphFile & { absPath: string; changeKey: string }> = [];
   let filesTruncated = false;
   const truncatedDirs: string[] = [];
   const markTruncated = (dirLabel: string) => {
@@ -228,59 +261,61 @@ export async function walkProjectFiles(project: PathScope): Promise<ProjectWalkR
     queue.push({ dir: src.root, prefix: `@${src.id}`, depth: 0, ignore: await loadProjectIgnoreMatcher(src.root) });
   }
 
-  while (queue.length > 0) {
-    if (results.length >= MAX_WALK_FILES) {
-      markTruncated(queue[0]!.prefix || '.');
-      break;
-    }
-    const { dir, prefix, depth, ignore } = queue.shift()!;
-    let entries;
-    try {
-      entries = await fs.readdir(dir, { withFileTypes: true });
-    } catch {
-      continue;
-    }
-    entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
-
-    const fileCandidates: Array<{ absPath: string; relPath: string }> = [];
-    for (const entry of entries) {
-      if (entry.isSymbolicLink()) continue;
-      const isDir = entry.isDirectory();
-      if (isIgnoredProjectEntry(entry.name, isDir)) continue;
-      const relPath = prefix ? `${prefix}/${entry.name}` : entry.name;
-      if (ignore(relPath, isDir)) continue;
-      const absPath = path.join(dir, entry.name);
-      if (isDir) {
-        if (depth + 1 > MAX_WALK_DEPTH) {
-          markTruncated(relPath);
-        } else {
-          queue.push({ dir: absPath, prefix: relPath, depth: depth + 1, ignore });
-        }
-      } else if (entry.isFile()) {
-        fileCandidates.push({ absPath, relPath });
+  // Resolve sibling directory signatures concurrently, consuming the results
+  // in stable breadth-first order. File and directory concurrency stay bounded.
+  let cursor = 0;
+  while (cursor < queue.length && results.length < MAX_WALK_FILES) {
+    const batch = queue.slice(cursor, cursor + WALK_STAT_CONCURRENCY);
+    const lists = await mapBounded(batch, WALK_STAT_CONCURRENCY, item => listDirectory(item.dir, listings?.get(item.dir)));
+    for (const listing of lists) {
+      if (results.length >= MAX_WALK_FILES) break;
+      const { dir, prefix, depth, ignore } = queue[cursor++]!;
+      if (!listing) { markTruncated(prefix || '.'); continue; }
+      const weight = 1 + listing.files.length + listing.dirs.length;
+      if (listings && cachedNames + weight <= MAX_CACHED_NAMES) {
+        nextListings.set(dir, listing);
+        cachedNames += weight;
       }
-    }
+      const preferred = priority.get(prefix);
+      const rank = (name: string) => preferred?.has(name) ? 0
+        : /^(scripts?|src|analysis|results?|outputs?|figures?|notebooks?)$/i.test(name) ? 1 : 2;
+      const relative = (name: string) => prefix ? prefix + '/' + name : name;
+      for (const name of [...listing.dirs].sort((a, b) => rank(a) - rank(b))) {
+        const relPath = relative(name);
+        if (ignore(relPath, true)) continue;
+        if (depth + 1 > MAX_WALK_DEPTH) markTruncated(relPath);
+        else queue.push({ dir: path.join(dir, name), prefix: relPath, depth: depth + 1, ignore });
+      }
 
-    const remainingGlobal = MAX_WALK_FILES - results.length;
-    const perDirLimit = Math.min(MAX_FILES_PER_DIR, remainingGlobal);
-    if (fileCandidates.length > perDirLimit) {
-      markTruncated(prefix || '.');
+      const limit = Math.min(MAX_FILES_PER_DIR, MAX_WALK_FILES - results.length);
+      const kept: string[] = [];
+      const names = preferred?.size ? [...listing.files].sort((a, b) => Number(preferred.has(b)) - Number(preferred.has(a))) : listing.files;
+      for (const name of names) {
+        if (ignore(relative(name), false)) continue;
+        if (kept.length >= limit) { markTruncated(prefix || '.'); break; }
+        kept.push(name);
+      }
+      if (!kept.length) continue;
+      const statted = await mapBounded(kept, WALK_STAT_CONCURRENCY, async name => {
+        const absPath = path.join(dir, name);
+        const st = await fs.lstat(absPath).catch(() => null);
+        if (!st?.isFile()) return null;
+        const relPath = relative(name);
+        return {
+          path: relPath, absPath, bytes: st.size, modifiedAt: st.mtime.toISOString(),
+          // Replacement and in-place writes can preserve both size and mtime.
+          changeKey: [st.dev, st.ino, st.ctimeMs].join(':'),
+          category: classifyFileKind(relPath),
+        };
+      });
+      for (const f of statted) if (f) results.push(f); else markTruncated(prefix || '.');
     }
-    const kept = fileCandidates.slice(0, perDirLimit);
-    const statted = await mapBounded(kept, WALK_STAT_CONCURRENCY, async item => {
-      const st = await fs.stat(item.absPath).catch(() => null);
-      if (!st) return null;
-      return {
-        path: item.relPath,
-        absPath: item.absPath,
-        bytes: st.size,
-        modifiedAt: st.mtime.toISOString(),
-        category: classifyFileKind(item.relPath),
-      };
-    });
-    for (const f of statted) if (f) results.push(f);
   }
-
+  if (cursor < queue.length) markTruncated(queue[cursor]!.prefix || '.');
+  if (listings) {
+    listings.clear();
+    for (const [dir, listing] of nextListings) listings.set(dir, listing);
+  }
   return { files: results, filesTruncated, truncatedDirs };
 }
 
@@ -295,7 +330,7 @@ async function statColdRhoConversations(projectRoot: string): Promise<{ names: s
   const parts: string[] = [];
   for (const name of names) {
     const st = await fs.stat(path.join(convDir, name)).catch(() => null);
-    if (st) parts.push(`${name}:${st.size}:${st.mtimeMs}`);
+    if (st) parts.push(`${name}:${st.size}:${st.mtimeMs}:${st.ino}:${st.ctimeMs}`);
   }
   return { names, sig: parts.join('|') };
 }
@@ -343,6 +378,7 @@ export class WorkLayersService {
       entry = {
         store: new WorkGraphSqliteStore(projectRoot),
         ledger: new ClaimsLedgerStore(projectRoot),
+        listings: new Map(),
         fileHashCache: new Map(),
         tableProfileCache: new Map(),
         workbookProfileCache: new Map(),
@@ -365,6 +401,7 @@ export class WorkLayersService {
     entry.evictTimer = setTimeout(() => {
       entry.hot = null;
       entry.projection = null;
+      entry.listings.clear();
       entry.coldConvs = [];
       entry.coldConvStatSig = '';
     }, HOT_GRAPH_IDLE_MS);
@@ -375,6 +412,10 @@ export class WorkLayersService {
     const entry = this.entries.get(projectId);
     if (entry) {
       entry.fingerprint = '';
+      entry.listings.clear();
+      entry.fileHashCache.clear();
+      entry.tableProfileCache.clear();
+      entry.workbookProfileCache.clear();
       entry.lastNativeDiscoveryAt = 0;
     }
   }
@@ -551,8 +592,6 @@ export class WorkLayersService {
     // Migrate any pre-v2.1 claim_birth_ledger rows from SQLite into durable `.rho/rho/claims-ledger.json`.
     entry.ledger.migrateLegacyRows(store.listClaimLedger());
 
-    const walk = await walkProjectFiles(project);
-    const walkedFiles = walk.files;
     let notesText = '';
     let notesModifiedAt: number | null = null;
     if (ports.readNotesBuffer) {
@@ -570,6 +609,8 @@ export class WorkLayersService {
       }
     }
 
+    const walk = await walkProjectFiles(project, entry.listings, linksOf(notesText));
+    const walkedFiles = walk.files;
     const rawCells = (ports.readKernelCells ? await ports.readKernelCells() : null)
       ?? (await readKernelHistory(project.root).catch(() => ({ cells: [] }))).cells;
     const terminalCommands = (ports.readTerminalCommands ? await ports.readTerminalCommands() : null)
@@ -587,21 +628,29 @@ export class WorkLayersService {
 
     // Check fast L2 fingerprint before rebuilding graphology + MiniSearch!
     const cursorSig = store.listCursors().map(c => `${c.sourceKey}:${c.inode}:${c.byteOffset}`).sort().join('|');
-    const ownedSig = ownedConvs.filter(c => !c.trashed).map(c => `${c.id}:${c.turns.length}:${c.turns.at(-1)?.state ?? ''}:${c.turns.at(-1)?.steps?.length ?? 0}`).join('|');
-    const fileSig = walkedFiles.map(f => `${f.path}:${f.bytes}:${f.modifiedAt ?? ''}`).join('|');
+    // Text deltas, replaced messages, tool results and renamed conversations
+    // can all change the projection without incrementing a structural count.
+    const contentSignature = (items: readonly unknown[]) => {
+      const hash = createHash('sha256');
+      for (const item of items) hash.update(JSON.stringify(item)).update('\0');
+      return hash.digest('hex');
+    };
+    const ownedSig = contentSignature(ownedConvs.filter(c => !c.trashed));
+    const fileSig = walkedFiles.map(f => `${f.path}:${f.bytes}:${f.modifiedAt ?? ''}:${f.changeKey}`).join('|');
     const cellSig = rawCells.map((c: any) => `${c.cellId}:${c.state}:${c.endedAt ?? ''}`).join('|');
     const termSig = `${terminalCommands.length}:${terminalCommands.at(-1)?.commandId ?? ''}:${terminalCommands.at(-1)?.state ?? ''}`;
     const consoleSig = `${consoleCommands.length}:${consoleCommands.at(-1)?.commandId ?? ''}:${consoleCommands.at(-1)?.state ?? ''}:${consoleCommands.at(-1)?.endedAt ?? ''}`;
-    const harnessSig = harnessTurns.map(t => `${t.conversationId}/${t.turn.id}:${t.turn.state}:${t.turn.steps.length}`).join('|');
+    const harnessSig = contentSignature(harnessTurns);
     const pathSig = `${project.workspace ? 'ws' : 'dir'}:${(project.sources ?? []).map(s => `${s.id}=${s.root}`).join(',')}`;
     const personPerspective = ports.readPersonPerspective ? ports.readPersonPerspective() : null;
-    const notesSig = openNotes.map(n => `${n.annotationId}:${n.version ?? 0}:${n.handedOff ? 1 : 0}:${n.unread ? 1 : 0}:${n.stance ?? ''}:${n.preview.length}`).sort().join('|');
+    const notesSig = contentSignature(openNotes);
     const personSig = personPerspective
       ? `${personPerspective.connected ? 1 : 0}:${personPerspective.page ?? ''}:${personPerspective.workspace ?? ''}:${personPerspective.activeViewId ?? ''}:${personPerspective.panes.map(p => `${p.id}=${p.path ?? p.title ?? ''}`).join(',')}`
       : 'none';
     const opsSig = pendingOperations.map(op => `${op.operationId}:${op.execution}:${op.delivery}`).join('|');
     const ledgerSigOf = () => entry.ledger.listClaimLedger().map(r => `${r.anchorHash}:${r.substantiveSig}:${r.substantiveAt}:${r.boundResourcesJson}`).sort().join('|');
-    const buildFingerprint = (ledgerSig: string) => [cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, pathSig, notesSig, personSig, opsSig, ledgerSig, String(notesText.length), notesText].join('\0');
+    const coverageSig = JSON.stringify([walk.filesTruncated, walk.truncatedDirs]);
+    const buildFingerprint = (ledgerSig: string) => [coverageSig, cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, pathSig, notesSig, personSig, opsSig, ledgerSig, String(notesText.length), notesText].join('\0');
     const fingerprint = buildFingerprint(ledgerSigOf());
 
     if (entry.hot && entry.projection && entry.fingerprint === fingerprint && !store.rebuiltOnOpen) {
@@ -667,9 +716,14 @@ export class WorkLayersService {
       nowMs,
     );
 
-    const graphFiles: GraphFile[] = walkedFiles.map(({ absPath: _abs, ...gf }) => gf);
+    const covered = new Set(walkedFiles.map(w => w.path));
+    for (const cache of [entry.fileHashCache, entry.tableProfileCache, entry.workbookProfileCache]) {
+      for (const key of cache.keys()) if (!covered.has(key)) cache.delete(key);
+    }
+    const graphFiles: GraphFile[] = walkedFiles.map(({ absPath: _abs, changeKey: _changeKey, ...gf }) => gf);
     const cellFiles: KernelCellFiles[] = rawCells.map((c: any) => ({
       cellId: c.cellId,
+      ...(c.placeId ? { placeId: c.placeId } : {}),
       files: c.files,
       observedFiles: c.observedFiles,
       saved: c.saved,
@@ -765,8 +819,9 @@ export class WorkLayersService {
       knownFiles.add(wf.path);
       const ms = wf.modifiedAt ? Date.parse(wf.modifiedAt) : NaN;
       if (Number.isFinite(ms)) diskModifiedMap.set(wf.path, ms);
-      const sig = `${wf.bytes}:${wf.modifiedAt ?? ''}`;
-      diskSigMap.set(wf.path, sig);
+      const diskSig = `${wf.bytes}:${wf.modifiedAt ?? ''}`;
+      diskSigMap.set(wf.path, diskSig);
+      const sig = diskSig + ':' + wf.changeKey;
       const lower = wf.path.toLowerCase();
       if (profiledTables < MAX_PROFILED_TABLES && (lower.endsWith('.csv') || lower.endsWith('.tsv') || lower.endsWith('.tab'))) {
         profiledTables++;
@@ -873,7 +928,7 @@ export class WorkLayersService {
       notesModifiedAt,
       claims: finalLayers.claims.map(c => hot.claimSummary(c)),
       perspective: hot.perspective,
-      agentDigest: hot.formatDigest(400, openNotes),
+      agentDigest: hot.formatDigest(DEFAULT_DIGEST_TOKENS, openNotes),
       ...(walk.filesTruncated ? { filesTruncated: true, truncatedDirs: walk.truncatedDirs } : {}),
     };
 
@@ -913,7 +968,7 @@ export class WorkLayersService {
 
   async digest(
     project: GraphProjectRef,
-    maxTokens = 350,
+    maxTokens = DEFAULT_DIGEST_TOKENS,
     ports: LiveProjectPorts = {},
     preseededRefs?: Readonly<Record<string, string>>,
   ): Promise<{

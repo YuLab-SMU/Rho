@@ -27,7 +27,7 @@ import {
   type ProjectPathKind,
 } from '../project-paths.js';
 import { shortHash8 } from './hash.js';
-import type { TableProfile, WorkbookProfile } from './table-profile.js';
+import { verifiedKeySubset, type TableProfile, type WorkbookProfile } from './table-profile.js';
 import {
   buildPerspectiveSummary,
   formatPerspectiveDigestLines,
@@ -98,7 +98,7 @@ export interface SearchDoc {
 
 export interface StaleFileReport {
   path: string;
-  reason: 'kept' | 'written';
+  reason: 'kept' | 'written' | 'unverified';
   boundResourceUri: string | null;
   latestResourceUri: string | null;
   changedByStep: StaleChangeAttribution | null;
@@ -218,6 +218,8 @@ function summarizeInputDataList(paths: readonly string[], maxItems = 5): string[
   }
   return out.slice(0, maxItems);
 }
+
+export const DEFAULT_DIGEST_TOKENS = 350;
 
 export class HotWorkGraph {
   readonly graph: any;
@@ -1054,36 +1056,21 @@ export class HotWorkGraph {
 
   // Orthogonal cohort-coverage check (separate from byte-freshness `stale`):
   // detects when a derived CSV/TSV table contains a strict row/entity subset (< 95%) of an upstream raw input table.
-  private subsetWarningFor(derivedPath: string, upstreamPaths?: ReadonlySet<string>): DerivedSubsetWarning | null {
+  private subsetWarningFor(derivedPath: string, cutoff = Infinity): DerivedSubsetWarning | null {
     const derived = this.tableProfiles.get(derivedPath);
     if (!derived || derived.rowCount <= 0) return null;
     const rawInputs = new Set(this.rawInputDataFiles());
     if (rawInputs.has(derivedPath)) return null;
 
-    const candidates = new Set<string>();
-    if (upstreamPaths) {
-      for (const p of upstreamPaths) if (p !== derivedPath && rawInputs.has(p)) candidates.add(p);
-    }
-    if (!candidates.size) {
-      const sup = support(this.layers, [derivedPath], Infinity);
-      for (const p of sup.paths) if (p !== derivedPath && rawInputs.has(p)) candidates.add(p);
-    }
-    if (!candidates.size) {
-      // Fallback: match raw tables sharing the same key column or >= 2 column headers.
-      const derivedCols = new Set(derived.columns.map(c => c.toLowerCase()));
-      for (const rawPath of rawInputs) {
-        const rp = this.tableProfiles.get(rawPath);
-        if (!rp) continue;
-        const sharedKey = Boolean(derived.keyColumn && rp.keyColumn && derived.keyColumn.toLowerCase() === rp.keyColumn.toLowerCase());
-        const overlap = rp.columns.filter(c => derivedCols.has(c.toLowerCase())).length;
-        if (sharedKey || overlap >= 2) candidates.add(rawPath);
-      }
-    }
+    // Resolve lineage per output. Other seeds in a multi-file claim, matching
+    // headers or the ratio of two table sizes cannot establish ancestry.
+    const upstream = support(this.layers, [derivedPath], cutoff);
+    const candidates = [...upstream.paths].filter(p => p !== derivedPath && rawInputs.has(p));
 
     let strongest: DerivedSubsetWarning | null = null;
     for (const parentPath of candidates) {
       const parent = this.tableProfiles.get(parentPath);
-      if (!parent || parent.rowCount <= derived.rowCount) continue;
+      if (!parent || !verifiedKeySubset(derived, parent)) continue;
       if (parent.rowCount < 10) continue;
       const ratio = derived.rowCount / parent.rowCount;
       if (ratio >= 0.95) continue;
@@ -1176,7 +1163,7 @@ export class HotWorkGraph {
       const readers = fileTouches.filter(t => !t.makes).map(t => ({ stepId: t.work, verb: t.verb, basis: t.basis, at: isoOrNull(t.at) }));
       const tableProfile = this.tableProfiles.get(p) ?? null;
       const workbookProfile = this.workbookProfiles.get(p) ?? null;
-      const subsetWarning = makers.length > 0 ? this.subsetWarningFor(p, sup.paths) : null;
+      const subsetWarning = makers.length > 0 ? this.subsetWarningFor(p, cutoff) : null;
       if (subsetWarning) subsetWarnings.push(subsetWarning);
       return {
         path: p,
@@ -1402,7 +1389,7 @@ export class HotWorkGraph {
   }
 
   formatDigest(
-    maxTokens = 350,
+    maxTokens = DEFAULT_DIGEST_TOKENS,
     openNotes: ReadonlyArray<OpenAnnotationSummary> = this.openNotes,
     preseededRefs?: Readonly<Record<string, string>>,
   ): string {

@@ -64,7 +64,7 @@
     "additionalProperties": false,
     "properties": {
       "cell": {
-        "$ref": "shared.json#/definitions/cell_97df03d1"
+        "$ref": "shared.json#/definitions/cell_16e64532"
       },
       "session": {
         "$ref": "shared.json#/definitions/sessionItem_8aa0bd73"

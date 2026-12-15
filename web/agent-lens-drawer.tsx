@@ -207,8 +207,8 @@ export function AgentLensDrawer({
         )}
 
         <section className="rho-agent-lens-sec">
-          <h4>Exact &lt;rho_work_state_digest&gt; Projection</h4>
-          <pre className="rho-agent-lens-pre">{agentDigest || '(No prior work digest emitted yet.)'}</pre>
+          <h4>Current default work digest</h4>
+          <pre className="rho-agent-lens-pre">{agentDigest || '(No work digest available.)'}</pre>
         </section>
 
         {(leg?.intactK.length ?? 0) > 0 && (

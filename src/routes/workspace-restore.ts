@@ -196,6 +196,13 @@ export async function handleWorkspaceRestore(ctx: WorkspaceRestoreContext, b: an
 
         // --- Gate G4 (Executing runtimes) & Gate G5 (Idle live runtimes + checkpoints) ---
         const found = await runningIn(p, limits.commandsRead);
+        const verifyRemote = async () => {
+          const ids = await hosts.unverifiedRemoteSessions(p);
+          requireThat(!ids.length, 'conflict',
+            'Workspace restore refused while remote Notebook sessions are unverified. Reconnect and confirm their state first.',
+            { reason: 'remote_runtime_unverified', sessions: ids });
+        };
+        await verifyRemote();
         const liveLease = await hosts.hasLiveKernelLease(p);
         const kernelSnap = await hosts.readKernel(p, 50).catch(() => null);
         const kernelSessions = (kernelSnap?.sessions ?? []).filter((s: any) => s.state !== 'ended');
@@ -338,6 +345,7 @@ export async function handleWorkspaceRestore(ctx: WorkspaceRestoreContext, b: an
         }
 
         // 4. TOCTOU quiescence double-check right before Phase 2 snapshot writes begin.
+        await verifyRemote();
         const diskAfterReset = await sampleProjectDisk(p.root, b.source);
         const concurrentMutations = diffDiskSamples(diskBefore, diskAfterReset);
         requireThat(concurrentMutations.length === 0, 'conflict',

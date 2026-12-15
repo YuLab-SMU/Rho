@@ -1196,7 +1196,7 @@ function FileCard({ item, artifact, category, holds, from, client, snapshot, nea
 function ClaimCard({ item, claim, selected, dimmed, later, onSelect, onHover }: CardProps & { claim: Claim }) {
   const staleFile = claim.trace?.files.find(f => f.later);
   const staleBy = staleFile?.changedByStep;
-  const stale = staleBy ? 'Stale · changed by ' + staleBy.title : staleFile?.later === 'kept' ? 'Stale · newer file version kept' : staleFile?.later === 'written' ? 'Stale · file changed since' : '';
+  const stale = staleBy ? 'Stale · changed by ' + staleBy.title : staleFile?.later === 'unverified' ? 'Evidence unavailable · verify source' : staleFile?.later === 'kept' ? 'Stale · newer file version kept' : staleFile?.later === 'written' ? 'Stale · file changed since' : '';
   const note = stale || grounds[claim.ground];
   return <button className={'graph-node lg-claim kind-' + claim.kind + (stale ? ' stale' : '') + (note ? ' has-note' : '')} data-node={item.id} data-kind={claim.kind} style={place(item)} aria-pressed={selected} aria-label={`${claim.kind === 'finding' ? 'Finding' : 'Choice'}: ${claim.text}${note ? '. ' + note : ''}`}
     data-dimmed={dimmed || undefined} data-later={later || undefined} data-ground={claim.ground} onClick={onSelect}
@@ -1395,7 +1395,7 @@ function LineSaid({ node, layers, isOpen, onToggle, onSelect, onOpenAll, onAgent
     {!node.section && !node.quiet && <p className="muted">The notes have no section for this work, so nothing says what was concluded from it.</p>}
     {claims.length > 0 && <><h3 className="caption">Concluded in the notes</h3><ul className="graph-relations lg-claims">{claims.map(c => {
       const sf = c.trace?.files.find(f => f.later);
-      const staleNote = sf?.changedByStep ? 'Stale · changed by ' + sf.changedByStep.title : sf ? 'Stale · underlying file changed' : '';
+      const staleNote = sf?.changedByStep ? 'Stale · changed by ' + sf.changedByStep.title : sf?.later === 'unverified' ? 'Evidence unavailable · verify source' : sf ? 'Stale · underlying file changed' : '';
       return link(c.id, sf ? 'info' : c.kind === 'finding' ? 'check' : 'updown', c.text, staleNote || grounds[c.ground] || undefined);
     })}</ul></>}
     {files.made.length > 0 && <><h3 className="caption">Made</h3><ul className="graph-relations">{files.made.map(f => link(node.id + '|' + f.path, fileIcon(layers.artifacts.get(f.path)?.category ?? null), f.path, f.existing ? 'was here before' : undefined))}</ul></>}
@@ -1466,9 +1466,9 @@ function ClaimSaid({ claim, notesText, layers, client, snapshot, agentOf, onAgen
     {claim.kind === 'choice' ? <ChoiceOptions statement={claim.statement} trace={claim.trace} conversationId={line?.section?.conversationId ?? null} client={client} projectId={snapshot.project.id} onPath={openPath} onSent={id => onAgent(id)} />
       : <p className="meaning-statement">{claim.text}</p>}
     {staleFiles.length > 0 && <div className="claim-stale-box" role="status">
-      <div className="claim-stale-head"><Icon name="info" size={14} stroke={2} /><strong>Underlying files changed since this was written</strong></div>
+      <div className="claim-stale-head"><Icon name="info" size={14} stroke={2} /><strong>{staleFiles.some(f => f.later === 'unverified') ? 'Underlying evidence needs verification' : 'Underlying files changed since this was written'}</strong></div>
       <ul className="claim-stale-list">{staleFiles.map(sf => <li key={sf.path}>
-        <span className="claim-stale-file"><code>{sf.path}</code><span>{sf.later === 'kept' ? 'newer snapshot kept' : 'modified on disk'}</span></span>
+        <span className="claim-stale-file"><code>{sf.path}</code><span>{sf.later === 'unverified' ? 'missing or unverified' : sf.later === 'kept' ? 'newer snapshot kept' : 'modified on disk'}</span></span>
         {sf.changedByStep && <button type="button" className="claim-stale-jump" onClick={() => onSelect(sf.changedByStep!.stepId)}>
           <Icon name="run" size={13} /><span>Changed by: {sf.changedByStep.title}</span><Icon name="chevron" size={12} />
         </button>}
@@ -1476,7 +1476,7 @@ function ClaimSaid({ claim, notesText, layers, client, snapshot, agentOf, onAgen
     </div>}
     <div className="meaning-trace meaning-rests">
       <h3 className="caption">Rests on</h3>
-      {claim.paths.length ? <ul className="graph-relations lg-file-list">{claim.paths.map(path => { const f = claim.trace?.files.find(x => x.path === path); return fileLink(path, f ? (f.kept ? 'version kept ' + clock(f.kept.at) : 'no version kept') + (f.changedByStep ? ' · changed since by ' + f.changedByStep.title : f.later === 'kept' ? ' · newer version kept since' : f.later === 'written' ? ' · written again since' : '') : undefined); })}</ul>
+      {claim.paths.length ? <ul className="graph-relations lg-file-list">{claim.paths.map(path => { const f = claim.trace?.files.find(x => x.path === path); return fileLink(path, f ? (f.kept ? 'version kept ' + clock(f.kept.at) : 'no version kept') + (f.changedByStep ? ' · changed since by ' + f.changedByStep.title : f.later === 'unverified' ? ' · missing or unverified' : f.later === 'kept' ? ' · newer version kept since' : f.later === 'written' ? ' · written again since' : '') : undefined); })}</ul>
         : <p className="graph-facts">It names no file, so nothing in the record can be tied to it.</p>}
     </div>
     {claim.paths.length > 0 && <div className="meaning-trace">

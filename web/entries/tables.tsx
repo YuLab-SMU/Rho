@@ -51,7 +51,7 @@ function notePreviewText(thread: any, agentInfo: (p: string) => { name: string }
 }
 
 function Table(props: UiViewProps) {
-  const linkedFigure = useActiveFigureSelection();
+  const linkedFigure = useActiveFigureSelection(props.projectId);
   const collab = useStudioCollab();
   const ref = props.view.bindings.data as { id?: string; version?: string } | undefined;
   const resource = props.snapshot.resources.find(r => r.id === ref?.id && r.version === ref?.version);

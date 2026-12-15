@@ -3010,6 +3010,7 @@ export interface RhoSharedCell {
     text?: string;
     width?: number;
   }[];
+  placeId?: string;
   problem: string | null;
   program?: string | null;
   purpose: string | null;

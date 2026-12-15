@@ -13,7 +13,7 @@ const LazySemanticFigure = lazy(() => import('@rho-workspace/plugin-figures/ui')
 const LazyStickyNoteComposer = lazy(() => import('./sticky-notes.js').then(m => ({ default: m.StickyNoteComposer })));
 
 function LinkedFigure(props: FigureProps) {
-  const key = figureRefKey(props.projectId, props.file ? { sha256: props.file.sha256 } : { cellId: props.cellId, plot: props.plot });
+  const key = figureRefKey(props.projectId, props.file ?? { cellId: props.cellId, plot: props.plot });
   const linkedTableOpen = useFigureTableOpen(key);
   const [inlinePin, setInlinePin] = useState<FigurePinNote | null>(null);
   const handlePin = props.onPinNote ?? ((target: FigurePinNote) => setInlinePin(target));

@@ -1563,7 +1563,7 @@
       ],
       "type": "object"
     },
-    "cell_97df03d1": {
+    "cell_16e64532": {
       "additionalProperties": false,
       "properties": {
         "by": {
@@ -1672,6 +1672,10 @@
             "type": "object"
           },
           "type": "array"
+        },
+        "placeId": {
+          "pattern": "^(?!local$)[a-z][a-z0-9-]{0,31}$",
+          "type": "string"
         },
         "problem": {
           "anyOf": [

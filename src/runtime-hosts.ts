@@ -45,14 +45,21 @@ export class RuntimeHosts {
     return leases.some(l => l.supervisorAlive || l.runnerAlive);
   }
 
+  async unverifiedRemoteSessions(p: Project) {
+    const kernel = this.plugins.optional('kernel');
+    if (!kernel) return [];
+    const attached = this.kernels.get(p.id)?.connectedRemoteSessionIds();
+    return (await kernel.remoteKernelLeaseIds(p.root)).filter(id => !attached?.has(id));
+  }
+
   // Service-lifecycle reattachment: on startup with keepSessions enabled, proactively reattach
-  // surviving supervised local sessions so running-cell reconciliation and processRegistry state
+  // surviving local and remote sessions so running-cell reconciliation and processRegistry state
   // belong to the service lifecycle rather than waiting on a browser/API kernel.read call.
   async reattachSupervisedProjects(projects: readonly Project[]): Promise<void> {
     if (!this.config.keepSessions || !this.plugins.optional('kernel')) return;
     for (const p of projects) {
       try {
-        if (await this.hasLiveKernelLease(p)) {
+        if (await this.hasLiveKernelLease(p) || (await this.unverifiedRemoteSessions(p)).length) {
           await this.kernelFor(p).reattach();
         }
       } catch {

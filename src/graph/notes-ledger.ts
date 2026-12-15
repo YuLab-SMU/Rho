@@ -359,7 +359,12 @@ export function reconcileNotesLedger(options: {
           && currentDiskSig !== priorEntry.diskSig;
 
         let later: Trace['files'][number]['later'] = false;
-        if (hasShaPair) {
+        // Missing, excluded and out-of-budget files have no current evidence.
+        // Keep the original binding until the bytes can actually be compared.
+        if ((priorEntry?.sha256 && options.contentHashOf && !currentSha256)
+            || (priorEntry?.diskSig && options.diskSigOf && !currentDiskSig)) {
+          later = 'unverified';
+        } else if (hasShaPair) {
           if (contentHashChanged) {
             later = postKept.length > 0 ? 'kept' : 'written';
           } else {
@@ -400,7 +405,7 @@ export function reconcileNotesLedger(options: {
           ...(birthSha256 !== null ? { sha256: birthSha256 } : {}),
         };
 
-        const changedByStep: StaleChangeAttribution | null = later && latestMaker
+        const changedByStep: StaleChangeAttribution | null = later && later !== 'unverified' && latestMaker
           ? {
               stepId: latestMaker.stepId,
               title: latestMaker.title,

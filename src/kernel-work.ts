@@ -53,6 +53,7 @@ function stepOf(cell: Cell): ConversationStep {
 function changedFiles(cells: readonly Cell[]) {
   const paths = new Map<string, { path: string; change: 'added' | 'modified' | 'removed'; modifiedAt: string | null; bytes: number | null }>();
   for (const cell of cells) {
+    if (cell.placeId) continue;
     const at = cellAt(cell);
     const observed = (cell as { observedFiles?: Array<{ path: string; how: 'read' | 'wrote' }> }).observedFiles;
     for (const file of observed ?? cell.files ?? []) if (file.how === 'wrote') paths.set(file.path, { path: file.path, change: 'modified', modifiedAt: at, bytes: null });

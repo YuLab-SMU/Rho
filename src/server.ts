@@ -539,7 +539,7 @@ export class RhoService {
         );
       },
       workDigest: async (project, preseededContracts) => {
-        const res = await this.workGraph.digest(project, 350, this.graphPorts(project), preseededContracts);
+        const res = await this.workGraph.digest(project, undefined, this.graphPorts(project), preseededContracts);
         return res.hasPriorWork ? res.digest : '';
       },
       changed: async (project, conversationId) => { void this.serial(project.id, () => this.emit(project, 'conversation.changed', conversationId, localBrowserId)).catch(() => {}); },
@@ -1332,7 +1332,7 @@ export class RhoService {
       return result;
     }
     if (method === 'graph.digest') {
-      return this.workGraph.digest(p, b.maxTokens ?? 350, this.graphPorts(p));
+      return this.workGraph.digest(p, b.maxTokens, this.graphPorts(p));
     }
     if (method === 'notes.append') {
       return handleNotesAppend({

@@ -198,5 +198,5 @@
     ],
     "type": "object"
   },
-  "description": "Atomically append or update only your own `<!-- rho:session <id> -->` section in project-notes.md through the shared document buffer (zero prior full-file read, preserving human unsaved edits and undo stack), optionally submitting open sticky-note replies in the same call."
+  "description": "Append or update only your own `<!-- rho:session <id> -->` section in project-notes.md through the shared document buffer (zero prior full-file read, preserving human unsaved edits and undo stack), preflighting optional replies and reporting completed writes if a later reply fails."
 }
