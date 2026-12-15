@@ -46,22 +46,24 @@ first.
 npm ls -g @rho-workspace/rho
 rho --status
 rho --status --state-dir "$HOME/.rho-service"
+rho --status --state-dir "$HOME/Rho/state"
 ```
 
 The first command shows the installed version, if there is one. `rho --status` looks at the
-state folder `~/Rho/state`, and the last command at `~/.rho-service`, which earlier instructions
-used. Each prints one JSON line: `status.running`, its `url`, `answers` (`200` when the address
-answers), a `note` saying how it stands or how it last ended, and `others`, the other Rho
-services running on this machine.
+platform state folder (`rho paths` names it). The last two look at the state folders earlier
+instructions used, `~/.rho-service` and `~/Rho/state`. Each prints one JSON line:
+`status.running`, its `url`, `answers` (`200` when the address answers), a `note` saying how it
+stands or how it last ended, and `others`, the other Rho services running on this machine.
 
 - **Nothing installed, or no state folder has run Rho:** go on with step 3.
 - **A state folder is running and answers `200`:** Rho is already set up. Use that state folder
   and address from here on, skip to step 5, and do not start another service.
 - **A state folder has run Rho but is not running:** ask the person whether to start their
   existing Rho again or set up a new one. For `~/.rho-service`, the projects folder is the one
-  they chose earlier (`~/rho-projects` by default); ask them if it is not there.
+  they chose earlier (`~/rho-projects` by default); ask them if it is not there. For
+  `~/Rho/state`, it is `~/Rho/projects`.
 - **`rho --status` is refused as an unknown option:** that Rho is older. Read a state folder's
-  address with `node -p "require('$HOME/Rho/state/connection.json').url"`, and check it with
+  address with `node -p "require('<state folder>/connection.json').url"`, and check it with
   `curl -s -o /dev/null -w '%{http_code}' <url>` (`200` running, `000` nothing answering).
 
 The services in `others` belong to other work, so leave them alone.
@@ -103,14 +105,15 @@ rho --agent-backend codex-acp --open --background
 ```
 
 The command returns once Rho is ready, within a minute. Its first line is one JSON object that
-starts `{"ready":{"url":"http://127.0.0.1:…`, and the lines after it name the process and the
-log, `~/Rho/state/rho.log` (the previous start's is `rho.previous.log` beside it). `--open` opens
+starts `{"ready":{"url":"http://127.0.0.1:…` and names the `connectionFile` and the state folder
+under `startup`. The lines after it name the process, the log (the previous start's is
+`rho.previous.log` beside it), and the commands that check and stop this service. `--open` opens
 the address in the person's browser; where it cannot, such as on a machine with no display, the
 log says so.
 
 - **It printed an error instead:** show the person what it printed and stop.
 - **Check again in a separate command,** after the start command has returned:
-  `rho --status --state-dir "$HOME/Rho/state"` should say `"running":true` and `"answers":200`. If
+  `rho --status` should say `"running":true` and `"answers":200`. If
   it does not, your client ended the processes your command started. Give the person the start
   command without `--background`, to run in a terminal they keep open. Go on when it answers.
 
@@ -156,10 +159,12 @@ your shell does not see the configuration folder the person's app uses. Do not s
 `CODEX_HOME` for the whole system to work around it: give the person the command below to run
 in their own terminal, and go on with step 7.
 
-Claude Code and Codex add Rho to their own configuration with one command:
+Claude Code and Codex add Rho to their own configuration with one command, with the
+`connectionFile` from step 4's ready line (or the `connection.json` of the state folder from
+step 2, if Rho was already set up):
 
 ```sh
-rho --grant "$HOME/Rho/state/connection.json" --project "City bike-share demand" --agent claude-code
+rho --grant "<connectionFile from step 4>" --project "City bike-share demand" --agent claude-code
 ```
 
 (or `--agent codex`). Its reply is one JSON line, and `added` names the entry it made.
@@ -209,7 +214,7 @@ Keep it brief, in their language:
    `http://127.0.0.1:…`. Opening it in a browser on this machine is all the access needed: no
    account, link or code.
 2. **Where things are:** projects in `~/.rho`, service state in the platform state folder, the log
-   at `~/Rho/state/rho.log`, and the version installed.
+   where step 4 printed it, and the version installed.
 3. **What is done and what is missing,** step by step, and what works without what is missing.
 4. **How to start working**, in either place:
    - in the browser: open `City bike-share demand` and ask in Rho's Agent panel;
@@ -220,8 +225,9 @@ Keep it brief, in their language:
 5. **How to open their own folders:** `rho open <folder>`, or asking an Agent to open the folder
    with Rho. The folder stays where it is and opens as a project in their browser.
 6. **How to check, stop and start Rho:** `rho --status` says whether it runs and how it last
-   ended. `rho --stop --state-dir "$HOME/Rho/state"` stops it in order and prints
-   `{"stopped":…}` once it has ended. Start it again with the command from step 4.
+   ended. `rho --stop` stops it in order and prints `{"stopped":…}` once it has ended. Add
+   `--state-dir <folder>` to both when step 2 found Rho in another state folder. Start it again
+   with the command from step 4.
 
 ## On Windows
 
@@ -234,15 +240,15 @@ as a downloader.
 - Call `npm.cmd`, `npx.cmd` and `rho.cmd` rather than `npm`, `npx` and `rho`. In PowerShell
   those are scripts, which Windows' default execution policy refuses to run. In Git Bash, `npm`
   fails when `C:\Windows\System32` comes first in `PATH`, because the `bash` there is WSL's.
-- Write paths as `"$HOME\Rho\state"` in PowerShell and `"$HOME/Rho/state"` in Git Bash. In
+- Write paths as `"$HOME\.rho"` in PowerShell and `"$HOME/.rho"` in Git Bash. In
   Windows PowerShell 5.1, `curl` is another command: use `curl.exe`.
 - Python is not needed.
 
 1. **Check the machine** as in step 1, with `npm.cmd -v` and `npm.cmd prefix -g`. Commands go
    in the `npm prefix -g` folder itself.
 2. **Look for a Rho that is already here** with `npm.cmd ls -g @rho-workspace/rho`,
-   `rho.cmd --status` and `rho.cmd --status --state-dir "$HOME\.rho-service"`, and go on as
-   step 2 says.
+   `rho.cmd --status`, `rho.cmd --status --state-dir "$HOME\.rho-service"` and
+   `rho.cmd --status --state-dir "$HOME\Rho\state"`, and go on as step 2 says.
 3. **Install** with `npm.cmd install -g @rho-workspace/rho`, and check with
    `rho.cmd --version`. A `PATH` the person changed reaches your shells only after your app
    restarts; until then use the full path, `<npm prefix -g>\rho.cmd`.
@@ -260,7 +266,7 @@ as a downloader.
    `"$env:USERPROFILE\.codex\skills\rho"` in PowerShell, or `$env:CODEX_HOME\skills\rho` when
    `CODEX_HOME` is set.
 6. **Connect yourself** as in step 6, with
-   `rho.cmd --grant "$HOME\Rho\state\connection.json" --project "City bike-share demand" --agent codex`
+   `rho.cmd --grant "<connectionFile from step 4>" --project "City bike-share demand" --agent codex`
    (or `--agent claude-code`), or `rho.cmd connect "$HOME\.rho\City bike-share demand" --as YOUR_AGENT_NAME`.
 7. **Check R** as in step 7. Windows PowerShell 5.1 drops the double quotes inside an argument it
    passes to a program, so these use single quotes in R:
@@ -273,6 +279,6 @@ as a downloader.
    Install `jsonlite` with `Rscript -e "install.packages('jsonlite', repos = 'https://cloud.r-project.org')"`.
    A first line `Setting LC_CTYPE=C.UTF-8 failed` is R reading Git Bash's locale; the checks
    still hold, and Rho keeps that locale from its own R.
-8. **Tell the person** as in step 8; the log is `~\Rho\state\rho.log`. Stop Rho with
-   `rho.cmd --stop --state-dir "$HOME\Rho\state"`: it stops in order and prints `{"stopped":…}`
+8. **Tell the person** as in step 8; the log is where step 4 printed it. Stop Rho with
+   `rho.cmd --stop`: it stops in order and prints `{"stopped":…}`
    once Rho has ended, and a managed Host it started stops with it.
