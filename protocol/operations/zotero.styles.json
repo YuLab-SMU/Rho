@@ -1,0 +1,51 @@
+{
+  "method": "zotero.styles",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "filter": {
+        "maxLength": 100,
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "styles": {
+        "items": {
+          "additionalProperties": true,
+          "properties": {
+            "id": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "id",
+            "title"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "styles"
+    ],
+    "type": "object"
+  },
+  "description": "Person at this machine only: list installed CSL citation styles from local Zotero."
+}

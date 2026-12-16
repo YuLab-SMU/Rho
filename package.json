@@ -50,7 +50,9 @@
     "docs/COLLABORATION.md",
     "docs/FRONTEND.md",
     "docs/PLUGIN-AUTHORING.md",
-    "docs/THIRD-PARTY-PLUGINS.md"
+    "docs/THIRD-PARTY-PLUGINS.md",
+    "docs/CONVERSATION-BRANCHES.md",
+    "docs/WRITING.md"
   ],
   "scripts": {
     "build": "npm run build:service && npm run build:web",

@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 316932,
-    "sha256": "af268419d15df12bb5b52c8a058f42c887629db08b07377d5b4d931cdea7510c"
+    "bytes": 317697,
+    "sha256": "937a3f6f9020584188051e3412284d6fa3ead99007d104562c1ea68c798acb02"
   },
   "operations": {
     "action.cancel": {
@@ -775,13 +775,13 @@
       "summary": "project.create",
       "path": "operations/project.create.json",
       "bytes": 1277,
-      "sha256": "0e13491ce84c25fb03835f28de601a204375236e609c646855b554df47f75ab7"
+      "sha256": "1bda899c6a3f2fffbc29db1ceabf53bebf0a227e2f8acd016f991cfd44e5df53"
     },
     "project.createWorkspace": {
       "summary": "project.createWorkspace",
       "path": "operations/project.createWorkspace.json",
       "bytes": 754,
-      "sha256": "a5e7c7f60b34925653b0e066cfc08509da6ad410a1cfdc16ef0b89c65635dd68"
+      "sha256": "30bbb09a5aea7ce0bcf54773079513d0b399a5f3292ae6ef939edfa042425826"
     },
     "project.doctor": {
       "summary": "Report whether this project can actually do work right now: Core binary, Rscript, write access to the project and state folders, plugin selection, Host socket and unfinished runs. Each check carries the next action when it does not pass. It starts no Host and changes nothing.",
@@ -805,7 +805,19 @@
       "summary": "project.list",
       "path": "operations/project.list.json",
       "bytes": 306,
-      "sha256": "3d912f78f0122a7666be1ea9c0b972a5cf39122e2f9be50b022bf50a05edd91f"
+      "sha256": "d78bfa373c8341e9ad13b853cd3e36d4907871cc7ee29ef9931ab787374f9140"
+    },
+    "project.manuscript.read": {
+      "summary": "Read the explicitly selected final manuscript, current disk metadata and shared unsaved-buffer state without reading its content or starting a runtime.",
+      "path": "operations/project.manuscript.read.json",
+      "bytes": 1880,
+      "sha256": "25be2af63c33751f430907f98fa144041e4001f48fb1600f9068585a4951ba32"
+    },
+    "project.manuscript.set": {
+      "summary": "Select or clear the final manuscript through a conditional project metadata write with a stable request identity. Never copies or overwrites manuscript content.",
+      "path": "operations/project.manuscript.set.json",
+      "bytes": 1258,
+      "sha256": "1a4d2e9041830efecca9fcb9ea6c6ba60b3d60def70d97f545920295a45b336b"
     },
     "project.open": {
       "summary": "project.open",
@@ -829,19 +841,19 @@
       "summary": "project.pick",
       "path": "operations/project.pick.json",
       "bytes": 260,
-      "sha256": "05389e7e9620770765abcb82ad48124646570785754a044eec1e439d23b983e6"
+      "sha256": "c4cc427d2a1df4fa07e14e1d10150b2d64705dfa7fa13bb2babcdad92ebdd9a4"
     },
     "project.remove": {
       "summary": "Person at this machine or operator only: take a project off Rho's list. Its folder, its files and the records Rho keeps in it are not touched, and opening the folder again lists it as it was. Rho leaves nothing of its own running in a folder it no longer lists: while an Agent answers there, or a live session, terminal or command of the person runs there, the request is refused with their counts, and with stop: true each is stopped by its owner's own stop, as the person's, before the project is removed; an Agent's idle connection to the project ends with it. No file of the project is read, so one whose folder is gone from disk is removed too. Managed runs belong to Core and are not stopped.",
       "path": "operations/project.remove.json",
       "bytes": 1941,
-      "sha256": "6fa2a69f06f5073152109e5d71874b3e03c43674ecd1b52a4fb3e53f4c429ca1"
+      "sha256": "3defb38308cf29accf9cd84203120042330f7ab53727dd9d44b95bd82b825ce6"
     },
     "project.restore": {
       "summary": "Person at this machine or operator only: list a project removed during this run of the service again, as it was, with the access each tab had to it. It starts nothing; what was stopped stays stopped.",
       "path": "operations/project.restore.json",
       "bytes": 422,
-      "sha256": "ef6654b737f5159d4f6d16aeb0a1ea95c127486947131cbd1e738b088306cff4"
+      "sha256": "0dfa929bf586a89d28f170374e92868500711c8baf390e026120f5477a603aa0"
     },
     "project.runs": {
       "summary": "Report what this project has run and what it is running: one bounded summary per operation with its execution state, accepted time, author kind, the artifact paths its plan declared, whether each of those files is on disk now, whether the producer wrote a completion inventory, and the recorded integrity and domain states. A declaration, a file on disk and a verified artifact are separate facts. It carries no request body, no code and no output text, and starts nothing.",
@@ -853,7 +865,7 @@
       "summary": "project.source.add",
       "path": "operations/project.source.add.json",
       "bytes": 226,
-      "sha256": "a6294ebc385b7f257a6af8c30494d92c67abf200394395dc1a01668120c72991"
+      "sha256": "7cf78a3369c18214980f2961c5377eec571280077387639ee639ca4ba986e510"
     },
     "project.source.pick": {
       "summary": "project.source.pick",
@@ -1100,6 +1112,24 @@
       "path": "operations/workspace.save.json",
       "bytes": 2757,
       "sha256": "283232ad48a261d9486c9e7683312db99d9af41a484a7fc71cfefebb2ab2db77"
+    },
+    "zotero.citation": {
+      "summary": "Person at this machine only: format selected local Zotero records as plain text citation or bibliography. Does not modify the library or document.",
+      "path": "operations/zotero.citation.json",
+      "bytes": 1502,
+      "sha256": "8b5b16095c1958ab6ff4788396939e5cac6c58dd5a650ba8fbeba007e9a95d7c"
+    },
+    "zotero.search": {
+      "summary": "Person at this machine only: search the local Zotero library through its loopback MCP endpoint. Returns bounded bibliographic metadata.",
+      "path": "operations/zotero.search.json",
+      "bytes": 2482,
+      "sha256": "4933af1a2b9c619049701715199cee0a77fcdfece7dcb1942da5347127162b5c"
+    },
+    "zotero.styles": {
+      "summary": "Person at this machine only: list installed CSL citation styles from local Zotero.",
+      "path": "operations/zotero.styles.json",
+      "bytes": 1067,
+      "sha256": "b6df2e5199a2efeca4c47f3f39a0572c9e11f913bdde8f74cc51f62c965c742c"
     }
   }
 }

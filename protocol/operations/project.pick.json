@@ -7,7 +7,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/pickOutput_6f714a4f"
+    "$ref": "shared.json#/definitions/pickOutput_72a75b6b"
   },
   "description": null
 }

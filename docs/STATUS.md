@@ -1,8 +1,10 @@
 # Rho status
 
-Updated: 2026-12-16.
+Updated: 2026-12-17.
 
 ## Current focus
+
+- **Recursive branch tree, Zotero Notes and final manuscript — local integration** (2026-12-17): nests descendants under each parent and retains the 32-level context/handoff model; Project Notes and Markdown share a Zotero search/style/insertion panel with Documents undo and automatic Notes saves. A per-project Manuscript selection follows disk and shared-draft state, protects overlapping edits and retains missing selections. Five local-browser-only writing operations extend the served contracts. Service/Web/Markdown builds, 24 focused application tests and 8 Markdown owner tests passed; disposable Chrome checks used the actual Zotero library and exercised content following, conflicts, missing files, persistence, language and narrow layouts. Citations are formatted plain text; binary manuscripts retain their existing editing/viewing flow. See [Writing](WRITING.md).
 
 - **Recursive conversation branches — local native integration** (2026-12-16): each child is a separate Rho conversation and Agent session, inherits a frozen, hashed parent snapshot, can recursively create children, and can explicitly sync newer parent context. Child results return through a parent review inbox with source-message and file-hash freshness checks. Branch snapshots and handoffs are bounded; project files, permissions and live Notebooks remain shared. Build and a 34-case integration batch completed on the local 0.5.22 source: 33 passed, zero failed, one POSIX-only remote-transport fixture skipped. The batch covers recursive branches, existing CLI/ACP conversations, Research paired-browser flow, notes, run export, continuity and protocol validation; see [Recursive conversation branches](CONVERSATION-BRANCHES.md).
 - **Native Research workbench — local integration** (2026-12-16): the Research page combines Task Map, project activity, run records, annotations and shared notes; run outputs open in Studio and incomplete exports are surfaced. See [Research workbench](RESEARCH-WORKBENCH.md).

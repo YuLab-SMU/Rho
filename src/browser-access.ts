@@ -44,6 +44,9 @@ export const conversationMethods = ['agent.sessions.list', 'agent.sessions.read'
 // same origin, loopback only, no link, no code and no expiry. `--pair` stays an explicit,
 // narrower grant for a shared or subfolder-scoped tab.
 export const localBrowserId = 'browser:local';
+// Local writing features use this person's Zotero library and final-draft selection.
+// They stay outside shared pairing and Agent method lists.
+export const writingMethods = ['project.manuscript.read', 'project.manuscript.set', 'zotero.search', 'zotero.styles', 'zotero.citation'];
 // Commands the person types in the Console run with their own shell, so only they hold these.
 export const consoleMethods = ['console.run', 'console.list', 'console.events', 'console.output', 'console.stop', 'console.terminal.open', 'console.terminal.list', 'console.terminal.screen', 'console.terminal.commands', 'console.terminal.output', 'console.terminal.read', 'console.terminal.write', 'console.terminal.resize', 'console.terminal.close'];
 // The project's live R and Python sessions, which the person shares with their Agent.
@@ -54,7 +57,7 @@ export const figureMethods = ['figure.read', 'figure.select'];
 export function localBrowserPrincipal(root: string): Principal {
   // The empty token hash can never match a request digest, so no header impersonates this
   // identity: it is chosen because the request carried no credential at all.
-  return { id: localBrowserId, kind: 'browser', tokenHash: '', projectRoot: root, methods: [...extensionMethods, ...browserMethods, ...conversationMethods, ...consoleMethods, ...kernelMethods, ...skillsMethods, ...figureMethods] };
+  return { id: localBrowserId, kind: 'browser', tokenHash: '', projectRoot: root, methods: [...extensionMethods, ...browserMethods, ...conversationMethods, ...consoleMethods, ...kernelMethods, ...skillsMethods, ...figureMethods, ...writingMethods] };
 }
 interface Pairing { hash: string; root: string; methods: string[]; expires: number; selectedProjects: string[] }
 export class BrowserAccess {

@@ -5,9 +5,10 @@ import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { atomicJson, confined, digest, Fault, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
 import type { AddedTo } from './agent-connect.js';
+import { manuscriptFile, type ManuscriptSetting } from './manuscript.js';
 export interface SourceFolder { id: string; root: string; name: string }
 export interface FolderSelection extends SourceFolder { principalId: string; expiresAt: number }
-export interface Project { id: string; root: string; openedAt: string; nativeSelected?: true; name?: string; sources?: SourceFolder[]; workspace?: true; visibilityRoot?: string; creation?: { id: string; digest: string; author: string }; example?: { version: string } }
+export interface Project { manuscript?: ManuscriptSetting; id: string; root: string; openedAt: string; nativeSelected?: true; name?: string; sources?: SourceFolder[]; workspace?: true; visibilityRoot?: string; creation?: { id: string; digest: string; author: string }; example?: { version: string } }
 export interface Principal { id: string; tokenHash: string; projectId?: string; methods: string[]; kind?: 'browser'; profile?: 'layered-business' | 'layered-presentation'; defaultGrant?: boolean; pluginFilter?: string[]; projectRoot?: string; selectedProjects?: string[]; expiresAt?: string; label?: string; conversationId?: string; added?: AddedTo; client?: { name: string; version?: string } }
 export const rhoFolderNote = `# .rho
 
@@ -88,6 +89,7 @@ export class State {
   private folderSelections: FolderSelection[] = [];
   private releases: (() => Promise<void>)[] = [];
   private principalWrites: Promise<void> = Promise.resolve();
+  private projectWrites: Promise<void> = Promise.resolve();
   constructor(public root: string, public directory: string) {}
   async init() {
     this.root = await fs.realpath(this.root);
@@ -97,6 +99,26 @@ export class State {
     this.projects = await readJson(path.join(this.directory, 'projects.json'), []);
     this.principals = await readJson(path.join(this.directory, 'principals.json'), []);
     this.removed = await readJson(path.join(this.directory, 'removed-projects.json'), []);
+  }
+  private persistProjects() {
+    const write = this.projectWrites.catch(() => {}).then(() => atomicJson(path.join(this.directory, 'projects.json'), this.projects));
+    this.projectWrites = write; return write;
+  }
+  async setManuscript(project: Project, input: { path: string | null; expectedVersion: number; changeId: string }) {
+    const previous = project.manuscript;
+    if (previous?.changeId === input.changeId) {
+      requireThat(previous.version === input.expectedVersion + 1 && previous.path === (input.path === null ? null : input.path.replace(/\\/g, '/').trim()), 'conflict', 'This manuscript request identity was already used with different input.');
+      return { version: previous.version, path: previous.path, replayed: true };
+    }
+    requireThat((previous?.version ?? 0) === input.expectedVersion, 'stale', 'The final manuscript selection changed in another window. Refresh it before saving.');
+    const selectedPath = input.path === null ? null : (await manuscriptFile(project, input.path)).path;
+    requireThat((project.manuscript?.version ?? 0) === input.expectedVersion, 'stale', 'The final manuscript selection changed while reading the file. Refresh before saving.');
+    const version = input.expectedVersion + 1;
+    const next: ManuscriptSetting = { version, path: selectedPath, updatedAt: new Date().toISOString(), changeId: input.changeId };
+    project.manuscript = next;
+    try { await this.persistProjects(); }
+    catch (error) { project.manuscript = previous; throw error; }
+    return { version, path: selectedPath, replayed: false };
   }
   private persistPrincipals() {
     // Agent grants and browser pairing use different request queues, but share
@@ -181,7 +203,7 @@ export class State {
       const retained = this.projects.find(p => p.creation?.id === input.changeId && p.creation?.author === principal.id);
       if (retained) {
         requireThat(retained.creation?.digest === inputDigest, 'conflict', 'The original project creation has different content.');
-        await atomicJson(path.join(this.directory, 'projects.json'), this.projects);
+        await this.persistProjects();
         if (retained.nativeSelected) {
           principal.selectedProjects = [...new Set([...(principal.selectedProjects ?? []), retained.id])];
           await this.persistPrincipals();
@@ -278,7 +300,7 @@ export class State {
             };
         await this.acquire(project);
         this.projects.push(project);
-        await atomicJson(path.join(this.directory, 'projects.json'), this.projects);
+        await this.persistProjects();
         if (kept) { this.removed = this.removed.filter(r => r !== kept); await this.persistRemoved(); }
       } else {
         await this.acquire(project);
@@ -302,7 +324,7 @@ export class State {
     const retained = this.projects.find(p => p.creation?.id === changeId && p.creation.author === principal.id);
     if (retained) {
       requireThat(retained.creation?.digest === inputDigest, 'conflict', 'The original project creation has different content.');
-      await atomicJson(path.join(this.directory, 'projects.json'), this.projects);
+      await this.persistProjects();
       principal.selectedProjects = [...new Set([...(principal.selectedProjects ?? []), retained.id])];
       await this.persistPrincipals(); return retained;
     }
@@ -317,7 +339,7 @@ export class State {
     await fs.mkdir(root, { recursive: true, mode: 0o700 });
     const project: Project = { id, root, name: name.trim(), sources, workspace: true, visibilityRoot: principal.projectRoot, openedAt: new Date().toISOString(), creation: { id: changeId, digest: inputDigest, author: principal.id } };
     await this.acquire(project); this.projects.push(project);
-    await atomicJson(path.join(this.directory, 'projects.json'), this.projects);
+    await this.persistProjects();
     principal.selectedProjects = [...new Set([...(principal.selectedProjects ?? []), project.id])];
     await this.persistPrincipals();
     this.folderSelections = this.folderSelections.filter(s => !selectionIds.includes(s.id));
@@ -335,7 +357,7 @@ export class State {
       sources.push(source);
     }
     this.liveBrowser(principal, 'project.source.add'); project.sources = sources;
-    await atomicJson(path.join(this.directory, 'projects.json'), this.projects);
+    await this.persistProjects();
     return project;
   }
   async open(relative: string) {
@@ -355,7 +377,7 @@ export class State {
     if (earlier) return earlier;
     await this.acquire(registered);
     this.projects.push(registered);
-    await atomicJson(path.join(this.directory, 'projects.json'), this.projects);
+    await this.persistProjects();
     return registered;
   }
   // Trusted native-dialog result only; never called with an HTTP-supplied path.
@@ -392,7 +414,7 @@ export class State {
       project = kept ? { ...kept.project, openedAt: new Date().toISOString() } : { id, root, openedAt: new Date().toISOString(), ...(nativeSelected ? { nativeSelected: true as const } : {}) };
       await this.acquire(project);
       this.projects.push(project);
-      await atomicJson(path.join(this.directory, 'projects.json'), this.projects);
+      await this.persistProjects();
       if (kept) { this.removed = this.removed.filter(r => r !== kept); await this.persistRemoved(); }
     } else await this.acquire(project);
     return project;
@@ -411,7 +433,7 @@ export class State {
     this.projects.splice(index, 1);
     for (const p of this.principals) if (p.selectedProjects?.includes(project.id)) p.selectedProjects = p.selectedProjects.filter(id => id !== project.id);
     this.removed = [...this.removed.filter(r => r.project.id !== project.id), { project, index, selectedBy, at: new Date().toISOString() }].slice(-Math.max(0, kept));
-    await atomicJson(path.join(this.directory, 'projects.json'), this.projects);
+    await this.persistProjects();
     await this.persistPrincipals(); await this.persistRemoved();
     return project;
   }
@@ -425,7 +447,7 @@ export class State {
     this.projects.splice(Math.min(kept.index, this.projects.length), 0, kept.project);
     for (const p of this.principals) if (kept.selectedBy.includes(p.id)) p.selectedProjects = [...new Set([...p.selectedProjects ?? [], id])];
     this.removed = this.removed.filter(r => r !== kept);
-    await atomicJson(path.join(this.directory, 'projects.json'), this.projects);
+    await this.persistProjects();
     await this.persistPrincipals(); await this.persistRemoved();
     return kept.project;
   }

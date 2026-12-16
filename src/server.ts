@@ -21,6 +21,8 @@ import { Workspace, workspaceLimits } from './workspace.js';
 import { listRestoreJournals, type RestoreJournalRecord } from './restore-guard.js';
 import { ProjectWriteBarrier } from './project-write-barrier.js';
 import { handleProjectDoctor, handleProjectEntries, handleProjectOpenFile } from './routes/project-inspection.js';
+import { readManuscript } from './manuscript.js';
+import { zoteroSearch, zoteroStyles, zoteroCitation } from './zotero.js';
 import { handleNotesAppend } from './routes/notes-append.js';
 import { handleWorkspaceRestore } from './routes/workspace-restore.js';
 import { handleCaptureExport } from './routes/capture-export.js';
@@ -671,7 +673,7 @@ export class RhoService {
     }
   }
   private availableAgentMethods() {
-    return Object.keys(operations).filter(m => !extensionManagement.includes(m) && !m.startsWith('agent.activity.') && !m.startsWith('agent.sessions.') && !m.startsWith('agent.skills.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !m.startsWith('requirements.prepare') && !m.startsWith('workspace.restore') && !['task.routing.put', 'binding.activity.append', 'feedback.submit', 'view.observe', 'view.observations.read', 'task.map.respond', 'annotation.decide', 'skills.review', 'evidence.export', 'evidence.preview', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m));
+    return Object.keys(operations).filter(m => !extensionManagement.includes(m) && !m.startsWith('agent.activity.') && !m.startsWith('agent.sessions.') && !m.startsWith('agent.skills.') && !m.startsWith('zotero.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !m.startsWith('requirements.prepare') && !m.startsWith('workspace.restore') && !['task.routing.put', 'binding.activity.append', 'feedback.submit', 'view.observe', 'view.observations.read', 'task.map.respond', 'annotation.decide', 'skills.review', 'evidence.export', 'evidence.preview', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m));
   }
   private async defaultLayeredBusinessMethods(project: Project) {
     const capabilities = new Capabilities(this.plugins, project);
@@ -719,7 +721,7 @@ export class RhoService {
     const profileMethods = profile === 'layered-presentation' ? ['binding.open', 'capability.index', 'capability.resolve', 'workspace.observe', 'workspace.enhance'] : available.filter(m => !['workspace.observe', 'workspace.enhance', ...(profile ? ['protocol.describe'] : [])].includes(m));
     const selected = methods ?? (profile === 'layered-presentation' ? profileMethods : (await Promise.all(profileMethods.map(async method => [method, await capabilities.isAvailable(method, state)] as const))).filter(([, enabled]) => enabled).map(([method]) => method));
     requireThat(profile !== 'layered-presentation' || selected.every(m => profileMethods.includes(m)), 'scope', 'The selected role cannot receive broader methods.');
-    requireThat(selected.every(m => !extensionManagement.includes(m) && !!operations[m] && !m.startsWith('agent.sessions.') && !m.startsWith('agent.skills.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !['task.routing.put', 'skills.review', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m)), 'invalid', 'Unknown or operator-only Agent capability.');
+    requireThat(selected.every(m => !extensionManagement.includes(m) && !!operations[m] && !m.startsWith('agent.sessions.') && !m.startsWith('agent.skills.') && !m.startsWith('zotero.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !['task.routing.put', 'skills.review', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop'].includes(m) && !personTerminal.includes(m)), 'invalid', 'Unknown or operator-only Agent capability.');
     requireThat(await Promise.all(selected.map(method => capabilities.isAvailable(method, state))).then(values => values.every(Boolean)), 'unavailable', 'A requested Agent operation has no selected provider.');
     requireThat(!profile || new Set(['capability.index', 'capability.resolve', ...selected]).size <= layeredGrantLimits.maxMethods, 'limit', `Layered connection methods exceed the ${layeredGrantLimits.maxMethods}-method profile; choose an explicit narrower grant.`, { limit: 'maxMethods', maximum: layeredGrantLimits.maxMethods });
     const id = 'agent:' + digest(projectId + ':' + externalSessionId).slice(0, 32);
@@ -1265,6 +1267,21 @@ export class RhoService {
         tornRestores: this.tornRestores,
         config: this.config,
       }, b);
+    }
+    if (method.startsWith('zotero.')) {
+      requireThat(principal.id === localBrowserId, 'scope', 'Local Zotero belongs to the browser on this machine.');
+      if (method === 'zotero.search') return zoteroSearch(b.q, b.limit ?? 20, b.offset ?? 0);
+      if (method === 'zotero.styles') return zoteroStyles(b.filter);
+      if (method === 'zotero.citation') return zoteroCitation(b.itemKeys, b.style, b.mode);
+    }
+    if (method.startsWith('project.manuscript.')) {
+      requireThat(principal.id === localBrowserId, 'scope', 'Final manuscript selection belongs to the person at this machine.');
+      if (method === 'project.manuscript.read') return readManuscript(p, await owners.documentSummaries());
+      if (method === 'project.manuscript.set') return this.serial('projects', async () => {
+        const result = await this.state.setManuscript(p, b);
+        if (!result.replayed) await this.emit(p, 'project.manuscript.changed', p.id);
+        return result;
+      });
     }
     if (method === 'project.entries') {
       return handleProjectEntries(p, b, this.config.nativeFolders?.maxEntries ?? 500);

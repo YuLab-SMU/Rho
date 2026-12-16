@@ -80,6 +80,11 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
   // The person's own view of their selected folders: bounded one-level entries,
   // canonical project path map, and opening one text file as a document in front of them.
   'project.entries': obj({ ...project, path: { type: 'string', minLength: 1, maxLength: 1024 } }, ['projectId']),
+  'project.manuscript.read': obj(project),
+  'project.manuscript.set': obj({ ...project, path: { type: ['string', 'null'], minLength: 1, maxLength: 1024 }, expectedVersion: integer, changeId }),
+  'zotero.search': obj({ ...project, q: { type: 'string', minLength: 1, maxLength: 300, pattern: '\\S' }, limit: { type: 'integer', minimum: 1, maximum: 30 }, offset: { type: 'integer', minimum: 0, maximum: 10000 } }, ['projectId', 'q']),
+  'zotero.styles': obj({ ...project, filter: { type: 'string', maxLength: 100 } }, ['projectId']),
+  'zotero.citation': obj({ ...project, itemKeys: { type: 'array', minItems: 1, maxItems: 100, uniqueItems: true, items: { type: 'string', pattern: '^[A-Z0-9]{8}$' } }, style: { type: 'string', minLength: 1, maxLength: 500 }, mode: { enum: ['citation', 'bibliography'] } }),
   'project.paths': obj(project),
   'project.openFile': obj({ ...project, path: { type: 'string', minLength: 1, maxLength: 1024 }, compositionId: text, expectedVersion: integer, changeId: text }),
   // What this project is running: a bounded summary a person may read.
@@ -303,7 +308,7 @@ operations['view.observations.read'] = presentationSchemas.VisibilityReadInput;
 for (const [method, schema] of Object.entries({ 'workspace.observe': enhancementSchemas.PresentationReadInput, 'workspace.enhance': enhancementSchemas.EnhanceInput, 'capability.index': discoverySchemas.IndexInput, 'capability.resolve': discoverySchemas.ResolveInput })) operations[method] = schema;
 operations['task.routing.put'] = { ...routeSchemas.RouteInput };
 operations['session.grant'].properties.profile = { enum: ['layered-business', 'layered-presentation'] };
-operations['session.grant'].properties.methods.items = { enum: Object.keys(operations).filter(m => !m.startsWith('session.') && !m.startsWith('conversation.') && !m.startsWith('capture.') && m !== 'visual.session.sync' && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths')).sort() };
+operations['session.grant'].properties.methods.items = { enum: Object.keys(operations).filter(m => !m.startsWith('zotero.') && !m.startsWith('session.') && !m.startsWith('conversation.') && !m.startsWith('capture.') && m !== 'visual.session.sync' && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths')).sort() };
 
 const documentSchema = ownerSchema('documents', 'documentSchema');
 const documentSummarySchema = ownerSchema('documents', 'documentSummarySchema');
@@ -503,6 +508,11 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
     projectRoot: text,
     sources: array(response({ id: text, alias: text, name: text, root: text }, ['id', 'alias', 'name', 'root'])),
   }, ['entries', 'total', 'truncated', 'roots', 'path']),
+  'project.manuscript.read': response({ version: integer, path: { type: ['string', 'null'] }, updatedAt: { type: ['string', 'null'] }, file: response({ status: { enum: ['unselected', 'available', 'missing', 'unavailable'] }, bytes: integer, modifiedAt: { type: ['string', 'null'] }, documentId: { type: ['string', 'null'] }, dirty: { type: 'boolean' }, documentVersion: { type: ['integer', 'null'] }, revision: { type: ['integer', 'null'] } }) }),
+  'project.manuscript.set': response({ version: positive, path: { type: ['string', 'null'] }, replayed: { type: 'boolean' } }),
+  'zotero.search': response({ results: array(response({ key: text, title: text, creators: text, date: { type: 'string' }, publicationTitle: { type: 'string' }, doi: { type: 'string' }, itemType: { type: 'string' } })), pagination: response({ limit: integer, offset: integer, total: integer, hasMore: { type: 'boolean' } }) }),
+  'zotero.styles': response({ styles: array(response({ id: text, title: text })) }),
+  'zotero.citation': response({ text, itemKeys: array(text), style: text, mode: { enum: ['citation', 'bibliography'] } }),
   'project.paths': response({
     projectId: text,
     name: text,
@@ -810,6 +820,11 @@ export const descriptions = {
   'protocol.validate': 'Check one operation body against its versioned schema without executing it: the same checks the server applies, reported with the edit each problem needs. Use it before a write whose shape is uncertain; it changes nothing and starts nothing.',
   'project.doctor': 'Report whether this project can actually do work right now: Core binary, Rscript, write access to the project and state folders, plugin selection, Host socket and unfinished runs. Each check carries the next action when it does not pass. It starts no Host and changes nothing.',
   'project.entries': 'List one level of a folder in this project: ordinary files and folders, bounded and confined to that folder, excluding owner state. At the project root, attached external source folders appear as @<sourceId> entries alongside projectRoot and sources metadata, and descend like any other folder. Listing reads no file contents and starts no runtime.',
+  'project.manuscript.read': 'Read the explicitly selected final manuscript, current disk metadata and shared unsaved-buffer state without reading its content or starting a runtime.',
+  'project.manuscript.set': 'Select or clear the final manuscript through a conditional project metadata write with a stable request identity. Never copies or overwrites manuscript content.',
+  'zotero.search': 'Person at this machine only: search the local Zotero library through its loopback MCP endpoint. Returns bounded bibliographic metadata.',
+  'zotero.styles': 'Person at this machine only: list installed CSL citation styles from local Zotero.',
+  'zotero.citation': 'Person at this machine only: format selected local Zotero records as plain text citation or bibliography. Does not modify the library or document.',
   'project.paths': 'Read the canonical path map for this project without starting any runtime: working root directory (where generated scripts, results, Notebook sessions and project-notes.md belong), project kind (folder vs managed-workspace), attached external source folders (@<sourceId> aliases, real disk roots and availability status), configured remote compute places, and addressing conventions.',
   'project.openFile': 'Open one text file from the selected project as a document and place it in the person\'s own layout in one conditional step, so a person can see and edit their own source files without an Agent. Accepts a project-relative path or the @<sourceId>/<path> reference the listing returns; it executes nothing.',
   'requirements.check': 'Probe only the explicitly declared R packages with bounded base R; no Core Host or project script starts.',
@@ -835,4 +850,4 @@ export const errorKinds = base.errorKinds;
 export const errorSchema = base.definitions.error;
 export const errorEnvelope = obj({ apiVersion: { const: '2.0' }, ok: { const: false }, error: errorSchema });
 export const responseEnvelope = (method: string) => obj({ apiVersion: { const: '2.0' }, ok: { const: true }, value: responses[method] });
-export const protocol = { ...base, apiVersion: '2.0', schemaVersion: 2, transport: 'HTTP JSON POST /api/v2/{operation}; GET /api/v2/events', eventTypes: [...new Set([...base.eventTypes, 'project.sources.changed', 'project.files.changed', 'capability.changed', 'view.closed', 'interaction.selection.changed', 'annotation.changed', 'preview.changed', 'context.changed', 'workspace.restored', 'task.routing.changed', 'binding.native.changed', 'feedback.changed', 'task.map.changed', 'feedback.changed', 'activity.changed', 'resource.changed', 'conversation.changed', 'console.changed', 'kernel.changed', 'figure.changed', 'skills.changed'])], operations, responses, descriptions: orderedDescriptions, definitions, errorEnvelope, status: 'One versioned contract. Retained operations stay observable through the current API; requests this contract does not accept receive a typed refusal rather than a second dialect.' };
+export const protocol = { ...base, apiVersion: '2.0', schemaVersion: 2, transport: 'HTTP JSON POST /api/v2/{operation}; GET /api/v2/events', eventTypes: [...new Set([...base.eventTypes, 'project.sources.changed', 'project.files.changed', 'project.manuscript.changed', 'capability.changed', 'view.closed', 'interaction.selection.changed', 'annotation.changed', 'preview.changed', 'context.changed', 'workspace.restored', 'task.routing.changed', 'binding.native.changed', 'feedback.changed', 'task.map.changed', 'feedback.changed', 'activity.changed', 'resource.changed', 'conversation.changed', 'console.changed', 'kernel.changed', 'figure.changed', 'skills.changed'])], operations, responses, descriptions: orderedDescriptions, definitions, errorEnvelope, status: 'One versioned contract. Retained operations stay observable through the current API; requests this contract does not accept receive a typed refusal rather than a second dialect.' };

@@ -209,11 +209,11 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
   </nav>;
 }
 
-export const sourceLabels: Record<SourceRow, string> = { data: 'Data', code: 'Code', results: 'Results & figures', notes: 'Notes', workflows: 'Workflows', reports: 'Reports', references: 'References', environment: 'Environment' };
+export const sourceLabels: Record<SourceRow, string> = { data: 'Data', code: 'Code', results: 'Results & figures', notes: 'Notes', workflows: 'Workflows', reports: 'Reports', references: 'References', environment: 'Environment', manuscript: 'Manuscript' };
 const sourceRows: Record<SourceRow, [string, IconName, string]> = {
   data: [sourceLabels.data, 'table', 'data file'], code: [sourceLabels.code, 'code', 'script'], workflows: [sourceLabels.workflows, 'workflow', 'workflow file'],
   results: [sourceLabels.results, 'chart', 'result'], reports: [sourceLabels.reports, 'report', 'report file'], notes: [sourceLabels.notes, 'document', 'note'],
-  references: [sourceLabels.references, 'book', 'reference file'], environment: [sourceLabels.environment, 'tool', 'environment file'],
+  references: [sourceLabels.references, 'book', 'reference file'], environment: [sourceLabels.environment, 'tool', 'environment file'], manuscript: [sourceLabels.manuscript, 'document', 'final manuscript'],
 };
 // The sidebar holds this many files of a kind; the rest are on the kind's own page.
 export const sidebarFiles = 40;

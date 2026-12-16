@@ -1,0 +1,89 @@
+{
+  "method": "project.manuscript.read",
+  "inputSchema": {
+    "$ref": "shared.json#/definitions/listInput_5e97e688"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "file": {
+        "additionalProperties": true,
+        "properties": {
+          "bytes": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "dirty": {
+            "type": "boolean"
+          },
+          "documentId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "documentVersion": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "modifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revision": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "status": {
+            "enum": [
+              "unselected",
+              "available",
+              "missing",
+              "unavailable"
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "bytes",
+          "modifiedAt",
+          "documentId",
+          "dirty",
+          "documentVersion",
+          "revision"
+        ],
+        "type": "object"
+      },
+      "path": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "updatedAt": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "version": {
+        "minimum": 0,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "version",
+      "path",
+      "updatedAt",
+      "file"
+    ],
+    "type": "object"
+  },
+  "description": "Read the explicitly selected final manuscript, current disk metadata and shared unsaved-buffer state without reading its content or starting a runtime."
+}

@@ -3201,12 +3201,42 @@
       ],
       "type": "object"
     },
-    "createOutput_4af08682": {
+    "createOutput_ca49d87a": {
       "additionalProperties": true,
       "properties": {
         "id": {
           "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
           "type": "string"
+        },
+        "manuscript": {
+          "additionalProperties": false,
+          "properties": {
+            "changeId": {
+              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "type": "string"
+            },
+            "path": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "updatedAt": {
+              "format": "date-time",
+              "type": "string"
+            },
+            "version": {
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "version",
+            "path",
+            "updatedAt",
+            "changeId"
+          ],
+          "type": "object"
         },
         "missingRoot": {
           "type": "boolean"
@@ -7270,7 +7300,7 @@
       ],
       "type": "object"
     },
-    "pickOutput_6f714a4f": {
+    "pickOutput_72a75b6b": {
       "additionalProperties": true,
       "properties": {
         "cancelled": {
@@ -7279,7 +7309,7 @@
         "project": {
           "anyOf": [
             {
-              "$ref": "shared.json#/definitions/createOutput_4af08682"
+              "$ref": "shared.json#/definitions/createOutput_ca49d87a"
             },
             {
               "type": "null"
@@ -12791,6 +12821,7 @@
     "binding.changed",
     "project.sources.changed",
     "project.files.changed",
+    "project.manuscript.changed",
     "capability.changed",
     "view.closed",
     "interaction.selection.changed",

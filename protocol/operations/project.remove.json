@@ -20,7 +20,7 @@
     "additionalProperties": true,
     "properties": {
       "project": {
-        "$ref": "shared.json#/definitions/createOutput_4af08682"
+        "$ref": "shared.json#/definitions/createOutput_ca49d87a"
       },
       "stopped": {
         "additionalProperties": true,

@@ -36,6 +36,25 @@
 @container (max-width: 230px) { .files-size { display: none; } }
 .kind-folder { display: flex; align-items: center; gap: 6px; margin: 8px 0 2px; padding: 0 8px; color: var(--color-meta); font-size: 11.5px; font-weight: 600; }
 .kind-list > section:first-child > .kind-folder { margin-top: 2px; }
+.manuscript-card { display:grid; gap:8px; flex:none; padding:12px; border-bottom:1px solid var(--color-divider); background:var(--color-well); }
+.manuscript-card-head { display:flex; align-items:center; gap:8px; }
+.manuscript-card-head > div { display:grid; gap:2px; flex:1; min-width:0; }
+.manuscript-card-head strong { color:var(--color-ink); font-size:13px; }
+.manuscript-card-head small { color:var(--color-meta); font-size:11.5px; }
+.manuscript-card .icon-button { width:28px; height:28px; min-height:28px; color:var(--color-meta); }
+.manuscript-picker { display:grid; grid-template-columns:minmax(110px,auto) minmax(0,1fr); align-items:center; gap:8px; color:var(--color-muted); font-size:12px; }
+.manuscript-picker select { min-width:0; min-height:30px; padding:4px 8px; border:1px solid var(--color-hairline); border-radius:6px; background:var(--color-surface); color:var(--color-ink); font:inherit; }
+.manuscript-status { display:grid; gap:5px; min-width:0; padding-top:2px; }
+.manuscript-status-labels { display:flex; align-items:center; flex-wrap:wrap; gap:6px; color:var(--color-muted); font-size:11.5px; }
+.manuscript-state { padding:2px 7px; border-radius:999px; background:var(--color-selected); color:var(--color-accent-strong); font-weight:600; }
+.manuscript-state.state-missing,.manuscript-state.state-unavailable { background:var(--color-well); color:var(--color-danger); }
+.manuscript-path { overflow:hidden; color:var(--color-ink); font:11.5px/1.4 var(--font-mono,ui-monospace,Consolas,monospace); text-overflow:ellipsis; white-space:nowrap; }
+.manuscript-meta { color:var(--color-meta); font-size:11px; }
+.manuscript-actions { display:flex; flex-wrap:wrap; gap:6px; }
+.manuscript-actions button { min-height:26px; padding:3px 8px; border:1px solid var(--color-hairline); border-radius:6px; background:var(--color-surface); color:var(--color-ink); font-size:11.5px; }
+.manuscript-actions button:hover:not(:disabled) { border-color:var(--color-accent); color:var(--color-accent-strong); }
+.manuscript-actions button:disabled { opacity:.5; cursor:default; }
+@container (max-width:360px) { .manuscript-picker { grid-template-columns:1fr; gap:4px; } }
 
 /* The Console in a pane: its page's content, scrolled inside the view. */
 .tool-console { overflow-y: auto; padding: 12px 14px; }

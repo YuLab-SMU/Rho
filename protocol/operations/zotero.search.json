@@ -1,0 +1,113 @@
+{
+  "method": "zotero.search",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "limit": {
+        "maximum": 30,
+        "minimum": 1,
+        "type": "integer"
+      },
+      "offset": {
+        "maximum": 10000,
+        "minimum": 0,
+        "type": "integer"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "q": {
+        "maxLength": 300,
+        "minLength": 1,
+        "pattern": "\\S",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "q"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "pagination": {
+        "additionalProperties": true,
+        "properties": {
+          "hasMore": {
+            "type": "boolean"
+          },
+          "limit": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "offset": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "total": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "limit",
+          "offset",
+          "total",
+          "hasMore"
+        ],
+        "type": "object"
+      },
+      "results": {
+        "items": {
+          "additionalProperties": true,
+          "properties": {
+            "creators": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "date": {
+              "type": "string"
+            },
+            "doi": {
+              "type": "string"
+            },
+            "itemType": {
+              "type": "string"
+            },
+            "key": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "publicationTitle": {
+              "type": "string"
+            },
+            "title": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "key",
+            "title",
+            "creators",
+            "date",
+            "publicationTitle",
+            "doi",
+            "itemType"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "results",
+      "pagination"
+    ],
+    "type": "object"
+  },
+  "description": "Person at this machine only: search the local Zotero library through its loopback MCP endpoint. Returns bounded bibliographic metadata."
+}

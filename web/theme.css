@@ -775,7 +775,7 @@ body[data-resizing=col] { cursor: col-resize; user-select: none; }
 .branch-context p { color: var(--color-meta); font-size: 11px; line-height: 1.5; }
 .branch-context pre, .branch-preview pre { max-height: 220px; overflow: auto; padding: 9px; border-radius: 8px; background: var(--color-well); color: var(--color-muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 .branch-refresh { padding-top: 8px; }
-.branch-tree-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; width: calc(100% - var(--branch-depth, 0) * 12px); margin-left: calc(var(--branch-depth, 0) * 12px); padding: 8px 9px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; }
+.branch-tree-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; width: 100%; padding: 8px 9px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; }
 .branch-tree-row:hover { background: var(--color-hover); }
 .branch-tree-row.is-current { border-color: var(--color-accent-line); background: var(--color-accent-soft); }
 .branch-tree-row span, .branch-tree-row small { overflow: hidden; color: var(--color-meta); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
@@ -1180,3 +1180,7 @@ button.explore-in-one:hover:not(:disabled) { background: var(--color-accent-soft
 .nav-new:hover { color: var(--color-accent-strong); }
 /* The Notebook's page: its views size themselves to it. */
 .notebook-section { max-width: 1280px; container-type: inline-size; }
+
+.branch-tree-node { min-width: 0; }
+.branch-tree-children { margin: 2px 0 2px var(--branch-indent, 9px); padding-left: var(--branch-indent, 9px); border-left: 1px solid var(--color-divider); }
+.branch-tree-row strong { min-width: 0; overflow-wrap: anywhere; }

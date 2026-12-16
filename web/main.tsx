@@ -7,7 +7,7 @@ import { Home, projectName as name, trapTab } from './home.js';
 import { storeAgentTab, storedAgentTab, type AgentTab } from './agent-tab.js';
 import type { UiLocation } from '../src/ui-context.js';
 import { fileIcon, ProjectNavigation, sourceLabels, type PlaceRow, type Section, type SourceRow } from './project.js';
-import { sourceItems, sourceRowOrder, useProjectFiles, type SourceItem } from './sources.js';
+import { sourceItems, sourceRowOrder, useProjectFiles, useProjectManuscript, type SourceItem } from './sources.js';
 import { savedForm, saveForm, useLiveValues, type Prepared } from '@rho-workspace/plugin-kernel/ui-light';
 import { ExternalConversationsContext, useExternalConversations } from './external-conversations.js';
 import { workAgent, workSessions } from '../src/external-work.js';
@@ -735,6 +735,26 @@ function App() {
     setReplay(r => ({ ...r, at: null, playing: false }));
   }, [shownProcess]);
   const files = useProjectFiles(client, project && screen !== 'home' ? project.id : undefined, snapshot?.cursor);
+  const manuscriptDocument = snapshot?.documents.find(doc => doc.path === project?.manuscript?.path);
+  const manuscriptActive = (section === 'sources' && category === 'manuscript') || filesFilter === 'manuscript' || !!manuscriptDocument;
+  const manuscript = useProjectManuscript(client, project && screen !== 'home' ? project.id : undefined, manuscriptActive);
+  // Follow external text edits through the existing Documents owner. It merges disjoint
+  // changes, keeps overlapping unsaved text and preserves author-specific undo history.
+  useEffect(() => {
+    const path = manuscript.path, documentId = manuscript.file.documentId, projectId = project?.id;
+    if (!projectId || !path || !documentId || manuscript.file.status !== 'available' || !/\.(md|markdown|tex|qmd|rmd|html?|rst|org)$/i.test(path)) return;
+    let live = true;
+    client.call('document.open', { projectId, path }).then(document => {
+      if (!live) return;
+      setSnapshot(current => {
+        if (current?.project.id !== projectId) return current;
+        const prior = current.documents.find(doc => doc.id === document.id);
+        if (!prior || (prior.revision ?? 0) >= (document.revision ?? 0)) return current;
+        return { ...current, documents: current.documents.map(doc => doc.id === document.id ? { ...doc, version: document.version, revision: document.revision, dirty: document.dirty, diskDigest: document.diskDigest, author: document.author, acknowledgedAt: document.acknowledgedAt, bytes: new TextEncoder().encode(document.content).byteLength } : doc) };
+      });
+    }, () => undefined);
+    return () => { live = false; };
+  }, [client, project?.id, manuscript.path, manuscript.file.documentId, manuscript.file.status, manuscript.file.modifiedAt, manuscript.file.bytes]);
   // The live sessions' values have a place in Sources wherever this tab may read the sessions.
   const readsValues = !!snapshot?.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
   const values = useLiveValues(client, project && screen !== 'home' ? project.id : undefined, snapshot?.cursor, readsValues);
@@ -1012,8 +1032,8 @@ function App() {
     </>}
   </>;
   // Each kind's files, from the last walk; results also list registered results.
-  const sources = useMemo(() => project && files.readAt ? Object.fromEntries(sourceRowOrder.map(row => [row, sourceItems(row, files.files, snapshot?.resources ?? [], project, snapshot?.operations)])) as Record<SourceRow, SourceItem[]> : null,
-    [files.files, files.readAt, snapshot?.resources, snapshot?.operations, project?.id, project?.root, project?.sources]);
+  const sources = useMemo(() => project && files.readAt ? Object.fromEntries(sourceRowOrder.map(row => [row, sourceItems(row, files.files, snapshot?.resources ?? [], project, snapshot?.operations, manuscript.path)])) as Record<SourceRow, SourceItem[]> : null,
+    [files.files, files.readAt, snapshot?.resources, snapshot?.operations, project?.id, project?.root, project?.sources, manuscript.path]);
   const linked = useRef(openLinked); linked.current = openLinked;
   const shellNow = useRef({ snapshot, files: files.files }); shellNow.current = { snapshot, files: files.files };
   const reviewNavigation=useRef<(id?:string,anchor?:any)=>void>(()=>{});
@@ -1285,7 +1305,7 @@ function App() {
   </>;
   const closeAgent = () => { setAgentOpen(false); agentReturn(); };
   // What the project's own tools in a workspace work with: its files, and opening one beside them.
-  const studioTools: StudioTools = { files, sources, filesFilter, setFilesFilter, open: target => openIn(sharedWorkspace(), target), conversation: openConversation, consoleTurn };
+  const studioTools: StudioTools = { files, sources, filesFilter, setFilesFilter, manuscript, setManuscript: manuscript.setPath, refreshManuscript: manuscript.refresh, open: target => openIn(sharedWorkspace(), target), conversation: openConversation, consoleTurn };
   // The tasks are on screen beside the panel: the sidebar is, and it shows this project.
   const tasksListed = !narrow && navigation && !!inProject && screen !== 'plugins';
   // A conversation's own header holds its title, the recent conversations and Close.
