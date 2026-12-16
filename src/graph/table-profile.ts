@@ -1,6 +1,10 @@
 import * as fs from 'node:fs/promises';
-import { csvColumnNames, visitDelimitedRecords } from '@rho-workspace/plugin-tables';
 import * as zlib from 'node:zlib';
+
+let tablesPluginPromise: Promise<typeof import('@rho-workspace/plugin-tables')> | undefined;
+function loadTablesPlugin() {
+  return (tablesPluginPromise ??= import('@rho-workspace/plugin-tables'));
+}
 
 // Pure cold, zero-wakeup quantitative table & Excel workbook profiler.
 // Reads bounded bytes from disk without starting Python, R, or any Core Host.
@@ -88,6 +92,7 @@ export async function profileTabularFile(absPath: string, relPath: string): Prom
     if (kind === 'csv' && !headerLine.includes(',') && headerLine.includes('\t')) delim = '\t';
     else if (kind === 'csv' && !headerLine.includes(',') && headerLine.includes(';')) delim = ';';
 
+    const { csvColumnNames, visitDelimitedRecords } = await loadTablesPlugin();
     let headers: string[] = [], keyIdx = -1, rowCount = 0, keysCapped = false;
     const keys = new Set<string>();
     visitDelimitedRecords(data, delim, fields => {
