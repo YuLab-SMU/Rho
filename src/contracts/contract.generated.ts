@@ -2400,6 +2400,7 @@ export interface RhoSharedConversation {
  */
 export interface RhoSharedFigure {
   cellId?: string;
+  page?: number;
   path?: string;
   plot?: number;
   selectionId: string;
@@ -2863,7 +2864,7 @@ export interface RhoSharedSubmission {
 export interface RhoSharedSelectionItem {
   at: string;
   by: string;
-  cellId: string;
+  cellId?: string;
   changeId: string;
   count: number;
   digest: string;
@@ -2874,6 +2875,7 @@ export interface RhoSharedSelectionItem {
   }[];
   marks?: string[];
   note: string;
+  page?: number;
   path?: string;
   plot?: number;
   selectionId: string;
@@ -2942,6 +2944,10 @@ export interface RhoSharedCheckpointItem {
   changeId: string | null;
   checkpointId: string;
   createdAt: string;
+  forkedFrom?: {
+    checkpointId?: string;
+    notebook: string | null;
+  };
   language: 'r' | 'python';
   notebook?: string;
   packages: string[];
@@ -2959,6 +2965,7 @@ export interface RhoSharedCheckpointItem {
   }[];
   variables: RhoSharedVariables;
   variablesOmitted: number;
+  via?: 'ssh' | 'serverctl';
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -3022,6 +3029,8 @@ export interface RhoSharedCell {
     figure?: RhoSharedFigure2;
     figureProblem?: string;
     number: number;
+    page?: number;
+    pages?: number;
     path: string;
     sha256: string;
   }[];
@@ -5218,6 +5227,7 @@ export interface FigureReadInput {
    * @maxItems 5000
    */
   marks?: string[];
+  page?: number;
   path?: string;
   plot?: number;
   projectId: string;
@@ -5261,6 +5271,7 @@ export interface FigureSelectInput {
    */
   marks: string[];
   note?: string;
+  page?: number;
   path?: string;
   plot?: number;
   projectId: string;
@@ -5361,8 +5372,11 @@ export interface InteractionSelectionSetInput {
 export interface KernelCheckpointInput {
   changeId?: string;
   discard?: boolean;
+  forkTo?: string;
+  fromCheckpointId?: string;
   language: 'r' | 'python';
   notebook?: string;
+  place?: string;
   projectId: string;
   purpose?: string;
 }
@@ -5414,6 +5428,7 @@ export interface KernelInspectInput {
   path?: number[];
   picture?: boolean;
   projectId: string;
+  snapshot?: boolean;
   sort?: RhoSharedSort;
 }
 /**

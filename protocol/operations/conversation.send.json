@@ -33,7 +33,7 @@
         "type": "string"
       },
       "uiContext": {
-        "$ref": "shared.json#/definitions/uiContext_dc1f0cc8"
+        "$ref": "shared.json#/definitions/uiContext_1c8d7c46"
       }
     },
     "required": [
@@ -45,7 +45,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/decideOutput_13025dd3"
+    "$ref": "shared.json#/definitions/decideOutput_5c6884ab"
   },
   "description": "Person at this machine only: send the next message to a conversation started in Rho. A continuationOf links a new message to the latest confirmed Agent turn-limit stop; the original request is not resent. Refused while the previous message is being answered. A repeated changeId with the same input returns the original message."
 }

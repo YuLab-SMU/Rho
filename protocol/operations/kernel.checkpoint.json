@@ -10,6 +10,14 @@
       "discard": {
         "type": "boolean"
       },
+      "forkTo": {
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$",
+        "type": "string"
+      },
+      "fromCheckpointId": {
+        "pattern": "^ckpt-[a-f0-9]{16}$",
+        "type": "string"
+      },
       "language": {
         "enum": [
           "r",
@@ -18,6 +26,10 @@
       },
       "notebook": {
         "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$",
+        "type": "string"
+      },
+      "place": {
+        "pattern": "^[a-z][a-z0-9-]{0,31}$",
         "type": "string"
       },
       "projectId": {
@@ -41,7 +53,7 @@
       "checkpoint": {
         "anyOf": [
           {
-            "$ref": "shared.json#/definitions/checkpointItem_49089fe6"
+            "$ref": "shared.json#/definitions/checkpointItem_20b8e5a5"
           },
           {
             "type": "null"
@@ -54,5 +66,5 @@
     ],
     "type": "object"
   },
-  "description": "Save a bounded checkpoint of an idle local R or Python session's serializable values, attached packages or module aliases, and what was skipped with its reason (oversized, external handle or unserializable), scoped to its notebook so later sessions restore it. The same changeId from the same caller returns the same checkpoint without writing twice. Only the person at this machine discards a saved checkpoint (discard: true)."
+  "description": "Save serializable values and package or module information for an idle R or Python session. Records the reason for each skipped value. Restore is scoped to the notebook, language and place. The same changeId from the same caller returns the same checkpoint without writing twice. Use forkTo and a changeId to seed an unused notebook at the same place from a live session or fromCheckpointId. Source cells and values stay separate. Only the person at this machine discards a saved checkpoint (discard: true)."
 }

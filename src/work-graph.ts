@@ -38,7 +38,7 @@ export function projectPath(reported: string, project: PathScope): string | null
   return relative;
 }
 // Project files a command line names by a file extension Rho can show, at most four.
-const named = /(?:^|[\s"'=(<>|;&])((?:\/|\.\/|[\w@-])[\w@./-]*\.(?:R|r|Rmd|qmd|py|sh|sql|md|txt|csv|tsv|json|png|jpe?g|svg|pdf))(?=$|[\s"')<>|;&,])/g;
+const named = /(?:^|[\s"'=(<>|;&])((?:(?:\/|\.\/|[\w@-])[\w@./-]*\.(?:r|rmd|qmd|py|sh|bash|zsh|sql|[cm]?[jt]s|[jt]sx|smk|nf|mk|ipynb|md|txt|csv|tsv|json|png|jpe?g|svg|pdf))|(?:[\w@./-]+\/)?(?:(?:gnu)?makefile|snakefile))(?=$|[\s"')<>|;&,])/gi;
 export function commandFiles(command: string, project: PathScope) {
   const found: string[] = [];
   for (const match of command.matchAll(named)) {
@@ -227,7 +227,7 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
           if (!code && modified !== null && modified >= window.from && modified <= window.to + settleMs) continue;
           edge(fileNode(path, from).id, run.id, code && ran.has(path) ? 'runs' : 'named', 'named', from);
         }
-        // Static AST script lineage (Tree-Sitter R/Python constant folding): attach static reads & unexecuted writes as `named`.
+        // Static script lineage: attach static reads & unexecuted writes as `named`.
         for (const scriptPath of ran) {
           const ast = input.scriptAst?.get(scriptPath);
           if (!ast) continue;

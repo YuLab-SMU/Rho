@@ -24,5 +24,5 @@
   "outputSchema": {
     "$ref": "shared.json#/definitions/startOutput_3a42061f"
   },
-  "description": "Person at this machine only: end one live session. When idle on this machine, its serializable values are saved to a scoped checkpoint unless save: false; a running cell ends with an error and waiting cells are not run. A session that has ended is returned unchanged."
+  "description": "Person at this machine only: end one live session. When idle, its serializable values are saved to a scoped checkpoint unless save: false; a running cell ends with an error and waiting cells are not run. A session that has ended is returned unchanged."
 }

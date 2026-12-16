@@ -279,6 +279,9 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   function showCell(cellId: string, notebook: string | null) {
     if (windowMode === 'companion' && !notebooks.some(n => activeOwnedViews.includes(n.id)) && coordinatorRef.current?.routeActionToPrimary({ type: 'show-cell', cellId, notebook })) return;
     askCell(cellId);
+    openNotebook(notebook);
+  }
+  function openNotebook(notebook: string | null) {
     const view = notebooks.find(v => notebookOf(v) === notebook);
     if (view) { onPersonMoved?.(); show(view.id); return; }
     setLayoutProblem('');
@@ -338,7 +341,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
         if (windowMode === 'companion' && !layout.views.some(v => v.component === sessionComponents.plots && activeOwnedViews.includes(v.id)) && coordinatorRef.current?.routeActionToPrimary({ type: 'show-plot', cellId, plot })) return;
         askPlot(cellId, plot); showSessionView('plots');
       },
-      showCell,
+      showCell, openNotebook,
       showSessions: () => showSessionView('sessions'),
     } : {}),
   };

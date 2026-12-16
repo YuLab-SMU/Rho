@@ -7,6 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { RhoService, layeredGrantLimits } from '../dist/server.js';
 import { CheckedClient as RhoClient } from './checked-client.mjs';
 import { BrowserClient } from '../dist/browser.js';
+import { launchCaptureBrowser } from '../dist/capture/browser.js';
 import { standIn } from './support/stand-in.mjs';
 
 // A real R session draws a real ggplot; the figure it is kept as is what the person selects in
@@ -130,4 +131,49 @@ ggplot(res, aes(log2FoldChange, -log10(padj))) + geom_point()` });
   const varSel = await call('figure.select', { sha256: inspected1.object.figure.sha256, marks: ['0.0', '0.1'], changeId: 'var-sel' });
   const varAgentRows = await agent.call('figure.read', { projectId: p.id, sha256: inspected1.object.figure.sha256, selection: varSel.selection.selectionId });
   assert.equal(varAgentRows.rows.length, 2);
+});
+
+const pdfSkip = skip || (spawnSync(rscript, ['-e', 'stopifnot(requireNamespace("gridGraphics", quietly = TRUE))']).status !== 0 && 'gridGraphics is not available');
+test('the centre of a hollow PDF point selects its row only on the displayed page', { skip: pdfSkip, timeout: 120000 }, async t => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), 'rho-pdf-pages-'));
+  const service = await new RhoService({ root, stateDir: path.join(root, '.service'), rscript, example: false, keepSessions: false }).start();
+  let browser;
+  t.after(async () => {
+    await browser?.close();
+    await service.close({ stopSessions: true });
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const client = new RhoClient({ url: service.url, token: service.adminToken });
+  const { id: projectId } = await client.call('project.create', { name: 'Pages' });
+  const file = 'pages.pdf';
+  const { cell } = await client.call('kernel.run', {
+    projectId, changeId: 'draw', language: 'r', waitMs: 60000,
+    code: 'pdf("pages.pdf"); plot(1:3, main="First page"); plot(4:6, main="Second page"); dev.off()',
+  });
+  assert.deepEqual(cell.saved?.map(item => item.page), [1, 2]);
+  const resource = await client.call('resource.register', {
+    projectId, expectedDigest: cell.saved[0].sha256,
+    declaration: { kind: 'media', path: file, format: { mimeType: 'application/pdf' } },
+  });
+  const { catalog } = await client.call('observation.snapshot', { projectId });
+  const media = catalog.components.find(c => c.id === 'rho.media');
+  await client.call('composition.apply', {
+    projectId, compositionId: 'workspace', changeId: 'show', expectedVersion: 0,
+    operations: [{ op: 'replace', rootId: 'group', nodes: [
+      { id: 'group', kind: 'group', children: ['v-doc'] },
+      { id: 'v-doc', kind: 'view', component: media.id, version: media.version,
+        props: { title: file }, bindings: { data: { id: resource.id, version: resource.version } } },
+    ] }],
+  });
+  ({ browser } = await launchCaptureBrowser());
+  const page = await browser.newPage({ viewport: { width: 1250, height: 820 } });
+  await page.goto(service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=none');
+  const point = page.locator('circle[data-rho]').first();
+  await point.click();
+  await page.getByText('1 point selected', { exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  await page.getByText('Second page', { exact: true }).waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Clear', exact: true }).count(), 0);
+  await page.getByRole('button', { name: 'Original PDF' }).click();
+  await page.getByRole('button', { name: 'Interactive figure' }).waitFor();
 });

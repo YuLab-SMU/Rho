@@ -81,7 +81,7 @@ export interface NormalizedTurnRow {
 
 export interface ScriptAstRow {
   contentSha256: string;
-  language: 'r' | 'python';
+  language: import('./ast-lineage.js').AstScriptLanguage;
   staticReads: string[];
   staticWrites: string[];
   parsedAt: number;
@@ -461,7 +461,7 @@ export class WorkGraphSqliteStore {
       SELECT content_sha256 AS contentSha256, language, static_reads_json AS readsJson,
              static_writes_json AS writesJson, parsed_at AS parsedAt
       FROM script_ast_lineage WHERE content_sha256 = ?
-    `).get(contentSha256) as { contentSha256: string; language: 'r' | 'python'; readsJson: string; writesJson: string; parsedAt: number } | undefined;
+    `).get(contentSha256) as { contentSha256: string; language: import('./ast-lineage.js').AstScriptLanguage; readsJson: string; writesJson: string; parsedAt: number } | undefined;
     if (!row) return null;
     try {
       return {

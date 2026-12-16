@@ -281,18 +281,20 @@ export async function handleWorkspaceRestore(ctx: WorkspaceRestoreContext, b: an
             // Save idle session state into a pre-restore checkpoint BEFORE quarantining checkpoints.
             const checkpointScopes = new Map<string, { language: 'r' | 'python'; notebook?: string }>();
             for (const cp of activeAutoCheckpoints) {
+              if (cp.place) continue;
               const key = `${cp.language}:${cp.notebook ?? ''}`;
               checkpointScopes.set(key, { language: cp.language, ...(cp.notebook ? { notebook: cp.notebook } : {}) });
             }
             for (const s of sessionsToStop) {
               const key = `${s.language}:${s.notebook ?? ''}`;
-              checkpointScopes.set(key, { language: s.language, ...(s.notebook ? { notebook: s.notebook } : {}) });
+              if (!kernelSessions.some(k => k.sessionId === s.sessionId && k.place)) checkpointScopes.set(key, { language: s.language, ...(s.notebook ? { notebook: s.notebook } : {}) });
               if (s.state === 'idle') {
                 await kernelHost.checkpoint({ language: s.language, ...(s.notebook ? { notebook: s.notebook } : {}), purpose: 'Pre-restore archived snapshot' }, principal.id).catch(() => {});
               }
               // Stop with save: false so kernel stop does NOT recreate an active autoRestore checkpoint.
               await kernelHost.stop(s.sessionId, principal.id, { save: false }).catch(() => {});
             }
+            clearedCheckpoints += await kernelHost.deactivateRemoteCheckpoints();
             // Quarantine pre-restore checkpoint files under `.rho/rho/pre-restore/<restoreId>/` and discard active slots.
             if (checkpointScopes.size > 0) {
               const stashed = await stashPreRestoreArtifacts(p.root, restoreId, {
@@ -304,7 +306,7 @@ export async function handleWorkspaceRestore(ctx: WorkspaceRestoreContext, b: an
               preRestoreBackup = stashed.backupRelativePath;
               stashedDocuments = stashed.stashedDocuments;
               for (const scope of checkpointScopes.values()) {
-                await kernelHost.checkpoint({ ...scope, discard: true }, principal.id).catch(() => {});
+                await kernelHost.checkpoint({ ...scope, place: 'local', discard: true }, principal.id).catch(() => {});
                 clearedCheckpoints++;
               }
             }

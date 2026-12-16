@@ -1,17 +1,14 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { analyzeScript, declaredFiles } from './script-io.js';
 import { Language, Parser, type Node as SyntaxNode } from 'web-tree-sitter';
 import { projectPath, type PathScope } from '../work-graph.js';
 import type { WorkGraphSqliteStore } from './sqlite-store.js';
 
-// Static script I/O lineage powered by official WASM Tree-Sitter grammars
-// (assets/grammars/tree-sitter-r.wasm v1.3.0 & tree-sitter-python.wasm v0.25.0).
-// Performs intra-procedural string constant propagation across variable assignments,
-// path-join helpers (file.path, paste0, here::here, os.path.join, Path(...) / ...),
-// and Python f-strings into tabular/file read & write call sinks.
-
-export type AstScriptLanguage = 'r' | 'python';
+// Tree-sitter grammars are loaded per language. Workflow and SQL analysis
+// recognizes a limited set of literal declarations without invoking a shell.
+export type AstScriptLanguage = 'r' | 'python' | 'bash' | 'javascript' | 'typescript' | 'make' | 'sql' | 'snakemake' | 'nextflow' | 'ipynb';
 
 export interface ScriptAstLineage {
   contentSha256: string;
@@ -20,28 +17,27 @@ export interface ScriptAstLineage {
   staticWrites: string[];
 }
 
-const R_WASM_PATH = fileURLToPath(new URL('../../assets/grammars/tree-sitter-r.wasm', import.meta.url));
-const PY_WASM_PATH = fileURLToPath(new URL('../../assets/grammars/tree-sitter-python.wasm', import.meta.url));
-
-let initPromise: Promise<{ r: Language; python: Language }> | null = null;
-
-function loadGrammars(): Promise<{ r: Language; python: Language }> {
-  if (!initPromise) {
-    initPromise = (async () => {
-      await Parser.init();
-      const [r, python] = await Promise.all([
-        Language.load(R_WASM_PATH),
-        Language.load(PY_WASM_PATH),
-      ]);
-      return { r, python };
-    })();
-  }
-  return initPromise;
+let ready: Promise<void> | undefined;
+const languages = new Map<string, Promise<Language>>();
+async function grammar(language: AstScriptLanguage) {
+  await (ready ??= Parser.init());
+  const key = language === 'typescript' ? 'tsx' : language;
+  if (!languages.has(key)) languages.set(key, Language.load(fileURLToPath(
+    new URL('../../assets/grammars/tree-sitter-' + key + '.wasm', import.meta.url))));
+  return languages.get(key)!;
 }
 
 export function detectScriptLanguage(filePath: string): AstScriptLanguage | null {
   if (/\.(?:R|r|Rmd|qmd)$/i.test(filePath)) return 'r';
   if (/\.py$/i.test(filePath)) return 'python';
+  if (/\.(sh|bash|zsh)$/i.test(filePath)) return 'bash';
+  if (/\.(?:[cm]?js|jsx)$/i.test(filePath)) return 'javascript';
+  if (/\.(?:[cm]?ts|tsx)$/i.test(filePath)) return 'typescript';
+  if (/(?:^|\/)(?:gnu)?makefile$|\.mk$/i.test(filePath)) return 'make';
+  if (/(?:^|\/)snakefile$|\.smk$/i.test(filePath)) return 'snakemake';
+  if (/\.nf$/i.test(filePath)) return 'nextflow';
+  if (/\.sql$/i.test(filePath)) return 'sql';
+  if (/\.ipynb$/i.test(filePath)) return 'ipynb';
   return null;
 }
 
@@ -440,7 +436,7 @@ export async function parseScriptAstLineage(
 ): Promise<ScriptAstLineage> {
   const contentSha256 = crypto.createHash('sha256').update(code, 'utf8').digest('hex');
   // Parser revisions invalidate the disposable cache without changing source identity.
-  const cacheKey = crypto.createHash('sha256').update('ast-v2:' + language + ':' + contentSha256).digest('hex');
+  const cacheKey = crypto.createHash('sha256').update('ast-v3:' + language + ':' + contentSha256).digest('hex');
   if (store) {
     const cached = store.getScriptAst(cacheKey);
     if (cached && cached.language === language) {
@@ -453,9 +449,25 @@ export async function parseScriptAstLineage(
     }
   }
 
+  if (language === 'ipynb') {
+    const empty = { contentSha256, language, staticReads: [], staticWrites: [] };
+    let document;
+    try { document = JSON.parse(code); } catch { return empty; }
+    const kernel = String(document?.metadata?.kernelspec?.language ?? document?.metadata?.language_info?.name ?? 'python').toLowerCase();
+    if (!Array.isArray(document?.cells) || !['python', 'r'].includes(kernel)) return empty;
+    const lines: string[] = [];
+    for (const c of document.cells) {
+      if (c?.cell_type !== 'code') continue;
+      const text = Array.isArray(c.source) ? c.source.join('') : c.source;
+      if (typeof text === 'string' && !/^\s*%%/.test(text)) lines.push(text);
+    }
+    const parsed = await parseScriptAstLineage(lines.join('\n'), kernel === 'r' ? 'r' : 'python', project, store);
+    return { ...parsed, contentSha256, language };
+  }
+
   if (language === 'r' && /^(?:\x60{3,}|~{3,})/m.test(code)) {
     const blocks = { r: [] as string[], python: [] as string[] };
-    let fence = '', engine: AstScriptLanguage | undefined;
+    let fence = '', engine: 'r' | 'python' | undefined;
     for (const line of code.split(/\r?\n/)) {
       if (fence) {
         if (line.trim() === fence) { fence = ''; engine = undefined; }
@@ -477,30 +489,26 @@ export async function parseScriptAstLineage(
       staticWrites: [...new Set(chunks.flatMap(c => c.staticWrites))] };
   }
 
-  const grammars = await loadGrammars();
-  const parser = new Parser();
-  try {
-    parser.setLanguage(language === 'r' ? grammars.r : grammars.python);
-    const tree = parser.parse(code);
-    if (!tree) return { contentSha256, language, staticReads: [], staticWrites: [] };
+  let raw: { reads: string[]; writes: string[] };
+  if (language === 'sql' || language === 'snakemake' || language === 'nextflow') {
+    raw = declaredFiles(code, language);
+  } else {
+    const syntax = await grammar(language);
+    const parser = new Parser();
     try {
-      const raw = language === 'r' ? analyzeRAst(tree.rootNode) : analyzePythonAst(tree.rootNode);
-      const staticReads = [...new Set(raw.reads.map(p => projectPath(p, project)).filter((p): p is string => !!p))];
-      const staticWrites = [...new Set(raw.writes.map(p => projectPath(p, project)).filter((p): p is string => !!p))];
-      store?.putScriptAst({
-        contentSha256: cacheKey,
-        language,
-        staticReads,
-        staticWrites,
-        parsedAt: Date.now(),
-      });
-      return { contentSha256, language, staticReads, staticWrites };
-    } finally {
-      tree.delete();
-    }
-  } finally {
-    parser.delete();
+      parser.setLanguage(syntax);
+      const tree = parser.parse(code);
+      if (!tree) return { contentSha256, language, staticReads: [], staticWrites: [] };
+      try {
+        raw = language === 'r' ? analyzeRAst(tree.rootNode) : language === 'python' ? analyzePythonAst(tree.rootNode) :
+          analyzeScript(tree.rootNode, language);
+      } finally { tree.delete(); }
+    } finally { parser.delete(); }
   }
+  const scoped = (files: string[]) => [...new Set(files.map(p => projectPath(p, project)).filter((p): p is string => !!p))];
+  const staticReads = scoped(raw.reads), staticWrites = scoped(raw.writes);
+  store?.putScriptAst({ contentSha256: cacheKey, language, staticReads, staticWrites, parsedAt: Date.now() });
+  return { contentSha256, language, staticReads, staticWrites };
 }
 
 export async function parseProjectScriptFile(
@@ -513,7 +521,7 @@ export async function parseProjectScriptFile(
   const language = detectScriptLanguage(relPath);
   if (!language) return null;
   try {
-    const st = await fs.promises.stat(absPath);
+    const st = await fs.promises.lstat(absPath);
     if (!st.isFile() || st.size > maxBytes) return null;
     const code = await fs.promises.readFile(absPath, 'utf8');
     return await parseScriptAstLineage(code, language, project, store);

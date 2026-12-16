@@ -27,6 +27,10 @@
         "maxItems": 5000,
         "type": "array"
       },
+      "page": {
+        "minimum": 1,
+        "type": "integer"
+      },
       "path": {
         "maxLength": 512,
         "minLength": 1,
@@ -159,7 +163,7 @@
       },
       "selections": {
         "items": {
-          "$ref": "shared.json#/definitions/selectionItem_4f35b9db"
+          "$ref": "shared.json#/definitions/selectionItem_2f75cf23"
         },
         "type": "array"
       },
@@ -173,5 +177,5 @@
     ],
     "type": "object"
   },
-  "description": "What a plot a cell drew shows: its layers, mappings, panels and data, the rows behind marks, and the marks people and Agents selected."
+  "description": "Read layers, mark rows and selections from a cell plot, a saved file (page counts from one) or a PNG with a matching .rho.json row map. A grouped region can contain several row marks."
 }

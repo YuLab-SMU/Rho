@@ -13,10 +13,10 @@ export const uiLocationSchema = obj({
   // Marks the person selected in a figure and asked about, kept as a selection before sending. The
   // figure is a cell's plot (cellId, plot) or a file a cell saved it as (path, sha256).
   figure: obj({ cellId: { type: 'string', pattern: '^k-[a-f0-9]{16}$' }, plot: { type: 'integer', minimum: 1, maximum: 64 },
-    path: { type: 'string', minLength: 1, maxLength: 512 }, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' }, selectionId: { type: 'string', pattern: '^f-[a-f0-9]{16}$' } }, ['selectionId'])
+    page: { type: 'integer', minimum: 1 }, path: { type: 'string', minLength: 1, maxLength: 512 }, sha256: { type: 'string', pattern: '^[a-f0-9]{64}$' }, selectionId: { type: 'string', pattern: '^f-[a-f0-9]{16}$' } }, ['selectionId'])
 }, ['page']);
 // A figure as the figures plugin names it: a Notebook cell's plot, or a file a cell saved it as.
-export type FigureRef = { cellId?: string; plot?: number; path?: string; sha256?: string };
+export type FigureRef = { page?: number; cellId?: string; plot?: number; path?: string; sha256?: string };
 export interface UiLocation {
   page: string; compositionId?: string; compositionVersion?: number;
   replayAt?: number | null; path?: string;
@@ -99,7 +99,7 @@ export async function captureUiContext(project: Project, location: UiLocation,
 function figureGuidance(brief: FigureBrief) {
   const saved = brief.plot === undefined && brief.sha256 !== undefined;
   const where = saved ? `the figure saved as ${brief.path}${brief.cellId ? ' by Notebook cell ' + brief.cellId : ''}` : `plot ${brief.plot} of Notebook cell ${brief.cellId}`;
-  const ref = saved ? `{sha256: "${brief.sha256}"}` : '{cellId, plot}';
+  const ref = saved ? (brief.cellId && !brief.page ? `{sha256: "${brief.sha256}"}` : JSON.stringify({ path: brief.path, sha256: brief.sha256, page: brief.page })) : '{cellId, plot}';
   return `figureSelection is what "these", "the selected points" or "this" in the message refer to: marks the person selected in ${where}, kept as selection ${brief.selectionId}. Its first rows are below (rowsShown of count). Read all of them with figure.read ${ref.replace(/}$/, ', selection}')}, and the figure's layers and data with figure.read ${ref}. To answer by pointing at marks, use figure.select with the same figure.`;
 }
 

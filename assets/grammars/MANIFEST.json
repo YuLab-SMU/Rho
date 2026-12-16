@@ -22,6 +22,51 @@
       "licenseFile": "LICENSE-tree-sitter-python",
       "bytes": 457883,
       "sha256": "16108b50df4ee9a30168794252ab55e7c93bfc5765d7fa0aa3e335752c515f47"
+    },
+    {
+      "language": "bash",
+      "file": "tree-sitter-bash.wasm",
+      "repository": "https://github.com/tree-sitter/tree-sitter-bash",
+      "version": "0.25.1",
+      "tag": "v0.25.1",
+      "license": "MIT",
+      "licenseFile": "LICENSE-tree-sitter-bash",
+      "bytes": 1358224,
+      "sha256": "8292919c88a0f7d3fb31d0cd0253ca5a9531bc1ede82b0537f2c63dd8abe6a7a"
+    },
+    {
+      "language": "javascript",
+      "file": "tree-sitter-javascript.wasm",
+      "repository": "https://github.com/tree-sitter/tree-sitter-javascript",
+      "version": "0.25.0",
+      "tag": "v0.25.0",
+      "license": "MIT",
+      "licenseFile": "LICENSE-tree-sitter-javascript",
+      "bytes": 411770,
+      "sha256": "5fb488d0cabb4775a594bab85682de5ad6ce83c0d6ac997a9f82dd084d571240"
+    },
+    {
+      "language": "tsx",
+      "file": "tree-sitter-tsx.wasm",
+      "repository": "https://github.com/tree-sitter/tree-sitter-typescript",
+      "version": "0.23.2",
+      "tag": "v0.23.2",
+      "license": "MIT",
+      "licenseFile": "LICENSE-tree-sitter-tsx",
+      "bytes": 1445638,
+      "sha256": "79e5da75ea62855a0cd67177685f0164eac87d5f630b3cbe1e0a099751ad30f8"
+    },
+    {
+      "language": "make",
+      "file": "tree-sitter-make.wasm",
+      "repository": "https://github.com/tree-sitter-grammars/tree-sitter-make",
+      "version": "2.0.0",
+      "tag": "5e9e8f8ff3387b0edcaa90f46ddf3629f4cfeb1d",
+      "license": "MIT",
+      "licenseFile": "LICENSE-tree-sitter-make",
+      "bytes": 149233,
+      "sha256": "37b30a36278be750152fb0e7e0bbc31d9bf974a7bb311e2c922235b9bfa2a488",
+      "package": "@plurnk/plurnk-mimetypes-grammar-make@2.0.0"
     }
   ]
 }

@@ -1563,7 +1563,7 @@
       ],
       "type": "object"
     },
-    "cell_16e64532": {
+    "cell_82260dbc": {
       "additionalProperties": false,
       "properties": {
         "by": {
@@ -1737,6 +1737,14 @@
                 "type": "string"
               },
               "number": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "page": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "pages": {
                 "minimum": 1,
                 "type": "integer"
               },
@@ -2183,7 +2191,7 @@
       ],
       "type": "object"
     },
-    "checkpointItem_49089fe6": {
+    "checkpointItem_20b8e5a5": {
       "additionalProperties": false,
       "properties": {
         "afterCellId": {
@@ -2230,6 +2238,30 @@
         "createdAt": {
           "minLength": 1,
           "type": "string"
+        },
+        "forkedFrom": {
+          "additionalProperties": false,
+          "properties": {
+            "checkpointId": {
+              "pattern": "^ckpt-[a-f0-9]{16}$",
+              "type": "string"
+            },
+            "notebook": {
+              "anyOf": [
+                {
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "notebook"
+          ],
+          "type": "object"
         },
         "language": {
           "enum": [
@@ -2315,6 +2347,12 @@
         "variablesOmitted": {
           "minimum": 0,
           "type": "integer"
+        },
+        "via": {
+          "enum": [
+            "ssh",
+            "serverctl"
+          ]
         }
       },
       "required": [
@@ -3693,14 +3731,14 @@
       ],
       "type": "object"
     },
-    "decideOutput_13025dd3": {
+    "decideOutput_5c6884ab": {
       "additionalProperties": true,
       "properties": {
         "conversation": {
           "$ref": "shared.json#/definitions/conversation_0c3b11ed"
         },
         "turn": {
-          "$ref": "shared.json#/definitions/turn_5350e245"
+          "$ref": "shared.json#/definitions/turn_113c1261"
         }
       },
       "required": [
@@ -4861,37 +4899,6 @@
       ],
       "type": "object"
     },
-    "figure_17509751": {
-      "additionalProperties": false,
-      "properties": {
-        "cellId": {
-          "pattern": "^k-[a-f0-9]{16}$",
-          "type": "string"
-        },
-        "path": {
-          "maxLength": 512,
-          "minLength": 1,
-          "type": "string"
-        },
-        "plot": {
-          "maximum": 64,
-          "minimum": 1,
-          "type": "integer"
-        },
-        "selectionId": {
-          "pattern": "^f-[a-f0-9]{16}$",
-          "type": "string"
-        },
-        "sha256": {
-          "pattern": "^[a-f0-9]{64}$",
-          "type": "string"
-        }
-      },
-      "required": [
-        "selectionId"
-      ],
-      "type": "object"
-    },
     "figure_c2fd44b7": {
       "additionalProperties": false,
       "properties": {
@@ -4930,6 +4937,41 @@
         "marks",
         "bound",
         "geoms"
+      ],
+      "type": "object"
+    },
+    "figure_fb1bbe00": {
+      "additionalProperties": false,
+      "properties": {
+        "cellId": {
+          "pattern": "^k-[a-f0-9]{16}$",
+          "type": "string"
+        },
+        "page": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "path": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "plot": {
+          "maximum": 64,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "selectionId": {
+          "pattern": "^f-[a-f0-9]{16}$",
+          "type": "string"
+        },
+        "sha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "selectionId"
       ],
       "type": "object"
     },
@@ -9459,7 +9501,7 @@
       ],
       "type": "object"
     },
-    "selectionItem_4f35b9db": {
+    "selectionItem_2f75cf23": {
       "additionalProperties": false,
       "properties": {
         "at": {
@@ -9521,6 +9563,10 @@
         "note": {
           "type": "string"
         },
+        "page": {
+          "minimum": 1,
+          "type": "integer"
+        },
         "path": {
           "maxLength": 512,
           "minLength": 1,
@@ -9542,7 +9588,6 @@
       },
       "required": [
         "selectionId",
-        "cellId",
         "digest",
         "by",
         "at",
@@ -10738,7 +10783,7 @@
       ],
       "type": "object"
     },
-    "turn_5350e245": {
+    "turn_113c1261": {
       "additionalProperties": true,
       "properties": {
         "by": {
@@ -11702,7 +11747,7 @@
               "type": "integer"
             },
             "figure": {
-              "$ref": "shared.json#/definitions/figure_17509751"
+              "$ref": "shared.json#/definitions/figure_fb1bbe00"
             },
             "figureSelection": {
               "type": "object"
@@ -11896,7 +11941,7 @@
         }
       ]
     },
-    "uiContext_dc1f0cc8": {
+    "uiContext_1c8d7c46": {
       "additionalProperties": false,
       "properties": {
         "compositionId": {
@@ -11908,7 +11953,7 @@
           "type": "integer"
         },
         "figure": {
-          "$ref": "shared.json#/definitions/figure_17509751"
+          "$ref": "shared.json#/definitions/figure_fb1bbe00"
         },
         "page": {
           "maxLength": 64,
@@ -12386,6 +12431,7 @@
     "composition.changed",
     "binding.changed",
     "project.sources.changed",
+    "project.files.changed",
     "capability.changed",
     "view.closed",
     "interaction.selection.changed",

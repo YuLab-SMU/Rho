@@ -160,7 +160,8 @@ export class RuntimeHosts {
           }).catch(() => {});
         },
         onChange: changed,
-        ...(figures ? { extensions: { r: [figures.rExtension], python: [figures.pythonExtension] } } : {}),
+        ...(figures ? { extensions: { r: [figures.rExtension], python: [figures.pythonExtension] },
+          remoteExtensions: { r: [figures.rExtension], python: [figures.pythonExtension] } } : {}),
       });
       this.kernels.set(p.id, host);
     }
@@ -173,7 +174,7 @@ export class RuntimeHosts {
       const { Figures } = this.plugins.need('figures');
       host = new Figures(p.root, {
         record: (cellId, plot) => this.kernelFor(p).figureRecord(cellId, plot),
-        saved: sha256 => this.kernelFor(p).savedFigure(sha256),
+        saved: (sha256, page) => this.kernelFor(p).savedFigure(sha256, page),
       });
       this.figures.set(p.id, host);
     }

@@ -235,7 +235,16 @@ export class RhoService {
   // Conversations the local person starts here; Rho holds their input and runs Claude Code.
   conversations: Conversations;
   private hosts: RuntimeHosts;
-  workGraph = new WorkLayersService();
+  workGraph = new WorkLayersService({ onFilesChanged: projectId => {
+    if (this.closing || ![...this.subscribers].some(s => s.projectId === projectId)) return;
+    void this.serial(projectId, async () => {
+      const project = this.state.projects.find(p => p.id === projectId);
+      if (project && !this.closing && !this.tornRestores.has(projectId)) {
+        this.barrier.assertWritable(projectId);
+        await this.emit(project, 'project.files.changed', projectId);
+      }
+    }).catch(() => { /* Best effort invalidation. The next observation still reconciles. */ });
+  } });
   visualLens = new VisualLensService();
   private feedback(project: Project, owners = this.plugins.project(project.root, project.id)) {
     const agent = owners.need('agent');

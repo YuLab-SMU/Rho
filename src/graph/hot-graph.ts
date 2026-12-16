@@ -1,3 +1,4 @@
+import { detectScriptLanguage, type AstScriptLanguage } from './ast-lineage.js';
 import graphologyPkg from 'graphology';
 import MiniSearch from 'minisearch';
 import { redactSecrets } from '@rho-workspace/plugin-agent/native-sessions';
@@ -1188,7 +1189,7 @@ export class HotWorkGraph {
     const claimReport = claim ? this.claimSummary(claim) : null;
     // Collect declared static script-AST lineage upstream of seed paths (clearly marked `declared` /
     // unobserved so external Bash/Slurm/Nextflow runs still expose script-to-file provenance honestly).
-    const staticLineage: Array<{ script: string; language: 'r' | 'python'; reads: string[]; writes: string[]; basis: 'declared'; source: 'script-ast' }> = [];
+    const staticLineage: Array<{ script: string; language: AstScriptLanguage; reads: string[]; writes: string[]; basis: 'declared'; source: 'script-ast' }> = [];
     if (this.scriptAst.size > 0 && uniqueSeeds.length > 0) {
       const frontier = [...uniqueSeeds];
       const visitedPaths = new Set<string>(uniqueSeeds);
@@ -1201,7 +1202,7 @@ export class HotWorkGraph {
             addedScripts.add(scriptPath);
             staticLineage.push({
               script: scriptPath,
-              language: /\.py$/i.test(scriptPath) ? 'python' : 'r',
+              language: detectScriptLanguage(scriptPath)!,
               reads: [...ast.staticReads],
               writes: [...ast.staticWrites],
               basis: 'declared',

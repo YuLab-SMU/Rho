@@ -150,8 +150,8 @@ function findAnySelectedKey(): string | null {
   return [...remoteFigures.values()].find(f => f.hasSelection)?.figureKey ?? null;
 }
 
-export function figureRefKey(projectId: string, ref: { cellId?: string; plot?: number; sha256?: string; path?: string }) {
-  return projectId + ':' + (ref.sha256 ? 'file:' + ref.sha256 + ':' + (ref.path ?? '') : `${ref.cellId}:${ref.plot}`);
+export function figureRefKey(projectId: string, ref: { cellId?: string; plot?: number; sha256?: string; path?: string; page?: number }) {
+  return projectId + ':' + (ref.sha256 ? 'file:' + ref.sha256 + ':' + (ref.path ?? '') + (ref.page ? ':page:' + ref.page : '') : `${ref.cellId}:${ref.plot}`);
 }
 
 export function publishFigure(key: string, dataset: FigureTableDataset | null) {

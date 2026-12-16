@@ -75,11 +75,11 @@ export async function handleRuntimeDispatch(
     const host = hosts.kernelFor(p);
     if (method === 'kernel.run') return { handled: true, value: await host.run({ language: b.language, code: b.code, purpose: b.purpose, notebook: b.notebook, replaces: b.replaces, changeId: b.changeId, by: principal.id, waitMs: b.waitMs, place: b.place, interpreter: b.interpreter, restore: b.restore }) };
     if (method === 'kernel.events') return { handled: true, value: await host.events(b.limit) };
-    if (method === 'kernel.inspect') return { handled: true, value: await host.inspect({ language: b.language, notebook: b.notebook, name: b.name, path: b.path, offset: b.offset, limit: b.limit, sort: b.sort, picture: b.picture }) };
+    if (method === 'kernel.inspect') return { handled: true, value: await host.inspect({ language: b.language, notebook: b.notebook, name: b.name, path: b.path, offset: b.offset, limit: b.limit, sort: b.sort, picture: b.picture, snapshot: b.snapshot }) };
     if (method === 'kernel.complete') return { handled: true, value: await host.complete({ language: b.language, notebook: b.notebook, line: b.line }) };
     if (method === 'kernel.plot') return { handled: true, value: await host.plot(b.cellId, b.plot) };
     if (method === 'kernel.interrupt') return { handled: true, value: await host.interrupt(b.cellId, principal.id) };
-    if (method === 'kernel.checkpoint') return { handled: true, value: await host.checkpoint({ language: b.language, notebook: b.notebook, purpose: b.purpose, changeId: b.changeId, discard: b.discard }, principal.id) };
+    if (method === 'kernel.checkpoint') return { handled: true, value: await host.checkpoint({ language: b.language, notebook: b.notebook, place: b.place, forkTo: b.forkTo, fromCheckpointId: b.fromCheckpointId, purpose: b.purpose, changeId: b.changeId, discard: b.discard }, principal.id) };
     if (method === 'kernel.start') return { handled: true, value: await host.start({ language: b.language, place: b.place, notebook: b.notebook, restore: b.restore }, principal.id) };
     if (method === 'kernel.stop') return { handled: true, value: await host.stop(b.sessionId, principal.id, { save: b.save }) };
     // Places on servers: the person and their Agent name, check and choose them, and list and
@@ -98,7 +98,7 @@ export async function handleRuntimeDispatch(
   if (method.startsWith('figure.')) {
     await capabilities.assertAvailable(method, principal);
     const figures = hosts.figuresFor(p);
-    const ref = { cellId: b.cellId, plot: b.plot, path: b.path, sha256: b.sha256 };
+    const ref = { cellId: b.cellId, plot: b.plot, path: b.path, sha256: b.sha256, page: b.page };
     if (method === 'figure.read') {
       const res = await figures.read({ ...ref, form: b.form, marks: b.marks, selection: b.selection, where: b.where, limit: b.limit });
       if (principal.id.startsWith('agent:')) {

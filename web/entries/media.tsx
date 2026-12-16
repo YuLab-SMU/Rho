@@ -306,31 +306,25 @@ function Media(props: UiViewProps) {
   );
 
   const isPdf = mimeType === 'application/pdf' || /\.pdf$/i.test(title);
-  const canReadKernel = props.snapshot.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
-  const [savedFigureDigests, setSavedFigureDigests] = useState<Set<string> | null>(null);
+  const canReadFigure = props.snapshot.catalog.operations.some(o => o.method === 'figure.read' && o.state === 'available' && o.authorized);
+  const [binding, setBinding] = useState<{ sha256: string; pages: number; bound: boolean } | null>(null);
+  const [page, setPage] = useState(1);
+  const [original, setOriginal] = useState(false);
   useEffect(() => {
-    if (!props.active || isPdf || !canReadKernel || !sha256 || !/^[a-f0-9]{64}$/.test(sha256)) {
-      setSavedFigureDigests(null);
-      return;
-    }
+    setPage(1); setOriginal(false); setBinding(null);
+    if (!props.active || !canReadFigure || !sha256 || !/^[a-f0-9]{64}$/.test(sha256)) return;
     let live = true;
-    props.client.call('kernel.read', { projectId: props.projectId, limit: 200 }).then(
+    props.client.call('figure.read', { projectId: props.projectId, sha256, ...(mediaPath ? { path: mediaPath } : {}), form: 'selections' }).then(
       res => {
-        if (!live) return;
-        const set = new Set<string>();
-        for (const cell of (res as { cells?: Array<{ saved?: Array<{ sha256?: string; figure?: unknown }> }> })?.cells ?? []) {
-          for (const saved of cell.saved ?? []) {
-            if (saved?.sha256 && saved.figure) set.add(saved.sha256);
-          }
-        }
-        setSavedFigureDigests(set);
+        const pages = (res as { figure: { pages?: number } }).figure.pages ?? 1;
+        if (live) setBinding({ sha256, pages, bound: true });
       },
-      () => { if (live) setSavedFigureDigests(new Set()); },
+      () => { if (live) setBinding({ sha256, pages: 1, bound: false }); },
     );
     return () => { live = false; };
-  }, [props.client, props.projectId, props.snapshot.cursor, props.active, isPdf, canReadKernel, sha256]);
+  }, [props.client, props.projectId, props.active, canReadFigure, sha256, mediaPath]);
 
-  const isBoundFigure = Boolean(!isPdf && sha256 && savedFigureDigests?.has(sha256));
+  const isBoundFigure = Boolean(sha256 && binding?.sha256 === sha256 && binding.bound);
   const siblingLink = useMemo(() => {
     if (isPdf || isBoundFigure || !props.shell?.openPath) return null;
     const files = [...(props.shell.projectFiles?.() ?? [])].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
@@ -342,13 +336,13 @@ function Media(props: UiViewProps) {
     return null;
   }, [isPdf, isBoundFigure, mediaPath, props.shell]);
 
-  const figure = props.active && props.shell?.figure && isBoundFigure && sha256 && /^[a-f0-9]{64}$/.test(sha256) && /\.(png|jpe?g|svg|tiff?|webp)$/i.test(title)
+  const figure = props.active && props.shell?.figure && isBoundFigure && !original && sha256
     ? props.shell.figure({
       client: props.client,
       projectId: props.projectId,
-      file: { ...(mediaPath ? { path: mediaPath } : {}), sha256 },
-      label: title,
-      name: title,
+      file: { ...(mediaPath ? { path: mediaPath } : {}), sha256, ...(isPdf ? { page } : {}) },
+      label: isPdf ? title + ' · Page ' + page : title,
+      name: isPdf ? title + ' · Page ' + page : title,
       fit,
       cursor: props.snapshot.cursor,
       fallback: media,
@@ -359,10 +353,10 @@ function Media(props: UiViewProps) {
 
   return (
     <div className="rho-sticky-layer">
-      {props.headerTarget && !isPdf && (size || canAnnotate || (!isBoundFigure && savedFigureDigests !== null)) && createPortal(
+      {props.headerTarget && !isPdf && (size || canAnnotate || (!isBoundFigure && binding !== null)) && createPortal(
         <span className="media-controls">
           {!isBoundFigure && (
-            <span className="media-static-badge" title="Saved outside a live Notebook cell; data rows are not linked to marks in this image">
+            <span className="media-static-badge" title="No matching figure data was found for this image">
               Static image · not row-bound
             </span>
           )}
@@ -415,7 +409,15 @@ function Media(props: UiViewProps) {
           sticky.openNoteAt(annotationId, spotForRegion(match?.region) ?? fallbackSpot);
         }}
       />
-      <div className="rho-sticky-main">{figure ?? media}</div>
+      {isPdf && isBoundFigure && binding && <div className="pdf-figure-controls" role="group" aria-label="PDF figure pages">
+        {binding.pages > 1 && !original && <>
+          <button type="button" className="text-button" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
+          <span>Page {page} of {binding.pages}</span>
+          <button type="button" className="text-button" disabled={page >= binding.pages} onClick={() => setPage(page + 1)}>Next</button>
+        </>}
+        <button type="button" className="text-button" onClick={() => setOriginal(!original)}>{original ? 'Interactive figure' : 'Original PDF'}</button>
+      </div>}
+      <div className="rho-sticky-main" key={page}>{figure ?? media}</div>
       {composer && (
         <StickyNoteComposer
           projectId={props.projectId}

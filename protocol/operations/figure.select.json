@@ -24,6 +24,10 @@
         "maxLength": 500,
         "type": "string"
       },
+      "page": {
+        "minimum": 1,
+        "type": "integer"
+      },
       "path": {
         "maxLength": 512,
         "minLength": 1,
@@ -54,7 +58,7 @@
     "additionalProperties": false,
     "properties": {
       "selection": {
-        "$ref": "shared.json#/definitions/selectionItem_4f35b9db"
+        "$ref": "shared.json#/definitions/selectionItem_2f75cf23"
       }
     },
     "required": [

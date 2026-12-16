@@ -42,6 +42,9 @@
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       },
+      "snapshot": {
+        "type": "boolean"
+      },
       "sort": {
         "$ref": "shared.json#/definitions/sort_2fa04ee9"
       }
@@ -472,5 +475,5 @@
     ],
     "type": "object"
   },
-  "description": "One value of a live session (the project's own unless notebook names a notebook), as its session describes it: what kind of thing it is (a table, a model, a vector, a list, a function or a value), short facts, and one page of its rows, elements or parts, each part with the code that reaches it. Never starts a session or waits for a cell: while a cell runs or waits the answer is busy. A reading that takes too long is interrupted."
+  "description": "One value of a live session (the project's own unless notebook names a notebook), as its session describes it: what kind of thing it is (a table, a model, a vector, a list, a function or a value), short facts, and one page of its rows, elements or parts, each part with the code that reaches it. Never starts a session or waits for a cell. Set snapshot to accept a cached preview, completed drawing or summary during a busy cell when a live fork is unavailable. Check afterCell and runningCell. A reading that takes too long is interrupted."
 }

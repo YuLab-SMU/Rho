@@ -21,6 +21,7 @@ export interface WorkspaceViews {
   // The sessions' views bring each other forward on this page, adding the one asked for when the
   // page has none: a plot in Plots, a cell in the Notebook that lists it, the processes in Sessions.
   showPlot?(cellId: string, plot: number): void;
+  openNotebook?(notebook: string): void;
   showCell?(cellId: string, notebook: string | null): void;
   showSessions?(): void;
 }

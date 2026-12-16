@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
+import { watch, type FSWatcher } from 'node:fs';
 import path from 'node:path';
 import {
   readAnnotationThreadCold,
@@ -66,7 +67,7 @@ export function classifyFileKind(relPath: string): FileKind {
   const lower = clean.toLowerCase();
   if (lower === 'project-notes.md' || lower.endsWith('.md')) return 'notes';
   if (/\.(?:png|jpe?g|svg|gif|webp|pdf|tiff?)$/i.test(lower)) return 'figures';
-  if (/\.(?:r|rmd|qmd|py|sh|sql|jl|js|mjs|ts)$/i.test(lower)) return 'code';
+  if (detectScriptLanguage(lower) || /\.jl$/i.test(lower)) return 'code';
   if (/^(?:results?|outputs?|tables?|out)\//i.test(lower)) return 'results';
   if (/\.(?:csv|tsv|parquet|feather|rds|rdata|xlsx?|h5|h5ad|hdf5|mtx|json|jsonl)$/i.test(lower)) return 'data';
   return null;
@@ -135,6 +136,7 @@ interface ProjectCacheEntry {
   store: WorkGraphSqliteStore;
   ledger: ClaimsLedgerStore;
   listings: Map<string, DirectoryListing>;
+  watch: ProjectWatch;
   fileHashCache: Map<string, { sig: string; sha256: string }>;
   tableProfileCache: Map<string, { sig: string; profile: TableProfile | null }>;
   workbookProfileCache: Map<string, { sig: string; profile: WorkbookProfile | null }>;
@@ -214,14 +216,120 @@ async function mapBounded<T, R>(items: readonly T[], concurrency: number, fn: (i
   return out;
 }
 
-// Cache only sorted names, never the result of an ignore rule or a file stat.
+// Listing signatures protect the bounded, sorted names cache independently of native events.
 // Oversized listings are still scanned and simply bypass the per-project cache.
 const MAX_CACHED_NAMES = 100_000;
-interface DirectoryListing { signature: string; dirs: string[]; files: string[] }
+interface DirectoryListing { identity: string; signature: string; dirs: string[]; files: string[] }
+const directoryKey = (st: { dev: number; ino: number; mtimeMs: number; ctimeMs: number }) =>
+  [st.dev, st.ino, st.mtimeMs, st.ctimeMs].join(':');
+
+export interface GraphWatchOptions {
+  maxWatchDirectories?: number;
+  reconcileMs?: number;
+  onFilesChanged?: (projectId: string) => void;
+}
+
+// Watch only directories admitted by the walk, without recursive subscriptions
+// into ignored mounts. Events invalidate observations, never establish a write.
+class ProjectWatch {
+  private handles = new Map<string, { identity: string; watcher: FSWatcher }>();
+  private cached?: { scope: string; at: number; walk: ProjectWalkResult };
+  private epoch = 0;
+  private notify?: NodeJS.Timeout;
+  private disposed = false;
+  constructor(private id: string, private options: GraphWatchOptions) {}
+
+  private changed() {
+    this.epoch++;
+    this.cached = undefined;
+    if (this.notify || !this.options.onFilesChanged || this.disposed) return;
+    this.notify = setTimeout(() => {
+      this.notify = undefined;
+      this.options.onFilesChanged?.(this.id);
+    }, 150);
+    this.notify.unref();
+  }
+  private attach(dir: string, identity: string) {
+    if (this.disposed) return false;
+    const old = this.handles.get(dir);
+    if (old?.identity === identity) return true;
+    if (old) { old.watcher.close(); this.handles.delete(dir); }
+    if (this.handles.size >= (this.options.maxWatchDirectories ?? 512)) return false;
+    try {
+      const watcher = watch(dir, { persistent: false }, (_, name) => {
+        if (name && isIgnoredProjectEntry(name)) return;
+        this.changed();
+      });
+      this.handles.set(dir, { identity, watcher });
+      watcher.on('error', () => {
+        if (this.handles.get(dir)?.watcher !== watcher) return;
+        this.handles.delete(dir);
+        watcher.close();
+        this.changed();
+      });
+      return true;
+    } catch { return false; }
+  }
+
+  async read(project: PathScope, listings: Map<string, DirectoryListing>, references: string[]) {
+    const scope = JSON.stringify([project.root, project.sources, references]);
+    const cached = this.cached, start = Date.now();
+    if (cached && cached.scope === scope && start - cached.at < (this.options.reconcileMs ?? 5000)) {
+      // Renames can precede OS event delivery. Check directory identities and
+      // direct evidence on every read, including same-size, same-mtime writes.
+      const dirs = await mapBounded([...listings], WALK_STAT_CONCURRENCY, async ([dir, listing]) => {
+        const st = await fs.lstat(dir).catch(() => null);
+        return st?.isDirectory() && directoryKey(st) === listing.signature;
+      });
+      if (dirs.every(Boolean) && cached === this.cached) {
+        const refs = new Set(references);
+        const critical = cached.walk.files.filter(f => refs.has(f.path) || f.category === 'code' || /(?:^|\/)\.(?:git|rho)ignore$/.test(f.path));
+        const stable = await mapBounded(critical, WALK_STAT_CONCURRENCY, async f => {
+          const st = await fs.lstat(f.absPath).catch(() => null);
+          return st?.isFile() && st.size === f.bytes && st.mtime.toISOString() === f.modifiedAt &&
+            [st.dev, st.ino, st.ctimeMs].join(':') === f.changeKey;
+        });
+        if (stable.every(Boolean) && cached === this.cached) return cached.walk;
+      }
+    }
+    this.cached = undefined;
+    const epoch = ++this.epoch;
+    let covered = true, observed = 0;
+    const watched = new Set<string>();
+    const result = await walkProjectFiles(project, listings, references, (dir, identity, emptyLeaf) => {
+      observed++;
+      // Empty leaves have no in-place file writes to observe. Their directory
+      // signatures are still checked on each read, including the first create.
+      if (emptyLeaf) return;
+      watched.add(dir);
+      if (!this.attach(dir, identity)) covered = false;
+    });
+    if (epoch === this.epoch) {
+      for (const [dir, { watcher }] of this.handles) if (!watched.has(dir)) {
+        watcher.close(); this.handles.delete(dir);
+      }
+      if (covered && observed > 0 && observed === listings.size && this.handles.size === watched.size) {
+        this.cached = { scope, at: start, walk: result };
+      }
+    }
+    return result;
+  }
+  reset(dispose = false) {
+    this.disposed ||= dispose;
+    this.epoch++;
+    this.cached = undefined;
+    if (this.notify) clearTimeout(this.notify);
+    this.notify = undefined;
+    for (const { watcher } of this.handles.values()) watcher.close();
+    this.handles.clear();
+  }
+}
+
+type WatchDirectory = (dir: string, identity: string, emptyLeaf: boolean) => void;
 async function listDirectory(dir: string, previous?: DirectoryListing): Promise<DirectoryListing | null> {
   const st = await fs.lstat(dir).catch(() => null);
   if (!st?.isDirectory()) return null;
-  const signature = [st.dev, st.ino, st.mtimeMs, st.ctimeMs].join(':');
+  const signature = directoryKey(st);
   if (previous?.signature === signature) return previous;
   const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => null);
   if (!entries) return null;
@@ -231,10 +339,10 @@ async function listDirectory(dir: string, previous?: DirectoryListing): Promise<
     if (item.isDirectory()) dirs.push(item.name);
     else if (item.isFile()) (detectScriptLanguage(item.name) ? code : files).push(item.name);
   }
-  return { signature, dirs: dirs.sort(), files: code.sort().concat(files.sort()) };
+  return { identity: st.dev + ':' + st.ino, signature, dirs: dirs.sort(), files: code.sort().concat(files.sort()) };
 }
 
-export async function walkProjectFiles(project: PathScope, listings?: Map<string, DirectoryListing>, references: string[] = []): Promise<ProjectWalkResult> {
+export async function walkProjectFiles(project: PathScope, listings?: Map<string, DirectoryListing>, references: string[] = [], observe?: WatchDirectory): Promise<ProjectWalkResult> {
   const priority = new Map<string, Set<string>>();
   for (const ref of references) {
     let prefix = '';
@@ -271,6 +379,8 @@ export async function walkProjectFiles(project: PathScope, listings?: Map<string
       if (results.length >= MAX_WALK_FILES) break;
       const { dir, prefix, depth, ignore } = queue[cursor++]!;
       if (!listing) { markTruncated(prefix || '.'); continue; }
+      const emptyLeaf = depth > 0 && !listing.files.length && !listing.dirs.length;
+      observe?.(dir, listing.identity, emptyLeaf);
       const weight = 1 + listing.files.length + listing.dirs.length;
       if (listings && cachedNames + weight <= MAX_CACHED_NAMES) {
         nextListings.set(dir, listing);
@@ -368,7 +478,7 @@ export class WorkLayersService {
   private entries = new Map<string, ProjectCacheEntry>();
   private nativeSources: NativeSessionSources;
 
-  constructor(options: { nativeSources?: NativeSessionSources } = {}) {
+  constructor(private options: { nativeSources?: NativeSessionSources } & GraphWatchOptions = {}) {
     this.nativeSources = options.nativeSources ?? {};
   }
 
@@ -379,6 +489,7 @@ export class WorkLayersService {
         store: new WorkGraphSqliteStore(projectRoot),
         ledger: new ClaimsLedgerStore(projectRoot),
         listings: new Map(),
+        watch: new ProjectWatch(projectId, this.options),
         fileHashCache: new Map(),
         tableProfileCache: new Map(),
         workbookProfileCache: new Map(),
@@ -402,6 +513,7 @@ export class WorkLayersService {
       entry.hot = null;
       entry.projection = null;
       entry.listings.clear();
+      entry.watch.reset();
       entry.coldConvs = [];
       entry.coldConvStatSig = '';
     }, HOT_GRAPH_IDLE_MS);
@@ -413,6 +525,7 @@ export class WorkLayersService {
     if (entry) {
       entry.fingerprint = '';
       entry.listings.clear();
+      entry.watch.reset();
       entry.fileHashCache.clear();
       entry.tableProfileCache.clear();
       entry.workbookProfileCache.clear();
@@ -424,6 +537,7 @@ export class WorkLayersService {
     const entry = this.entries.get(projectId);
     if (!entry) return;
     if (entry.evictTimer) clearTimeout(entry.evictTimer);
+    entry.watch.reset(true);
     entry.store.close();
     this.entries.delete(projectId);
   }
@@ -431,6 +545,7 @@ export class WorkLayersService {
   close(): void {
     for (const entry of this.entries.values()) {
       if (entry.evictTimer) clearTimeout(entry.evictTimer);
+      entry.watch.reset(true);
       entry.store.close();
     }
     this.entries.clear();
@@ -609,7 +724,7 @@ export class WorkLayersService {
       }
     }
 
-    const walk = await walkProjectFiles(project, entry.listings, linksOf(notesText));
+    const walk = await entry.watch.read(project, entry.listings, linksOf(notesText));
     const walkedFiles = walk.files;
     const rawCells = (ports.readKernelCells ? await ports.readKernelCells() : null)
       ?? (await readKernelHistory(project.root).catch(() => ({ cells: [] }))).cells;
@@ -658,7 +773,7 @@ export class WorkLayersService {
     }
     store.rebuiltOnOpen = false;
 
-    // 4. Parse R & Python script ASTs (cached by content SHA-256 in SQLite)
+    // 4. Parse supported script declarations (cached by content SHA-256 in SQLite)
     const scriptAst = new Map<string, ScriptAstSummary>();
     for (const wf of walkedFiles) {
       if (detectScriptLanguage(wf.path)) {

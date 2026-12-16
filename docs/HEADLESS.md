@@ -1194,9 +1194,11 @@ answers `none` without a live session, `missing`, `timeout`, `failed` or `ended`
 never starts, waits for or changes a session; a cell asked for during a reading of
 the session waits for it. While a cell runs, a local R session on macOS or Linux is
 read from a copy of itself forked when that cell started: the value is as it was then,
-`runningCell` names the cell and `afterCell` the one before it. A session on Windows
-or a server, a Python session, a cell still waiting and a session whose values take
-more than a quarter of the machine's memory answer `busy` with the reason. `kernel.plot` returns one kept plot as PNG bytes. `kernel.interrupt` names
+`runningCell` names the cell and `afterCell` the one before it. On Windows, in Python and on servers, set `snapshot: true`
+to accept a dated reading of the preceding completed cell. An identical earlier
+inspection can supply a page. A listed top-level value can supply a summary and
+its identified drawing. The response describes the preview in `problem`. A
+request without an available preview still returns `busy`. `kernel.plot` returns one kept plot as PNG bytes. `kernel.interrupt` names
 a cell: a running cell is stopped with SIGINT and its session and values stay; a
 waiting cell is not run; an ended cell is returned unchanged. `kernel.stop` names a
 session and ends it (SIGTERM, then SIGKILL after `stopGraceMs`); its running cell
@@ -1237,16 +1239,30 @@ under a detached wrapper (`supervisor.mjs`, authenticated over a local socket un
 `.rho/plugins/kernel/leases/`) so a normal service restart reattaches to the running
 processes and keeps their values and in-flight cells; an unattached session whose
 process ended is recorded as `rho-closed`, a running cell as `unknown` and a waiting
-one as `not-run`, and nothing reruns. Stopping an idle local session (`kernel.stop`
-with default `save: true`) or calling `kernel.checkpoint` saves serializable values
-within the checkpoint budget to `.rho/plugins/kernel/checkpoints/` and restores them
-into the next session of that notebook and language unless `restore: false` or
-`discard: true` (person at this machine only) clears it. Rho-started sessions are told
+one as `not-run`, and nothing reruns. Stopping an idle session with `kernel.stop` or saving explicitly
+with `kernel.checkpoint` keeps serializable values at the same place. Local
+payloads live in `.rho/plugins/kernel/checkpoints/`. SSH and serverctl payloads
+stay in the remote account's `~/.cache/rho/checkpoints/`. The next start uses the
+matching notebook, language and place. A failed restore leaves queued code
+`not-run`. The person can start clean with `restore: false` or discard that
+place's copy with `discard: true`.
+
+To branch a session, pass `forkTo` and a new `changeId` to `kernel.checkpoint`.
+Use `fromCheckpointId` for an exact saved copy. Otherwise the source must be idle.
+The destination starts on demand and owns its checkpoint. Inspect `skipped`
+before relying on the copied values. Files remain shared within the project.
+
+A saved PDF's page is addressed with `figure.read` or `figure.select` using
+`path`, optionally `sha256` and a one-based `page`. An external PNG can carry a
+sibling `.rho.json` file whose regions explicitly list their source rows.
+The [analysis episode](records/ANALYSIS-EXTENSIONS.md) describes the tested cases.
+
+Rho-started sessions are told
 to run exploratory code there and to keep the code results rest on in scripts.
 
 | Protected resource | `kernel` in `--limits`, default | Exhaustion |
 | --- | --- | --- |
-| Processes | One session per language per project | A cell joins its language's session. |
+| Processes | One session per language and notebook, `maxSessions` 8 per project | A cell joins its matching session. A new session above the limit is refused. |
 | Waiting cells | `maxQueued` 16 per session | Refuse the cell (`limit`, named). |
 | Code | `maxCodeBytes` 64 KiB | Refuse the cell (`invalid`). |
 | Kept output | `maxOutputBytes` 256 KiB per cell | Keep the first bytes, count the rest, mark the cell `cut`. |
@@ -1260,7 +1276,8 @@ to run exploratory code there and to keep the code results rest on in scripts.
 | Start | `startTimeoutMs` 30 s | Kill the process; waiting cells are not run, with what it printed. |
 | Stop | `stopGraceMs` 3000 | SIGKILL the process group. |
 | Ended sessions kept | `maxEndedSessions` 20 | The oldest ended session record goes. |
-| Local checkpoints & supervision | `checkpointAutoBytes` 512 MiB (`checkpointAutoObjectBytes` 256 MiB, `checkpointAutoTimeoutMs` 10 s); `checkpointManualBytes` 4 GiB (`checkpointManualObjectBytes` 2 GiB, `checkpointManualTimeoutMs` 60 s); `checkpointRestoreTimeoutMs` 30 s; `idleDetachMs` 24 hours | Skip oversized or external-handle values with reason in `skipped`; interrupt slow save/restore; end the local wrapper after 24 hours unattached. A failed restore leaves queued cells unexecuted. |
+| Busy inspection cache | `inspectSnapshotBytes` 4 MiB per session | Evict older pages first, skip oversize pages, clear after the next cell. |
+| Checkpoints & supervision | `checkpointAutoBytes` 512 MiB (`checkpointAutoObjectBytes` 256 MiB, `checkpointAutoTimeoutMs` 10 s); `checkpointManualBytes` 4 GiB (`checkpointManualObjectBytes` 2 GiB, `checkpointManualTimeoutMs` 60 s); `checkpointRestoreTimeoutMs` 30 s; `idleDetachMs` 24 hours | Skip oversized or external-handle values with reason in `skipped`; interrupt slow save/restore; end the local wrapper after 24 hours unattached. A failed restore leaves queued cells unexecuted. |
 | Notebook run identities | `maxReceipts` 4,096 detailed receipts, at least `maxCells`, plus `maxRetiredRequests` 65,536 compact identities | Return the original cell ID on retry. Reject new runs when both budgets fill. |
 | Remote supervision | `keepSessions` with the POSIX shim, `idleDetachMs` 24 hours | Reconcile the original session at startup. Unverified remote leases block workspace restore. Cold reads do not connect. |
 | Places | `maxPlaces` 16 | Refuse another (`limit`, named). |

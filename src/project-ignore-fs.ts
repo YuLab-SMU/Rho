@@ -13,7 +13,7 @@ export async function loadProjectIgnoreMatcher(projectRoot: string): Promise<Pro
   for (const filename of ['.gitignore', '.rhoignore']) {
     const full = path.join(projectRoot, filename);
     try {
-      const st = await fs.stat(full);
+      const st = await fs.lstat(full);
       if (!st.isFile() || st.size > MAX_IGNORE_FILE_BYTES) continue;
       const text = await fs.readFile(full, 'utf8');
       rules.push(...compileIgnoreRules(text));

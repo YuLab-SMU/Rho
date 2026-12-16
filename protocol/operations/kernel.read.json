@@ -27,13 +27,13 @@
     "properties": {
       "cells": {
         "items": {
-          "$ref": "shared.json#/definitions/cell_16e64532"
+          "$ref": "shared.json#/definitions/cell_82260dbc"
         },
         "type": "array"
       },
       "checkpoints": {
         "items": {
-          "$ref": "shared.json#/definitions/checkpointItem_49089fe6"
+          "$ref": "shared.json#/definitions/checkpointItem_20b8e5a5"
         },
         "type": "array"
       },
