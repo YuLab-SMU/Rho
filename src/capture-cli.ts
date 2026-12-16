@@ -84,7 +84,7 @@ Connection & common options:
   -h, --help                Show this help
 `;
 
-const validPages = new Set<CapturePage>(['overview', 'studio', 'graph', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins']);
+const validPages = new Set<CapturePage>(['overview', 'studio', 'graph', 'research', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins']);
 
 function parsePage(value: string | undefined): CapturePage | undefined {
   if (!value) return undefined;

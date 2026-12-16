@@ -48,7 +48,7 @@
         ]
       },
       "page": {
-        "$ref": "shared.json#/definitions/page_134d8b9c"
+        "$ref": "shared.json#/definitions/page_cc9eb6d8"
       },
       "panel": {
         "enum": [

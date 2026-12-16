@@ -45,6 +45,7 @@ export type CapturePage =
   | 'overview'
   | 'studio'
   | 'graph'
+  | 'research'
   | 'skills'
   | 'review'
   | 'agent'

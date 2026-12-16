@@ -173,6 +173,29 @@ export function renderNotesSection(
   return lines.join('\n') + '\n';
 }
 
+export function computeNotesAppendEdit(
+  existingText: string,
+  renderedSection: string,
+): { from: number; to: number; insert: string; action: 'created' | 'appended' } {
+  const normalizedSection = renderedSection.endsWith('\n') ? renderedSection : renderedSection + '\n';
+  if (!existingText.trim()) {
+    return {
+      from: 0,
+      to: existingText.length,
+      insert: `# Project notes\n\n${normalizedSection}`,
+      action: 'created',
+    };
+  }
+
+  const separator = existingText.endsWith('\n\n') ? '' : existingText.endsWith('\n') ? '\n' : '\n\n';
+  return {
+    from: existingText.length,
+    to: existingText.length,
+    insert: separator + normalizedSection,
+    action: 'appended',
+  };
+}
+
 // Compute a minimal UTF-16 range edit targeting ONLY the caller's session section in project-notes.md,
 // leaving all other sessions and human-edited sections completely untouched.
 export function computeNotesSectionEdit(
@@ -182,12 +205,7 @@ export function computeNotesSectionEdit(
 ): { from: number; to: number; insert: string; action: 'created' | 'updated' | 'appended' } {
   const normalizedSection = renderedSection.endsWith('\n') ? renderedSection : renderedSection + '\n';
   if (!existingText.trim()) {
-    return {
-      from: 0,
-      to: existingText.length,
-      insert: `# Project notes\n\n${normalizedSection}`,
-      action: 'created',
-    };
+    return computeNotesAppendEdit(existingText, normalizedSection);
   }
 
   const lines = existingText.split('\n');
@@ -209,11 +227,5 @@ export function computeNotesSectionEdit(
     return { from, to, insert: normalizedSection + suffix, action: 'updated' };
   }
 
-  const sep = existingText.endsWith('\n\n') ? '' : existingText.endsWith('\n') ? '\n' : '\n\n';
-  return {
-    from: existingText.length,
-    to: existingText.length,
-    insert: sep + normalizedSection,
-    action: 'appended',
-  };
+  return computeNotesAppendEdit(existingText, normalizedSection);
 }

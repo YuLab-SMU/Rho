@@ -212,7 +212,7 @@ const extraReadOnlyMethods = new Set([
   'agent.activity.read', 'agent.activity.outputs', 'agent.sessions.list', 'agent.sessions.read', 'agent.skills.list', 'agent.skills.read',
   'binding.list', 'binding.activity', 'feedback.read', 'feedback.status',
   'view.observations.read', 'visual.session.sync', 'capability.index', 'capability.resolve',
-  'requirements.check', 'conversation.list', 'conversation.read', 'conversation.settings.read', 'conversation.settings.check',
+  'requirements.check', 'conversation.list', 'conversation.read', 'conversation.branch.read', 'conversation.settings.read', 'conversation.settings.check',
   'console.list', 'console.events', 'console.output', 'console.terminal.list', 'console.terminal.read', 'console.terminal.screen',
   'kernel.read', 'kernel.events', 'kernel.inspect', 'kernel.complete', 'kernel.plot', 'kernel.places', 'kernel.place.check', 'kernel.place.list', 'kernel.servers', 'kernel.server.skill',
   'skills.list', 'skills.read',
@@ -1384,6 +1384,10 @@ export class RhoService {
     if (method.startsWith('conversation.')) {
       requireThat(principal.id === localBrowserId, 'unauthorized', 'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.');
       if (method === 'conversation.read') return this.conversations.read(p, b);
+      if (method === 'conversation.branch.read') return this.conversations.branchRead(p, b);
+      if (method === 'conversation.branch.sync') return this.conversations.branchSync(p, principal.id, b);
+      if (method === 'conversation.handoff.submit') return this.conversations.handoffSubmit(p, principal.id, b);
+      if (method === 'conversation.handoff.review') return this.conversations.handoffReview(p, principal.id, b);
       if (method === 'conversation.permission') return this.conversations.permission(p, principal.id, b);
       if (method === 'conversation.stop') return this.conversations.stop(p, principal.id, b);
       if (method === 'conversation.decide') return this.conversations.decide(p, principal.id, b);

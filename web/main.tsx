@@ -48,6 +48,7 @@ const Workspace = lazy(() => import('./shell/workspace.js').then(module => ({ de
 const ProjectOverview = lazy(() => import('./overview.js').then(module => ({ default: module.ProjectOverview })));
 const FilePreview = lazy(() => import('./preview.js').then(module => ({ default: module.FilePreview })));
 const WorkGraph = lazy(() => import('./graph.js').then(module => ({ default: module.WorkGraph })));
+const ResearchWorkbench = lazy(() => import('./research-workbench.js').then(module => ({ default: module.ResearchWorkbench })));
 const ConsolePage = lazy(() => import('./console.js').then(module => ({ default: module.ConsolePage })));
 const NotebookPage = lazy(() => import('@rho-workspace/plugin-kernel/ui').then(module => ({ default: module.NotebookPage })));
 const FormSwitch = lazy(() => import('@rho-workspace/plugin-kernel/ui').then(module => ({ default: module.FormSwitch })));
@@ -66,7 +67,7 @@ const StudioAgentsBar = lazy(() => import('./studio-agents-bar.js').then(module 
 const ThemeSwitcher = lazy(() => import('./theme-switcher.js').then(module => ({ default: module.ThemeSwitcher })));
 
 const sessionKey = 'rho.browser.session.v1', projectKey = 'rho.browser.project.v1';
-const validHashPages = new Set(['overview', 'studio', 'graph', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins', 'processes']);
+const validHashPages = new Set(['overview', 'studio', 'graph', 'research', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins', 'processes']);
 interface HashAddress {
   project: string | null;
   page: string | null;
@@ -1129,9 +1130,9 @@ function App() {
     } as const;
     const label = labels[kind];
     setCaptureExport({ busy: true, label });
-    const exportPages = new Set(['overview', 'studio', 'graph', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins']);
+    const exportPages = new Set(['overview', 'studio', 'graph', 'research', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins']);
     const exportPage = (studioOpen ? 'studio' : screen === 'plugins' ? 'plugins' : exportPages.has(section) ? section : 'overview') as
-      'overview' | 'studio' | 'graph' | 'skills' | 'review' | 'agent' | 'settings' | 'console' | 'notebook' | 'rho-skills' | 'files' | 'plugins';
+      'overview' | 'studio' | 'graph' | 'research' | 'skills' | 'review' | 'agent' | 'settings' | 'console' | 'notebook' | 'rho-skills' | 'files' | 'plugins';
     const currentPanel = (agentOpen ? 'agent' : notesOpen ? 'notes' : 'none') as 'none' | 'agent' | 'notes';
     const vw = Math.min(2560, Math.max(200, Math.round(innerWidth)));
     const vh = Math.min(1600, Math.max(200, Math.round(innerHeight)));
@@ -1185,6 +1186,7 @@ function App() {
     { key: 'overview', label: 'Overview', icon: 'overview', current: here === 'overview', run: showOverview },
     { key: 'studio', label: 'Studio', icon: 'layout', current: here.startsWith('studio:'), run: studio },
     { key: 'graph', label: 'Graph', icon: 'graph', current: here === 'graph', run: showGraph },
+    { key: 'research', label: 'Research', icon: 'workflow', current: here === 'research', run: () => showSection('research') },
     // The Console and the Notebook are views of a workspace in Studio; a tab that may not arrange one keeps their pages.
     ...(!arrangeable ? [{ key: 'console', label: 'Console', icon: 'prompt', current: here === 'console', run: () => showSection('console') }] satisfies PlaceRow[] : []),
     ...(!arrangeable && hasPlugin('kernel') ? [{ key: 'notebook', label: 'Notebook', icon: 'code', current: here === 'notebook', run: () => showSection('notebook') }] satisfies PlaceRow[] : []),
@@ -1335,7 +1337,7 @@ function App() {
     }
   }
   const appPage = screen === 'processes' ? 'processes' : studioOpen ? 'studio' : screen === 'plugins' ? 'plugins' : screen === 'home' ? 'home' : section;
-  const placeOrder = ['home', 'overview', 'studio', 'graph', 'console', 'notebook', 'skills', 'review', 'plugins', 'processes'];
+  const placeOrder = ['home', 'overview', 'studio', 'graph', 'research', 'console', 'notebook', 'skills', 'review', 'plugins', 'processes'];
   const currentPlaceIdx = Math.max(0, placeOrder.indexOf(appPage));
   const prevPlaceIdx = useRef(currentPlaceIdx);
   const pageDir = currentPlaceIdx === prevPlaceIdx.current ? 0 : currentPlaceIdx > prevPlaceIdx.current ? 1 : -1;
@@ -1484,7 +1486,7 @@ function App() {
           </div>
         </header>}
         <div className="content-row">
-          <main id="main" tabIndex={-1} className={(studioOpen || (screen === 'project' && (section === 'file' || section === 'graph'))) && snapshot ? 'main project-main workspace-main' : 'main'}>
+          <main id="main" tabIndex={-1} className={(studioOpen || (screen === 'project' && (section === 'file' || section === 'graph' || section === 'research'))) && snapshot ? 'main project-main workspace-main' : 'main'}>
             <AnimatePresence initial={false}>
               {noticeEntry && (noticeEntry.projectId === null || (screen === 'project' && noticeEntry.projectId === project?.id)) && <motion.div key="notice" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{noticeEntry.text}</p><button onClick={() => setNotice('')}>Dismiss</button></motion.div>}
               {captureExport && <motion.div key="capture" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className={'offline-bar ' + (captureExport.error ? '' : 'notice-bar capture-export-bar')} role={captureExport.error ? 'alert' : 'status'}>
@@ -1632,6 +1634,7 @@ function App() {
               : section === 'rho-skills' ? <Suspense fallback={<Loading text="Opening Rho Skills…" />}><RhoSkillsPage client={client!} snapshot={snapshot} onProjectSkills={hasPlugin('skills') ? () => showSection('skills') : undefined} onPlugins={plugins} /></Suspense>
               : section === 'graph' ? <Suspense fallback={<Loading text="Opening the graph…" />}><WorkGraph initialResource={graphResource} client={client!} snapshot={snapshot} files={files} agentNow={agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
                   onFollow={() => follow()} onStopFollowing={() => setFollowing(false)} onStudio={layout} workspace={sharedWorkspace} onAbout={about} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense>
+              : section === 'research' ? <Suspense fallback={<Loading text="Opening the research workbench…" />}><ResearchWorkbench key={project.id} client={client!} snapshot={snapshot} notesText={notes.text} onGraph={showGraph} onReview={() => showSection('review')} onOpenFile={showPath} onOpenNotes={!link ? () => showNotes(true) : undefined} onNewConversation={() => talk()} /></Suspense>
               : <Suspense fallback={<Loading text="Opening project…" />}><ProjectOverview key={project.id} section={section} notesText={notes.text} workspace={sharedWorkspace} onExplore={exploreFile} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onOpenNotes={!link ? () => showNotes(true) : undefined} onCompareStaleClaim={claim => compareStaleClaimRef.current(claim)} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
             </motion.div>
           </main>

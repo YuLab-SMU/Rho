@@ -45,10 +45,20 @@ async function inventoryOf(root: string, plan: any) {
 }
 const shown = (relative: string) => relative.split(path.sep).join('/');
 
+function defaultExportDestination(operationId: string) {
+  const windowsDeviceName = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i;
+  const portable = /^[A-Za-z0-9._-]{1,128}$/.test(operationId)
+    && !/[. ]$/.test(operationId)
+    && operationId !== '.'
+    && operationId !== '..'
+    && !windowsDeviceName.test(operationId);
+  return `exports/${portable ? operationId : `run-${digest(operationId).slice(0, 16)}`}`;
+}
+
 export async function exportRun(project: Project, run: Operation, options: ExportOptions) {
   const plan = run.plan as any, source = plan?.source ?? {};
   requireThat(plan && typeof plan.code === 'string', 'condition', 'This run has no retained plan, so there is nothing to export.');
-  const destination = options.destination ?? 'exports/' + run.operationId;
+  const destination = options.destination ?? defaultExportDestination(run.operationId);
   requireThat(!destination.split('/').some(part => ['.rho', '.git', '..'].includes(part)), 'scope', 'Choose an export folder inside the project and outside its internal state.');
   const scriptPath = typeof source.path === 'string' ? source.path : null;
   const buffer = scriptPath && options.documents ? (await options.documents.summaries()).find(d => d.path === scriptPath && d.dirty) : undefined;

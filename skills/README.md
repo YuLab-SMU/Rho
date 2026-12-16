@@ -26,6 +26,10 @@ Agent can follow in a fresh session. Its public id uses the dot form such as
 operations, examples, failure recipes and verification. The body is loaded
 from the neighboring file and its digest is served with the metadata.
 
+`rho.research-workbench` is the first-party research workflow over Rho's shared
+project notes, task map, work graph, run records and review state. It does not
+own a parallel project registry or duplicate Rho's execution records.
+
 The selected Rho-plugins packages use the same layout under each package's
 `skills/` directory. Their `SKILL.md` files are included in the npm package and
 loaded at runtime. A build or package check fails when a declared Skill is not

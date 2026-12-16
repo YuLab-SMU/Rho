@@ -45,6 +45,7 @@ const SECTIONS = {
     'STATUS',
     'HEADLESS',
     'FRONTEND',
+    'RESEARCH-WORKBENCH',
     'TUTORIAL',
     'RELEASE',
     'PLUGIN-AUTHORING',

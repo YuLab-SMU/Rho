@@ -27,7 +27,7 @@ Options:
   --preset NAME             delta|integrity|gallery|empathy (for scan; default: delta)
   --targets LIST            Comma-separated project-relative figure/table paths (for scan)
   --target MODE             live|headless|node (default: live; node forces zero-Chromium fast scan)
-  --page NAME               overview|studio|graph|skills|review|agent|settings|console|notebook|rho-skills|files|plugins|processes
+  --page NAME               overview|studio|graph|research|skills|review|agent|settings|console|notebook|rho-skills|files|plugins|processes
   --workspace ID            Studio composition ID (e.g. workspace)
   --conversation ID         Conversation ID to show in Studio or Agent panel
   --panel MODE              none|agent|notes
@@ -47,7 +47,7 @@ Options:
 
 const validPages = new Set<VisualPage>([
   'overview', 'studio', 'graph', 'skills', 'review', 'agent', 'settings',
-  'console', 'notebook', 'rho-skills', 'files', 'plugins', 'processes',
+  'console', 'notebook', 'rho-skills', 'research', 'files', 'plugins', 'processes',
 ]);
 
 function fail(code: number, message: string): number {

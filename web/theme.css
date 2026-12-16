@@ -754,6 +754,51 @@ body[data-resizing=col] { cursor: col-resize; user-select: none; }
 .intro-lead p { font-size: 16px; font-weight: 600; line-height: 1.4; letter-spacing: -.1px; overflow-wrap: anywhere; }
 .intro-lead small { color: var(--color-meta); font-size: 13px; }
 .conversation-turns { list-style: none; margin: 0; padding: 18px 20px 16px; display: flex; flex-direction: column; gap: 30px; }
+/* Native recursive conversation branches: ancestry, frozen context and returned results. */
+.branch-list-item { width: 100%; min-width: 0; }
+.conversation-branches { min-width: 0; padding: 0 12px; border: 1px solid var(--color-divider); border-radius: 12px; background: var(--color-surface-subtle); }
+.conversation-branches > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; min-height: 38px; color: var(--color-ink); font-size: 12px; list-style: none; cursor: pointer; }
+.conversation-branches > summary::-webkit-details-marker, .branch-context > summary::-webkit-details-marker, .branch-preview > summary::-webkit-details-marker { display: none; }
+.conversation-branches > summary::after { content: ''; width: 6px; height: 6px; margin-left: auto; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
+.conversation-branches[open] > summary::after { transform: rotate(225deg); }
+.conversation-branches > summary span, .conversation-branches > summary b { color: var(--color-meta); font-size: 11px; font-weight: 500; }
+.conversation-branches > summary b { color: var(--color-amber-text); }
+.conversation-branches[open] > summary { border-bottom: 1px solid var(--color-divider); }
+.conversation-branches h4 { margin: 0; color: var(--color-ink); font-size: 12px; font-weight: 600; }
+.branch-parent, .branch-sync, .branch-form, .branch-handoffs, .branch-tree { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--color-divider); }
+.branch-parent > span, .branch-sync p, .branch-form > p, .branch-message, .branch-handoff-card small { margin: 0; color: var(--color-meta); font-size: 11.5px; line-height: 1.5; }
+.branch-parent button, .branch-handoff-card header button { align-self: flex-start; padding: 0; border: 0; background: transparent; color: var(--color-accent); font-size: 12px; text-align: left; cursor: pointer; }
+.branch-sync { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.branch-sync p { flex: 1 1 220px; color: var(--color-amber-text); }
+.branch-context, .branch-preview { min-width: 0; padding: 9px 0; border-bottom: 1px solid var(--color-divider); }
+.branch-context > summary, .branch-preview > summary { color: var(--color-muted); font-size: 11.5px; cursor: pointer; }
+.branch-context p { color: var(--color-meta); font-size: 11px; line-height: 1.5; }
+.branch-context pre, .branch-preview pre { max-height: 220px; overflow: auto; padding: 9px; border-radius: 8px; background: var(--color-well); color: var(--color-muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.branch-refresh { padding-top: 8px; }
+.branch-tree-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; width: calc(100% - var(--branch-depth, 0) * 12px); margin-left: calc(var(--branch-depth, 0) * 12px); padding: 8px 9px; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--color-ink); text-align: left; cursor: pointer; }
+.branch-tree-row:hover { background: var(--color-hover); }
+.branch-tree-row.is-current { border-color: var(--color-accent-line); background: var(--color-accent-soft); }
+.branch-tree-row span, .branch-tree-row small { overflow: hidden; color: var(--color-meta); font-size: 10.5px; text-overflow: ellipsis; white-space: nowrap; }
+.branch-tree-row strong { grid-column: 1 / -1; overflow: hidden; font-size: 12px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
+.branch-form label, .branch-handoff-card label { display: flex; flex-direction: column; gap: 5px; color: var(--color-muted); font-size: 11.5px; }
+.branch-form :is(select, textarea), .branch-handoff-card textarea { width: 100%; min-width: 0; padding: 7px 9px; border: 1px solid var(--color-control-border); border-radius: 8px; background: var(--color-surface); color: var(--color-ink); font: inherit; font-size: 12px; line-height: 1.45; }
+.branch-form textarea, .branch-handoff-card textarea { resize: vertical; }
+.branch-form .small-button, .branch-review-actions .small-button { align-self: flex-start; }
+.branch-preview { border: 0; }
+.branch-handoffs { border-bottom: 0; }
+.branch-handoff-card { display: flex; flex-direction: column; gap: 7px; min-width: 0; padding: 10px; border: 1px solid var(--color-divider); border-radius: 9px; background: var(--color-surface); }
+.branch-handoff-card > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.branch-handoff-card > p { margin: 0; color: var(--color-ink); font-size: 12px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.branch-handoff-card ul { display: flex; flex-direction: column; gap: 3px; margin: 0; padding-left: 16px; color: var(--color-muted); font-size: 10.5px; overflow-wrap: anywhere; }
+.branch-handoff-card blockquote { margin: 0; padding-left: 9px; border-left: 2px solid var(--color-accent-line); color: var(--color-muted); font-size: 11.5px; }
+.branch-status { padding: 2px 7px; border-radius: 999px; background: var(--color-well); color: var(--color-muted); font-size: 10px; }
+.branch-status.is-accepted { background: var(--color-verified-soft); color: var(--color-verified-text); }
+.branch-status.is-stale, .branch-stale { color: var(--color-amber-text); }
+.branch-review-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.branch-message { padding: 9px 0; }
+.branch-error { color: var(--color-failed); }
+.branch-form > p { max-width: 72ch; }
+@container (max-width: 420px) { .branch-tree-row { grid-template-columns: 1fr; } .branch-tree-row strong { grid-column: auto; } .branch-sync { align-items: flex-start; flex-direction: column; } }
 .turn { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .turn-person { align-self: flex-end; max-width: 85%; min-width: 0; }
 .turn-person p { padding: 9px 14px; border-radius: 16px 16px 5px 16px; background: var(--color-well); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }

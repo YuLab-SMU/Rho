@@ -6,7 +6,7 @@ import { when } from './home.js';
 import { useImeGuard } from './platform.js';
 import { ProviderMark } from './brand-marks.js';
 
-export type Section = 'overview' | 'documents' | 'files' | 'agent' | 'settings' | 'sources' | 'file' | 'graph' | 'review' | 'console' | 'notebook' | 'skills' | 'rho-skills';
+export type Section = 'overview' | 'documents' | 'files' | 'agent' | 'settings' | 'sources' | 'file' | 'graph' | 'research' | 'review' | 'console' | 'notebook' | 'skills' | 'rho-skills';
 export interface Entry { path: string; name: string; kind: 'file' | 'folder'; bytes: number; hidden: boolean; modifiedAt?: string }
 export function size(bytes: number) {
   if (bytes < 1024) return bytes + ' B';

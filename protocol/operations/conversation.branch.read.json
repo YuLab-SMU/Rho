@@ -1,0 +1,167 @@
+{
+  "method": "conversation.branch.read",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "conversationId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "turnId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "conversationId"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "anchors": {
+        "items": {
+          "additionalProperties": true,
+          "properties": {
+            "state": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "text": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "turnId": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "turnId",
+            "text",
+            "state"
+          ],
+          "type": "object"
+        },
+        "maxItems": 200,
+        "type": "array"
+      },
+      "branch": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "properties": {
+              "depth": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "goal": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "outputDirectory": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "parentId": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "rootGoal": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "rootId": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "snapshots": {
+                "items": {
+                  "$ref": "shared.json#/definitions/snapshotItem_7d092bac"
+                },
+                "maxItems": 16,
+                "type": "array"
+              }
+            },
+            "required": [
+              "parentId",
+              "rootId",
+              "depth",
+              "rootGoal",
+              "goal",
+              "outputDirectory",
+              "snapshots"
+            ],
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "children": {
+        "$ref": "shared.json#/definitions/children_90fdc560"
+      },
+      "conversation": {
+        "$ref": "shared.json#/definitions/childrenItem_3b42e827"
+      },
+      "incoming": {
+        "$ref": "shared.json#/definitions/incoming_0b8013df"
+      },
+      "limits": {
+        "type": "object"
+      },
+      "outgoing": {
+        "$ref": "shared.json#/definitions/incoming_0b8013df"
+      },
+      "parent": {
+        "anyOf": [
+          {
+            "$ref": "shared.json#/definitions/childrenItem_3b42e827"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "parentMissing": {
+        "type": "boolean"
+      },
+      "parentUpdated": {
+        "type": "boolean"
+      },
+      "preview": {
+        "anyOf": [
+          {
+            "$ref": "shared.json#/definitions/snapshotItem_7d092bac"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "tree": {
+        "$ref": "shared.json#/definitions/children_90fdc560"
+      }
+    },
+    "required": [
+      "conversation",
+      "parentMissing",
+      "parentUpdated",
+      "children",
+      "tree",
+      "anchors",
+      "incoming",
+      "outgoing",
+      "limits"
+    ],
+    "type": "object"
+  },
+  "description": "Read a conversation parent, child tree, source-message anchors, inherited-context preview and result handoffs. This cold read starts no Agent or Notebook."
+}
