@@ -163,7 +163,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
   const modified = useMemo(() => new Map((tools?.files.files ?? []).map(f => [f.path, f.modifiedAt] as const)), [tools?.files.files]);
   const filterChips = useMemo(() => {
     if (!tools?.sources) return [];
-    return sourceRowOrder.map(kind => ({ kind, count: tools.sources![kind]?.length ?? 0 })).filter(item => item.count > 0 || item.kind === filter);
+    return sourceRowOrder.map(kind => ({ kind, count: tools.sources![kind]?.length ?? 0 })).filter(item => item.kind === 'manuscript' || item.count > 0 || item.kind === filter);
   }, [tools?.sources, filter]);
   if (!tools) return outside;
   const rows = (path: string, depth: number, ancestors: ReadonlySet<string>): React.ReactNode[] => {
