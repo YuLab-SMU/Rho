@@ -503,7 +503,13 @@ export class RhoService {
         const skills = [...declared.skills, ...rhoClaudeSkills.filter(s => !seenNames.has(s.name))];
         const hooks = [...declared.hooks];
         const cliScript = fileURLToPath(new URL('./cli.js', import.meta.url));
-        if (graphEnabled && process.env.RHO_DISABLE_WORK_DIGEST !== '1') {
+        // Claude-ACP receives `<rho_work_state_digest>` as a trailing Turn-1 `user` prompt block in
+        // `conversations.ts` rather than a `SessionStart` hook, because Claude Code emits `SessionStart`
+        // `additionalContext` inside a `role: "system"` message that prefix-cached gateways hoist ahead
+        // of `# Environment` and `tools` (~11.4k tokens), busting Turn-1 KV cache on every new session.
+        // External `rho connect` users may still invoke `rho graph digest --hook-json` directly, or opt
+        // in here with `RHO_CLAUDE_SESSION_START_HOOK=1`.
+        if (graphEnabled && process.env.RHO_DISABLE_WORK_DIGEST !== '1' && process.env.RHO_CLAUDE_SESSION_START_HOOK === '1') {
           hooks.push({
             event: 'SessionStart',
             command: { file: process.execPath, args: [cliScript, 'graph', 'digest', '--project', project.root, '--hook-json'] },
@@ -549,7 +555,8 @@ export class RhoService {
       },
       workDigest: async (project, preseededContracts) => {
         const res = await this.workGraph.digest(project, undefined, this.graphPorts(project), preseededContracts);
-        return res.hasPriorWork ? res.digest : '';
+        const hasPathContext = Boolean(project.workspace) || (project.sources ?? []).some(s => s.root !== project.root);
+        return (res.hasPriorWork || hasPathContext) ? res.digest : '';
       },
       changed: async (project, conversationId) => { void this.serial(project.id, () => this.emit(project, 'conversation.changed', conversationId, localBrowserId)).catch(() => {}); },
       turnSettled: async (project) => { await this.workGraph.syncProject(project, this.graphPorts(project)).catch(() => {}); },

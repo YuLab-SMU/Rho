@@ -1445,11 +1445,11 @@ export class Conversations {
       const preseededContracts = (!bareSession && process.env.RHO_DISABLE_MCP_PRESEED !== '1')
         ? (await this.ports.preseedContracts?.(project, grant.principal).catch(() => ({})) ?? {})
         : {};
-      const claudeHasSessionStartHook = c.backend === 'claude-acp' && workGraphEnabled && process.env.RHO_DISABLE_WORK_DIGEST !== '1';
+      const claudeInlineDigest = c.backend === 'claude-acp' && workGraphEnabled && process.env.RHO_DISABLE_WORK_DIGEST !== '1';
       const mcpEnv = [
         { name: 'RHO_AGENT_CONNECTION', value: grant.file },
         ...(!workGraphEnabled ? [{ name: 'RHO_DISABLE_WORK_GRAPH', value: '1' }] : []),
-        ...(claudeHasSessionStartHook ? [{ name: 'RHO_MCP_OMIT_INSTRUCTIONS', value: '1' }] : []),
+        ...(claudeInlineDigest ? [{ name: 'RHO_MCP_OMIT_INSTRUCTIONS', value: '1' }] : []),
       ];
       const mcpServers = [{ name: 'rho', command: process.execPath, args: [fileURLToPath(import.meta.resolve('@rho-workspace/plugin-agent/mcp'))], env: mcpEnv }];
       const { ClaudeAcpConversation, CodexAcpConversation, ClaudeCliConversation, GenericAcpConversation } = await import('@rho-workspace/plugin-agent/conversation');
@@ -1465,17 +1465,18 @@ export class Conversations {
         if (learned) void this.offer(c.backend as Backend, { at: config.at, source: 'conversation', adapter: c.adapter ?? null, options: config.options, omitted: config.omitted }).catch(() => {});
       } };
       // Every session started here is told about the project's shared notes and its section.
-      // Non-Claude ACP backends also receive the `<rho_work_state_digest>` in their appended system instructions
-      // (Claude Code receives it via its SessionStart hook in `--plugin-dir`, avoiding duplication).
+      // Claude-ACP keeps `systemPrompt` byte-identical across sessions (`staticNotesInstructions`)
+      // and receives its dynamic `<rho_work_state_digest>` as a trailing Turn-1 `user` block in `run()`
+      // (avoiding `role: "system"` hoisting above `# Environment` and `tools` on prefix-cached gateways).
       const digestBlock = process.env.RHO_DISABLE_WORK_DIGEST === '1' || !workGraphEnabled || c.backend === 'claude-acp'
         ? ''
         : (await this.ports.workDigest?.(project, preseededContracts).catch(() => '') ?? '');
       const notesBlock = bareSession
         ? ''
-        : claudeHasSessionStartHook
+        : claudeInlineDigest
           ? staticNotesInstructions({ notebook: !!this.ports.notebook?.(), workGraph: workGraphEnabled })
           : notesInstructions(c.id, { notebook: !!this.ports.notebook?.(), workGraph: workGraphEnabled, preseededContracts });
-      const pathsBlock = claudeHasSessionStartHook
+      const pathsBlock = claudeInlineDigest
         ? ''
         : projectPathsInstructions(project, { workGraph: workGraphEnabled, bare: bareSession });
       const instructions = [notesBlock, pathsBlock, digestBlock].filter(Boolean).join('\n\n');
@@ -1613,7 +1614,23 @@ export class Conversations {
           try { return await answer; } finally { this.permissions.delete(key); }
         }
       });
-      const baseUtterance = turn.text + uiContextPrompt(turn.uiContext) + (turn.continuationOf ? '\n\nOriginal task:\n' + c.turns[0].text : '') + (turn.contexts?.length ? '\n\nRead these exact frozen review contexts with context.read before responding: ' + turn.contexts.join(', ') + '. Reply with annotation.reply and explicit result resource versions.' : '');
+      const isFreshClaudeSession = c.backend === 'claude-acp'
+        && !c.acpSessionId
+        && process.env.RHO_CLAUDE_SESSION_START_HOOK !== '1'
+        && process.env.RHO_DISABLE_WORK_GRAPH !== '1'
+        && process.env.RHO_DISABLE_WORK_DIGEST !== '1';
+      let turn1DigestSuffix = '';
+      if (isFreshClaudeSession) {
+        const rawDigest = (await this.ports.workDigest?.(project).catch(() => '') ?? '').trim();
+        const safeConv = c.id.replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 128);
+        if (rawDigest) {
+          turn1DigestSuffix = '\n\n' + rawDigest.replace(/^<rho_work_state_digest\b/, `<rho_work_state_digest session="${safeConv}"`);
+        } else if (process.env.RHO_DISABLE_NOTES_INSTRUCTIONS !== '1') {
+          const pName = project.name ?? path.basename(project.root);
+          turn1DigestSuffix = `\n\n<rho_session_context session="${safeConv}" project="${pName}" root="${project.root}">\nNo prior work lines or open notes yet; treat .rho/ as private host state and do not inspect it (only .rho/scratch/ is writable for temp files).\n</rho_session_context>`;
+        }
+      }
+      const baseUtterance = turn.text + uiContextPrompt(turn.uiContext) + (turn.continuationOf ? '\n\nOriginal task:\n' + c.turns[0].text : '') + (turn.contexts?.length ? '\n\nRead these exact frozen review contexts with context.read before responding: ' + turn.contexts.join(', ') + '. Reply with annotation.reply and explicit result resource versions.' : '') + turn1DigestSuffix;
       const utterance = turn.contextSeed ? turn.contextSeed + '\n\n' + baseUtterance : baseUtterance;
       // The Agent's session ended with its process: after Rho restarts, and on a machine that
       // never ran the session a project was copied from. The messages Rho kept are the record, so
