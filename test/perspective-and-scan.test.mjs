@@ -243,3 +243,85 @@ test('Phase 2: normalizeVisualNote preserves annotation IDs verbatim and normali
   assert.equal(normalizeVisualNote('!!!///'), 'note');
   assert.ok((normalizeVisualNote('a '.repeat(120)) ?? '').length <= 128);
 });
+
+test('Phase 3: CLI-parameterized R/Python/Bash/JS workspace roots fold cleanly and trigger PARTIAL_PROPAGATION', async () => {
+  const { parseScriptAstLineage } = await import('../dist/graph/ast-lineage.js');
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-cli-ast-'));
+  try {
+    const scope = { root: dir };
+    const rStep1 = await parseScriptAstLineage([
+      'args <- commandArgs(trailingOnly = TRUE)',
+      'ws <- if (length(args) >= 1) args[1] else "."',
+      'cfg <- fromJSON(file.path(ws, "configs/active_analysis_config.json"))',
+      'raw <- read.delim(file.path(ws, "data/omics/drugs_raw.tsv"))',
+      'write.table(raw, file.path(ws, "outputs/c1_models/drug_dss_matrix.tsv"))',
+    ].join('\n'), 'r', scope);
+    assert.deepEqual(rStep1.staticReads, ['configs/active_analysis_config.json', 'data/omics/drugs_raw.tsv']);
+    assert.deepEqual(rStep1.staticWrites, ['outputs/c1_models/drug_dss_matrix.tsv']);
+
+    const rStep2 = await parseScriptAstLineage([
+      'args <- commandArgs(trailingOnly = TRUE)',
+      'ws <- ifelse(length(args) >= 1, args[1], ".")',
+      'dss <- read.delim(file.path(ws, "outputs/c1_models/drug_dss_matrix.tsv"))',
+      'writeLines("<svg/>", file.path(ws, "deliverables/volcano.svg"))',
+    ].join('\n'), 'r', scope);
+    assert.deepEqual(rStep2.staticReads, ['outputs/c1_models/drug_dss_matrix.tsv']);
+    assert.deepEqual(rStep2.staticWrites, ['deliverables/volcano.svg']);
+
+    const pySysArgv = await parseScriptAstLineage([
+      'import sys, json, numpy as np, pandas as pd',
+      'from pathlib import Path',
+      'ws = (Path(sys.argv[1]) if len(sys.argv) > 1 else Path(".")).resolve()',
+      'cfg = json.loads((ws / "configs/active_analysis_config.json").read_text())',
+      'adt = np.load(ws / "outputs/c1_norm/adt_normalized.npz")',
+      'pd.DataFrame().to_csv(ws / "outputs/c1_wnn/wnn_clusters.tsv", sep="\\t")',
+    ].join('\n'), 'python', scope);
+    assert.deepEqual(pySysArgv.staticReads, ['configs/active_analysis_config.json', 'outputs/c1_norm/adt_normalized.npz']);
+    assert.deepEqual(pySysArgv.staticWrites, ['outputs/c1_wnn/wnn_clusters.tsv']);
+
+    const pyArgparse = await parseScriptAstLineage([
+      'import argparse, pandas as pd',
+      'from pathlib import Path',
+      'ap = argparse.ArgumentParser()',
+      'ap.add_argument("--workspace", default=".")',
+      'opts = ap.parse_args()',
+      'root = Path(opts.workspace)',
+      'df = pd.read_csv(root / "outputs/c1_wnn/wnn_clusters.tsv")',
+      'df.to_csv(root / "deliverables/summary.csv")',
+    ].join('\n'), 'python', scope);
+    assert.deepEqual(pyArgparse.staticReads, ['outputs/c1_wnn/wnn_clusters.tsv']);
+    assert.deepEqual(pyArgparse.staticWrites, ['deliverables/summary.csv']);
+
+    const shScript = await parseScriptAstLineage([
+      'WS="${1:-.}"',
+      'cat "$WS/outputs/c1_wnn/wnn_clusters.tsv" > "$WS/deliverables/copied.tsv"',
+    ].join('\n'), 'bash', scope);
+    assert.deepEqual(shScript.staticReads, ['outputs/c1_wnn/wnn_clusters.tsv']);
+    assert.deepEqual(shScript.staticWrites, ['deliverables/copied.tsv']);
+
+    // Verify dynamic conditional file choice (non-root fallback) does NOT false-fold
+    const nonRootCond = await parseScriptAstLineage(
+      'p <- if (length(args) >= 1) args[1] else "data/fallback.csv"\nread.csv(p)',
+      'r',
+      scope,
+    );
+    assert.deepEqual(nonRootCond.staticReads, []);
+
+    // Verify PARTIAL_PROPAGATION fires on the CLI-parameterized R DAG when step 1 output is newer than step 2 output
+    const astMap = new Map([
+      ['scripts/02_dss.R', rStep1],
+      ['scripts/04_volcano.R', rStep2],
+    ]);
+    const mtimes = new Map([
+      ['outputs/c1_models/drug_dss_matrix.tsv', 50_000],
+      ['deliverables/volcano.svg', 10_000],
+    ]);
+    const risks = detectPartialPropagationRisks(astMap, mtimes, { settleMs: 2000 });
+    assert.equal(risks.length, 1);
+    assert.equal(risks[0].scriptPath, 'scripts/04_volcano.R');
+    assert.equal(risks[0].upstreamPath, 'outputs/c1_models/drug_dss_matrix.tsv');
+    assert.equal(risks[0].downstreamPath, 'deliverables/volcano.svg');
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

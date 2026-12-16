@@ -7,37 +7,73 @@ class Paths {
   writes = new Set<string>();
   add(kind: 'reads' | 'writes', file?: string) {
     if (!file || file.length > 4096 || /[\0\r\n$*?{}<>|\x60%]|^[~-]|:\/\//.test(file)) return;
-    if (this[kind].size < 4096) this[kind].add(file.replace(/^\.\//, ''));
+    const norm = file.replace(/^(?:\.\/)+/, '');
+    if (norm && norm !== '.' && this[kind].size < 4096) this[kind].add(norm);
   }
   result() { return { reads: [...this.reads], writes: [...this.writes] }; }
 }
 const field = (n: Node, key: string) => n.childForFieldName(key);
 const children = (n: Node | null) => n?.namedChildren.filter((c): c is Node => !!c && c.type !== 'comment') ?? [];
+const isRootDefault = (v?: string) => v !== undefined && /^(?:\.\/?|\s*)$/.test(v);
 
 export function analyzeScript(root: Node, language: 'bash' | 'make' | 'javascript' | 'typescript') {
   const io = new Paths();
   const vars = new Map<string, string>(), phony = new Set<string>();
   // Do not follow command substitution or dynamic expressions. Avoid carrying
-  // local or conditional assignments out of their lexical scope.
+  // local or conditional assignments out of their lexical scope, except CLI/env
+  // workspace-root fallbacks that default to "." (current working directory).
   function literal(n: Node | null, depth = 0): string | undefined {
     if (!n || depth > 12 || n.endIndex - n.startIndex > 4096) return;
     const s = n.text;
     if (n.type === 'identifier') return vars.get(s);
-    if (n.type === 'call_expression' && /^(?:path\.)?join$/.test(field(n, 'function')?.text ?? '')) {
-      const parts = children(field(n, 'arguments')).map(arg => literal(arg, depth + 1));
-      if (parts.length && parts.every(Boolean)) return parts.join('/');
+    if (n.type === 'parenthesized_expression') {
+      const inner = children(n)[0] ?? null;
+      return literal(inner, depth + 1);
     }
-    if (n.type === 'binary_expression' && field(n, 'operator')?.text === '+') {
-      const a = literal(field(n, 'left'), depth+1), b = literal(field(n, 'right'), depth+1);
-      if (a !== undefined && b !== undefined && a.length+b.length <= 4096) return a+b;
+    if (n.type === 'ternary_expression') {
+      const c = literal(field(n, 'consequence'), depth + 1);
+      const a = literal(field(n, 'alternative'), depth + 1);
+      if (c !== undefined && c === a) return c;
+      if ((c === undefined && isRootDefault(a)) || (a === undefined && isRootDefault(c))) return '.';
+      return;
+    }
+    if (n.type === 'call_expression' && /^process\.cwd$/.test(field(n, 'function')?.text ?? '')) {
+      return '.';
+    }
+    if (n.type === 'call_expression' && /^(?:path\.)?(?:join|resolve)$/.test(field(n, 'function')?.text ?? '')) {
+      const parts = children(field(n, 'arguments')).map(arg => literal(arg, depth + 1));
+      if (parts.length && parts.every(p => p !== undefined)) {
+        const cleaned = (parts as string[])
+          .map((p, idx) => (idx === 0 ? p.replace(/^(?:\.\/)+|\/+$/g, '') : p.replace(/^(?:\.\/)+|^\/+|\/+$/g, '')))
+          .filter(p => Boolean(p) && p !== '.');
+        return cleaned.length ? cleaned.join('/') : '.';
+      }
+    }
+    if (n.type === 'binary_expression') {
+      const op = field(n, 'operator')?.text;
+      if (op === '+') {
+        const a = literal(field(n, 'left'), depth + 1), b = literal(field(n, 'right'), depth + 1);
+        if (a !== undefined && b !== undefined && a.length + b.length <= 4096) return a + b;
+      } else if (op === '||' || op === '??') {
+        const a = literal(field(n, 'left'), depth + 1), b = literal(field(n, 'right'), depth + 1);
+        if (a !== undefined && a.length > 0) return a;
+        if (a === undefined && isRootDefault(b)) return '.';
+      }
     }
     if (language === 'make' || language === 'bash') {
       if (/[\x60\\]/.test(s) || n.type === 'command_substitution') return;
       if (s.startsWith("'") && s.endsWith("'")) return s.slice(1,-1);
       const bare = s.startsWith('"') && s.endsWith('"') ? s.slice(1,-1) : s;
       if (/['"]/.test(bare)) return;
-      return bare.replace(language === 'make' ? /\$\((\w+)\)/g : /\$\{(\w+)\}|\$(\w+)/g,
-        (all, a, b) => vars.get(a ?? b) ?? all);
+      return bare.replace(
+        language === 'make' ? /\$\((\w+)\)/g : /\$\{(\w+):-([^}$`"'\\]*)\}|\$\{(\w+)\}|\$(\w+)/g,
+        (all, dName, dFallback, a, b) => {
+          if (dName !== undefined) {
+            return vars.get(dName) ?? (isRootDefault(dFallback) ? '.' : all);
+          }
+          return vars.get(a ?? b) ?? all;
+        },
+      );
     }
     if (n.type === 'string' && !s.includes('\\')) return s.slice(1,-1);
     if (n.type === 'template_string' && !s.includes('\\')) return s.slice(1,-1).replace(/\$\{(\w+)\}/g, (all, name) => vars.get(name) ?? all);

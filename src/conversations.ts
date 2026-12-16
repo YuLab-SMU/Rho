@@ -85,22 +85,34 @@ async function writeConversationJson(file: string, value: unknown) {
 // Auto-Mode safety classifier is unavailable) or when Claude settings explicitly configure dontAsk.
 const OFFICIAL_ANTHROPIC_BASE_RE = /^https:\/\/api\.anthropic\.com(?::443)?(?:\/.*)?$/i;
 
-function readClaudeDefaultMode(cwd?: string, env: NodeJS.ProcessEnv = process.env): string | null {
+function readClaudeSettingsHints(
+  cwd?: string,
+  env: NodeJS.ProcessEnv = process.env,
+): { defaultMode: string | null; baseUrl: string | null } {
   const home = env.HOME || homedir();
   const candidates = [
     ...(cwd ? [path.join(cwd, '.claude', 'settings.local.json'), path.join(cwd, '.claude', 'settings.json')] : []),
     path.join(home, '.claude', 'settings.json'),
   ];
+  let defaultMode: string | null = null;
+  let baseUrl: string | null = null;
   for (const file of candidates) {
     try {
       const parsed = JSON.parse(readFileSync(file, 'utf8'));
-      const mode = parsed?.permissions?.defaultMode;
-      if (typeof mode === 'string' && mode.trim()) return mode.trim();
+      if (defaultMode === null) {
+        const mode = parsed?.permissions?.defaultMode;
+        if (typeof mode === 'string' && mode.trim()) defaultMode = mode.trim();
+      }
+      if (baseUrl === null) {
+        const url = parsed?.env?.ANTHROPIC_BASE_URL;
+        if (typeof url === 'string' && url.trim()) baseUrl = url.trim();
+      }
+      if (defaultMode !== null && baseUrl !== null) break;
     } catch {
       // Missing or unreadable settings file; continue checking lower-precedence files.
     }
   }
-  return null;
+  return { defaultMode, baseUrl };
 }
 
 export function resolveClaudePreferred(
@@ -111,12 +123,13 @@ export function resolveClaudePreferred(
   if (override) {
     return override === 'none' ? {} : { mode: { value: override, replaces: ['default'], fallback: 'acceptEdits' } };
   }
-  const baseUrl = (env.ANTHROPIC_BASE_URL ?? '').trim();
+  const hints = readClaudeSettingsHints(options.cwd, env);
+  const configuredDefault = hints.defaultMode;
+  if (configuredDefault === 'bypassPermissions') return {};
+  const baseUrl = (env.ANTHROPIC_BASE_URL ?? '').trim() || hints.baseUrl || '';
   if (baseUrl && !OFFICIAL_ANTHROPIC_BASE_RE.test(baseUrl)) {
     return { mode: { value: 'acceptEdits', replaces: ['default'] } };
   }
-  const configuredDefault = readClaudeDefaultMode(options.cwd, env);
-  if (configuredDefault === 'bypassPermissions') return {};
   if (configuredDefault === 'dontAsk' || configuredDefault === 'acceptEdits') {
     return { mode: { value: 'acceptEdits', replaces: ['default'] } };
   }

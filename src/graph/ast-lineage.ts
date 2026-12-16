@@ -49,6 +49,7 @@ const R_READ_CALLS = new Set([
   'vroom', 'vroom_lines', 'read_parquet', 'read_feather', 'read_ipc_stream',
   'read_csv_arrow', 'read_json_arrow', 'open_dataset',
   'read_excel', 'read_xls', 'read_xlsx', 'qread', 'readLines', 'Read10X', 'Read10X_h5', 'read_h5ad',
+  'fromJSON', 'read_json', 'read_yaml', 'yaml.load_file',
 ]);
 const R_WRITE_CALLS = new Set([
   'fwrite', 'write.csv', 'write.csv2', 'write.table',
@@ -56,13 +57,14 @@ const R_WRITE_CALLS = new Set([
   'write_rds', 'write_excel_csv', 'saveRDS', 'save', 'vroom_write',
   'write_parquet', 'write_feather', 'write_ipc_stream', 'write_csv_arrow', 'write_dataset',
   'qsave', 'writeLines', 'ggsave', 'png', 'pdf', 'cairo_pdf', 'svg', 'jpeg', 'tiff', 'bmp', 'cat',
+  'write_json', 'write_yaml',
 ]);
 const R_SECOND_ARG_SINKS = new Set([
   'fwrite', 'write.csv', 'write.csv2', 'write.table',
   'write_csv', 'write_csv2', 'write_tsv', 'write_delim', 'write_lines', 'write_file',
   'write_rds', 'write_excel_csv', 'saveRDS', 'vroom_write',
   'write_parquet', 'write_feather', 'write_ipc_stream', 'write_csv_arrow', 'write_dataset',
-  'qsave', 'writeLines',
+  'qsave', 'writeLines', 'write_json', 'write_yaml',
 ]);
 
 const PY_PATH_BUILDERS = new Set(['Path', 'PurePath', 'PurePosixPath', 'join']);
@@ -97,11 +99,29 @@ function scopedConstants(outer: Map<string, string>, node: SyntaxNode) {
   return inner;
 }
 
+const isRootDefault = (v: string | null | undefined): boolean =>
+  v !== null && v !== undefined && /^(?:\.\/?|\s*)$/.test(v);
+
+const stripLeadingDotSlash = (p: string): string => p.replace(/^(?:\.\/)+/, '');
+
 function joinSegments(parts: string[], slashSep = '/'): string {
-  return parts
-    .map((p, idx) => (idx === 0 ? p.replace(/\/+$/, '') : p.replace(/^\/+|\/+$/g, '')))
-    .filter(Boolean)
-    .join(slashSep);
+  if (slashSep !== '/') {
+    return parts
+      .map((p, idx) => (idx === 0 ? p.replace(/\/+$/, '') : p.replace(/^\/+|\/+$/g, '')))
+      .filter(Boolean)
+      .join(slashSep);
+  }
+  const cleaned: string[] = [];
+  for (let idx = 0; idx < parts.length; idx++) {
+    const raw = parts[idx]!;
+    const trimmed = idx === 0
+      ? raw.replace(/^(?:\.\/)+|\/+$/g, '')
+      : raw.replace(/^(?:\.\/)+|^\/+|\/+$/g, '');
+    if (!trimmed || trimmed === '.') continue;
+    cleaned.push(trimmed);
+  }
+  if (cleaned.length > 0) return cleaned.join('/');
+  return parts.some(p => isRootDefault(p)) ? '.' : '';
 }
 
 function unquoteStringNode(node: SyntaxNode): string | null {
@@ -157,16 +177,46 @@ function analyzeRAst(root: SyntaxNode): { reads: string[]; writes: string[] } {
     if (!node || depth > 8) return null;
     if (node.type === 'string') return unquoteStringNode(node);
     if (node.type === 'identifier') return env.get(node.text) ?? null;
-    if (node.type === 'parenthesized_expression') {
+    if (node.type === 'parenthesized_expression' || node.type === 'braced_expression') {
+      if (node.type === 'braced_expression' && node.namedChildCount !== 1) return null;
       for (let i = 0; i < node.namedChildCount; i++) {
         const v = evalRString(node.namedChild(i), depth + 1);
         if (v !== null) return v;
       }
     }
+    if (node.type === 'if_statement') {
+      const cVal = evalRString(node.childForFieldName('consequence'), depth + 1);
+      const aVal = evalRString(node.childForFieldName('alternative'), depth + 1);
+      if (cVal !== null && cVal === aVal) return cVal;
+      if ((cVal === null && isRootDefault(aVal)) || (aVal === null && isRootDefault(cVal))) return '.';
+      return null;
+    }
     if (node.type === 'call') {
       const fn = calleeName(node.childForFieldName('function'));
-      if (!fn || !R_PATH_BUILDERS.has(fn)) return null;
+      if (!fn) return null;
       const args = getCallArgs(node);
+      if (fn === 'getwd') return '.';
+      if ((fn === 'normalizePath' || fn === 'path.expand') && args.length > 0) {
+        const pathArg = args.find(a => a.name === 'path')?.value ?? args[0]!.value;
+        return evalRString(pathArg, depth + 1);
+      }
+      if (fn === 'ifelse' || fn === 'if_else') {
+        const positional = args.filter(a => !a.name).map(a => a.value);
+        const yesNode = args.find(a => a.name === 'yes' || a.name === 'true')?.value ?? positional[1] ?? null;
+        const noNode = args.find(a => a.name === 'no' || a.name === 'false')?.value ?? positional[2] ?? null;
+        const cVal = evalRString(yesNode, depth + 1);
+        const aVal = evalRString(noNode, depth + 1);
+        if (cVal !== null && cVal === aVal) return cVal;
+        if ((cVal === null && isRootDefault(aVal)) || (aVal === null && isRootDefault(cVal))) return '.';
+        return null;
+      }
+      if (fn === 'Sys.getenv') {
+        const positional = args.filter(a => !a.name).map(a => a.value);
+        const unsetNode = args.find(a => a.name === 'unset')?.value ?? positional[1] ?? null;
+        const fb = evalRString(unsetNode, depth + 1);
+        return isRootDefault(fb) ? '.' : null;
+      }
+      if (!R_PATH_BUILDERS.has(fn)) return null;
       let sep = fn === 'paste0' ? '' : fn === 'paste' ? ' ' : '/';
       const positional: SyntaxNode[] = [];
       for (const a of args) {
@@ -177,7 +227,7 @@ function analyzeRAst(root: SyntaxNode): { reads: string[]; writes: string[] } {
           positional.push(a.value);
         }
       }
-      if (!positional.length) return null;
+      if (!positional.length) return fn === 'here' ? '.' : null;
       const evaluated = positional.map(p => evalRString(p, depth + 1));
       if (evaluated.some(v => v === null)) return null;
       const parts = evaluated as string[];
@@ -229,8 +279,9 @@ function analyzeRAst(root: SyntaxNode): { reads: string[]; writes: string[] } {
           chosen = positional[idx]?.value ?? (idx === 1 ? positional[0]?.value ?? null : null);
         }
         const resolved = evalRString(chosen);
-        if (resolved && FILE_PATH_LOOK.test(resolved.replace(/^\.\//, ''))) {
-          (isWrite ? writes : reads).add(resolved.replace(/^\.\//, ''));
+        const clean = resolved ? stripLeadingDotSlash(resolved) : '';
+        if (clean && clean !== '.' && FILE_PATH_LOOK.test(clean)) {
+          (isWrite ? writes : reads).add(clean);
         }
       }
     }
@@ -246,11 +297,14 @@ function analyzeRAst(root: SyntaxNode): { reads: string[]; writes: string[] } {
 
 function analyzePythonAst(root: SyntaxNode): { reads: string[]; writes: string[] } {
   let env = new Map<string, string>();
+  const argparseDefaults = new Map<string, string>();
+  let parsedArgVars = new Set<string>();
   const reads = new Set<string>();
   const writes = new Set<string>();
 
   const recordOpen = (target: string, mode: string) => {
-    const p = target.replace(/^\.\//, '');
+    const p = stripLeadingDotSlash(target);
+    if (!p || p === '.') return;
     if (/[wax+]/.test(mode)) writes.add(p);
     if (mode.includes('+') || !/[wax]/.test(mode)) reads.add(p);
   };
@@ -258,11 +312,36 @@ function analyzePythonAst(root: SyntaxNode): { reads: string[]; writes: string[]
   const evalPyString = (node: SyntaxNode | null, depth = 0): string | null => {
     if (!node || depth > 8) return null;
     if (node.type === 'identifier') return env.get(node.text) ?? null;
+    if (node.type === 'attribute') {
+      const obj = node.childForFieldName('object');
+      const attr = node.childForFieldName('attribute');
+      if (obj?.type === 'identifier' && parsedArgVars.has(obj.text) && attr) {
+        return argparseDefaults.get(attr.text) ?? null;
+      }
+      return null;
+    }
     if (node.type === 'parenthesized_expression') {
       for (let i = 0; i < node.namedChildCount; i++) {
         const v = evalPyString(node.namedChild(i), depth + 1);
         if (v !== null) return v;
       }
+    }
+    if (node.type === 'conditional_expression' && node.namedChildCount >= 3) {
+      const cVal = evalPyString(node.namedChild(0), depth + 1);
+      const aVal = evalPyString(node.namedChild(2), depth + 1);
+      if (cVal !== null && cVal === aVal) return cVal;
+      if ((cVal === null && isRootDefault(aVal)) || (aVal === null && isRootDefault(cVal))) return '.';
+      return null;
+    }
+    if (node.type === 'boolean_operator') {
+      const op = node.children.find(c => !c.isNamed)?.text ?? '';
+      if (op === 'or') {
+        const l = evalPyString(node.childForFieldName('left'), depth + 1);
+        const r = evalPyString(node.childForFieldName('right'), depth + 1);
+        if (l !== null && l.length > 0) return l;
+        if (l === null && isRootDefault(r)) return '.';
+      }
+      return null;
     }
     if (node.type === 'concatenated_string') {
       const parts: string[] = [];
@@ -302,14 +381,35 @@ function analyzePythonAst(root: SyntaxNode): { reads: string[]; writes: string[]
     }
     if (node.type === 'call') {
       const fnNode = node.childForFieldName('function');
+      const isMethod = fnNode?.type === 'attribute';
+      const receiverNode = isMethod ? fnNode.childForFieldName('object') : null;
       const fnName = fnNode?.type === 'identifier'
         ? fnNode.text
-        : fnNode?.type === 'attribute'
+        : isMethod
           ? fnNode.childForFieldName('attribute')?.text ?? null
           : null;
-      if (!fnName || !PY_PATH_BUILDERS.has(fnName)) return null;
+      if (!fnName) return null;
       const argsNode = node.childForFieldName('arguments');
-      if (!argsNode) return null;
+      if (fnName === 'getcwd' || (fnName === 'cwd' && isMethod && receiverNode?.text === 'Path')) return '.';
+      if (isMethod && (fnName === 'resolve' || fnName === 'expanduser' || fnName === 'absolute') && receiverNode) {
+        return evalPyString(receiverNode, depth + 1);
+      }
+      if ((fnName === 'getenv' || (fnName === 'get' && isMethod && (receiverNode?.text === 'environ' || receiverNode?.text === 'os.environ'))) && argsNode) {
+        let fbNode: SyntaxNode | null = null;
+        const pos: SyntaxNode[] = [];
+        for (let i = 0; i < argsNode.namedChildCount; i++) {
+          const ch = argsNode.namedChild(i);
+          if (!ch) continue;
+          if (ch.type === 'keyword_argument') {
+            if (ch.childForFieldName('name')?.text === 'default') fbNode = ch.childForFieldName('value');
+          } else {
+            pos.push(ch);
+          }
+        }
+        const fb = evalPyString(fbNode ?? pos[1] ?? null, depth + 1);
+        return isRootDefault(fb) ? '.' : null;
+      }
+      if (!PY_PATH_BUILDERS.has(fnName) || !argsNode) return null;
       const parts: string[] = [];
       for (let i = 0; i < argsNode.namedChildCount; i++) {
         const arg = argsNode.namedChild(i);
@@ -318,7 +418,7 @@ function analyzePythonAst(root: SyntaxNode): { reads: string[]; writes: string[]
         if (v === null) return null;
         parts.push(v);
       }
-      return parts.length ? joinSegments(parts, '/') : null;
+      return parts.length ? joinSegments(parts, '/') : '.';
     }
     return null;
   };
@@ -326,10 +426,18 @@ function analyzePythonAst(root: SyntaxNode): { reads: string[]; writes: string[]
   const walk = (node: SyntaxNode) => {
     if (node.type === 'function_definition' || node.type === 'lambda' || node.type === 'class_definition') {
       const outer = env;
+      const outerParsed = parsedArgVars;
       env = scopedConstants(outer, node);
+      parsedArgVars = new Set(outerParsed);
+      const parameters = node.childForFieldName('parameters');
+      for (const param of parameters?.namedChildren ?? []) {
+        const name = param?.type === 'identifier' ? param : param?.childForFieldName('name') ?? param?.namedChild(0);
+        if (name) parsedArgVars.delete(name.text);
+      }
       const body = node.childForFieldName('body');
       if (body) walk(body);
       env = outer;
+      parsedArgVars = outerParsed;
       return;
     }
     if (node.type === 'assignment') {
@@ -337,6 +445,14 @@ function analyzePythonAst(root: SyntaxNode): { reads: string[]; writes: string[]
       const right = node.childForFieldName('right');
       if (right) walk(right);
       if (left?.type === 'identifier' && right) {
+        const rightFn = right.type === 'call' ? right.childForFieldName('function') : null;
+        const rightFnName = rightFn?.type === 'attribute' ? rightFn.childForFieldName('attribute')?.text : rightFn?.text;
+        if (rightFnName === 'parse_args' || rightFnName === 'parse_known_args') {
+          parsedArgVars.add(left.text);
+          env.delete(left.text);
+          return;
+        }
+        parsedArgVars.delete(left.text);
         const folded = evalPyString(right);
         if (folded !== null && folded.length < 512 && !/[\r\n\t]/.test(folded)) env.set(left.text, folded);
         else env.delete(left.text);
@@ -367,35 +483,52 @@ function analyzePythonAst(root: SyntaxNode): { reads: string[]; writes: string[]
             positional.push(ch);
           }
         }
-        if (fnName === 'open') {
+        if (fnName === 'add_argument') {
+          const defVal = evalPyString(kwargs.get('default') ?? null);
+          if (isRootDefault(defVal)) {
+            let dest = evalPyString(kwargs.get('dest') ?? null);
+            if (!dest) {
+              for (const p of positional) {
+                const flag = evalPyString(p);
+                if (flag?.startsWith('--')) { dest = flag.replace(/^--+/, '').replace(/-/g, '_'); break; }
+                if (flag && !flag.startsWith('-')) { dest = flag; break; }
+              }
+            }
+            if (dest) argparseDefaults.set(dest, '.');
+          }
+        } else if (fnName === 'open') {
           const moduleOpenReceivers = new Set(['io', 'builtins', 'codecs', 'gzip', 'bz2', 'lzma', 'smart_open']);
           const pathTarget = isMethod && receiverNode && !moduleOpenReceivers.has(receiverNode.text)
             ? evalPyString(receiverNode)
             : null;
-          if (pathTarget && FILE_PATH_LOOK.test(pathTarget.replace(/^\.\//, ''))) {
+          const cleanTarget = pathTarget ? stripLeadingDotSlash(pathTarget) : '';
+          if (cleanTarget && cleanTarget !== '.' && FILE_PATH_LOOK.test(cleanTarget)) {
             const modeNode = kwargs.get('mode') ?? positional[0] ?? null;
             const mode = evalPyString(modeNode) ?? 'r';
-            recordOpen(pathTarget, mode);
+            recordOpen(cleanTarget, mode);
           } else {
             const target = kwargs.get('file') ?? kwargs.get('filename') ?? positional[0] ?? null;
             const modeNode = kwargs.get('mode') ?? positional[1] ?? null;
             const mode = evalPyString(modeNode) ?? 'r';
             const resolved = evalPyString(target);
-            if (resolved && FILE_PATH_LOOK.test(resolved.replace(/^\.\//, ''))) {
-              recordOpen(resolved, mode);
+            const clean = resolved ? stripLeadingDotSlash(resolved) : '';
+            if (clean && clean !== '.' && FILE_PATH_LOOK.test(clean)) {
+              recordOpen(clean, mode);
             }
           }
         } else if (fnName === 'File' && isMethod && receiverNode?.text === 'h5py') {
           const target = kwargs.get('name') ?? positional[0] ?? null;
           const mode = evalPyString(kwargs.get('mode') ?? positional[1] ?? null) ?? 'r';
           const resolved = evalPyString(target);
-          if (resolved && FILE_PATH_LOOK.test(resolved.replace(/^\.\//, ''))) {
-            recordOpen(resolved, mode);
+          const clean = resolved ? stripLeadingDotSlash(resolved) : '';
+          if (clean && clean !== '.' && FILE_PATH_LOOK.test(clean)) {
+            recordOpen(clean, mode);
           }
         } else if ((fnName === 'read_text' || fnName === 'read_bytes' || fnName === 'write_text' || fnName === 'write_bytes') && receiverNode) {
           const resolved = evalPyString(receiverNode);
-          if (resolved && FILE_PATH_LOOK.test(resolved.replace(/^\.\//, ''))) {
-            (fnName.startsWith('write_') ? writes : reads).add(resolved.replace(/^\.\//, ''));
+          const clean = resolved ? stripLeadingDotSlash(resolved) : '';
+          if (clean && clean !== '.' && FILE_PATH_LOOK.test(clean)) {
+            (fnName.startsWith('write_') ? writes : reads).add(clean);
           }
         } else if (PY_READ_CALLS.has(fnName) || PY_WRITE_CALLS.has(fnName)) {
           const isWrite = PY_WRITE_CALLS.has(fnName) && !PY_READ_CALLS.has(fnName);
@@ -412,8 +545,9 @@ function analyzePythonAst(root: SyntaxNode): { reads: string[]; writes: string[]
             target = (isWrite && secondArg ? positional[1] ?? positional[0] : positional[0]) ?? null;
           }
           const resolved = evalPyString(target);
-          if (resolved && FILE_PATH_LOOK.test(resolved.replace(/^\.\//, ''))) {
-            (isWrite ? writes : reads).add(resolved.replace(/^\.\//, ''));
+          const clean = resolved ? stripLeadingDotSlash(resolved) : '';
+          if (clean && clean !== '.' && FILE_PATH_LOOK.test(clean)) {
+            (isWrite ? writes : reads).add(clean);
           }
         }
       }
@@ -436,7 +570,7 @@ export async function parseScriptAstLineage(
 ): Promise<ScriptAstLineage> {
   const contentSha256 = crypto.createHash('sha256').update(code, 'utf8').digest('hex');
   // Parser revisions invalidate the disposable cache without changing source identity.
-  const cacheKey = crypto.createHash('sha256').update('ast-v3:' + language + ':' + contentSha256).digest('hex');
+  const cacheKey = crypto.createHash('sha256').update('ast-v4:' + language + ':' + contentSha256).digest('hex');
   if (store) {
     const cached = store.getScriptAst(cacheKey);
     if (cached && cached.language === language) {

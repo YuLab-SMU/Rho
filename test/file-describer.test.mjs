@@ -178,6 +178,38 @@ test('Phase 0 gateway-aware preferred Claude mode and headless describe policy',
       resolveClaudePreferred({ env: { HOME: tmp }, cwd: tmp }),
       { mode: { value: 'acceptEdits', replaces: ['default'] } },
     );
+    // Third-party gateway configured only in ~/.claude/settings.json env.ANTHROPIC_BASE_URL (without shell env or defaultMode) falls back to acceptEdits
+    const homeOnly = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-p0-home-'));
+    const workOnly = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-p0-work-'));
+    try {
+      await fs.mkdir(path.join(homeOnly, '.claude'), { recursive: true });
+      await fs.writeFile(
+        path.join(homeOnly, '.claude', 'settings.json'),
+        JSON.stringify({ env: { ANTHROPIC_BASE_URL: 'https://gateway.example.local/anthropic' } }),
+      );
+      assert.deepEqual(
+        resolveClaudePreferred({ env: { HOME: homeOnly }, cwd: workOnly }),
+        { mode: { value: 'acceptEdits', replaces: ['default'] } },
+      );
+      // Explicit official ANTHROPIC_BASE_URL in shell env overrides third-party settings.json
+      assert.deepEqual(
+        resolveClaudePreferred({ env: { HOME: homeOnly, ANTHROPIC_BASE_URL: 'https://api.anthropic.com' }, cwd: workOnly }),
+        { mode: { value: 'auto', replaces: ['default'], fallback: 'acceptEdits' } },
+      );
+      // bypassPermissions in settings.json stays untouched even when gateway URL is configured
+      await fs.mkdir(path.join(workOnly, '.claude'), { recursive: true });
+      await fs.writeFile(
+        path.join(workOnly, '.claude', 'settings.local.json'),
+        JSON.stringify({ permissions: { defaultMode: 'bypassPermissions' } }),
+      );
+      assert.deepEqual(
+        resolveClaudePreferred({ env: { HOME: homeOnly }, cwd: workOnly }),
+        {},
+      );
+    } finally {
+      await fs.rm(homeOnly, { recursive: true, force: true });
+      await fs.rm(workOnly, { recursive: true, force: true });
+    }
     // Headless (no live browser, no uiContext, default timers) pauses background LLM file descriptions
     assert.equal(resolveDescribePolicy({ settings: { enabled: true }, env: {}, hasLiveBrowser: false, hasUiContext: false, customTimings: false }), 'facts-only');
     // Live browser uses settle-only batching by default; explicit env overrides always win
