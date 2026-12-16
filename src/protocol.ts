@@ -125,6 +125,7 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
         text: { type: 'string', minLength: 1, maxLength: 16384 },
         changeId,
         replyTo: changeId,
+        resolve: { type: 'boolean' },
       }, ['annotationId', 'text']),
     },
   }, ['projectId', 'changeId', 'title']),

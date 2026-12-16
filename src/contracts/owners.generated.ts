@@ -3801,6 +3801,7 @@ export const ownerContracts: OwnerContractSnapshot = {
             "expectedVersion": { "minimum": 1, "type": "integer" },
             "handoffEpoch": { "minimum": 1, "type": "integer" },
             "replyTo": { "minLength": 1, "type": "string" },
+            "resolve": { "type": "boolean" },
             "resources": _s_e60e39d986,
             "text": { "maxLength": 32768, "minLength": 1, "type": "string" }
           },
@@ -5157,9 +5158,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.5.2",
       "entry": "./contract",
       "entryPath": "@rho-workspace/plugin-annotations/dist/contract.js",
-      "entrySha256": "409719f35103023daeb993d59ad7a48f3749f9a5da654634552667ea37503954",
+      "entrySha256": "de6c385f94b8b2b9b2c05d534ad458d4e99476945998d39d9b9f3415f5a7e6e4",
       "exports": {
-        "inputs": "b5b311a3c6bbc26912a369024db7cd3d7413a1a0d6907956bf0c054b27c0735e",
+        "inputs": "74bdb9763abd9a255a8ebd0db271cb9bc43a0d3e5dec69cd698dd6396874017c",
         "outputs": "7ae2c76e31fddec8963c109596fdcb862108abca05ec0b8e70b5c6b069eb6450"
       }
     },

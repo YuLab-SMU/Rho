@@ -39,6 +39,9 @@
               "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
               "type": "string"
             },
+            "resolve": {
+              "type": "boolean"
+            },
             "text": {
               "maxLength": 16384,
               "minLength": 1,

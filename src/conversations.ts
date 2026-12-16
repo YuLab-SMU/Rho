@@ -1,6 +1,6 @@
 import { projectPath, commandFiles, buildWorkGraph } from './work-graph.js';
 import { isIgnoredProjectEntry, isIgnoredProjectPath } from './project-ignore.js';
-import { notesInstructions, projectNotesPath, projectPathsInstructions } from './project-notes.js';
+import { notesInstructions, projectNotesPath, projectPathsInstructions, staticNotesInstructions } from './project-notes.js';
 import { uiContextPrompt, type UiContext, type UiLocation } from './ui-context.js';
 import { addSpend, describeLimits, describable, fileFacts, figureContext, raster, type Cost, type FileDescription, type MadeStep, type Spend, type Strategy } from './file-describer.js';
 import { agentTurnLimit, displayCommand, toolActivity } from './conversation-presentation.js';
@@ -1472,8 +1472,12 @@ export class Conversations {
         : (await this.ports.workDigest?.(project, preseededContracts).catch(() => '') ?? '');
       const notesBlock = bareSession
         ? ''
-        : notesInstructions(c.id, { notebook: !!this.ports.notebook?.(), workGraph: workGraphEnabled, preseededContracts });
-      const pathsBlock = projectPathsInstructions(project, { workGraph: workGraphEnabled, bare: bareSession });
+        : claudeHasSessionStartHook
+          ? staticNotesInstructions({ notebook: !!this.ports.notebook?.(), workGraph: workGraphEnabled })
+          : notesInstructions(c.id, { notebook: !!this.ports.notebook?.(), workGraph: workGraphEnabled, preseededContracts });
+      const pathsBlock = claudeHasSessionStartHook
+        ? ''
+        : projectPathsInstructions(project, { workGraph: workGraphEnabled, bare: bareSession });
       const instructions = [notesBlock, pathsBlock, digestBlock].filter(Boolean).join('\n\n');
       const hasUiContext = Boolean(c.turns.at(-1)?.uiContext);
       const common = { cwd: project.root, mcpServers, limits: this.limits, sessionId: c.acpSessionId, ...(!c.acpSessionId && c.forkFrom ? { forkFrom: c.forkFrom } : {}), config: c.config, instructions, ...observed };
@@ -1484,7 +1488,14 @@ export class Conversations {
       const driver = c.backend === 'codex-acp'
         ? new CodexAcpConversation({ ...this.config.codexAcp, ...common, codex: this.config.codex })
         : c.backend === 'claude-acp'
-          ? new ClaudeAcpConversation({ preferred: claudePreferred, ...this.config.claudeAcp, ...common, claude: this.binary, plugins: [...this.config.claudeAcp?.plugins ?? [], ...await this.ports.claudePlugins?.(project, { hasUiContext }) ?? []] })
+          ? new ClaudeAcpConversation({
+              preferred: claudePreferred,
+              ...this.config.claudeAcp,
+              env: { ...this.config.claudeAcp?.env, RHO_CONVERSATION_ID: c.id },
+              ...common,
+              claude: this.binary,
+              plugins: [...this.config.claudeAcp?.plugins ?? [], ...await this.ports.claudePlugins?.(project, { hasUiContext }) ?? []],
+            })
           : command
             ? new GenericAcpConversation({ ...common, command })
             : new ClaudeCliConversation({ cwd: project.root, binary: this.binary, sessionId: c.nativeSessionId!, confirmed: c.confirmed, projectName: project.name ?? path.basename(project.root), mcpServers, limits: this.limits, instructions });

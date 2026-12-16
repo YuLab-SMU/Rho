@@ -3822,6 +3822,7 @@ export interface AnnotationReplyInput1 {
   handoffEpoch?: number;
   projectId: string;
   replyTo?: string;
+  resolve?: boolean;
   resources?: RhoSharedResources;
   text?: string;
 }
@@ -5776,6 +5777,7 @@ export interface NotesAppendInput {
     expectedVersion?: number;
     handoffEpoch?: number;
     replyTo?: string;
+    resolve?: boolean;
     text: string;
   }[];
   sections?: {

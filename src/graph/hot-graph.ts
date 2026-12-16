@@ -34,6 +34,7 @@ import {
   formatPerspectiveDigestLines,
   type PersonPerspectiveInput,
   type PerspectiveSummary,
+  type RecordedDigestBaseline,
 } from '../perspective.js';
 
 // L2 In-Memory Property Graph (`graphology` MultiDirectedGraph) + CJK/Code BM25 Search (`MiniSearch`)
@@ -193,6 +194,8 @@ export interface HotGraphExtras {
   workbookProfiles?: ReadonlyMap<string, WorkbookProfile>;
   scriptAst?: ReadonlyMap<string, ScriptAstSummary>;
   diskModifiedMs?: ReadonlyMap<string, number>;
+  artifactDigests?: ReadonlyMap<string, string>;
+  recordedBaselines?: ReadonlyArray<RecordedDigestBaseline>;
   personPerspective?: PersonPerspectiveInput | null;
   filesTruncated?: boolean;
   truncatedDirs?: ReadonlyArray<string>;
@@ -277,6 +280,8 @@ export class HotWorkGraph {
       openNotes: this.openNotes,
       scriptAst: this.scriptAst,
       diskModifiedMs: this.diskModifiedMs,
+      artifactDigests: extras.artifactDigests,
+      recordedBaselines: extras.recordedBaselines,
       unconsumedInputs: unconsumed,
       pendingOperationsCount: this.pendingOperations.length,
       person: extras.personPerspective ?? null,
@@ -730,6 +735,9 @@ export class HotWorkGraph {
       for (const fl of compactFlows.slice(0, 4)) {
         topoLines.push(`⇢ ${fl.from} -> ${fl.to} [${fl.paths.slice(0, 2).join(', ')}]`);
       }
+      const recentClaims = includeMadeInTopo && staleClaimsAll.length === 0 && claimSummaries.length > 0
+        ? claimSummaries.slice(0, 3).map(cs => ({ id: cs.id, kind: cs.kind, preview: clipText(cs.text, 80) }))
+        : undefined;
       for (const sc of staleItems.slice(0, maxStale)) {
         topoLines.push(`⚠ ${sc.id}: "${clipText(sc.preview, 64)}" <= ${sc.stalePaths.join(', ')}`);
       }
@@ -740,7 +748,8 @@ export class HotWorkGraph {
       const nextCursor = this.encodeCursor(offset + linesSlice.length, orderedLines.length, 'overview');
       const hasPerspectiveAlert = this.perspective.person.connected
         || this.perspective.legibility.viewDrift.length > 0
-        || this.perspective.legibility.partialPropagationRisks.length > 0;
+        || this.perspective.legibility.partialPropagationRisks.length > 0
+        || (this.perspective.legibility.protectedAnchorModified?.length ?? 0) > 0;
       const compactPerspective = hasPerspectiveAlert && includeMadeInTopo
         ? {
             person: {
@@ -751,6 +760,7 @@ export class HotWorkGraph {
             },
             ...(this.perspective.legibility.viewDrift.length ? { viewDrift: this.perspective.legibility.viewDrift.slice(0, 2) } : {}),
             ...(this.perspective.legibility.partialPropagationRisks.length ? { partialPropagationRisks: this.perspective.legibility.partialPropagationRisks.slice(0, 2) } : {}),
+            ...(this.perspective.legibility.protectedAnchorModified?.length ? { protectedAnchorModified: this.perspective.legibility.protectedAnchorModified.slice(0, 4) } : {}),
           }
         : undefined;
       return {
@@ -770,6 +780,7 @@ export class HotWorkGraph {
           shown: staleItems.length,
           items: staleItems,
         },
+        ...(recentClaims?.length ? { recentClaims } : {}),
         openTodos,
         ...(openTodosAll.length > openTodos.length ? { totalOpenTodos: openTodosAll.length } : {}),
         totalLines: orderedLines.length,
@@ -1548,6 +1559,18 @@ export class HotWorkGraph {
     for (const sc of staleClaims.slice(0, 3)) {
       const causes = sc.staleFiles.slice(0, 3).map(sf => sf.path).join(', ');
       if (!tryAppend(`STALE ${sc.id}: "${clipText(sc.text, 64)}" [${causes}]`)) break;
+    }
+
+    // Priority 2.5: Inline up to 2 compact finding/choice statements from the latest prior work line
+    // (after stale-claim alerts so stale evidence is never starved) to cut post-digest full-reads.
+    const latestWithSection = sortedActive.find(l => (l.section?.statements?.length ?? 0) > 0);
+    if (latestWithSection) {
+      let keyAdded = 0;
+      for (const s of latestWithSection.section?.statements ?? []) {
+        if ((s.kind === 'finding' || s.kind === 'choice') && keyAdded < 2) {
+          if (tryAppend(`Key (${latestWithSection.id}): ${clipText(s.text, 78)}`)) keyAdded++;
+        }
+      }
     }
 
     // Priority 3: Additional recent active work lines & open To-dos from project-notes.md.

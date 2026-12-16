@@ -380,6 +380,10 @@ export async function graphCli(args: string[]): Promise<number> {
         }).length > 0,
       );
       if (values['hook-json']) {
+        const rawConvId = typeof process.env.RHO_CONVERSATION_ID === 'string'
+          ? process.env.RHO_CONVERSATION_ID.replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 128)
+          : '';
+        const sessionAttr = rawConvId ? ` session="${rawConvId}"` : '';
         let emitEmptyRhoGuard = false;
         if (!res.hasPriorWork && !hasPathContext) {
           const hasRhoStateDir = await fs.stat(path.join(project.root, '.rho')).then(s => s.isDirectory(), () => false);
@@ -388,11 +392,19 @@ export async function graphCli(args: string[]): Promise<number> {
             emitEmptyRhoGuard = entries.some(e => !isIgnoredProjectEntry(e.name, e.isDirectory()));
           }
         }
-        const contextText = (res.hasPriorWork || hasPathContext)
-          ? res.digest
-          : emitEmptyRhoGuard
-            ? `<rho_work_state_digest project="${project.name}" revision="${res.revision}">\nNo prior work lines or open notes yet; treat .rho/ as private host state and do not inspect it.\n</rho_work_state_digest>`
-            : '';
+        let contextText = '';
+        if (res.hasPriorWork || hasPathContext) {
+          contextText = sessionAttr
+            ? res.digest.replace(/^<rho_work_state_digest\b/, `<rho_work_state_digest${sessionAttr}`)
+            : res.digest;
+        } else if (emitEmptyRhoGuard || rawConvId) {
+          const tag = rawConvId ? 'rho_session_context' : 'rho_work_state_digest';
+          const rootPart = rawConvId ? ` root="${project.root}"` : '';
+          const guardLine = emitEmptyRhoGuard
+            ? 'No prior work lines or open notes yet; treat .rho/ as private host state and do not inspect it (only .rho/scratch/ is writable for temp files).'
+            : 'No prior work lines or open notes yet.';
+          contextText = `<${tag}${sessionAttr} project="${project.name}"${rootPart} revision="${res.revision}">\n${guardLine}\n</${tag}>`;
+        }
         process.stdout.write(JSON.stringify(
           contextText
             ? {

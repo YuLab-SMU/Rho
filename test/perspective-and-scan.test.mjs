@@ -321,6 +321,46 @@ test('Phase 3: CLI-parameterized R/Python/Bash/JS workspace roots fold cleanly a
     assert.equal(risks[0].scriptPath, 'scripts/04_volcano.R');
     assert.equal(risks[0].upstreamPath, 'outputs/c1_models/drug_dss_matrix.tsv');
     assert.equal(risks[0].downstreamPath, 'deliverables/volcano.svg');
+    assert.equal(risks[0].kind, 'mtime_skew');
+
+    // Verify Track-2 digest_skew catches stale downstream when mtimes are completely equalized (e.g. git checkout/tar)
+    const equalMtimes = new Map([
+      ['outputs/c1_models/drug_dss_matrix.tsv', 10_000],
+      ['deliverables/volcano.svg', 10_000],
+    ]);
+    assert.equal(detectPartialPropagationRisks(astMap, equalMtimes).length, 0);
+    const hUpS0 = 'a'.repeat(64);
+    const hUpS1 = 'b'.repeat(64);
+    const hDownS0 = 'c'.repeat(64);
+    const hDownS1 = 'd'.repeat(64);
+    const s0Baseline = { files: new Map([['outputs/c1_models/drug_dss_matrix.tsv', hUpS0], ['deliverables/volcano.svg', hDownS0]]), at: 1000 };
+    const digestRisks = detectPartialPropagationRisks(astMap, equalMtimes, {
+      artifactDigests: new Map([['outputs/c1_models/drug_dss_matrix.tsv', hUpS1], ['deliverables/volcano.svg', hDownS0]]),
+      recordedBaselines: [s0Baseline],
+    });
+    assert.equal(digestRisks.length, 1);
+    assert.equal(digestRisks[0].kind, 'digest_skew');
+    assert.equal(digestRisks[0].downstreamPath, 'deliverables/volcano.svg');
+
+    // Consistent converged pair (or rollback to S0) must produce 0 false positives
+    const s1Baseline = { files: new Map([['outputs/c1_models/drug_dss_matrix.tsv', hUpS1], ['deliverables/volcano.svg', hDownS1]]), at: 2000 };
+    assert.equal(detectPartialPropagationRisks(astMap, equalMtimes, {
+      artifactDigests: new Map([['outputs/c1_models/drug_dss_matrix.tsv', hUpS0], ['deliverables/volcano.svg', hDownS0]]),
+      recordedBaselines: [s0Baseline, s1Baseline],
+    }).length, 0);
+    assert.equal(detectPartialPropagationRisks(astMap, equalMtimes, {
+      artifactDigests: new Map([['outputs/c1_models/drug_dss_matrix.tsv', hUpS1], ['deliverables/volcano.svg', hDownS1]]),
+      recordedBaselines: [s0Baseline, s1Baseline],
+    }).length, 0);
+
+    // Verify staticNotesInstructions is byte-identical across calls, <= 2600 B, and carries zero session/path entropy
+    const { staticNotesInstructions } = await import('../dist/project-notes.js');
+    const sA = staticNotesInstructions({ notebook: true, workGraph: true });
+    const sB = staticNotesInstructions({ notebook: true, workGraph: true });
+    assert.equal(sA, sB);
+    assert.ok(Buffer.byteLength(sA, 'utf8') <= 2600, `staticNotesInstructions too large: ${Buffer.byteLength(sA)}B`);
+    assert.doesNotMatch(sA, /Rho session c-|Project working folder \(cwd\):/);
+    assert.match(sA, /ONLY inside `\.rho\/scratch\/`/);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

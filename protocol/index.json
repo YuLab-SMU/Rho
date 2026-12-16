@@ -132,8 +132,8 @@
     "annotation.reply": {
       "summary": "annotation.reply",
       "path": "operations/annotation.reply.json",
-      "bytes": 1343,
-      "sha256": "597a91fbe38e99dfca9022f3b5af5a9601594e141d6e3142401f9bafd1c7b9ac"
+      "bytes": 1397,
+      "sha256": "15834174f4c1c06773ec130ebe1a399dfe25595a5020d00819aa354b9f4d8d21"
     },
     "annotation.update": {
       "summary": "Conditionally update a sticky note thread: resolve or reopen it, pin or unpin its card, record a handoff to an Agent, or edit your own message.",
@@ -732,8 +732,8 @@
     "notes.append": {
       "summary": "Append or update only your own `<!-- rho:session <id> -->` section in project-notes.md through the shared document buffer (zero prior full-file read, preserving human unsaved edits and undo stack), preflighting optional replies and reporting completed writes if a later reply fails.",
       "path": "operations/notes.append.json",
-      "bytes": 4767,
-      "sha256": "95586fecd1b53b906efb41d0e708e9c3f58086b698e16dd0a25103acc8020548"
+      "bytes": 4839,
+      "sha256": "678dbc4ac97f1c6d6c7c49da676294b9bc4bb1671c83bad64bd4cc7a723e1d83"
     },
     "object.read": {
       "summary": "Read a bounded exported JSON object snapshot, not live R memory.",

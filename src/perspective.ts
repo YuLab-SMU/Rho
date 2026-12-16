@@ -47,12 +47,19 @@ export interface ViewDriftWarning {
   reason: string;
 }
 
+export interface RecordedDigestBaseline {
+  files: ReadonlyMap<string, string>;
+  label?: string;
+  at?: number;
+}
+
 export interface PartialPropagationRisk {
   scriptPath: string;
   upstreamPath: string;
   downstreamPath: string;
   upstreamAt: number;
   downstreamAt: number;
+  kind?: 'mtime_skew' | 'digest_skew';
   reason: string;
 }
 
@@ -69,6 +76,7 @@ export interface LegibilityAudit {
   openOrDeferred: string[];
   viewDrift: ViewDriftWarning[];
   partialPropagationRisks: PartialPropagationRisk[];
+  protectedAnchorModified?: string[];
   claimGrounding?: ClaimGroundingSummary;
 }
 
@@ -145,11 +153,19 @@ export function extractPersonPerspective(
 export function detectPartialPropagationRisks(
   scriptAst: ReadonlyMap<string, ScriptAstSummary>,
   diskModifiedMs: ReadonlyMap<string, number>,
-  options: { settleMs?: number; activeModifiedPaths?: ReadonlySet<string>; maxRisks?: number } = {},
+  options: {
+    settleMs?: number;
+    activeModifiedPaths?: ReadonlySet<string>;
+    maxRisks?: number;
+    artifactDigests?: ReadonlyMap<string, string>;
+    recordedBaselines?: ReadonlyArray<RecordedDigestBaseline>;
+  } = {},
 ): PartialPropagationRisk[] {
   const settleMs = options.settleMs ?? 2000;
   const maxRisks = options.maxRisks ?? 8;
-  if (!scriptAst.size || !diskModifiedMs.size) return [];
+  const artifactDigests = options.artifactDigests;
+  const recordedBaselines = options.recordedBaselines ?? [];
+  if (!scriptAst.size || (!diskModifiedMs.size && !artifactDigests?.size)) return [];
 
   // Identify paths produced by any script (intermediate or derived artifacts) or actively written.
   const producedPaths = new Set<string>();
@@ -159,7 +175,8 @@ export function detectPartialPropagationRisks(
 
   // Index known disk paths by normalized full path and unambiguous basename.
   const byBase = new Map<string, string[]>();
-  for (const rel of diskModifiedMs.keys()) {
+  const allKnown = new Set<string>([...diskModifiedMs.keys(), ...(artifactDigests?.keys() ?? [])]);
+  for (const rel of allKnown) {
     const clean = normalizePath(rel);
     const base = clean.split('/').pop() ?? clean;
     byBase.set(base, [...(byBase.get(base) ?? []), clean]);
@@ -167,7 +184,7 @@ export function detectPartialPropagationRisks(
   const resolveDiskPath = (candidate: string): string | null => {
     const clean = normalizePath(candidate);
     if (!clean) return null;
-    if (diskModifiedMs.has(clean)) return clean;
+    if (allKnown.has(clean)) return clean;
     if (!clean.includes('/')) {
       const hits = byBase.get(clean);
       if (hits && hits.length === 1) return hits[0]!;
@@ -175,33 +192,62 @@ export function detectPartialPropagationRisks(
     return null;
   };
 
+  // Pre-normalize recorded baselines for Track-2 digest-skew detection (survives equalized mtimes after git checkout/tar).
+  const normalizedBaselines = recordedBaselines
+    .map(b => {
+      const files = new Map<string, string>();
+      for (const [k, v] of b.files.entries()) {
+        const nk = normalizePath(k);
+        if (nk && v) files.set(nk, v);
+      }
+      return { files, label: b.label, at: b.at ?? 0 };
+    })
+    .filter(b => b.files.size >= 2);
+  const digestOf = (p: string): string | undefined => artifactDigests?.get(p) ?? artifactDigests?.get(normalizePath(p));
+  const checkDigestSkew = (upstream: string, downstream: string): RecordedDigestBaseline | null => {
+    if (!normalizedBaselines.length || !artifactDigests?.size) return null;
+    const curU = digestOf(upstream);
+    const curD = digestOf(downstream);
+    if (!curU || !curD) return null;
+    // If any recorded baseline already observed (curU, curD) together, the pair is consistent (supports rollbacks/branches).
+    let skewed: RecordedDigestBaseline | null = null;
+    for (const b of normalizedBaselines) {
+      const bU = b.files.get(upstream);
+      const bD = b.files.get(downstream);
+      if (!bU || !bD) continue;
+      if (bU === curU && bD === curD) return null;
+      if (bD === curD && bU !== curU) {
+        if (!skewed || (b.at ?? 0) >= (skewed.at ?? 0)) skewed = b;
+      }
+    }
+    return skewed;
+  };
+
   const risks: PartialPropagationRisk[] = [];
   const seen = new Set<string>();
 
   for (const [scriptPath, summary] of scriptAst.entries()) {
+    const normScript = normalizePath(scriptPath);
     const resolvedReads = summary.staticReads
       .map(resolveDiskPath)
       .filter((p): p is string => Boolean(p));
     const resolvedWrites = summary.staticWrites
       .map(resolveDiskPath)
       .filter((p): p is string => Boolean(p));
-    if (!resolvedReads.length || !resolvedWrites.length) continue;
+    if ((!resolvedReads.length && !allKnown.has(normScript)) || !resolvedWrites.length) continue;
 
     for (const upstream of resolvedReads) {
-      // Only flag upstream artifacts that are either produced by another script or modified
-      // in an active work line — avoids false positives on fresh read-only raw input copies.
-      const isDerivedOrActive = producedPaths.has(upstream) || Boolean(options.activeModifiedPaths?.has(upstream));
-      if (!isDerivedOrActive) continue;
       const upAt = diskModifiedMs.get(upstream);
-      if (upAt === undefined) continue;
+      // Track 1 (mtime): only flag upstream artifacts produced by another script or actively written
+      // to avoid false positives on fresh read-only raw input copies.
+      const isDerivedOrActive = producedPaths.has(upstream) || Boolean(options.activeModifiedPaths?.has(upstream));
 
       for (const downstream of resolvedWrites) {
         if (downstream === upstream) continue;
+        const key = `${scriptPath}|${upstream}|${downstream}`;
+        if (seen.has(key)) continue;
         const downAt = diskModifiedMs.get(downstream);
-        if (downAt === undefined) continue;
-        if (upAt > downAt + settleMs) {
-          const key = `${scriptPath}|${upstream}|${downstream}`;
-          if (seen.has(key)) continue;
+        if (isDerivedOrActive && upAt !== undefined && downAt !== undefined && upAt > downAt + settleMs) {
           seen.add(key);
           risks.push({
             scriptPath,
@@ -209,7 +255,47 @@ export function detectPartialPropagationRisks(
             downstreamPath: downstream,
             upstreamAt: upAt,
             downstreamAt: downAt,
+            kind: 'mtime_skew',
             reason: `${upstream} is newer than downstream ${downstream} (linked via ${scriptPath})`,
+          });
+          if (risks.length >= maxRisks) return risks;
+          continue;
+        }
+        // Track 2 (content-digest provenance): detects stale downstream even when mtimes are equalized.
+        const skewBaseline = checkDigestSkew(upstream, downstream);
+        if (skewBaseline) {
+          seen.add(key);
+          risks.push({
+            scriptPath,
+            upstreamPath: upstream,
+            downstreamPath: downstream,
+            upstreamAt: upAt ?? skewBaseline.at ?? 0,
+            downstreamAt: downAt ?? 0,
+            kind: 'digest_skew',
+            reason: `${upstream} content digest changed while downstream ${downstream} remained at its baseline bytes (${scriptPath})`,
+          });
+          if (risks.length >= maxRisks) return risks;
+        }
+      }
+    }
+
+    // Track 2 also checks if the generating script itself changed while its recorded downstream output stayed unchanged.
+    if (allKnown.has(normScript)) {
+      for (const downstream of resolvedWrites) {
+        if (downstream === normScript) continue;
+        const key = `${scriptPath}|${normScript}|${downstream}`;
+        if (seen.has(key)) continue;
+        const skewBaseline = checkDigestSkew(normScript, downstream);
+        if (skewBaseline) {
+          seen.add(key);
+          risks.push({
+            scriptPath,
+            upstreamPath: normScript,
+            downstreamPath: downstream,
+            upstreamAt: diskModifiedMs.get(normScript) ?? skewBaseline.at ?? 0,
+            downstreamAt: diskModifiedMs.get(downstream) ?? 0,
+            kind: 'digest_skew',
+            reason: `${normScript} script digest changed while downstream ${downstream} remained at its baseline bytes`,
           });
           if (risks.length >= maxRisks) return risks;
         }
@@ -217,7 +303,10 @@ export function detectPartialPropagationRisks(
     }
   }
 
-  return risks.sort((a, b) => (b.upstreamAt - b.downstreamAt) - (a.upstreamAt - a.downstreamAt));
+  return risks.sort((a, b) => {
+    const kindDiff = Number(b.kind === 'digest_skew') - Number(a.kind === 'digest_skew');
+    return kindDiff || (b.upstreamAt - b.downstreamAt) - (a.upstreamAt - a.downstreamAt);
+  });
 }
 
 function isFigurePath(p: string): boolean {
@@ -237,11 +326,13 @@ export function buildPerspectiveSummary(options: {
   openNotes: ReadonlyArray<OpenAnnotationSummary>;
   scriptAst: ReadonlyMap<string, ScriptAstSummary>;
   diskModifiedMs: ReadonlyMap<string, number>;
+  artifactDigests?: ReadonlyMap<string, string>;
+  recordedBaselines?: ReadonlyArray<RecordedDigestBaseline>;
   unconsumedInputs: ReadonlyArray<string>;
   pendingOperationsCount: number;
   person?: PersonPerspectiveInput | null;
 }): PerspectiveSummary {
-  const { layers, openNotes, scriptAst, diskModifiedMs, unconsumedInputs, pendingOperationsCount, person } = options;
+  const { layers, openNotes, scriptAst, diskModifiedMs, artifactDigests, recordedBaselines, unconsumedInputs, pendingOperationsCount, person } = options;
 
   const root = layers.nodes.get(layers.root);
   const activeLines = (root?.children ?? [])
@@ -284,7 +375,22 @@ export function buildPerspectiveSummary(options: {
 
   const partialPropagationRisks = detectPartialPropagationRisks(scriptAst, diskModifiedMs, {
     activeModifiedPaths: madeSet,
+    artifactDigests,
+    recordedBaselines,
   });
+
+  const protectedAnchorModified: string[] = [];
+  if (artifactDigests?.size) {
+    for (const n of openNotes) {
+      if ((n.stance ?? n.suggestedStance) !== 'protect' || !n.path || !n.resource?.version) continue;
+      if (!/^[a-f0-9]{64}$/.test(n.resource.version)) continue;
+      const norm = normalizePath(n.path);
+      const cur = artifactDigests.get(norm) ?? artifactDigests.get(n.path);
+      if (cur && cur !== n.resource.version && !protectedAnchorModified.includes(norm)) {
+        protectedAnchorModified.push(norm);
+      }
+    }
+  }
 
   const visiblePanes = person?.panes ?? [];
   const unseenOutputs: string[] = [];
@@ -356,6 +462,7 @@ export function buildPerspectiveSummary(options: {
       openOrDeferred: openOrDeferred.slice(0, 6),
       viewDrift: viewDrift.slice(0, 4),
       partialPropagationRisks: partialPropagationRisks.slice(0, 4),
+      ...(protectedAnchorModified.length ? { protectedAnchorModified } : {}),
       claimGrounding,
     },
   };
@@ -379,7 +486,7 @@ export function formatPerspectiveDigestLines(
   if (hasAudit) {
     lines.push('STANCE=audit: Verify prerequisite data/covariates first; if missing, reply & defer honestly without editing files.');
   } else if (hasProtect) {
-    lines.push('STANCE=protect: Anchored baseline/branch is read-only; preserve its bytes intact.');
+    lines.push('STANCE=protect: Anchored baseline/branch is read-only; preserve its bytes intact. If you find a genuine data/figure defect, do NOT edit protected files—report the exact discrepancy via annotation.reply/notes.append for the person to decide.');
   } else if (hasCompare) {
     lines.push('STANCE=compare: Compare versions/modalities read-only and explain discrepancies before overwriting.');
   }
@@ -404,7 +511,11 @@ export function formatPerspectiveDigestLines(
 
   // 4. Partial-propagation alert (upstream artifact newer than downstream AST-dependent artifact).
   for (const risk of perspective.legibility.partialPropagationRisks.slice(0, 2)) {
-    lines.push(`PARTIAL_PROPAGATION: ${risk.upstreamPath} is newer than downstream ${risk.downstreamPath} (${risk.scriptPath}) — verify downstream is not stale S0.`);
+    if (risk.kind === 'digest_skew') {
+      lines.push(`PARTIAL_PROPAGATION: ${risk.upstreamPath} digest changed while downstream ${risk.downstreamPath} is unchanged (${risk.scriptPath}) — verify downstream is not stale.`);
+    } else {
+      lines.push(`PARTIAL_PROPAGATION: ${risk.upstreamPath} is newer than downstream ${risk.downstreamPath} (${risk.scriptPath}) — verify downstream is not stale S0.`);
+    }
   }
 
   return lines;

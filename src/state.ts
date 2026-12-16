@@ -15,6 +15,7 @@ Rho keeps this project's own state here: Notebook sessions, cells and figures, k
 files, conversations and layouts. These files are internal host storage and change between versions;
 do not parse \`.rho/rho/*\`, \`.rho/plugins/*\`, or \`.rho/cache/*\` (e.g. via \`cat\`, \`sqlite3\`, or scripts)
 as project data, exclude \`.rho/\` from \`find\`/\`grep\` scans, and never edit these files directly.
+Use only \`.rho/scratch/\` for disposable temporary files; never create files directly in the \`.rho/\` root.
 
 The person sees this folder in Rho, a workspace in their web browser. To open it there:
 

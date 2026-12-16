@@ -47,7 +47,7 @@ import { DEFAULT_DIGEST_TOKENS, HotWorkGraph, type GraphReadInput, type PendingM
 import { reconcileNotesLedger, type MakerTouchCandidate } from './notes-ledger.js';
 import { WorkGraphSqliteStore, type NormalizedTurnRow } from './sqlite-store.js';
 import { profileTabularFile, profileXlsxFile, type TableProfile, type WorkbookProfile } from './table-profile.js';
-import type { PersonPerspectiveInput, PerspectiveSummary } from '../perspective.js';
+import type { PersonPerspectiveInput, PerspectiveSummary, RecordedDigestBaseline } from '../perspective.js';
 
 // WorkLayersService:
 // Read-only, zero-process-wakeup graph service backing `/api/v2/graph.read`,
@@ -920,6 +920,51 @@ export class WorkLayersService {
       }
     }
 
+    // Collect durable content-digest baselines from claims-ledger.json & captured turn evidence
+    // so Track-2 partial-propagation detection survives equalized mtimes (e.g. git checkout/tar).
+    const recordedBaselines: RecordedDigestBaseline[] = [];
+    const baselineTrackedPaths = new Set<string>();
+    const isSha256 = (s: unknown): s is string => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
+    for (const row of entry.ledger.listClaimLedger()) {
+      try {
+        const parsed = JSON.parse(row.boundResourcesJson);
+        if (!parsed || typeof parsed !== 'object') continue;
+        const files = new Map<string, string>();
+        for (const [rel, val] of Object.entries(parsed as Record<string, any>)) {
+          const sha = isSha256(val?.sha256) ? val.sha256
+            : isSha256(val?.kept?.resource?.version) ? val.kept.resource.version
+            : isSha256(val?.resource?.version) ? val.resource.version
+            : null;
+          if (sha) {
+            files.set(rel, sha);
+            baselineTrackedPaths.add(rel);
+          }
+        }
+        if (files.size >= 2) recordedBaselines.push({ files, label: `claim:${row.claimId}`, at: row.substantiveAt });
+      } catch { /* malformed entry ignored */ }
+    }
+    for (const gt of mergedWithTerminal) {
+      const files = new Map<string, string>();
+      for (const rec of gt.turn.evidence?.records ?? []) {
+        const lastSnap = rec.snapshots?.at(-1);
+        const sha = lastSnap?.resource?.version;
+        if (isSha256(sha)) {
+          files.set(rec.path, sha);
+          baselineTrackedPaths.add(rec.path);
+        }
+      }
+      if (files.size >= 2) {
+        const at = Date.parse(String(gt.turn.endedAt ?? gt.turn.sentAt ?? ''));
+        recordedBaselines.push({ files, label: `turn:${gt.conversationId}/${gt.turn.id}`, at: Number.isFinite(at) ? at : 0 });
+      }
+    }
+    // Also hash open STANCE=protect anchored files so LegibilityAudit can detect protected-anchor drift.
+    for (const n of openNotes) {
+      if ((n.stance ?? n.suggestedStance) === 'protect' && n.path) {
+        baselineTrackedPaths.add(n.path.replace(/^\.?\//, ''));
+      }
+    }
+
     const diskModifiedMap = new Map<string, number>();
     const diskSigMap = new Map<string, string>();
     const contentHashMap = new Map<string, string>();
@@ -959,10 +1004,14 @@ export class WorkLayersService {
           if (wb) workbookProfiles.set(wf.path, wb);
         }
       }
-      // Compute bounded content SHA-256 on demand for files mentioned in project-notes.md
-      // so claim freshness survives cache rebuilds and ignores mtime-only touches.
+      // Compute bounded content SHA-256 on demand for files mentioned in project-notes.md,
+      // referenced in durable digest baselines, or anchored by STANCE=protect notes.
       const baseName = path.basename(wf.path);
-      if (notesText && wf.path !== projectNotesPath && wf.bytes <= MAX_CLAIM_HASH_BYTES && (notesText.includes(wf.path) || notesText.includes(baseName))) {
+      const shouldHash = wf.path !== projectNotesPath && wf.bytes <= MAX_CLAIM_HASH_BYTES && (
+        baselineTrackedPaths.has(wf.path)
+        || (Boolean(notesText) && (notesText.includes(wf.path) || notesText.includes(baseName)))
+      );
+      if (shouldHash) {
         const cached = entry.fileHashCache.get(wf.path);
         if (cached && cached.sig === sig) {
           contentHashMap.set(wf.path, cached.sha256);
@@ -1028,6 +1077,8 @@ export class WorkLayersService {
         workbookProfiles,
         scriptAst,
         diskModifiedMs: diskModifiedMap,
+        artifactDigests: contentHashMap,
+        recordedBaselines,
         personPerspective,
         filesTruncated: walk.filesTruncated,
         truncatedDirs: walk.truncatedDirs,
