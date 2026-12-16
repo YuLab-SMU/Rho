@@ -2504,6 +2504,284 @@
       ],
       "type": "object"
     },
+    "childrenItem_3b42e827": {
+      "additionalProperties": true,
+      "properties": {
+        "adapter": {
+          "$ref": "shared.json#/definitions/adapter_b21772e6"
+        },
+        "agentTitle": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "backend": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "branch": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "depth": {
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                "goal": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "outputDirectory": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "parentId": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "parentTurnId": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "rootId": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "parentId",
+                "rootId",
+                "depth",
+                "parentTurnId",
+                "goal",
+                "outputDirectory"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "client": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "config": {
+          "$ref": "shared.json#/definitions/choicesEntry_5b52447b"
+        },
+        "conversationId": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "costUsd": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "createdAt": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "lastAt": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "model": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "copyOf": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "mode": {
+                  "enum": [
+                    "native",
+                    "context-fork"
+                  ]
+                },
+                "producer": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "where": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "producer",
+                "where"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "principal": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "sessionId": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "enum": [
+            "idle",
+            "running",
+            "completed",
+            "failed",
+            "stopped",
+            "unknown"
+          ]
+        },
+        "title": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "trashedAt": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "turnLimit": {
+          "type": "boolean"
+        },
+        "turns": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "updatedAt": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "usage": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "properties": {
+                "cost": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "properties": {
+                        "amount": {
+                          "type": "number"
+                        },
+                        "currency": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "amount",
+                        "currency"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "size": {
+                  "minimum": 0,
+                  "type": "number"
+                },
+                "used": {
+                  "minimum": 0,
+                  "type": "number"
+                }
+              },
+              "required": [
+                "used",
+                "size",
+                "cost"
+              ],
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "version": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "waitingPermission": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "conversationId",
+        "title",
+        "client",
+        "principal",
+        "createdAt",
+        "updatedAt",
+        "version",
+        "turns",
+        "state",
+        "lastAt"
+      ],
+      "type": "object"
+    },
+    "children_90fdc560": {
+      "items": {
+        "$ref": "shared.json#/definitions/childrenItem_3b42e827"
+      },
+      "maxItems": 64,
+      "type": "array"
+    },
     "choicesEntry_5b52447b": {
       "additionalProperties": {
         "anyOf": [
@@ -2849,239 +3127,6 @@
         "enabled"
       ],
       "type": "object"
-    },
-    "conversation_0c3b11ed": {
-      "additionalProperties": true,
-      "properties": {
-        "adapter": {
-          "$ref": "shared.json#/definitions/adapter_b21772e6"
-        },
-        "agentTitle": {
-          "anyOf": [
-            {
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "backend": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "client": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "config": {
-          "$ref": "shared.json#/definitions/choicesEntry_5b52447b"
-        },
-        "conversationId": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "costUsd": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "createdAt": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "lastAt": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "model": {
-          "anyOf": [
-            {
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "origin": {
-          "anyOf": [
-            {
-              "additionalProperties": true,
-              "properties": {
-                "copyOf": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "mode": {
-                  "enum": [
-                    "native",
-                    "context-fork"
-                  ]
-                },
-                "producer": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "where": {
-                  "minLength": 1,
-                  "type": "string"
-                }
-              },
-              "required": [
-                "producer",
-                "where"
-              ],
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "principal": {
-          "anyOf": [
-            {
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "sessionId": {
-          "anyOf": [
-            {
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "state": {
-          "enum": [
-            "idle",
-            "running",
-            "completed",
-            "failed",
-            "stopped",
-            "unknown"
-          ]
-        },
-        "title": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "trashedAt": {
-          "anyOf": [
-            {
-              "minLength": 1,
-              "type": "string"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "turnLimit": {
-          "type": "boolean"
-        },
-        "turns": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "updatedAt": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "usage": {
-          "anyOf": [
-            {
-              "additionalProperties": true,
-              "properties": {
-                "cost": {
-                  "anyOf": [
-                    {
-                      "additionalProperties": true,
-                      "properties": {
-                        "amount": {
-                          "type": "number"
-                        },
-                        "currency": {
-                          "minLength": 1,
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "amount",
-                        "currency"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
-                },
-                "size": {
-                  "minimum": 0,
-                  "type": "number"
-                },
-                "used": {
-                  "minimum": 0,
-                  "type": "number"
-                }
-              },
-              "required": [
-                "used",
-                "size",
-                "cost"
-              ],
-              "type": "object"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "version": {
-          "minimum": 0,
-          "type": "integer"
-        },
-        "waitingPermission": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "conversationId",
-        "title",
-        "client",
-        "principal",
-        "createdAt",
-        "updatedAt",
-        "version",
-        "turns",
-        "state",
-        "lastAt"
-      ],
-      "type": "object"
-    },
-    "conversations_0ab5b226": {
-      "items": {
-        "$ref": "shared.json#/definitions/conversation_0c3b11ed"
-      },
-      "maxItems": 64,
-      "type": "array"
     },
     "copy_74eadcae": {
       "additionalProperties": false,
@@ -3731,14 +3776,14 @@
       ],
       "type": "object"
     },
-    "decideOutput_5c6884ab": {
+    "decideOutput_6f2ead4a": {
       "additionalProperties": true,
       "properties": {
         "conversation": {
-          "$ref": "shared.json#/definitions/conversation_0c3b11ed"
+          "$ref": "shared.json#/definitions/childrenItem_3b42e827"
         },
         "turn": {
-          "$ref": "shared.json#/definitions/turn_113c1261"
+          "$ref": "shared.json#/definitions/turn_262e61d3"
         }
       },
       "required": [
@@ -5228,6 +5273,204 @@
         ],
         "type": "object"
       },
+      "type": "array"
+    },
+    "incomingItem_148c2dfc": {
+      "additionalProperties": true,
+      "properties": {
+        "changeId": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "decisions": {
+          "items": {
+            "additionalProperties": true,
+            "properties": {
+              "at": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "by": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "changeId": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "decision": {
+                "enum": [
+                  "accepted",
+                  "needs-changes"
+                ]
+              },
+              "note": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "requestDigest": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "supersedes": {
+                "anyOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "changeId",
+              "requestDigest",
+              "decision",
+              "note",
+              "by",
+              "at",
+              "supersedes"
+            ],
+            "type": "object"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
+        "evidence": {
+          "items": {
+            "additionalProperties": true,
+            "properties": {
+              "bytes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "path": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "sha256": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "current",
+                  "changed",
+                  "missing",
+                  "unreadable"
+                ]
+              }
+            },
+            "required": [
+              "path",
+              "sha256",
+              "bytes",
+              "state"
+            ],
+            "type": "object"
+          },
+          "maxItems": 8,
+          "type": "array"
+        },
+        "freshness": {
+          "enum": [
+            "current",
+            "stale"
+          ]
+        },
+        "id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "parentId": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "requestDigest": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "sourceAdvanced": {
+          "type": "boolean"
+        },
+        "sourceConversationId": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "sourceDigest": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "sourceState": {
+          "enum": [
+            "current",
+            "changed",
+            "missing"
+          ]
+        },
+        "sourceTitle": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "sourceTurnId": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "accepted",
+            "needs-changes"
+          ]
+        },
+        "submittedAt": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "submittedBy": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "summary": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "changeId",
+        "requestDigest",
+        "parentId",
+        "sourceConversationId",
+        "sourceTitle",
+        "sourceTurnId",
+        "sourceDigest",
+        "summary",
+        "evidence",
+        "submittedAt",
+        "submittedBy",
+        "decisions",
+        "status",
+        "sourceState",
+        "sourceAdvanced",
+        "freshness"
+      ],
+      "type": "object"
+    },
+    "incoming_0b8013df": {
+      "items": {
+        "$ref": "shared.json#/definitions/incomingItem_148c2dfc"
+      },
+      "maxItems": 64,
       "type": "array"
     },
     "inputs_9352b0ea": {
@@ -6926,11 +7169,12 @@
       ],
       "type": "object"
     },
-    "page_134d8b9c": {
+    "page_cc9eb6d8": {
       "enum": [
         "overview",
         "studio",
         "graph",
+        "research",
         "skills",
         "review",
         "agent",
@@ -9169,15 +9413,31 @@
       "maxItems": 128,
       "type": "array"
     },
-    "restoreOutput_6adeb072": {
+    "restoreOutput_23923f04": {
       "additionalProperties": true,
       "properties": {
         "conversation": {
-          "$ref": "shared.json#/definitions/conversation_0c3b11ed"
+          "$ref": "shared.json#/definitions/childrenItem_3b42e827"
         }
       },
       "required": [
         "conversation"
+      ],
+      "type": "object"
+    },
+    "reviewOutput_bb878ef6": {
+      "additionalProperties": true,
+      "properties": {
+        "conversation": {
+          "$ref": "shared.json#/definitions/childrenItem_3b42e827"
+        },
+        "handoff": {
+          "$ref": "shared.json#/definitions/incomingItem_148c2dfc"
+        }
+      },
+      "required": [
+        "conversation",
+        "handoff"
       ],
       "type": "object"
     },
@@ -10305,6 +10565,69 @@
       },
       "type": "array"
     },
+    "snapshotItem_7d092bac": {
+      "additionalProperties": true,
+      "properties": {
+        "at": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "by": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "changeId": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "context": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "hash": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "parentConversationId": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "parentTitle": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "parentTurnId": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "parentVersion": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "requestDigest": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "sourceDigest": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "changeId",
+        "requestDigest",
+        "at",
+        "by",
+        "parentConversationId",
+        "parentTitle",
+        "parentVersion",
+        "parentTurnId",
+        "sourceDigest",
+        "context",
+        "hash"
+      ],
+      "type": "object"
+    },
     "sort_2fa04ee9": {
       "additionalProperties": false,
       "properties": {
@@ -10783,9 +11106,45 @@
       ],
       "type": "object"
     },
-    "turn_113c1261": {
+    "turn_262e61d3": {
       "additionalProperties": true,
       "properties": {
+        "branchContext": {
+          "additionalProperties": true,
+          "properties": {
+            "acceptedHandoffs": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "excludedHandoffs": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "snapshotHash": {
+              "anyOf": [
+                {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "snapshotHash",
+            "acceptedHandoffs",
+            "excludedHandoffs"
+          ],
+          "type": "object"
+        },
         "by": {
           "minLength": 1,
           "type": "string"

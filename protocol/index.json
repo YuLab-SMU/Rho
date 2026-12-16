@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 308468,
-    "sha256": "393ac72f24a4a07bcab329dfad5f13784f4c557b145a87d49a753ed2ab29b27d"
+    "bytes": 316932,
+    "sha256": "af268419d15df12bb5b52c8a058f42c887629db08b07377d5b4d931cdea7510c"
   },
   "operations": {
     "action.cancel": {
@@ -205,7 +205,7 @@
       "summary": "Person at this machine only: capture the current Rho screen (PNG) or replay a recorded conversation (GIF, MP4, WebM or PNG) strictly read-only into a new project folder under exports/captures/<exportId> with a redacted capture-manifest.json. Starts no R/Python session or Core Host and never overwrites an existing export folder.",
       "path": "operations/capture.export.json",
       "bytes": 4457,
-      "sha256": "f61fad5a9ae43f776c61a6907e29e3a4b0a53a49e5280f3958701111993b5a97"
+      "sha256": "44d6bf9d6beb071437f3238a9c5fb39319e32a4191ed0020617cd3273ca00379"
     },
     "composition.apply": {
       "summary": "composition.apply",
@@ -345,17 +345,29 @@
       "bytes": 692,
       "sha256": "74e3b39dead4a0996d9f9cc2ca4affc23bad243bcbd1c9993e78b76396707332"
     },
+    "conversation.branch.read": {
+      "summary": "Read a conversation parent, child tree, source-message anchors, inherited-context preview and result handoffs. This cold read starts no Agent or Notebook.",
+      "path": "operations/conversation.branch.read.json",
+      "bytes": 3992,
+      "sha256": "6a417edeed417b280775bc84b280e71190f81fd42c1bcab2e64a558cb2ad3025"
+    },
+    "conversation.branch.sync": {
+      "summary": "Record a new bounded, immutable parent-context snapshot for future messages in this child conversation. Existing turns and the Agent session are not rewritten.",
+      "path": "operations/conversation.branch.sync.json",
+      "bytes": 1419,
+      "sha256": "da4473492ef18d9aebdb45b73ed4a371b005732a4a1dc922ef6cdf1a8fa6d655"
+    },
     "conversation.configure": {
       "summary": "Person at this machine only: change one setting the Agent offers (model, effort, mode…) for the next messages of a conversation started in Rho. An open session changes now; otherwise the choice is applied when the session next opens. Refused while a message is being answered.",
       "path": "operations/conversation.configure.json",
       "bytes": 1557,
-      "sha256": "ae9654f06a1397b428a04f8c395a74d503a185e680b5db12107ca8c094233515"
+      "sha256": "d324ba0af4b45aadc64ca8730b0713c24974d40bf2d8d9d217b414a62b385048"
     },
     "conversation.decide": {
       "summary": "Person at this machine only: say to use an answer, or that it needs changes and why. The decision holds for the file versions that message kept when it was given and says nothing of later versions. Optional basis on accepted decisions separates verified (checks passed) from understood (mechanism/reasoning endorsed); optional falsifier records what would change the person's mind. Accepting does not prove unrecorded understanding. A new decision supersedes the one before; none is removed. Refused while the Agent is still answering.",
       "path": "operations/conversation.decide.json",
       "bytes": 1681,
-      "sha256": "90bf9008e16985d94da0a5393d7747647372b7b0a323d98b7ab1a9df1dd4b4ac"
+      "sha256": "de20fb3f3583a1c9c0cf1e1736e8db472ced72d0a97c988146adc35478f44e8c"
     },
     "conversation.delete": {
       "summary": "Person at this machine only: delete Rho's record of a conversation in the trash. The Agent's own session files are not touched. Repeating the request that started it is then refused.",
@@ -363,35 +375,47 @@
       "bytes": 630,
       "sha256": "0e1cfc44717dac6f56e4f7128f2d4d695d3edd9e9ac0513f6538021ebec20f96"
     },
+    "conversation.handoff.review": {
+      "summary": "Record an explicit parent decision on a child result handoff. Acceptance requires the source message and referenced file hashes to remain current. Does not start an Agent turn.",
+      "path": "operations/conversation.handoff.review.json",
+      "bytes": 1255,
+      "sha256": "d1a409dbfdddbbd81d98c852fec9c48979b9fbe94a3290a521fc0dc6ec3e3d93"
+    },
+    "conversation.handoff.submit": {
+      "summary": "Return a settled child message and bounded summary to the direct parent conversation, with optional project-relative file paths bound to SHA-256 versions. Does not start a parent Agent turn.",
+      "path": "operations/conversation.handoff.submit.json",
+      "bytes": 1406,
+      "sha256": "b63af9730c97ac9f46e032221682fa09f2a3ce1b0d6b0b172f81ed8e5634c4f4"
+    },
     "conversation.list": {
       "summary": "Person at this machine only: list the conversations started in Rho in this project, or those in its trash, with each one's Agent, last model, choices and reported usage. Reading starts nothing.",
       "path": "operations/conversation.list.json",
-      "bytes": 809,
-      "sha256": "aa98b56d6be51a45372faa4c9fbeb897cabc5eb544b72d475c9baf9f5821abb3"
+      "bytes": 804,
+      "sha256": "82b724cb9d2e866644e009fa937c1c54aeee0e5a610c32157080b6dbef39ebee"
     },
     "conversation.permission": {
       "summary": "Person at this machine only: record an offered choice for a pending Agent permission request. The original request identity is retained; repeated identical choices do not respond twice.",
       "path": "operations/conversation.permission.json",
       "bytes": 1084,
-      "sha256": "b8492059d7364296ce5d774acfcae2b8326cb0028506d3b4ce680a9ded70c2b5"
+      "sha256": "9538cef70b88635317267c804f3b9ad27f656719df4e50895f4b0eb0efe4b234"
     },
     "conversation.read": {
       "summary": "Read a conversation started in Rho: the person's messages, the Agent's visible text and tool steps, and how each message ended. Reading starts and resumes nothing.",
       "path": "operations/conversation.read.json",
       "bytes": 1458,
-      "sha256": "404932abed768b7bb7fe9f33ab25fd22d0fdbd35ce56b4e87b1403d12f323d84"
+      "sha256": "cf50219e7cb97c96c1f3da2f5d9ecf577e8560001782f91cf6b1850f98fec728"
     },
     "conversation.restore": {
       "summary": "Person at this machine only: return a conversation from the trash to the project's conversations, within the project's conversation limit.",
       "path": "operations/conversation.restore.json",
       "bytes": 369,
-      "sha256": "8799c8a03b78735e2edd88668337ad45790f90c1ba26e5f557dfba9a58e69b53"
+      "sha256": "cbb19e6b52bff0beae0a27df2255856aa3ff738921863e79cde16f7abb0635d0"
     },
     "conversation.send": {
       "summary": "Person at this machine only: send the next message to a conversation started in Rho. A continuationOf links a new message to the latest confirmed Agent turn-limit stop; the original request is not resent. Refused while the previous message is being answered. A repeated changeId with the same input returns the original message.",
       "path": "operations/conversation.send.json",
       "bytes": 1463,
-      "sha256": "72c4cb6107e5597d986a4769b5673c36392a2ca06942054ee8e3024ad122ccf0"
+      "sha256": "daa3a09a1950b72dba5de62fc049ea1059d3ef0713f733cb92f8f32eea22ada9"
     },
     "conversation.settings.check": {
       "summary": "Person at this machine only: start the chosen Agent in this project to read the settings it offers, then remove that session and end the process. No message is sent; one check per Agent runs at a time.",
@@ -414,20 +438,20 @@
     "conversation.start": {
       "summary": "Person at this machine only: start a conversation with the selected Claude Code or Codex Agent in this project. Rho selects the Agent plugin backend, attaches this project's MCP grant and records the message before sending it. Without backend or config, the person's saved Agent and settings are used and recorded with the conversation. A repeated changeId with the same text returns the original conversation and starts nothing. With continue, the message continues an Agent session listed by agent.sessions.list (one started in a terminal, an editor or the Agent's own app) through that same session, or through a copy of it with copy; a session another live window holds open is refused unless copied.",
       "path": "operations/conversation.start.json",
-      "bytes": 2297,
-      "sha256": "7a9e59e2e163d550735bee8c51f07592436489333fc9cf223486164ad61089d3"
+      "bytes": 2871,
+      "sha256": "518f152aa4a099458d7c54fe189f9e5791a3f3704c9bab2ff14986b531398c84"
     },
     "conversation.stop": {
       "summary": "Person at this machine only: ask the original Agent to stop answering one message. ACP cancellation is confirmed by the original prompt response; a lost connection keeps the outcome unknown. Legacy CLI conversations confirm process exit. Steps already taken stay done.",
       "path": "operations/conversation.stop.json",
       "bytes": 911,
-      "sha256": "48aa89139efc31581c3eb53c4c054b7428c1c29457540ed8b80246953d054c7c"
+      "sha256": "d370f80d4a499c797d522da0b439e4b0dcffa04fa5c311edfcc4314bdd8349fe"
     },
     "conversation.trash": {
       "summary": "Person at this machine only: move a conversation that is not being answered to the trash. It is kept whole and not continued until restored; an idle connection to its Agent ends.",
       "path": "operations/conversation.trash.json",
       "bytes": 407,
-      "sha256": "b9d38523ae2698f6e9357c6bc107bafa1e984cc98b40c3f89e639d5713f7e02e"
+      "sha256": "4048d153f41b93a4a70911198c89460a9bed3994614b3e2e61c2bfb98f09b863"
     },
     "data.compare": {
       "summary": "Join two explicit table versions using declared keys, namespaces, fields and join policy. Scientific comparability remains the project responsibility.",
@@ -744,8 +768,8 @@
     "observation.snapshot": {
       "summary": "observation.snapshot",
       "path": "operations/observation.snapshot.json",
-      "bytes": 18278,
-      "sha256": "be21b6dd1d4861b341b832f9fca5f458106c966751b0677ff40f94042334e0d7"
+      "bytes": 18273,
+      "sha256": "529c0ab1317dd8b472a27cc08bc0e0e569dbc950df71fa00cfbc25f848bb7bbb"
     },
     "project.create": {
       "summary": "project.create",
@@ -1027,13 +1051,13 @@
       "summary": "Read-only Agent Visual Lens: inspect the Rho WebUI as a compact Shadow-DOM/iframe visual tree and/or screenshot, OR call mode=\"scan\" (preset: delta|integrity|gallery|empathy) to receive a zero-chrome, high-density Agent Visual Contact Sheet with [A1..D4] fiducials, S0->S1 baseline visual diff, mechanical figure-integrity badges, unrolled table strips and K-set read-only locks (dual-track Chromium + zero-browser Pillow/Node fallback). Never starts Core Hosts, kernels or Agents.",
       "path": "operations/visual.read.json",
       "bytes": 9997,
-      "sha256": "4d786342cf97f5070d79b606bc21f2f4c85b03a5927652b62d8f534abd1bd504"
+      "sha256": "115f6adc1b5138b0cb4f789835e0bc1ee29e302d399fdbb0239a35fc01f20c2c"
     },
     "visual.session.sync": {
       "summary": "Person at this machine only: sync the active browser tab's current deep-link address, viewport, theme and compact visual tree into server memory so external Agents can observe what the person currently sees.",
       "path": "operations/visual.session.sync.json",
       "bytes": 3704,
-      "sha256": "4ef70a727e2f119e8bb8f2d2ecb12e78f0e8c596b3ce12efce3c2eda9a9eaa98"
+      "sha256": "559b7d950239086a38201e45bfb33aa692bab45e228e4c8f2997e39195da1713"
     },
     "workspace.enhance": {
       "summary": "Assigned presenter only: conditional display emphasis/title/plain Agent note using exact current generation, witness and observation. Does not modify business resources, feedback or protection.",
