@@ -281,19 +281,34 @@ export function detectPartialPropagationRisks(
 
     // Track 2 also checks if the generating script itself changed while its recorded downstream output stayed unchanged.
     if (allKnown.has(normScript)) {
+      const scriptAt = diskModifiedMs.get(normScript);
       for (const downstream of resolvedWrites) {
         if (downstream === normScript) continue;
         const key = `${scriptPath}|${normScript}|${downstream}`;
         if (seen.has(key)) continue;
         const skewBaseline = checkDigestSkew(normScript, downstream);
         if (skewBaseline) {
+          const downAt = diskModifiedMs.get(downstream);
+          // Skip when the script was genuinely re-run after editing and rewrote identical deterministic bytes:
+          // either downstream is strictly newer past settleMs (cross-turn rerun), or strictly newer alongside
+          // a sibling output from the same script whose digest changed relative to the baseline (same-command rerun).
+          // Equalized mtimes (git checkout / tarball, downAt === scriptAt) and stale downstreams (scriptAt > downAt) still fire.
+          if (downAt !== undefined && scriptAt !== undefined && downAt > scriptAt) {
+            const siblingChanged = resolvedWrites.some(other => {
+              if (other === downstream || other === normScript) return false;
+              const baseOther = skewBaseline.files.get(normalizePath(other));
+              const curOther = digestOf(other);
+              return Boolean(baseOther && curOther && baseOther !== curOther);
+            });
+            if (siblingChanged || downAt > scriptAt + settleMs) continue;
+          }
           seen.add(key);
           risks.push({
             scriptPath,
             upstreamPath: normScript,
             downstreamPath: downstream,
-            upstreamAt: diskModifiedMs.get(normScript) ?? skewBaseline.at ?? 0,
-            downstreamAt: diskModifiedMs.get(downstream) ?? 0,
+            upstreamAt: scriptAt ?? skewBaseline.at ?? 0,
+            downstreamAt: downAt ?? 0,
             kind: 'digest_skew',
             reason: `${normScript} script digest changed while downstream ${downstream} remained at its baseline bytes`,
           });

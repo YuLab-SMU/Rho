@@ -307,6 +307,12 @@ function Media(props: UiViewProps) {
 
   const isPdf = mimeType === 'application/pdf' || /\.pdf$/i.test(title);
   const canReadFigure = props.snapshot.catalog.operations.some(o => o.method === 'figure.read' && o.state === 'available' && o.authorized);
+  const canReadKernel = props.snapshot.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
+  const hasFigureSidecar = Boolean(
+    mediaPath
+    && /\.png$/i.test(mediaPath)
+    && (props.shell?.projectFiles?.() ?? []).some(f => f.path === mediaPath + '.rho.json'),
+  );
   const [binding, setBinding] = useState<{ sha256: string; pages: number; bound: boolean } | null>(null);
   const [page, setPage] = useState(1);
   const [original, setOriginal] = useState(false);
@@ -314,15 +320,32 @@ function Media(props: UiViewProps) {
     setPage(1); setOriginal(false); setBinding(null);
     if (!props.active || !canReadFigure || !sha256 || !/^[a-f0-9]{64}$/.test(sha256)) return;
     let live = true;
-    props.client.call('figure.read', { projectId: props.projectId, sha256, ...(mediaPath ? { path: mediaPath } : {}), form: 'selections' }).then(
+    const probeFigure = () => props.client.call('figure.read', { projectId: props.projectId, sha256, ...(mediaPath ? { path: mediaPath } : {}), form: 'selections' }).then(
       res => {
         const pages = (res as { figure: { pages?: number } }).figure.pages ?? 1;
         if (live) setBinding({ sha256, pages, bound: true });
       },
       () => { if (live) setBinding({ sha256, pages: 1, bound: false }); },
     );
+    if (hasFigureSidecar || !canReadKernel) {
+      void probeFigure();
+      return () => { live = false; };
+    }
+    // Check cold kernel metadata first so static PNGs and PDFs without a saved figure record or
+    // `.rho.json` sidecar do not trigger blind `figure.read` 404 responses.
+    void props.client.call('kernel.read', { projectId: props.projectId, limit: 200 }).then(
+      res => {
+        if (!live) return;
+        const cells = (res as { cells?: Array<{ saved?: Array<{ sha256?: string; figure?: unknown; page?: number }> }> })?.cells ?? [];
+        const matched = cells.some(cell => (cell.saved ?? []).some(saved => saved?.sha256 === sha256 && (saved.figure || saved.page)));
+        const truncated = Boolean((res as { truncated?: boolean; hasMore?: boolean })?.truncated || (res as { hasMore?: boolean })?.hasMore);
+        if (matched || truncated) void probeFigure();
+        else setBinding({ sha256, pages: 1, bound: false });
+      },
+      () => { if (live) setBinding({ sha256, pages: 1, bound: false }); },
+    );
     return () => { live = false; };
-  }, [props.client, props.projectId, props.active, canReadFigure, sha256, mediaPath]);
+  }, [props.client, props.projectId, props.snapshot.cursor, props.active, canReadFigure, canReadKernel, hasFigureSidecar, sha256, mediaPath]);
 
   const isBoundFigure = Boolean(sha256 && binding?.sha256 === sha256 && binding.bound);
   const siblingLink = useMemo(() => {

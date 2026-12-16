@@ -353,6 +353,54 @@ test('Phase 3: CLI-parameterized R/Python/Bash/JS workspace roots fold cleanly a
       recordedBaselines: [s0Baseline, s1Baseline],
     }).length, 0);
 
+    // Script digest_skew: equalized mtime and tiny unpack jitter without sibling change still fire,
+    // while genuine reruns (same-command rerun with changed sibling digest, or cross-turn past settleMs) do not.
+    const multiOutAst = new Map([
+      ['scripts/panel.py', {
+        staticReads: ['data/in.csv'],
+        staticWrites: ['results/rank.csv', 'reports/panel.png'],
+      }],
+    ]);
+    const hScr0 = '1'.repeat(64);
+    const hScr1 = '2'.repeat(64);
+    const hCsv0 = '3'.repeat(64);
+    const hPng0 = '4'.repeat(64);
+    const hPng1 = '5'.repeat(64);
+    const scrBaseline = [{ files: new Map([['scripts/panel.py', hScr0], ['results/rank.csv', hCsv0], ['reports/panel.png', hPng0]]), at: 1000 }];
+    // Equalized mtime -> still fires for both outputs (here CSV when PNG already updated at same mtime also fires!).
+    assert.equal(detectPartialPropagationRisks(multiOutAst, new Map([
+      ['scripts/panel.py', 10_000], ['results/rank.csv', 10_000], ['reports/panel.png', 10_000],
+    ]), {
+      artifactDigests: new Map([['scripts/panel.py', hScr1], ['results/rank.csv', hCsv0], ['reports/panel.png', hPng0]]),
+      recordedBaselines: scrBaseline,
+      settleMs: 2000,
+    }).length, 2);
+    // Tiny 50ms unpack jitter with unchanged sibling -> still fires.
+    assert.equal(detectPartialPropagationRisks(multiOutAst, new Map([
+      ['scripts/panel.py', 10_000], ['results/rank.csv', 10_050], ['reports/panel.png', 10_050],
+    ]), {
+      artifactDigests: new Map([['scripts/panel.py', hScr1], ['results/rank.csv', hCsv0], ['reports/panel.png', hPng0]]),
+      recordedBaselines: scrBaseline,
+      settleMs: 2000,
+    }).length, 2);
+    // Same-command rerun (+390ms): sibling PNG changed digest while deterministic CSV kept baseline bytes -> suppressed.
+    assert.equal(detectPartialPropagationRisks(multiOutAst, new Map([
+      ['scripts/panel.py', 10_000], ['results/rank.csv', 10_390], ['reports/panel.png', 10_400],
+    ]), {
+      artifactDigests: new Map([['scripts/panel.py', hScr1], ['results/rank.csv', hCsv0], ['reports/panel.png', hPng1]]),
+      recordedBaselines: scrBaseline,
+      settleMs: 2000,
+    }).length, 0);
+    // Cross-turn rerun (+3000ms > settleMs): even single-output deterministic CSV rewrite -> suppressed.
+    const singleOutAst = new Map([['scripts/calc.py', { staticReads: [], staticWrites: ['results/rank.csv'] }]]);
+    assert.equal(detectPartialPropagationRisks(singleOutAst, new Map([
+      ['scripts/calc.py', 10_000], ['results/rank.csv', 13_000],
+    ]), {
+      artifactDigests: new Map([['scripts/calc.py', hScr1], ['results/rank.csv', hCsv0]]),
+      recordedBaselines: [{ files: new Map([['scripts/calc.py', hScr0], ['results/rank.csv', hCsv0]]), at: 1000 }],
+      settleMs: 2000,
+    }).length, 0);
+
     // Verify staticNotesInstructions is byte-identical across calls, <= 2600 B, and carries zero session/path entropy
     const { staticNotesInstructions } = await import('../dist/project-notes.js');
     const sA = staticNotesInstructions({ notebook: true, workGraph: true });

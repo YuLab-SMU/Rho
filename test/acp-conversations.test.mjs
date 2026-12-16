@@ -31,7 +31,7 @@ createInterface({input:process.stdin}).on('line',line=>{
  if(r.method==='session/load'){update({sessionUpdate:'agent_message_chunk',content:{type:'text',text:'HISTORY'}});return reply({});}
  if(r.method==='session/cancel'){if(active)out({id:active,result:{stopReason:'cancelled'}});active=null;permission=null;return;}
  if(r.method==='session/prompt'){
-  active=r.id;const text=p.prompt[0].text;update({sessionUpdate:'agent_message_chunk',content:{type:'text',text:'kept '+text},messageId:'answer'});
+  active=r.id;const text=p.prompt[0].text.split('\\n\\n<rho_')[0];update({sessionUpdate:'agent_message_chunk',content:{type:'text',text:'kept '+text},messageId:'answer'});
   if(text==='observe'){
     update({sessionUpdate:'tool_call',toolCallId:'notes',title:'Read',status:'completed',locations:[{path:process.cwd()+'/project-notes.md'}]});
     update({sessionUpdate:'plan',entries:[{content:'Initial plan',status:'in_progress',priority:'medium'}]});
@@ -57,7 +57,7 @@ async function setup(root, budgets = {}, env = {}) {
   await fs.writeFile(file, peer); await fs.mkdir(path.join(root, 'project'), { recursive: true });
   const service = await new RhoService({ root, stateDir: path.join(root, '.service'), coreBinary: path.join(root, 'absent-core'), rscript: 'Rscript',
     codexAcp: { command: { file: process.execPath, args: [file] }, env: { RHO_ACP_TEST_LOG: log } },
-    claudeAcp: { command: { file: process.execPath, args: [file] }, env: { RHO_ACP_TEST_LOG: log, ...env } }, conversations: { stopGraceMs: 200, ...budgets } }).start();
+    claudeAcp: { command: { file: process.execPath, args: [file] }, env: { HOME: root, USERPROFILE: root, ANTHROPIC_BASE_URL: '', RHO_CLAUDE_PREFERRED_MODE: '', RHO_ACP_TEST_LOG: log, ...env } }, conversations: { stopGraceMs: 200, ...budgets } }).start();
   const operator = new CheckedClient({ url: service.url, token: service.adminToken }), person = new BrowserClient({ url: service.url });
   const project = await operator.call('project.open', { path: 'project' });
   return { service, operator, person, project,
@@ -127,6 +127,8 @@ test('Rho keeps ACP message identities, one grant per connection and the origina
   try {
     const first = await f.call('conversation.start', { changeId: 'first', text: 'hello 你好' }), id = first.conversation.conversationId;
     await f.wait(id, ended);
+    const firstPrompt = (await f.calls()).find(x => x.kind === 'session/prompt');
+    assert.ok(firstPrompt.text.startsWith('hello 你好') && firstPrompt.text.includes('<rho_session_context '));
     const session = (await f.record(id)).acpSessionId;
     assert.equal(session, 'kept-session'); assert.equal((await f.record(id)).nativeSessionId, null);
     const file = (await f.calls()).find(x => x.kind === 'session/new').mcp, grant = await fs.readFile(file, 'utf8');
