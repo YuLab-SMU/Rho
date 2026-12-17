@@ -81,7 +81,9 @@ const slug = (name) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(
 const toPosix = (p) => p.split('\\').join('/');
 
 // GitHub anchors that differ from VitePress IDs, translated only in site copies.
-const SITE_ANCHORS = {};
+const SITE_ANCHORS = {
+  'RELEASE.md': { 'version-0512-publication': 'version-0-5-12-publication' },
+};
 
 function walk(dir, out = []) {
   for (const entry of readdirSync(dir).sort()) {

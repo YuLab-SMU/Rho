@@ -23,7 +23,7 @@ import { compositionName, customConversationTitle, defaultWorkspace, fileKey, op
 import { Icon, type IconName } from './icons.js';
 import { addFigureTable, addNewNotebook, addNewTerminal, addNotebook, addProjectNotebook, addObject, addSessionView, addTool, canExplore, createWorkspace, loadTable, notebookNames, notebookOn, scriptLanguage, scriptPrepared, sessionTitles, sessionViewOn, toolOn, type Language, type SessionView, type Tool } from './explore.js';
 import { StudioToolsContext, type StudioTools } from './studio-tools-context.js';
-import type { ResourceTarget } from './canvas.js';
+import type { FilePlacement, ResourceTarget } from './canvas.js';
 import type { Command, CommandGroup } from './commands.js';
 import { pluginPresentation } from '../src/plugin-presentation.js';
 import { ProjectList, ProjectSwitcher, listedProjects, useProjectStates } from './project-list.js';
@@ -198,7 +198,7 @@ function App() {
   const [readAt, setReadAt] = useState<Date | null>(null), [offlineAt, setOfflineAt] = useState<Date | null>(null);
   const [error, setError] = useState(''), [projectLoadError, setProjectLoadError] = useState('');
   const [homeFocus, setHomeFocus] = useState(false), [mainFocus, setMainFocus] = useState(false);
-  const [compositionId, setCompositionId] = useState(''), [openView, setOpenView] = useState(''), [openFollowed, setOpenFollowed] = useState(false), [overview, setOverview] = useState(false), [section, setSection] = useState<Section>('overview');
+  const [compositionId, setCompositionId] = useState(''), [openView, setOpenView] = useState<string | FilePlacement>(''), [openFollowed, setOpenFollowed] = useState(false), [overview, setOverview] = useState(false), [section, setSection] = useState<Section>('overview');
   // About from a view opens that plugin and offers the way back to the project.
   const [pluginId, setPluginId] = useState(''), [pluginReturn, setPluginReturn] = useState(false);
   const [graphResource,setGraphResource]=useState<{id:string;version:string}|null>(null);
@@ -433,9 +433,9 @@ function App() {
   // Opening a layout may name the view to bring forward: from the project page a
   // person picks an artifact, not a tab.
   // A view brought while following only changes what is shown; one the person opens is held.
-  function place(id: string, view?: string, followed = false) { if (project) { sessionStorage.removeItem('rho.review.open:' + connection?.principalId + ':' + project.id); sessionStorage.setItem('rho.layout.v1:' + connection?.principalId + ':' + project.id, id); sessionStorage.setItem(studioKey(project.id), id); if (!processConversation(id)) sessionStorage.setItem(workspaceKey(project.id), id); } setCompositionId(id); setOpenView(view ?? ''); setOpenFollowed(followed); setOverview(false); setScreen('project'); }
+  function place(id: string, view?: string | FilePlacement, followed = false) { if (project) { sessionStorage.removeItem('rho.review.open:' + connection?.principalId + ':' + project.id); sessionStorage.setItem('rho.layout.v1:' + connection?.principalId + ':' + project.id, id); sessionStorage.setItem(studioKey(project.id), id); if (!processConversation(id)) sessionStorage.setItem(workspaceKey(project.id), id); } setCompositionId(id); setOpenView(view ?? ''); setOpenFollowed(followed); setOverview(false); setScreen('project'); }
   // A workspace the person opens is their choice; following goes on only in the one it follows into.
-  function layout(id: string, view?: string) { if (id !== followTarget.current) setFollowing(false); place(id, view); }
+  function layout(id: string, view?: string | FilePlacement) { if (id !== followTarget.current) setFollowing(false); place(id, view); }
   // The workspace the person and the Agent share in this tab: the one on screen, the one last
   // open here, the first, or a new one.
   // A conversation's Studio is the work's, not a place files are opened into.
@@ -486,7 +486,7 @@ function App() {
   function openIn(workspace: string, target: string | ResourceTarget, into?: string) {
     if (!snapshot) return;
     const path = typeof target === 'string' ? target : target.path;
-    openInWorkspace(client, snapshot, workspace, target, into).then(placed => placed ? layout(placed.compositionId, placed.viewId) : setNotice(path + ' · Rho has no viewer for this kind of file yet.', snapshot.project.id),
+    openInWorkspace(client, snapshot, workspace, target, into).then(placed => placed ? layout(placed.compositionId, placed) : setNotice(path + ' · Rho has no viewer for this kind of file yet.', snapshot.project.id),
       error => setNotice(path + ' · ' + (error instanceof Error ? error.message : 'It could not be opened.'), snapshot.project.id));
   }
   async function openPluginInStudio(pluginId: string, entryId: string) {
@@ -501,7 +501,10 @@ function App() {
   function toolOnPage(page: string, tool: Tool, into?: string) {
     if (!snapshot) return;
     const title = tool === 'console' ? 'Terminal' : tool === 'files' ? 'Files' : sourceLabels[tool.slice(5) as SourceRow];
-    addTool(client!, snapshot.project.id, page, tool, title, into).then(id => layout(page, id), error => setNotice(title + ' could not be added. ' + (error instanceof Error ? error.message : '')));
+    const files = tool === 'files' && toolOn(tool, snapshot.compositions.find(c => c.compositionId === page)?.views);
+    addTool(client!, snapshot.project.id, page, tool, title, into).then(id => {
+      layout(page, tool === 'files' ? { compositionId: page, viewId: id, existing: files === id } : id);
+    }, error => setNotice(title + ' could not be added. ' + (error instanceof Error ? error.message : '')));
   }
   useEffect(() => setPrepared(null), [project?.id]);
   // The person's own pages can be made and arranged when this tab may write layouts.

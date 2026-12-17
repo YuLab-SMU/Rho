@@ -28,6 +28,8 @@ export interface WindowLease {
   projectId: string;
   compositionId: string;
   viewIds: string[];
+  // Explicitly reopened here as well. These do not take a tab away from its original window.
+  sharedViewIds?: string[];
   visible: boolean;
   bounds: WindowBounds;
   viewportOffset: { x: number; y: number } | null;
@@ -330,6 +332,7 @@ export class WindowCoordinator {
   private channel: BroadcastChannel | null = null;
   private peers = new Map<string, WindowLease>();
   private ownViewIds: string[];
+  private sharedViewIds: string[] = [];
   private hasAgentPanel = false;
   private hasNotebook = false;
   private heartbeatTimer: number | null = null;
@@ -403,7 +406,8 @@ export class WindowCoordinator {
     }
     const changed = next.size !== this.peers.size || [...next.entries()].some(([id, l]) => {
       const prev = this.peers.get(id);
-      return !prev || prev.role !== l.role || prev.visible !== l.visible || prev.viewIds.join(',') !== l.viewIds.join(',');
+      return !prev || prev.role !== l.role || prev.visible !== l.visible || prev.viewIds.join(',') !== l.viewIds.join(',')
+        || prev.sharedViewIds?.join(',') !== l.sharedViewIds?.join(',');
     });
     this.peers = next;
     if (changed) this.emitPeers();
@@ -451,9 +455,16 @@ export class WindowCoordinator {
     try { this.channel?.postMessage(msg); } catch {}
   }
 
-  updateSelf(patch: { viewIds?: readonly string[]; hasAgentPanel?: boolean; hasNotebook?: boolean }): void {
-    if (patch.viewIds !== undefined) {
-      this.ownViewIds = [...new Set(patch.viewIds.filter(Boolean))];
+  updateSelf(patch: { viewIds?: readonly string[]; sharedViewIds?: readonly string[]; hasAgentPanel?: boolean; hasNotebook?: boolean }): void {
+    const ids = patch.viewIds ? [...new Set(patch.viewIds.filter(Boolean))] : this.ownViewIds;
+    const shared = (patch.sharedViewIds ?? this.sharedViewIds).filter(id => ids.includes(id));
+    const viewsChanged = ids.join(',') !== this.ownViewIds.join(',') || shared.join(',') !== this.sharedViewIds.join(',');
+    // Rendering a peer's heartbeat should not send it another heartbeat in response.
+    if (!viewsChanged && (patch.hasAgentPanel ?? this.hasAgentPanel) === this.hasAgentPanel
+        && (patch.hasNotebook ?? this.hasNotebook) === this.hasNotebook) return;
+    if (viewsChanged) {
+      this.ownViewIds = ids;
+      this.sharedViewIds = shared;
       if (this.role === 'companion' && this.ownViewIds.length) {
         saveLastCompanionViews(this.projectId, this.compositionId, this.ownViewIds);
       }
@@ -471,6 +482,7 @@ export class WindowCoordinator {
       projectId: this.projectId,
       compositionId: this.compositionId,
       viewIds: [...this.ownViewIds],
+      ...(this.sharedViewIds.length ? { sharedViewIds: [...this.sharedViewIds] } : {}),
       visible: typeof document === 'undefined' ? true : document.visibilityState === 'visible',
       bounds: getWindowBounds(),
       viewportOffset: getViewportOffset(),
@@ -498,7 +510,7 @@ export class WindowCoordinator {
   getLeasedViewsElsewhere(): Set<string> {
     const out = new Set<string>();
     for (const peer of this.getCompanionPeers()) {
-      for (const id of peer.viewIds) out.add(id);
+      for (const id of peer.viewIds) if (!peer.sharedViewIds?.includes(id)) out.add(id);
     }
     return out;
   }

@@ -364,3 +364,130 @@ test('WP25-2: real multi-window tear-off, companion sync, action routing, Visual
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test('Files reopens a shared document in the requesting window and keeps one buffer through close and dock', async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-window-files-'));
+  const service = await new RhoService({
+    root, stateDir: path.join(root, '.service'), coreBinary: '/missing', rscript: '/missing', example: false, port: 0,
+  }).start();
+  let browser;
+  try {
+    const client = new RhoClient({ url: service.url, token: service.adminToken });
+    const project = await client.call('project.create', { name: 'Window files' });
+    const workspace = { projectId: project.id, compositionId: 'workspace' };
+    const readLayout = () => client.call('composition.read', workspace);
+    const note = '记录.md', original = '# 今日记录\n';
+    await fs.writeFile(path.join(project.root, note), original);
+    await fs.writeFile(path.join(project.root, '初稿.md'), '# First draft\n');
+    await fs.writeFile(path.join(project.root, 'events.Rmd'), 'value <- 123\n');
+    await client.call('composition.apply', {
+      ...workspace, expectedVersion: 0, changeId: 'initial-files',
+      operations: [{ op: 'replace', rootId: 'root', nodes: [
+        { kind: 'group', id: 'root', children: ['files'] },
+        { kind: 'view', id: 'files', component: 'rho.files', version: '1', props: { title: 'Files' }, bindings: {} },
+      ] }],
+    });
+
+    ({ browser } = await launchCaptureBrowser());
+    const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+    const errors = [];
+    context.on('page', page => page.on('pageerror', error => errors.push(error.stack ?? error.message)));
+    const main = await context.newPage();
+    const popOut = async name => {
+      const popup = main.waitForEvent('popup');
+      await main.getByRole('button', { name: 'Pop out ' + name + ' to new window' }).click();
+      const page = await popup;
+      await page.setViewportSize({ width: 1200, height: 800 });
+      return page;
+    };
+    const open = (page, name) => page.locator('.files-row[title="' + name + '"]').click();
+    const tab = (page, name) => page.locator('[role="tab"][title="' + name + '"]');
+    const heading = (page, title) => page.getByRole('heading', { name: title, exact: true }).waitFor();
+    const closeNote = async page => {
+      await page.locator('button[title="Close ' + note + '"]').click();
+      await tab(page, note).waitFor({ state: 'detached' });
+    };
+    const edit = async (page, text) => {
+      await page.getByRole('button', { name: 'Edit', exact: true }).click();
+      const editor = page.locator('.cm-content:visible').filter({ hasText: text });
+      await editor.focus();
+      return editor;
+    };
+
+    await main.goto(service.url + '/#project=' + project.id + '&page=studio&workspace=workspace&panel=none');
+    await open(main, '初稿.md');
+    await heading(main, 'First draft');
+    await open(main, note);
+    await heading(main, '今日记录');
+    const before = await readLayout();
+    const files = await popOut('Files');
+    await open(files, note);
+    await heading(files, '今日记录');
+    await heading(main, '今日记录');
+    await main.getByText('2 views in companion window', { exact: true }).waitFor();
+    assert.equal((await readLayout()).version, before.version);
+
+    // A new file belongs here. Returning to a previously opened file must work even when
+    // the same row is clicked twice with only a manual tab switch between the clicks.
+    await open(files, 'events.Rmd');
+    await files.locator('.cm-content:visible').filter({ hasText: 'value <- 123' }).waitFor();
+    await open(files, '初稿.md');
+    await heading(files, 'First draft');
+    await tab(files, note).click();
+    await heading(files, '今日记录');
+    await open(files, '初稿.md');
+    await heading(files, 'First draft');
+    await heading(main, '今日记录');
+    assert.equal(await tab(main, 'events.Rmd').count(), 0);
+
+    await open(files, note);
+    await edit(files, '今日记录');
+    await files.keyboard.insertText('未保存的文字');
+    await main.getByText('未保存的文字', { exact: false }).first().waitFor();
+    await closeNote(files);
+    await open(files, note);
+    await files.getByText('未保存的文字', { exact: false }).first().waitFor();
+    assert.equal(await fs.readFile(path.join(project.root, note), 'utf8'), original);
+    const editor = await edit(main, '未保存的文字');
+    await editor.press('ControlOrMeta+z');
+    await heading(files, '今日记录');
+    await closeNote(main);
+    await heading(files, '今日记录');
+
+    // Files itself can be reopened from the sidebar while the original list stays usable.
+    await main.locator('aside.project-nav').getByText('Files', { exact: true }).click();
+    await open(main, 'events.Rmd');
+    await main.locator('.cm-content:visible').filter({ hasText: 'value <- 123' }).waitFor();
+    await heading(files, '今日记录');
+    assert.equal((await readLayout()).version, before.version + 1);
+
+    await files.getByText('Dock all back', { exact: true }).click();
+    await tab(main, note).click();
+    assert.equal(await tab(main, note).count(), 1);
+    const detached = await popOut(note);
+    await heading(detached, '今日记录');
+    await tab(main, note).waitFor({ state: 'detached' });
+    await open(main, note);
+    await heading(main, '今日记录');
+    await closeNote(main);
+    await heading(detached, '今日记录');
+
+    // Closing the last tab removes the layout node. A later open must not be claimed by
+    // the empty companion just because the stable file ID is the same.
+    await closeNote(detached);
+    assert.equal((await readLayout()).version, before.version + 2);
+    await detached.locator('.shell-closed').getByText('Undo').click();
+    await heading(detached, '今日记录');
+    await closeNote(detached);
+    await tab(main, note).waitFor({ state: 'detached' });
+    await open(main, note);
+    await heading(main, '今日记录');
+    assert.equal(await tab(detached, note).count(), 0);
+    assert.equal((await readLayout()).nodes.filter(n => n.props?.title === note).length, 1);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser?.close();
+    await service.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
