@@ -140,11 +140,11 @@ function ViewRow({ view, live }: { view: View; live?: LiveContext }) {
 }
 
 export function PluginViews({ entries, note, live }: { entries: Entries; note: string; live?: LiveContext }) {
+  if (!entries.views.length) return <p className="plugin-access">{note || 'This plugin has no standalone view.'}</p>;
   return <section className="plugin-entry-section plugin-views" aria-labelledby="plugin-views-title">
     <h2 id="plugin-views-title" tabIndex={-1}>Views <span className="plugin-count">{entries.views.length}</span></h2>
     {note && <p className="plugin-view-note">{note}</p>}
-    {entries.views.length > 0 && <p className="plugin-section-note">Each picture is the view itself, captured in the example project. Show it here opens the real view on a file of this project.</p>}
-    {!entries.views.length && <p className="plugin-empty">No standalone view is declared. Rho may present this capability in its project pages.</p>}
+    <p className="plugin-section-note">Previews use example files. Choose “Show it here” to open a file from this project.</p>
     <ul>{entries.views.map(view => <ViewRow key={view.id + '@' + view.version} view={view} live={live} />)}</ul>
   </section>;
 }

@@ -895,3 +895,9 @@ button.skills-chip:hover { border-color: var(--color-hairline-strong); backgroun
 .skills-detail-head > .skills-head-links { display: flex; flex-direction: row; flex: 0 1 auto; gap: 8px; }
 .skills-detail-head .skills-head-links .primary { background: var(--color-accent-strong); color: var(--color-surface); }
 .skills-detail-head .skills-head-links .primary:hover { background: var(--color-accent); }
+
+/* A single convention has no alternative to navigate to. Removed entries
+   still need the index so they can be inspected and restored. */
+.skills-layout[data-single] { grid-template-columns: minmax(0,1fr); }
+.skills-layout[data-single] :is(.skills-index, .skills-back) { display: none; }
+.skills-layout[data-single] .skills-detail { display: flex; }

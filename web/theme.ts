@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
-export type ThemePreset = 'sage' | 'warm-paper' | 'graphite' | 'obsidian';
+export type ThemePreset = 'ink' | 'sage' | 'warm-paper' | 'graphite' | 'obsidian';
 export type ResolvedScheme = 'light' | 'dark';
 
 export interface ThemePreference {
@@ -17,6 +17,15 @@ export interface ThemePresetMeta {
 }
 
 export const themePresets: readonly ThemePresetMeta[] = [
+  {
+    id: 'ink',
+    label: 'Ink',
+    tagline: 'Cool neutrals & iris',
+    swatch: {
+      light: { chrome: '#f5f6f9', surface: '#ffffff', accent: '#5046c8', ink: '#20212b' },
+      dark: { chrome: '#141419', surface: '#1b1c22', accent: '#aba6ff', ink: '#eeeef4' },
+    },
+  },
   {
     id: 'sage',
     label: 'Sage',
@@ -67,7 +76,7 @@ export const themeChangeEvent = 'rho-theme-change';
 const validModes = new Set<string>(['system', 'light', 'dark']);
 const validPresets = new Set<string>(themePresets.map(p => p.id));
 
-let current: ThemePreference = { mode: 'system', preset: 'sage' };
+let current: ThemePreference = { mode: 'system', preset: 'ink' };
 let initialized = false;
 const listeners = new Set<() => void>();
 
@@ -81,16 +90,16 @@ export function resolveScheme(mode: ThemeMode): ResolvedScheme {
 }
 
 export function readThemePreference(): ThemePreference {
-  if (typeof localStorage === 'undefined') return { mode: 'system', preset: 'sage' };
+  if (typeof localStorage === 'undefined') return { mode: 'system', preset: 'ink' };
   try {
     const raw = localStorage.getItem(themeStorageKey);
-    if (!raw) return { mode: 'system', preset: 'sage' };
+    if (!raw) return { mode: 'system', preset: 'ink' };
     const parsed = JSON.parse(raw) as Partial<ThemePreference>;
     const mode = typeof parsed.mode === 'string' && validModes.has(parsed.mode) ? (parsed.mode as ThemeMode) : 'system';
-    const preset = typeof parsed.preset === 'string' && validPresets.has(parsed.preset) ? (parsed.preset as ThemePreset) : 'sage';
+    const preset = typeof parsed.preset === 'string' && validPresets.has(parsed.preset) ? (parsed.preset as ThemePreset) : 'ink';
     return { mode, preset };
   } catch {
-    return { mode: 'system', preset: 'sage' };
+    return { mode: 'system', preset: 'ink' };
   }
 }
 

@@ -149,16 +149,15 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
           <Installed problem={state} />
         </div>
       </header>
-      <Kinds kinds={pluginKinds(selected, entries)} />
       {state && <div className="plugin-notice"><strong>{state.title}</strong><p>{state.body}</p>
         {state.about && <button className="plugin-about" onClick={() => setPluginId(state.about!.id)}><PluginSymbol plugin={state.about} size="small" />About {pluginPresentation(state.about).displayName}</button>}
       </div>}
-      <nav className="plugin-sections" aria-label="Plugin entries">
-        <button onClick={() => jump('plugin-views-title')}>Views <strong><RollingNumber value={entries.views.length} /></strong></button>
-        <button onClick={() => jump('plugin-skills-title')}>Skills <strong><RollingNumber value={entries.skills.length} /></strong></button>
-        <button onClick={() => jump('plugin-actions-title')}>Operations <strong><RollingNumber value={entries.operations.length} /></strong></button>
-      </nav>
       {p.description && <p className="plugin-description">{p.description}</p>}
+      <nav className="plugin-sections" aria-label="Plugin entries">
+        {entries.views.length > 0 && <button onClick={() => jump('plugin-views-title')}>Views <strong><RollingNumber value={entries.views.length} /></strong></button>}
+        {entries.skills.length > 0 && <button onClick={() => jump('plugin-skills-title')}>Skills <strong><RollingNumber value={entries.skills.length} /></strong></button>}
+        {entries.operations.length > 0 && <button onClick={() => jump('plugin-actions-title')}>Operations <strong><RollingNumber value={entries.operations.length} /></strong></button>}
+      </nav>
       <PluginViews entries={entries} note={p.viewNote} live={live} />
       <section className="plugin-entry-section plugin-skills" aria-labelledby="plugin-skills-title">
         <h2 id="plugin-skills-title" tabIndex={-1}>Skills <span className="plugin-count"><RollingNumber value={entries.skills.length} /></span></h2>

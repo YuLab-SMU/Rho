@@ -274,10 +274,13 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
   const title = isFiles ? 'Files' : section === 'agent' ? (linked || agentTab === 'agents' ? 'Agents' : 'Conversations') : section === 'settings' ? 'Project settings' : section === 'sources' ? sourceTitle : projectName(project);
   return <section className={'project-page overview' + (isFiles ? ' files-page' : '')} aria-labelledby="overview-title">
     <header className={'page-heading' + (section === 'agent' && !linked ? ' visually-hidden' : '')}>
-      <div><h1 id="overview-title">{title}</h1>{section === 'overview' && <p title={where.full}>{where.text}</p>}</div>
+      <div className={section === 'overview' ? 'overview-identity' : undefined}>
+        <h1 id="overview-title" title={section === 'overview' ? where.full : undefined}>{title}</h1>
+        {section === 'overview' && <p title={where.full}>{where.text}</p>}
+      </div>
       {section === 'overview' && !emptyProject && settled && <div className="overview-head-actions">
-        <button onClick={() => onLayout(workspace())}><Icon name="layout" size={15} /><span>Open Workspace</span></button>
-        <button className="primary" onClick={() => onNewConversation ? onNewConversation() : onAgent()}><Icon name="chat" size={15} /><span>Ask Agent</span></button>
+        <button className="primary" onClick={() => onLayout(workspace())}><Icon name="layout" size={15} /><span>Open Workspace</span></button>
+        <button onClick={() => onNewConversation ? onNewConversation() : onAgent()}><Icon name="chat" size={15} /><span>Ask Agent</span></button>
       </div>}
       {isFiles && <ActionButton loading={reading} loadingLabel="Refreshing files…" onClick={() => void listFolder(folder?.path)}><Icon name="refresh" size={15} />Refresh</ActionButton>}
       {section === 'sources' && files && <ActionButton loading={files.reading} loadingLabel="Refreshing sources…" onClick={files.refresh}><Icon name="refresh" size={15} />Refresh</ActionButton>}

@@ -407,7 +407,16 @@ function App() {
   // Agent or Notes panel also folds the left sidebar so main content stays unobstructed.
   const layoutOpen = screen === 'project' && !overview;
   useEffect(() => { if (!narrow && matchMedia('(max-width: 1023px)').matches) setNavigation(!layoutOpen); }, [layoutOpen, narrow]);
-  useEffect(() => { if (!narrow && (agentOpen || notesOpen) && matchMedia('(max-width: 1120px)').matches) setNavigation(false); }, [agentOpen, notesOpen, narrow]);
+  // Preserve the reading pane when a docked conversation outgrows the window.
+  // Opening navigation manually still works, and closes the dock at this width.
+  useEffect(() => {
+    if (narrow || !(agentOpen || notesOpen)) return;
+    const width = matchMedia('(max-width: 1120px)');
+    const fit = () => { if (width.matches) setNavigation(false); };
+    fit();
+    width.addEventListener('change', fit);
+    return () => width.removeEventListener('change', fit);
+  }, [agentOpen, notesOpen, narrow]);
   useEffect(() => {
     function close(event: KeyboardEvent) {
       if (event.defaultPrevented || event.key !== 'Escape' || isImeComposing(event) || commands || confirming) return;
@@ -1231,12 +1240,13 @@ function App() {
   const processAttn = (processSummary?.staleBuild ?? 0) + (processSummary?.orphaned ?? 0) + (processSummary?.staleRecords ?? 0) + (processSummary?.orphanSockets ?? 0);
   const closeTools = (run: () => void) => () => { setToolsMenuOpen(false); pick(run)(); };
   const toolsActive = screen === 'plugins' || screen === 'processes' || (screen === 'project' && (section === 'rho-skills' || (overview && section === 'settings')));
+  const projectSwitcher = inProject && project && <ProjectSwitcher project={project} projects={projectList} total={projects.length} states={projectStates} onHome={pick(goHome)} onProject={next => pick(() => switchProject(next))()} />;
   const navigationContents = <>
     <div className="side-head">
-      <button className="brand" onClick={pick(goHome)} aria-label="Rho · All projects" aria-current={!inProject ? 'page' : undefined}><span className="brand-mark" aria-hidden="true">ρ</span><strong>Rho</strong></button>
-      <button ref={commandTrigger} className="icon-button command-trigger" aria-label="Commands · Type a command" aria-keyshortcuts="Meta+K Control+K" title={'Commands · ' + shortcut} onClick={() => setCommands(true)}><Icon name="search" size={17} /></button>
+      <button className="brand" onClick={pick(goHome)} aria-label="Rho · All projects" aria-current={!inProject ? 'page' : undefined}><span className="brand-mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M5 20.7 7.7 9a6.2 6.2 0 1 1 1.4 5.7" stroke="currentColor" strokeWidth="3.1" strokeLinecap="round" /></svg></span><strong>Rho</strong></button>
+      <button ref={commandTrigger} className="command-search command-trigger" aria-label="Commands · Type a command" aria-keyshortcuts="Meta+K Control+K" title={'Commands · ' + shortcut} onClick={() => setCommands(true)}><Icon name="search" size={17} /><kbd>{shortcut}</kbd></button>
     </div>
-    {inProject && project && <ProjectSwitcher project={project} projects={projectList} total={projects.length} states={projectStates} onHome={pick(goHome)} onProject={next => pick(() => switchProject(next))()} />}
+    {projectSwitcher}
     <div className="side-scroll">
       {!inProject && <ProjectList projects={projectList} total={projects.length} current={project?.id ?? null} home={!inProject} states={projectStates} onHome={pick(goHome)} onProject={next => pick(() => switchProject(next))()} onRemove={link ? undefined : removeProject} />}
       {project && inProject && (screen === 'plugins' ? <div className="plugin-nav-sections"><button className="nav-row" onClick={pick(showOverview)}><Icon name="back" size={14} /><span>Back to project</span></button><Suspense fallback={null}><PluginNavigation catalog={snapshot?.catalog} pluginId={pluginId} onSelect={id => pick(() => choosePlugin(id))()} /></Suspense></div>
@@ -1423,6 +1433,7 @@ function App() {
       <div className={'app-content' + (!stageChrome && !narrow && navigation ? ' beside-nav' : '')}>
         {!stageChrome && <header className="topbar">
           <button ref={navigationTrigger} className="icon-button" aria-label={navigation ? 'Hide navigation' : 'Open navigation'} aria-expanded={navigation} onClick={() => setNavigation(v => { const next = !v; if (next && !narrow && matchMedia('(max-width: 1120px)').matches) setSide(null); return next; })}><Icon name="sidebar" size={18} /></button>
+          {!navigation && !narrow && projectSwitcher}
           {!navigation && !narrow && <button className="icon-button command-trigger" aria-label="Commands · Type a command" aria-keyshortcuts="Meta+K Control+K" title={'Search & commands · ' + shortcut} onClick={() => setCommands(true)}><Icon name="search" size={17} /></button>}
           {inProject && !narrow ? <nav className="place-tabs" aria-label="Project places">
             {placeTabs.map(p => <button key={p.key} className="place-tab" aria-label={p.label} title={p.label} aria-current={p.current ? 'page' : undefined} onClick={p.run}>

@@ -5155,7 +5155,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "annotations": {
       "package": "@rho-workspace/plugin-annotations",
-      "packageVersion": "0.5.4",
+      "packageVersion": "0.5.5",
       "entry": "./contract",
       "entryPath": "@rho-workspace/plugin-annotations/dist/contract.js",
       "entrySha256": "de6c385f94b8b2b9b2c05d534ad458d4e99476945998d39d9b9f3415f5a7e6e4",

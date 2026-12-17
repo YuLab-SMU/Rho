@@ -31,3 +31,19 @@
 .project-switcher-foot { flex: none; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--color-divider); }
 .project-switcher-action { flex: none; display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--color-accent-strong); font-size: 12.5px; font-weight: 500; text-align: left; }
 .project-switcher-action:hover { background: var(--color-hover); }
+
+.topbar > .project-switcher { flex: 0 1 185px; min-width: 98px; margin: 0; }
+.topbar:has(> .project-switcher) .topbar-actions { flex: 0 0 auto; }
+.topbar .project-switcher-trigger { min-height: 30px; padding: 3px 5px; border-color: transparent; box-shadow: none; }
+@media (max-width: 1210px) {
+  .topbar .connect-trigger.compact.live:not(.has-agents) .connect-compact-label { display: none; }
+  .topbar .project-switcher-trigger { gap: 4px; font-size: 12.5px; }
+}
+@media (min-width: 768px) and (max-width: 1000px) {
+  .topbar:has(> .project-switcher) { gap: 4px; padding-inline: 6px; }
+  .topbar:has(> .project-switcher) .place-tab:not([aria-current=page]) > svg { display: block; }
+  .topbar:has(> .project-switcher) .place-tab:not([aria-current=page]) > span:not(.place-count) { display: none; }
+}
+@media (min-width: 768px) and (max-width: 860px) {
+  .topbar:has(> .project-switcher) .side-toggle > span { display: none; }
+}

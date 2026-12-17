@@ -259,7 +259,8 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
               {onAskAgent && <div className="skills-empty-actions"><button className="primary small-button" onClick={onAskAgent}><Icon name="chat" size={14} />Tell the Agent a convention</button></div>}
               <small>Saved as <code>SKILL.md</code> files under <code>.claude/skills/</code>. Claude Code loads them natively; other Agents read them through Rho.</small>
             </div>
-          : list && <div className={'skills-layout' + (showing && name ? ' showing' : '')}>
+          : list && <div className={'skills-layout' + (showing && name ? ' showing' : '')}
+            data-single={skills.length === 1 && !removed.length && !!name || undefined}>
             <nav className="skills-index" aria-label="Project skills">
               <div className="skills-index-sticky">
                 <div className="skills-index-head"><h2>Project skills</h2><span><RollingNumber value={skills.length} /></span></div>

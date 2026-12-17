@@ -154,6 +154,24 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const shown = (group: Tabs) => group.views.includes(focus) ? focus : group.views.includes(selected[group.id]) ? selected[group.id] : group.views[0];
   const bring = (id: string) => { const group = groupOf(root, id); if (group) setSelected(s => ({ ...s, [group.id]: id })); setFocus(id); };
   const show = (id: string) => { live.hold(id); bring(id); };
+  // The pane controls are portals. Track their DOM owner even when React
+  // delivers their events through a different branch from the pane body.
+  useLayoutEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    const track = (event: Event) => {
+      const owner = (event.target as Element).closest<HTMLElement>('[data-owner-header],[data-owner-view]')?.dataset;
+      const id = owner?.ownerHeader ?? owner?.ownerView;
+      if (id && id !== focused && byId.has(id)) bring(id);
+      if (event.type === 'pointerdown') live.hold(id ?? focused);
+    };
+    element.addEventListener('pointerdown', track, true);
+    element.addEventListener('focusin', track, true);
+    return () => {
+      element.removeEventListener('pointerdown', track, true);
+      element.removeEventListener('focusin', track, true);
+    };
+  });
   // An exact version opens where it already shows, or beside the person's views.
   const openRef = (ref: { id: string; version: string }) => {
     const existing = layout.views.find(v => Object.values(v.bindings ?? {}).some(b => 'id' in b && b.id === ref.id && b.version === ref.version));
@@ -1018,7 +1036,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     return map;
   }, [presences, presence]);
   const render: TabRender = {
-    label: id => title(byId.get(id)!), container,
+    focused, label: id => title(byId.get(id)!), container,
     icon: id => <Icon name={viewIcon(byId.get(id)!, snapshot)} size={14} stroke={2} />,
     name: id => {
       const items = presenceByView.get(id);
@@ -1190,7 +1208,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       </div>
     </div>}
     <DndContext sensors={sensors} onDragStart={onDndStart} onDragMove={onDndMove} onDragEnd={onDndEnd} onDragCancel={onDndCancel}>
-    <div ref={stage} className="shell-stage rho-grid-surface" onPointerDownCapture={event => live.hold((event.target as HTMLElement).closest<HTMLElement>('[data-owner-view]')?.dataset.ownerView ?? focused)} onKeyDownCapture={event => { live.hold(focused); if (!event.metaKey && !event.ctrlKey && event.key.length === 1) onPersonMoved?.(); }} onCompositionStartCapture={() => live.hold(focused)}>
+    <div ref={stage} className="shell-stage rho-grid-surface" onKeyDownCapture={event => { live.hold(focused); if (!event.metaKey && !event.ctrlKey && event.key.length === 1) onPersonMoved?.(); }} onCompositionStartCapture={() => live.hold(focused)}>
       {contextTarget && feedbackContextActive && feedbackSource && feedbackAllowed && feedbackEntry && snapshot.feedback?.draftDocumentId && createPortal(feedbackLimit ? <section className="unavailable" role="status"><h3>Close a view before opening feedback</h3><p>Existing views and input are kept within this layout's view limit.</p></section> : <feedbackEntry.View key={[snapshot.project.id, snapshot.feedback.taskId, feedbackSource, principalId].join(':')} viewId={'feedback:' + feedbackSource} view={{ id: 'feedback:' + feedbackSource, component: feedbackEntry.component, version: feedbackEntry.componentVersion, props: { title: 'Your question', taskId: snapshot.feedback.taskId, sourceSelectionScope: byId.get(feedbackSource) ? selectionScope(byId.get(feedbackSource)!) : { kind: 'shared', id: feedbackSource } }, bindings: { draft: { kind: 'live-document', documentId: snapshot.feedback.draftDocumentId } } }} projectId={snapshot.project.id} snapshot={snapshot} client={client} active principalId={principalId} contextTarget={null} feedbackConfiguration={{ ...snapshot.feedback, draftDocumentId: snapshot.feedback.draftDocumentId }} />, contextTarget)}
       {!root ? (
         !process && windowMode === 'primary' && leasedElsewhere.size > 0 ? (

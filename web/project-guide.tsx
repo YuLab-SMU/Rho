@@ -46,8 +46,10 @@ export function ProjectGuide({ files, sources, text, onOpen, onPair, preview, ac
   }
   const comparisons = onPair ? [...pairs].slice(0, 4) : [];
   const paired = new Set(comparisons.flat());
-  const rowButton = (item: SourceItem) => <button type="button" className="guide-file" key={item.path} title={item.path} onClick={() => onOpen(item.path)}>
-    <Icon name={fileIcon(item)} size={17} /><span>{item.path}</span>
+  const index = current ? topics.indexOf(current) : -1;
+  const gallery = !current && sources.results.filter(f => byPath.has(f.path) && /\.(png|jpe?g|svg)$/i.test(f.path)).slice(0, 3);
+  const rowButton = (item: SourceItem) => <button type="button" className="guide-file" data-icon={fileIcon(item)} key={item.path} title={item.path} onClick={() => onOpen(item.path)}>
+    <span className="guide-type"><Icon name={fileIcon(item)} size={16} /></span><span className="guide-path">{item.path}</span>
     <small>{fileRole(item)}{item.bytes != null && ' · ' + size(item.bytes)}</small>
   </button>;
   const browse = <div className="guide-index">
@@ -56,37 +58,58 @@ export function ProjectGuide({ files, sources, text, onOpen, onPair, preview, ac
     </div>
     {term ? <div aria-live="polite">{matching.slice(0, 16).map(rowButton)}
       <p>{matching.length === 0 ? 'No matching files in this list.' : matching.length > 16 ? 'First 16 matches. Type more to narrow the list.' : ''}</p></div>
-      : order.map(row => {
-        const section = sources[row].filter(item => byPath.has(item.path) && !paired.has(item.path));
+      : <>{gallery && gallery.length > 0 && <section className="guide-gallery"><h3>Figures</h3>
+        <div>{gallery.map(item => <button key={item.path} title={item.path} onClick={() => onOpen(item.path)}>
+          {preview(item)}<span>{item.name}</span>
+        </button>)}</div>
+      </section>}
+      {order.map(row => {
+        const section = sources[row].filter(item => byPath.has(item.path) && !paired.has(item.path) && !(gallery && gallery.includes(item)));
         if (!section.length && !(row === 'reports' && comparisons.length)) return null;
         const limit = row === 'notes' || row === 'reports' ? 5 : 3;
         return <section key={row}><h3>{sourceLabels[row]}</h3>
           {row === 'reports' && onPair && comparisons.map(([report, source]) => <div className="guide-pair" key={report}>
-            <div><h3>Matching filenames</h3>{rowButton(byPath.get(report)!)}{rowButton(byPath.get(source)!)}</div>
+            <div>{rowButton(byPath.get(report)!)}{rowButton(byPath.get(source)!)}</div>
             <button className="pair-action" onClick={() => onPair(report, source)}><Icon name="layout" size={16} />Open together</button>
           </div>)}{section.slice(0, limit).map(rowButton)}
           {section.length > limit && <details><summary>{section.length - limit} more</summary>{section.slice(limit).map(rowButton)}</details>}</section>;
-      })}
+      })}</>}
     {files.truncated && <p>Partial list. Browse folders to see files outside this index.</p>}
   </div>;
   if (compact && !current) return null;
   const body = <div className="project-guide">
     {current && <div className="guide-reading">
-      <nav aria-label="Topics in project notes"><h3>In project notes</h3>
-        {topics.map(topic => <button key={topic.line} type="button" aria-pressed={topic === current} onClick={() => choose(topic.line)}>{topic.title}</button>)}
-        <button type="button" className="guide-notes" onClick={() => onOpen(projectNotesPath)}><Icon name="document" size={15} />Open notes</button>
+      <nav aria-label="Topics in project notes" className="guide-chooser">
+        <label className="guide-topic"><Icon name="book" size={16} />
+          <select aria-label="Topic in project notes" value={current.line} title={current.title} onChange={e => choose(Number(e.target.value))}>
+            {topics.map(topic => <option key={topic.line} value={topic.line}>{topic.title}</option>)}
+          </select><Icon name="updown" size={14} />
+        </label>
+        {topics.length > 1 && <div className="guide-pager">
+          <button aria-label="Previous topic" title="Previous topic" disabled={index <= 0} onClick={() => choose(topics[index - 1].line)}><Icon name="back" size={15} /></button>
+          <span>{index + 1} / {topics.length}</span>
+          <button aria-label="Next topic" title="Next topic" disabled={index + 1 === topics.length} onClick={() => choose(topics[index + 1].line)}><Icon name="chevron" size={15} /></button>
+        </div>}
+        <button className="guide-notes" onClick={() => onOpen(projectNotesPath)}><Icon name="document" size={15} />Open notes</button>
       </nav>
-      <section key={current.line} aria-live="polite">
-        <h2>{question?.text || current.title}</h2>
-        {todos.length > 0 && <div className="guide-todos"><h3>Still open in the notes</h3>{todos.map(t => <p key={t.line}>{t.text}</p>)}</div>}
-        {cited.length > 0 && <><h3>Files mentioned here</h3>
-          <div className="guide-links">{figure && <button className="guide-figure" onClick={() => onOpen(figure.path)} title={figure.path}>{preview(figure)}<span>{figure.path}</span></button>}
-            <div>{cited.filter(f => f !== figure).map(rowButton)}</div></div></>}
+      <div className="guide-spread" data-files={cited.length > 0 || undefined} key={current.line} aria-live="polite">
+        <section>
+          <h2>{question?.text || current.title}</h2>
+          {todos.length > 0 && <div className="guide-todos"><h3>Unfinished work</h3>
+            <ul>{todos.map(t => <li key={t.line}>{t.text}</li>)}</ul>
+          </div>}
+          {figure && <button className="guide-figure" onClick={() => onOpen(figure.path)} title={figure.path}>
+            {preview(figure)}<span><Icon name="image" size={15} />{figure.path}<Icon name="chevron" size={14} /></span>
+          </button>}
+        </section>
+        {cited.length > 0 && <section className="guide-links"><h3>Files in this topic <span>{cited.length}</span></h3>
+          {cited.map(rowButton)}
+        </section>}
         {paths.size > cited.length && <p className="muted">{paths.size - cited.length} references unavailable in the current file list.</p>}
-      </section>
+      </div>
     </div>}
     {!compact && browse}
     {actions}
   </div>;
-  return compact ? <details className="guide-resume" open={open ?? expanded} onToggle={event => setOpen(event.currentTarget.open)}><summary>Topics in project notes · {topics.length}</summary>{body}</details> : body;
+  return compact ? <details className="guide-resume" open={open ?? expanded} onToggle={event => setOpen(event.currentTarget.open)}><summary>Topics in project notes<span> · {topics.length}</span></summary>{body}</details> : body;
 }

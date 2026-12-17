@@ -1,18 +1,18 @@
 .shell { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.shell-stage { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 12px; background: var(--color-canvas); }
+.shell-stage { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 0; background: var(--color-surface); }
 .shell-split { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .shell-split[data-axis=vertical] { flex-direction: column; }
 .shell-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.shell-divider { flex: none; position: relative; touch-action: none; }
-.shell-split[data-axis=horizontal] > .shell-divider { width: 10px; cursor: col-resize; }
-.shell-split[data-axis=vertical] > .shell-divider { height: 10px; cursor: row-resize; }
+.shell-divider { flex: none; position: relative; touch-action: none; background: var(--color-well); }
+.shell-split[data-axis=horizontal] > .shell-divider { width: 8px; cursor: col-resize; }
+.shell-split[data-axis=vertical] > .shell-divider { height: 8px; cursor: row-resize; }
 .shell-divider::after { content: ''; position: absolute; border-radius: 2px; }
-.shell-split[data-axis=horizontal] > .shell-divider::after { width: 2px; left: 4px; top: 12px; bottom: 12px; }
-.shell-split[data-axis=vertical] > .shell-divider::after { height: 2px; top: 4px; left: 12px; right: 12px; }
+.shell-split[data-axis=horizontal] > .shell-divider::after { width: 2px; left: 3px; top: 0; bottom: 0; }
+.shell-split[data-axis=vertical] > .shell-divider::after { height: 2px; top: 3px; left: 0; right: 0; }
 .shell-divider:hover::after, .shell-divider:focus-visible::after { background: var(--color-accent); }
 .shell-divider:focus-visible { outline-offset: -2px; }
-.shell-group { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--color-surface); border: 1px solid var(--color-hairline); border-radius: 8px; }
-.shell-tabbar { display: flex; flex-wrap: nowrap; align-items: center; flex: none; height: 40px; min-height: 40px; padding: 0 8px; border-bottom: 1px solid var(--color-hairline); background: var(--color-surface); }
+.shell-group { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--color-surface); }
+.shell-tabbar { display: flex; flex-wrap: nowrap; align-items: center; flex: none; height: 40px; min-height: 40px; padding: 0 8px; border-bottom: 1px solid var(--color-hairline); background: var(--color-surface-subtle); }
 /* Tabs and + stay on one fixed 40px strip; pane actions (Split, Maximize) stay permanently
    anchored on the right edge instead of wrapping to a second row in split panes. */
 .shell-tabstrip { --tabs: 1; display: flex; align-self: stretch; align-items: stretch; flex: 1 1 auto; min-width: 0; }
@@ -24,7 +24,7 @@
 /* Tabs keep readable names and scroll horizontally when numerous, with a compact tab-picker menu beside them. */
 .shell-tab { position: relative; display: flex; align-items: stretch; flex: 0 0 auto; min-width: 0; max-width: 220px; border-bottom: 2px solid transparent; scroll-snap-align: start; transition: margin-left var(--dur-fast) var(--ease-out-expo), background-color var(--dur-fast) var(--ease-out-expo); }
 .shell-tab.is-making-room { margin-left: 10px; }
-.shell-tab:only-child { flex: 0 1 auto; }
+.shell-tab:only-child { flex: 0 1 auto; max-width: 420px; }
 .shell-tab:has([aria-selected=true]), .shell-tab:has(.shell-tab-editing) { flex: 0 0 auto; border-bottom-color: transparent; }
 .shell-tab:has(.shell-tab-editing) { border-bottom-color: var(--color-accent); }
 .shell-tab:only-child:has([aria-selected=true]):not(:has(.shell-tab-editing)) { flex: 0 1 auto; }
@@ -57,6 +57,7 @@
 .shell-tabs-fill[data-movable] { cursor: grab; }
 .shell-restore { flex: none; min-height: 28px; margin-left: 4px; padding: 4px 9px; gap: 5px; border: 0; border-radius: 6px; background: var(--color-accent-soft); color: var(--color-accent-strong); font-size: 12px; font-weight: 500; }
 .shell-tab-name { display: inline-flex; align-items: baseline; min-width: 0; max-width: 176px; line-height: 1.5; overflow: hidden; }
+.shell-tab:only-child .shell-tab-name { max-width: 355px; }
 .shell-tab-stem { flex: 0 1 auto; min-width: 3ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-tab-ext { flex: none; }
 /* Dedicated single-row view toolbar right below the tab strip; hides cleanly when empty. */
@@ -341,3 +342,28 @@ button.agent-output-name { border: 0; background: transparent; padding: 0; justi
 .shell-reading button { background: transparent; color: var(--color-muted); border: none; padding: 3px 10px; min-height: 26px; font-size: 12px; border-radius: 6px; }
 .shell-reading button[aria-pressed=true] { color: var(--color-accent-strong); font-weight: 610; background: var(--color-surface); box-shadow: 0 1px 3px #0001; }
 .page-add .page-add-search { width: 100%; max-width: 100%; margin: 0 0 8px; }
+
+/* A single short file control can share the tab strip without squeezing a docked pane. */
+.shell-pane, .shell-stage { container-name: pane; container-type: inline-size; }
+@container pane (min-width: 480px) {
+  .shell-group:has(.shell-tab:only-child):has(> .shell-header-slot > .shell-view-header > :is(.rho-html-modes,.rho-md-modes,button.rho-view-notes-btn):only-child) {
+    display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-rows: auto minmax(0,1fr);
+    > .shell-header-slot { container-type: normal; background: var(--color-surface-subtle); padding: 0 10px 0 0; border-color: var(--color-hairline); }
+    > .shell-body { grid-column: 1/-1; }
+  }
+}
+.shell-group:not([data-focused]) .shell-tab > [role=tab][aria-selected=true] { color: var(--color-ink); }
+.shell-group:not([data-focused]) .shell-tab-indicator { background: var(--color-hairline-strong); }
+.shell-header-slot :is(.rho-table-btn:not(.active,.primary), .rho-view-notes-btn) { background: transparent; border-color: transparent; color: var(--color-muted); box-shadow: none; }
+.shell-header-slot :is(.rho-table-btn:not(.active,.primary), .rho-view-notes-btn):is(:hover,[aria-expanded=true]) { background: var(--color-hover); color: var(--color-ink); }
+.shell-header-slot .rho-table-actions { gap: 2px; }
+@container (min-width: 446px) and (max-width: 620px) {
+  .shell-header-slot .rho-table-actions .rho-table-density-btn > span { display: none; }
+}
+@container (max-width: 535px) {
+  .shell-header-slot:has(.rho-table-meta) .rho-view-notes-btn:not(.has-open) > span {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%);
+  }
+  .shell-header-slot:has(.rho-table-meta) .rho-view-notes-btn { padding: 3px 6px; }
+  .shell-header-slot .rho-table-actions .rho-table-btn { padding-inline: 5px; }
+}

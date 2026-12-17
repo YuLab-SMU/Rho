@@ -113,7 +113,15 @@ async function episode(browser, limited) {
     await page.keyboard.insertText(question);
     await expect(button('Keep question')).toBeEnabled();
     await first.click();
+    const resultSearch = page.getByRole('searchbox', { name: 'Find a result' });
+    await resultSearch.fill('missing-file');
+    await expect(results).toHaveCount(0);
+    await expect(page.locator('.review-search')).toContainText('No matches');
+    await resultSearch.fill('WEEKLY');
+    await expect(results).toHaveCount(1);
+    await expect(second).toBeVisible();
     await expect(editor).toHaveText(question);
+    await resultSearch.fill('');
     await second.click();
     await expect(second).toHaveAttribute('aria-pressed', 'true');
     await expect(first).toHaveAttribute('aria-pressed', 'false');
