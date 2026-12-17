@@ -384,11 +384,26 @@ test('Chrome E2E: RECORDED ANSWERS has zero overlap across 24 items, Skills work
     await page.waitForTimeout(180);
     assert.match(await input.inputValue(), /\$xinye-plot /);
 
+    const carried = await input.inputValue();
+
     // 5. Responsive layout & zero-overflow check at 1024, 768, and 390 CSS px.
     for (const [w, h] of [[1024, 768], [768, 1024], [390, 844]]) {
       await page.setViewportSize({ width: w, height: h });
+      if (w === 390) {
+        await page.locator('dialog.context-sheet[open]').waitFor();
+        assert.equal(await page.locator('.inspector-pane.side-panel').count(), 0, 'sheet replaces the desktop panel immediately');
+        assert.equal(await input.count(), 1, 'one composer across the breakpoint');
+        assert.equal(await input.inputValue(), carried, 'the unsent Skill prompt stays in the composer');
+      }
       await page.waitForTimeout(220);
-      if (w === 390) await snap(page, '04-mobile-390-skills.png');
+      if (w === 390) {
+        await snap(page, '04-mobile-390-skills.png');
+        const visible = await input.evaluate(el => ({
+          height: el.clientHeight, line: parseFloat(getComputedStyle(el).lineHeight), text: el.value
+        }));
+        assert.equal(visible.text, carried);
+        assert.ok(visible.height >= visible.line, 'at least one full line of the restored prompt is visible');
+      }
       const audit = await page.evaluate(() => {
         const vw = document.documentElement.clientWidth;
         const overflow = document.documentElement.scrollWidth - vw;

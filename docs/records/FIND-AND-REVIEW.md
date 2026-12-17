@@ -23,12 +23,32 @@ projects was excluded and navigation was replayed within one project.
 | A direct Agent reply appeared above a message saying the review had not been sent. | A direct reply, a frozen-context read and an explicitly linked response are reported separately. | A local test client attached the later count of 51. The requested change applied only to that version. Evidence preview listed the absent code and conversation links. |
 | Running an old command cleared an unrelated correction in the prompt. Two controls named Run again behaved differently. | Console now offers Edit command for preparation and Run again for immediate repetition of a person's command. Only the submitted prompt can be cleared on acknowledgement. | Expanded a missing-file failure, loaded it without execution, corrected the path, repeated the original and ran the intact correction. The output matched the file. |
 
+## Narrow Agent panel
+
+The [first Linux run](https://github.com/YuLab-SMU/Rho/actions/runs/49967700119/job/154018233441)
+reported 20 px of overflow at 390 × 844 after Use in chat. In a timed local
+replay the outgoing desktop composer and incoming sheet coexisted. The old panel
+moved 20 px past the edge before unmounting. The sheet now replaces the desktop
+panel without an exit animation at that breakpoint.
+
+A screenshot also showed an empty-looking prompt with a live send button.
+The draft still contained 23 characters. The textarea measured itself before
+the dialog opened, leaving 2 px of height. It now waits for a visible width
+and measures again on width changes. Eight local samples through 320 ms showed
+one composer and no horizontal overflow. Its 47 px input showed both Skill
+names. The [Skills regression](../../test/skills-autocomplete-and-ui.test.mjs)
+checks both the text and room for a line, alongside the original overflow check.
+
 ## Breadth and limits
 
 Both 1440 and 840 px layouts were inspected for every default plugin. The
 project gallery mounted 12 views, including a live R table, plot and value.
 The HTML reader, keyed-row feedback and Agent note required separate fixtures.
 The other listed R object renderer was unavailable in this browser build.
+A separate ggplot replay selected one of five points and opened the corresponding
+table row with day 3 and count 8. It did not establish that the transient mark
+selection had been persisted. A read-only probe with one absent package reported
+missing requirements. No packages were installed.
 At 390 px the live table and Review were checked separately. A conflicting
 disk write left both the external content and the unsaved document text intact.
 
@@ -49,6 +69,7 @@ local browser installed.
 ```sh
 npm run build
 node scripts/ci/review-episode.mjs
+node --test test/skills-autocomplete-and-ui.test.mjs test/ime-matrix.test.mjs
 npm run check:contracts
 ```
 
