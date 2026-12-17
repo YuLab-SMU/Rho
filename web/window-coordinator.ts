@@ -7,9 +7,8 @@ import type { Language } from './explore.js';
 // Design invariants:
 // - One canonical `compositionId` stays with the owner (`Compositions`); companion
 //   windows lease subsets of view IDs at runtime without mutating `Compositions.protect()`.
-// - Leases expire automatically after LEASE_TTL_MS and release synchronously on pagehide /
-//   beforeunload, so closing or crashing a companion window immediately restores every
-//   leased view (including protected views) back to the primary window.
+// - A departing page releases on pagehide. A crash without that event falls
+//   back to LEASE_TTL_MS. Both return views without changing their protection.
 // - Never emits OS notifications, sounds, or unsolicited focus stealing; window focus only
 //   occurs on explicit user clicks ("Focus Window 2" / "Dock back").
 
@@ -341,7 +340,9 @@ export class WindowCoordinator {
   private readonly leaseListeners = new Set<() => void>();
   private readonly messageListeners = new Set<(msg: WindowBusMessage) => void>();
   private readonly onStorageBound: (ev: StorageEvent) => void;
+  private suspended = false;
   private readonly onPageHideBound: () => void;
+  private readonly onPageShowBound: () => void;
   private readonly onVisibilityBound: () => void;
 
   constructor(opts: {
@@ -378,13 +379,25 @@ export class WindowCoordinator {
       if (ev.key !== leaseStorageKey(this.projectId, this.compositionId)) return;
       this.syncPeersFromStorage();
     };
-    this.onPageHideBound = () => this.releaseNow();
+    // pagehide can be followed by visibilitychange before destruction.
+    // A release must survive that event, late pings and pending heartbeats.
+    // beforeunload can be cancelled, so keep the lease until pagehide.
+    this.onPageHideBound = () => {
+      this.suspended = true;
+      this.releaseNow();
+    };
+    this.onPageShowBound = () => {
+      if (!this.suspended) return;
+      this.suspended = false;
+      this.syncPeersFromStorage();
+      this.announce();
+    };
     this.onVisibilityBound = () => this.announce();
 
     if (typeof window !== 'undefined') {
       window.addEventListener('storage', this.onStorageBound);
       window.addEventListener('pagehide', this.onPageHideBound);
-      window.addEventListener('beforeunload', this.onPageHideBound);
+      window.addEventListener('pageshow', this.onPageShowBound);
       document.addEventListener('visibilitychange', this.onVisibilityBound);
       this.heartbeatTimer = window.setInterval(() => this.announce(), LEASE_HEARTBEAT_MS);
       this.pruneTimer = window.setInterval(() => this.pruneExpired(), 1_500);
@@ -475,7 +488,7 @@ export class WindowCoordinator {
   }
 
   announce(): void {
-    if (this.disposed) return;
+    if (this.disposed || this.suspended) return;
     const lease: WindowLease = {
       windowId: this.windowId,
       role: this.role,
@@ -603,7 +616,7 @@ export class WindowCoordinator {
       if (this.pruneTimer !== null) window.clearInterval(this.pruneTimer);
       window.removeEventListener('storage', this.onStorageBound);
       window.removeEventListener('pagehide', this.onPageHideBound);
-      window.removeEventListener('beforeunload', this.onPageHideBound);
+      window.removeEventListener('pageshow', this.onPageShowBound);
       document.removeEventListener('visibilitychange', this.onVisibilityBound);
     }
     this.leaseListeners.clear();

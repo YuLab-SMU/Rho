@@ -336,8 +336,28 @@ test('WP25-2: real multi-window tear-off, companion sync, action routing, Visual
     assert.equal(visual.liveSession.windows.find(w => w.role === 'companion')?.chrome, 'companion');
     assert.ok(visual.tree.panes.some(p => p.id === 'v-table' && p.windowRole === 'companion'));
 
-    // Closing Window 2 immediately auto-returns v-table back into Window 1 without mutating composition protection
-    await page2.close();
+    // A visibility change during teardown must not put a closed window back
+    // into storage. A restored page, unlike a background tab, needs a new lease.
+    const states = await page2.evaluate(projectId => {
+      const key = 'rho.window.leases.v1:' + projectId + ':workspace';
+      const ownsTable = () => Object.values(JSON.parse(localStorage.getItem(key) || '{}'))
+        .some(lease => lease.role === 'companion' && lease.viewIds.includes('v-table'));
+      document.dispatchEvent(new Event('visibilitychange'));
+      const active = ownsTable();
+      window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+      const hidden = ownsTable();
+      document.dispatchEvent(new Event('visibilitychange'));
+      const late = ownsTable();
+      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      return { active, hidden, late, restored: ownsTable() };
+    }, project.id);
+    assert.deepEqual(states, { active: true, hidden: false, late: false, restored: true });
+    await page1.locator('[data-rho-companion-strip="true"]').waitFor({ state: 'visible', timeout: 10000 });
+
+    // Close normally here. The next popup also covers a forced close without lifecycle events.
+    const closed = page2.waitForEvent('close', { timeout: 10000 });
+    await page2.close({ runBeforeUnload: true });
+    await closed;
     await page1.locator('[data-owner-view="v-table"]').waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await page1.locator('[data-rho-companion-strip="true"]').count(), 0);
 

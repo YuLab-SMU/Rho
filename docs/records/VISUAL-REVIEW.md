@@ -79,3 +79,29 @@ A simulated design review drew on [Karri Saarinen's redesign account](https://li
 It challenged the sidebar trial and the missing project name. The simulation
 and an unaided model each scored 4 out of 6 on three held-out questions.
 Saarinen did not participate. The palette and layout are local design decisions.
+
+## A disappearing table after a normal close
+
+[Linux CI for the first design batch](https://github.com/YuLab-SMU/Rho/actions/runs/50017643258/attempts/1)
+saw a companion indicator even though the table had already returned.
+Four local runs with the original close path passed. One instrumented forced
+close returned the table after 5.2 seconds, consistent with expiry. With
+normal browser unload events, we saw the table return and then vanish again.
+In one trace the companion released its views, announced them again as
+hidden, and put the entry back in storage. The primary showed the table at
+11 ms and removed it at 35 ms. These are observations of one run.
+
+A visibility change following pagehide had published another heartbeat.
+The coordinator now releases on pagehide, suspends announcements and resumes
+on pageshow. Background visibility alone still updates a live window. A
+cancelled navigation no longer releases views at beforeunload. This changes
+the temporary window placement only. The document owner and saved workspace
+are unchanged.
+
+The regression failed against the previous build when the late visibility
+event restored the entry. It now checks the storage transitions, page
+restoration and a real close while retaining the separate abrupt-close case.
+The web build and all six window and Skills tests passed. Three additional
+focused runs passed. Repeating the trace showed one release and no later
+announcement. The earlier timeout opening the shared file remains a separate
+observation.

@@ -4,6 +4,8 @@ Updated: 2026-12-17.
 
 ## Current focus
 
+- **Companion window return** (2026-12-17, source). [The initial Linux check](https://github.com/YuLab-SMU/Rho/actions/runs/50017643258/attempts/1) exposed an intermittent companion indicator after close. [The browser trace](records/VISUAL-REVIEW.md#a-disappearing-table-after-a-normal-close) showed a departing window reclaiming its table. A late visibility event can no longer republish released views. A restored page resumes announcements. The failing regression and three focused repeats passed locally after the change.
+
 - **Reading across views** (2026-12-17, source, Core `19b7ed7`, Plugins `6ff060c`). The [visual review](records/VISUAL-REVIEW.md) follows a report correction, a lesson and an interactive tree. The new default theme, project switcher, reading layout, pane controls and searchable Review were exercised in a browser. All thirteen built-in detail pages opened. The optional sclet replay stopped at missing dependencies. There was no human usability study. [Prior composition CI](https://github.com/YuLab-SMU/Rho/actions/runs/50007927436) passed on `2aaa6b7`.
 
 - **Reading across project files** (2026-12-17, source, Core `19b7ed7`, Plugins `22f3ea9`). The [three project replays](records/PROJECT-READING.md) follow a meeting handoff, a plot back to the table and code, and a lesson back to its source. Overview exposes topics and cited files. Studio adapts to the available width and keeps reading positions in the current client. The 14 MB scan and 2.1 MB lesson opened. A discrepancy of 607 records remains unexplained. Simulated readers supplied design evidence only. The [preceding application run](https://github.com/YuLab-SMU/Rho/actions/runs/49994135981) passed.
