@@ -11,6 +11,9 @@ These files are assembled into <https://yulab-smu.top/Rho/docs/> by `scripts/sit
 | [Status](STATUS.md) | Current implementation, verification state and open work |
 | [Tutorial](TUTORIAL.md) | End-to-end Chinese tutorial: Agent setup, 4-step MCP workflow and browser Studio/Notebook/Graph loop |
 | [Frontend](FRONTEND.md) | Browser application: navigation, Studio, Notebook, Figures, Graph and checks |
+| [Research workbench](RESEARCH-WORKBENCH.md) | Native project records, integrated research workflow and browser regression check |
+| [Recursive conversation branches](CONVERSATION-BRANCHES.md) | Frozen parent context, recursive child conversations, explicit synchronization and reviewed result handoffs |
+| [Writing](WRITING.md) | Shared Notes, local Zotero citations and the selected final manuscript |
 | [Headless backend](HEADLESS.md) | Installation, CLI, HTTP/SSE contracts, Agent adapters, persistence and resource budgets |
 | [Architecture](ARCHITECTURE.md) | Repository ownership, interaction model, state/lifecycle boundaries and resource limits |
 | [Collaboration](COLLABORATION.md) | Conditional compositions, selections, feedback and recovery |

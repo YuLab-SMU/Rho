@@ -8,11 +8,11 @@
 .notes-save { color: var(--color-meta); font-size: 11px; }
 .notes-save.failed { color: var(--color-failed); }
 .notes-stale-pill { flex: none; padding: 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 600; color: var(--color-amber-text); background: var(--color-amber-soft); border: 1px solid var(--color-amber-line); white-space: nowrap; }
-.notes-modes { display: flex; align-items: center; margin-left: auto; flex: none; }
+.notes-modes { display: flex; align-items: center; gap: 4px; margin-left: auto; flex: none; }
 .notes-modes .rho-md-modes { margin-right: 0; }
 .notes-modes .rho-md-modes button { padding: 1px 7px; }
 /* The notes save themselves, so the editor's own pane controls stay out of this column. */
-.notes-modes > :not(.rho-md-modes) { display: none; }
+.notes-modes > :not(.rho-md-modes):not(.rho-md-cite-toggle) { display: none; }
 .notes-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .notes-note { margin: 0; padding: 14px 16px; color: var(--color-muted); font-size: 13px; line-height: 1.5; }
 .notes-body .notes-note + .shell-owner { border-top: 1px solid var(--color-divider); }

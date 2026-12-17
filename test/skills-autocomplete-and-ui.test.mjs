@@ -22,6 +22,7 @@ async function writeSkill(dir, name, description, body) {
 
 test('agent.skills.* is local-machine only, captureUiContext never leaks raw conversation-<id>, and conversationAgentName preserves ACP & cross-Agent origin', async () => {
   const prevHome = process.env.HOME;
+  const prevUserProfile = process.env.USERPROFILE;
   const prevCodex = process.env.CODEX_HOME;
   const prevClaude = process.env.CLAUDE_CONFIG_DIR;
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-skills-api-')));
@@ -35,6 +36,7 @@ test('agent.skills.* is local-machine only, captureUiContext never leaks raw con
   await writeSkill(path.join(fakeHome, '.codebuddy/skills/sc-umap'), 'sc-umap', '绘制单细胞 UMAP 图', 'Run UMAP clustering.');
 
   process.env.HOME = fakeHome;
+  if (process.platform === 'win32') process.env.USERPROFILE = fakeHome;
   process.env.CODEX_HOME = path.join(fakeHome, '.codex');
   process.env.CLAUDE_CONFIG_DIR = path.join(fakeHome, '.claude');
   clearLocalSkillCache();
@@ -109,6 +111,7 @@ test('agent.skills.* is local-machine only, captureUiContext never leaks raw con
   } finally {
     await service.close();
     if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = prevUserProfile;
     if (prevCodex === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = prevCodex;
     if (prevClaude === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prevClaude;
     clearLocalSkillCache();
@@ -118,6 +121,7 @@ test('agent.skills.* is local-machine only, captureUiContext never leaks raw con
 
 test('Chrome E2E: RECORDED ANSWERS has zero overlap across 24 items, Skills workbench lists installed skills with Use in chat, and Composer autocomplete is IME-safe & dialect-aware', async () => {
   const prevHome = process.env.HOME;
+  const prevUserProfile = process.env.USERPROFILE;
   const prevCodex = process.env.CODEX_HOME;
   const prevClaude = process.env.CLAUDE_CONFIG_DIR;
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-skills-ui-')));
@@ -131,6 +135,7 @@ test('Chrome E2E: RECORDED ANSWERS has zero overlap across 24 items, Skills work
   await writeSkill(path.join(fakeHome, '.codebuddy/skills/sc-umap'), 'sc-umap', 'Single-cell UMAP pipeline · 绘制单细胞 UMAP 图', 'Run Scanpy or Seurat UMAP.');
 
   process.env.HOME = fakeHome;
+  if (process.platform === 'win32') process.env.USERPROFILE = fakeHome;
   process.env.CODEX_HOME = path.join(fakeHome, '.codex');
   process.env.CLAUDE_CONFIG_DIR = path.join(fakeHome, '.claude');
   clearLocalSkillCache();
@@ -323,6 +328,12 @@ test('Chrome E2E: RECORDED ANSWERS has zero overlap across 24 items, Skills work
     await page.locator('.nav-session', { hasText: 'Antigravity 单细胞分析对话' }).click();
     await page.waitForSelector('.conversation-turns', { timeout: 8000 });
     await page.waitForTimeout(250);
+    await page.waitForFunction(() => {
+      const turn = document.querySelector('.conversation-turns .turn');
+      return turn?.querySelector('.turn-place')?.textContent?.trim() === 'Studio'
+        && turn.querySelector('.turn-work-said')?.textContent?.includes('Used skill xinye-plot')
+        && turn.querySelector('.user-skill-token')?.textContent?.trim() === '$xinye-plot';
+    });
     const convAudit = await page.evaluate(() => {
       const place = document.querySelector('.turn-place')?.textContent?.trim() ?? '';
       const worked = document.querySelector('.turn-work-said')?.textContent?.trim() ?? '';
@@ -424,6 +435,7 @@ test('Chrome E2E: RECORDED ANSWERS has zero overlap across 24 items, Skills work
     await browser?.close();
     await service.close();
     if (prevHome === undefined) delete process.env.HOME; else process.env.HOME = prevHome;
+    if (prevUserProfile === undefined) delete process.env.USERPROFILE; else process.env.USERPROFILE = prevUserProfile;
     if (prevCodex === undefined) delete process.env.CODEX_HOME; else process.env.CODEX_HOME = prevCodex;
     if (prevClaude === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = prevClaude;
     clearLocalSkillCache();

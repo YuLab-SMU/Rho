@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "repository": "https://github.com/YuLab-SMU/Rho-plugins.git",
+    "commit": "a274bf89a91dff46d20e7498725d3b1d08703033"
+  },
+  "resultTree": "6df9752f2492f21513e8401310ba03e03dd5058d",
+  "patch": "rho-plugins-zotero.patch",
+  "sha256": "a64ed3678de1b0ae71d69dc28fff4a26e98c99e3ddebe40a778a0302a02b144d",
+  "files": [
+    "plugins/markdown/src/ui.tsx"
+  ],
+  "license": "AGPL-3.0-only"
+}

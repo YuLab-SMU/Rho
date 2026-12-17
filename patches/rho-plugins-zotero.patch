@@ -1,0 +1,170 @@
+diff --git a/plugins/markdown/src/ui.tsx b/plugins/markdown/src/ui.tsx
+index 3d4e54ba1eaa6198a5f75899be0bc3b435e4f649..371b0ba35272b6d77621c1b8881a342a4acee15f 100644
+--- a/plugins/markdown/src/ui.tsx
++++ b/plugins/markdown/src/ui.tsx
+@@ -37 +37 @@ interface EditorLike {
+-  dispatch(spec: { changes: { from: number; to: number; insert: string }; selection: { anchor: number; head: number } }): void;
++  dispatch(spec: { changes?: { from: number; to: number; insert: string }; selection?: { anchor: number; head: number } }): void;
+@@ -39,0 +40,3 @@ interface EditorLike {
++type ZoteroSearchResult = { key: string; title: string; creators: string; date: string; publicationTitle: string; doi: string; itemType: string };
++type ZoteroCitationStyle = { id: string; title: string };
++
+@@ -83,0 +87,29 @@ const styles = `
++.rho-md-cite-toggle{min-height:26px;padding:2px 9px;border:1px solid var(--color-hairline,#e1e6e3);border-radius:6px;background:var(--color-surface,#fff);color:var(--color-muted,#596560);font:500 11.5px/1.3 var(--font-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);cursor:pointer}
++.rho-md-cite-toggle:hover,.rho-md-cite-toggle[aria-expanded=true]{border-color:var(--color-accent,#1e6b52);color:var(--color-accent-strong,#164e3c)}
++.rho-md-citation-panel{display:grid;grid-template-columns:minmax(0,1fr);grid-auto-rows:max-content;align-content:start;min-width:0;gap:8px;padding:10px 14px;border-bottom:1px solid var(--color-divider,#edf0ee);background:var(--color-well,#f7f9f8);color:var(--color-ink,#202927);font:12px/1.45 var(--font-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif)}
++.rho-md-citation-panel>*{min-width:0;max-width:100%}.rho-md-source>.rho-md-citation-panel{flex:none;max-height:45vh;overflow:auto}
++.rho-md-citation-head,.rho-md-citation-search,.rho-md-citation-controls,.rho-md-citation-actions{display:flex;align-items:center;gap:8px}
++.rho-md-citation-head strong{flex:1;font-size:12.5px}
++.rho-md-citation-panel button,.rho-md-citation-panel select,.rho-md-citation-panel input{font:inherit;color:inherit}
++.rho-md-citation-panel button{min-height:26px;padding:3px 9px;border:1px solid var(--color-hairline,#d9e0dc);border-radius:6px;background:var(--color-surface,#fff);cursor:pointer}
++.rho-md-citation-panel button:hover:not(:disabled){border-color:var(--color-accent,#1e6b52);color:var(--color-accent-strong,#164e3c)}
++.rho-md-citation-panel button:disabled{opacity:.5;cursor:default}
++.rho-md-citation-search{flex:1;min-width:0}form.rho-md-citation-search{flex-wrap:wrap}label.rho-md-citation-search{display:grid;gap:4px;flex:1 1 180px}
++.rho-md-citation-search span,.rho-md-citation-style span{flex:none;color:var(--color-muted,#596560)}
++.rho-md-citation-search input,.rho-md-citation-style select{min-width:0;min-height:27px;padding:3px 7px;border:1px solid var(--color-hairline,#d9e0dc);border-radius:6px;background:var(--color-surface,#fff)}
++.rho-md-citation-search input{flex:1;width:100%;box-sizing:border-box}
++.rho-md-citation-controls{flex-wrap:wrap}.rho-md-citation-style{display:grid;gap:4px;min-width:0;flex:1 1 180px}
++.rho-md-citation-style select{width:100%;max-width:100%;box-sizing:border-box}
++.rho-md-citation-count{margin-left:0;color:var(--color-muted,#596560);white-space:nowrap}
++.rho-md-citation-results{display:grid;gap:2px;max-height:150px;margin:0;padding:2px;overflow:auto;list-style:none}
++.rho-md-zotero-item{display:flex;flex-direction:row;align-items:flex-start;gap:8px;padding:5px 7px;border-radius:5px;cursor:pointer}
++.rho-md-zotero-item:hover{background:var(--color-hover,#edf2ef)}
++.rho-md-zotero-item input{flex:none;margin:2px 0 0;accent-color:var(--color-accent,#1e6b52)}
++.rho-md-zotero-copy{display:grid;min-width:0;gap:1px}
++.rho-md-zotero-title{font-weight:550;overflow-wrap:anywhere}
++.rho-md-zotero-meta{color:var(--color-muted,#596560);overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
++.rho-md-citation-note{margin:0;color:var(--color-muted,#596560)}
++.rho-md-citation-note[role=alert]{color:var(--color-danger,#a13b38)}
++.rho-md-citation-actions{justify-content:flex-end;flex-wrap:wrap;position:sticky;bottom:-10px;z-index:1;padding-top:6px;border-top:1px solid var(--color-divider,#edf0ee);background:var(--color-well,#f7f9f8)}
++.rho-md-citation-actions .rho-md-citation-state{flex:1;min-width:160px;margin-right:auto}
++@media(max-width:540px){.rho-md-citation-search{flex-wrap:wrap}.rho-md-citation-search span{width:100%}.rho-md-citation-controls{flex-wrap:wrap}.rho-md-citation-style{flex:1}.rho-md-citation-style select{flex:1}}
+@@ -240,0 +273,14 @@ export function MarkdownView(props: MarkdownViewProps) {
++  const pendingCaretAtEnd = useRef(false);
++  const [editorReady, setEditorReady] = useState(false);
++  const [citationOpen, setCitationOpen] = useState(false);
++  const [citationQuery, setCitationQuery] = useState('');
++  const [citationResults, setCitationResults] = useState<ZoteroSearchResult[]>([]);
++  const [citationSearched, setCitationSearched] = useState(false);
++  const [citationOffset, setCitationOffset] = useState(0);
++  const [citationHasMore, setCitationHasMore] = useState(false);
++  const [citationStyles, setCitationStyles] = useState<ZoteroCitationStyle[]>([]);
++  const [citationStyle, setCitationStyle] = useState('');
++  const [selectedCitationKeys, setSelectedCitationKeys] = useState<string[]>([]);
++  const [citationBusy, setCitationBusy] = useState<'' | 'styles' | 'search' | 'format'>('');
++  const [citationProblem, setCitationProblem] = useState('');
++  const [citationMessage, setCitationMessage] = useState('');
+@@ -248,0 +295,96 @@ export function MarkdownView(props: MarkdownViewProps) {
++  async function toggleCitations() {
++    const opening = !citationOpen;
++    setCitationOpen(opening);
++    if (opening && mode !== 'source' && !large && !loadFailure) { pendingCaretAtEnd.current = true; setMode('source'); }
++    if (!opening || citationStyles.length || citationBusy === 'styles') return;
++    setCitationBusy('styles'); setCitationProblem(''); setCitationMessage('');
++    try {
++      const answer = await props.client.call('zotero.styles', { projectId: props.projectId });
++      const styles = Array.isArray(answer?.styles) ? answer.styles as ZoteroCitationStyle[] : [];
++      setCitationStyles(styles);
++      const preferred = styles.find(style => /american-medical-association$/.test(style.id)) ?? styles.find(style => /\/apa$/.test(style.id)) ?? styles[0];
++      if (preferred) setCitationStyle(preferred.id);
++      if (!styles.length) setCitationProblem('No citation styles were returned.');
++    } catch (error) {
++      setCitationProblem(error instanceof Error ? error.message : 'Citation styles could not be loaded.');
++    } finally { setCitationBusy(''); }
++  }
++  async function searchCitations(offset = 0) {
++    const q = citationQuery.trim();
++    if (!q) return;
++    const append = offset > 0;
++    setCitationBusy('search'); setCitationProblem(''); setCitationMessage(''); setCitationSearched(true);
++    if (!append) { setCitationResults([]); setSelectedCitationKeys([]); setCitationOffset(0); setCitationHasMore(false); }
++    try {
++      const answer = await props.client.call('zotero.search', { projectId: props.projectId, q, limit: 20, offset });
++      const incoming = Array.isArray(answer?.results) ? answer.results as ZoteroSearchResult[] : [];
++      setCitationResults(current => append ? [...new Map([...current, ...incoming].map(item => [item.key, item])).values()] : incoming);
++      const page = answer?.pagination;
++      setCitationOffset(Number.isSafeInteger(page?.offset) && Number.isSafeInteger(page?.limit) ? page.offset + page.limit : offset + incoming.length);
++      setCitationHasMore(!!page?.hasMore);
++    } catch (error) {
++      setCitationProblem(error instanceof Error ? error.message : 'Zotero search could not be completed.');
++    } finally { setCitationBusy(''); }
++  }
++  async function insertZoteroText(mode: 'citation' | 'bibliography') {
++    if (!editable || !buffer || !editor.current) {
++      setCitationProblem('Open the editable document before inserting citations.');
++      return;
++    }
++    if (!selectedCitationKeys.length) { setCitationProblem('Select one or more Zotero records.'); return; }
++    if (!citationStyle) { setCitationProblem('Select a citation style.'); return; }
++    setCitationBusy('format'); setCitationProblem(''); setCitationMessage('');
++    try {
++      const answer = await props.client.call('zotero.citation', { projectId: props.projectId, itemKeys: selectedCitationKeys, style: citationStyle, mode });
++      const citation = typeof answer?.text === 'string' ? answer.text.trim() : '';
++      if (!citation) throw new Error('Zotero returned no formatted citation text.');
++      const cm = editor.current;
++      if (!cm) throw new Error('The editable document is still opening. Try inserting again.');
++      const current = cm.state.doc.toString();
++      const hasReferencesHeading = /(^|\n)#{1,6}\s+(references|bibliography)(?:\s|$)/im.test(current);
++      const { from, to } = cm.state.selection.main;
++      const before = current.slice(0, from);
++      const blockBreak = !before.length || /\n[ \t]*\n[ \t]*$/.test(before) ? '' : before.endsWith('\n') ? '\n' : '\n\n';
++      const insertion = mode === 'citation'
++        ? citation + ' '
++        : blockBreak + (hasReferencesHeading ? '' : '## References\n\n') + citation + '\n\n';
++      const cursor = from + insertion.length;
++      cm.dispatch({ changes: { from, to, insert: insertion }, selection: { anchor: cursor, head: cursor } });
++      cm.focus();
++      setCitationMessage(mode === 'citation' ? 'Inserted citation into the shared draft.' : 'Inserted bibliography into the shared draft.');
++    } catch (error) {
++      setCitationProblem(error instanceof Error ? error.message : 'The citation could not be inserted.');
++    } finally { setCitationBusy(''); }
++  }
++  const citeToggle = <button type="button" className="rho-md-cite-toggle" aria-expanded={citationOpen} aria-label={citationOpen ? 'Close citation panel' : 'Cite from Zotero'} onClick={() => void toggleCitations()}>{citationOpen ? 'Close' : 'Cite'}</button>;
++  const citationPanel = citationOpen && <section className="rho-md-citation-panel" role="region" aria-label="Zotero citations">
++    <div className="rho-md-citation-head"><strong>Zotero references</strong><button type="button" aria-label="Close citation panel" title="Close citation panel" onClick={() => setCitationOpen(false)}>×</button></div>
++    <form className="rho-md-citation-search" onSubmit={event => { event.preventDefault(); void searchCitations(); }}>
++      <label className="rho-md-citation-search"><span>Search Zotero library</span><input type="search" value={citationQuery} placeholder="Title, author, DOI or keyword" onChange={event => setCitationQuery(event.target.value)} /></label>
++      <button type="submit" disabled={citationBusy !== '' || !citationQuery.trim()}>Search</button>
++    </form>
++    <div className="rho-md-citation-controls">
++      <label className="rho-md-citation-style"><span>Citation style</span><select aria-label="Citation style" value={citationStyle} disabled={!citationStyles.length || citationBusy === 'styles'} onChange={event => setCitationStyle(event.target.value)}>
++        {!citationStyles.length && <option value="">{citationBusy === 'styles' ? 'Loading citation styles…' : 'No citation styles'}</option>}
++        {citationStyles.map(style => <option key={style.id} value={style.id}>{style.title}</option>)}
++      </select></label>
++      <span className="rho-md-citation-count">Selected {selectedCitationKeys.length}</span>
++      {!!selectedCitationKeys.length && <button type="button" onClick={() => setSelectedCitationKeys([])}>Clear selection</button>}
++    </div>
++    {citationBusy === 'search' && <p className="rho-md-citation-note" role="status">Searching Zotero…</p>}
++    {citationSearched && citationBusy !== 'search' && !citationResults.length && !citationProblem && <p className="rho-md-citation-note">No matching references found.</p>}
++    {!citationSearched && <p className="rho-md-citation-note">Search your local Zotero library to choose references.</p>}
++    {!!citationResults.length && <ul className="rho-md-citation-results" aria-label="Zotero search results">{citationResults.map(item => <li key={item.key}>
++      <label className="rho-md-zotero-item"><input type="checkbox" checked={selectedCitationKeys.includes(item.key)} aria-label={'Select ' + item.title} onChange={event => setSelectedCitationKeys(keys => event.target.checked ? [...new Set([...keys, item.key])] : keys.filter(key => key !== item.key))} />
++        <span className="rho-md-zotero-copy"><span className="rho-md-zotero-title" translate="no">{item.title}</span><span className="rho-md-zotero-meta" translate="no">{[item.creators, item.date, item.publicationTitle, item.doi].filter(Boolean).join(' · ')}</span></span>
++      </label>
++    </li>)}</ul>}
++    {citationHasMore && <button type="button" disabled={citationBusy !== ''} onClick={() => void searchCitations(citationOffset)}>More results</button>}
++    {!!citationProblem && <p className="rho-md-citation-note" role="alert">{citationProblem}</p>}
++    {!!citationMessage && <p className="rho-md-citation-note" role="status">{citationMessage}</p>}
++    <div className="rho-md-citation-actions"><span className="rho-md-citation-note rho-md-citation-state">Citations are inserted at the editor cursor.</span>
++      <button type="button" disabled={!editable || !editorReady || !selectedCitationKeys.length || !citationStyle || citationBusy !== ''} onClick={() => void insertZoteroText('citation')}>{citationBusy === 'format' ? 'Formatting…' : 'Insert citation'}</button>
++      <button type="button" disabled={!editable || !editorReady || !selectedCitationKeys.length || !citationStyle || citationBusy !== ''} onClick={() => void insertZoteroText('bibliography')}>Insert bibliography</button>
++    </div>
++  </section>;
++
+@@ -279 +421 @@ export function MarkdownView(props: MarkdownViewProps) {
+-  const header = props.headerTarget ? createPortal(<>{showSource && toolbar}{modes}</>, props.headerTarget) : null;
++  const header = props.headerTarget ? createPortal(<>{showSource && toolbar}{citeToggle}{modes}</>, props.headerTarget) : null;
+@@ -282 +424,2 @@ export function MarkdownView(props: MarkdownViewProps) {
+-    {header}{!header && <div className="rho-md-bar">{toolbar}{modes}</div>}
++    {header}{!header && <div className="rho-md-bar">{toolbar}{citeToggle}{modes}</div>}
++    {citationPanel}
+@@ -287 +430 @@ export function MarkdownView(props: MarkdownViewProps) {
+-      askable={allowed(ops, 'context.create')} extensionsFor={shell?.languageExtensions} onEditor={cm => { editor.current = cm as EditorLike | null; }} />
++      askable={allowed(ops, 'context.create')} extensionsFor={shell?.languageExtensions} onEditor={cm => { const current = cm as EditorLike | null; editor.current = current; setEditorReady(!!current); if (current && pendingCaretAtEnd.current) { pendingCaretAtEnd.current = false; const end = current.state.doc.toString().length; current.dispatch({ selection: { anchor: end, head: end } }); } }} />
+@@ -290 +433,2 @@ export function MarkdownView(props: MarkdownViewProps) {
+-    {header ?? <div className="rho-md-bar">{modes}</div>}
++    {header ?? <div className="rho-md-bar">{citeToggle}{modes}</div>}
++    {citationPanel}
+@@ -293 +437 @@ export function MarkdownView(props: MarkdownViewProps) {
+-      : <article ref={setPage} className="rho-md-page" onClick={click} dangerouslySetInnerHTML={{ __html: rendered.html }} />}
++      : <article ref={setPage} className="rho-md-page" translate="no" onClick={click} dangerouslySetInnerHTML={{ __html: rendered.html }} />}

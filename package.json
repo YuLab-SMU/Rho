@@ -50,7 +50,9 @@
     "docs/COLLABORATION.md",
     "docs/FRONTEND.md",
     "docs/PLUGIN-AUTHORING.md",
-    "docs/THIRD-PARTY-PLUGINS.md"
+    "docs/THIRD-PARTY-PLUGINS.md",
+    "docs/CONVERSATION-BRANCHES.md",
+    "docs/WRITING.md"
   ],
   "scripts": {
     "build": "npm run build:service && npm run build:web",
@@ -74,6 +76,7 @@
     "pages:check": "node scripts/site/demo-check.mjs",
     "pages:capture": "node scripts/site/demo-capture.mjs",
     "test:ui": "npm run build && node --test test/browser.test.mjs",
+    "test:research-workbench": "node --test test/research-workbench.test.mjs",
     "acceptance:execution": "node --test test/retained-operations.test.mjs test/execution-facts.test.mjs",
     "test:person": "node --test test/project-entries.test.mjs test/open-folder.test.mjs",
     "test:task-map": "node --test test/task-map.test.mjs",
@@ -107,7 +110,8 @@
     "acceptance:foundation:matrix": "node scripts/ci/foundation-matrix.mjs",
     "ui:create": "node scripts/ui-plugin.mjs create",
     "ui:dev": "node scripts/ui-plugin.mjs dev",
-    "capture:plugin-previews": "node scripts/site/plugin-previews.mjs"
+    "capture:plugin-previews": "node scripts/site/plugin-previews.mjs",
+    "test:conversation-branches": "node --test test/conversation-branches.test.mjs"
   },
   "dependencies": {
     "@rho-workspace/plugin-agent": "file:../Rho-plugins/plugins/agent",

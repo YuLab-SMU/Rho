@@ -20,7 +20,7 @@
     "additionalProperties": true,
     "properties": {
       "conversations": {
-        "$ref": "shared.json#/definitions/conversations_0ab5b226"
+        "$ref": "shared.json#/definitions/children_90fdc560"
       }
     },
     "required": [

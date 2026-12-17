@@ -40,13 +40,7 @@ switching never changes what is running.
   from a shell.
 - **Agent** holds the project's Agents and their conversations in one place. The row opens the
   Agents that work here and says when one is working or needs a choice; `+` starts a new
-  conversation, and is the one New while this list is on screen. Under it are the open project's
-  conversations, newest first (eight, then "All N", which opens every conversation with its
-  search, usage and trash), each one line: its Agent's mark, its title (from its section of the
-  project notes, else the Agent's title, else its first message) and how long ago it last moved,
-  or that it is working or needs a choice. Choosing one opens its Studio with its conversation in
-  the panel, whichever window its session began in. The conversation the panel shows is tinted,
-  on any page. The person's own workspaces follow, with New workspace.
+  conversation, and is the one New while this list is on screen. Under it are up to eight recent main conversations, each shown with its research work tree of child and deeper branches nested beneath their recorded parents; **All N** opens every conversation with its search, usage and trash. Rows show the Agent mark, full two-line title, main or branch depth, and recent activity or running/waiting state. Use the disclosure to fold branches and double-click or F2 to rename any row. The original-style hover/focus **×** closes one sidebar entry, retaining its conversation and descendants; reopen it from **All N**. Closing does not stop the Agent. Titles are browser-local aliases; closed entries and folding are remembered per project in this browser tab. See [Research work tree](CONVERSATION-BRANCHES.md#navigate-the-research-work-tree). Choosing a conversation opens its Studio with that conversation in the panel, whichever window its session began in. The conversation the panel shows is tinted on any page.
 - **Sources** lists the project's files by kind, as described below.
 - At the foot, what the project is set up with: Plugins, Project settings, and the connection's
   state with Connection & access.

@@ -4,7 +4,7 @@
     "$ref": "shared.json#/definitions/deleteInput_3e9ad2a2"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/restoreOutput_6adeb072"
+    "$ref": "shared.json#/definitions/restoreOutput_23923f04"
   },
   "description": "Person at this machine only: move a conversation that is not being answered to the trash. It is kept whole and not continued until restored; an idle connection to its Agent ends."
 }

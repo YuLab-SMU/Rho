@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { notesInstructions, notesLimits, notesSections, projectNotesPath, sessionMarker, sessionTitles } from '../dist/project-notes.js';
+import { computeNotesAppendEdit, notesInstructions, notesLimits, notesSections, projectNotesPath, sessionMarker, sessionTitles } from '../dist/project-notes.js';
 
 const notes = [
   '# Project notes',
@@ -46,6 +46,23 @@ test('a session is titled by its own section; a duplicate, late or fenced marker
   // Past the byte limit the notes give no titles; sessions keep the ones they had.
   const big = '## Big\n' + sessionMarker('c-8') + '\n' + 'a'.repeat(notesLimits.maxTitleBytes);
   assert.equal(sessionTitles(big).size, 0);
+});
+
+test('ordinary research notes append without creating a synthetic session', () => {
+  const idea = '## Idea: Device-associated trends\n\n### Question\nDo outcomes vary by device?';
+  const created = computeNotesAppendEdit('', idea);
+  assert.equal(created.action, 'created');
+  assert.equal(created.insert, '# Project notes\n\n' + idea + '\n');
+  assert.deepEqual(notesSections(created.insert), [{ title: 'Idea: Device-associated trends', line: 2, conversationId: null }]);
+  assert.equal(sessionTitles(created.insert).size, 0);
+
+  const appended = computeNotesAppendEdit('# Project notes\n\n## Existing\nText', idea);
+  assert.equal(appended.action, 'appended');
+  assert.equal(appended.from, appended.to);
+  assert.equal(appended.insert, '\n\n' + idea + '\n');
+
+  const separated = computeNotesAppendEdit('# Project notes\n\n## Existing\nText\n\n', idea);
+  assert.equal(separated.insert, idea + '\n');
 });
 
 test('a session is told where the notes are and how to keep its section, and nothing of the person\'s question', () => {

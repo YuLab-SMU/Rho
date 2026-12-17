@@ -55,6 +55,53 @@ const day = (iso?: string) => {
   return at.toDateString() === now.toDateString() ? at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 };
+const manuscriptExtensions = /\.(?:docx?|md|markdown|tex|qmd|rmd|html?|pdf|odt|rtf|rst|org)$/i;
+function ManuscriptPanel({ tools }: { tools: StudioTools }) {
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState('');
+  const selected = tools.manuscript.path;
+  const choices = useMemo(() => {
+    const rows = tools.files.files.filter(file => manuscriptExtensions.test(file.path));
+    if (selected && !rows.some(file => file.path === selected)) rows.push({ path: selected, name: selected.split('/').at(-1) ?? selected, bytes: 0, modifiedAt: '', kind: 'file', hidden: false, category: null });
+    return rows.sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true, sensitivity: 'base' }));
+  }, [tools.files.files, selected]);
+  const save = async (next: string | null) => {
+    setSaving(true); setProblem('');
+    try { await tools.setManuscript(next); }
+    catch (error) { setProblem(error instanceof Error ? error.message : 'The final manuscript could not be updated.'); }
+    finally { setSaving(false); }
+  };
+  const refresh = async () => {
+    setProblem('');
+    try { await tools.refreshManuscript(); }
+    catch (error) { setProblem(error instanceof Error ? error.message : 'The final manuscript status could not be refreshed.'); }
+  };
+  const fileState = tools.manuscript.file.status;
+  const stateLabel = fileState === 'available' ? 'Available on disk' : fileState === 'missing' ? 'Missing from disk' : fileState === 'unavailable' ? 'Unavailable' : 'Not selected';
+  const bufferLabel = !tools.manuscript.file.documentId ? 'Shared draft not opened yet' : tools.manuscript.file.dirty ? 'Unsaved changes in shared draft' : 'No unsaved changes in shared draft';
+  return <section className="manuscript-card" role="region" aria-label="Final manuscript">
+    <div className="manuscript-card-head"><div><strong>Final manuscript</strong><small>Choose the project file that represents the current final draft.</small></div>
+      <button type="button" className="icon-button" aria-label="Refresh manuscript status" title="Refresh manuscript status" onClick={() => void refresh()}><Icon name="refresh" size={15} /></button>
+    </div>
+    <label className="manuscript-picker"><span>Select final manuscript</span><select value={selected ?? ''} disabled={saving || (!choices.length && !selected)} onChange={event => void save(event.target.value || null)}>
+      <option value="">Choose a project file…</option>
+      {choices.map(file => <option key={file.path} value={file.path}>{file.path}</option>)}
+    </select></label>
+    {!tools.files.readAt && tools.files.reading && <p className="tool-note" role="status">Reading project files…</p>}
+    {selected && <div className="manuscript-status">
+      <div className="manuscript-status-labels"><span className={'manuscript-state state-' + fileState}>{stateLabel}</span><span>{bufferLabel}</span></div>
+      <span className="manuscript-path" title={selected}>{selected}</span>
+      {fileState === 'available' && <span className="manuscript-meta">{size(tools.manuscript.file.bytes)} · Modified {day(tools.manuscript.file.modifiedAt ?? undefined)}</span>}
+      {tools.manuscript.file.documentId && <span className="manuscript-meta"><span>Shared draft</span> v{tools.manuscript.file.documentVersion ?? '—'} · revision {tools.manuscript.file.revision ?? '—'}</span>}
+      <div className="manuscript-actions"><button type="button" disabled={fileState !== 'available'} onClick={() => tools.open(selected)}>Open in workspace</button><button type="button" disabled={saving} onClick={() => void save(null)}>Clear selection</button></div>
+    </div>}
+    {tools.manuscript.problem && <p className="tool-note" role="status">{tools.manuscript.problem}</p>}
+    {!!problem && <p className="tool-note" role="alert">{problem}</p>}
+    {saving && <p className="tool-note" role="status">Saving manuscript selection…</p>}
+    {!selected && !choices.length && tools.files.readAt > 0 && <p className="tool-note">No manuscript files found in the project folders read so far.</p>}
+  </section>;
+}
+
 const entryIcon = (entry: Pick<Entry, 'path' | 'kind'>): IconName => {
   if (entry.kind === 'folder') return 'folder';
   const kind = kindOf(entry.path);
@@ -64,7 +111,7 @@ type Listing = { entries: Entry[]; truncated: boolean; total: number } | { probl
 
 const shortGroupLabel: Record<SourceRow, string> = {
   data: 'Data', code: 'Code', results: 'Results', notes: 'Notes',
-  workflows: 'Workflows', reports: 'Reports', references: 'References', environment: 'Env',
+  workflows: 'Workflows', reports: 'Reports', references: 'References', environment: 'Env', manuscript: 'Manuscript',
 };
 
 function CopyPath({ path }: { path: string }) {
@@ -128,7 +175,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
   const modified = useMemo(() => new Map((tools?.files.files ?? []).map(f => [f.path, f.modifiedAt] as const)), [tools?.files.files]);
   const filterChips = useMemo(() => {
     if (!tools?.sources) return [];
-    return sourceRowOrder.map(kind => ({ kind, count: tools.sources![kind]?.length ?? 0 })).filter(item => item.count > 0 || item.kind === filter);
+    return sourceRowOrder.map(kind => ({ kind, count: tools.sources![kind]?.length ?? 0 })).filter(item => item.kind === 'manuscript' || item.count > 0 || item.kind === filter);
   }, [tools?.sources, filter]);
   if (!tools) return outside;
   const rows = (path: string, depth: number, ancestors: ReadonlySet<string>): React.ReactNode[] => {
@@ -168,7 +215,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
     const groups = new Map<string, SourceItem[]>();
     for (const item of ordered) { const key = made ? '' : item.folder; groups.set(key, [...(groups.get(key) ?? []), item]); }
     if (!items) return <p className="tool-note" role="status">Reading the project folders…</p>;
-    if (!items.length) return <p className="tool-note">{tools.files.truncated ? 'None in the folders read.' : `No ${sourceLabels[filter].toLowerCase()} in this project yet.`}</p>;
+    if (!items.length) return <p className="tool-note">{filter === 'manuscript' ? 'Choose a final manuscript above to keep it easy to find.' : tools.files.truncated ? 'None in the folders read.' : `No ${sourceLabels[filter].toLowerCase()} in this project yet.`}</p>;
     if (!shown.length) return <p className="tool-note">Nothing in {sourceLabels[filter]} matches “{query.trim()}”. <button className="text-button" onClick={() => setQuery('')}>Clear</button></p>;
     return <div className="files-list kind-list">{[...groups].map(([folder, list]) => <section key={folder} aria-label={folder || sourceLabels[filter]}>
       {folder && <h3 className="kind-folder"><Icon name="folder" size={13} stroke={1.7} />{folder}</h3>}
@@ -198,6 +245,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
         <span>{shortGroupLabel[chip.kind]}</span><small>{chip.count}</small>
       </button>)}
     </div>}
+    {filter === 'manuscript' && <ManuscriptPanel tools={tools} />}
     {filter !== 'all' ? filteredBody : words ? <ul className="files-list" aria-label="Files found">
       {found.map(file => <li key={file.path}><button className="files-row" style={{ paddingLeft: 8 }} title={file.path} onClick={() => tools.open(file.path)}>
         <span className="files-twisty" aria-hidden="true" /><Icon name={entryIcon(file)} size={15} stroke={1.7} />
@@ -228,13 +276,14 @@ export function KindView({ kind, snapshot }: { kind: SourceRow; snapshot: Worksp
   const groups = new Map<string, SourceItem[]>();
   for (const item of ordered) { const key = made ? '' : item.folder; groups.set(key, [...(groups.get(key) ?? []), item]); }
   return <div className="tool-pane tool-kind">
+    {kind === 'manuscript' && <ManuscriptPanel tools={tools} />}
     <div className="tool-bar">
       <label className="tool-search"><Icon name="search" size={14} /><input type="search" aria-label={'Filter ' + sourceLabels[kind].toLowerCase()} placeholder={'Filter ' + sourceLabels[kind].toLowerCase()} value={query} spellCheck={false} onChange={event => setQuery(event.target.value)} /></label>
       <span className="tool-count" title={tools.files.truncated ? 'Deeper folders were not read' : undefined}>{items ? items.length + (tools.files.truncated ? '+' : '') : ''}</span>
       <button className="icon-button" aria-label="Read the folders again" title="Read the folders again" disabled={tools.files.reading} onClick={tools.files.refresh}><Icon name="refresh" size={15} /></button>
     </div>
     {!items ? <p className="tool-note" role="status">Reading the project folders…</p>
-      : !items.length ? <p className="tool-note">{tools.files.truncated ? 'None in the folders read.' : 'None in this project yet.'}</p>
+      : !items.length ? <p className="tool-note">{kind === 'manuscript' ? 'Choose a final manuscript above to keep it easy to find.' : tools.files.truncated ? 'None in the folders read.' : 'None in this project yet.'}</p>
       : !shown.length ? <p className="tool-note">Nothing here has “{query.trim()}”. <button className="text-button" onClick={() => setQuery('')}>Clear</button></p>
       : <div className="files-list kind-list">{[...groups].map(([folder, list]) => <section key={folder} aria-label={folder || sourceLabels[kind]}>
         {folder && <h3 className="kind-folder"><Icon name="folder" size={13} stroke={1.7} />{folder}</h3>}

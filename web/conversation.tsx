@@ -22,6 +22,7 @@ import { sessionAgent, sessionWhere, type ExternalSummary, type SessionTurn } fr
 import { customConversationTitle, processConversation } from './canvas.js';
 import { applyComposerInsert, detectComposerTrigger, formatSkillToken, targetAgentFromBackend, type ComposerSuggestion, type ComposerTrigger } from './composer-autocomplete.js';
 import { ComposerSkillPopover, useComposerSuggestions, useLocalAgentSkills } from './composer-skills.js';
+import { ConversationBranches } from './conversation-branches.js';
 
 // A conversation with an Agent in this project: the person's messages, the Agent's words as they
 // arrive, the actions it takes and how each message ended. A session started in a terminal, an
@@ -683,6 +684,7 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
     </header>
     {openId && replayAt !== null && <p className="conversation-replay" role="status"><Icon name="restore" size={13} />Replaying · <strong>{clockAt(replayAt, true)}</strong>{onNow && <button className="small-button" onClick={onNow}>Back to now</button>}</p>}
     {openId ? <ol className="conversation-turns" aria-label="Messages">
+      {!sessionOpen && replayAt === null && (summary || read?.conversation) && <li className="branch-list-item"><ConversationBranches key={openId} client={client} projectId={projectId} conversation={summary ?? read!.conversation} onOpen={id => open(id)} disabled={busy} /></li>}
       {(read?.first ?? 0) > 0 && <li className="turn-note">{read!.first} earlier {read!.first === 1 ? 'message is' : 'messages are'} kept but not shown.</li>}
       {sessionOpen && outside?.earlier && <li className="turn-note">Earlier messages of this session are not shown. {agentName} keeps them.</li>}
       {sessionOpen && !outside && <li className="turn-note">{session ? 'Reading this session…' : 'Looking for this session in the project folder…'}</li>}

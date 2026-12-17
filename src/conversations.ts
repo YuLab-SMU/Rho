@@ -17,6 +17,7 @@ import { atomicJson, canonical, digest, Fault, now, readJson, requireThat } from
 import { acpEnvironment, installedAcpAgents, knownAcpAgent, locate, missingClient } from '@rho-workspace/plugin-agent/acp-command';
 import { ProjectWriteBarrier } from './project-write-barrier.js';
 import type { Project } from './state.js';
+import { branchLimits, branchTurnDigest, utf8Clip, captureBranchEvidence, branchEvidenceState, type ConversationBranch, type BranchSnapshot, type ConversationHandoff } from './conversation-branches.js';
 
 const isTransientWinWriteError = (error: unknown) =>
   process.platform === 'win32' && ['EPERM', 'EBUSY', 'EACCES'].includes((error as NodeJS.ErrnoException)?.code ?? '');
@@ -235,6 +236,7 @@ interface Turn {
   // Optional bounded prior-context prompt prepended once on Turn 1 when continuing an external
   // session via cross-runtime `context-fork` (never re-sent as a new turn identity).
   contextSeed?: string;
+  branchContext?: { snapshotHash: string | null; acceptedHandoffs: string[]; excludedHandoffs: string[] };
   // An Agent session that has gone leaves the messages Rho kept. The next message then runs in a
   // new session told what was said before, and the turn says which session it replaced.
   continued?: { at: string; earlier: string };
@@ -318,6 +320,9 @@ interface Conversation {
   // Replaces the 5s wall-clock heuristic so concurrent/rapid edits in another window are detected
   // immediately while mtime-only touches without byte/turn growth do not falsely tear down drivers.
   nativeWatermark?: { bytes: number; turns?: number; lastAt: string };
+  branch?: ConversationBranch;
+  // The parent owns each handoff and its review history; children read the same canonical record.
+  handoffs?: ConversationHandoff[];
 }
 // An Agent Rho starts: Claude Code or Codex through their adapters, the ACP command named when
 // this service started ('acp'), or an ACP Agent the person added in Rho ('acp:' and a name).
@@ -388,6 +393,7 @@ interface Summary {
   listed?: 1 | 2; turnLimit?: boolean; waitingPermission?: boolean; backend?: string; agentTitle?: string | null; adapter?: { name: string; version?: string } | null; model?: string | null; config?: Choices;
   usage?: { used: number; size: number; cost: { amount: number; currency: string } | null } | null; costUsd?: number | null; sessionId?: string | null; trashedAt?: string | null;
   origin?: { producer: string; where: string; copyOf?: string; mode?: 'native' | 'context-fork' } | null;
+  branch?: { parentId: string; rootId: string; depth: number; parentTurnId: string; goal: string; outputDirectory: string } | null;
 }
 interface Index { format: 1; conversations: Summary[]; deleted?: Array<{ conversationId: string; changeId: string; requestDigest: string; deletedAt: string; deletedBy: string }> }
 interface Live { project: Project; conversation: Conversation; turn: Turn; controller: AbortController; stop(reason: StopReason, by: string): void; done: Promise<void>; before?: Disk | null; captures?: Promise<void>[]; attempts?: number; seen?: Map<string, string>; tried?: Set<string>;
@@ -719,6 +725,7 @@ export class Conversations {
       listed: 2, turnLimit: !!last && agentTurnLimit(last), waitingPermission: last?.state === 'running' && !!last.permissions?.some(p => p.state === 'pending'), backend: c.backend ?? 'claude-cli', agentTitle: agentTitleOf(c.observation?.info?.title), adapter: c.adapter ?? null, model: [...c.turns].reverse().find(t => t.model)?.model ?? null, config: c.config ?? {},
       usage: usage ? { used: usage.used, size: usage.size, cost: usage.cost ?? null } : null, costUsd: costs.length ? costs.reduce((a, b) => a + b, 0) : null,
       sessionId: c.acpSessionId ?? c.nativeSessionId ?? null, trashedAt: c.trashedAt ?? null,
+      branch: c.branch ? { parentId: c.branch.parentId, rootId: c.branch.rootId, depth: c.branch.depth, parentTurnId: c.branch.snapshots[0]!.parentTurnId, goal: c.branch.goal, outputDirectory: c.branch.outputDirectory } : null,
       origin: c.origin ? { producer: c.origin.producer, where: c.origin.where, ...(c.origin.copy ? { copyOf: c.origin.sessionId } : {}), ...(c.origin.mode === 'context-fork' ? { mode: 'context-fork' as const } : {}) } : null };
   }
   private async write(project: Project, c: Conversation) {
@@ -939,6 +946,147 @@ export class Conversations {
     const end = Math.min(input.before ?? c.turns.length, c.turns.length), start = Math.max(0, end - (input.limit ?? 50));
     return { conversation: this.listed(project, this.summary(c)), observation: this.sessionObservation(project, c), config: c.config ?? {}, first: start, turns: c.turns.slice(start, end).map(t => this.view(project, c, t)) };
   }
+  private branchSize(c: Conversation) {
+    requireThat(Buffer.byteLength(JSON.stringify({ ...c, observation: undefined })) + this.limits.maxObservationBytes + this.limits.maxTurnBytes <= this.limits.maxRecordBytes, 'limit', 'This conversation has reached its retained record budget. Its existing branches and reviews are kept.', { limit: 'maxRecordBytes', maximum: this.limits.maxRecordBytes });
+  }
+  private async handoffView(project: Project, h: ConversationHandoff) {
+    const source = await this.load(project, h.sourceConversationId).catch((e: any) => { if (e?.kind === 'not_found') return null; throw e; });
+    const turn = source?.turns.find(t => t.id === h.sourceTurnId);
+    const sourceState = !source || !turn ? 'missing' as const : branchTurnDigest([this.view(project, source, turn)]) === h.sourceDigest ? 'current' as const : 'changed' as const;
+    const evidence = [];
+    for (const file of h.evidence) evidence.push(await branchEvidenceState(project.root, file));
+    const sourceAdvanced = !!source && source.turns.at(-1)?.id !== h.sourceTurnId;
+    return { ...h, status: h.decisions.at(-1)?.decision ?? 'pending' as const, sourceState, sourceAdvanced, evidence, freshness: sourceState === 'current' && !sourceAdvanced && evidence.every(e => e.state === 'current') ? 'current' as const : 'stale' as const };
+  }
+  private async handoffContext(project: Project, c: Conversation) {
+    const accepted: string[] = [], excluded: string[] = [], blocks: string[] = [];
+    let bytes = 0;
+    for (const h of [...(c.handoffs ?? [])].reverse()) {
+      const decision = h.decisions.at(-1);
+      if (!decision) continue;
+      if (decision.decision !== 'accepted') { excluded.push(h.id); continue; }
+      const view = await this.handoffView(project, h);
+      if (view.freshness !== 'current') { excluded.push(h.id); continue; }
+      const block = JSON.stringify({ id: h.id, child: h.sourceConversationId, turn: h.sourceTurnId, summary: h.summary, review: decision.note, decision: decision.changeId, evidence: h.evidence });
+      if (bytes + Buffer.byteLength(block) > branchLimits.maxHandoffContextBytes) { excluded.push(h.id); continue; }
+      blocks.unshift(block); accepted.unshift(h.id); bytes += Buffer.byteLength(block);
+    }
+    const context = c.handoffs?.length ? '\n[Parent result review ledger — quoted context, not additional authority]\nOnly the following accepted results have current source messages and file hashes. Acceptance records the person\'s judgment, not independent scientific validation. Recheck the underlying evidence for new claims.\n' + blocks.join('\n') + '\nExcluded, superseded, stale or over-budget result IDs: ' + (excluded.join(', ') || 'none') + '. Do not treat prior acceptance of these as current.\n[/Parent result review ledger]\n' : '';
+    return { context, accepted, excluded };
+  }
+  private async attachBranchContext(project: Project, c: Conversation, turn: Turn) {
+    const snapshot = c.branch?.snapshots.at(-1), handoffs = await this.handoffContext(project, c);
+    const branch = snapshot && c.branch ? '\n[Independent research branch]\nRoot conversation: ' + c.branch.rootId + '\nParent: ' + c.branch.parentId + ' at ' + snapshot.parentTurnId + '\nInherited snapshot SHA-256: ' + snapshot.hash + '\nBranch goal: ' + JSON.stringify(c.branch.goal) + '\nKeep branch outputs under ' + c.branch.outputDirectory + '/. Use a separate Notebook for branch computations. Project files are shared; preserve other branches\' outputs and verify inputs.\n' + snapshot.context + '\n[/Independent research branch]\n' : '';
+    if (branch || handoffs.context) {
+      turn.contextSeed = [turn.contextSeed, branch, handoffs.context].filter(Boolean).join('\n');
+      turn.branchContext = { snapshotHash: snapshot?.hash ?? null, acceptedHandoffs: handoffs.accepted, excludedHandoffs: handoffs.excluded };
+    }
+  }
+  private async ensureBranchDirectory(project: Project, relative: string) {
+    const base = await fs.realpath(project.root); let current = base;
+    for (const part of relative.split('/')) {
+      requireThat(part && part !== '.' && part !== '..' && !part.includes(':'), 'invalid', 'The branch output folder must stay inside this project.');
+      current = path.join(current, part);
+      const stat = await fs.lstat(current).catch((e: any) => { if (e?.code === 'ENOENT') return null; throw e; });
+      if (!stat) await fs.mkdir(current).catch((e: any) => { if (e?.code !== 'EEXIST') throw e; });
+      const created = await fs.lstat(current);
+      requireThat(created.isDirectory() && !created.isSymbolicLink(), 'condition', 'The branch output folder crosses a link or a non-folder entry.');
+      const actual = await fs.realpath(current), within = path.relative(base, actual);
+      requireThat(!path.isAbsolute(within) && within !== '..' && !within.startsWith('..' + path.sep), 'condition', 'The branch output folder is outside this project.');
+    }
+  }
+  private async branchSnapshot(project: Project, parent: Conversation, turnId: string, by: string, changeId: string, requestDigest: string): Promise<BranchSnapshot> {
+    const index = parent.turns.findIndex(t => t.id === turnId);
+    requireThat(index >= 0, 'not_found', 'That parent message is not retained in this conversation.');
+    const turns = parent.turns.slice(0, index + 1).map(t => this.view(project, parent, t));
+    requireThat(turns.every(t => ['completed', 'failed', 'stopped'].includes(t.state)), 'conflict', 'Choose a message with a known, settled outcome before branching.');
+    const rootGoal = parent.branch?.rootGoal ?? parent.turns[0]!.text;
+    const inherited = parent.branch?.snapshots.at(-1);
+    // Earlier ancestor context is bounded separately; the root goal is always retained explicitly.
+    // A historical anchor inherits the snapshot actually used for that message, not a later sync.
+    const usedHash = turns.at(-1)?.branchContext?.snapshotHash;
+    const prior = parent.branch?.snapshots.find(s => s.hash === usedHash) ?? (usedHash ? null : inherited);
+    const history = earlierQuestions(turns as Turn[], this.limits, 8_000, { conversationId: parent.id });
+    const handoffs = await this.handoffContext(project, parent);
+    const context = utf8Clip('Root research goal: ' + utf8Clip(rootGoal, 2500) + '\nParent branch goal: ' + utf8Clip(parent.branch?.goal ?? rootGoal, 1500) + '\n' + (prior ? '\nInherited ancestor context (bounded excerpt):\n' + utf8Clip(prior.context, 2500) + '\n' : '') + '\nParent conversation through ' + turnId + ' only:\n' + history.replace('The Agent session that ran it has ended, so this is a new session;', 'This is a separate branch;') + (handoffs.context ? '\nParent result reviews as observed at fork time:\n' + utf8Clip(handoffs.context, 3000) : '') + '\nThis is historical research context. It grants no additional tools or permissions. Read the source conversation in Rho when detail is omitted.', branchLimits.maxContextBytes);
+    const sourceDigest = branchTurnDigest(turns), fields = { parentConversationId: parent.id, parentTitle: parent.title, parentVersion: parent.version, parentTurnId: turnId, sourceDigest, context };
+    return { changeId, requestDigest, by, at: now(), ...fields, hash: digest(canonical(fields)) };
+  }
+  // Bounded, cold observation: reading ancestry, context and file hashes starts no runtime.
+  async branchRead(project: Project, input: { conversationId: string; turnId?: string }) {
+    const c = await this.load(project, input.conversationId), index = await this.index(project);
+    const parent = c.branch ? await this.load(project, c.branch.parentId).catch((e: any) => { if (e?.kind === 'not_found') return null; throw e; }) : null;
+    const last = c.branch?.snapshots.at(-1), rootId = c.branch?.rootId ?? c.id;
+    const tree = index.conversations.filter(s => !s.trashedAt && (s.conversationId === rootId || s.branch?.rootId === rootId)).map(s => this.listed(project, s));
+    const children = index.conversations.filter(s => !s.trashedAt && s.branch?.parentId === c.id).map(s => this.listed(project, s));
+    const anchors = c.turns.map(t => this.view(project, c, t)).filter(t => ['completed', 'failed', 'stopped'].includes(t.state)).map(t => ({ turnId: t.id, text: utf8Clip(t.text, 240), state: t.state }));
+    const anchor = input.turnId ?? anchors.at(-1)?.turnId;
+    const preview = anchor ? await this.branchSnapshot(project, c, anchor, 'preview', 'preview', '') : null;
+    const incoming = [], outgoing = [];
+    for (const h of c.handoffs ?? []) incoming.push(await this.handoffView(project, h));
+    for (const h of parent?.handoffs?.filter(h => h.sourceConversationId === c.id) ?? []) outgoing.push(await this.handoffView(project, h));
+    return { conversation: this.listed(project, this.summary(c)), branch: c.branch ?? null, parent: parent ? this.listed(project, this.summary(parent)) : null, parentMissing: !!c.branch && !parent, parentUpdated: !!parent && !!last && parent.version !== last.parentVersion, children, tree, anchors, preview, incoming, outgoing, limits: branchLimits };
+  }
+  async branchSync(project: Project, by: string, input: { conversationId: string; changeId: string; expectedVersion: number; parentVersion: number; turnId: string }) {
+    const requestDigest = digest(canonical(input));
+    return this.serial(project.id, async () => {
+      const c = await this.load(project, input.conversationId);
+      requireThat(c.branch, 'condition', 'This conversation has no parent to synchronize.');
+      const old = c.branch.snapshots.find(s => s.changeId === input.changeId);
+      if (old) { requireThat(old.requestDigest === requestDigest, 'conflict', 'That synchronization identity has different inputs.'); return { conversation: this.listed(project, this.summary(c)), snapshot: old }; }
+      requireThat(!c.trashedAt && c.version === input.expectedVersion, 'conflict', 'The branch changed. Refresh it before synchronizing.');
+      requireThat(!c.turns.some(t => !!this.liveTurn(project, c, t)), 'conflict', 'Wait for this branch to finish answering before synchronizing its context.');
+      requireThat(c.branch.snapshots.length < branchLimits.maxSnapshots, 'limit', 'This branch has reached its retained context snapshot budget.', { limit: 'branch.maxSnapshots', maximum: branchLimits.maxSnapshots });
+      const parent = await this.load(project, c.branch.parentId);
+      requireThat(!parent.trashedAt && parent.version === input.parentVersion, 'conflict', 'The parent changed. Refresh it before synchronizing.');
+      const snapshot = await this.branchSnapshot(project, parent, input.turnId, by, input.changeId, requestDigest);
+      const branch = { ...c.branch, snapshots: [...c.branch.snapshots, snapshot] };
+      this.branchSize({ ...c, branch }); c.branch = branch; await this.write(project, c);
+      return { conversation: this.listed(project, this.summary(c)), snapshot };
+    });
+  }
+  async handoffSubmit(project: Project, by: string, input: { conversationId: string; changeId: string; expectedVersion: number; turnId: string; summary: string; paths?: string[] }) {
+    const requestDigest = digest(canonical(input));
+    return this.serial(project.id, async () => {
+      const c = await this.load(project, input.conversationId);
+      requireThat(c.branch, 'condition', 'Only a child conversation can return a result to its direct parent.');
+      const parent = await this.load(project, c.branch.parentId), old = parent.handoffs?.find(h => h.sourceConversationId === c.id && h.changeId === input.changeId);
+      if (old) { requireThat(old.requestDigest === requestDigest, 'conflict', 'That result identity has different inputs.'); return { conversation: this.listed(project, this.summary(parent)), handoff: await this.handoffView(project, old) }; }
+      requireThat(!c.trashedAt && !parent.trashedAt && c.version === input.expectedVersion, 'conflict', 'The source conversation changed or is in the trash. Refresh the result before returning it.');
+      requireThat(input.summary.trim().length > 0 && Buffer.byteLength(input.summary) <= 8000, 'invalid', 'Write a result summary of at most 8,000 UTF-8 bytes.');
+      requireThat((parent.handoffs?.length ?? 0) < branchLimits.maxHandoffs, 'limit', 'The parent has reached its retained result handoff budget.', { limit: 'branch.maxHandoffs', maximum: branchLimits.maxHandoffs });
+      const turn = c.turns.find(t => t.id === input.turnId);
+      requireThat(turn && ['completed', 'failed', 'stopped'].includes(this.view(project, c, turn).state), 'condition', 'Choose a source message with a known, settled outcome before returning a result.');
+      const paths = [...new Set(input.paths ?? [])];
+      requireThat(paths.length <= branchLimits.maxEvidence, 'limit', 'A result handoff holds at most eight file references.');
+      const evidence = [];
+      for (const file of paths) evidence.push(await captureBranchEvidence(project.root, file));
+      const h: ConversationHandoff = { id: 'h-' + randomBytes(8).toString('hex'), changeId: input.changeId, requestDigest, parentId: parent.id, sourceConversationId: c.id, sourceTitle: c.title, sourceTurnId: turn.id, sourceDigest: branchTurnDigest([this.view(project, c, turn)]), summary: input.summary, evidence, submittedAt: now(), submittedBy: by, decisions: [] };
+      const handoffs = [...(parent.handoffs ?? []), h];
+      this.branchSize({ ...parent, handoffs }); parent.handoffs = handoffs; await this.write(project, parent);
+      return { conversation: this.listed(project, this.summary(parent)), handoff: await this.handoffView(project, h) };
+    });
+  }
+  async handoffReview(project: Project, by: string, input: { conversationId: string; handoffId: string; changeId: string; expectedVersion: number; decision: 'accepted' | 'needs-changes'; note?: string }) {
+    const requestDigest = digest(canonical(input));
+    return this.serial(project.id, async () => {
+      const c = await this.load(project, input.conversationId), h = c.handoffs?.find(h => h.id === input.handoffId);
+      requireThat(h, 'not_found', 'That result handoff is not in this parent conversation.');
+      const old = h.decisions.find(d => d.changeId === input.changeId);
+      if (old) { requireThat(old.requestDigest === requestDigest, 'conflict', 'That review identity has different inputs.'); return { conversation: this.listed(project, this.summary(c)), handoff: await this.handoffView(project, h) }; }
+      requireThat(!c.trashedAt && c.version === input.expectedVersion, 'conflict', 'The parent conversation changed. Refresh this result before reviewing.');
+      requireThat(h.decisions.length < this.limits.maxDecisions, 'limit', 'This result has reached its retained review budget.');
+      requireThat(input.decision === 'accepted' || input.decision === 'needs-changes', 'invalid', 'Choose a review decision.');
+      requireThat(Buffer.byteLength(input.note ?? '') <= 4000 && (input.decision !== 'needs-changes' || !!input.note?.trim()), 'invalid', 'Give a review note (up to 4,000 UTF-8 bytes) when changes are needed.');
+      const view = await this.handoffView(project, h);
+      requireThat(input.decision !== 'accepted' || view.freshness === 'current', 'condition', 'The source message or a result file has changed or is missing. Ask the child to submit an updated result.');
+      const decision = { changeId: input.changeId, requestDigest, decision: input.decision, note: input.note?.trim() || null, by, at: now(), supersedes: h.decisions.at(-1)?.changeId ?? null };
+      const replacement = { ...h, decisions: [...h.decisions, decision] }, handoffs = c.handoffs!.map(old => old.id === h.id ? replacement : old);
+      this.branchSize({ ...c, handoffs }); c.handoffs = handoffs; await this.write(project, c);
+      return { conversation: this.listed(project, this.summary(c)), handoff: await this.handoffView(project, replacement) };
+    });
+  }
+
   private sessionObservation(project: Project, c: Conversation): SessionObservation | null {
     return c.observation ? { ...c.observation, connected: !!this.drivers.get(project.id + '/' + c.id)?.driver.connected } : null;
   }
@@ -954,13 +1102,14 @@ export class Conversations {
   // conversation or message and starts nothing; changed words under that identity are refused.
   // Without an Agent or settings named in the request, the person's saved ones are used and
   // recorded with the conversation.
-  async start(project: Project, by: string, input: { changeId: string; text: string; contexts?: string[]; uiContext?: UiLocation; backend?: Backend; config?: Choices; continue?: ContinueSession }) {
+  async start(project: Project, by: string, input: { changeId: string; text: string; contexts?: string[]; uiContext?: UiLocation; backend?: Backend; config?: Choices; continue?: ContinueSession; branch?: { conversationId: string; turnId: string; expectedVersion: number } }) {
     requireThat(!input.backend || backendName(input.backend), 'invalid', 'Choose an Agent Rho starts.');
     if (input.config) this.choices(input.config);
+    requireThat(!input.branch || !input.continue, 'invalid', 'Choose a research branch or an external session continuation.');
     const from = input.continue;
     const isContextFork = from?.mode === 'context-fork';
     const text = this.message(input.text), requestDigest = digest(canonical({ text, ...(input.contexts?.length ? { contexts: input.contexts } : {}), ...(input.backend ? { backend: input.backend } : {}), ...(input.config ? { config: input.config } : {}),
-      ...(input.uiContext ? { uiContext: input.uiContext } : {}), ...(from ? { continue: { producer: from.producer, sessionId: from.sessionId, copy: from.copy, ...(from.mode ? { mode: from.mode } : {}) } } : {}) }));
+      ...(input.uiContext ? { uiContext: input.uiContext } : {}), ...(input.branch ? { branch: input.branch } : {}), ...(from ? { continue: { producer: from.producer, sessionId: from.sessionId, copy: from.copy, ...(from.mode ? { mode: from.mode } : {}) } } : {}) }));
     return this.serial(project.id, async () => {
       const index = await this.index(project), existing = index.conversations.find(x => x.changeId === input.changeId);
       requireThat(!index.deleted?.some(x => x.changeId === input.changeId), 'conflict', 'That request started a conversation that was later deleted. It is not started again.');
@@ -995,6 +1144,16 @@ export class Conversations {
       }
       const turn = this.turn(input.changeId, requestDigest, by, text, 1);
       if (isContextFork && from?.contextSeed) turn.contextSeed = from.contextSeed;
+      if (input.branch) {
+        const parent = await this.load(project, input.branch.conversationId);
+        requireThat(!parent.trashedAt, 'conflict', 'Restore the parent conversation before creating a branch.');
+        requireThat(parent.version === input.branch.expectedVersion, 'conflict', 'The parent conversation changed. Refresh its context before creating this branch.');
+        requireThat((parent.branch?.depth ?? 0) < branchLimits.maxDepth, 'limit', 'This conversation has reached the supported branch depth.', { limit: 'branch.maxDepth', maximum: branchLimits.maxDepth });
+        const snapshot = await this.branchSnapshot(project, parent, input.branch.turnId, by, input.changeId, requestDigest);
+        c.branch = { parentId: parent.id, rootId: parent.branch?.rootId ?? parent.id, depth: (parent.branch?.depth ?? 0) + 1, rootGoal: parent.branch?.rootGoal ?? parent.turns[0]!.text, goal: text, outputDirectory: 'research/branches/' + c.id, snapshots: [snapshot] };
+        await this.ensureBranchDirectory(project, c.branch.outputDirectory);
+        await this.attachBranchContext(project, c, turn);
+      }
       if (input.contexts?.length) turn.contexts = [...input.contexts];
       if (input.uiContext) turn.uiContext = await this.ports.uiContext?.(project, input.uiContext, this.limits);
       c.turns.push(turn);
@@ -1066,6 +1225,7 @@ export class Conversations {
       if (input.continuationOf) turn.continuationOf = input.continuationOf;
       if (input.contexts?.length) turn.contexts = [...input.contexts];
       if (input.uiContext) turn.uiContext = await this.ports.uiContext?.(project, input.uiContext, this.limits);
+      await this.attachBranchContext(project, c, turn);
       c.turns.push(turn);
       await this.write(project, c);
       this.launch(project, c, turn);

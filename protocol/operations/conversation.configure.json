@@ -44,7 +44,7 @@
         "$ref": "shared.json#/definitions/choicesEntry_5b52447b"
       },
       "conversation": {
-        "$ref": "shared.json#/definitions/conversation_0c3b11ed"
+        "$ref": "shared.json#/definitions/childrenItem_3b42e827"
       },
       "observation": {
         "$ref": "shared.json#/definitions/observation_8efedd56"

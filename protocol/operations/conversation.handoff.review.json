@@ -1,0 +1,51 @@
+{
+  "method": "conversation.handoff.review",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "changeId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "conversationId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "decision": {
+        "enum": [
+          "accepted",
+          "needs-changes"
+        ]
+      },
+      "expectedVersion": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "handoffId": {
+        "pattern": "^h-[a-f0-9]{16}$",
+        "type": "string"
+      },
+      "note": {
+        "maxLength": 4000,
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "conversationId",
+      "handoffId",
+      "changeId",
+      "expectedVersion",
+      "decision"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "$ref": "shared.json#/definitions/reviewOutput_bb878ef6"
+  },
+  "description": "Record an explicit parent decision on a child result handoff. Acceptance requires the source message and referenced file hashes to remain current. Does not start an Agent turn."
+}

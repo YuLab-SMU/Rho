@@ -7,7 +7,7 @@ import { Home, projectName as name, trapTab } from './home.js';
 import { storeAgentTab, storedAgentTab, type AgentTab } from './agent-tab.js';
 import type { UiLocation } from '../src/ui-context.js';
 import { fileIcon, ProjectNavigation, sourceLabels, type PlaceRow, type Section, type SourceRow } from './project.js';
-import { sourceItems, sourceRowOrder, useProjectFiles, type SourceItem } from './sources.js';
+import { sourceItems, sourceRowOrder, useProjectFiles, useProjectManuscript, type SourceItem } from './sources.js';
 import { savedForm, saveForm, useLiveValues, type Prepared } from '@rho-workspace/plugin-kernel/ui-light';
 import { ExternalConversationsContext, useExternalConversations } from './external-conversations.js';
 import { workAgent, workSessions } from '../src/external-work.js';
@@ -49,6 +49,7 @@ const Workspace = lazy(() => import('./shell/workspace.js').then(module => ({ de
 const ProjectOverview = lazy(() => import('./overview.js').then(module => ({ default: module.ProjectOverview })));
 const FilePreview = lazy(() => import('./preview.js').then(module => ({ default: module.FilePreview })));
 const WorkGraph = lazy(() => import('./graph.js').then(module => ({ default: module.WorkGraph })));
+const ResearchWorkbench = lazy(() => import('./research-workbench.js').then(module => ({ default: module.ResearchWorkbench })));
 const ConsolePage = lazy(() => import('./console.js').then(module => ({ default: module.ConsolePage })));
 const NotebookPage = lazy(() => import('@rho-workspace/plugin-kernel/ui').then(module => ({ default: module.NotebookPage })));
 const FormSwitch = lazy(() => import('@rho-workspace/plugin-kernel/ui').then(module => ({ default: module.FormSwitch })));
@@ -67,7 +68,7 @@ const StudioAgentsBar = lazy(() => import('./studio-agents-bar.js').then(module 
 const ThemeSwitcher = lazy(() => import('./theme-switcher.js').then(module => ({ default: module.ThemeSwitcher })));
 
 const sessionKey = 'rho.browser.session.v1', projectKey = 'rho.browser.project.v1';
-const validHashPages = new Set(['overview', 'studio', 'graph', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins', 'processes']);
+const validHashPages = new Set(['overview', 'studio', 'graph', 'research', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins', 'processes']);
 interface HashAddress {
   project: string | null;
   page: string | null;
@@ -687,7 +688,7 @@ function App() {
   }
   // The conversations shown as Studios, newest first; those moved to the trash are left out.
   function shownConversations() {
-    return workSessions(snapshot?.conversations ?? [], externalConversations.sessions).map(s => ({ conversationId: s.id, title: s.title, agent: s.agent, originAgent: s.origin?.producer ? workAgent(s.origin.producer) : null, lastAt: s.lastAt, state: s.state }));
+    return workSessions(snapshot?.conversations ?? [], externalConversations.sessions).map(s => ({ conversationId: s.id, title: s.title, agent: s.agent, originAgent: s.origin?.producer ? workAgent(s.origin.producer) : null, branchGoal: s.owned?.branch?.goal ?? null, parentConversationId: s.owned?.branch?.parentId ?? null, depth: s.owned?.branch?.depth ?? 0, createdAt: s.owned?.createdAt ?? s.lastAt, lastAt: s.lastAt, state: s.state }));
   }
   function plugins() { setFollowing(false); setPluginId(''); setPluginReturn(false); setScreen('plugins'); }
   function openProcesses() { remember(); setFollowing(false); setScreen('processes'); setMainFocus(true); }
@@ -756,6 +757,26 @@ function App() {
     setReplay(r => ({ ...r, at: null, playing: false }));
   }, [shownProcess]);
   const files = useProjectFiles(client, project && screen !== 'home' ? project.id : undefined, snapshot?.cursor);
+  const manuscriptDocument = snapshot?.documents.find(doc => doc.path === project?.manuscript?.path);
+  const manuscriptActive = (section === 'sources' && category === 'manuscript') || filesFilter === 'manuscript' || !!manuscriptDocument;
+  const manuscript = useProjectManuscript(client, project && screen !== 'home' ? project.id : undefined, manuscriptActive);
+  // Follow external text edits through the existing Documents owner. It merges disjoint
+  // changes, keeps overlapping unsaved text and preserves author-specific undo history.
+  useEffect(() => {
+    const path = manuscript.path, documentId = manuscript.file.documentId, projectId = project?.id;
+    if (!projectId || !path || !documentId || manuscript.file.status !== 'available' || !/\.(md|markdown|tex|qmd|rmd|html?|rst|org)$/i.test(path)) return;
+    let live = true;
+    client.call('document.open', { projectId, path }).then(document => {
+      if (!live) return;
+      setSnapshot(current => {
+        if (current?.project.id !== projectId) return current;
+        const prior = current.documents.find(doc => doc.id === document.id);
+        if (!prior || (prior.revision ?? 0) >= (document.revision ?? 0)) return current;
+        return { ...current, documents: current.documents.map(doc => doc.id === document.id ? { ...doc, version: document.version, revision: document.revision, dirty: document.dirty, diskDigest: document.diskDigest, author: document.author, acknowledgedAt: document.acknowledgedAt, bytes: new TextEncoder().encode(document.content).byteLength } : doc) };
+      });
+    }, () => undefined);
+    return () => { live = false; };
+  }, [client, project?.id, manuscript.path, manuscript.file.documentId, manuscript.file.status, manuscript.file.modifiedAt, manuscript.file.bytes]);
   // The live sessions' values have a place in Sources wherever this tab may read the sessions.
   const readsValues = !!snapshot?.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
   const values = useLiveValues(client, project && screen !== 'home' ? project.id : undefined, snapshot?.cursor, readsValues);
@@ -870,8 +891,8 @@ function App() {
     ((snapshot.conversations?.length ?? 0) > 0 || externalConversations.sessions.length > 0 ||
       notesOpen || files.files.some(f => f.path === projectNotesPath));
   const notes = useProjectNotes(client, notesWanted ? snapshot : null, files, connection.principalId);
-  // A session is titled by a person's own rename, else its section of the notes, else its Agent, else its first message.
-  const sessionTitle = (c: { conversationId: string; agentTitle?: string | null; title: string }) => customConversationTitle(project?.id, c.conversationId) || notes.titles.get(c.conversationId) || c.agentTitle || c.title || 'Conversation';
+  // A person's name takes precedence; branch goals distinguish children from their root.
+  const sessionTitle = (c: { conversationId: string; agentTitle?: string | null; branchGoal?: string | null; title: string }) => customConversationTitle(project?.id, c.conversationId) || c.branchGoal?.trim() || notes.titles.get(c.conversationId) || c.agentTitle || c.title || 'Conversation';
   const shownSession = shownProcess ? shownConversations().find(c => c.conversationId === shownProcess) : undefined;
   const shownTitle = shownSession ? sessionTitle(shownSession) : 'Conversation';
   // When the file of an open document changes on disk (an Agent's own editor, another
@@ -1038,8 +1059,8 @@ function App() {
     </>}
   </>;
   // Each kind's files, from the last walk; results also list registered results.
-  const sources = useMemo(() => project && files.readAt ? Object.fromEntries(sourceRowOrder.map(row => [row, sourceItems(row, files.files, snapshot?.resources ?? [], project, snapshot?.operations)])) as Record<SourceRow, SourceItem[]> : null,
-    [files.files, files.readAt, snapshot?.resources, snapshot?.operations, project?.id, project?.root, project?.sources]);
+  const sources = useMemo(() => project && files.readAt ? Object.fromEntries(sourceRowOrder.map(row => [row, sourceItems(row, files.files, snapshot?.resources ?? [], project, snapshot?.operations, manuscript.path)])) as Record<SourceRow, SourceItem[]> : null,
+    [files.files, files.readAt, snapshot?.resources, snapshot?.operations, project?.id, project?.root, project?.sources, manuscript.path]);
   const linked = useRef(openLinked); linked.current = openLinked;
   const shellNow = useRef({ snapshot, files: files.files, notes: '' });
   shellNow.current = { snapshot, files: files.files, notes: notesWanted && snapshot?.documents.some(d => d.id === notes.documentId && d.path === projectNotesPath) ? notes.text : '' };
@@ -1157,9 +1178,9 @@ function App() {
     } as const;
     const label = labels[kind];
     setCaptureExport({ busy: true, label });
-    const exportPages = new Set(['overview', 'studio', 'graph', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins']);
+    const exportPages = new Set(['overview', 'studio', 'graph', 'research', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins']);
     const exportPage = (studioOpen ? 'studio' : screen === 'plugins' ? 'plugins' : exportPages.has(section) ? section : 'overview') as
-      'overview' | 'studio' | 'graph' | 'skills' | 'review' | 'agent' | 'settings' | 'console' | 'notebook' | 'rho-skills' | 'files' | 'plugins';
+      'overview' | 'studio' | 'graph' | 'research' | 'skills' | 'review' | 'agent' | 'settings' | 'console' | 'notebook' | 'rho-skills' | 'files' | 'plugins';
     const currentPanel = (agentOpen ? 'agent' : notesOpen ? 'notes' : 'none') as 'none' | 'agent' | 'notes';
     const vw = Math.min(2560, Math.max(200, Math.round(innerWidth)));
     const vh = Math.min(1600, Math.max(200, Math.round(innerHeight)));
@@ -1213,6 +1234,7 @@ function App() {
     { key: 'overview', label: 'Overview', icon: 'overview', current: here === 'overview', run: showOverview },
     { key: 'studio', label: 'Studio', icon: 'layout', current: here.startsWith('studio:'), run: studio },
     { key: 'graph', label: 'Graph', icon: 'graph', current: here === 'graph', run: showGraph },
+    { key: 'research', label: 'Research', icon: 'workflow', current: here === 'research', run: () => showSection('research') },
     // The Console and the Notebook are views of a workspace in Studio; a tab that may not arrange one keeps their pages.
     ...(!arrangeable ? [{ key: 'console', label: 'Console', icon: 'prompt', current: here === 'console', run: () => showSection('console') }] satisfies PlaceRow[] : []),
     ...(!arrangeable && hasPlugin('kernel') ? [{ key: 'notebook', label: 'Notebook', icon: 'code', current: here === 'notebook', run: () => showSection('notebook') }] satisfies PlaceRow[] : []),
@@ -1255,13 +1277,18 @@ function App() {
           sessions={shownConversations().map(c => {
             const live = agentSessions.all.find(a => a.conversationId === c.conversationId && a.running);
             const running = c.state === 'running' || !!live;
-            return { id: processComposition(c.conversationId), title: sessionTitle(c), agent: c.agent, originAgent: c.originAgent, running, waiting: !!live?.waiting, when: c.lastAt };
+            return { id: processComposition(c.conversationId), title: sessionTitle(c), agent: c.agent, originAgent: c.originAgent, running, waiting: !!live?.waiting, when: c.lastAt, createdAt: c.createdAt, parentId: c.parentConversationId ? processComposition(c.parentConversationId) : null, depth: c.depth };
           })}
           talking={agentOpen && !narrow && panelConversation ? processComposition(panelConversation) : null}
           agentState={agentNow?.waiting ? ', needs your choice' : agentNow?.running ? ', working' : ''} onAgents={pick(() => showAgentPage('agents'))}
           onNewTask={pick(() => talk())} onNewLayout={arrangeable ? pick(newWorkspace) : undefined} onCloseLayout={arrangeable ? closeWorkspace : undefined}
           onRenameLayout={arrangeable ? (id, nextTitle) => renameComposition(project.id, id, nextTitle) : undefined}
           onRenameSession={!link ? (cid, nextTitle) => renameConversationTitle(project.id, cid, nextTitle) : undefined}
+          onCloseSession={!link ? id => {
+            const cid = processConversation(id);
+            if (shownProcess === cid) showOverview();
+            if (panelConversation === cid) setAgentOpen(false);
+          } : undefined}
           onLayout={id => pick(() => processConversation(id) ? showProcess(id) : layout(id))()}
           onSection={next => pick(() => go(next))()} onSources={next => pick(() => showSources(next))()} onFile={(row, item) => pick(() => showFile(row, item))()} onVariables={pick(showVariables)} values={readsValues ? values : null} onValue={(language, valueName, notebook) => pick(() => openObject(language, valueName, notebook))()} onAddSource={() => void addSource()} />)}
     </div>
@@ -1312,7 +1339,7 @@ function App() {
   </>;
   const closeAgent = () => { setAgentOpen(false); agentReturn(); };
   // What the project's own tools in a workspace work with: its files, and opening one beside them.
-  const studioTools: StudioTools = { files, sources, filesFilter, setFilesFilter, open: target => openIn(sharedWorkspace(), target), conversation: openConversation, consoleTurn };
+  const studioTools: StudioTools = { files, sources, filesFilter, setFilesFilter, manuscript, setManuscript: manuscript.setPath, refreshManuscript: manuscript.refresh, open: target => openIn(sharedWorkspace(), target), conversation: openConversation, consoleTurn };
   // The tasks are on screen beside the panel: the sidebar is, and it shows this project.
   const tasksListed = !narrow && navigation && !!inProject && screen !== 'plugins';
   // A conversation's own header holds its title, the recent conversations and Close.
@@ -1364,7 +1391,7 @@ function App() {
     }
   }
   const appPage = screen === 'processes' ? 'processes' : studioOpen ? 'studio' : screen === 'plugins' ? 'plugins' : screen === 'home' ? 'home' : section;
-  const placeOrder = ['home', 'overview', 'studio', 'graph', 'console', 'notebook', 'skills', 'review', 'plugins', 'processes'];
+  const placeOrder = ['home', 'overview', 'studio', 'graph', 'research', 'console', 'notebook', 'skills', 'review', 'plugins', 'processes'];
   const currentPlaceIdx = Math.max(0, placeOrder.indexOf(appPage));
   const prevPlaceIdx = useRef(currentPlaceIdx);
   const pageDir = currentPlaceIdx === prevPlaceIdx.current ? 0 : currentPlaceIdx > prevPlaceIdx.current ? 1 : -1;
@@ -1514,7 +1541,7 @@ function App() {
           </div>
         </header>}
         <div className="content-row">
-          <main id="main" tabIndex={-1} className={(studioOpen || (screen === 'project' && (section === 'file' || section === 'graph'))) && snapshot ? 'main project-main workspace-main' : 'main'}>
+          <main id="main" tabIndex={-1} className={(studioOpen || (screen === 'project' && (section === 'file' || section === 'graph' || section === 'research'))) && snapshot ? 'main project-main workspace-main' : 'main'}>
             <AnimatePresence initial={false}>
               {noticeEntry && (noticeEntry.projectId === null || (screen === 'project' && noticeEntry.projectId === project?.id)) && <motion.div key="notice" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{noticeEntry.text}</p><button onClick={() => setNotice('')}>Dismiss</button></motion.div>}
               {captureExport && <motion.div key="capture" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className={'offline-bar ' + (captureExport.error ? '' : 'notice-bar capture-export-bar')} role={captureExport.error ? 'alert' : 'status'}>
@@ -1662,6 +1689,7 @@ function App() {
               : section === 'rho-skills' ? <Suspense fallback={<Loading text="Opening Rho Skills…" />}><RhoSkillsPage client={client!} snapshot={snapshot} onProjectSkills={hasPlugin('skills') ? () => showSection('skills') : undefined} onPlugins={plugins} /></Suspense>
               : section === 'graph' ? <Suspense fallback={<Loading text="Opening the graph…" />}><WorkGraph key={snapshot.project.id} onReview={id => reviewNavigation.current(id)} initialResource={graphResource} client={client!} snapshot={snapshot} files={files} agentNow={agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
                   onFollow={() => follow()} onStopFollowing={() => setFollowing(false)} onStudio={layout} workspace={sharedWorkspace} onAbout={about} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense>
+              : section === 'research' ? <Suspense fallback={<Loading text="Opening the research workbench…" />}><ResearchWorkbench key={project.id} client={client!} snapshot={snapshot} notesText={notes.text} onGraph={showGraph} onReview={() => showSection('review')} onOpenFile={showPath} onOpenNotes={!link ? () => showNotes(true) : undefined} onNewConversation={() => talk()} /></Suspense>
               : <Suspense fallback={<Loading text="Opening project…" />}><ProjectOverview onSources={showSources} key={project.id} section={section} onReview={id => reviewNavigation.current(id)} notesText={notes.text} workspace={sharedWorkspace} onExplore={exploreFile} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onOpenNotes={!link ? () => showNotes(true) : undefined} onCompareStaleClaim={claim => compareStaleClaimRef.current(claim)} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
             </motion.div>
           </main>

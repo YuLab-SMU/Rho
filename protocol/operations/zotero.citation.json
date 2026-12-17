@@ -1,0 +1,74 @@
+{
+  "method": "zotero.citation",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "itemKeys": {
+        "items": {
+          "pattern": "^[A-Z0-9]{8}$",
+          "type": "string"
+        },
+        "maxItems": 100,
+        "minItems": 1,
+        "type": "array",
+        "uniqueItems": true
+      },
+      "mode": {
+        "enum": [
+          "citation",
+          "bibliography"
+        ]
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "style": {
+        "maxLength": 500,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "itemKeys",
+      "style",
+      "mode"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "itemKeys": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "mode": {
+        "enum": [
+          "citation",
+          "bibliography"
+        ]
+      },
+      "style": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "text": {
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "text",
+      "itemKeys",
+      "style",
+      "mode"
+    ],
+    "type": "object"
+  },
+  "description": "Person at this machine only: format selected local Zotero records as plain text citation or bibliography. Does not modify the library or document."
+}

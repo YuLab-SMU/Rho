@@ -1,0 +1,60 @@
+{
+  "method": "project.manuscript.set",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "changeId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "expectedVersion": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "path": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "path",
+      "expectedVersion",
+      "changeId"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "path": {
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "replayed": {
+        "type": "boolean"
+      },
+      "version": {
+        "minimum": 1,
+        "type": "integer"
+      }
+    },
+    "required": [
+      "version",
+      "path",
+      "replayed"
+    ],
+    "type": "object"
+  },
+  "description": "Select or clear the final manuscript through a conditional project metadata write with a stable request identity. Never copies or overwrites manuscript content."
+}

@@ -105,14 +105,10 @@ export function useProjectFiles(client: BrowserClient, projectId: string | undef
 }
 
 // The kinds the sidebar lists, and the files of one kind in the order every place shows
-// them: the project's own top level, then by folder, then by name. A registered result is listed as its newest retained
-// version; a file snapshot taken only to show a file is not a result.
-// Every project lists data, code, results and notes. A project that holds workflows, reports,
-// references or the description of its environment lists those too, each file in one row.
-// The rows sort files for a person looking for them; kindOf still says what a file is.
-export type SourceRow = 'data' | 'code' | 'results' | 'notes' | 'workflows' | 'reports' | 'references' | 'environment';
-export const baseRows: SourceRow[] = ['data', 'code', 'results', 'notes'];
-export const sourceRowOrder: SourceRow[] = ['data', 'code', 'workflows', 'results', 'reports', 'notes', 'references', 'environment'];
+// them. Manuscript is an explicit project selection, not an extension-based guess.
+export type SourceRow = 'data' | 'code' | 'results' | 'notes' | 'workflows' | 'reports' | 'references' | 'environment' | 'manuscript';
+export const baseRows: SourceRow[] = ['data', 'code', 'results', 'notes', 'manuscript'];
+export const sourceRowOrder: SourceRow[] = ['data', 'code', 'workflows', 'results', 'reports', 'manuscript', 'notes', 'references', 'environment'];
 const environmentNames = new Set(['renv.lock', 'description', 'environment.yml', 'environment.yaml', 'pyproject.toml', 'setup.py', 'setup.cfg', 'pipfile', 'pipfile.lock', 'poetry.lock', 'uv.lock', 'conda-lock.yml', 'dockerfile', 'containerfile', 'apptainer.def', 'singularity.def', 'install.r', 'project.toml', 'manifest.toml']);
 const workflowNames = new Set(['snakefile', 'makefile', 'gnumakefile', 'justfile', '_targets.r', 'nextflow.config', 'dvc.yaml']);
 const referenceFolders = new Set(['refs', 'references', 'literature', 'papers', 'reading', 'bibliography']);
@@ -151,9 +147,63 @@ export function folderName(path: string, project: ProjectLike) {
 }
 export const isResult = (resource: ResourceLike) => !['current-filesystem-observation','captured-observation'].includes((resource.provenance as { source?: string } | undefined)?.source ?? '');
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+export interface ManuscriptStatus {
+  version: number; path: string | null; updatedAt: string | null;
+  file: { status: 'unselected' | 'available' | 'missing' | 'unavailable'; bytes: number; modifiedAt: string | null; documentId: string | null; dirty: boolean; documentVersion: number | null; revision: number | null };
+  problem: string;
+}
+const emptyManuscript: ManuscriptStatus = { version: 0, path: null, updatedAt: null, file: { status: 'unselected', bytes: 0, modifiedAt: null, documentId: null, dirty: false, documentVersion: null, revision: null }, problem: '' };
+export function useProjectManuscript(client: BrowserClient, projectId: string | undefined, active: boolean) {
+  const [state, setState] = useState<ManuscriptStatus>(emptyManuscript);
+  useEffect(() => { setState(emptyManuscript); }, [projectId]);
+  useEffect(() => {
+    let live = true, busy = false;
+    if (!projectId) { setState(emptyManuscript); return; }
+    const load = async () => {
+      if (busy) return;
+      busy = true;
+      try {
+        const next = await client.call('project.manuscript.read', { projectId });
+        if (live) setState(previous => next.version < previous.version ? previous : { ...emptyManuscript, ...next, problem: '' });
+      } catch (error) {
+        if (live) setState(previous => ({ ...previous, problem: error instanceof Error ? error.message : 'The manuscript status could not be refreshed.' }));
+      } finally { busy = false; }
+    };
+    void load();
+    const timer = active ? setInterval(() => { void load(); }, 3000) : undefined;
+    return () => { live = false; if (timer) clearInterval(timer); };
+  }, [client, projectId, active]);
+  const refresh = async () => {
+    if (!projectId) return;
+    const next = await client.call('project.manuscript.read', { projectId });
+    setState({ ...emptyManuscript, ...next, problem: '' });
+  };
+  const setPath = async (path: string | null) => {
+    if (!projectId) throw new Error('Open a project before selecting its final manuscript.');
+    const key = 'rho.project.manuscript.pending:' + projectId;
+    let request: { path: string | null; expectedVersion: number; changeId: string } | null = null;
+    try { request = JSON.parse(sessionStorage.getItem(key) ?? 'null'); } catch { request = null; }
+    if (!request || request.path !== path || request.expectedVersion !== state.version) {
+      request = { path, expectedVersion: state.version, changeId: 'manuscript-' + crypto.randomUUID() };
+      try { sessionStorage.setItem(key, JSON.stringify(request)); } catch {}
+    }
+    const result = await client.call('project.manuscript.set', { projectId, ...request });
+    try { sessionStorage.removeItem(key); } catch {}
+    setState(previous => ({ ...previous, version: result.version, path: result.path, updatedAt: new Date().toISOString(), problem: '' }));
+    await refresh();
+  };
+  return { ...state, refresh, setPath };
+}
 // Of several versions of one result, the one its latest run made, as the Results list orders them.
-export function sourceItems(row: SourceRow, files: ProjectFile[], resources: ResourceLike[], project: ProjectLike, runs: Array<{ operationId: string; acceptedAt: string }> = []): SourceItem[] {
+export function sourceItems(row: SourceRow, files: ProjectFile[], resources: ResourceLike[], project: ProjectLike, runs: Array<{ operationId: string; acceptedAt: string }> = [], manuscriptPath: string | null = null): SourceItem[] {
   const items = new Map<string, SourceItem>();
+  if (row === 'manuscript') {
+    if (!manuscriptPath) return [];
+    const file = files.find(item => item.path === manuscriptPath);
+    const path = manuscriptPath;
+    return [{ key: 'manuscript:' + path, path, name: file?.name ?? lastSegment(path), folder: folderName(path, project), bytes: file?.bytes ?? null, category: file?.category ?? null }];
+  }
   const accepted = new Map(runs.map(run => [run.operationId, run.acceptedAt]));
   const at = (resource: ResourceLike) => accepted.get(String((resource.provenance as { operationId?: unknown } | undefined)?.operationId ?? '')) ?? '';
   const newest = new Map<string, ResourceLike>();

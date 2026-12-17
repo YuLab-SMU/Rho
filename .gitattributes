@@ -1,1 +1,2 @@
 protocol/** linguist-generated=true
+patches/*.patch text eol=lf

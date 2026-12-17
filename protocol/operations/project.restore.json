@@ -4,7 +4,7 @@
     "$ref": "shared.json#/definitions/listInput_5e97e688"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/createOutput_4af08682"
+    "$ref": "shared.json#/definitions/createOutput_ca49d87a"
   },
   "description": "Person at this machine or operator only: list a project removed during this run of the service again, as it was, with the access each tab had to it. It starts nothing; what was stopped stays stopped."
 }

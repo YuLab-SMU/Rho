@@ -80,6 +80,11 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
   // The person's own view of their selected folders: bounded one-level entries,
   // canonical project path map, and opening one text file as a document in front of them.
   'project.entries': obj({ ...project, path: { type: 'string', minLength: 1, maxLength: 1024 } }, ['projectId']),
+  'project.manuscript.read': obj(project),
+  'project.manuscript.set': obj({ ...project, path: { type: ['string', 'null'], minLength: 1, maxLength: 1024 }, expectedVersion: integer, changeId }),
+  'zotero.search': obj({ ...project, q: { type: 'string', minLength: 1, maxLength: 300, pattern: '\\S' }, limit: { type: 'integer', minimum: 1, maximum: 30 }, offset: { type: 'integer', minimum: 0, maximum: 10000 } }, ['projectId', 'q']),
+  'zotero.styles': obj({ ...project, filter: { type: 'string', maxLength: 100 } }, ['projectId']),
+  'zotero.citation': obj({ ...project, itemKeys: { type: 'array', minItems: 1, maxItems: 100, uniqueItems: true, items: { type: 'string', pattern: '^[A-Z0-9]{8}$' } }, style: { type: 'string', minLength: 1, maxLength: 500 }, mode: { enum: ['citation', 'bibliography'] } }),
   'project.paths': obj(project),
   'project.openFile': obj({ ...project, path: { type: 'string', minLength: 1, maxLength: 1024 }, compositionId: text, expectedVersion: integer, changeId: text }),
   // What this project is running: a bounded summary a person may read.
@@ -144,12 +149,16 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
   'media.describe': obj({ ...project, resource: ref }),
   // A conversation the person starts in Rho: their words, under a request identity they hold.
   'conversation.start': obj({ ...project, changeId, text: { type: 'string', minLength: 1, maxLength: 16384 }, backend: agentBackend, config: choices, contexts: { ...array(digest), maxItems: 8 }, uiContext: uiLocationSchema,
-    continue: obj({ session: { type: 'string', pattern: '^x-[a-f0-9]{64}$' }, copy: { type: 'boolean' }, mode: { enum: ['native', 'context-fork'] } }, ['session']) }, ['projectId', 'changeId', 'text']),
+    continue: obj({ session: { type: 'string', pattern: '^x-[a-f0-9]{64}$' }, copy: { type: 'boolean' }, mode: { enum: ['native', 'context-fork'] } }, ['session']), branch: obj({ conversationId: changeId, turnId: changeId, expectedVersion: integer }, ['conversationId', 'turnId', 'expectedVersion']) }, ['projectId', 'changeId', 'text']),
   'conversation.send': obj({ ...project, conversationId: changeId, changeId, text: { type: 'string', minLength: 1, maxLength: 16384 }, contexts: { ...array(digest), maxItems: 8 }, uiContext: uiLocationSchema, continuationOf: changeId }, ['projectId','conversationId','changeId','text']),
   'conversation.permission': obj({ ...project, conversationId: changeId, turnId: changeId, permissionId: changeId, optionId: { type: 'string', minLength: 1, maxLength: 256 } }),
   'conversation.stop': obj({ ...project, conversationId: changeId, turnId: changeId }),
   'conversation.decide': obj({ ...project, conversationId: changeId, turnId: changeId, changeId, decision: { enum: ['accepted', 'needs-changes'] }, basis: { enum: ['verified', 'understood'] }, note: { type: 'string', maxLength: 4096 }, falsifier: { type: 'string', maxLength: 2048 } }, ['projectId', 'conversationId', 'turnId', 'changeId', 'decision']),
   'conversation.read': obj({ ...project, conversationId: changeId, before: integer, limit: { type: 'integer', minimum: 1, maximum: 200 } }, ['projectId', 'conversationId']),
+  'conversation.branch.read': obj({ ...project, conversationId: changeId, turnId: changeId }, ['projectId', 'conversationId']),
+  'conversation.branch.sync': obj({ ...project, conversationId: changeId, changeId, expectedVersion: integer, parentVersion: integer, turnId: changeId }, ['projectId', 'conversationId', 'changeId', 'expectedVersion', 'parentVersion', 'turnId']),
+  'conversation.handoff.submit': obj({ ...project, conversationId: changeId, changeId, expectedVersion: integer, turnId: changeId, summary: { type: 'string', minLength: 1, maxLength: 8000 }, paths: { ...array({ type: 'string', minLength: 1, maxLength: 512 }), maxItems: 8, uniqueItems: true } }, ['projectId', 'conversationId', 'changeId', 'expectedVersion', 'turnId', 'summary']),
+  'conversation.handoff.review': obj({ ...project, conversationId: changeId, handoffId: { type: 'string', pattern: '^h-[a-f0-9]{16}$' }, changeId, expectedVersion: integer, decision: { enum: ['accepted', 'needs-changes'] }, note: { type: 'string', maxLength: 4000 } }, ['projectId', 'conversationId', 'handoffId', 'changeId', 'expectedVersion', 'decision']),
   'conversation.list': obj({ ...project, trashed: { type: 'boolean' } }, ['projectId']),
   'conversation.trash': obj({ ...project, conversationId: changeId }),
   'conversation.restore': obj({ ...project, conversationId: changeId }),
@@ -215,7 +224,7 @@ const taskItem = obj({ id: changeId, kind: word, state: word, title: phrase(160)
   from: { ...array(changeId), maxItems: 16, uniqueItems: true } }, ['id', 'kind', 'state', 'title']);
 operations['evidence.preview'] = obj({ ...project, annotationId: changeId });
 operations['evidence.export'] = obj({ ...project, annotationId: changeId, exportId: changeId, expectedDigest: digest });
-const visualPages = { enum: ['overview', 'studio', 'graph', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins', 'processes'] };
+const visualPages = { enum: ['overview', 'studio', 'graph', 'research', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins', 'processes'] };
 const visualViewport = obj({ width: { type: 'integer', minimum: 320, maximum: 1920 }, height: { type: 'integer', minimum: 240, maximum: 1600 }, dpr: { type: 'number', minimum: 1, maximum: 2 } }, ['width', 'height']);
 const visualTheme = obj({ palette: phrase(40), scheme: { enum: ['light', 'dark'] } }, []);
 const visualLines = { type: 'string', pattern: '^[1-9][0-9]{0,5}(?:-[1-9][0-9]{0,5})?$' };
@@ -299,7 +308,7 @@ operations['view.observations.read'] = presentationSchemas.VisibilityReadInput;
 for (const [method, schema] of Object.entries({ 'workspace.observe': enhancementSchemas.PresentationReadInput, 'workspace.enhance': enhancementSchemas.EnhanceInput, 'capability.index': discoverySchemas.IndexInput, 'capability.resolve': discoverySchemas.ResolveInput })) operations[method] = schema;
 operations['task.routing.put'] = { ...routeSchemas.RouteInput };
 operations['session.grant'].properties.profile = { enum: ['layered-business', 'layered-presentation'] };
-operations['session.grant'].properties.methods.items = { enum: Object.keys(operations).filter(m => !m.startsWith('session.') && !m.startsWith('conversation.') && !m.startsWith('capture.') && m !== 'visual.session.sync' && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths')).sort() };
+operations['session.grant'].properties.methods.items = { enum: Object.keys(operations).filter(m => !m.startsWith('zotero.') && !m.startsWith('session.') && !m.startsWith('conversation.') && !m.startsWith('capture.') && m !== 'visual.session.sync' && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths')).sort() };
 
 const documentSchema = ownerSchema('documents', 'documentSchema');
 const documentSummarySchema = ownerSchema('documents', 'documentSummarySchema');
@@ -348,7 +357,8 @@ const conversationSummary = response({ conversationId: text, title: text, client
   backend: text, agentTitle: { anyOf: [text, { type: 'null' }] }, adapter: { anyOf: [response({ name: text, version: text }, ['name']), { type: 'null' }] }, model: { anyOf: [text, { type: 'null' }] }, config: choices, turnLimit: { type: 'boolean' }, waitingPermission: { type: 'boolean' },
   usage: { anyOf: [response({ used: { type: 'number', minimum: 0 }, size: { type: 'number', minimum: 0 }, cost: { anyOf: [response({ amount: { type: 'number' }, currency: text }), { type: 'null' }] } }), { type: 'null' }] },
   costUsd: { anyOf: [{ type: 'number' }, { type: 'null' }] }, sessionId: { anyOf: [text, { type: 'null' }] }, trashedAt: { anyOf: [text, { type: 'null' }] },
-  origin: { anyOf: [response({ producer: text, where: text, copyOf: text, mode: { enum: ['native', 'context-fork'] } }, ['producer', 'where']), { type: 'null' }] } },
+  origin: { anyOf: [response({ producer: text, where: text, copyOf: text, mode: { enum: ['native', 'context-fork'] } }, ['producer', 'where']), { type: 'null' }] },
+   branch: { anyOf: [response({ parentId: text, rootId: text, depth: positive, parentTurnId: text, goal: text, outputDirectory: text }), { type: 'null' }] } },
   ['conversationId', 'title', 'client', 'principal', 'createdAt', 'updatedAt', 'version', 'turns', 'state', 'lastAt']);
 const sessionObservation = ownerSchema('agent-session', 'sessionObservationSchema');
 // What one Agent offered, from a check or a conversation's first session, and the person's choices.
@@ -362,6 +372,10 @@ const agentSettings = response({ version: integer, updatedAt: { anyOf: [text, { 
   // The ACP Agents the person added, and those Rho knows that are installed here and not added yet.
   added: array(response({ backend: agentBackend, name: text, command: array(text), addedAt: text })),
   installed: array(response({ id: text, name: text, command: array(text) })) }, ['version', 'updatedAt', 'backend', 'serviceBackend', 'choices', 'offered', 'checking']);
+const branchSnapshotSchema = response({ changeId: text, requestDigest: text, at: text, by: text, parentConversationId: text, parentTitle: text, parentVersion: integer, parentTurnId: text, sourceDigest: text, context: text, hash: text });
+const branchRecordSchema = response({ parentId: text, rootId: text, depth: positive, rootGoal: text, goal: text, outputDirectory: text, snapshots: { type: 'array', maxItems: 16, items: branchSnapshotSchema } });
+const handoffDecisionSchema = response({ changeId: text, requestDigest: text, decision: { enum: ['accepted', 'needs-changes'] }, note: { anyOf: [text, { type: 'null' }] }, by: text, at: text, supersedes: { anyOf: [text, { type: 'null' }] } });
+const handoffViewSchema = response({ id: text, changeId: text, requestDigest: text, parentId: text, sourceConversationId: text, sourceTitle: text, sourceTurnId: text, sourceDigest: text, summary: text, evidence: { type: 'array', maxItems: 8, items: response({ path: text, sha256: text, bytes: integer, state: { enum: ['current', 'changed', 'missing', 'unreadable'] } }) }, submittedAt: text, submittedBy: text, decisions: { type: 'array', maxItems: 32, items: handoffDecisionSchema }, status: { enum: ['pending', 'accepted', 'needs-changes'] }, sourceState: { enum: ['current', 'changed', 'missing'] }, sourceAdvanced: { type: 'boolean' }, freshness: { enum: ['current', 'stale'] } });
 // A tool step keeps its original identity, the Agent's bounded human title, its ACP
 // category and one identifying input (command, path, pattern or query), for a command the
 // Agent's own few words on what it is for (purpose), when it was
@@ -389,6 +403,7 @@ const conversationTurn = response({ id: text, by: text, text: { type: 'string' }
   retry: { anyOf: [response({ attempt: { anyOf: [integer, { type: 'null' }] }, of: { anyOf: [integer, { type: 'null' }] }, status: { anyOf: [integer, { type: 'null' }] }, at: text }), { type: 'null' }] },
   result: { anyOf: [response({ isError: { type: 'boolean' }, kind: { anyOf: [text, { type: 'null' }] }, reason: { anyOf: [text, { type: 'null' }] }, steps: { anyOf: [integer, { type: 'null' }] }, durationMs: { anyOf: [{ type: 'number' }, { type: 'null' }] }, costUsd: { anyOf: [{ type: 'number' }, { type: 'null' }] }, message: { anyOf: [{ type: 'string' }, { type: 'null' }] } }), { type: 'null' }] },
   problem: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+   branchContext: response({ snapshotHash: { anyOf: [text, { type: 'null' }] }, acceptedHandoffs: array(text), excludedHandoffs: array(text) }),
   // Project files that changed on disk while the message ran, compared at its start and end.
   files: response({ changed: array(response({ path: text, change: { enum: ['added', 'modified', 'removed'] }, modifiedAt: { anyOf: [text, { type: 'null' }] }, bytes: { anyOf: [integer, { type: 'null' }] } })), omitted: integer, partial: { type: 'boolean' } }),
   // The Agent session this message replaced, when the one before it had ended: what was said
@@ -493,6 +508,11 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
     projectRoot: text,
     sources: array(response({ id: text, alias: text, name: text, root: text }, ['id', 'alias', 'name', 'root'])),
   }, ['entries', 'total', 'truncated', 'roots', 'path']),
+  'project.manuscript.read': response({ version: integer, path: { type: ['string', 'null'] }, updatedAt: { type: ['string', 'null'] }, file: response({ status: { enum: ['unselected', 'available', 'missing', 'unavailable'] }, bytes: integer, modifiedAt: { type: ['string', 'null'] }, documentId: { type: ['string', 'null'] }, dirty: { type: 'boolean' }, documentVersion: { type: ['integer', 'null'] }, revision: { type: ['integer', 'null'] } }) }),
+  'project.manuscript.set': response({ version: positive, path: { type: ['string', 'null'] }, replayed: { type: 'boolean' } }),
+  'zotero.search': response({ results: array(response({ key: text, title: text, creators: text, date: { type: 'string' }, publicationTitle: { type: 'string' }, doi: { type: 'string' }, itemType: { type: 'string' } })), pagination: response({ limit: integer, offset: integer, total: integer, hasMore: { type: 'boolean' } }) }),
+  'zotero.styles': response({ styles: array(response({ id: text, title: text })) }),
+  'zotero.citation': response({ text, itemKeys: array(text), style: text, mode: { enum: ['citation', 'bibliography'] } }),
   'project.paths': response({
     projectId: text,
     name: text,
@@ -512,6 +532,10 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   'conversation.stop': response({ conversation: conversationSummary, turn: conversationTurn }),
   'conversation.decide': response({ conversation: conversationSummary, turn: conversationTurn }),
   'conversation.read': response({ conversation: conversationSummary, observation: { anyOf: [sessionObservation, { type: 'null' }] }, config: choices, first: integer, turns: array(conversationTurn) }, ['conversation', 'first', 'turns']),
+  'conversation.branch.read': response({ conversation: conversationSummary, branch: { anyOf: [branchRecordSchema, { type: 'null' }] }, parent: { anyOf: [conversationSummary, { type: 'null' }] }, parentMissing: { type: 'boolean' }, parentUpdated: { type: 'boolean' }, children: { type: 'array', maxItems: 64, items: conversationSummary }, tree: { type: 'array', maxItems: 64, items: conversationSummary }, anchors: { type: 'array', maxItems: 200, items: response({ turnId: text, text: text, state: text }) }, preview: { anyOf: [branchSnapshotSchema, { type: 'null' }] }, incoming: { type: 'array', maxItems: 64, items: handoffViewSchema }, outgoing: { type: 'array', maxItems: 64, items: handoffViewSchema }, limits: record }, ['conversation', 'parentMissing', 'parentUpdated', 'children', 'tree', 'anchors', 'incoming', 'outgoing', 'limits']),
+  'conversation.branch.sync': response({ conversation: conversationSummary, snapshot: branchSnapshotSchema }),
+  'conversation.handoff.submit': response({ conversation: conversationSummary, handoff: handoffViewSchema }),
+  'conversation.handoff.review': response({ conversation: conversationSummary, handoff: handoffViewSchema }),
   'conversation.list': response({ conversations: { type: 'array', maxItems: 64, items: conversationSummary } }),
   'conversation.trash': response({ conversation: conversationSummary }),
   'conversation.restore': response({ conversation: conversationSummary }),
@@ -779,6 +803,10 @@ export const descriptions = {
   'conversation.agents.remove': 'Person at this machine only: remove an added ACP Agent from the Agents new conversations can use. Its conversations stay and continue with the command they started with.',
   'session.connect': 'Person at this machine only: give Claude Code or Codex running outside Rho access to this project, then add Rho\'s MCP server with that Agent\'s own `mcp add` (Claude Code: for this project folder; Codex: in its user configuration). A grant whose connection still reaches this service is kept, so a connected session keeps working; a new grant the Agent refuses is removed. No message is sent and no Agent session starts.',
   'session.instructions': 'Person at this machine or operator only: read a prompt for the person\'s own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.',
+  'conversation.branch.read': 'Read a conversation parent, child tree, source-message anchors, inherited-context preview and result handoffs. This cold read starts no Agent or Notebook.',
+  'conversation.branch.sync': 'Record a new bounded, immutable parent-context snapshot for future messages in this child conversation. Existing turns and the Agent session are not rewritten.',
+  'conversation.handoff.submit': 'Return a settled child message and bounded summary to the direct parent conversation, with optional project-relative file paths bound to SHA-256 versions. Does not start a parent Agent turn.',
+  'conversation.handoff.review': 'Record an explicit parent decision on a child result handoff. Acceptance requires the source message and referenced file hashes to remain current. Does not start an Agent turn.',
   'conversation.read': 'Read a conversation started in Rho: the person\'s messages, the Agent\'s visible text and tool steps, and how each message ended. Reading starts and resumes nothing.',
   'project.work.read': 'Person at this machine only: read linked Agent sessions, retained native activity identities, current referenced files and the shared notes document. Source cursors and resource versions remain independent. Does not start an Agent, collector or Host.',
   'project.graph.read': 'Person at this machine only: read the unified server-computed work graph projection across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.',
@@ -792,6 +820,11 @@ export const descriptions = {
   'protocol.validate': 'Check one operation body against its versioned schema without executing it: the same checks the server applies, reported with the edit each problem needs. Use it before a write whose shape is uncertain; it changes nothing and starts nothing.',
   'project.doctor': 'Report whether this project can actually do work right now: Core binary, Rscript, write access to the project and state folders, plugin selection, Host socket and unfinished runs. Each check carries the next action when it does not pass. It starts no Host and changes nothing.',
   'project.entries': 'List one level of a folder in this project: ordinary files and folders, bounded and confined to that folder, excluding owner state. At the project root, attached external source folders appear as @<sourceId> entries alongside projectRoot and sources metadata, and descend like any other folder. Listing reads no file contents and starts no runtime.',
+  'project.manuscript.read': 'Read the explicitly selected final manuscript, current disk metadata and shared unsaved-buffer state without reading its content or starting a runtime.',
+  'project.manuscript.set': 'Select or clear the final manuscript through a conditional project metadata write with a stable request identity. Never copies or overwrites manuscript content.',
+  'zotero.search': 'Person at this machine only: search the local Zotero library through its loopback MCP endpoint. Returns bounded bibliographic metadata.',
+  'zotero.styles': 'Person at this machine only: list installed CSL citation styles from local Zotero.',
+  'zotero.citation': 'Person at this machine only: format selected local Zotero records as plain text citation or bibliography. Does not modify the library or document.',
   'project.paths': 'Read the canonical path map for this project without starting any runtime: working root directory (where generated scripts, results, Notebook sessions and project-notes.md belong), project kind (folder vs managed-workspace), attached external source folders (@<sourceId> aliases, real disk roots and availability status), configured remote compute places, and addressing conventions.',
   'project.openFile': 'Open one text file from the selected project as a document and place it in the person\'s own layout in one conditional step, so a person can see and edit their own source files without an Agent. Accepts a project-relative path or the @<sourceId>/<path> reference the listing returns; it executes nothing.',
   'requirements.check': 'Probe only the explicitly declared R packages with bounded base R; no Core Host or project script starts.',
@@ -817,4 +850,4 @@ export const errorKinds = base.errorKinds;
 export const errorSchema = base.definitions.error;
 export const errorEnvelope = obj({ apiVersion: { const: '2.0' }, ok: { const: false }, error: errorSchema });
 export const responseEnvelope = (method: string) => obj({ apiVersion: { const: '2.0' }, ok: { const: true }, value: responses[method] });
-export const protocol = { ...base, apiVersion: '2.0', schemaVersion: 2, transport: 'HTTP JSON POST /api/v2/{operation}; GET /api/v2/events', eventTypes: [...new Set([...base.eventTypes, 'project.sources.changed', 'project.files.changed', 'capability.changed', 'view.closed', 'interaction.selection.changed', 'annotation.changed', 'preview.changed', 'context.changed', 'workspace.restored', 'task.routing.changed', 'binding.native.changed', 'feedback.changed', 'task.map.changed', 'feedback.changed', 'activity.changed', 'resource.changed', 'conversation.changed', 'console.changed', 'kernel.changed', 'figure.changed', 'skills.changed'])], operations, responses, descriptions: orderedDescriptions, definitions, errorEnvelope, status: 'One versioned contract. Retained operations stay observable through the current API; requests this contract does not accept receive a typed refusal rather than a second dialect.' };
+export const protocol = { ...base, apiVersion: '2.0', schemaVersion: 2, transport: 'HTTP JSON POST /api/v2/{operation}; GET /api/v2/events', eventTypes: [...new Set([...base.eventTypes, 'project.sources.changed', 'project.files.changed', 'project.manuscript.changed', 'capability.changed', 'view.closed', 'interaction.selection.changed', 'annotation.changed', 'preview.changed', 'context.changed', 'workspace.restored', 'task.routing.changed', 'binding.native.changed', 'feedback.changed', 'task.map.changed', 'feedback.changed', 'activity.changed', 'resource.changed', 'conversation.changed', 'console.changed', 'kernel.changed', 'figure.changed', 'skills.changed'])], operations, responses, descriptions: orderedDescriptions, definitions, errorEnvelope, status: 'One versioned contract. Retained operations stay observable through the current API; requests this contract does not accept receive a typed refusal rather than a second dialect.' };

@@ -8,6 +8,7 @@ import { RhoService } from '../dist/server.js';
 import { CheckedClient as RhoClient } from './checked-client.mjs';
 import { BrowserClient } from '../dist/browser.js';
 import { runtime } from '../dist/runtime.js';
+import { exportRun } from '../dist/run-export.js';
 import { digest } from '@rho-workspace/plugin-contracts';
 
 // Export behavior: a run exports as ordinary files with where they came from and
@@ -29,6 +30,26 @@ const script = [
   'message("wrote ", length(files), " files")', ''
 ].join('\n');
 const declared = [{ path: 'table.csv', kind: 'file', format: { mimeType: 'text/csv' } }, { path: 'figure.svg', kind: 'file', format: { mimeType: 'image/svg+xml' } }, { path: 'never.txt', kind: 'file', format: { mimeType: 'text/plain' } }];
+
+test('the default export folder is portable when an operation ID contains Windows punctuation', async () => {
+  const root = await fs.mkdtemp(path.join(await fs.realpath(tmpdir()), 'rho-export-name-'));
+  try {
+    for (const operationId of ['run:2026-12-16T09:15:00Z', 'CON', 'analysis-1']) {
+      const result = await exportRun({ id: 'fixture', root }, {
+        operationId, execution: 'completed', action: 'r.execute', actionVersion: '0.2.0',
+        acceptedAt: '2026-12-16T09:15:00Z', plan: { code: '', source: {} }
+      }, {
+        resources: [], maxFileBytes: 1024, sourceFile: async () => '', submittedBy: 'Person',
+        exit: 'code 0', projectName: 'Fixture'
+      });
+      const segment = operationId === 'analysis-1' ? operationId : `run-${digest(operationId).slice(0, 16)}`;
+      assert.equal(result.destination, `exports/${segment}`);
+      assert.ok(result.destination.split('/').every(part => !/[<>:"\\|?*\x00-\x1f]/.test(part)));
+      assert.equal(result.partial, false);
+      await fs.access(path.join(root, result.destination, 'provenance.json'));
+    }
+  } finally { await fs.rm(root, { recursive: true, force: true }); }
+});
 
 test('a run exports its script, outputs and provenance as ordinary files', { timeout: 90000 }, async () => {
   const root = await fs.mkdtemp(path.join(await fs.realpath(tmpdir()), 'rho-export-'));

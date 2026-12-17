@@ -1,0 +1,56 @@
+{
+  "method": "conversation.handoff.submit",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "changeId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "conversationId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "expectedVersion": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "paths": {
+        "items": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "maxItems": 8,
+        "type": "array",
+        "uniqueItems": true
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "summary": {
+        "maxLength": 8000,
+        "minLength": 1,
+        "type": "string"
+      },
+      "turnId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "conversationId",
+      "changeId",
+      "expectedVersion",
+      "turnId",
+      "summary"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "$ref": "shared.json#/definitions/reviewOutput_bb878ef6"
+  },
+  "description": "Return a settled child message and bounded summary to the direct parent conversation, with optional project-relative file paths bound to SHA-256 versions. Does not start a parent Agent turn."
+}

@@ -8,7 +8,7 @@
   },
   "outputSchema": {
     "items": {
-      "$ref": "shared.json#/definitions/createOutput_4af08682"
+      "$ref": "shared.json#/definitions/createOutput_ca49d87a"
     },
     "type": "array"
   },

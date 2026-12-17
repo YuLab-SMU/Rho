@@ -1,0 +1,40 @@
+/* Conversation trees share the sidebar's type, colors and selection states. */
+.nav-conversations { min-width: 0; }
+.nav-conversation-tree, .nav-conversation-children { list-style: none; margin: 0; padding: 0; }
+.nav-conversation-tree { max-height: min(44vh, 420px); overflow-y: auto; overflow-x: hidden; padding: 2px; scrollbar-width: thin; overscroll-behavior: contain; }
+.nav-conversation-node { min-width: 0; }
+.nav-conversation-row { display: flex; align-items: center; gap: 1px; min-width: 0; position: relative; margin-bottom: 2px; }
+.nav-conversation-row > .nav-session { flex: 1; min-width: 0; width: auto; min-height: 48px; padding: 6px 4px; gap: 6px; align-items: flex-start; }
+.nav-conversation-row .nav-session-mark { margin-top: 2px; }
+.nav-conversation-text { display: flex; flex: 1; flex-direction: column; min-width: 0; gap: 4px; }
+.nav-conversation-text .nav-row-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; line-height: 1.35; font-size: 12.5px; }
+.nav-conversation-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 7px; color: var(--color-meta); font-size: 10px; line-height: 1.4; font-weight: 400; }
+.nav-conversation-lineage { white-space: nowrap; }
+.nav-conversation-lineage.is-main { color: var(--color-accent-strong); font-weight: 650; }
+.nav-conversation-lineage.is-branch { color: var(--color-muted); }
+.nav-conversation-state { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nav-conversation-state.waiting, .nav-conversation-orphan { color: var(--color-amber-text); }
+.nav-conversation-count { white-space: nowrap; }
+.nav-conversation-fold { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 28px; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--color-meta); }
+.nav-conversation-fold { width: 17px; }
+.nav-conversation-spacer { flex: none; width: 17px; }
+.nav-conversation-fold[aria-expanded=true] > svg { transform: rotate(90deg); }
+.nav-conversation-fold:hover, .nav-conversation-fold:focus-visible { background: var(--color-chrome-hover); color: var(--color-ink); opacity: 1; }
+.nav-conversation-children { margin-left: 8px; padding-left: 9px; border-left: 1px solid var(--color-hairline-strong); }
+.nav-conversation-children[hidden] { display: none; }
+.nav-conversation-children > .nav-conversation-node > .nav-conversation-row::before { content: ''; position: absolute; top: 24px; left: -10px; width: 9px; height: 1px; background: var(--color-hairline-strong); pointer-events: none; }
+.nav-conversation-children.compact { margin-left: 1px; padding-left: 2px; }
+.nav-conversation-children.compact > .nav-conversation-node > .nav-conversation-row::before { left: -3px; width: 2px; }
+.nav-conversation-row.is-editing { padding-right: 2px; }
+.nav-conversation-row > .nav-editing { align-items: center; padding: 6px; }
+.nav-conversation-row .nav-rename-input { width: 100%; font-size: 12.5px; }
+@media (max-width: 767px) {
+  .nav-conversation-fold, .nav-conversation-spacer { width: 22px; }
+}
+
+/* Reuse the native workspace close control, revealed on hover, keyboard focus or touch. */
+.nav-conversation-row.closable > .nav-session { padding-right: 29px; }
+.nav-conversation-row > .nav-close { pointer-events: none; }
+.nav-conversation-row.closable:is(:hover, :focus-within) > .nav-close { pointer-events: auto; }
+.nav-conversation-parent-closed { color: var(--color-muted); }
+@media (hover: none) { .nav-conversation-row > .nav-close { pointer-events: auto; } }

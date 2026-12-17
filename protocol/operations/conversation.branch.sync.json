@@ -1,0 +1,58 @@
+{
+  "method": "conversation.branch.sync",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "changeId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "conversationId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "expectedVersion": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "parentVersion": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "turnId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "conversationId",
+      "changeId",
+      "expectedVersion",
+      "parentVersion",
+      "turnId"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": true,
+    "properties": {
+      "conversation": {
+        "$ref": "shared.json#/definitions/childrenItem_3b42e827"
+      },
+      "snapshot": {
+        "$ref": "shared.json#/definitions/snapshotItem_7d092bac"
+      }
+    },
+    "required": [
+      "conversation",
+      "snapshot"
+    ],
+    "type": "object"
+  },
+  "description": "Record a new bounded, immutable parent-context snapshot for future messages in this child conversation. Existing turns and the Agent session are not rewritten."
+}
