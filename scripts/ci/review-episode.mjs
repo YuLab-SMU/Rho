@@ -67,6 +67,12 @@ async function episode(browser, limited) {
     const file = name => page.locator('.files-row[title="' + name + '"]').first();
     await file('说明.md').click();
     await file('weekly.csv').click();
+    // Three columns no longer fit at this width. Let the new file come forward
+    // before requesting the narrow Files panel beside it.
+    await expect(page.getByRole('tab', { name: 'weekly.csv', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(button('Tabs')).toHaveAttribute('aria-pressed', 'true');
+    await button('Split view').click();
+    await expect(button('Split view')).toHaveAttribute('aria-pressed', 'true');
     const filter = page.locator('.tool-files .tool-search input').first();
     const type = page.getByRole('combobox', { name: 'Filter files by type' });
     await expect(type).toBeVisible();

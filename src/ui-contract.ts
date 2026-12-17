@@ -126,6 +126,9 @@ export interface ShellServices {
     staleFiles: ReadonlyArray<{ path: string; boundResourceUri?: string | null; latestResourceUri?: string | null }>;
   }): void;
   // Project files currently known to the browser shell (read-only snapshot for sibling table/script lookup).
+  projectNotes?(): string;
+  // A tab-local viewport position, never document content or persistent state.
+  readingPosition?(key: string, top?: number): number;
   projectFiles?(): ReadonlyArray<{ path: string; bytes?: number; modifiedAt?: string }>;
   // Draws a plot whose marks are bound to their rows (the figures plugin), with the picture standing
   // in until it is read; asking about a selection hands it to the Agent panel's next message. The

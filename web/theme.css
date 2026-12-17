@@ -705,7 +705,7 @@ button.activity-row { justify-content: flex-start; width: 100%; gap: 12px; paddi
 .health-list small { color: var(--color-meta); }
 .inspector-pane { display: flex; flex-direction: column; flex: 0 0 340px; min-height: 0; overflow: auto; border: 1px solid var(--color-hairline); border-radius: 10px; background: var(--color-surface); }
 /* The panel's body scrolls; its left edge stays put and can be dragged. */
-.side-panel { position: relative; flex-grow: 0; flex-shrink: 0; overflow: visible; }
+.side-panel { max-width: max(280px, calc(100% - 380px)); position: relative; flex-grow: 0; flex-shrink: 0; overflow: visible; }
 .side-panel-body { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow: auto; border-radius: 10px; }
 .panel-resizer { position: absolute; top: 0; bottom: 0; left: -9px; z-index: 25; width: 10px; cursor: col-resize; touch-action: none; }
 .panel-resizer::after { content: ''; position: absolute; top: 0; bottom: 0; left: 4px; width: 2px; }
@@ -1014,7 +1014,7 @@ dialog::backdrop { background: var(--color-backdrop); }
   .project-recent .activity-row { flex-wrap: nowrap; }
   .project-recent .activity-name { flex-basis: auto; }
   .project-recent .activity-row > .state { margin-left: 0; }
-  .inspector-pane { position: absolute; right: 0; top: 0; bottom: 0; width: 340px; z-index: 20; box-shadow: -12px 0 32px #193a2614; }
+  .inspector-pane:not(.side-panel) { position: absolute; right: 0; top: 0; bottom: 0; width: 340px; z-index: 20; box-shadow: -12px 0 32px #193a2614; }
 }
 @media (max-width: 767px) {
   /* The drawer replaces the sidebar here, already in the frame before the page knows it is narrow. */
@@ -1139,3 +1139,12 @@ button.explore-in-one:hover:not(:disabled) { background: var(--color-accent-soft
 .nav-new:hover { color: var(--color-accent-strong); }
 /* The Notebook's page: its views size themselves to it. */
 .notebook-section { max-width: 1280px; container-type: inline-size; }
+
+.media-sources { width: min(490px, 90vw); max-height: 78vh; padding: 22px; color: var(--color-ink); background: var(--color-surface); border: 1px solid var(--color-divider); border-radius: 14px; overflow-wrap: anywhere; }
+.media-sources::backdrop { background: #10211f40; }
+.media-sources > div:first-child { display: flex; align-items: center; justify-content: space-between; }
+.media-sources h2 { font-size: 19px; }
+.media-sources p { line-height: 1.6; color: var(--color-muted); margin: 8px 0; }
+.media-choice h3 { font-size: 12px; color: var(--color-meta); margin: 20px 0 6px; }
+.media-choice button { width: 100%; border: 0; background: transparent; justify-content: flex-start; text-align: left; padding: 10px 6px; gap: 10px; }
+.media-choice button:hover { background: var(--color-hover); }

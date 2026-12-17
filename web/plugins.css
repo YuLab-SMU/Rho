@@ -1,17 +1,16 @@
 .plugin-page { display: flex; flex-direction: column; gap: 32px; }
 .plugin-page-heading p { margin-top: 8px; color: var(--color-meta); max-width: 620px; }
 .plugin-group { display: flex; flex-direction: column; gap: 14px; }
-.plugin-group > h2 { font-size: 13px; color: var(--color-meta); font-weight: 500; }
-.plugin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
-/* A card leads with the view itself, then the name and the ways the plugin is reached. */
-.plugin-card { display: flex; flex-direction: column; align-items: stretch; min-height: 0; padding: 0; gap: 0; overflow: hidden; text-align: left; border: 1px solid var(--color-hairline); border-radius: 12px; font-weight: 400; background: var(--color-surface); }
-.plugin-card:hover { background: var(--color-surface); border-color: var(--color-hairline-strong); box-shadow: 0 1px 2px rgba(32, 41, 39, .06); }
-.plugin-card:active { background: var(--color-surface); }
-.plugin-card-figure { position: relative; display: block; aspect-ratio: 16 / 10; background: var(--color-well); border-bottom: 1px solid var(--color-hairline); overflow: hidden; }
-/* A little larger than fit, from the top left, so a view's text and marks read at card size. */
-.plugin-card-figure img { display: block; width: 130%; max-width: none; height: auto; }
-.plugin-card-nofigure { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; color: var(--color-meta); font-size: 12px; text-align: center; }
-.plugin-card-body { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 16px; min-width: 0; overflow-wrap: anywhere; }
+.plugin-group > h2 { font-size: 15px; font-weight: 590; }
+.plugin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px),1fr)); gap: 0 32px; }
+.plugin-grid .plugin-card { display: flex; align-items: flex-start; justify-content: flex-start; background: transparent; min-height: 0; padding: 16px 8px; gap: 14px; text-align: left; border: none; border-radius: 0; border-top: 1px solid var(--color-divider); }
+.plugin-card:hover { background: var(--color-hover); }
+.plugin-card > svg { flex: none; color: var(--color-meta); margin-block: auto; }
+.plugin-card > .plugin-symbol { flex: none; width: 40px; height: 40px; border-radius: 10px; }
+.plugin-card-figure { display: block; width: 25%; max-width: 140px; aspect-ratio: 16 / 10; background: var(--color-well); border: 1px solid var(--color-hairline); border-radius: 6px; overflow: hidden; }
+.plugin-card-figure img { display: block; width: 100%; }
+.plugin-card-body { display: flex; flex: 1; flex-direction: column; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.plugin-access { font-size: 12.5px; font-weight: 510; line-height: 1.4; color: var(--color-accent-strong); }
 .plugin-card-head { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .plugin-card-head strong { font-size: 15px; }
 .plugin-match { color: var(--color-accent-strong); font-size: 13px; font-weight: 500; line-height: 1.45; }
@@ -192,3 +191,7 @@
 .extension-development { line-height: 1.7; font-size: 13px; color: var(--color-muted); }
 .extension-development p { margin: 8px 0; }
 @media (max-width: 560px) { .plugin-install > div { flex-direction: column; } .extension-list article { padding: 14px; } .extension-head { align-items: flex-start; } .extension-entry { flex-wrap: wrap; } .extension-entry button { width: 100%; } }
+
+.shell-view .runtime-extension-view { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.shell-view .runtime-extension-view .extension-view { flex: 1; min-height: 0; }
+.shell-view .runtime-extension-view iframe { height: 100% !important; transition: none; }

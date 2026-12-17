@@ -99,8 +99,8 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
           </p>
         ) : (
           <>
-            {list && skills.length === 0 && <p>Project-scoped conventions saved in <code>.claude/skills/</code> for every Agent here</p>}
-            {list && skills.length > 0 && <p><RollingNumber value={skills.length} /> {skills.length === 1 ? 'skill' : 'skills'} every Agent here reads{latest ? ` · ${latest.kind === 'outside' ? skillTitle(newest!.name) + ' was changed outside Rho' : author(latest.by).name + ' ' + subtitleVerb[latest.kind] + ' ' + skillTitle(newest!.name)} ${when(latest.at).text.toLowerCase()}` : ''}</p>}
+            {list && skills.length === 0 && <p>Project-scoped conventions saved in <code>.claude/skills/</code> for this project</p>}
+            {list && skills.length > 0 && <p><RollingNumber value={skills.length} /> {skills.length === 1 ? 'skill' : 'skills'} available in this project{latest ? ` · ${latest.kind === 'outside' ? skillTitle(newest!.name) + ' was changed outside Rho' : author(latest.by).name + ' ' + subtitleVerb[latest.kind] + ' ' + skillTitle(newest!.name)} ${when(latest.at).text.toLowerCase()}` : ''}</p>}
           </>
         )}
       </div>
@@ -229,7 +229,7 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
                 projectId={projectId}
                 item={selectedLocal}
                 onBack={() => setShowingLocal(false)}
-                onUseSkill={onUseSkill}
+                onUseSkill={onUseSkill && (selected => { setShowingLocal(true); onUseSkill(selected); })}
               />
             ) : (
               <div className="skills-detail-empty rho-grid-crosshair">
@@ -271,7 +271,7 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
               </div>
             </nav>
             {name && <SkillDetail key={name} client={client} snapshot={snapshot} name={name} summary={[...skills, ...removed].find(s => s.name === name)!} author={author}
-              onBack={() => setShowing(false)} onPath={onPath} onConversation={onConversation} onNotebook={onNotebook} onChanged={() => void again()} onUseSkill={onUseSkill} />}
+              onBack={() => setShowing(false)} onPath={onPath} onConversation={onConversation} onNotebook={onNotebook} onChanged={() => void again()} onUseSkill={onUseSkill && (selected => { setShowing(true); onUseSkill(selected); })} />}
           </div>}
       </>
     )}
@@ -318,7 +318,7 @@ function InstalledSkillDetail({ client, projectId, item, onBack, onUseSkill }: {
           {item.description && <p>{item.description}</p>}
         </div>
         {onUseSkill && (
-          <button type="button" className="primary small-button" onClick={() => onUseSkill(item.name)}>
+          <button type="button" className="primary small-button" title="Insert into the draft without sending" onClick={() => onUseSkill(item.name)}>
             <Icon name="chat" size={14} />Use in chat
           </button>
         )}
@@ -372,10 +372,10 @@ function SkillRow({ skill, current, author, onChoose }: { skill: Summary; curren
       {status && <span className={'skills-status-badge tone-' + status.tone} title={status.label}>{status.shortLabel}</span>}
     </span>
     {skill.description && <span className="skills-row-desc">{skill.description}</span>}
-    <small>{skill.problem ? <span className="skills-row-problem">{skill.problem}</span>
-      : !last ? 'Written outside Rho'
+    {(skill.problem || last) && <small>{skill.problem ? <span className="skills-row-problem">{skill.problem}</span>
+      : !last ? null
       : skill.outside ? 'Changed outside Rho'
-      : `${last.kind === 'outside' ? 'Changed outside Rho' : didWhat(last, author(last.by).name)} · ${when(last.at).text}`}</small>
+      : `${last.kind === 'outside' ? 'Changed outside Rho' : didWhat(last, author(last.by).name)} · ${when(last.at).text}`}</small>}
   </button>;
 }
 
@@ -421,11 +421,11 @@ function SkillDetail({ client, snapshot, name, summary, author, onBack, onPath, 
     <button className="text-button skills-back" onClick={onBack}><Icon name="back" size={14} />All skills</button>
     <header className="skills-detail-head">
       <div>
-        {status && <div className="skills-detail-kicker"><span className={'skills-status-badge tone-' + status.tone}>{status.label}</span></div>}
+        {status && !read?.outside && <div className="skills-detail-kicker"><span className={'skills-status-badge tone-' + status.tone}>{status.label}</span></div>}
         <h2 id="skill-title">{skillTitle(name)}</h2>{(read?.skill?.description ?? summary.description) && <p>{read?.skill?.description ?? summary.description}</p>}
       </div>
       <div className="skills-head-links">
-        {read?.skill && onUseSkill && <button className="primary small-button" onClick={() => onUseSkill(name)}><Icon name="chat" size={14} />Use in chat</button>}
+        {read?.skill && onUseSkill && <button className="primary small-button" title="Insert into the draft without sending" onClick={() => onUseSkill(name)}><Icon name="chat" size={14} />Use in chat</button>}
         {read?.skill && <button className="small-button" onClick={() => onPath(skillPath(name))} title={skillPath(name)}><Icon name="document" size={14} />Edit the file</button>}
       </div>
     </header>
@@ -433,7 +433,7 @@ function SkillDetail({ client, snapshot, name, summary, author, onBack, onPath, 
     {!read && !problem && <p className="quiet-empty" role="status">Reading {skillTitle(name)}…</p>}
     {summary.problem && <p className="skills-note" role="status">{summary.problem}</p>}
     {read?.outside && (read.outside.since === null && !newest
-      ? <div className="skills-banner tone-outside" role="status"><Icon name="info" size={14} /><span>Written outside Rho without a recorded review or evidence. Agents read it as it is now; inspect the file or record edits here.</span>
+      ? <div className="skills-banner tone-outside" role="status"><Icon name="info" size={14} /><span>This version was written outside Rho. It is available to Agents and has no recorded review.</span>
         {read.skill && canReview && <ActionButton className="small-button skills-review-btn" loading={reviewing} loadingLabel="Saving…" onClick={() => void markReviewed(read.skill!.version)}>Mark reviewed</ActionButton>}</div>
       : <section className="skills-change outside" aria-label="Changed outside Rho">
         <p className="skills-change-reason">Changed outside Rho since the last recorded change</p>

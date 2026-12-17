@@ -334,3 +334,10 @@ button.agent-output-name { border: 0; background: transparent; padding: 0; justi
   background: var(--color-accent-soft, #e5f1e9);
   padding: 2px 8px; border-radius: 999px; white-space: nowrap;
 }
+
+.shell-reading { display: flex; flex: none; align-items: center; gap: 16px; padding: 8px 14px 0; background: var(--color-canvas); }
+.shell-reading strong { font-weight: 560; font-size: 13px; overflow-wrap: anywhere; line-height: 1.45; }
+.shell-reading [role=group] { display: flex; flex: none; margin-left: auto; gap: 2px; padding: 2px; background: var(--color-well); border: 1px solid var(--color-divider); border-radius: 8px; }
+.shell-reading button { background: transparent; color: var(--color-muted); border: none; padding: 3px 10px; min-height: 26px; font-size: 12px; border-radius: 6px; }
+.shell-reading button[aria-pressed=true] { color: var(--color-accent-strong); font-weight: 610; background: var(--color-surface); box-shadow: 0 1px 3px #0001; }
+.page-add .page-add-search { width: 100%; max-width: 100%; margin: 0 0 8px; }

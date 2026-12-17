@@ -6,7 +6,6 @@ import type { CapabilityCatalog, CapabilityPlugin, EntryPresentation } from '../
 import { pluginEntries, pluginGroups, pluginKinds, pluginMatch, pluginPresentation, type PluginKind } from '../src/plugin-presentation.js';
 import { Icon, type IconName } from './icons.js';
 import { PluginMcp, PluginSkill, PluginViews, type LiveContext } from './plugin-entries.js';
-import { renders } from './rendered.js';
 import { viewPreview } from './view-previews.js';
 import { directionalSlideVariants, easings, RollingNumber, springs, staggerDelay } from './ui/index.js';
 
@@ -18,6 +17,16 @@ function Markers({ presentation }: { presentation?: EntryPresentation }) {
     {presentation?.runsCode === true && <span className="plugin-marker">Runs code</span>}
   </span>;
 }
+
+// A person first needs to know where the tool fits. Protocol names and capability
+// counts stay with the individual plugin, including when the user searches for one.
+const access: Record<string, string> = {
+  documents: 'Open a file in Studio', files: 'Open Files', tables: 'Open a table in Studio',
+  charts: 'In a chart linked to a table', media: 'Open an image or PDF', figures: 'Notebook and Plots',
+  requirements: 'Package checks through an Agent', r: 'Script runs through an Agent',
+  annotations: 'In documents, tables and Review', agent: 'Open the Agent panel', console: 'Open Terminal in Studio',
+  kernel: 'Open a notebook in Studio', skills: 'Open Skills',
+};
 
 // How a plugin is reached, as chips: the first says whether it has views of its own.
 const kindIcons: Record<PluginKind['kind'], IconName> = { ui: 'layout', page: 'overview', mcp: 'tool', skills: 'book', 'claude-code': 'spark', 'mcp-server': 'server', cli: 'prompt' };
@@ -204,7 +213,9 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
 
   const matches = new Map(catalog.plugins.map(p => [p.id, pluginMatch(catalog, p, query)]));
   const visible = catalog.plugins.filter(p => matches.get(p.id));
-  const absent = visible.filter(p => problem(p, catalog.plugins, project)?.installed === false);
+  const exact = visible.filter(p => query.trim() && pluginPresentation(p).displayName.toLowerCase() === query.trim().toLowerCase());
+  const other = visible.filter(p => !exact.includes(p));
+  const absent = other.filter(p => problem(p, catalog.plugins, project)?.installed === false);
   const catalogView = <motion.section
     key="plugin-catalog"
     className="page-section plugin-page"
@@ -214,18 +225,17 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
     animate="center"
     exit="exit"
   >
-    <header className="plugin-page-heading"><h1>Plugins</h1><p>Discover the views, Skills and operations your plugins provide.</p></header>
+    <header className="plugin-page-heading"><h1>Plugins</h1><p>Choose a tool to see how to use it, what it can access and which actions run code.</p></header>
     <div className="plugin-search"><label htmlFor="plugin-search">Find a plugin or capability</label><input ref={search} id="plugin-search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Try data flow, Markdown, a Skill or an operation name" maxLength={256} /></div>
     {!visible.length && <p className="plugin-empty" role="status">No built-in plugins match “{query}”. <button onClick={() => { setQuery(''); search.current?.focus(); }}>Clear search</button></p>}
     {/* Plugins that are not part of this installation form their own group, last. */}
-    {[...pluginGroups(visible.filter(p => !absent.includes(p))), { category: 'Not installed', plugins: absent }].filter(group => group.plugins.length).map(group => <section className="plugin-group" key={group.category}>
+    {[{ category: 'Exact match', plugins: exact }, ...pluginGroups(other.filter(p => !absent.includes(p))), { category: 'Not installed', plugins: absent }].filter(group => group.plugins.length).map(group => <section className="plugin-group" key={group.category}>
       {group.category && <h2>{group.category}</h2>}
       <div className="plugin-grid">{group.plugins.map((plugin, idx) => {
         const p = pluginPresentation(plugin), state = problem(plugin, catalog.plugins, project);
-        const entries = pluginEntries(catalog, plugin.id), kinds = pluginKinds(plugin, entries);
+
         const match = matches.get(plugin.id);
-        const views = match?.view ? [match.view] : entries.views;
-        const pictured = views.map(v => ({ v, preview: viewPreview(v.id, v.version) })).find(x => x.preview);
+        const picture = match?.view && viewPreview(match.view.id, match.view.version);
         return <motion.button
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -240,14 +250,14 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
           }}
           onClick={() => setPluginId(plugin.id)}
         >
-          <span className="plugin-card-figure">{pictured ? <img src={pictured.preview!.url} alt={`${pictured.v.displayName} view showing ${pictured.preview!.shows}`} loading="lazy" />
-            : <span className="plugin-card-nofigure"><PluginSymbol plugin={plugin} size="large" /><span>{match?.view?.displayName ?? (kinds[0].kind !== 'ui' ? kinds[0].detail : entries.views.some(v => renders(v.id, v.version)) ? 'No picture of its view yet' : 'Its view is not in this browser build')}</span></span>}</span>
+          <PluginSymbol plugin={plugin} size="large" shared />
           <span className="plugin-card-body">
-            <span className="plugin-card-head"><PluginSymbol plugin={plugin} size="small" shared /><strong>{p.displayName}</strong></span>
-            {match && match.kind !== 'Plugin' && <span className="plugin-match">{match.kind} · {match.label}</span>}
+            <span className="plugin-card-head"><strong>{p.displayName}</strong></span>
             {state ? <span className="plugin-card-state">{state.title}</span> : <span className="plugin-tagline">{p.tagline}</span>}
-            <Kinds kinds={kinds} />
+            {match && match.kind !== 'Plugin' ? <span className="plugin-match">{match.kind} · {match.label}</span>
+              : !state && access[plugin.id] && <span className="plugin-access">{access[plugin.id]}</span>}
           </span>
+          {picture && match?.view ? <span className="plugin-card-figure"><img src={picture.url} alt={match.view.displayName + ' view showing ' + picture.shows} loading="lazy" /></span> : <Icon name="chevron" size={15} />}
         </motion.button>;
       })}</div>
     </section>)}

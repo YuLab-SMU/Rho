@@ -66,7 +66,17 @@ export function useTabOverflow(ref: RefObject<HTMLElement | null>, selected: str
       if (start || end) list.dataset.overflow = start && end ? 'both' : start ? 'start' : 'end'; else delete list.dataset.overflow;
       setOverflowing(start || end);
     };
+    // Opening a side panel can push the current filename out of view without a tab
+    // change. Only move this strip on selection or resize, never the parent page.
+    const reveal = () => {
+      const tab = list.querySelector('[aria-selected="true"]')?.closest('.shell-tab');
+      if (!tab || !list.clientWidth) return;
+      const item = tab.getBoundingClientRect(), area = list.getBoundingClientRect();
+      if (item.left < area.left || item.width > area.width) list.scrollLeft += item.left - area.left;
+      else if (item.right > area.right) list.scrollLeft += item.right - area.right;
+    };
     const update = () => {
+      reveal();
       measure();
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(measure);
@@ -78,7 +88,6 @@ export function useTabOverflow(ref: RefObject<HTMLElement | null>, selected: str
     const settleTimer = setTimeout(measure, 240);
     return () => { cancelAnimationFrame(raf); clearTimeout(settleTimer); resized.disconnect(); changed.disconnect(); list.removeEventListener('scroll', measure); };
   }, [ref, shown, selected]);
-  useEffect(() => { ref.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [ref, selected]);
   return overflowing;
 }
 

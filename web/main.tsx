@@ -18,6 +18,7 @@ import { ConnectTrigger, ExternalAgentsSection, useConnectSummary } from './conn
 import { buildStudioAgents, collectLiveSubLoci, resolveWorkspacePresences, type RunningSessionNow } from '../src/studio-agents.js';
 import { StudioCollabContext, type IntentPreviewItem, type StudioCollabValue } from './studio-collab.js';
 import { studioViewId } from './process-context.js';
+import { projectNotesPath } from '../src/project-notes.js';
 import { useProjectNotes } from './use-project-notes.js';
 import { compositionName, customConversationTitle, defaultWorkspace, fileKey, openExtensionInWorkspace, openInWorkspace, processComposition, processConversation, renameComposition, renameConversationTitle, subscribeCustomNames } from './canvas.js';
 import { Icon, type IconName } from './icons.js';
@@ -855,9 +856,10 @@ function App() {
       },
     };
   }, [connectSummary.agents, activeSnapshot, liveSubLoci, activePreviews, connection.principalId, client, link, panelConversation]);
-  // The notes are opened when they are needed: for the titles of the project's sessions, or to be
-  // shown in the panel beside the work. A project with neither reads nothing more as it opens.
-  const notesWanted = !!project && snapshot?.project.id === project.id && !link && ((snapshot?.conversations?.length ?? 0) > 0 || externalConversations.sessions.length > 0 || notesOpen);
+  // Existing notes also supply the handoff on Overview, even before the first conversation.
+  const notesWanted = !!project && snapshot?.project.id === project.id && !link &&
+    ((snapshot.conversations?.length ?? 0) > 0 || externalConversations.sessions.length > 0 ||
+      notesOpen || files.files.some(f => f.path === projectNotesPath));
   const notes = useProjectNotes(client, notesWanted ? snapshot : null, files, connection.principalId);
   // A session is titled by a person's own rename, else its section of the notes, else its Agent, else its first message.
   const sessionTitle = (c: { conversationId: string; agentTitle?: string | null; title: string }) => customConversationTitle(project?.id, c.conversationId) || notes.titles.get(c.conversationId) || c.agentTitle || c.title || 'Conversation';
@@ -1030,7 +1032,8 @@ function App() {
   const sources = useMemo(() => project && files.readAt ? Object.fromEntries(sourceRowOrder.map(row => [row, sourceItems(row, files.files, snapshot?.resources ?? [], project, snapshot?.operations)])) as Record<SourceRow, SourceItem[]> : null,
     [files.files, files.readAt, snapshot?.resources, snapshot?.operations, project?.id, project?.root, project?.sources]);
   const linked = useRef(openLinked); linked.current = openLinked;
-  const shellNow = useRef({ snapshot, files: files.files }); shellNow.current = { snapshot, files: files.files };
+  const shellNow = useRef({ snapshot, files: files.files, notes: '' });
+  shellNow.current = { snapshot, files: files.files, notes: notesWanted && snapshot?.documents.some(d => d.id === notes.documentId && d.path === projectNotesPath) ? notes.text : '' };
   const reviewNavigation=useRef<(id?:string,anchor?:any)=>void>(()=>{});
   reviewNavigation.current=(id,anchor)=>{showSection('review');setReviewId(id??'');setReviewAnchor(anchor??null);};
   const askFigure = useRef<(ask: FigureAsk) => void>(() => {});
@@ -1648,7 +1651,7 @@ function App() {
               : section === 'rho-skills' ? <Suspense fallback={<Loading text="Opening Rho Skills…" />}><RhoSkillsPage client={client!} snapshot={snapshot} onProjectSkills={hasPlugin('skills') ? () => showSection('skills') : undefined} onPlugins={plugins} /></Suspense>
               : section === 'graph' ? <Suspense fallback={<Loading text="Opening the graph…" />}><WorkGraph key={snapshot.project.id} onReview={id => reviewNavigation.current(id)} initialResource={graphResource} client={client!} snapshot={snapshot} files={files} agentNow={agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
                   onFollow={() => follow()} onStopFollowing={() => setFollowing(false)} onStudio={layout} workspace={sharedWorkspace} onAbout={about} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense>
-              : <Suspense fallback={<Loading text="Opening project…" />}><ProjectOverview key={project.id} section={section} onReview={id => reviewNavigation.current(id)} notesText={notes.text} workspace={sharedWorkspace} onExplore={exploreFile} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onOpenNotes={!link ? () => showNotes(true) : undefined} onCompareStaleClaim={claim => compareStaleClaimRef.current(claim)} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
+              : <Suspense fallback={<Loading text="Opening project…" />}><ProjectOverview onSources={showSources} key={project.id} section={section} onReview={id => reviewNavigation.current(id)} notesText={notes.text} workspace={sharedWorkspace} onExplore={exploreFile} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onOpenNotes={!link ? () => showNotes(true) : undefined} onCompareStaleClaim={claim => compareStaleClaimRef.current(claim)} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
             </motion.div>
           </main>
           {/* At the breakpoint the sheet takes over immediately. An exiting desktop

@@ -5054,7 +5054,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "files": {
       "package": "@rho-workspace/plugin-files",
-      "packageVersion": "0.5.1",
+      "packageVersion": "0.5.2",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-files/dist/operations.js",
       "entrySha256": "4780d354729887346a529232fa3105b6d7b35939ef3fb84dfa6dc7d65fd589f1",
@@ -5084,7 +5084,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "tables": {
       "package": "@rho-workspace/plugin-tables",
-      "packageVersion": "0.5.3",
+      "packageVersion": "0.5.4",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-tables/dist/operations.js",
       "entrySha256": "32adbb0af5aa05a67b67334b01a5195f85d55eb6051dcebcf9d3410e0b17d81d",
@@ -5104,7 +5104,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "charts": {
       "package": "@rho-workspace/plugin-charts",
-      "packageVersion": "0.4.0",
+      "packageVersion": "0.4.1",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-charts/dist/operations.js",
       "entrySha256": "197000c3618fc8818259df94e66802fe170a71dcbda6008dee9bebc61ed30624",
@@ -5114,7 +5114,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "agent": {
       "package": "@rho-workspace/plugin-agent",
-      "packageVersion": "0.4.35",
+      "packageVersion": "0.4.36",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-agent/dist/operations.js",
       "entrySha256": "fd3c8281e25202ecfece2ec3503b0cb8aa00ceef0b1e33dc679f193286b454ef",
@@ -5124,7 +5124,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "agent-feedback": {
       "package": "@rho-workspace/plugin-agent",
-      "packageVersion": "0.4.35",
+      "packageVersion": "0.4.36",
       "entry": "./feedback-contract",
       "entryPath": "@rho-workspace/plugin-agent/dist/feedback-contract.js",
       "entrySha256": "ecb1561d92b5953d2b786d29cfb57f6f8085d214dc1dec76f6e7bd7a5257cb75",
@@ -5134,7 +5134,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "agent-native": {
       "package": "@rho-workspace/plugin-agent",
-      "packageVersion": "0.4.35",
+      "packageVersion": "0.4.36",
       "entry": "./contract",
       "entryPath": "@rho-workspace/plugin-agent/dist/contract.js",
       "entrySha256": "9e926081cb755a98d2b00d2a8488d8f4c6d25b3d5f1ec526d334ade633fe8a65",
@@ -5144,7 +5144,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "agent-session": {
       "package": "@rho-workspace/plugin-agent",
-      "packageVersion": "0.4.35",
+      "packageVersion": "0.4.36",
       "entry": "./session-contract",
       "entryPath": "@rho-workspace/plugin-agent/dist/session-contract.js",
       "entrySha256": "c83dfe3832eb0a050aa0e011d04a7c667e01ad415e78c40cf1a8916d080cf5b9",
@@ -5186,7 +5186,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "figures": {
       "package": "@rho-workspace/plugin-figures",
-      "packageVersion": "0.5.1",
+      "packageVersion": "0.5.2",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-figures/dist/operations.js",
       "entrySha256": "e461e204837a809c820044fa693219441a2e5ec49772c229c8f31debab2654a6",
@@ -5206,7 +5206,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "entry-files": {
       "package": "@rho-workspace/plugin-files",
-      "packageVersion": "0.5.1",
+      "packageVersion": "0.5.2",
       "entry": "./contract",
       "entryPath": "@rho-workspace/plugin-files/dist/contract.js",
       "entrySha256": "7be9bc400d57f7a7e67df1f1a086c477599bcea3fab39b95aa7ba535fc751063",
@@ -5216,7 +5216,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "entry-tables": {
       "package": "@rho-workspace/plugin-tables",
-      "packageVersion": "0.5.3",
+      "packageVersion": "0.5.4",
       "entry": "./contract",
       "entryPath": "@rho-workspace/plugin-tables/dist/contract.js",
       "entrySha256": "fa014c3bf7aa36b550696fb312258b05eb734c1e8f660f3b1774fc2afeb7d55f",

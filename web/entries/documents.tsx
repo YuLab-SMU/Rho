@@ -144,6 +144,10 @@ function spotAtLine(editor: EditorView | null, lineNum: number): StickyAnchorSpo
   return { left: coords.left, top: coords.top, right: coords.right + 16, bottom: coords.bottom, placement: 'right' };
 }
 
+// Scroll targets only, per connected client and exact document revision. Never
+// retain the editor, its undo state or the text when navigating away.
+const editorPlaces = new WeakMap<UiViewProps['client'], Map<string, StateEffect<unknown>>>();
+
 function Editor(props: UiViewProps) {
   const binding = props.view.bindings.document as { documentId?: string } | undefined;
   const doc = props.snapshot.documents.find(d => d.id === binding?.documentId);
@@ -152,6 +156,33 @@ function Editor(props: UiViewProps) {
   const path = doc?.path, language = scriptLanguage(path), runCode = props.shell?.runCode, runnable = !!language && !!runCode;
   const [editor, setEditor] = useState<EditorView | null>(null);
   useEffect(() => { props.onViewState?.(editor ? 'ready' : 'loading'); }, [editor, props.onViewState]);
+  // Restore this exact document revision after the editor has received its text.
+  // Restoring a viewport must never run a cell, focus the editor or dispatch an edit.
+  const positionKey = JSON.stringify([props.projectId, props.principalId, props.viewId, doc?.id, doc?.revision, doc?.version]);
+  useEffect(() => {
+    if (!editor || !doc || !props.active) return;
+    const positions = editorPlaces.get(props.client) ?? new Map<string, StateEffect<unknown>>();
+    editorPlaces.set(props.client, positions);
+    const scroll = editor.scrollDOM;
+    const target = positions.get(positionKey);
+    let restored = !target;
+    const restore = () => {
+      if (restored || !target || !scroll.clientHeight || !editor.state.doc.length) return;
+      restored = true;
+      editor.dispatch({ effects: target });
+    };
+    const record = () => {
+      if (!restored || !scroll.clientHeight) return;
+      positions.delete(positionKey);
+      positions.set(positionKey, editor.scrollSnapshot());
+      if (positions.size > 64) positions.delete(positions.keys().next().value!);
+    };
+    const resized = new ResizeObserver(restore);
+    resized.observe(editor.contentDOM);
+    scroll.addEventListener('scroll', record, { passive: true });
+    restore();
+    return () => { resized.disconnect(); scroll.removeEventListener('scroll', record); };
+  }, [editor, props.active, props.client, positionKey]);
   const runAt = useRef((_: EditorView) => {});
   runAt.current = view => {
     if (!language || !runCode || !path) return;

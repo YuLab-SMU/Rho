@@ -1579,8 +1579,9 @@ export class RhoService {
           requireThat(selection.enabled.includes(declaration.kind === 'table' ? 'tables' : 'media'), 'unavailable', 'Enable the output type owner before opening this file.');
           files.validateDeclaration(declaration);
         } };
+        const maximum = Math.min(files.limits.maxFileBytes, files.limits.maxCsvSnapshotBytes);
         const result = await agent.captureActivityArtifact(p.root, p.id, b.path, b.expectedDigest, capture,
-          owners.tables ? this.plugins.need('tables').lexicalCsvDeclaration : undefined);
+          owners.tables ? (data, relative) => this.plugins.need('tables').lexicalCsvDeclaration(data, relative, maximum) : undefined, maximum);
         await this.emit(p, 'resource.changed', result.id); return result;
       }
     }

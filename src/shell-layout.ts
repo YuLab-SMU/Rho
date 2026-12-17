@@ -9,6 +9,14 @@ export type Region =
   | { kind: 'split'; id: string; axis: Axis; weights: number[]; children: Region[] }
   | { kind: 'tabs'; id: string; views: string[] };
 
+// Vertical stacks can share width. The automatic reading mode leaves the saved split tree
+// and any manual divider positions intact, including layouts nested in other layouts.
+export function readingColumns(region: Region): number {
+  if (region.kind === 'tabs') return 1;
+  const children = region.children.map(readingColumns);
+  return region.axis === 'horizontal' ? children.reduce((sum, width) => sum + width, 0) : Math.max(1, ...children);
+}
+
 export function regionsForViews(composition: CompositionSummary, include: (viewId: string) => boolean): Region | null {
   const present = new Set(composition.views.filter(v => include(v.id)).map(v => v.id)), placed = new Set<string>();
   const nodes = new Map((composition.nodes ?? []).map(n => [n.id, n]));

@@ -4,6 +4,10 @@ import { actLive, advanceLive, holdView, liveLimits, releaseView, screenOf, star
 import type { PersonIntent } from '../../src/expression.js';
 import { useRuns } from '../executions.js';
 
+// Last explicit in-tab choice per workspace. Missing views, process playback and
+// explicit navigation fall back to their existing owners. Clear the oldest after 32.
+const recentViews = new Map<string, string>();
+
 // The live layout and Screen for this tab. The expression rules decide everything; this
 // hook only feeds them owner snapshots and the person's intents, and keeps the tab's
 // return checkpoint within its 1 MiB budget. A derived layout (a conversation's Studio) is
@@ -39,6 +43,8 @@ export function useLive(snapshot: WorkspaceSnapshot, composition: CompositionSum
       if (state.current) { advanceLive(state.current, snapshot, runs, composition, Date.now(), map); actLive(state.current, { kind: 'return' }); }
       else state.current = startLive(snapshot, runs, composition, map);
       // A view the person chose before the records were read is the one held, not the first.
+      const recent = !derived && !touched.current && recentViews.get(key);
+      if (recent && state.current.layout.views.some(v => v.id === recent)) holdView(state.current, recent);
       if (touched.current) holdView(state.current, chosen.current && state.current.layout.views.some(v => v.id === chosen.current) ? chosen.current : state.current.active);
       if (document.hidden) actLive(state.current, { kind: 'leave' });
     } else { const before = state.current.active; advanceLive(state.current, snapshot, runs, composition, Date.now(), map); if (state.current.active !== before) movedBy.current = 'owners'; }
@@ -53,7 +59,14 @@ export function useLive(snapshot: WorkspaceSnapshot, composition: CompositionSum
     return () => { away(); clearInterval(interval); document.removeEventListener('visibilitychange', visibility); window.removeEventListener('pagehide', away); };
   }, [key]);
   const act = (intent: PersonIntent) => { movedBy.current = 'person'; if (state.current) { if (intent.kind === 'unfollow') holdView(state.current, state.current.active); actLive(state.current, intent); save(); render(n => n + 1); } };
-  const hold = (id: string) => { touched.current = true; chosen.current = id; movedBy.current = 'person'; if (state.current) { holdView(state.current, id); save(); render(n => n + 1); } };
+  const hold = (id: string) => {
+    if (!derived && id) {
+      recentViews.delete(key); recentViews.set(key, id);
+      if (recentViews.size > 32) recentViews.delete(recentViews.keys().next().value!);
+    }
+    touched.current = true; chosen.current = id; movedBy.current = 'person';
+    if (state.current) { holdView(state.current, id); save(); render(n => n + 1); }
+  };
   const release = (id: string) => { if (state.current) { releaseView(state.current, id); save(); } };
   // A linked result opens beside what the person has: an owner view of that exact version.
   const openResource = (ref: { id: string; version: string }) => {
