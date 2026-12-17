@@ -116,6 +116,10 @@ or R session without authorization. Preserve acknowledged content and original
 task identity. Keep credentials and private URLs out of source and diagnostics.
 Validate resource containment; links do not expand project scope.
 
+## README change policy
+
+Do not edit any `README*` file in this repository unless the user explicitly asks for a README change. For routine feature work, update the relevant page under `docs/` and leave README files untouched. When the user requests a README update, keep the Chinese and English sections complete and synchronized, and check links and rendering before delivery.
+
 ## Delivery
 
 Review the diff, commit coherent authorized changes in their owner and check all
