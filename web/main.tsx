@@ -248,6 +248,9 @@ function App() {
 
   // Elements behind the open palette are inert, so a command that moves focus waits for it to close.
   const afterCommands = useRef<(() => void) | null>(null);
+  // A file can finish opening after a later navigation. Keep its placement in
+  // Studio without pulling the person back from the destination they chose.
+  const fileNavigation = useRef(0);
   const current = useRef(project); current.current = project;
   const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 767px)').matches);
   function live() { setPhase('live'); setReadAt(new Date()); setOfflineAt(null); }
@@ -256,6 +259,7 @@ function App() {
     setPhase('offline'); setOfflineAt(at => at ?? new Date()); setError(humanError(e));
   }
   function chooseProject(next: ProjectSummary, restoreLayout = false, updateAddress = true) {
+    fileNavigation.current++;
     if (next.id !== project?.id) {
       setSnapshot(null); setProjectLoadError(''); setFilesFilter('all'); setCompositionId(''); setPluginId(''); setFollowing(false);
       setNoticeEntry(n => (n && n.projectId === null ? n : null));
@@ -280,6 +284,7 @@ function App() {
     }).catch(e => setNotice('That link could not be used. This tab uses this machine instead.' + (accessEnded(e) ? '' : ' ' + humanError(e)), 'global'));
   }, []);
   function applyAddress(target: HashAddress, list: ProjectSummary[], initial: boolean) {
+    fileNavigation.current++;
     setChrome(target.chrome);
     setCompanionWindowId(target.win);
     setCompanionViews(target.views);
@@ -433,7 +438,7 @@ function App() {
   // Opening a layout may name the view to bring forward: from the project page a
   // person picks an artifact, not a tab.
   // A view brought while following only changes what is shown; one the person opens is held.
-  function place(id: string, view?: string | FilePlacement, followed = false) { if (project) { sessionStorage.removeItem('rho.review.open:' + connection?.principalId + ':' + project.id); sessionStorage.setItem('rho.layout.v1:' + connection?.principalId + ':' + project.id, id); sessionStorage.setItem(studioKey(project.id), id); if (!processConversation(id)) sessionStorage.setItem(workspaceKey(project.id), id); } setCompositionId(id); setOpenView(view ?? ''); setOpenFollowed(followed); setOverview(false); setScreen('project'); }
+  function place(id: string, view?: string | FilePlacement, followed = false) { fileNavigation.current++; if (project) { sessionStorage.removeItem('rho.review.open:' + connection?.principalId + ':' + project.id); sessionStorage.setItem('rho.layout.v1:' + connection?.principalId + ':' + project.id, id); sessionStorage.setItem(studioKey(project.id), id); if (!processConversation(id)) sessionStorage.setItem(workspaceKey(project.id), id); } setCompositionId(id); setOpenView(view ?? ''); setOpenFollowed(followed); setOverview(false); setScreen('project'); }
   // A workspace the person opens is their choice; following goes on only in the one it follows into.
   function layout(id: string, view?: string | FilePlacement) { if (id !== followTarget.current) setFollowing(false); place(id, view); }
   // The workspace the person and the Agent share in this tab: the one on screen, the one last
@@ -447,7 +452,7 @@ function App() {
     const list = (snapshot?.compositions ?? []).filter(c => !processConversation(c.compositionId)), kept = project ? sessionStorage.getItem(workspaceKey(project.id)) : null;
     return list.find(c => c.compositionId === kept)?.compositionId ?? list[0]?.compositionId ?? defaultWorkspace;
   }
-  function showOverview() { if (project) sessionStorage.removeItem('rho.review.open:' + connection?.principalId + ':' + project.id); setFollowing(false); setSection('overview'); if (project) sessionStorage.removeItem('rho.layout.v1:' + connection?.principalId + ':' + project.id); setOverview(true); setScreen('project'); }
+  function showOverview() { fileNavigation.current++; if (project) sessionStorage.removeItem('rho.review.open:' + connection?.principalId + ':' + project.id); setFollowing(false); setSection('overview'); if (project) sessionStorage.removeItem('rho.layout.v1:' + connection?.principalId + ':' + project.id); setOverview(true); setScreen('project'); }
   // The Agent page on one of its lists: every conversation, or the Agents themselves.
   function showAgentPage(tab: AgentTab) { setAgentTab(tab); storeAgentTab(tab); showSection('agent'); }
   function showSection(next: Section) { if(next==='review'){setReviewId('');setReviewAnchor(null);} showOverview(); if (project && next === 'review') sessionStorage.setItem('rho.review.open:' + connection?.principalId + ':' + project.id, 'true'); setScreen('project'); setSection(next); }
@@ -486,7 +491,11 @@ function App() {
   function openIn(workspace: string, target: string | ResourceTarget, into?: string) {
     if (!snapshot) return;
     const path = typeof target === 'string' ? target : target.path;
-    openInWorkspace(client, snapshot, workspace, target, into).then(placed => placed ? layout(placed.compositionId, placed) : setNotice(path + ' · Rho has no viewer for this kind of file yet.', snapshot.project.id),
+    const request = ++fileNavigation.current;
+    openInWorkspace(client, snapshot, workspace, target, into).then(placed => {
+      if (!placed) setNotice(path + ' · Rho has no viewer for this kind of file yet.', snapshot.project.id);
+      else if (request === fileNavigation.current && current.current?.id === snapshot.project.id) layout(placed.compositionId, placed);
+    },
       error => setNotice(path + ' · ' + (error instanceof Error ? error.message : 'It could not be opened.'), snapshot.project.id));
   }
   async function openPluginInStudio(pluginId: string, entryId: string) {
@@ -899,12 +908,16 @@ function App() {
   const reconnecting = phase === 'connecting' && offlineAt !== null;
   const seen = readAt ? `You're seeing what was read at ${clock(readAt)}.` : 'Nothing has been read yet.';
   const theme = useTheme();
+  const canReview = !!snapshot && ['annotation.create', 'document.open', 'document.edit'].every(method =>
+    snapshot.catalog.operations.some(o => o.method === method && o.authorized && o.state === 'available')
+  );
   const groups: CommandGroup[] = [
     { label: 'Go to', commands: [
       { id: 'home', label: 'Home', icon: 'home', run: () => setScreen('home') },
       ...(project ? [
         { id: 'overview', label: 'Overview', icon: 'overview', meta: name(project), run: showOverview },
         { id: 'settings', label: 'Project settings', icon: 'context', run: () => showSection('settings') },
+        ...(canReview ? [{ id: 'review', label: 'Review results', icon: 'question', run: () => showSection('review') }] satisfies Command[] : []),
         { id: 'plugins', label: 'Plugins', icon: 'plugins', run: plugins },
         { id: 'rho-skills', label: 'Built-in Rho Skills', icon: 'tool', run: () => showSection('rho-skills') },
       ] satisfies Command[] : []),
@@ -1194,7 +1207,7 @@ function App() {
     ...(hasPlugin('skills') ? [{ key: 'skills', label: 'Skills', icon: 'book', current: here === 'skills', run: () => showSection('skills') }] satisfies PlaceRow[] : []),
     // Asking about an answer and deciding on it happen on the answer itself; the review records
     // made before keep their page while a project has them.
-    ...(reviews > 0 || here === 'review' ? [{ key: 'review', label: 'Review', icon: 'question', current: here === 'review', run: () => showSection('review'), count: reviews }] satisfies PlaceRow[] : []),
+    ...(reviews > 0 || here === 'review' || (canReview && snapshot?.resources.length) ? [{ key: 'review', label: 'Review', icon: 'question', current: here === 'review', run: () => showSection('review'), count: reviews }] satisfies PlaceRow[] : []),
   ];
   const elsewhere: { label: string; icon: IconName } | null = !inProject || !project || placeTabs.some(p => p.current) ? null
     : screen === 'plugins' ? { label: pluginTitle || 'Plugins', icon: 'plugins' }
@@ -1626,7 +1639,7 @@ function App() {
                   onMove={item => showFile(shownFile.row, item)} onStudio={layout} onList={() => showSources(shownFile.row)} onAbout={about} /></Suspense>
                 : !sources ? <Loading text="Reading the project folders…" />
                 : <div className="studio-empty"><span className="empty-symbol"><Icon name="file" size={26} stroke={1.5} /></span><h2>This file is no longer in the project</h2><p>{shownFile.key.replace(/^\w+:/, '')} was not found when the folders were last read. It may have been moved or removed.</p><div className="empty-actions"><button onClick={() => showSources(shownFile.row)}>All {sourceLabels[shownFile.row].toLowerCase()}</button></div></div>)
-              : section === 'review' ? <Suspense fallback={<Loading text="Opening review…" />}><Reviews key={snapshot.project.id+':'+connection.principalId} client={client!} snapshot={snapshot} principalId={connection.principalId} annotationId={reviewId} initialAnchor={reviewAnchor} onGraph={ref=>{showSection('graph');setGraphResource(ref);}} onSent={id => { setSelectedConversation(id); setAgentOpen(true); }} /></Suspense>
+              : section === 'review' ? <Suspense fallback={<Loading text="Opening review…" />}><Reviews key={snapshot.project.id+':'+connection.principalId} client={client!} snapshot={snapshot} principalId={connection.principalId} annotationId={reviewId} initialAnchor={reviewAnchor} canAsk={canReview} onBrowseFiles={arrangeable && canReview ? showFiles : undefined} onGraph={ref=>{showSection('graph');setGraphResource(ref);}} onSent={id => { setSelectedConversation(id); setAgentOpen(true); }} /></Suspense>
               : section === 'console' ? <section className="project-page console-section" aria-labelledby="console-title"><header className="page-heading"><div><h1 id="console-title">Console</h1></div></header>
                   <Suspense fallback={<Loading text="Opening the Console…" />}><ConsolePage client={client!} snapshot={snapshot} files={files} focusTurn={consoleTurn} onPath={showPath} onConversation={id => { setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense></section>
               : section === 'notebook' ? <section className="project-page notebook-section" aria-labelledby="notebook-title"><header className="page-heading"><div><h1 id="notebook-title">Notebook</h1><p>Live R and Python sessions you share with the Agent</p></div><Suspense fallback={null}><FormSwitch form={notebookForm} onForm={form => { setNotebookForm(form); saveForm(form); }} /></Suspense></header>

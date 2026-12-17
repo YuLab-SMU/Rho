@@ -74,9 +74,44 @@ export function pluginEntries(catalog: CapabilityCatalog, pluginId: string) {
   };
 }
 
-export function pluginMatches(catalog: CapabilityCatalog, plugin: CapabilityPlugin, query: string) {
+// The same match drives filtering, the explanation on the card and the preview.
+// Search names and descriptions people can actually find in the plugin, avoiding
+// accidental matches on schema keys, examples' digests or serialized JSON syntax.
+export function pluginMatch(catalog: CapabilityCatalog, plugin: CapabilityPlugin, query: string) {
+  const term = query.trim().toLowerCase();
+  const matches = (text?: string) => !!text && text.toLowerCase().includes(term);
+  const p = pluginPresentation(plugin);
+  if (!term || matches(p.displayName) || matches(p.tagline)) return { kind: 'Plugin', label: p.displayName };
   const entries = pluginEntries(catalog, plugin.id);
-  return JSON.stringify([plugin.id, plugin.package, plugin.presentation, entries, plugin.listing?.claudeCode, plugin.listing?.mcp]).toLowerCase().includes(query.trim().toLowerCase());
+  const view = entries.views.find(v => matches(v.displayName) || matches(v.id))
+    ?? entries.views.find(v => matches(v.description) || matches(v.package));
+  if (view) return { kind: 'View', label: view.displayName, view };
+  for (const action of entries.actions) {
+    const id = action.identities.find(matches);
+    if (id || matches(action.displayName) || matches(action.description)) {
+      return { kind: 'Operation', label: id && id !== action.displayName ? action.displayName + ' · ' + id : action.displayName };
+    }
+  }
+  for (const skill of entries.skills) {
+    if ([skill.id, skill.name, skill.presentation?.displayName, skill.presentation?.description, skill.intent].some(matches)) {
+      const label = skill.presentation?.displayName || skill.id;
+      return { kind: 'Skill', label: matches(skill.id) && label !== skill.id ? label + ' · ' + skill.id : label };
+    }
+  }
+  const native = plugin.listing?.claudeCode;
+  const hook = native?.hooks?.find(h => [h.event, h.matcher, h.entry].some(matches));
+  if (hook) return { kind: 'Claude Code hook', label: hook.event };
+  const skill = native?.skills?.find(s => [s.name, s.skill, s.description].some(matches));
+  if (skill) return { kind: 'Claude Code skill', label: '/' + skill.name };
+  const tool = plugin.listing?.mcp?.tools.find(t => matches(t.name) || matches(t.description));
+  if (tool) return { kind: 'MCP tool', label: tool.name };
+  const info = [p.category, p.description, p.viewNote, ...p.examplePrompts, p.developer, p.license, plugin.id, plugin.package].find(matches);
+  if (info) return { kind: 'About', label: info };
+  return undefined;
+}
+
+export function pluginMatches(catalog: CapabilityCatalog, plugin: CapabilityPlugin, query: string) {
+  return !!pluginMatch(catalog, plugin, query);
 }
 
 // The ways a plugin is reached, each from a declared or installed entry: views in the

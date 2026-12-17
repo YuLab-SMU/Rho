@@ -507,14 +507,13 @@ button:active:not(:disabled):not(.project-row):not(.nav-row):not(.nav-file):not(
   color: #111a16;
 }
 
-/* Command palette dark frosted-glass craft */
+/* Keep text behind the palette from showing through the search field. */
 dialog.commands {
-  background: var(--hud-glass-bg);
+  background: rgb(20, 30, 26);
+  background: rgb(from var(--hud-glass-bg) r g b / 1);
   color: var(--hud-glass-ink);
   border: 1px solid var(--hud-glass-border);
   border-radius: 14px;
-  backdrop-filter: blur(20px) saturate(150%);
-  -webkit-backdrop-filter: blur(20px) saturate(150%);
   box-shadow:
     0 28px 80px -12px rgba(9, 16, 13, 0.56),
     0 6px 20px rgba(9, 16, 13, 0.28),

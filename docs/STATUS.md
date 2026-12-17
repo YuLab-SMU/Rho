@@ -4,6 +4,8 @@ Updated: 2026-12-16.
 
 ## Current focus
 
+- **Finding and questioning a result** (2026-12-16, source). [Browser episode](records/FIND-AND-REVIEW.md) covers the 13 default plugin entries, the optional Semantic figures view and a local handoff. Plugin search explains the match, narrow Files keeps its input, and leaving Studio wins over a late file open. Review identifies the version and preserves drafts. Console separates editing from rerunning. The browser regression includes missing capabilities and direct replies. Human comprehension, interrupted remote work and platform coverage remain open.
+
 - **Opening the same file in two Studio windows** (2026-12-16, source). [The Chrome replay](records/COMPANION-FILES.md) covers opening a file from either window, selecting it again, sharing unsaved edits and undo, closing either tab first and docking. Files can also be reopened from the main sidebar while its companion remains open. A second view of the same file keeps the original layout node and document buffer.
 
 - **Zero-entropy Turn-1 prefix caching, dual-track `digest_skew`, `STANCE=protect` discrepancy reporting & `rho_call` ergonomics — Rho 0.5.22** (2026-12-16; Core `19b7ed7`, Plugins `b3bb23e`):

@@ -4,6 +4,7 @@ import { ReviewPanel } from '@rho-workspace/plugin-annotations/ui';
 import { TableComparison } from '@rho-workspace/plugin-tables/ui';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { AgentMarkdown } from './markdown.js';
+import { canCapture } from './canvas.js';
 import { Snapshot } from './snapshot.js';
 export default function Reviews({
   client,
@@ -12,6 +13,8 @@ export default function Reviews({
   annotationId,
   initialAnchor,
   onSent,
+  canAsk,
+  onBrowseFiles,
   onGraph
 }: {
   client: BrowserClient;
@@ -20,6 +23,8 @@ export default function Reviews({
   annotationId?: string;
   initialAnchor?: any;
   onSent: (id: string) => void;
+  canAsk: boolean;
+  onBrowseFiles?: () => void;
   onGraph: (ref: { id: string; version: string }) => void;
 }) {
   const [selected, setSelected] = useState<{
@@ -40,6 +45,13 @@ export default function Reviews({
         conversations={snapshot.conversations ?? []}
         contexts={snapshot.contexts}
         onSent={onSent}
+        canAsk={canAsk}
+        emptyResults={onBrowseFiles && canCapture(snapshot) ? (
+          <div className="review-start">
+            <p>No result versions yet. Open a CSV, image or PDF in Studio to keep a version, then return to Review to ask about it.</p>
+            <button onClick={onBrowseFiles}>Browse files</button>
+          </div>
+        ) : undefined}
         onOpenResource={setSelected}
         onGraphResource={onGraph}
         renderText={(text) => <AgentMarkdown text={text} streaming={false} />}

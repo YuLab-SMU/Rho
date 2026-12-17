@@ -1081,9 +1081,13 @@ dialog.review-overlay{border:1px solid var(--border);color:inherit;margin:auto;w
 .review-results ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; }
 .rho-review .review-result { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; min-width: 0; padding: 12px 14px; border: 1px solid var(--color-hairline); border-radius: 10px; background: var(--color-surface); text-align: left; font-weight: 400; }
 .rho-review .review-result:hover { border-color: var(--color-hairline-strong); background: var(--color-hover); }
+.rho-review .review-result[aria-pressed="true"] { border-color: var(--color-accent); background: var(--color-selected); }
+.rho-review .review-result[aria-pressed="true"] small { color: var(--color-accent-strong); }
+.rho-review .review-subject { margin: 8px 0 4px; overflow-wrap: anywhere; font-size: 13px; color: var(--color-ink); }
+.rho-review .review-delivery, .review-start p { color: var(--color-muted); font-size: 13px; line-height: 1.55; max-width: 62ch; margin: 0 0 12px; }
 .review-result strong { max-width: 100%; overflow: hidden; font-size: 13.5px; font-weight: 550; text-overflow: ellipsis; white-space: nowrap; }
 .rho-review .review-version { align-self: flex-start; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; margin-top: 14px; color: var(--color-meta); font-size: 12.5px; font-weight: 400; text-align: left; }
-.rho-review .review-version select { min-width: 220px; padding: 5px 8px; border: 1px solid var(--color-control-border); border-radius: 8px; background: var(--color-surface); color: var(--color-ink); font: inherit; }
+.rho-review .review-version select { min-width: min(220px, 100%); max-width: 100%; padding: 5px 8px; border: 1px solid var(--color-control-border); border-radius: 8px; background: var(--color-surface); color: var(--color-ink); font: inherit; }
 
 /* A script beside its data flow: the flow takes a column at the right, or the lower half of a
    narrow view. The editor marks the lines that make the value chosen, those that make what it
