@@ -898,7 +898,14 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     if (closeList) setSearchFocused(false);
   };
 
-  if (!loading && !nbLoading && !scene.items.length && !marks.length) return <section className="graph-page"><GraphHead counts={null} /><div className="studio-empty"><span className="empty-symbol"><Icon name="graph" size={26} stroke={1.5} /></span><h2>{graphProblem ? 'Work could not be read' : 'Nothing to draw yet'}</h2>
+  const partialFolders = serverProj.supported && serverProj.partialFolders;
+  const coverage = partialFolders && <div className="graph-coverage">
+    {partialFolders.length > 1 ? <details>
+      <summary>Graph may omit files. See folders to check.</summary>
+      {partialFolders.map(dir => <div key={dir}>{dir === '.' ? 'Project folder' : dir}</div>)}
+    </details> : <>Graph may omit files. Check <strong>{partialFolders[0] && partialFolders[0] !== '.' ? partialFolders[0] : 'the project folder'}</strong> directly.</>}
+  </div>;
+  if (!loading && !nbLoading && !scene.items.length && !marks.length) return <section className="graph-page"><GraphHead counts={null} />{coverage}<div className="studio-empty"><span className="empty-symbol"><Icon name="graph" size={26} stroke={1.5} /></span><h2>{graphProblem ? 'Work could not be read' : 'Nothing to draw yet'}</h2>
     <p>{graphProblem ? 'Earlier records are kept. This page will retry.' : 'Work recorded in this project appears here, including sessions observed from your Agent’s own window.'}</p>
     {graphProblem && <p className="inline-error" role="alert">{graphProblem}</p>}
     <div className="empty-actions"><button className="primary" onClick={() => onAgent()}><Icon name="prompt" size={17} stroke={1.6} /><span>Ask Agent</span></button></div></div></section>;
@@ -915,6 +922,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
       <h1 id="graph-title">Graph</h1>{modes}
       <span>From project notes</span>
     </header>
+    {coverage}
     {graphProblem && <p className="inline-error graph-problem" role="alert">{graphProblem}</p>}
     <Findings client={client} snapshot={snapshot} layers={layers} lines={lines}
       lineId={readLine} claimId={readClaim} onLine={id => { setReadLine(id); setReadClaim(''); }}
@@ -1035,6 +1043,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
       {agentNow?.running && <button className={'follow-toggle' + (following ? ' on' : '')} aria-pressed={following} title={following ? 'The graph keeps the Agent in view as it works.' : 'Keep the Agent in view as it works.'} onClick={following ? onStopFollowing : onFollow}>
         {following ? <><span className="pulse-dot" aria-hidden="true" />Following {agentNow.agent}</> : <><Icon name="follow" size={15} />Follow {agentNow.agent}</>}</button>}
     </GraphHead>
+    {coverage}
     {agentLensOpen && (
       <AgentLensDrawer
         client={client}

@@ -4,7 +4,11 @@ import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import type { GraphFile, GraphTurn, KernelCellFiles, ScriptAstSummary } from '../src/work-graph.js';
 import type { PerspectiveSummary } from '../src/perspective.js';
 
-export type ServerGraphProjection = RhoOutput<'project.graph.read'>;
+// Optional coverage from the local projection. Older servers omit it.
+export type ServerGraphProjection = RhoOutput<'project.graph.read'> & {
+  filesTruncated?: boolean;
+  truncatedDirs?: string[];
+};
 
 export interface ServerClaimSummary {
   id: string;
@@ -67,6 +71,7 @@ export interface BrowserGraphProjectionState {
   revision: string;
   turns: GraphTurn[];
   files: GraphFile[];
+  partialFolders: string[] | null;
   cells: KernelCellFiles[];
   scriptAst: Map<string, ScriptAstSummary>;
   notesText: string;
@@ -207,6 +212,7 @@ export function useGraphProjection(
     revision: current?.revision ?? '',
     turns: (current?.turns ?? []) as unknown as GraphTurn[],
     files: (current?.files ?? []) as unknown as GraphFile[],
+    partialFolders: current?.filesTruncated ? current.truncatedDirs ?? [] : null,
     cells: (current?.cells ?? []) as unknown as KernelCellFiles[],
     scriptAst,
     notesText: current?.notesText ?? '',

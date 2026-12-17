@@ -108,11 +108,22 @@ test('a warm graph notices replacement, missing evidence and a newly exceeded di
   const wide = path.join(p.root, 'wide');
   await fs.mkdir(wide);
   await Promise.all(Array.from({ length: 250 }, (_, i) => fs.writeFile(path.join(wide, i + '.txt'), '')));
+  // Directory entries can change within one filesystem timestamp tick.
+  // Keep real file stats and the directory identity, freezing only the directory clock.
+  const { default: fsp } = await import('node:fs/promises');
+  const lstat = fsp.lstat, sameTick = await lstat(wide);
+  t.mock.method(fsp, 'lstat', (file, ...args) =>
+    file === wide && !args.length ? Promise.resolve(sameTick) : lstat(file, ...args));
   assert.ok(!(await sync()).filesTruncated);
   await fs.writeFile(path.join(wide, 'z.txt'), '');
-  assert.equal((await sync()).filesTruncated, true);
+  const partial = await sync();
+  assert.equal(partial.filesTruncated, true);
+  assert.deepEqual(partial.truncatedDirs, ['wide']);
   await fs.writeFile(path.join(wide, 'z.py'), 'print(1)');
   assert.ok((await sync()).files.some(f => f.path === 'wide/z.py'));
+  await fs.unlink(path.join(wide, 'z.txt'));
+  await fs.unlink(path.join(wide, 'z.py'));
+  assert.ok(!(await sync()).filesTruncated);
 });
 
 test('static paths respect function scope, Unicode, read-write mode and serializer argument order', async t => {

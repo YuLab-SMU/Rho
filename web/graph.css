@@ -1,5 +1,7 @@
 /* The Graph: what the Agent did, drawn on a dotted canvas with a timeline below. */
 .graph-page { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--color-surface); }
+.graph-coverage { flex: none; max-height: 22vh; overflow: auto; overflow-wrap: anywhere; padding: 8px 18px; border-bottom: 1px solid var(--color-amber-line); color: var(--color-amber-text); background: var(--color-amber-soft); font-size: 13px; line-height: 1.55; }
+.graph-coverage summary { cursor: pointer; }
 .graph-head { position: relative; z-index: 12; display: flex; align-items: center; gap: 8px 12px; min-height: 46px; padding: 7px 16px; border-bottom: 1px solid var(--color-hairline); background: var(--color-surface); }
 .graph-heading { display: flex; align-items: baseline; gap: 10px; flex: 1; min-width: 0; }
 .graph-heading h1 { flex: none; margin: 0; font-size: 15.5px; font-weight: 650; line-height: 1.3; }

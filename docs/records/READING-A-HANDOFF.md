@@ -59,6 +59,26 @@ activity map, verified the original layout and returned to the finding. Opening
 the two PBMC conclusion files from that list at 1366 and 390 pixels recovered
 their respective values.
 
+## When the graph cannot show every file
+
+[The next run](https://github.com/YuLab-SMU/Rho/actions/runs/49992321167) passed
+Linux, including the previous browser failure. On Windows, adding a 251st file
+left the graph without a coverage warning. Holding the directory clock fixed
+[reproduced the failure](../../test/analysis-continuity.test.mjs) locally.
+It explains one way to get that result. The runner did not record its timestamps.
+
+The per-directory limit still protects the graph from processing more than 250
+files in one folder. At or above the limit Graph rechecks names before reusing
+cached file stats. This adds directory reads on busy projects. The test detected
+the extra file, admitted a priority script and cleared the partial result after
+the extras were removed.
+
+In a disposable PBMC copy with 251 extra text files in a test folder, the server
+reported the affected folder but neither view showed it. Both Findings and
+Activity map now name a folder to check, with a disclosure for multiple folders.
+Chrome showed the warning at 1366 and 390 pixels. The original archive did not
+contain this test folder.
+
 ## Scope of the checks
 
 Independent simulated walkthroughs saw the visible interface only. They surfaced
@@ -76,6 +96,6 @@ replication remains open. No handoff was sent and no report was approved.
 - The [browser regression](../../scripts/ci/review-episode.mjs) and
   [finding checks](../../test/graph-findings.test.mjs) use ordinary fixtures.
   Project data, logs and private connection material stay outside this repository.
-  Local source checks passed for 91 application and 24 component tests, the
+  Local source checks passed for 96 application and 24 component tests, the
   composed build, contract checks and the browser regression. This is source
   evidence. It does not establish an installed build or a release.

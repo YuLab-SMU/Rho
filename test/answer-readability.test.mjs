@@ -188,6 +188,7 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
     assert.match(await selected.innerText(), /May has n = 24/);
     const history = page.getByRole('region', { name: 'File history' });
     assert.match(await history.innerText(), /results\/monthly_ozone\.csv/);
+    assert.equal(await page.locator('.graph-coverage').count(), 0);
     if (shotDir) await page.screenshot({ path: path.join(shotDir, '04-findings-1440.png') });
     const openVersion = history.getByRole('button', { name: /Open saved version/ });
     await openVersion.click();
@@ -241,6 +242,19 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
     assert.equal(await page.locator('.rho-media-pdf a:has-text("Download")').count(), 1);
     assert.equal(await page.locator('.notice-bar').count(), 0, 'PDF must open cleanly without an unsupported-file error notice');
     if (shotDir) await page.screenshot({ path: path.join(shotDir, '06-pdf-viewer-1440.png') });
+
+    // 8. A partial file listing is visible before interpreting a missing result in either view.
+    const folder = path.join(projDir, 'exports', 'tables');
+    await fs.mkdir(folder, { recursive: true });
+    await Promise.all(Array.from({ length: 251 }, (_, i) => fs.writeFile(path.join(folder, i + '.txt'), '')));
+    await page.locator('button:has-text("Graph")').first().click();
+    await selected.waitFor({ timeout: 15000 });
+    const coverage = page.locator('.graph-coverage');
+    await coverage.waitFor({ timeout: 10000 });
+    assert.match(await coverage.innerText(), /exports\/tables/);
+    await modes.getByRole('button', { name: 'Activity map', exact: true }).click();
+    await page.waitForSelector('.lg-claim', { timeout: 15000 });
+    assert.match(await coverage.innerText(), /exports\/tables/);
 
     assert.deepEqual(failedRequests, [], `Zero 404/4xx/5xx requests expected, got: ${failedRequests.join('; ')}`);
     assert.deepEqual(pageErrors, [], `Zero page errors expected, got: ${pageErrors.join('; ')}`);
