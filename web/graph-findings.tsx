@@ -127,16 +127,18 @@ function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim
       client={client} snapshot={snapshot} pair={[chosen.versions[0], chosen.versions[1]]} open={setSelected} text={claim.text} />}
     {figure && <RecordedFigure key={figure.path} group={figure.versions.length > 1 && observed(figure.versions[0]) === observed(figure.versions[1]) ? figure.versions.slice(0, 1) : figure.versions} client={client} snapshot={snapshot} open={setSelected} />}
     {files.length > 0 && <details className="finding-files" open={!chosen && !figure}>
-      <summary>{files.length} {files.length === 1 ? 'file' : 'files'} named in the notes</summary>
+      <summary>{files.length === 1 ? 'File named in the notes' : files.length + ' files named in the notes'}</summary>
       {files.map(({ path, trace, versions }) => {
         const ref = trace?.kept?.resource;
         const tracedItem = ref && snapshot.resources.find(item => item.id === ref.id && item.version === ref.version);
         return <div key={path}>
           <strong>{path}</strong>
           {trace?.later && <span>{trace.later === 'unverified' ? 'Unverified' : 'Changed later'}</span>}
-          {tracedItem && <button onClick={() => setSelected(tracedItem)}>Traced · {tracedItem.version.slice(0, 8)}</button>}
-          {versions.slice(0, 2).map(item => <button key={item.version} onClick={() => setSelected(item)}
-            title={date(item)}>{item.version.slice(0, 8)}</button>)}
+          {tracedItem && <button onClick={() => setSelected(tracedItem)}>Open traced version · {tracedItem.version.slice(0, 8)}</button>}
+          {versions.slice(0, 2).filter(item => item.id !== tracedItem?.id || item.version !== tracedItem.version)
+            .map(item => <button key={item.version} onClick={() => setSelected(item)} className="open-capture">
+              Open saved version <span>{date(item)} · {item.version.slice(0, 8)}</span>
+            </button>)}
           {pairs.some(f => f.path === path) && /\.json$/i.test(path) &&
             <button disabled={chosen?.path === path} onClick={() => setPicked(path)}>Compare</button>}
           {!versions.length && !tracedItem && <span>No dated capture here</span>}

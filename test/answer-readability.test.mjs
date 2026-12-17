@@ -177,8 +177,29 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
     await page.waitForTimeout(350);
     await page.locator('button[aria-label="Hide notes"]').first().click();
 
-    // 5. Graph (1440px): single-line auto-expand fits cleanly in viewport with Concluded stale claim visible and zero empty Work column.
+    // 5. Read the changed source in Findings, then check the same claim on the activity map.
     await page.locator('button:has-text("Graph")').first().click();
+    const modes = page.getByRole('group', { name: 'Graph view' });
+    const findings = modes.getByRole('button', { name: 'Findings', exact: true });
+    await findings.waitFor({ timeout: 15000 });
+    assert.equal(await findings.getAttribute('aria-pressed'), 'true');
+    const selected = page.locator('.finding-list button[aria-pressed="true"]');
+    await selected.getByText('File changed since this note', { exact: true }).waitFor({ timeout: 10000 });
+    assert.match(await selected.innerText(), /May has n = 24/);
+    const history = page.getByRole('region', { name: 'File history' });
+    assert.match(await history.innerText(), /results\/monthly_ozone\.csv/);
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, '04-findings-1440.png') });
+    const openVersion = history.getByRole('button', { name: /Open saved version/ });
+    await openVersion.click();
+    const may = page.locator('.snapshot-view tr').filter({ hasText: 'month-05' });
+    await may.waitFor({ timeout: 10000 });
+    assert.match(await may.innerText(), /May\s+26\s+23\.615385/);
+    if (shotDir) await page.screenshot({ path: path.join(shotDir, '04-saved-table-1440.png') });
+    await page.keyboard.press('Escape');
+    await page.locator('.snapshot-view').waitFor({ state: 'hidden' });
+
+    // Single-line auto-expand still fits the viewport, without an empty Work column.
+    await modes.getByRole('button', { name: 'Activity map', exact: true }).click();
     await page.waitForSelector('.lg-claim', { timeout: 15000 });
     await page.waitForTimeout(350);
     const graphMetrics = await page.evaluate(() => {
@@ -198,6 +219,9 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
     assert.equal(graphMetrics.hasConcluded, true);
     assert.equal(graphMetrics.hasEmptyWorkLabel, false, `Single-line graph with 0 steps must collapse empty Work column: ${JSON.stringify(graphMetrics)}`);
     if (shotDir) await page.screenshot({ path: path.join(shotDir, '04-graph-1440.png') });
+    await findings.click();
+    await selected.waitFor({ timeout: 10000 });
+    assert.match(await selected.innerText(), /May has n = 24/);
 
     // 6. External static PNG: renders honest "Static image · not row-bound" pill + sibling shortcut + ZERO 404 figure.read requests!
     await page.locator('button:has-text("Overview")').first().click();

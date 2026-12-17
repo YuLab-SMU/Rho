@@ -49,6 +49,8 @@
 .finding-files summary { font-weight: 540; font-size: 13px; cursor: pointer; color: var(--color-accent-strong); }
 .finding-files > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--color-divider); font-size: 12px; color: var(--color-muted); }
 .finding-files strong { width: 100%; font-size: 13px; font-weight: 510; color: var(--color-ink); }
+.finding-files .open-capture { text-align: left; white-space: normal; }
+.open-capture span { color: var(--color-muted); font-size: 12px; font-weight: 420; }
 @container finding (max-width: 780px) {
   .finding-columns { display: flex; flex-direction: column; }
   .finding-evidence { padding: 0; border-left: 0; }

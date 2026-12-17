@@ -46,6 +46,19 @@ Reloading the explicit Overview link and opening the question recovered that exa
 version. Switching back recovered the original row comparison. We did not send a
 request, accept a result or change the archived project.
 
+## When the file changed after the note
+
+[Linux CI](https://github.com/YuLab-SMU/Rho/actions/runs/49990488166) timed out
+waiting for a map node on the new Findings page. The Windows and macOS jobs
+passed. Replaying the [air quality fixture](../../test/answer-readability.test.mjs)
+showed another problem. A warning said the source had changed, but the only
+way into the table was an eight-character hash. The file list now offers
+“Open saved version” with the observation time. In Chrome the note said 24
+observations in May and the saved table showed 26. The check then opened the
+activity map, verified the original layout and returned to the finding. Opening
+the two PBMC conclusion files from that list at 1366 and 390 pixels recovered
+their respective values.
+
 ## Scope of the checks
 
 Independent simulated walkthroughs saw the visible interface only. They surfaced
@@ -63,6 +76,6 @@ replication remains open. No handoff was sent and no report was approved.
 - The [browser regression](../../scripts/ci/review-episode.mjs) and
   [finding checks](../../test/graph-findings.test.mjs) use ordinary fixtures.
   Project data, logs and private connection material stay outside this repository.
-  Local source checks passed for 90 application and 24 component tests, the
+  Local source checks passed for 91 application and 24 component tests, the
   composed build, contract checks and the browser regression. This is source
   evidence. It does not establish an installed build or a release.
