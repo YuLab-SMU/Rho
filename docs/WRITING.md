@@ -26,7 +26,7 @@ Markdown/text manuscripts use the shared editor. Word, PDF and other binary file
 
 ## Recursive work and writing
 
-The Research branches tree nests children beneath their parents. A child can create further children up to the configured maximum of 32 levels. Select a settled source message and use **Create child conversation** within the branch you want to extend. Context snapshots, explicit parent synchronization and reviewed result handoffs are described in [Recursive conversation branches](CONVERSATION-BRANCHES.md). Project files and live notebooks remain shared across branches.
+The research work tree nests child conversations beneath their parents. A child can create further children up to the configured maximum of 32 levels. Select a settled source message and use **Create child conversation** within the branch you want to extend. Context snapshots, explicit parent synchronization and reviewed result handoffs are described in [Research work tree](CONVERSATION-BRANCHES.md). Project files and live notebooks remain shared across branches.
 
 The local interface adds English and Simplified Chinese labels for the writing controls through **Settings & tools > Language / 语言**. Language changes preserve user document text and bibliographic titles.
 

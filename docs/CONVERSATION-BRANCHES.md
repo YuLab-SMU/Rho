@@ -1,17 +1,19 @@
-# Recursive conversation branches
+# Research work tree
+
+Rho presents recursively linked conversations as a research work tree: a main line anchors the question, child branches pursue focused work, and reviewed results can return to a parent. This organizes research reasoning and provenance; project files and live Notebook sessions remain shared.
 
 Rho conversations can branch from a settled message. Each child is a separate Rho conversation with a new native Agent session. A child can create further children, so one research question can be split into recursively linked lines of work while each line retains its own history.
 
 ## Start a branch
 
-1. Open a Rho conversation and expand **Research branches**.
+1. Open a Rho conversation and expand **Research work tree**.
 2. Select a completed, failed, or stopped message as the branch point.
 3. Enter a focused branch goal and create the child conversation.
 4. Work in the child conversation. Rho creates `research/branches/<conversation-id>/` for that branch's outputs.
 
 The saved context snapshot includes the root research goal, the parent branch goal, the selected parent's conversation history through the chosen message, the ancestor snapshot that message used, and current accepted results known at the time. Its content and hash are shown in the branch panel. Later parent messages do not change an existing snapshot.
 
-## Navigate a research tree
+## Navigate the research work tree
 
 The project sidebar shows conversations as a nested tree using recorded parent conversation IDs. Each root is labeled **Main**. Its children and deeper descendants are labeled **Branch 1**, **Branch 2**, and so on for their recorded depth, with indentation and connector lines. Identical titles do not imply a relationship; unrelated conversations remain separate main lines. Branch goals provide default titles where available.
 

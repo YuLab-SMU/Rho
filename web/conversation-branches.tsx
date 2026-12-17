@@ -112,15 +112,15 @@ export function ConversationBranches({ client, projectId, conversation, onOpen, 
   };
   const parentName = data?.parent?.title;
   return <details className="conversation-branches">
-    <summary><strong>Research branches</strong><span>{data?.tree.length ?? 0} conversations</span>{data?.incoming.some(h => h.status === 'pending') && <b>Parent inbox</b>}</summary>
-    <div className="branch-refresh"><button type="button" className="small-button" disabled={!!busy} onClick={refresh}>Refresh branch tree and file versions</button></div>
+    <summary><strong>Research work tree</strong><span>{data?.tree.length ?? 0} conversations</span>{data?.incoming.some(h => h.status === 'pending') && <b>Parent inbox</b>}</summary>
+    <div className="branch-refresh"><button type="button" className="small-button" disabled={!!busy} onClick={refresh}>Refresh research work tree and file versions</button></div>
     {problem && <p className="branch-message branch-error" role="alert">{problem}</p>}
     {notice && <p className="branch-message" role="status">{notice}</p>}
     {data?.parent && <div className="branch-parent"><span>Parent conversation</span><button type="button" onClick={() => onOpen(data.parent!.conversationId)}>{parentName} · {data.branch?.snapshots.at(-1)?.parentTurnId}</button></div>}
     {data?.parentMissing && <p className="branch-message branch-stale">Parent conversation is no longer listed. This branch keeps its inherited snapshot.</p>}
     {data?.parentUpdated && data.parent && <div className="branch-sync"><p>Parent updated · your current snapshot stays fixed until you sync it.</p><button type="button" className="small-button" disabled={disabled || !!busy || !data.anchors.length} onClick={() => void sync()}>{busy === 'sync' ? 'Syncing…' : 'Sync latest parent context'}</button></div>}
     {data?.branch?.snapshots.at(-1) && <details className="branch-context"><summary>Inherited context · {data.branch.snapshots.at(-1)!.hash.slice(0, 12)}</summary><p>Snapshot from {data.branch.snapshots.at(-1)!.parentTitle} at message {data.branch.snapshots.at(-1)!.parentTurnId}. This conversation and its Agent session are independent; project files and live notebooks remain shared.</p><pre translate="no">{data.branch.snapshots.at(-1)!.context}</pre></details>}
-    {!!data?.tree.length && <div className="branch-tree"><h4>Research tree</h4><p className="branch-message">Each branch is an independent conversation. Open any node to continue it with child branches.</p>{treeRoots.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(item => renderBranch(item))}</div>}
+    {!!data?.tree.length && <div className="branch-tree"><h4>Research work tree</h4><p className="branch-message">Each branch is an independent conversation. Open any node to continue it with child branches.</p>{treeRoots.sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map(item => renderBranch(item))}</div>}
     {data?.anchors.length && canCreateChild ? <div className="branch-form"><h4>Create a child conversation · depth {(data?.branch?.depth ?? 0) + 1} of {maxDepth}</h4><label>Source message<select value={currentAnchor} onChange={e => setAnchor(e.target.value)}>{data.anchors.map(item => <option key={item.turnId} value={item.turnId}>{item.turnId} · {item.text}</option>)}</select></label>
       {data.preview && <details className="branch-preview"><summary>Inherited context preview · {data.preview.hash.slice(0, 12)}</summary><pre>{data.preview.context}</pre></details>}
       <label>Branch goal<textarea rows={2} maxLength={16384} value={goal} onChange={e => setGoal(e.target.value)} placeholder="For example: independently reproduce the primary model and check its assumptions" /></label>

@@ -104,7 +104,7 @@ export function ConversationNavigation({ projectId, sessions, current, talking, 
     </li>;
   }
   return <div className="nav-conversations">
-    <ul className="nav-conversation-tree" aria-label="Conversation branches">{shown.map(node => renderNode(node))}</ul>
+    <ul className="nav-conversation-tree" aria-label="Research work tree">{shown.map(node => renderNode(node))}</ul>
     {roots.length > shown.length && <button className="nav-more" aria-label={'All ' + sessions.length + ' conversations'} title="Every conversation: search, usage and the trash" onClick={onAll}>All {sessions.length}<Icon name="chevron" size={11} stroke={2} /></button>}
   </div>;
 }
