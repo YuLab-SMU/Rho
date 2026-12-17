@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "upstream": {
+    "repository": "https://github.com/YuLab-SMU/Rho-plugins.git",
+    "commit": "6ff060c4acf1906e80d037491a56ea32baf5ed37"
+  },
+  "sourceCommit": "979da9301656c429242d7cd0d6b65270e794e695",
+  "patch": "rho-plugins-codex-writer-lock.patch",
+  "sha256": "1f26f2844947abff70a2d9d26f15633b320931649253a1b5105090ca13b2070a",
+  "files": [
+    {
+      "path": "plugins/agent/src/native-sessions.ts",
+      "beforeSha256": "9007a841e6802588b7e99cbdc738f13edd1a2bec51e4a61e228edf0076a44137",
+      "afterSha256": "222aa879510e3b02d8be60010b193b0b19f3f04e74b662cf357c68939feac625"
+    },
+    {
+      "path": "test/codex-writer-lock.test.mjs",
+      "beforeSha256": null,
+      "afterSha256": "3f3cb475bea1853008738179088f09ab8838ddda29cf8cae9ceb40ea1dfb443e"
+    }
+  ],
+  "license": "AGPL-3.0-only"
+}

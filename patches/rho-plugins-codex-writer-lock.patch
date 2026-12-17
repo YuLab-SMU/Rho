@@ -1,0 +1,159 @@
+diff --git a/plugins/agent/src/native-sessions.ts b/plugins/agent/src/native-sessions.ts
+index 2ad2bac..4f1fe87 100644
+--- a/plugins/agent/src/native-sessions.ts
++++ b/plugins/agent/src/native-sessions.ts
+@@ -1,5 +1,6 @@
+ import fs, { constants } from 'node:fs';
+ import { createRequire } from 'node:module';
++import { spawnSync } from 'node:child_process';
+ import os from 'node:os';
+ import path from 'node:path';
+ import readline from 'node:readline';
+@@ -270,9 +271,42 @@ function codexReader(lastWrite: number, now: number): TurnReader {
+     }
+   } };
+ }
+-// Codex holds thread-writer-locks/<id>.lock while a thread is open for writing.
+-function codexOpen(codexHome: string, sessionId: string) {
+-  try { return fs.statSync(path.join(codexHome, 'thread-writer-locks', sessionId.toLowerCase() + '.lock')).isFile(); } catch { return false; }
++// Codex can leave its empty writer-lock file behind after closing the session. On
++// Windows an exclusive, read-only open distinguishes that residue from an open
++// writer handle. Probe all project locks in one bounded process, never remove or
++// rewrite a lock, and retain the conservative answer if the probe is unavailable.
++function codexOpenSessions(codexHome: string, sessionIds: string[]) {
++  const files = sessionIds.map(id => path.join(codexHome, 'thread-writer-locks', id.toLowerCase() + '.lock'));
++  const candidates = files.flatMap((file, i) => {
++    try { return fs.statSync(file).isFile() ? [{ file, id: sessionIds[i]! }] : []; } catch { return []; }
++  });
++  const held = new Set(candidates.map(c => c.id));
++  if (process.platform !== 'win32' || !candidates.length) return held;
++  const script = `[Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
++$paths = ConvertFrom-Json ([Console]::In.ReadToEnd())
++$held = @(foreach ($file in $paths) {
++  $stream = $null
++  try {
++    $stream = [System.IO.File]::Open($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::None)
++    $false
++  } catch [System.IO.FileNotFoundException] { $false
++  } catch [System.IO.DirectoryNotFoundException] { $false
++  } catch { $true
++  } finally { if ($stream) { $stream.Dispose() } }
++})
++ConvertTo-Json -Compress -InputObject $held`;
++  const probe = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
++    input: JSON.stringify(candidates.map(c => c.file)), encoding: 'utf8', timeout: 5000,
++    maxBuffer: 65536, windowsHide: true,
++  });
++  if (probe.error || probe.status !== 0) return held;
++  try {
++    const answers: unknown = JSON.parse(probe.stdout.trim());
++    if (Array.isArray(answers) && answers.length === candidates.length && answers.every(x => typeof x === 'boolean')) {
++      answers.forEach((open, i) => { if (!open) held.delete(candidates[i]!.id); });
++    }
++  } catch { /* An incomplete probe keeps every candidate held. */ }
++  return held;
+ }
+ function* codexFiles(codexHome: string) {
+   // Newest days first; each day's rollouts newest first.
+@@ -1093,9 +1127,11 @@ function find(root: string, sources: Required<NativeSessionSources>, options: Na
+   let scanned = 0;
+   for (const file of codexFiles(sources.codexHome)) {
+     if (++scanned > nativeSessionLimits.maxScanFiles) { omitted++; break; }
+-    try { const value = codexSummary(file, root, includeSubagents); add('codex', file, value, value && codexOpen(sources.codexHome, value.sessionId) ? { where: 'Codex' } : null); }
++    try { const value = codexSummary(file, root, includeSubagents); add('codex', file, value, null); }
+     catch { omitted++; }
+   }
++  const codexHeld = codexOpenSessions(sources.codexHome, found.filter(f => f.producer === 'codex').map(f => f.sessionId));
++  for (const hit of found) if (hit.producer === 'codex' && codexHeld.has(hit.sessionId)) hit.summary.open = { where: 'Codex' };
+   for (const meta of antigravityIndex(sources.antigravityDir)) {
+     if (!meta.folders.some(f => sameFolder(f, root))) continue;
+     const file = antigravityTranscriptFile(sources.antigravityDir, meta.sessionId);
+diff --git a/test/codex-writer-lock.test.mjs b/test/codex-writer-lock.test.mjs
+new file mode 100644
+index 0000000..ef08586
+--- /dev/null
++++ b/test/codex-writer-lock.test.mjs
+@@ -0,0 +1,83 @@
++import { test } from 'node:test';
++import assert from 'node:assert/strict';
++import fs from 'node:fs';
++import os from 'node:os';
++import path from 'node:path';
++import { spawn } from 'node:child_process';
++import { once } from 'node:events';
++import { listNativeSessions, nativeSession } from '../plugins/agent/dist/native-sessions.js';
++
++const windows = { skip: process.platform !== 'win32' };
++function fixture(t) {
++  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "rho-lock-中文 ' ")));
++  t.after(() => fs.rmSync(dir, { force: true, recursive: true }));
++  const root = path.join(dir, 'project');
++  const codexHome = path.join(dir, 'codex');
++  const day = path.join(codexHome, 'sessions/2026/12/18');
++  const locks = path.join(codexHome, 'thread-writer-locks');
++  for (const folder of [root, day, locks]) fs.mkdirSync(folder, { recursive: true });
++  const sources = { codexHome, claudeConfigDir: path.join(dir, 'claude'), antigravityDir: path.join(dir, 'agy'), opencodeDataDir: path.join(dir, 'oc') };
++  function session(suffix, lock = true) {
++    const id = '019a0000-0000-7000-8000-00000000000' + suffix;
++    fs.writeFileSync(path.join(day, `rollout-2026-12-18T01-00-00-${id}.jsonl`), [
++      { timestamp: '2026-12-18T01:00:00Z', type: 'session_meta', payload: { id, cwd: root, originator: 'codex_acp' } },
++      { timestamp: '2026-12-18T01:00:01Z', type: 'event_msg', payload: { type: 'user_message', message: 'Check a draft' } },
++      { timestamp: '2026-12-18T01:00:02Z', type: 'event_msg', payload: { type: 'task_complete' } },
++    ].map(r => JSON.stringify(r)).join('\n') + '\n');
++    const file = path.join(locks, id + '.lock');
++    if (lock) fs.writeFileSync(file, '');
++    return { id, file };
++  }
++  return { root, sources, session };
++}
++
++async function hold(file) {
++  // Keep an actual Windows handle and byte-range lock, like the native writer.
++  const script = `[Console]::InputEncoding = [System.Text.UTF8Encoding]::new($false)
++$file = ConvertFrom-Json ([Console]::ReadLine())
++$s = [System.IO.File]::Open($file, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, ([System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete))
++try { $s.Lock(0, 1); [Console]::WriteLine('ready'); [Console]::ReadLine() | Out-Null; $s.Unlock(0, 1) } finally { $s.Dispose() }`;
++  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
++  child.stdin.write(JSON.stringify(file) + '\n');
++  await new Promise((resolve, reject) => {
++    const timer = setTimeout(() => reject(new Error('Writer fixture did not become ready')), 10000);
++    child.stdout.once('data', data => { clearTimeout(timer); assert.match(String(data), /ready/); resolve(); });
++    child.once('error', error => { clearTimeout(timer); reject(error); });
++    child.once('exit', code => { clearTimeout(timer); if (code) reject(new Error('Writer fixture exited ' + code)); });
++  });
++  return async () => { if (child.exitCode === null) { const exit = once(child, 'exit'); child.stdin.end('\n'); await exit; } };
++}
++
++test('Windows stale and absent Codex writer files remain continuable without changing lock files', windows, t => {
++  const f = fixture(t), stale = f.session('a'), absent = f.session('b', false);
++  const before = fs.statSync(stale.file);
++  const sessions = listNativeSessions(f.root, f.sources).sessions;
++  assert.equal(sessions.length, 2);
++  assert.ok(sessions.every(s => s.open === null));
++  assert.equal(nativeSession(f.root, 'codex', stale.id, f.sources).open, null);
++  assert.equal(fs.statSync(stale.file).mtimeMs, before.mtimeMs);
++  assert.equal(fs.readFileSync(stale.file, 'utf8'), '');
++  assert.equal(fs.existsSync(absent.file), false, 'probing must not create an absent lock');
++});
++
++test('Windows live Codex writer blocks continuation and release recovers while its file persists', windows, async t => {
++  const f = fixture(t), active = f.session('a'), stale = f.session('b');
++  const release = await hold(active.file);
++  t.after(release);
++  assert.equal(nativeSession(f.root, 'codex', active.id, f.sources).open?.where, 'Codex');
++  assert.equal(nativeSession(f.root, 'codex', stale.id, f.sources).open, null, 'the same batch distinguishes another stale lock');
++  await release();
++  assert.equal(fs.existsSync(active.file), true);
++  assert.equal(nativeSession(f.root, 'codex', active.id, f.sources).open, null, 'no stale ownership cache after release');
++});
++
++test('Windows failed ownership probe conservatively retains the occupied status', windows, t => {
++  const f = fixture(t), stale = f.session('a');
++  const prior = process.env.PATH;
++  try {
++    process.env.PATH = '';
++    assert.equal(nativeSession(f.root, 'codex', stale.id, f.sources).open?.where, 'Codex');
++  } finally {
++    if (prior === undefined) delete process.env.PATH; else process.env.PATH = prior;
++  }
++});

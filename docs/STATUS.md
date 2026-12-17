@@ -4,6 +4,8 @@ Updated: 2026-12-18.
 
 ## Current focus
 
+- **Windows Codex idle continuation** (2026-12-18, selected owner patch + local installation): [the recovery record](records/CODEX-WRITER-LOCK.md) traces a false occupied-session warning to a released native writer file. A bounded, read-only Windows handle probe distinguishes it from a live writer. Owner regressions passed 3/3, application continuity/navigation checks passed 20/20, and LF/CRLF patch selection is repeatable without changing unrelated staged work. The running service reports the original session available with its history retained; the pending research instruction was left for the person to send. One pre-existing Antigravity path-decoding test failure remains recorded.
+
 - **Research work tree positioning** (2026-12-17): the recursive conversation feature is named Research work tree / 研究工作树 in its panel, sidebar accessibility label, and operating docs. Main line and branch labels continue to describe the tree structure; context inheritance, review handoffs and shared project resources are unchanged. README files were left untouched.
 
 - **Companion window return** (2026-12-17, source). [The initial Linux check](https://github.com/YuLab-SMU/Rho/actions/runs/50017643258/attempts/1) exposed an intermittent companion indicator after close. [The browser trace](records/VISUAL-REVIEW.md#a-disappearing-table-after-a-normal-close) showed a departing window reclaiming its table. A late visibility event can no longer republish released views. A restored page resumes announcements. The failing regression and three focused repeats passed locally after the change.
