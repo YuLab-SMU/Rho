@@ -70,10 +70,10 @@ button.board-live { min-height: 0; padding: 0; font-size: inherit; }
 .board-ask-about strong { color: var(--color-ink); font-weight: 600; }
 .board-ask-box textarea { width: 100%; min-height: 3.2em; resize: vertical; font: inherit; font-size: 13px; }
 .board-ask-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.board-name { flex: 1 1 110px; min-width: 0; overflow: hidden; justify-content: flex-start; min-height: 0; padding: 0; border: 0; background: none; gap: 6px; max-width: 100%; color: var(--color-ink); }
+.board-name { flex: 1 1 max-content; min-width: 0; overflow: hidden; justify-content: flex-start; min-height: 0; padding: 0; border: 0; background: none; gap: 6px; max-width: 100%; color: var(--color-ink); }
 .board-name > svg { flex: none; }
 .board-name:hover { background: none; text-decoration: underline; }
-.board-name strong { min-width: 0; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-name strong { min-width: 0; font-size: 13px; white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .board-why { color: var(--color-meta); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-why code, .board-results-why code { font-family: var(--font-mono); font-size: 11px; color: var(--color-muted); }
 .answer-board figure { margin: 0; }

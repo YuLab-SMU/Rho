@@ -17,10 +17,14 @@ export function PageAdd({ sources, notebook, sessions = 'unavailable', variables
   onNotebook: () => void; onSessionView?: (kind: 'sessions' | 'variables' | 'plots' | 'flow' | 'servers') => void; onFile: (path: string) => void; onAll: (row: SourceRow) => void;
 }) {
   const [moreOpen, setMoreOpen] = useState(false);
+  const [query, filter] = useState('');
+  const term = query.trim().toLowerCase();
   // A choice made from a menu closes it.
   const chose = (run: () => void) => (event: MouseEvent<HTMLButtonElement>) => { event.currentTarget.closest('details')?.removeAttribute('open'); run(); };
   const hasSecondaryTools = Boolean(onSessionView) && [sessions, variables, plots, flow, servers].some(state => state !== 'unavailable');
   return <div className="page-add">
+    {sources && <label className="search-field page-add-search"><Icon name="search" size={16} /><input type="search" aria-label="Find file in workspace" value={query} onChange={e => filter(e.target.value)} placeholder="Find a file or folder…" /></label>}
+    {!term && <>
     {notebook !== 'unavailable' && <button className="page-add-notebook" onClick={chose(onNotebook)}>
       <Icon name="code" size={17} /><span><strong>{notebook === 'present' ? 'New notebook' : 'Notebook'}</strong><small>{notebook === 'present' ? 'Another notebook, with R and Python sessions of its own' : 'Cells in R and Python sessions of its own'}</small></span>
     </button>}
@@ -54,9 +58,11 @@ export function PageAdd({ sources, notebook, sessions = 'unavailable', variables
         </button>}
       </div>}
     </div>}
+    </>}
+    {term && sources && !rows.some(row => sources[row].some(item => studioViewable(item.path) && item.path.toLowerCase().includes(term))) && <p className="page-add-note" role="status">No matches in the listed files.</p>}
     {!sources ? <p className="page-add-note" role="status">Reading the project folders…</p>
       : rows.map(row => {
-        const items = sources[row].filter(item => studioViewable(item.path));
+        const items = sources[row].filter(item => studioViewable(item.path) && item.path.toLowerCase().includes(term));
         if (!items.length) return null;
         return <section key={row} className="page-add-kind" aria-label={sourceLabels[row]}>
           <h3>{sourceLabels[row]}</h3>

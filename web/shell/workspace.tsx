@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type DragStartEvent } from '@dnd-kit/core';
 import { AnimatePresence, motion } from 'motion/react';
 import type { BrowserClient, CompositionSummary, WorkspaceSnapshot } from '../../src/browser.js';
-import { addBeside, closeView, dockView, groupNode, groupOf, moveGroup, moveTab, moveToEdge, moveView, placeView, regions, regionsForViews, resizeSplit, selectionScope, setViewProps, splitView, tabGroups, viewOrder, type LayoutNode, type LayoutTree, type Region, type Side } from '../../src/shell-layout.js';
+import { addBeside, closeView, dockView, groupNode, groupOf, moveGroup, moveTab, moveToEdge, moveView, placeView, readingColumns, regions, regionsForViews, resizeSplit, selectionScope, setViewProps, splitView, tabGroups, viewOrder, type LayoutNode, type LayoutTree, type Region, type Side } from '../../src/shell-layout.js';
 import { getWindowId, openCompanionWindow, readLastCompanionViews, screenToClient, WindowCoordinator, type CrossWindowDragItem, type RoutedAction, type WindowRole } from '../window-coordinator.js';
 import { isFileViewId, type FilePlacement } from '../canvas.js';
 import type { Command, CommandGroup } from '../commands.js';
@@ -45,7 +45,7 @@ function TabName({ name }: { name: string }) {
   const dot = name.lastIndexOf('.'), ext = dot > 0 && name.length - dot <= 6 && !/\s/.test(name.slice(dot)) ? name.slice(dot) : '';
   return <span className="shell-tab-name" title={name}><span className="shell-tab-stem">{ext ? name.slice(0, dot) : name}</span>{ext && <span className="shell-tab-ext">{ext}</span>}</span>;
 }
-export const workspaceLimits = { minSplitPx: 640 };
+export const workspaceLimits = { minSplitPx: 640, readingColumnPx: 320 };
 // The workspace shell: the owner's composition tree drawn as
 // splits and tab groups, owner views mounted within the rendering budget, and a slot for
 // what Rho adds above the work. It decides nothing about attention; useLive does.
@@ -140,11 +140,11 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   useEffect(() => { const q = matchMedia('(max-width: 767px)'), change = () => setNarrowWindow(q.matches); q.addEventListener('change', change); return () => q.removeEventListener('change', change); }, []);
   // Views side by side need room: on a stage narrower than this, as when the notes and the Agent
   // panel are open beside it, they show one at a time, as on a phone. The saved layout is kept.
-  const stage = useRef<HTMLDivElement>(null), [tight, setTight] = useState(false);
+  const stage = useRef<HTMLDivElement>(null), [stageWidth, setStageWidth] = useState(0);
   useLayoutEffect(() => {
     const element = stage.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => { if (entry.contentRect.width) setTight(entry.contentRect.width < workspaceLimits.minSplitPx); });
+    const observer = new ResizeObserver(([entry]) => { if (entry.contentRect.width) setStageWidth(Math.floor(entry.contentRect.width)); });
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
@@ -154,6 +154,24 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const shown = (group: Tabs) => group.views.includes(focus) ? focus : group.views.includes(selected[group.id]) ? selected[group.id] : group.views[0];
   const bring = (id: string) => { const group = groupOf(root, id); if (group) setSelected(s => ({ ...s, [group.id]: id })); setFocus(id); };
   const show = (id: string) => { live.hold(id); bring(id); };
+  // The pane controls are portals. Track their DOM owner even when React
+  // delivers their events through a different branch from the pane body.
+  useLayoutEffect(() => {
+    const element = stage.current;
+    if (!element) return;
+    const track = (event: Event) => {
+      const owner = (event.target as Element).closest<HTMLElement>('[data-owner-header],[data-owner-view]')?.dataset;
+      const id = owner?.ownerHeader ?? owner?.ownerView;
+      if (id && id !== focused && byId.has(id)) bring(id);
+      if (event.type === 'pointerdown') live.hold(id ?? focused);
+    };
+    element.addEventListener('pointerdown', track, true);
+    element.addEventListener('focusin', track, true);
+    return () => {
+      element.removeEventListener('pointerdown', track, true);
+      element.removeEventListener('focusin', track, true);
+    };
+  });
   // An exact version opens where it already shows, or beside the person's views.
   const openRef = (ref: { id: string; version: string }) => {
     const existing = layout.views.find(v => Object.values(v.bindings ?? {}).some(b => 'id' in b && b.id === ref.id && b.version === ref.version));
@@ -193,7 +211,12 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   }, [openView, byId, order, windowMode, peersVersion, layout.compositionId]);
   const focused = order.includes(focus) ? focus : order[0] ?? '';
   const groups = root ? tabGroups(root) : [];
-  const narrow = narrowWindow || (tight && groups.length > 1);
+  const columns = root ? readingColumns(root) : 1;
+  const crowded = stageWidth > 0 && columns > 2 && stageWidth < columns * workspaceLimits.readingColumnPx;
+  const canSplit = !narrowWindow && stageWidth >= workspaceLimits.minSplitPx;
+  const [splitChoice, setSplitChoice] = useState('');
+  const arrangement = layout.compositionId + '/' + columns;
+  const narrow = narrowWindow || (stageWidth > 0 && !canSplit && groups.length > 1) || (crowded && splitChoice !== arrangement);
   // One group shown alone over the stage, in this tab only, until the person restores the others
   // or a view outside it is brought forward. The saved layout is unchanged.
   const [maximized, setMaximized] = useState<string | null>(null);
@@ -1013,7 +1036,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     return map;
   }, [presences, presence]);
   const render: TabRender = {
-    label: id => title(byId.get(id)!), container,
+    focused, label: id => title(byId.get(id)!), container,
     icon: id => <Icon name={viewIcon(byId.get(id)!, snapshot)} size={14} stroke={2} />,
     name: id => {
       const items = presenceByView.get(id);
@@ -1177,8 +1200,15 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       </div>
     )}
     <Digest live={live} />
+    {crowded && canSplit && <div className="shell-reading">
+      <strong>{focused && title(byId.get(focused)!)}</strong>
+      <div role="group" aria-label="Workspace layout">
+        <button aria-pressed={narrow} onClick={() => setSplitChoice('')}>Tabs</button>
+        <button aria-pressed={!narrow} onClick={() => { setMaximized(null); setSplitChoice(arrangement); }}>Split view</button>
+      </div>
+    </div>}
     <DndContext sensors={sensors} onDragStart={onDndStart} onDragMove={onDndMove} onDragEnd={onDndEnd} onDragCancel={onDndCancel}>
-    <div ref={stage} className="shell-stage rho-grid-surface" onPointerDownCapture={event => live.hold((event.target as HTMLElement).closest<HTMLElement>('[data-owner-view]')?.dataset.ownerView ?? focused)} onKeyDownCapture={event => { live.hold(focused); if (!event.metaKey && !event.ctrlKey && event.key.length === 1) onPersonMoved?.(); }} onCompositionStartCapture={() => live.hold(focused)}>
+    <div ref={stage} className="shell-stage rho-grid-surface" onKeyDownCapture={event => { live.hold(focused); if (!event.metaKey && !event.ctrlKey && event.key.length === 1) onPersonMoved?.(); }} onCompositionStartCapture={() => live.hold(focused)}>
       {contextTarget && feedbackContextActive && feedbackSource && feedbackAllowed && feedbackEntry && snapshot.feedback?.draftDocumentId && createPortal(feedbackLimit ? <section className="unavailable" role="status"><h3>Close a view before opening feedback</h3><p>Existing views and input are kept within this layout's view limit.</p></section> : <feedbackEntry.View key={[snapshot.project.id, snapshot.feedback.taskId, feedbackSource, principalId].join(':')} viewId={'feedback:' + feedbackSource} view={{ id: 'feedback:' + feedbackSource, component: feedbackEntry.component, version: feedbackEntry.componentVersion, props: { title: 'Your question', taskId: snapshot.feedback.taskId, sourceSelectionScope: byId.get(feedbackSource) ? selectionScope(byId.get(feedbackSource)!) : { kind: 'shared', id: feedbackSource } }, bindings: { draft: { kind: 'live-document', documentId: snapshot.feedback.draftDocumentId } } }} projectId={snapshot.project.id} snapshot={snapshot} client={client} active principalId={principalId} contextTarget={null} feedbackConfiguration={{ ...snapshot.feedback, draftDocumentId: snapshot.feedback.draftDocumentId }} />, contextTarget)}
       {!root ? (
         !process && windowMode === 'primary' && leasedElsewhere.size > 0 ? (

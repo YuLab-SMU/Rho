@@ -36,7 +36,7 @@ const entries = {
   skills: () => import('@rho-workspace/plugin-skills')
 };
 export type PluginId = keyof typeof entries;
-export const selectedPluginVersions: Record<keyof typeof entries, string> = { documents: '0.4.7', files: '0.5.0', r: '0.4.1', requirements: '0.4.0', tables: '0.5.3', media: '0.4.0', charts: '0.4.0', annotations: '0.5.4', agent: '0.4.33', console: '0.3.0', kernel: '0.5.1', figures: '0.5.1', skills: '0.1.0' };
+export const selectedPluginVersions: Record<keyof typeof entries, string> = { documents: '0.4.7', files: '0.5.1', r: '0.4.1', requirements: '0.4.0', tables: '0.5.4', media: '0.4.0', charts: '0.4.1', annotations: '0.5.5', agent: '0.4.34', console: '0.3.0', kernel: '0.5.1', figures: '0.5.2', skills: '0.1.0' };
 export const pluginIds = Object.keys(entries) as PluginId[];
 type Modules = { [K in PluginId]: Awaited<ReturnType<typeof entries[K]>> };
 export interface PluginConfig {
@@ -206,7 +206,7 @@ export class ProjectPlugins {
     const c = assembly.config;
     const documents = assembly.optional('documents'), files = assembly.optional('files'), tables = assembly.optional('tables'), charts = assembly.optional('charts'), media = assembly.optional('media'), r = assembly.optional('r'), agent = assembly.optional('agent'), annotations = assembly.optional('annotations');
     const sources = assembly.sourceFolders.get(projectId), paths = sources?.length && files ? new files.ProjectPaths(root, sources) : undefined;
-    if (documents) this.documents = new documents.Documents(root, c.documents, paths);
+    if (documents) this.documents = new documents.Documents(root, { maxBufferBytes: 4 * 1024 * 1024, ...c.documents }, paths);
     if (files) {
       const validators: DeclarationValidator[] = [tables?.declarationValidator, media?.declarationValidator, r?.declarationValidator].filter((v): v is DeclarationValidator => !!v);
       this.files = new files.Files(root, projectId, only(files.fileLimits, c.resources), validators, paths);

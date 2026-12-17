@@ -1,5 +1,5 @@
-/* Rho theme presets: 4 palettes (Sage, Warm Paper, Graphite, Obsidian) × Light & Dark schemes.
- * Default light tokens live in web/theme.css :root (Sage Light); this sheet defines every
+/* Rho theme presets: 5 palettes (Ink, Sage, Warm Paper, Graphite, Obsidian) × Light & Dark schemes.
+ * Fallback light tokens live in web/theme.css :root (Sage Light); this sheet defines every
  * dark scheme and alternative preset, plus theme-calibrated surfaces for grid crosshairs,
  * sticky notes, shadows, and embedded plugin views. */
 
@@ -612,4 +612,100 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Ink keeps the document neutral. Selection, confirmation and warnings have separate hues. */
+:root[data-rho-theme="ink"][data-rho-scheme="light"] {
+  --color-chrome: #f5f6f9;
+  --color-chrome-hover: #eaebf1;
+  --color-chrome-pressed: #e3e5ed;
+  --color-canvas: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #fafbfc;
+  --color-well: #f4f5f8;
+  --color-table-odd: #fbfbfd;
+  --color-ink: #20212b;
+  --color-muted: #505260;
+  --color-meta: #676a79;
+  --color-hairline: #e2e3eb;
+  --color-divider: #eeeff3;
+  --color-control-border: #d8d9e1;
+  --color-hairline-strong: #b6b8c7;
+  --color-hover: #f2f3f7;
+  --color-selected: #eae8fc;
+  --color-pressed: #e0dff2;
+  --color-accent: #5046c8;
+  --color-accent-hover: #4138ac;
+  --color-accent-strong: #453aac;
+  --color-accent-soft: #f0effe;
+  --color-accent-line: #d6d2f6;
+  --color-on-accent: #ffffff;
+  --color-verified: #168361;
+  --color-verified-text: #106948;
+  --color-verified-soft: #e2f5eb;
+  --color-offline: #747683;
+  --color-failed: #bf3742;
+  --color-failed-strong: #962635;
+  --color-failed-soft: #fdf0f1;
+  --color-failed-line: #f1c1c7;
+  --color-amber: #a96210;
+  --color-amber-text: #80510e;
+  --color-amber-soft: #fef6e7;
+  --color-amber-line: #f2deb7;
+  --color-dot-grid: #dfe0ea;
+  --color-edge: #a4a7b8;
+  --color-edge-flow: #7473b6;
+  --color-edge-observed: #6887ad;
+  --color-edge-declared: #b77835;
+  --color-surface-glass: color-mix(in srgb, var(--color-surface) 96%, transparent);
+  --color-backdrop: rgba(19, 19, 32, .32);
+  --color-shadow-sm: 0 1px 2px rgb(27 29 58 / 5%);
+  --color-shadow-md: 0 10px 34px rgb(27 29 58 / 12%), 0 2px 6px rgb(27 29 58 / 5%);
+  --color-shadow-lg: 0 22px 70px rgb(27 29 58 / 19%);
+}
+
+:root[data-rho-theme="ink"][data-rho-scheme="dark"] {
+  --color-chrome: #141419;
+  --color-chrome-hover: #26272f;
+  --color-chrome-pressed: #30303b;
+  --color-canvas: #16171c;
+  --color-surface: #1b1c22;
+  --color-surface-subtle: #202128;
+  --color-well: #24252d;
+  --color-table-odd: #1e1f26;
+  --color-ink: #eeeef4;
+  --color-muted: #c2c3d0;
+  --color-meta: #9c9eaf;
+  --color-hairline: #33343e;
+  --color-divider: #2a2b34;
+  --color-control-border: #41424e;
+  --color-hairline-strong: #51535f;
+  --color-hover: #282933;
+  --color-selected: #33324f;
+  --color-pressed: #3e3b59;
+  --color-accent: #aba6ff;
+  --color-accent-hover: #bbb7ff;
+  --color-accent-strong: #c6c2ff;
+  --color-accent-soft: #302e4a;
+  --color-accent-line: #514e80;
+  --color-on-accent: #171529;
+  --color-verified: #61cba0;
+  --color-verified-text: #81d8b6;
+  --color-verified-soft: #1b382f;
+  --color-offline: #999cad;
+  --color-failed: #f78c93;
+  --color-failed-strong: #f9afb6;
+  --color-failed-soft: #41262b;
+  --color-failed-line: #773940;
+  --color-amber: #e7b369;
+  --color-amber-text: #efbf7e;
+  --color-amber-soft: #382e22;
+  --color-amber-line: #614828;
+  --color-dot-grid: #33343e;
+  --color-edge: #6d6d80;
+  --color-edge-flow: #9e9adc;
+  --color-edge-observed: #74a8d6;
+  --color-edge-declared: #cf9c61;
+  --color-surface-glass: color-mix(in srgb, var(--color-surface) 96%, transparent);
+  --color-backdrop: rgba(19, 19, 32, .32);
 }

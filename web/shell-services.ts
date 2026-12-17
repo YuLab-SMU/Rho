@@ -60,14 +60,24 @@ export const ShellContext = createContext<ShellServices | undefined>(undefined);
 // Read through `current` so the services stay one object while the project changes.
 export function shellServices(
   client: BrowserClient,
-  current: () => { snapshot: WorkspaceSnapshot | null; files: Entry[] },
+  current: () => { snapshot: WorkspaceSnapshot | null; files: Entry[]; notes?: string },
   openPath: (path: string) => void,
   openReview?: ShellServices['openReview'],
   askFigure?: (ask: FigureAsk) => void,
   openFigureTable?: (dataset: FigureTableDataset) => void,
   compareStaleClaim?: ShellServices['compareStaleClaim'],
 ): ShellServices {
+  // Retain only the 64 most recently read locations. Older documents reopen at the top.
+  const positions = new Map<string, number>();
   return {
+    readingPosition(key, top) {
+      if (top !== undefined && Number.isFinite(top) && top >= 0) {
+        positions.delete(key);
+        positions.set(key, top);
+        if (positions.size > 64) positions.delete(positions.keys().next().value!);
+      }
+      return positions.get(key) ?? 0;
+    },
     // A page that does not say who kept a selection (the answer board, a file) names them as the
     // Notebook does: you, or the Agent of the conversation whose principal it is.
     figure: slot => createElement(LinkedFigure, { author: by => {
@@ -77,6 +87,7 @@ export function shellServices(
     }, ...slot, onAsk: askFigure, onOpenTable: openFigureTable }),
     openPath, openReview, compareStaleClaim,
     projectFiles: () => current().files,
+    projectNotes: () => current().notes ?? '',
     imageUrl(path) {
       const { snapshot, files } = current(), file = files.find(f => f.path === path);
       return snapshot ? readImage(client, snapshot, { path, bytes: file?.bytes ?? null, modifiedAt: file?.modifiedAt ?? null }) : Promise.resolve(null);

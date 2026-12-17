@@ -198,6 +198,22 @@ function placed(current: { rootId?: string; nodes?: unknown[] } | null, view: No
 // Writes to one workspace go one at a time, each against the version the last one left.
 const queues = new Map<string, Promise<unknown>>();
 export interface FilePlacement { compositionId: string; viewId: string; existing: boolean }
+// This explicit comparison starts in a new workspace. A concurrent first view
+// wins the version check. Never replace someone's arrangement on a stale retry.
+export async function openReportPair(client: BrowserClient, snapshot: WorkspaceSnapshot, compositionId: string, report: string, source: string) {
+  const left = await viewFor(client, snapshot, report), right = await viewFor(client, snapshot, source);
+  if (!left || !right || left.node.id === right.node.id) throw new Error('Open each file separately to inspect it.');
+  const nodes: Node[] = [
+    { kind: 'group', id: 'pair', children: ['report', 'source'], presentation: { mode: 'split', axis: 'horizontal', weights: [1, 1] } },
+    { kind: 'group', id: 'report', children: [left.node.id] },
+    { kind: 'group', id: 'source', children: [right.node.id] },
+    left.node, right.node,
+  ];
+  await client.call('composition.apply', { projectId: snapshot.project.id, compositionId, expectedVersion: 0,
+    changeId: 'read-' + crypto.randomUUID(), operations: [{ op: 'replace', rootId: 'pair', nodes }] } as never);
+  return left.node.id;
+}
+
 export function openInWorkspace(client: BrowserClient, snapshot: WorkspaceSnapshot, compositionId: string, target: string | ResourceTarget, into?: string): Promise<FilePlacement | null> {
   const key = snapshot.project.id + '/' + compositionId;
   const run = (queues.get(key) ?? Promise.resolve()).catch(() => undefined).then(async () => {

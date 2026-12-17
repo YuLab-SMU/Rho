@@ -9,7 +9,7 @@ import { FloatingMenu, MenuItems, under, type MenuItem, type MenuPoint } from '.
 
 type Tabs = Extract<Region, { kind: 'tabs' }>;
 // `name` is the tab's accessible name where its drawn title is laid out in parts.
-export interface TabRender { title: (id: string) => ReactNode; icon?: (id: string) => ReactNode; label: (id: string) => string; name?: (id: string) => string; container: (id: string) => HTMLElement }
+export interface TabRender { focused?: string; title: (id: string) => ReactNode; icon?: (id: string) => ReactNode; label: (id: string) => string; name?: (id: string) => string; container: (id: string) => HTMLElement }
 // What the person can do with a group's tabs besides choosing one: close a tab, open its menu,
 // rename a tab in place, add a view into the group, maximize the group, and move the whole group by its empty strip.
 export interface TabTools { close?: (id: string) => void; rename?: (id: string, nextTitle: string) => void; canRename?: (id: string) => boolean; menu?: (id: string) => MenuItem[]; add?: () => ReactNode; movable?: boolean; maximized?: boolean; onMaximize?: () => void; popOut?: (id: string) => void; popOutLabel?: string; dockBack?: (id: string) => void }
@@ -66,7 +66,17 @@ export function useTabOverflow(ref: RefObject<HTMLElement | null>, selected: str
       if (start || end) list.dataset.overflow = start && end ? 'both' : start ? 'start' : 'end'; else delete list.dataset.overflow;
       setOverflowing(start || end);
     };
+    // Opening a side panel can push the current filename out of view without a tab
+    // change. Only move this strip on selection or resize, never the parent page.
+    const reveal = () => {
+      const tab = list.querySelector('[aria-selected="true"]')?.closest('.shell-tab');
+      if (!tab || !list.clientWidth) return;
+      const item = tab.getBoundingClientRect(), area = list.getBoundingClientRect();
+      if (item.left < area.left || item.width > area.width) list.scrollLeft += item.left - area.left;
+      else if (item.right > area.right) list.scrollLeft += item.right - area.right;
+    };
     const update = () => {
+      reveal();
       measure();
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(measure);
@@ -78,7 +88,6 @@ export function useTabOverflow(ref: RefObject<HTMLElement | null>, selected: str
     const settleTimer = setTimeout(measure, 240);
     return () => { cancelAnimationFrame(raf); clearTimeout(settleTimer); resized.disconnect(); changed.disconnect(); list.removeEventListener('scroll', measure); };
   }, [ref, shown, selected]);
-  useEffect(() => { ref.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [ref, selected]);
   return overflowing;
 }
 
@@ -300,7 +309,7 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
   // The strip beside the tabs carries the whole group: drag it to move the group, double-click
   // it to maximize the group or bring the others back.
   const movable = !!drag && !!tools?.movable;
-  return <section className="shell-group" data-group={group.id} data-dragging={self ? '' : undefined} data-maximized={tools?.maximized ? '' : undefined}>
+  return <section className="shell-group" data-group={group.id} data-focused={render.focused === selected || undefined} data-dragging={self ? '' : undefined} data-maximized={tools?.maximized ? '' : undefined}>
     <div className="shell-tabbar">
       <div className="shell-tabstrip" data-tabstrip-group={group.id} style={{ '--tabs': group.views.length } as CSSProperties} data-drop={here?.zone === 'tab' && here.before === null ? 'end' : undefined}>
         <div

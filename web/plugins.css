@@ -1,17 +1,17 @@
 .plugin-page { display: flex; flex-direction: column; gap: 32px; }
 .plugin-page-heading p { margin-top: 8px; color: var(--color-meta); max-width: 620px; }
 .plugin-group { display: flex; flex-direction: column; gap: 14px; }
-.plugin-group > h2 { font-size: 13px; color: var(--color-meta); font-weight: 500; }
-.plugin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
-/* A card leads with the view itself, then the name and the ways the plugin is reached. */
-.plugin-card { display: flex; flex-direction: column; align-items: stretch; min-height: 0; padding: 0; gap: 0; overflow: hidden; text-align: left; border: 1px solid var(--color-hairline); border-radius: 12px; font-weight: 400; background: var(--color-surface); }
-.plugin-card:hover { background: var(--color-surface); border-color: var(--color-hairline-strong); box-shadow: 0 1px 2px rgba(32, 41, 39, .06); }
-.plugin-card:active { background: var(--color-surface); }
-.plugin-card-figure { position: relative; display: block; aspect-ratio: 16 / 10; background: var(--color-well); border-bottom: 1px solid var(--color-hairline); overflow: hidden; }
-/* A little larger than fit, from the top left, so a view's text and marks read at card size. */
-.plugin-card-figure img { display: block; width: 130%; max-width: none; height: auto; }
-.plugin-card-nofigure { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; color: var(--color-meta); font-size: 12px; text-align: center; }
-.plugin-card-body { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 16px; min-width: 0; overflow-wrap: anywhere; }
+.plugin-group > h2 { font-size: 15px; font-weight: 590; }
+.plugin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px),1fr)); gap: 0 32px; }
+.plugin-grid .plugin-card { display: flex; align-items: flex-start; justify-content: flex-start; background: transparent; min-height: 0; padding: 16px 8px; gap: 14px; text-align: left; border: none; border-radius: 0; border-top: 1px solid var(--color-divider); }
+.plugin-card:hover { background: var(--color-hover); }
+.plugin-card > svg { flex: none; color: var(--color-meta); margin-block: auto; }
+.plugin-card > .plugin-symbol { flex: none; width: 40px; height: 40px; border-radius: 10px; }
+.plugin-card-figure { display: block; width: 25%; max-width: 140px; aspect-ratio: 16 / 10; background: var(--color-well); border: 1px solid var(--color-hairline); border-radius: 6px; overflow: hidden; }
+.plugin-card-figure img { display: block; width: 100%; }
+.plugin-card-body { display: flex; flex: 1; flex-direction: column; gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.plugin-access { font-size: 12.5px; font-weight: 450; line-height: 1.4; color: var(--color-muted); }
+.plugin-card:hover > svg, .plugin-card:focus-visible > svg { color: var(--color-accent-strong); }
 .plugin-card-head { display: flex; align-items: center; gap: 9px; min-width: 0; }
 .plugin-card-head strong { font-size: 15px; }
 .plugin-match { color: var(--color-accent-strong); font-size: 13px; font-weight: 500; line-height: 1.45; }
@@ -29,7 +29,6 @@
 .plugin-kind-cli svg, .plugin-kind-cli .plugin-kind-count { color: inherit; }
 .plugin-kind-detail { font-weight: 400; color: var(--color-meta); }
 .plugin-kind-detail::before { content: '·'; margin-right: 5px; }
-.plugin-detail > .plugin-kinds { margin-top: -12px; }
 .plugin-symbol { width: 42px; height: 42px; flex: none; display: grid; place-content: center; border-radius: 10px; color: var(--color-accent); background: var(--color-accent-soft); }
 .plugin-symbol.large { width: 56px; height: 56px; border-radius: 14px; }
 .plugin-symbol.large svg { width: 28px; height: 28px; }
@@ -40,7 +39,7 @@
 .plugin-tagline, .plugin-card-state { color: var(--color-meta); font-size: 12px; line-height: 1.5; }
 .plugin-card.absent { opacity: .75; }
 .plugin-back { align-self: flex-start; padding: 3px 0; border: 0; background: transparent; color: var(--color-accent); }
-.plugin-detail { max-width: 960px; }
+.plugin-detail { max-width: 960px; gap: 22px; }
 .plugin-detail-heading { display: flex; gap: 20px; align-items: center; }
 .plugin-detail-title { display: flex; align-items: center; flex: 1; justify-content: space-between; gap: 16px; }
 .plugin-detail-title .plugin-tagline { font-size: 14px; margin-top: 5px; }
@@ -98,8 +97,9 @@
 .plugin-search { display: grid; gap: 8px; max-width: 620px; }
 .plugin-search label { font-size: 13px; font-weight: 500; }
 .plugin-search input { width: 100%; min-width: 0; padding: 11px 12px; border: 1px solid var(--color-hairline); border-radius: 7px; background: var(--color-surface); color: inherit; font: inherit; }
-.plugin-sections { display: flex; flex-wrap: wrap; gap: 10px; }
-.plugin-sections button { gap: 14px; font-size: 13px; }
+.plugin-sections { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 0 8px; border-bottom: 1px solid var(--color-hairline); }
+.plugin-sections button { gap: 8px; font-size: 13px; padding: 4px 9px; color: var(--color-accent-strong); border: 0; background: transparent; }
+.plugin-sections button:hover { background: var(--color-selected); }
 .plugin-sections strong { font-weight: 500; color: var(--color-meta); }
 .plugin-section-note, .plugin-empty { margin-top: 12px; color: var(--color-meta); font-size: 13px; line-height: 1.7; }
 .plugin-skills li.plugin-skill { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
@@ -134,7 +134,6 @@
   .plugin-view-figure { width: 100%; }
   .plugin-view-actions { width: 100%; flex-direction: row; align-items: center; justify-content: space-between; }
   .plugin-view-live-body { height: 420px; }
-  .plugin-detail > .plugin-kinds { margin-top: 0; }
   .plugin-skill-heading { flex-wrap: wrap; }
   .plugin-skill-heading .plugin-entry-copy { flex-basis: calc(100% - 30px); }
   .extension-entry { align-items: flex-start; flex-direction: column; }
@@ -192,3 +191,7 @@
 .extension-development { line-height: 1.7; font-size: 13px; color: var(--color-muted); }
 .extension-development p { margin: 8px 0; }
 @media (max-width: 560px) { .plugin-install > div { flex-direction: column; } .extension-list article { padding: 14px; } .extension-head { align-items: flex-start; } .extension-entry { flex-wrap: wrap; } .extension-entry button { width: 100%; } }
+
+.shell-view .runtime-extension-view { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.shell-view .runtime-extension-view .extension-view { flex: 1; min-height: 0; }
+.shell-view .runtime-extension-view iframe { height: 100% !important; transition: none; }

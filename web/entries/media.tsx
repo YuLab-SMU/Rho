@@ -1,3 +1,4 @@
+import { notesMeaning } from '../../src/notes-meaning.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { MediaView } from '@rho-workspace/plugin-media/ui';
@@ -348,16 +349,22 @@ function Media(props: UiViewProps) {
   }, [props.client, props.projectId, props.snapshot.cursor, props.active, canReadFigure, canReadKernel, hasFigureSidecar, sha256, mediaPath]);
 
   const isBoundFigure = Boolean(sha256 && binding?.sha256 === sha256 && binding.bound);
-  const siblingLink = useMemo(() => {
-    if (isPdf || isBoundFigure || !props.shell?.openPath) return null;
-    const files = [...(props.shell.projectFiles?.() ?? [])].sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
-    const folder = mediaPath && mediaPath.includes('/') ? mediaPath.slice(0, mediaPath.lastIndexOf('/')) : '';
-    const sameFolderCsv = files.find(f => /\.csv$/i.test(f.path) && (!folder || f.path.startsWith(folder + '/')));
-    if (sameFolderCsv) return { path: sameFolderCsv.path, label: sameFolderCsv.path.split('/').at(-1) ?? sameFolderCsv.path };
-    const anyScript = files.find(f => /\.(R|r|py)$/i.test(f.path));
-    if (anyScript) return { path: anyScript.path, label: anyScript.path.split('/').at(-1) ?? anyScript.path };
-    return null;
-  }, [isPdf, isBoundFigure, mediaPath, props.shell]);
+  const related = useRef<HTMLDialogElement>(null);
+  const [choices, setChoices] = useState<{ path: string; basis: string }[]>([]);
+  function showFiles() {
+    if (!mediaPath || !props.shell?.openPath) return;
+    const sections = notesMeaning(props.shell.projectNotes?.() ?? '').filter(section =>
+      section.statements.some(s => s.links.includes(mediaPath)));
+    const mentioned = new Set(sections.flatMap(section => section.statements.flatMap(s => s.links)));
+    const folder = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
+    const files = (props.shell.projectFiles?.() ?? []).filter(f => /\.(csv|r|py|qmd|rmd)$/i.test(f.path));
+    setChoices([
+      ...files.filter(f => mentioned.has(f.path)).map(f => ({ path: f.path, basis: 'Same section in project notes' })),
+      ...files.filter(f => !mentioned.has(f.path) && folder(f.path) === folder(mediaPath)).map(f => ({ path: f.path, basis: 'Same folder' })),
+      ...files.filter(f => !mentioned.has(f.path) && folder(f.path) !== folder(mediaPath)).map(f => ({ path: f.path, basis: 'Elsewhere in the project' })),
+    ]);
+    related.current?.showModal();
+  }
 
   const figure = props.active && props.shell?.figure && isBoundFigure && !original && sha256
     ? props.shell.figure({
@@ -376,6 +383,17 @@ function Media(props: UiViewProps) {
 
   return (
     <div className="rho-sticky-layer">
+      <dialog className="media-sources" ref={related} aria-label="Find tables and code">
+        <div><h2>Tables and code</h2><button onClick={() => related.current?.close()} aria-label="Close file choices"><Icon name="close" size={16} /></button></div>
+        <p>These are places to check. No row link to {mediaPath} has been verified.</p>
+        {!choices.length && <p>No CSV tables or scripts in the current project listing.</p>}
+        {choices.map(({ path, basis }, index) => <div key={path} className="media-choice">
+          {choices[index - 1]?.basis !== basis && <h3>{basis}</h3>}
+          <button onClick={() => { related.current?.close(); props.shell?.openPath?.(path); }}>
+            <Icon name={/\.csv$/i.test(path) ? 'table' : 'code'} size={16} />{path}
+          </button>
+        </div>)}
+      </dialog>
       {props.headerTarget && !isPdf && (size || canAnnotate || (!isBoundFigure && binding !== null)) && createPortal(
         <span className="media-controls">
           {!isBoundFigure && (
@@ -383,17 +401,10 @@ function Media(props: UiViewProps) {
               Static image · not row-bound
             </span>
           )}
-          {siblingLink && props.shell?.openPath && (
-            <button
-              type="button"
-              className="rho-view-notes-btn"
-              title={`Open ${siblingLink.path}`}
-              onClick={() => props.shell?.openPath?.(siblingLink.path)}
-            >
-              <Icon name="table" size={12} />
-              <span>{siblingLink.label}</span>
-            </button>
-          )}
+          {!isBoundFigure && mediaPath && props.shell?.openPath &&
+            <button type="button" className="rho-view-notes-btn" aria-haspopup="dialog" onClick={showFiles}>
+              <Icon name="table" size={12} />Find tables &amp; code
+            </button>}
           {size && <span className="media-size">{size.width} × {size.height}</span>}
           {size && (
             <span className="segmented" role="group" aria-label="Figure size">

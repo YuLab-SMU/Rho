@@ -114,6 +114,18 @@ const shortGroupLabel: Record<SourceRow, string> = {
   workflows: 'Workflows', reports: 'Reports', references: 'References', environment: 'Env', manuscript: 'Manuscript',
 };
 
+function CopyPath({ path }: { path: string }) {
+  const [result, setResult] = useState('');
+  return <button className="file-copy" aria-label={'Copy path ' + path} title={result || 'Copy project path'}
+    onClick={async () => {
+      try { await navigator.clipboard.writeText(path); setResult('Path copied'); }
+      catch { setResult('Could not copy the path'); }
+    }} onBlur={() => setResult('')}>
+    <Icon name={result === 'Path copied' ? 'check' : 'copy'} size={13} />
+    <span className="visually-hidden" role="status">{result}</span>
+  </button>;
+}
+
 // The project's folders as a file explorer with built-in auto-group filters (Data, Code, Results,
 // Notes…), so browsing by folder or by type stays in one Files view instead of spawning separate tabs.
 export function FilesView({ client, snapshot }: { client: BrowserClient; snapshot: WorkspaceSnapshot }) {
@@ -186,6 +198,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
           <span className="files-size">{entry.kind === 'file' ? size(entry.bytes) : ''}</span>
           <span className="files-when">{day(entry.modifiedAt)}</span>
         </button>
+        {entry.kind === 'file' && <CopyPath path={entry.path} />}
         {open && <ul role="group">{rows(entry.path, depth + 1, new Set([...ancestors, entry.path]))}</ul>}
       </li>);
     }
@@ -211,7 +224,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
         <span className="files-name">{item.name}{made && <small>{item.folder}</small>}</span>
         <span className="files-size">{item.resource ? 'Result' : item.bytes !== null ? size(item.bytes) : ''}</span>
         <span className="files-when">{day(modified.get(item.path))}</span>
-      </button></li>)}</ul>
+      </button><CopyPath path={item.path} /></li>)}</ul>
     </section>)}</div>;
   })();
   return <div className="tool-pane tool-files">
@@ -237,7 +250,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
       {found.map(file => <li key={file.path}><button className="files-row" style={{ paddingLeft: 8 }} title={file.path} onClick={() => tools.open(file.path)}>
         <span className="files-twisty" aria-hidden="true" /><Icon name={entryIcon(file)} size={15} stroke={1.7} />
         <span className="files-name">{file.name}<small>{folderName(file.path, snapshot.project)}</small></span><span className="files-size">{size(file.bytes)}</span><span className="files-when">{day(file.modifiedAt)}</span>
-      </button></li>)}
+      </button><CopyPath path={file.path} /></li>)}
       {!found.length && <li className="files-note">{tools.files.reading && !tools.files.readAt ? 'Reading the project folders…' : 'No file name has “' + query.trim() + '”.'}</li>}
       {found.length === filesLimits.matches && <li className="files-note">The first {filesLimits.matches} are shown.</li>}
       {tools.files.truncated && <li className="files-note">Deeper folders were not read; open them below to look inside.</li>}

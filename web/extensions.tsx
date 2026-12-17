@@ -8,6 +8,10 @@ import type { ExtensionMarket } from '../src/extension-markets.js';
 import { ExtensionMarkets } from './extension-markets.js';
 import { buildIframeVisualProbeSnippet, registerVisualFrameProbe, type VisualFrameProbeResult } from './visual-bridge.js';
 
+// Keep only a short view-mode name in this browser client. No persisted plugin
+// data, grants or operations. The oldest mode is forgotten after 32 entries.
+const modes = new WeakMap<BrowserClient, Map<string, string>>();
+
 // The frame shares no origin, storage or credentials with the application. Its
 // only application entry is its own plugin's declared operations at this digest.
 export function ExtensionView({ client, projectId, plugin, viewId }: { client: BrowserClient; projectId: string; plugin: InstalledExtension; viewId: string }) {
@@ -21,10 +25,14 @@ export function ExtensionView({ client, projectId, plugin, viewId }: { client: B
   }, [client, projectId, plugin.id, plugin.digest, viewId, attempt]);
   useEffect(() => {
     if (!html) return;
-    const token = crypto.randomUUID(); let active = true, initialized = false, pending = 0;
+    // Reattaching a detached pane creates a fresh frame window. Send the page once
+    // to each fresh window, and never route replies from the old instance to it.
+    const token = crypto.randomUUID(); let active = true, initialized: Window | null = null, pending = 0;
     const visualProbes = new Map<string, (report: VisualFrameProbeResult) => void>();
     const probeSnippet = buildIframeVisualProbeSnippet(JSON.stringify(token));
-    const bridge = `<script>(()=>{const token=${JSON.stringify(token)},waiting=new Map();let next=0;window.rho={call:(operation,input={},changeId=crypto.randomUUID())=>new Promise((resolve,reject)=>{const id=++next,timer=setTimeout(()=>{waiting.delete(id);reject(new Error('No reply received. Keep changeId '+changeId+' and observe the original invocation.'))},60000);waiting.set(id,{resolve,reject,timer});parent.postMessage({type:'rho-plugin-call',token,id,operation,input,changeId},'*')})};addEventListener('message',event=>{if(event.source!==parent||event.data?.token!==token||event.data?.type!=='rho-plugin-reply')return;const p=waiting.get(event.data.id);if(!p)return;waiting.delete(event.data.id);clearTimeout(p.timer);event.data.error?p.reject(new Error(event.data.error)):p.resolve(event.data.value)});const size=()=>parent.postMessage({type:'rho-plugin-size',token,height:document.documentElement.scrollHeight},'*');addEventListener('load',size);new ResizeObserver(size).observe(document.documentElement);${probeSnippet}})();<\/script>`;
+    const modeKey = JSON.stringify([projectId, plugin.id, plugin.digest, viewId]);
+    const mode = () => JSON.stringify(modes.get(client)?.get(modeKey) ?? '');
+    const bridge = () => `<script>(()=>{const token=${JSON.stringify(token)},waiting=new Map();let next=0;window.rho={viewMode:${mode()},rememberMode:value=>parent.postMessage({type:'rho-view-mode',token,value},'*'),call:(operation,input={},changeId=crypto.randomUUID())=>new Promise((resolve,reject)=>{const id=++next,timer=setTimeout(()=>{waiting.delete(id);reject(new Error('No reply received. Keep changeId '+changeId+' and observe the original invocation.'))},60000);waiting.set(id,{resolve,reject,timer});parent.postMessage({type:'rho-plugin-call',token,id,operation,input,changeId},'*')})};addEventListener('message',event=>{if(event.source!==parent||event.data?.token!==token||event.data?.type!=='rho-plugin-reply')return;const p=waiting.get(event.data.id);if(!p)return;waiting.delete(event.data.id);clearTimeout(p.timer);event.data.error?p.reject(new Error(event.data.error)):p.resolve(event.data.value)});const size=()=>parent.postMessage({type:'rho-plugin-size',token,height:document.documentElement.scrollHeight},'*');addEventListener('load',size);new ResizeObserver(size).observe(document.documentElement);${probeSnippet}})();<\/script>`;
     const unregisterProbe = registerVisualFrameProbe(frame.current, (timeoutMs: number) => new Promise<VisualFrameProbeResult>(resolve => {
       if (!active || !frame.current?.contentWindow || !initialized) { resolve({ state: 'unbridged' }); return; }
       const probeId = crypto.randomUUID();
@@ -34,8 +42,15 @@ export function ExtensionView({ client, projectId, plugin, viewId }: { client: B
     }));
     const message = async (event: MessageEvent) => {
       if (!active || event.source !== frame.current?.contentWindow) return;
-      if (event.data?.type === 'rho-html-ready' && !initialized) { initialized = true; frame.current?.contentWindow?.postMessage({ type: 'rho-html-page', html: /<head[\s>]/i.test(html) ? html.replace(/<head[^>]*>/i, match => match + bridge) : bridge + html }, '*'); return; }
+      if (event.data?.type === 'rho-html-ready' && initialized !== event.source) { initialized = frame.current.contentWindow; frame.current?.contentWindow?.postMessage({ type: 'rho-html-page', html: /<head[\s>]/i.test(html) ? html.replace(/<head[^>]*>/i, match => match + bridge()) : bridge() + html }, '*'); return; }
       const data = event.data;
+      if (data?.type === 'rho-view-mode' && data.token === token && typeof data.value === 'string' && /^[a-z0-9_-]{1,48}$/i.test(data.value)) {
+        const saved = modes.get(client) ?? new Map<string, string>();
+        saved.delete(modeKey); saved.set(modeKey, data.value);
+        if (saved.size > 32) saved.delete(saved.keys().next().value!);
+        modes.set(client, saved);
+        return;
+      }
       if (data?.type === 'rho-visual-report' && data.token === token && typeof data.probeId === 'string') {
         const done = visualProbes.get(data.probeId);
         if (done) { visualProbes.delete(data.probeId); done(data.report ?? { state: 'ok' }); }
@@ -43,7 +58,7 @@ export function ExtensionView({ client, projectId, plugin, viewId }: { client: B
       }
       if (data?.type === 'rho-plugin-size' && data.token === token) { const wanted = Math.ceil(Number(data.height)); if (Number.isFinite(wanted)) setHeight(Math.min(900, Math.max(200, wanted))); return; }
       if (data?.type !== 'rho-plugin-call' || data.token !== token) return;
-      const reply = (result: object) => { if (active) frame.current?.contentWindow?.postMessage({ type: 'rho-plugin-reply', token, id: data.id, ...result }, '*'); };
+      const reply = (result: object) => { if (active && event.source === frame.current?.contentWindow) frame.current?.contentWindow?.postMessage({ type: 'rho-plugin-reply', token, id: data.id, ...result }, '*'); };
       if (pending >= 4) { reply({ error: 'This view already has four pending calls. Wait for one to finish.' }); return; }
       pending++;
       try { const value = await client.call('extension.call', { projectId, pluginId: plugin.id, expectedDigest: plugin.digest, operation: data.operation, input: data.input, changeId: data.changeId }); reply({ value }); }

@@ -67,6 +67,12 @@ async function episode(browser, limited) {
     const file = name => page.locator('.files-row[title="' + name + '"]').first();
     await file('说明.md').click();
     await file('weekly.csv').click();
+    // Three columns no longer fit at this width. Let the new file come forward
+    // before requesting the narrow Files panel beside it.
+    await expect(page.getByRole('tab', { name: 'weekly.csv', exact: true })).toHaveAttribute('aria-selected', 'true');
+    await expect(button('Tabs')).toHaveAttribute('aria-pressed', 'true');
+    await button('Split view').click();
+    await expect(button('Split view')).toHaveAttribute('aria-pressed', 'true');
     const filter = page.locator('.tool-files .tool-search input').first();
     const type = page.getByRole('combobox', { name: 'Filter files by type' });
     await expect(type).toBeVisible();
@@ -107,7 +113,15 @@ async function episode(browser, limited) {
     await page.keyboard.insertText(question);
     await expect(button('Keep question')).toBeEnabled();
     await first.click();
+    const resultSearch = page.getByRole('searchbox', { name: 'Find a result' });
+    await resultSearch.fill('missing-file');
+    await expect(results).toHaveCount(0);
+    await expect(page.locator('.review-search')).toContainText('No matches');
+    await resultSearch.fill('WEEKLY');
+    await expect(results).toHaveCount(1);
+    await expect(second).toBeVisible();
     await expect(editor).toHaveText(question);
+    await resultSearch.fill('');
     await second.click();
     await expect(second).toHaveAttribute('aria-pressed', 'true');
     await expect(first).toHaveAttribute('aria-pressed', 'false');

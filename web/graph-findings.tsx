@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { changedFields, literalAssignment } from '../src/graph-findings.js';
@@ -12,6 +12,7 @@ import './graph-findings.css';
 
 type Project = { client: BrowserClient; snapshot: WorkspaceSnapshot };
 type Props = Project & {
+  modes: ReactNode;
   layers: WorkLayers; lines: WorkNode[];
   lineId: string; claimId: string;
   onLine: (id: string) => void; onClaim: (id: string) => void;
@@ -149,7 +150,7 @@ function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim
   </div>;
 }
 
-export function Findings({ client, snapshot, layers, lines, lineId, claimId, onLine, onClaim, onReview, onTrace }: Props) {
+export function Findings({ modes, client, snapshot, layers, lines, lineId, claimId, onLine, onClaim, onReview, onTrace }: Props) {
   const ids = new Set(layers.claims.map(c => c.line));
   const choices = lines.filter(line => ids.has(line.id)).sort((a, b) => b.end - a.end);
   const line = choices.find(item => item.id === lineId) ?? choices[0]!;
@@ -186,9 +187,13 @@ export function Findings({ client, snapshot, layers, lines, lineId, claimId, onL
   return <div className="findings-scroll">
     <div className="findings-page">
       <header>
-        {choices.length > 1 && <select aria-label="Line of work" value={line.id} onChange={e => onLine(e.target.value)}>
-          {choices.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
-        </select>}
+        <div className="findings-head">
+          {modes}
+          {choices.length > 1 && <select aria-label="Line of work" value={line.id} onChange={e => onLine(e.target.value)}>
+            {choices.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+          </select>}
+          <span>From project notes</span>
+        </div>
         <div className="finding-kicker">{question ? 'Question' : 'Line of work'}</div>
         <h2>{clean(question?.text || line.title)}</h2>
       </header>

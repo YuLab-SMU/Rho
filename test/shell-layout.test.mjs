@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { regions, viewOrder, groupOf, resize } from '../dist/shell-layout.js';
+import { readingColumns, regions, viewOrder, groupOf, resize } from '../dist/shell-layout.js';
 
 const view = id => ({ id, kind: 'view', component: 'rho.editor', version: '0.2.0', props: { title: id }, bindings: {} });
 const layout = (nodes, extra = []) => ({ compositionId: 'c', version: 1, rootId: 'root', nodes, views: [...nodes.filter(n => n.kind === 'view'), ...extra].map(({ kind, ...v }) => v) });
@@ -40,4 +40,13 @@ test('resizing moves one divider and keeps both neighbours above the floor', () 
   assert.deepEqual(resize([1, 1, 2], 0, 0.1).map(x => Math.round(x * 100) / 100), [1.4, 0.6, 2]);
   const squeezed = resize([1, 1], 0, 0.9);
   assert.ok(squeezed[1] >= 0.24 - 1e-9 && Math.abs(squeezed[0] + squeezed[1] - 2) < 1e-9);
+});
+
+test('reading mode counts parallel columns, not stacked panes or tabs', () => {
+  const tabs = { kind: 'tabs', id: 'files', views: ['table', 'chart'] };
+  const stack = { kind: 'split', axis: 'vertical', children: [tabs, tabs] };
+  const row = { kind: 'split', axis: 'horizontal', children: [stack, tabs, tabs] };
+  assert.equal(readingColumns(stack), 1);
+  assert.equal(readingColumns(row), 3);
+  assert.equal(readingColumns({ ...stack, children: [row, stack] }), 3);
 });

@@ -918,13 +918,10 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     <button aria-pressed={!reading} onClick={() => setShowMap(true)}>Activity map</button>
   </div>;
   if (reading) return <section className="graph-page" aria-labelledby="graph-title">
-    <header className="graph-head findings-head">
-      <h1 id="graph-title">Graph</h1>{modes}
-      <span>From project notes</span>
-    </header>
+    <h1 id="graph-title" className="visually-hidden">Graph</h1>
     {coverage}
     {graphProblem && <p className="inline-error graph-problem" role="alert">{graphProblem}</p>}
-    <Findings client={client} snapshot={snapshot} layers={layers} lines={lines}
+    <Findings modes={modes} client={client} snapshot={snapshot} layers={layers} lines={lines}
       lineId={readLine} claimId={readClaim} onLine={id => { setReadLine(id); setReadClaim(''); }}
       onClaim={setReadClaim} onReview={onReview}
       onTrace={id => { setCursor(null); setQuery(''); setShowMap(true); reveal(id); }} />
@@ -1118,7 +1115,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
 function GraphHead({ counts, modes, omitted = 0, reading, children }: { modes?: ReactNode; counts: { lines: number; talks: number; asks: number; steps: number; claims: number; stale?: number; typed: number } | null; omitted?: number; reading?: { read: number; of: number } | null; children?: ReactNode }) {
   return <header className="graph-head">
     <div className="graph-heading">
-      <h1 id="graph-title">Graph</h1>{modes}
+      <h1 id="graph-title" className={modes ? 'visually-hidden' : undefined}>Graph</h1>{modes}
       <p>{counts ? [plural(counts.lines, 'line'), counts.talks > 0 ? plural(counts.talks, 'conversation') : '', plural(counts.steps, 'step'), counts.claims > 0 ? plural(counts.claims, 'claim') : ''].filter(Boolean).join(' · ') : 'Work graph across lines, files and claims'}
         {reading ? ` · Reading ${reading.read + 1}/${reading.of}…` : ''}{omitted > 0 ? ` · ${omitted} omitted` : ''}</p>
     </div>

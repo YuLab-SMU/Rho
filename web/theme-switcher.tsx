@@ -4,7 +4,7 @@ import { springs } from './ui/index.js';
 
 /**
  * Compact live Appearance switcher rendered inside the Settings & tools popover.
- * Switching mode (System / Light / Dark) or palette (Sage / Warm Paper / Graphite / Obsidian)
+ * Switching mode (System / Light / Dark) or palette
  * takes effect immediately without closing the menu so themes can be compared in place.
  */
 export function ThemeSwitcher() {

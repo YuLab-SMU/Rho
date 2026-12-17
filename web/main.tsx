@@ -18,6 +18,7 @@ import { ConnectTrigger, ExternalAgentsSection, useConnectSummary } from './conn
 import { buildStudioAgents, collectLiveSubLoci, resolveWorkspacePresences, type RunningSessionNow } from '../src/studio-agents.js';
 import { StudioCollabContext, type IntentPreviewItem, type StudioCollabValue } from './studio-collab.js';
 import { studioViewId } from './process-context.js';
+import { projectNotesPath } from '../src/project-notes.js';
 import { useProjectNotes } from './use-project-notes.js';
 import { compositionName, customConversationTitle, defaultWorkspace, fileKey, openExtensionInWorkspace, openInWorkspace, processComposition, processConversation, renameComposition, renameConversationTitle, subscribeCustomNames } from './canvas.js';
 import { Icon, type IconName } from './icons.js';
@@ -407,7 +408,16 @@ function App() {
   // Agent or Notes panel also folds the left sidebar so main content stays unobstructed.
   const layoutOpen = screen === 'project' && !overview;
   useEffect(() => { if (!narrow && matchMedia('(max-width: 1023px)').matches) setNavigation(!layoutOpen); }, [layoutOpen, narrow]);
-  useEffect(() => { if (!narrow && (agentOpen || notesOpen) && matchMedia('(max-width: 1120px)').matches) setNavigation(false); }, [agentOpen, notesOpen, narrow]);
+  // Preserve the reading pane when a docked conversation outgrows the window.
+  // Opening navigation manually still works, and closes the dock at this width.
+  useEffect(() => {
+    if (narrow || !(agentOpen || notesOpen)) return;
+    const width = matchMedia('(max-width: 1120px)');
+    const fit = () => { if (width.matches) setNavigation(false); };
+    fit();
+    width.addEventListener('change', fit);
+    return () => width.removeEventListener('change', fit);
+  }, [agentOpen, notesOpen, narrow]);
   useEffect(() => {
     function close(event: KeyboardEvent) {
       if (event.defaultPrevented || event.key !== 'Escape' || isImeComposing(event) || commands || confirming) return;
@@ -876,9 +886,10 @@ function App() {
       },
     };
   }, [connectSummary.agents, activeSnapshot, liveSubLoci, activePreviews, connection.principalId, client, link, panelConversation]);
-  // The notes are opened when they are needed: for the titles of the project's sessions, or to be
-  // shown in the panel beside the work. A project with neither reads nothing more as it opens.
-  const notesWanted = !!project && snapshot?.project.id === project.id && !link && ((snapshot?.conversations?.length ?? 0) > 0 || externalConversations.sessions.length > 0 || notesOpen);
+  // Existing notes also supply the handoff on Overview, even before the first conversation.
+  const notesWanted = !!project && snapshot?.project.id === project.id && !link &&
+    ((snapshot.conversations?.length ?? 0) > 0 || externalConversations.sessions.length > 0 ||
+      notesOpen || files.files.some(f => f.path === projectNotesPath));
   const notes = useProjectNotes(client, notesWanted ? snapshot : null, files, connection.principalId);
   // A person's name takes precedence; branch goals distinguish children from their root.
   const sessionTitle = (c: { conversationId: string; agentTitle?: string | null; branchGoal?: string | null; title: string }) => customConversationTitle(project?.id, c.conversationId) || c.branchGoal?.trim() || notes.titles.get(c.conversationId) || c.agentTitle || c.title || 'Conversation';
@@ -1051,7 +1062,8 @@ function App() {
   const sources = useMemo(() => project && files.readAt ? Object.fromEntries(sourceRowOrder.map(row => [row, sourceItems(row, files.files, snapshot?.resources ?? [], project, snapshot?.operations, manuscript.path)])) as Record<SourceRow, SourceItem[]> : null,
     [files.files, files.readAt, snapshot?.resources, snapshot?.operations, project?.id, project?.root, project?.sources, manuscript.path]);
   const linked = useRef(openLinked); linked.current = openLinked;
-  const shellNow = useRef({ snapshot, files: files.files }); shellNow.current = { snapshot, files: files.files };
+  const shellNow = useRef({ snapshot, files: files.files, notes: '' });
+  shellNow.current = { snapshot, files: files.files, notes: notesWanted && snapshot?.documents.some(d => d.id === notes.documentId && d.path === projectNotesPath) ? notes.text : '' };
   const reviewNavigation=useRef<(id?:string,anchor?:any)=>void>(()=>{});
   reviewNavigation.current=(id,anchor)=>{showSection('review');setReviewId(id??'');setReviewAnchor(anchor??null);};
   const askFigure = useRef<(ask: FigureAsk) => void>(() => {});
@@ -1250,12 +1262,13 @@ function App() {
   const processAttn = (processSummary?.staleBuild ?? 0) + (processSummary?.orphaned ?? 0) + (processSummary?.staleRecords ?? 0) + (processSummary?.orphanSockets ?? 0);
   const closeTools = (run: () => void) => () => { setToolsMenuOpen(false); pick(run)(); };
   const toolsActive = screen === 'plugins' || screen === 'processes' || (screen === 'project' && (section === 'rho-skills' || (overview && section === 'settings')));
+  const projectSwitcher = inProject && project && <ProjectSwitcher project={project} projects={projectList} total={projects.length} states={projectStates} onHome={pick(goHome)} onProject={next => pick(() => switchProject(next))()} />;
   const navigationContents = <>
     <div className="side-head">
-      <button className="brand" onClick={pick(goHome)} aria-label="Rho · All projects" aria-current={!inProject ? 'page' : undefined}><span className="brand-mark" aria-hidden="true">ρ</span><strong>Rho</strong></button>
-      <button ref={commandTrigger} className="icon-button command-trigger" aria-label="Commands · Type a command" aria-keyshortcuts="Meta+K Control+K" title={'Commands · ' + shortcut} onClick={() => setCommands(true)}><Icon name="search" size={17} /></button>
+      <button className="brand" onClick={pick(goHome)} aria-label="Rho · All projects" aria-current={!inProject ? 'page' : undefined}><span className="brand-mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M5 20.7 7.7 9a6.2 6.2 0 1 1 1.4 5.7" stroke="currentColor" strokeWidth="3.1" strokeLinecap="round" /></svg></span><strong>Rho</strong></button>
+      <button ref={commandTrigger} className="command-search command-trigger" aria-label="Commands · Type a command" aria-keyshortcuts="Meta+K Control+K" title={'Commands · ' + shortcut} onClick={() => setCommands(true)}><Icon name="search" size={17} /><kbd>{shortcut}</kbd></button>
     </div>
-    {inProject && project && <ProjectSwitcher project={project} projects={projectList} total={projects.length} states={projectStates} onHome={pick(goHome)} onProject={next => pick(() => switchProject(next))()} />}
+    {projectSwitcher}
     <div className="side-scroll">
       {!inProject && <ProjectList projects={projectList} total={projects.length} current={project?.id ?? null} home={!inProject} states={projectStates} onHome={pick(goHome)} onProject={next => pick(() => switchProject(next))()} onRemove={link ? undefined : removeProject} />}
       {project && inProject && (screen === 'plugins' ? <div className="plugin-nav-sections"><button className="nav-row" onClick={pick(showOverview)}><Icon name="back" size={14} /><span>Back to project</span></button><Suspense fallback={null}><PluginNavigation catalog={snapshot?.catalog} pluginId={pluginId} onSelect={id => pick(() => choosePlugin(id))()} /></Suspense></div>
@@ -1447,6 +1460,7 @@ function App() {
       <div className={'app-content' + (!stageChrome && !narrow && navigation ? ' beside-nav' : '')}>
         {!stageChrome && <header className="topbar">
           <button ref={navigationTrigger} className="icon-button" aria-label={navigation ? 'Hide navigation' : 'Open navigation'} aria-expanded={navigation} onClick={() => setNavigation(v => { const next = !v; if (next && !narrow && matchMedia('(max-width: 1120px)').matches) setSide(null); return next; })}><Icon name="sidebar" size={18} /></button>
+          {!navigation && !narrow && projectSwitcher}
           {!navigation && !narrow && <button className="icon-button command-trigger" aria-label="Commands · Type a command" aria-keyshortcuts="Meta+K Control+K" title={'Search & commands · ' + shortcut} onClick={() => setCommands(true)}><Icon name="search" size={17} /></button>}
           {inProject && !narrow ? <nav className="place-tabs" aria-label="Project places">
             {placeTabs.map(p => <button key={p.key} className="place-tab" aria-label={p.label} title={p.label} aria-current={p.current ? 'page' : undefined} onClick={p.run}>
@@ -1676,7 +1690,7 @@ function App() {
               : section === 'graph' ? <Suspense fallback={<Loading text="Opening the graph…" />}><WorkGraph key={snapshot.project.id} onReview={id => reviewNavigation.current(id)} initialResource={graphResource} client={client!} snapshot={snapshot} files={files} agentNow={agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
                   onFollow={() => follow()} onStopFollowing={() => setFollowing(false)} onStudio={layout} workspace={sharedWorkspace} onAbout={about} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense>
               : section === 'research' ? <Suspense fallback={<Loading text="Opening the research workbench…" />}><ResearchWorkbench key={project.id} client={client!} snapshot={snapshot} notesText={notes.text} onGraph={showGraph} onReview={() => showSection('review')} onOpenFile={showPath} onOpenNotes={!link ? () => showNotes(true) : undefined} onNewConversation={() => talk()} /></Suspense>
-              : <Suspense fallback={<Loading text="Opening project…" />}><ProjectOverview key={project.id} section={section} onReview={id => reviewNavigation.current(id)} notesText={notes.text} workspace={sharedWorkspace} onExplore={exploreFile} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onOpenNotes={!link ? () => showNotes(true) : undefined} onCompareStaleClaim={claim => compareStaleClaimRef.current(claim)} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
+              : <Suspense fallback={<Loading text="Opening project…" />}><ProjectOverview onSources={showSources} key={project.id} section={section} onReview={id => reviewNavigation.current(id)} notesText={notes.text} workspace={sharedWorkspace} onExplore={exploreFile} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onOpenNotes={!link ? () => showNotes(true) : undefined} onCompareStaleClaim={claim => compareStaleClaimRef.current(claim)} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
             </motion.div>
           </main>
           {/* At the breakpoint the sheet takes over immediately. An exiting desktop
