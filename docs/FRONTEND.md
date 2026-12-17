@@ -1,6 +1,6 @@
 # Browser application
 
-Updated 2026-11-11. The frontend was reset at the user's request. Previous frontend
+Updated 2026-12-17. The frontend was reset at the user's request. Previous frontend
 plans, visual specifications, Paper references and appearance rulers have been
 removed from the working repository. Git retains their history; they do not govern
 this implementation. This document describes the current application, not another
@@ -96,8 +96,9 @@ inspect what happened. The application gives those actions direct places:
   ships with: the application copies it into the projects folder once, under the name
   it is listed with, and from then on it is an ordinary project the person reads,
   edits, continues or removes.
-- **Overview** opens with the answer board: the newest message that produced results,
-  derived from the Graph. It shows the question and the answer, then the results by
+- **Overview** links to the most recently listed saved question and indicates whether
+  the latest Agent reply links versions. The answer board uses the Graph to show
+  the newest message that produced results. It shows the topic and answer, then the results by
   role. The figure or table the answer names leads, with the other results beside and
   below it. Then come the method (an outline of the script), the run that produced
   them with its command and output, the message's other commands (which open in the
@@ -129,9 +130,9 @@ inspect what happened. The application gives those actions direct places:
   work: a Notebook section names each session with cells (where it runs, its cells
   and values) and the three newest cells by their purpose, each opening the Notebook
   at that cell; a project with only Notebook cells is not shown as empty.
-  A project with nothing recorded yet shows its two next steps — work with the Agent
-  or browse its files — rather than empty sections, leading with whichever one the
-  project's listing says has something behind it.
+  A project with no work recorded in Rho offers its existing Markdown and text
+  documents, up to five with shallower paths first. Browse files and Work with
+  Agent remain available even when a folder listing fails.
 - **Sources** counts the project's Data, Code, Results & figures and Notes from one
   bounded walk of its folders, by file name. A project that holds them also lists
   Workflows (`Makefile`, `Snakefile`, `.smk`, `.nf`, `.wdl`, `_targets.R`…), Reports (`.Rmd`,
@@ -510,15 +511,37 @@ inspect what happened. The application gives those actions direct places:
   explicit Agent replies, exact result versions, keyed
   table differences, captured code changes and append-only human decisions together. Table
   row and document selection controls open the same record; whole-resource questions cover
-  figures. The page offers the person's questions and the kept results as choices, the
-  newest version of each result first with a count of earlier ones. The picker
+  figures. A saved question opens first. Project files open read-only alongside
+  the discussion. A different result at the same path can be checked against up
+  to three retained row keys using an exact filter and matching namespace.
+  A failed lookup gives no absence claim. Check against disk explicitly captures
+  the ordinary file within the Files owner's 8 MiB limit. It compares its digest
+  with the selected version and leaves both available on a mismatch. This operation
+  cannot attach files to a reply. New question lists up to twelve paths and counts
+  distinct versions at each path. The picker
   holds up to 128 recent versions including the selection. Changing the target
   keeps the draft. A direct Agent reply does not establish receipt of frozen
   context. Sending and deciding are separate actions. A result can focus
-  Graph; Graph links back. Reload restores Review and its selected record. Evidence export
+  Graph. Reloading an explicit project page returns to that page. Review remembers
+  its chosen record within the tab. Evidence export
   previews that record and its retained references before writing a static offline reader.
-- **Graph** says what was done in the project and lets a person open it down to each
-  recorded step ([levels](records/GRAPH-LAYERS-EPISODE.md)), reading the same server-owned
+- **Graph** opens Findings for recorded lines with findings or choices. A direct
+  result link or following live work opens Activity map. Findings presents the
+  question, reported statements and pending items in the notes. The
+  [handoff replay](records/READING-A-HANDOFF.md) shows why the trace to a note
+  is separate from other captures at the same path.
+  - The reader compares the two most recent distinct dated versions of a named
+    JSON file. It shows changes to common top-level string, number and boolean
+    fields. Numbers appearing in the note affect display order only. The board
+    text budget of 256 KiB per file bounds parsing. Truncated or invalid input
+    leaves the individual versions available without a computed difference.
+  - A simple literal such as `method=revised` can trigger a column check.
+    To bound browser reads, `maxPaths` limits it to four named CSV or TSV paths
+    with two captures per path. The Tables plugin accepts complete UTF-8 captures
+    within 1 MiB and 100,000 records each. Skipped files are disclosed. A count
+    says how many rows match the text. It cannot validate the method.
+  - Trace on map focuses the selected statement. The map opens down to each
+    recorded step ([levels](records/GRAPH-LAYERS-EPISODE.md)), reading the same server-owned
   projection that Agents query through `graph.read` and `rho_graph_read`. On the local
   machine (`browser:local`), both the Graph page and the Overview `WorkStrip` load from
   one homogeneous `project.graph.read` request refreshed on SSE snapshot cursors (falling

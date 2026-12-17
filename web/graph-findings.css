@@ -1,0 +1,84 @@
+.graph-modes { display: inline-flex; padding: 3px; flex: none; border-radius: 9px; background: var(--color-well); gap: 2px; }
+.graph-modes button { border: 0; border-radius: 6px; font-size: 12.5px; font-weight: 540; color: var(--color-muted); min-height: 26px; padding: 4px 11px; white-space: nowrap; }
+.graph-modes button[aria-pressed=true] { background: var(--color-surface); color: var(--color-ink); box-shadow: 0 1px 3px #11261e18; }
+.graph-head:has(.graph-modes) { flex-wrap: wrap; padding: 10px 20px; }
+.graph-head .graph-heading:has(.graph-modes) { align-items: center; min-width: min(258px,100%); }
+.graph-head:has(.graph-modes) .graph-tools { max-width: 100%; flex-wrap: wrap; }
+.graph-head:has(.graph-modes) .graph-tool-pills { flex-wrap: wrap; }
+.findings-head h1 { font-size: 16px; font-weight: 630; }
+.findings-head > span { margin-left: auto; font-size: 12.5px; color: var(--color-muted); }
+.findings-scroll { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; container: finding / inline-size; }
+.findings-page { max-width: 1260px; margin: auto; padding: 34px clamp(20px,4cqw,56px) 64px; overflow-wrap: anywhere; color: var(--color-ink); }
+.findings-page select { max-width: 100%; margin: 0 0 16px; padding: 6px 8px; background: var(--color-surface); color: var(--color-ink); border: 1px solid var(--color-control-border); border-radius: 8px; }
+.finding-kicker { font-size: 11px; font-weight: 670; text-transform: uppercase; letter-spacing: .1em; color: var(--color-accent-strong); }
+.findings-page header > h2 { font-size: clamp(21px,2.26cqw,30px); font-weight: 600; letter-spacing: -.032em; line-height: 1.26; max-width: 68ch; margin: 8px 0 0; }
+.finding-next, .finding-next > div, .finding-next button, .findings-heading, .findings-heading button, .finding-filename { display: flex; align-items: center; gap: 9px; }
+.finding-next { margin: 20px 0 0; padding: 12px 16px; background: var(--color-well); border-radius: 10px; justify-content: space-between; flex-wrap: wrap; font-size: 13px; line-height: 1.45; }
+.finding-next > div { flex: 1 1 400px; }
+.finding-next strong { margin-right: 6px; font-weight: 600; }
+.finding-next svg, .finding-columns svg { flex: none; color: var(--color-accent-strong); }
+.finding-next button, .findings-heading button, .finding-filename button, .finding-files button, .findings-page .finding-more { min-height: 28px; background: transparent; padding: 3px 0; font-size: 12.5px; border: 0; color: var(--color-accent-strong); font-weight: 560; }
+.findings-page button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.finding-columns { display: grid; grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr); gap: clamp(24px, 3cqw, 42px); margin-top: 26px; }
+.finding-columns h2 { font-size: 17px; font-weight: 630; letter-spacing: -.025em; line-height: 28px; }
+.finding-list h2 { margin-bottom: 12px; }
+.finding-list h2 span { margin-left: 6px; color: var(--color-meta); font-size: 13px; font-weight: 480; }
+.finding-list + .finding-list { margin-top: 24px; }
+.finding-list button:not(.finding-more) { width: 100%; display: flex; gap: 14px; align-items: center; justify-content: space-between; padding: 15px 14px 15px 16px; border: 0; border-bottom: 1px solid var(--color-divider); border-radius: 0; background: transparent; text-align: left; font-size: 14px; line-height: 1.6; font-weight: 420; }
+.finding-list button:hover:not(.finding-more) { background: var(--color-hover); text-decoration: none; }
+.finding-list button[aria-pressed=true]:not(.finding-more) { background: var(--color-selected); box-shadow: inset 3px 0 var(--color-accent); color: var(--color-ink); font-weight: 550; border-radius: 2px 10px 10px 2px; border-bottom-color: transparent; }
+.finding-list button small { display: block; margin-top: 6px; font-size: 12px; color: var(--color-amber-text); }
+.finding-list button[aria-pressed=false] svg { color: var(--color-meta); }
+.finding-evidence { min-width: 0; padding-left: clamp(22px, 3cqw, 40px); border-left: 1px solid var(--color-hairline); }
+.findings-heading { justify-content: space-between; flex-wrap: wrap; }
+.finding-caption, .finding-changes p, .finding-figure small { color: var(--color-muted); font-size: 13px; line-height: 1.5; margin: 6px 0 14px; }
+.finding-filename { font-size: 13.5px; font-weight: 570; margin: 15px 0 9px; }
+.finding-filename button { flex: none; margin-left: auto; }
+.finding-changes table { table-layout: fixed; width: 100%; border-collapse: collapse; text-align: left; font-size: 13.5px; font-variant-numeric: tabular-nums; line-height: 1.42; }
+.finding-changes table :is(th,td) { font-weight: 440; padding: 8px 10px; border-bottom: 1px solid var(--color-divider); }
+.finding-changes table thead th { font-size: 12px; color: var(--color-muted); padding-block: 6px; background: var(--color-well); }
+.finding-changes th:first-child { width: 48%; }
+.finding-changes table tr > :not(:first-child) { text-align: right; }
+.finding-changes table td:last-child { font-weight: 630; color: var(--color-accent-strong); }
+.finding-changes table button { display: inline-grid; justify-items: end; border: 0; background: none; border-radius: 0; color: var(--color-accent-strong); font-size: 12.5px; padding: 0; font-weight: 550; }
+.finding-changes table small { display: block; margin-top: 1px; color: var(--color-muted); font-size: 11px; font-weight: 400; }
+.finding-changes .finding-more { margin-top: 5px; }
+.finding-image { background: white; display: block; width: 100%; border-radius: 8px; border: 1px solid var(--color-hairline); padding: 4px; color: #223e37; cursor: zoom-in; }
+.finding-image img { width: 100%; max-height: 300px; object-fit: contain; display: block; }
+.finding-figure small { display: block; font-size: 12px; }
+.finding-files summary { font-weight: 540; font-size: 13px; cursor: pointer; color: var(--color-accent-strong); }
+.finding-files > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 10px 0; border-bottom: 1px solid var(--color-divider); font-size: 12px; color: var(--color-muted); }
+.finding-files strong { width: 100%; font-size: 13px; font-weight: 510; color: var(--color-ink); }
+.finding-files .open-capture { text-align: left; white-space: normal; }
+.open-capture span { color: var(--color-muted); font-size: 12px; font-weight: 420; }
+@container finding (max-width: 780px) {
+  .finding-columns { display: flex; flex-direction: column; }
+  .finding-evidence { padding: 0; border-left: 0; }
+  .findings-page { padding-top: 22px; }
+  .finding-list button:not(.finding-more) { padding-block: 11px; }
+  .finding-changes table :is(th,td) { padding: 6px 5px; }
+  .finding-changes th:first-child { width: 41%; }
+}
+.finding-evidence:focus { outline: none; }
+.finding-changes table .long-values th { overflow-wrap: anywhere; }
+.finding-changes table .long-values td { vertical-align: top; text-align: left; }
+.finding-changes table:has(.long-values) th:first-child { width: 28%; }
+.finding-changes th { hyphens: auto; }
+.column-check { margin: 12px 0 20px; padding: 14px 18px; border-radius: 9px; background: var(--color-well); overflow-wrap: anywhere; font-size: 13px; line-height: 1.55; }
+.column-check h3 { margin-bottom: 3px; font-size: 15px; }
+.column-check code { font-family: var(--font-mono); font-size: 12px; }
+.column-check > div { margin-top: 10px; border-top: 1px solid var(--color-hairline); padding-top: 10px; }
+.column-check button { padding: 0; border: 0; min-height: 22px; color: var(--color-accent-strong); font-size: 12px; background: transparent; text-align: left; }
+.column-check strong { display: block; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.column-check summary { color: var(--color-muted); cursor: pointer; }
+@media (max-width: 680px) {
+  .graph-page .tl-dock { flex-wrap: wrap; gap: 5px; }
+  .graph-page .tl-dock-right { flex-wrap: wrap; margin-left: auto; }
+  .graph-page .tl-mini-scrub { flex: 1 1 110px; }
+  .graph-page .tl-dock-status { flex: 1 1 auto; }
+  .findings-head > span { display: none; }
+}
+.related-finding { display: none; }
+@container finding (max-width: 780px) {
+  .related-finding { display: block; margin: 12px 0; font-size: 14px; line-height: 1.55; padding: 10px 14px; background: var(--color-selected); border-left: 3px solid var(--color-accent); }
+}

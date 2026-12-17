@@ -278,6 +278,7 @@ class ProjectWatch {
       // Renames can precede OS event delivery. Check directory identities and
       // direct evidence on every read, including same-size, same-mtime writes.
       const dirs = await mapBounded([...listings], WALK_STAT_CONCURRENCY, async ([dir, listing]) => {
+        if (listing.files.length >= MAX_FILES_PER_DIR) return await listDirectory(dir, listing) === listing;
         const st = await fs.lstat(dir).catch(() => null);
         return st?.isDirectory() && directoryKey(st) === listing.signature;
       });
@@ -326,11 +327,16 @@ class ProjectWatch {
 }
 
 type WatchDirectory = (dir: string, identity: string, emptyLeaf: boolean) => void;
+const sameNames = (a: string[], b: string[]) => a.length === b.length && a.every((name, i) => name === b[i]);
 async function listDirectory(dir: string, previous?: DirectoryListing): Promise<DirectoryListing | null> {
   const st = await fs.lstat(dir).catch(() => null);
   if (!st?.isDirectory()) return null;
   const signature = directoryKey(st);
-  if (previous?.signature === signature) return previous;
+  // At the per-directory limit a new entry can change coverage or displace
+  // another file before either the directory clock or the watcher catches up.
+  // Check names at that boundary while still reusing a quiet walk's file stats.
+  const sameClock = previous?.signature === signature;
+  if (sameClock && previous.files.length < MAX_FILES_PER_DIR) return previous;
   const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => null);
   if (!entries) return null;
   const dirs: string[] = [], files: string[] = [], code: string[] = [];
@@ -339,7 +345,10 @@ async function listDirectory(dir: string, previous?: DirectoryListing): Promise<
     if (item.isDirectory()) dirs.push(item.name);
     else if (item.isFile()) (detectScriptLanguage(item.name) ? code : files).push(item.name);
   }
-  return { identity: st.dev + ':' + st.ino, signature, dirs: dirs.sort(), files: code.sort().concat(files.sort()) };
+  dirs.sort();
+  const ordered = code.sort().concat(files.sort());
+  if (sameClock && sameNames(previous.dirs, dirs) && sameNames(previous.files, ordered)) return previous;
+  return { identity: st.dev + ':' + st.ino, signature, dirs, files: ordered };
 }
 
 export async function walkProjectFiles(project: PathScope, listings?: Map<string, DirectoryListing>, references: string[] = [], observe?: WatchDirectory): Promise<ProjectWalkResult> {

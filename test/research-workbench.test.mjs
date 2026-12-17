@@ -116,7 +116,7 @@ test('Research notes, task map, partial results, Studio and Review work in a pai
     await page.getByRole('tab', { name: 'Results' }).waitFor();
     await page.getByRole('tab', { name: 'Results' }).click();
     await page.getByRole('button', { name: /Open reviews/ }).click();
-    await page.getByRole('heading', { name: 'Review results' }).waitFor();
+    await page.getByText('Confirm the sensitivity analysis and its declared outputs.').waitFor();
     assert.match(await page.locator('body').innerText(), /Confirm the sensitivity analysis and its declared outputs\./);
     assert.deepEqual(pageErrors, [], 'the page has no uncaught runtime errors');
 

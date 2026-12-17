@@ -21,10 +21,10 @@
 | files | 0.5.0 | 无 | `resource.list/read/register/capture`、`artifact.check` | 资源和 artifact owner |
 | r | 0.4.1 | files | `r.execute`、`action.submit/lookup`、`object.read` | `rho.object@0.2.0` |
 | requirements | 0.4.0 | 无 | `requirements.check/prepare` | R 依赖检查与准备 |
-| tables | 0.5.2 | files | `data.page`、`data.compare` | `rho.table@0.2.0` |
+| tables | 0.5.3 | files | `data.page`、`data.compare` | `rho.table@0.2.0` |
 | media | 0.4.0 | files | `media.describe` | `rho.media@0.2.0` |
 | charts | 0.4.0 | tables | `data.plot` | `rho.scatter@0.2.0` |
-| annotations | 0.5.3 | documents | `annotation.create/read/reply/decide` | `rho.feedback@0.2.0` |
+| annotations | 0.5.4 | documents | `annotation.create/read/reply/decide` | `rho.feedback@0.2.0` |
 | agent | 0.4.33 | 无 | `context.*`、`binding.*`、`feedback.*` | `rho.agent-note@0.2.0`、Agent MCP |
 | console | 0.3.0 | 无 | `console.*`、`console.terminal.*` | `console.workspace`、`console.events` |
 | kernel | 0.5.1 | 无 | `kernel.run/read/inspect/complete/plot/interrupt`、places、servers | `rho.notebook`、`rho.sessions`、`rho.variables`、`rho.plots`、`rho.flow`、`rho.servers` |

@@ -1,9 +1,9 @@
 /* The answer board: the answer, then its results by role, then how they were made. */
-.answer-board { container-type: inline-size; gap: 14px; padding: 18px 20px; border: 1px solid var(--color-hairline); border-radius: 12px; background: var(--color-surface); }
+.answer-board { container-type: inline-size; gap: 16px; padding-block: 4px 20px; border-bottom: 1px solid var(--color-hairline); }
 .board-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
 .board-ask { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .board-eyebrow { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--color-accent-strong); }
-.board-ask h2 { font-size: 17px; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.board-ask h2 { font-size: clamp(18px, 2.3cqw, 23px); letter-spacing: -.025em; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .board-meta { color: var(--color-meta); font-size: 12px; }
 .board-live { color: var(--color-accent); font-weight: 600; overflow-wrap: anywhere; }
 .board-live.waiting { color: var(--color-amber-text); }
@@ -39,7 +39,7 @@ button.board-live { min-height: 0; padding: 0; font-size: inherit; }
 .board-conv-btn > svg { color: var(--color-accent); }
 .board-conv-btn:hover { border-color: var(--color-hairline-strong); background: var(--color-hover); }
 .board-note { color: var(--color-meta); font-size: 12px; }
-.answer-board .work-answer.clamped .turn-text { max-height: 14em; }
+.answer-board .work-answer.clamped .turn-text { max-height: 8.25em; }
 
 .board-results-block { display: flex; flex-direction: column; gap: 8px; }
 .board-results-why { color: var(--color-meta); font-size: 12px; }

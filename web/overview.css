@@ -177,3 +177,29 @@
 .overview-truncated-note > button { flex: none; }
 .overview-truncated-note strong { color: var(--color-ink); font-weight: 600; }
 .overview-truncated-note code { font-family: var(--font-mono); font-size: 11.5px; }
+
+/* A saved question is a direct route back to its discussion, separate from
+   the conversation and from opening files in the workspace. */
+.project-page.overview:has(.resume-review) { gap: 24px; padding-top: 34px; }
+.overview .resume-review { min-width: 0; width: 100%; display: flex; align-items: center; gap: 16px; padding: 19px 23px; color: #fcfffd; text-align: left; border: 1px solid #20554d; border-radius: 14px; background: #153e39; }
+.overview .resume-review:hover { background: #1d4c45; }
+.resume-symbol { flex: none; display: grid; place-items: center; width: 42px; height: 42px; color: #b2e6d6; border-radius: 50%; background: #ffffff10; }
+.resume-topic { display: grid; gap: 4px; min-width: 0; }
+.resume-topic > span { color: #c2e8da; font-size: 12px; font-weight: 500; }
+.resume-topic > span span { margin: 0 4px; }
+.resume-topic strong { font-size: 21px; font-weight: 580; letter-spacing: -.02em; line-height: 1.32; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.resume-topic small { font-weight: 400; font-size: 13px; color: #c4d8d4; overflow-wrap: anywhere; }
+.resume-link { flex: none; display: inline-flex; align-items: center; margin-left: auto; gap: 10px; color: #143a34; font-size: 13px; padding: 10px 14px; border-radius: 8px; font-weight: 600; background: #e3f5ed; }
+.project-entry { margin-block: 8px; max-width: 740px; }
+.project-entry h2 { font-weight: 580; font-size: 18px; margin-bottom: 12px; }
+.project-entry > button { width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 16px 4px; font-weight: 510; border: 0; border-radius: 0; border-bottom: 1px solid var(--color-divider); overflow-wrap: anywhere; }
+.project-entry > button:hover { background: var(--color-hover); }
+.project-entry svg { flex: none; color: var(--color-accent-strong); }
+.project-entry > button svg:last-child { margin-left: auto; color: var(--color-meta); }
+.project-entry .empty-actions { justify-content: flex-start; margin-top: 22px; }
+@container overview (max-width: 610px) {
+  .overview .resume-review { display: grid; padding: 17px; gap: 12px; }
+  .resume-symbol { display: none; }
+  .resume-link { margin: 0; justify-self: start; padding: 7px 12px; }
+  .resume-topic strong { font-size: 18px; }
+}
