@@ -33,7 +33,7 @@ export interface PlaceRow { key: string; label: string; icon: IconName; current:
 // instead of claiming totals.
 export interface SessionRow { id: string; title: string; agent: string; originAgent?: string | null; running: boolean; waiting: boolean; when: string; createdAt?: string; parentId?: string | null; depth?: number }
 export { shortWhen, sessionRows } from './conversation-navigation.js';
-export function ProjectNavigation({ project, snapshot, current, talking = null, agentState = '', onAgents, sources, filesCount = null, filesFilter = 'all', partial, sessions, places, values, onLayout, onNewLayout, onCloseLayout, onRenameLayout, onRenameSession, onNewTask, onSection, onSources, onFile, onValue, onVariables, onAddSource, adding }: {
+export function ProjectNavigation({ project, snapshot, current, talking = null, agentState = '', onAgents, sources, filesCount = null, filesFilter = 'all', partial, sessions, places, values, onLayout, onNewLayout, onCloseLayout, onRenameLayout, onRenameSession, onCloseSession, onNewTask, onSection, onSources, onFile, onValue, onVariables, onAddSource, adding }: {
   project: ProjectSummary; snapshot: WorkspaceSnapshot | null; current: string; sessions: SessionRow[];
   // The task whose conversation the Agent panel shows beside the page, by its row's id.
   talking?: string | null;
@@ -45,7 +45,7 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
   // The live sessions' values, or null where this tab cannot read the sessions.
   values: LiveValues | null;
   // A workspace of the person's is closed from its row: its views go with it, and Undo brings it back.
-  onLayout: (id: string) => void; onNewLayout?: () => void; onCloseLayout?: (id: string) => void; onRenameLayout?: (id: string, title: string) => void; onRenameSession?: (conversationId: string, title: string) => void; onNewTask: () => void; onSection: (section: Section) => void;
+  onLayout: (id: string) => void; onNewLayout?: () => void; onCloseLayout?: (id: string) => void; onRenameLayout?: (id: string, title: string) => void; onRenameSession?: (conversationId: string, title: string) => void; onCloseSession?: (id: string) => void; onNewTask: () => void; onSection: (section: Section) => void;
   onSources: (row: SourceRow) => void; onFile: (row: SourceRow, item: SourceItem) => void; onValue: (language: ValueLanguage, name: string, notebook?: string) => void; onVariables: () => void; onAddSource: () => void;
 }) {
   // Which kinds are unfolded is remembered per project for this tab; the kind of the file on
@@ -98,7 +98,7 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
         <button className="section-label-button" aria-label={'Conversations & Agents' + agentState} aria-current={current === 'agents' ? 'page' : undefined} title="Manage Agents and all conversations" onClick={onAgents}>Conversations</button>
         <button className="icon-button nav-add" aria-label="New conversation" title="Start a new Agent conversation" onClick={onNewTask}><Icon name="plus" size={15} /></button>
       </div>
-      {sessions.length > 0 ? <ConversationNavigation projectId={project.id} sessions={sessions} current={current} talking={talking} onOpen={onLayout} onRename={onRenameSession} onAll={() => onSection('agent')} /> : <p className="nav-files-note nav-none">No conversations yet</p>}
+      {sessions.length > 0 ? <ConversationNavigation projectId={project.id} sessions={sessions} current={current} talking={talking} onOpen={onLayout} onRename={onRenameSession} onClose={onCloseSession} onAll={() => onSection('agent')} /> : <p className="nav-files-note nav-none">No conversations yet</p>}
     </section>
     {(layouts.length > 0 || onNewLayout) && <section className="nav-section nav-workspaces-section" aria-label="Workspaces">
       <div className="nav-heading">

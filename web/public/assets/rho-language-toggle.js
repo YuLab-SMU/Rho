@@ -12,6 +12,11 @@
     "Collapse branches: ": "收起子分支：",
     "Branches under: ": "子分支归属：",
     "Parent unavailable": "父对话未列出",
+    "Parent closed": "父对话已关闭",
+    "Close conversation: ": "关闭对话：",
+    "Close conversation. Reopen it from All conversations.": "关闭此对话，可从所有对话中重新打开。",
+    "Every conversation: search, usage and the trash": "所有对话：搜索、用量与回收站",
+    "All conversations": "所有对话",
     "descendants": "个后代分支",
     "Double-click or F2 to rename": "双击或按 F2 修改标题",
     "Double-click to rename": "双击修改标题",
@@ -519,6 +524,10 @@
     if (language !== "zh-CN") return value;
     const translatePart = part => {
       if (Object.prototype.hasOwnProperty.call(dictionary, part)) return dictionary[part];
+      const allConversations = part.match(/^All (\d+)(?: conversations)?$/);
+      if (allConversations) return `所有对话 ${allConversations[1]}`;
+      const closeWorkspace = part.match(/^Close (.+)\. Its files, sessions and conversations stay\.$/);
+      if (closeWorkspace) return `关闭 ${translatePart(closeWorkspace[1])}，文件、会话和对话将保留。`;
       const viewGroup = part.match(/^Views (\d+) of (\d+)$/);
       if (viewGroup) return `视图 ${viewGroup[1]} / ${viewGroup[2]}`;
       const viewAction = part.match(/^(Add a view to|Split or arrange|Maximize) (Views(?: \d+ of \d+)?)$/);

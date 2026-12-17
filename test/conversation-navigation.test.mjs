@@ -41,3 +41,27 @@ test('all 32 branch levels remain attached and reveal the full ancestor path', (
   assert.equal(flatten(roots).length, 33);
   assert.equal(conversationAncestors(entries, ['c32']).size, 32);
 });
+
+test('closing a parent keeps its descendants reachable without changing recorded ancestry', () => {
+  const entries = [row('root'), row('child', 'root'), row('grandchild', 'child'), row('separate')];
+  const roots = conversationTree(entries, new Set(['child']));
+  const root = roots.find(n => n.item.id === 'root');
+  assert.equal(root.children[0].item.id, 'grandchild');
+  assert.equal(root.children[0].item.parentId, 'child');
+  assert.equal(root.children[0].parentClosed, true);
+  assert.equal(root.children[0].parentUnavailable, false);
+  assert.equal(root.size, 2);
+  assert.deepEqual(new Set(flatten(roots)), new Set(['root', 'grandchild', 'separate']));
+  assert.deepEqual(flatten(conversationTree(entries)), ['root', 'child', 'grandchild', 'separate']);
+  assert.equal(entries[2].parentId, 'child');
+});
+
+test('closing roots and multiple ancestor levels never closes their descendants', () => {
+  const entries = [row('root'), row('child', 'root'), row('grandchild', 'child')];
+  const roots = conversationTree(entries, new Set(['root', 'child']));
+  assert.deepEqual(flatten(roots), ['grandchild']);
+  assert.equal(roots[0].parentClosed, true);
+  assert.equal(roots[0].parentUnavailable, false);
+  assert.deepEqual(conversationTree(entries, new Set(entries.map(e => e.id))), []);
+  assert.deepEqual([...conversationAncestors(entries, ['grandchild'])], ['child', 'root']);
+});
