@@ -2,9 +2,8 @@ import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNo
 import type { ProjectSummary, ResourceSummary, WorkspaceSnapshot, CompositionSummary } from '../src/browser.js';
 import { compositionName, processConversation } from './canvas.js';
 import { Icon, type IconName } from './icons.js';
-import { when } from './home.js';
 import { useImeGuard } from './platform.js';
-import { ProviderMark } from './brand-marks.js';
+import { ConversationNavigation } from './conversation-navigation.js';
 
 export type Section = 'overview' | 'documents' | 'files' | 'agent' | 'settings' | 'sources' | 'file' | 'graph' | 'research' | 'review' | 'console' | 'notebook' | 'skills' | 'rho-skills';
 export interface Entry { path: string; name: string; kind: 'file' | 'folder'; bytes: number; hidden: boolean; modifiedAt?: string }
@@ -32,18 +31,8 @@ export interface PlaceRow { key: string; label: string; icon: IconName; current:
 // own Studio, then the person's workspaces, then its contents by the kind of file a person
 // looks for. Counts come from one bounded walk of the project folders; a partial walk says so
 // instead of claiming totals.
-export interface SessionRow { id: string; title: string; agent: string; originAgent?: string | null; running: boolean; waiting: boolean; when: string }
-// How many sessions the sidebar lists before the rest are reached from the Agent's place.
-export const sessionRows = 8;
-// How long ago a task last moved, short enough to sit beside its title: 11m, 3h, 2d, then the
-// date. The row's tooltip has the time whole.
-export function shortWhen(iso: string, now = new Date()) {
-  const at = new Date(iso);
-  if (Number.isNaN(at.getTime())) return '';
-  const minutes = Math.max(0, Math.round((now.getTime() - at.getTime()) / 60000));
-  return minutes < 1 ? 'now' : minutes < 60 ? minutes + 'm' : minutes < 24 * 60 ? Math.round(minutes / 60) + 'h' : minutes < 7 * 24 * 60 ? Math.round(minutes / 1440) + 'd'
-    : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: '2-digit' }) });
-}
+export interface SessionRow { id: string; title: string; agent: string; originAgent?: string | null; running: boolean; waiting: boolean; when: string; createdAt?: string; parentId?: string | null; depth?: number }
+export { shortWhen, sessionRows } from './conversation-navigation.js';
 export function ProjectNavigation({ project, snapshot, current, talking = null, agentState = '', onAgents, sources, filesCount = null, filesFilter = 'all', partial, sessions, places, values, onLayout, onNewLayout, onCloseLayout, onRenameLayout, onRenameSession, onNewTask, onSection, onSources, onFile, onValue, onVariables, onAddSource, adding }: {
   project: ProjectSummary; snapshot: WorkspaceSnapshot | null; current: string; sessions: SessionRow[];
   // The task whose conversation the Agent panel shows beside the page, by its row's id.
@@ -63,24 +52,23 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
   // screen is always unfolded, so the person sees where they are.
   const openKey = 'rho.sources.open.v1:' + project.id;
   const [unfolded, setUnfolded] = useState<string[]>(() => { try { return JSON.parse(sessionStorage.getItem(openKey) ?? '[]'); } catch { return []; } });
-  const [editing, setEditing] = useState<{ kind: 'workspace' | 'session'; id: string; draft: string } | null>(null);
+  const [editing, setEditing] = useState<{ kind: 'workspace'; id: string; draft: string } | null>(null);
   const editRef = useRef<HTMLInputElement | null>(null), editCancelled = useRef(false);
   const editIme = useImeGuard();
   useEffect(() => { try { setUnfolded(JSON.parse(sessionStorage.getItem(openKey) ?? '[]')); } catch { setUnfolded([]); } }, [openKey]);
-  function startEdit(kind: 'workspace' | 'session', id: string, currentTitle: string) {
+  function startEdit(kind: 'workspace', id: string, currentTitle: string) {
     editCancelled.current = false;
     editRef.current = null;
     setEditing({ kind, id, draft: currentTitle });
   }
   function commitEdit() {
     if (!editing) return;
-    const { kind, id, draft } = editing;
+    const { id, draft } = editing;
     setEditing(null);
     editRef.current = null;
     const trimmed = draft.trim();
     if (!trimmed) return;
-    if (kind === 'workspace') onRenameLayout?.(id, trimmed);
-    else onRenameSession?.(id, trimmed);
+    onRenameLayout?.(id, trimmed);
   }
   const shownRow = current.startsWith('file:') ? current.split(':')[1] as SourceRow : current.startsWith('sources:') ? current.split(':')[1] as SourceRow : null;
   const filesOpen = unfolded.includes('files') || !!shownRow;
@@ -93,12 +81,10 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
     setUnfolded(next);
     try { sessionStorage.setItem(openKey, JSON.stringify(next)); } catch { /* the choice lasts for this page only */ }
   }
-  // Tasks: each session, newest first and named by its section of the notes, with its Agent's
-  // mark and when it last moved. Then the workspaces the person arranged, in the order they
-  // were made: the first, then by number.
+  // ConversationNavigation groups each main conversation with its recursive branches.
+  // Workspaces follow in the order they were made.
   const made = (id: string) => id === 'workspace' ? 1 : /^workspace-(\d+)$/.test(id) ? Number(id.slice('workspace-'.length)) : Infinity;
   const layouts = (snapshot?.compositions ?? []).filter(c => !processConversation(c.compositionId)).sort((a, b) => made(a.compositionId) - made(b.compositionId) || a.compositionId.localeCompare(b.compositionId));
-  const shownSessions = sessions.filter((s, i) => i < sessionRows || current === 'studio:' + s.id || talking === s.id);
   // A row is named by its place; the count beside it is a glance, repeated in its tooltip.
   const count = (value: number | null | undefined, noun: string) => value === null || value === undefined ? undefined
     : { title: `${value}${partial && noun !== 'run' ? ' or more' : ''} ${noun}${value === 1 ? '' : 's'}`, node: <span className="nav-row-count" aria-hidden="true">{value}{partial && noun !== 'run' ? '+' : ''}</span> };
@@ -112,37 +98,7 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
         <button className="section-label-button" aria-label={'Conversations & Agents' + agentState} aria-current={current === 'agents' ? 'page' : undefined} title="Manage Agents and all conversations" onClick={onAgents}>Conversations</button>
         <button className="icon-button nav-add" aria-label="New conversation" title="Start a new Agent conversation" onClick={onNewTask}><Icon name="plus" size={15} /></button>
       </div>
-      {sessions.length > 0 ? <div role="group" aria-label="Conversations" className="nav-group">
-        {shownSessions.map(s => {
-          const at = when(s.when), cid = processConversation(s.id) ?? s.id, isEditing = editing?.kind === 'session' && editing.id === cid;
-          if (isEditing) return <div key={s.id} className={'nav-row nav-session nav-editing' + (talking === s.id ? ' talking' : '')} aria-current={current === 'studio:' + s.id ? 'page' : talking === s.id ? 'true' : undefined}>
-            <ProviderMark name={s.agent} size={15} />
-            <input ref={el => { if (el && editRef.current !== el) { editRef.current = el; el.focus(); el.select(); } }} className="nav-rename-input" value={editing.draft} maxLength={80} aria-label={'Rename ' + s.title}
-              onChange={e => setEditing(now => now && { ...now, draft: e.target.value })}
-              onCompositionStart={editIme.onCompositionStart}
-              onCompositionEnd={editIme.onCompositionEnd}
-              onBlur={() => { editIme.onBlur(); if (!editCancelled.current) commitEdit(); else editCancelled.current = false; }}
-              onKeyDown={e => {
-                e.stopPropagation();
-                if (editIme.isBlocked(e)) return;
-                if (e.key === 'Enter') { e.preventDefault(); commitEdit(); }
-                else if (editIme.isEscape(e)) { e.preventDefault(); editCancelled.current = true; setEditing(null); editRef.current = null; }
-              }} />
-          </div>;
-          const crossOrigin = s.originAgent && s.originAgent !== s.agent ? s.originAgent : null;
-          return <button key={s.id} className={'nav-row nav-session' + (talking === s.id ? ' talking' : '')} title={s.title + '\n' + (crossOrigin ? `Continued in ${s.agent} from ${crossOrigin}` : s.agent) + (at.full ? ' · ' + at.full : '') + (talking === s.id ? '\nIn the Agent panel' : '') + (onRenameSession ? '\nDouble-click to rename' : '')} aria-current={current === 'studio:' + s.id ? 'page' : talking === s.id ? 'true' : undefined} onClick={() => onLayout(s.id)}
-            onDoubleClick={onRenameSession ? e => { e.preventDefault(); e.stopPropagation(); startEdit('session', cid, s.title); } : undefined}
-            onKeyDown={onRenameSession ? e => { if (e.key === 'F2') { e.preventDefault(); startEdit('session', cid, s.title); } } : undefined}>
-            <span className="nav-session-mark" aria-hidden="true">
-              <ProviderMark name={s.agent} size={15} />
-              {crossOrigin && <span className="nav-session-origin"><ProviderMark name={crossOrigin} size={9} /></span>}
-            </span>
-            <span className="nav-row-name">{s.title}</span>
-            {s.waiting ? <span className="nav-badge waiting">Needs you</span> : s.running ? <span className="pulse-dot" aria-label="Working" /> : <span className="nav-when" aria-hidden="true">{shortWhen(s.when)}</span>}
-          </button>;
-        })}
-        {sessions.length > shownSessions.length && <button className="nav-more" aria-label={'All ' + sessions.length + ' conversations'} title="Every conversation: search, usage and the trash" onClick={() => onSection('agent')}>All {sessions.length}<Icon name="chevron" size={11} stroke={2} /></button>}
-      </div> : <p className="nav-files-note nav-none">No conversations yet</p>}
+      {sessions.length > 0 ? <ConversationNavigation projectId={project.id} sessions={sessions} current={current} talking={talking} onOpen={onLayout} onRename={onRenameSession} onAll={() => onSection('agent')} /> : <p className="nav-files-note nav-none">No conversations yet</p>}
     </section>
     {(layouts.length > 0 || onNewLayout) && <section className="nav-section nav-workspaces-section" aria-label="Workspaces">
       <div className="nav-heading">

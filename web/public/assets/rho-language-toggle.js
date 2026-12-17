@@ -3,6 +3,18 @@
 
   const storageKey = "rho.ui.language";
   const dictionary = Object.freeze({
+    "Main": "主支",
+    "Branch": "分支",
+    "Conversation title": "对话标题",
+    "Rename conversation title": "修改对话标题",
+    "Rename conversation: ": "修改对话标题：",
+    "Expand branches: ": "展开子分支：",
+    "Collapse branches: ": "收起子分支：",
+    "Branches under: ": "子分支归属：",
+    "Parent unavailable": "父对话未列出",
+    "descendants": "个后代分支",
+    "Double-click or F2 to rename": "双击或按 F2 修改标题",
+    "Double-click to rename": "双击修改标题",
     "Hide notes": "收起笔记",
     "Location": "当前位置",
     "Project navigation": "项目导航",
@@ -529,6 +541,7 @@
       if (hours) return `${hours[1]} 小时前`;
       return part;
     };
+    if (value.includes("\n")) return value.split("\n").map(translated).join("\n");
     const direct = translatePart(value);
     return direct === value && value.includes(" · ")
       ? value.split(" · ").map(translatePart).join(" · ")

@@ -11,6 +11,16 @@ Rho conversations can branch from a settled message. Each child is a separate Rh
 
 The saved context snapshot includes the root research goal, the parent branch goal, the selected parent's conversation history through the chosen message, the ancestor snapshot that message used, and current accepted results known at the time. Its content and hash are shown in the branch panel. Later parent messages do not change an existing snapshot.
 
+## Navigate a research tree
+
+The project sidebar shows conversations as a nested tree using recorded parent conversation IDs. Each root is labeled **Main**. Its children and deeper descendants are labeled **Branch 1**, **Branch 2**, and so on for their recorded depth, with indentation and connector lines. Identical titles do not imply a relationship; unrelated conversations remain separate main lines. Branch goals provide default titles where available.
+
+Use the disclosure control beside a row to fold or expand its descendants. Folded rows show their number of descendants. The sidebar remembers folding per project in this browser tab and unfolds ancestors when a descendant is open in Studio or shown by the Agent panel. It shows up to eight recent main lines, while keeping the descendants of each visible as a group; **All N** opens the full conversation list.
+
+Choose the pencil beside any conversation, double-click its row, or focus the row and press **F2** to edit its title. Press **Enter** or leave the field to save; press **Escape** to cancel. Titles are project-scoped browser aliases, saved in this browser's local storage and reflected in Studio headings and conversation menus. They do not change the stored native conversation or Agent session title, and are not synchronized to another browser or device.
+
+If a parent is missing from the current project conversation inventory, the child remains visible at the top level and is marked **Parent unavailable**. The navigation never groups unrelated conversations based on matching names.
+
 ## Update inherited context
 
 When the parent has a newer settled message, the child panel shows that a newer snapshot is available. Choose **Sync latest parent context** to record it. The new snapshot applies to future child messages. Earlier child messages keep the snapshot hashes they already used; Rho does not rewrite their history or restart their Agent session.

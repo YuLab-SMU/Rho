@@ -666,7 +666,7 @@ function App() {
   }
   // The conversations shown as Studios, newest first; those moved to the trash are left out.
   function shownConversations() {
-    return workSessions(snapshot?.conversations ?? [], externalConversations.sessions).map(s => ({ conversationId: s.id, title: s.title, agent: s.agent, originAgent: s.origin?.producer ? workAgent(s.origin.producer) : null, lastAt: s.lastAt, state: s.state }));
+    return workSessions(snapshot?.conversations ?? [], externalConversations.sessions).map(s => ({ conversationId: s.id, title: s.title, agent: s.agent, originAgent: s.origin?.producer ? workAgent(s.origin.producer) : null, branchGoal: s.owned?.branch?.goal ?? null, parentConversationId: s.owned?.branch?.parentId ?? null, depth: s.owned?.branch?.depth ?? 0, createdAt: s.owned?.createdAt ?? s.lastAt, lastAt: s.lastAt, state: s.state }));
   }
   function plugins() { setFollowing(false); setPluginId(''); setPluginReturn(false); setScreen('plugins'); }
   function openProcesses() { remember(); setFollowing(false); setScreen('processes'); setMainFocus(true); }
@@ -868,8 +868,8 @@ function App() {
   // shown in the panel beside the work. A project with neither reads nothing more as it opens.
   const notesWanted = !!project && snapshot?.project.id === project.id && !link && ((snapshot?.conversations?.length ?? 0) > 0 || externalConversations.sessions.length > 0 || notesOpen);
   const notes = useProjectNotes(client, notesWanted ? snapshot : null, files, connection.principalId);
-  // A session is titled by a person's own rename, else its section of the notes, else its Agent, else its first message.
-  const sessionTitle = (c: { conversationId: string; agentTitle?: string | null; title: string }) => customConversationTitle(project?.id, c.conversationId) || notes.titles.get(c.conversationId) || c.agentTitle || c.title || 'Conversation';
+  // A person's name takes precedence; branch goals distinguish children from their root.
+  const sessionTitle = (c: { conversationId: string; agentTitle?: string | null; branchGoal?: string | null; title: string }) => customConversationTitle(project?.id, c.conversationId) || c.branchGoal?.trim() || notes.titles.get(c.conversationId) || c.agentTitle || c.title || 'Conversation';
   const shownSession = shownProcess ? shownConversations().find(c => c.conversationId === shownProcess) : undefined;
   const shownTitle = shownSession ? sessionTitle(shownSession) : 'Conversation';
   // When the file of an open document changes on disk (an Agent's own editor, another
@@ -1248,7 +1248,7 @@ function App() {
           sessions={shownConversations().map(c => {
             const live = agentSessions.all.find(a => a.conversationId === c.conversationId && a.running);
             const running = c.state === 'running' || !!live;
-            return { id: processComposition(c.conversationId), title: sessionTitle(c), agent: c.agent, originAgent: c.originAgent, running, waiting: !!live?.waiting, when: c.lastAt };
+            return { id: processComposition(c.conversationId), title: sessionTitle(c), agent: c.agent, originAgent: c.originAgent, running, waiting: !!live?.waiting, when: c.lastAt, createdAt: c.createdAt, parentId: c.parentConversationId ? processComposition(c.parentConversationId) : null, depth: c.depth };
           })}
           talking={agentOpen && !narrow && panelConversation ? processComposition(panelConversation) : null}
           agentState={agentNow?.waiting ? ', needs your choice' : agentNow?.running ? ', working' : ''} onAgents={pick(() => showAgentPage('agents'))}
