@@ -122,6 +122,7 @@ test('Research notes, task map, partial results, Studio and Review work in a pai
 
     await page.getByRole('button', { name: 'Research', exact: true }).click();
     await page.setViewportSize({ width: 390, height: 844 });
+    await page.waitForFunction(() => document.documentElement.scrollWidth <= innerWidth);
     const mobile = await page.evaluate(() => ({ width: innerWidth, scrollWidth: document.documentElement.scrollWidth }));
     assert.ok(mobile.scrollWidth <= mobile.width, `mobile page has no horizontal overflow: ${JSON.stringify(mobile)}`);
   } finally {

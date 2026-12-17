@@ -7,7 +7,7 @@ import { Plugins } from '../dist/plugins.js';
 import { RhoService } from '../dist/server.js';
 import { CheckedClient as RhoClient } from './checked-client.mjs';
 import { BrowserClient } from '../dist/browser.js';
-import { pluginEntries, pluginGroups, pluginKinds, pluginMatches, pluginPresentation, viewSubject } from '../dist/plugin-presentation.js';
+import { pluginEntries, pluginGroups, pluginKinds, pluginMatch, pluginMatches, pluginPresentation, viewSubject } from '../dist/plugin-presentation.js';
 import { packageFacts } from '../dist/plugin-inventory.js';
 
 test('browser catalogs and snapshots preserve owner presentation through project and permission enrichment', async () => {
@@ -118,6 +118,25 @@ test('every selected owner retains its complete entry inventory without activati
   assert.ok(pluginMatches(full.catalog, full.catalog.plugins.find(p => p.id === 'kernel'), 'kernel.session'));
   assert.ok(pluginMatches(full.catalog, full.catalog.plugins.find(p => p.id === 'documents'), 'PreToolUse'));
   assert.deepEqual(full.catalog.plugins.find(p => p.id === 'agent').listing.mcp.tools.map(t => t.name), ['rho_index', 'rho_resolve', 'rho_call', 'rho_read', 'rho_graph_read', 'rho_visual_read', 'rho_kernel_run']);
+});
+
+test('a search result identifies its matching entry and excludes hidden schema keys', async () => {
+  const { catalog: base } = await new Plugins({}).load();
+  // Reader views are contributed by the browser composition.
+  const catalog = { ...base, components: [...base.components,
+    { id: 'markdown.reader', pluginId: 'documents', version: '1', presentation: { displayName: 'Markdown' } }
+  ] };
+  const match = (id, query) => pluginMatch(catalog, catalog.plugins.find(p => p.id === id), query);
+  const markdown = match('documents', '  MarkDOWN ');
+  assert.equal(markdown.kind, 'View');
+  assert.equal(markdown.view.displayName, 'Markdown');
+  assert.equal(markdown.label, markdown.view.displayName);
+  assert.equal(match('kernel', 'data flow').view.displayName, 'Data flow');
+  assert.match(match('kernel', 'kernel.session').label, /kernel\.session/);
+  assert.equal(match('documents', 'PreToolUse').kind, 'Claude Code hook');
+  assert.equal(match('agent', 'rho_index').kind, 'MCP tool');
+  assert.equal(match('documents', 'displayName'), undefined);
+  assert.equal(match('documents', '   ').kind, 'Plugin');
 });
 
 test('live views replace their retained descriptions by exact identity and version', () => {

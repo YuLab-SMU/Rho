@@ -1,9 +1,9 @@
 import { ThirdPartyPlugins } from './extensions.js';
 import type { BrowserClient } from '../src/browser.js';
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { CapabilityCatalog, CapabilityPlugin, EntryPresentation } from '../src/browser.js';
-import { pluginEntries, pluginGroups, pluginKinds, pluginMatches, pluginPresentation, type PluginKind } from '../src/plugin-presentation.js';
+import { pluginEntries, pluginGroups, pluginKinds, pluginMatch, pluginPresentation, type PluginKind } from '../src/plugin-presentation.js';
 import { Icon, type IconName } from './icons.js';
 import { PluginMcp, PluginSkill, PluginViews, type LiveContext } from './plugin-entries.js';
 import { renders } from './rendered.js';
@@ -94,17 +94,23 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
 }) {
   const [copied, setCopied] = useState<number | null>(null), [copyError, setCopyError] = useState('');
   const [query, setQuery] = useState('');
-  const heading = useRef<HTMLHeadingElement>(null);
-  const cards = useRef(new Map<string, HTMLButtonElement>()), shown = useRef(pluginId);
+  const search = useRef<HTMLInputElement>(null);
+  const shown = useRef(pluginId), focusCard = useRef('');
   const dir = pluginId && !shown.current ? 1 : !pluginId && shown.current ? -1 : 0;
   const selected = catalog.plugins.find(p => p.id === pluginId);
-  // Opening a plugin focuses its title; returning to the catalog, by any route, focuses the card it came from.
+  // The next page isn't mounted until the exit transition finishes.
+  // Restore focus on attachment, unless the person moved elsewhere meanwhile.
   useLayoutEffect(() => {
     setCopied(null); setCopyError('');
-    if (pluginId) heading.current?.focus();
-    else if (shown.current) cards.current.get(shown.current)?.focus();
+    if (!pluginId) focusCard.current = shown.current;
     shown.current = pluginId;
   }, [pluginId]);
+  const focusHeading = useCallback((node: HTMLHeadingElement | null) => {
+    if (node && document.activeElement === document.body) {
+      node.closest('.plugin-detail')?.scrollIntoView({ block: 'start' });
+      node.focus({ preventScroll: true });
+    }
+  }, []);
   async function copy(prompt: string, index: number) {
     setCopyError(''); setCopied(null);
     try { await navigator.clipboard.writeText(prompt); setCopied(index); }
@@ -130,7 +136,7 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
       <header className="plugin-detail-heading">
         <PluginSymbol plugin={selected} size="large" shared />
         <div className="plugin-detail-title">
-          <div><h1 ref={heading} tabIndex={-1}>{p.displayName}</h1>{p.tagline && <p className="plugin-tagline">{p.tagline}</p>}</div>
+          <div><h1 ref={focusHeading} tabIndex={-1}>{p.displayName}</h1>{p.tagline && <p className="plugin-tagline">{p.tagline}</p>}</div>
           <Installed problem={state} />
         </div>
       </header>
@@ -196,7 +202,8 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
     </motion.section>;
   })() : null;
 
-  const visible = catalog.plugins.filter(p => pluginMatches(catalog, p, query));
+  const matches = new Map(catalog.plugins.map(p => [p.id, pluginMatch(catalog, p, query)]));
+  const visible = catalog.plugins.filter(p => matches.get(p.id));
   const absent = visible.filter(p => problem(p, catalog.plugins, project)?.installed === false);
   const catalogView = <motion.section
     key="plugin-catalog"
@@ -208,29 +215,36 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
     exit="exit"
   >
     <header className="plugin-page-heading"><h1>Plugins</h1><p>Discover the views, Skills and operations your plugins provide.</p></header>
-    <div className="plugin-search"><label htmlFor="plugin-search">Find a plugin or capability</label><input id="plugin-search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Try data flow, Markdown, a Skill or an operation name" maxLength={256} /></div>
-    {!visible.length && <p className="plugin-empty" role="status">No built-in plugins match “{query}”. <button onClick={() => setQuery('')}>Clear search</button></p>}
+    <div className="plugin-search"><label htmlFor="plugin-search">Find a plugin or capability</label><input ref={search} id="plugin-search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Try data flow, Markdown, a Skill or an operation name" maxLength={256} /></div>
+    {!visible.length && <p className="plugin-empty" role="status">No built-in plugins match “{query}”. <button onClick={() => { setQuery(''); search.current?.focus(); }}>Clear search</button></p>}
     {/* Plugins that are not part of this installation form their own group, last. */}
     {[...pluginGroups(visible.filter(p => !absent.includes(p))), { category: 'Not installed', plugins: absent }].filter(group => group.plugins.length).map(group => <section className="plugin-group" key={group.category}>
       {group.category && <h2>{group.category}</h2>}
       <div className="plugin-grid">{group.plugins.map((plugin, idx) => {
         const p = pluginPresentation(plugin), state = problem(plugin, catalog.plugins, project);
         const entries = pluginEntries(catalog, plugin.id), kinds = pluginKinds(plugin, entries);
-        // The card leads with the view itself: the first captured picture of one of its views.
-        const pictured = entries.views.map(v => ({ v, preview: viewPreview(v.id, v.version) })).find(x => x.preview);
+        const match = matches.get(plugin.id);
+        const views = match?.view ? [match.view] : entries.views;
+        const pictured = views.map(v => ({ v, preview: viewPreview(v.id, v.version) })).find(x => x.preview);
         return <motion.button
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.22, ease: easings.outExpo, delay: staggerDelay(idx, 0.024, 0.16) }}
           className={'plugin-card' + (state?.installed === false ? ' absent' : '')}
           key={plugin.id}
-          ref={element => { if (element) cards.current.set(plugin.id, element); else cards.current.delete(plugin.id); }}
+          ref={element => {
+            if (element && focusCard.current === plugin.id) {
+              focusCard.current = '';
+              if (document.activeElement === document.body) element.focus();
+            }
+          }}
           onClick={() => setPluginId(plugin.id)}
         >
           <span className="plugin-card-figure">{pictured ? <img src={pictured.preview!.url} alt={`${pictured.v.displayName} view showing ${pictured.preview!.shows}`} loading="lazy" />
-            : <span className="plugin-card-nofigure"><PluginSymbol plugin={plugin} size="large" /><span>{kinds[0].kind !== 'ui' ? kinds[0].detail : entries.views.some(v => renders(v.id, v.version)) ? 'No picture of its view yet' : 'Its view is not in this browser build'}</span></span>}</span>
+            : <span className="plugin-card-nofigure"><PluginSymbol plugin={plugin} size="large" /><span>{match?.view?.displayName ?? (kinds[0].kind !== 'ui' ? kinds[0].detail : entries.views.some(v => renders(v.id, v.version)) ? 'No picture of its view yet' : 'Its view is not in this browser build')}</span></span>}</span>
           <span className="plugin-card-body">
             <span className="plugin-card-head"><PluginSymbol plugin={plugin} size="small" shared /><strong>{p.displayName}</strong></span>
+            {match && match.kind !== 'Plugin' && <span className="plugin-match">{match.kind} · {match.label}</span>}
             {state ? <span className="plugin-card-state">{state.title}</span> : <span className="plugin-tagline">{p.tagline}</span>}
             <Kinds kinds={kinds} />
           </span>

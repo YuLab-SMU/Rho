@@ -115,10 +115,15 @@ export async function viewFor(client: BrowserClient, snapshot: WorkspaceSnapshot
   return { side: 'code', node: { id: 'doc-' + document.id.slice(0, 12), kind: 'view', component: editor.id, version: editor.version, props: { title }, bindings: { document: { kind: 'live-document', documentId: document.id } } } };
 }
 
+// These are the three stable IDs produced by viewFor. Their opener selects the destination
+// window explicitly, even if another window has focus when the layout arrives.
+export const isFileViewId = (id: string) => /^(doc|file|result)-/.test(id);
+
 function placed(current: { rootId?: string; nodes?: unknown[] } | null, view: Node, side: Side, into?: string): { rootId: string; nodes: Node[] } | null {
-  const nodes: Node[] = structuredClone((current?.nodes ?? []) as Node[]);
+  const original = (current?.nodes ?? []) as Node[];
+  if (original.some(n => n.id === view.id)) return null;
+  const nodes = structuredClone(original);
   let rootId = current?.rootId ?? 'root';
-  if (nodes.some(n => n.id === view.id)) return null;
   const byId = (id: string) => nodes.find(n => n.id === id);
   const parentOf = (id: string) => nodes.find(n => n.kind === 'group' && n.children?.includes(id));
   const isTabs = (n: Node | undefined) => !!n && n.kind === 'group' && n.presentation?.mode !== 'split';
@@ -192,7 +197,8 @@ function placed(current: { rootId?: string; nodes?: unknown[] } | null, view: No
 
 // Writes to one workspace go one at a time, each against the version the last one left.
 const queues = new Map<string, Promise<unknown>>();
-export function openInWorkspace(client: BrowserClient, snapshot: WorkspaceSnapshot, compositionId: string, target: string | ResourceTarget, into?: string): Promise<{ compositionId: string; viewId: string } | null> {
+export interface FilePlacement { compositionId: string; viewId: string; existing: boolean }
+export function openInWorkspace(client: BrowserClient, snapshot: WorkspaceSnapshot, compositionId: string, target: string | ResourceTarget, into?: string): Promise<FilePlacement | null> {
   const key = snapshot.project.id + '/' + compositionId;
   const run = (queues.get(key) ?? Promise.resolve()).catch(() => undefined).then(async () => {
     const made = await viewFor(client, snapshot, target);
@@ -203,13 +209,11 @@ export function openInWorkspace(client: BrowserClient, snapshot: WorkspaceSnapsh
         if (error instanceof BrowserApiError && error.error.kind === 'not_found') return null;
         throw error;
       }) as { version: number; rootId?: string; nodes?: unknown[] } | null;
-      const existing = (current?.nodes as Node[] | undefined)?.find(n => n.id === made.node.id);
-      if (existing) return { compositionId, viewId: existing.id };
       const next = placed(current, made.node, made.side, into);
-      if (!next) return { compositionId, viewId: made.node.id };
+      if (!next) return { compositionId, viewId: made.node.id, existing: true };
       try {
         await client.call('composition.apply', { projectId, compositionId, expectedVersion: current?.version ?? 0, changeId: 'open-' + crypto.randomUUID(), operations: [{ op: 'replace', rootId: next.rootId, nodes: next.nodes }] } as never);
-        return { compositionId, viewId: made.node.id };
+        return { compositionId, viewId: made.node.id, existing: false };
       } catch (error) {
         // Another tab moved the layout first: place the view again on what it wrote.
         if (attempt === 0 && error instanceof BrowserApiError && error.error.kind === 'stale') continue;

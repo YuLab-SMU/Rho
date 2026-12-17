@@ -28,7 +28,7 @@ if (digest !== manifest.sha256) throw new Error('Patch SHA-256 does not match it
 const status = git(['status', '--porcelain', '--untracked-files=all']);
 const indexTree = git(['write-tree']);
 const unstaged = spawnSync('git', ['-C', plugin, 'diff', '--quiet'], { stdio: 'ignore' });
-if ([base, manifest.localCommit].includes(head) && indexTree === manifest.resultTree && unstaged.status === 0) {
+if (indexTree === manifest.resultTree && unstaged.status === 0) {
   console.log('Zotero integration patch is already applied and verified.');
   process.exit(0);
 }

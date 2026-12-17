@@ -44,8 +44,9 @@ switching never changes what is running.
 - **Sources** lists the project's files by kind, as described below.
 - At the foot, what the project is set up with: Plugins, Project settings, and the connection's
   state with Connection & access.
-- **The tabs** are the project's places: Overview, Studio, Graph, Skills, and Review while the
-  project has review records. The Notebook, the Terminal and the project's files are views of a
+- **The tabs** include Overview, Studio, Graph and Skills. Review appears when open,
+  when records exist or when a saved result can be questioned. The Notebook, the
+  Terminal and the project's files are views of a
   Studio workspace, beside each other, and have no tab or page of their own. The settings or another page
   reached from the sidebar is named after the tabs while it shows. A bar without room keeps the icons and the name of
   the place on screen. At the bar's end: what the Agent is doing while it works, then Notes and Agent,
@@ -186,8 +187,9 @@ inspect what happened. The application gives those actions direct places:
   one line. A row shows its time, its duration, any ending other than a clean exit,
   and the files that changed on disk while it ran; opening it shows the whole command
   and its output, which streams while it runs. A running command
-  has Stop. Run again runs the person's command again, and puts an Agent's command
-  into the prompt to check before Run. The board's command count opens the Console
+  has Stop. Edit command loads a command into the prompt for inspection and
+  leaves other drafts intact. Run again immediately repeats a person's command
+  without clearing the prompt. The board's command count opens the Console
   at that message. Only the person at this machine can run or stop commands; an
   Agent may read them.
 - **Notebook** is a view of a Studio workspace, from a group's +, the command palette, Skills or
@@ -502,13 +504,17 @@ inspect what happened. The application gives those actions direct places:
   Eight views render at once: those on screen, then the most recently shown, then the
   rest in layout order. A hidden view past that unmounts and mounts again from its
   owner when shown, keeping its buffer and undo but not its scroll or selection.
-- **Review** is listed while a project has review records, since asking and deciding
-  now happen on the answer board. It brings a frozen question, explicit Agent replies, exact result versions, keyed
+- **Review** can also be opened with Review results in the command palette when
+  questions are available. Before the first result, Browse files leads to Studio
+  when the connection can capture results there. Review brings a frozen question,
+  explicit Agent replies, exact result versions, keyed
   table differences, captured code changes and append-only human decisions together. Table
   row and document selection controls open the same record; whole-resource questions cover
   figures. The page offers the person's questions and the kept results as choices, the
-  newest version of each result first with a count of earlier ones; any other exact
-  version stays selectable. Sending a frozen context is a separate action from deciding. A result can focus
+  newest version of each result first with a count of earlier ones. The picker
+  holds up to 128 recent versions including the selection. Changing the target
+  keeps the draft. A direct Agent reply does not establish receipt of frozen
+  context. Sending and deciding are separate actions. A result can focus
   Graph; Graph links back. Reload restores Review and its selected record. Evidence export
   previews that record and its retained references before writing a static offline reader.
 - **Graph** says what was done in the project and lets a person open it down to each

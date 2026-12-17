@@ -579,8 +579,20 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
   useLayoutEffect(() => {
     const box = input.current;
     if (!box) return;
-    box.style.height = 'auto';
-    box.style.height = Math.min(box.scrollHeight + 2, 240) + 'px';
+    // A sheet's children mount before showModal(). Measuring a closed
+    // dialog would collapse a populated prompt to the two padding pixels.
+    let measured = 0;
+    const fit = () => {
+      const width = box.offsetWidth;
+      if (!width || width === measured) return;
+      measured = width;
+      box.style.height = 'auto';
+      box.style.height = Math.min(box.scrollHeight + 2, 240) + 'px';
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(box);
+    return () => observer.disconnect();
   }, [text, openId]);
   const title = (openId && (customConversationTitle(projectId, openId) || notesTitles?.get(openId))) || (sessionOpen ? session?.title ?? 'Agent session' : summary?.agentTitle || summary?.title || read?.conversation.title || 'Conversation');
   const turns = replayAt === null ? read?.turns : read?.turns.flatMap(turn => { const then = turnAt(turn, replayAt); return then ? [then] : []; });

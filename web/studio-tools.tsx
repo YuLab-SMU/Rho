@@ -216,7 +216,13 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
   })();
   return <div className="tool-pane tool-files">
     <div className="tool-bar">
-      <label className="tool-search"><Icon name="search" size={14} /><input type="search" aria-label={filter === 'all' ? 'Find a file by name' : 'Filter ' + sourceLabels[filter].toLowerCase()} placeholder={filter === 'all' ? 'Find a file' : 'Filter ' + sourceLabels[filter].toLowerCase()} value={query} spellCheck={false} onChange={event => setQuery(event.target.value)} /></label>
+      <label className="tool-search"><Icon name="search" size={14} /><input type="search" aria-label={filter === 'all' ? 'Find a file by name' : 'Filter ' + sourceLabels[filter].toLowerCase()} placeholder={filter === 'all' ? 'Find a file' : 'Filter'} value={query} spellCheck={false} onChange={event => setQuery(event.target.value)} /></label>
+      {filterChips.length > 0 && <label className="files-type-select">
+        <select aria-label="Filter files by type" value={filter} onChange={event => tools.setFilesFilter(filterChips.find(chip => chip.kind === event.target.value)?.kind ?? 'all')}>
+          <option value="all">All files</option>
+          {filterChips.map(({ kind, count }) => <option key={kind} value={kind}>{shortGroupLabel[kind]} ({count})</option>)}
+        </select>
+      </label>}
       {filter === 'all' && <button className={'icon-button' + (hidden ? ' on' : '')} aria-pressed={hidden} aria-label="Show hidden files" title={hidden ? 'Hide hidden files' : 'Show hidden files'} onClick={() => setHidden(!hidden)}><Icon name="eye" size={15} /></button>}
       <button className="icon-button" aria-label="Read the folders again" title="Read the folders again" onClick={() => { again(); tools.files.refresh(); }}><Icon name="refresh" size={15} /></button>
     </div>

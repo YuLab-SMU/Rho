@@ -95,7 +95,7 @@ function Command({ node, changed, root, onPath, open, onRunAgain }: { node: Grap
   const ending = running ? 'Running' : node.outcome === 'rejected' ? 'Refused' : node.outcome === 'unknown' ? 'Outcome unknown' : problem ? node.end ?? 'Failed' : null;
   const took = node.durationMs ? durationText(node.durationMs) : '';
   const again = onRunAgain && !running && (whole(command)
-    ? <button className="text-button console-again" onClick={() => onRunAgain(command, 'the Agent\'s command at ' + clock(node.at))}>Run again</button>
+    ? <button className="text-button console-again" onClick={() => onRunAgain(command, 'the Agent\'s command at ' + clock(node.at))}>Edit command</button>
     : <span className="console-note">Only its first line was recorded, so it cannot run again from here.</span>);
   return <li className={'console-command' + (changed.length ? ' made' : '') + (problem ? ' problem' : '')}>
     <details open={open}>
@@ -222,7 +222,7 @@ function Typed({ command, who, changed, onPath, client, projectId }: { command: 
 }
 // A command the person ran, from the Console plugin, with the files that changed while it ran.
 function Mine({ record, client, projectId, changed, onPath, line }: { record: ConsoleCommand; client: BrowserClient; projectId: string; changed: Array<{ path: string; name: string }>; onPath: (path: string) => void; line: ReturnType<typeof useCommandLine> }) {
-  return <CommandRecord record={record} client={client} projectId={projectId} made={changed.length > 0} after={<Changed files={changed} onPath={onPath} />} onRunAgain={r => void line.start(r.command)} onStop={r => void line.stop(r)} />;
+  return <CommandRecord record={record} client={client} projectId={projectId} made={changed.length > 0} after={<Changed files={changed} onPath={onPath} />} onEdit={r => line.prepare(r.command, 'your command at ' + clock(Date.parse(r.startedAt)))} onRunAgain={r => void line.start(r.command, true)} onStop={r => void line.stop(r)} />;
 }
 export function CommandPane({ client, snapshot }: { client: BrowserClient; snapshot: WorkspaceSnapshot }) {
   const process = useProcess();
