@@ -143,6 +143,66 @@ async function episode(browser, limited) {
 
     assert.deepEqual(errors, []);
 
+    // Independent result revisions. Reading one never supplies a link or a decision.
+    const capture = (file, declaration) => client.call('resource.capture', {
+      projectId, path: file, ...(declaration ? { declaration } : {})
+    });
+    const columns = [{ name: 'day', type: 'string', nullValues: [] }, { name: 'count', type: 'number', nullValues: [] }];
+    const table = (namespace = 'week') => capture('weekly.csv', {
+      path: 'weekly.csv', kind: 'table', format: { encoding: 'csv', columns, key: { column: 'day', namespace } }
+    });
+    const { id: tableId, version: originalTable } = await table();
+    await client.call('annotation.create', {
+      projectId, annotationId: 'days', expectedVersion: 0, changeId: 'check-days',
+      anchor: { kind: 'table', resource: { id: tableId, version: originalTable }, target: 'rows', entities: ['Mon', 'Wed'] },
+      text: 'Which days changed?'
+    });
+    const report = await capture('说明.md');
+    await writeFile(path.join(project.root, 'weekly.csv'), 'day,count\nTue,3\nWed,52\n');
+    await table('other-week');
+    await go('overview');
+    await page.locator('.resume-review').click();
+    await expect(page.getByText('Cannot compare these row keys.')).toHaveCount(2);
+    await writeFile(path.join(project.root, 'weekly.csv'), 'day,count\nTue,3\nWed,53\n');
+    await table();
+    await expect(page.locator('.review-results')).toHaveCount(0);
+    await expect(page.getByText('No matching row', { exact: true })).toBeVisible();
+    await button('Compare fields').click();
+    await expect(page.locator('.row-fields tr[data-changed=true]')).toHaveText('count4253');
+    await page.keyboard.press('Escape');
+    await button('说明.md').click();
+    await expect(page.locator('.snapshot-view .turn-text')).toContainText('Check Wednesday.');
+    await button('Check against disk').click();
+    await expect(page.locator('.disk-check')).toContainText('File matched');
+    await writeFile(path.join(project.root, '说明.md'), '# Earlier report\nStill on Monday.');
+    await button('Check against disk').click();
+    await button('View disk copy').click();
+    await expect(page.locator('.snapshot-view')).toContainText('Still on Monday.');
+    await button('View recorded copy').click();
+    await expect(page.locator('.snapshot-view')).toContainText('Check Wednesday.');
+    await expect(page.getByText('Accept these versions')).toHaveCount(0);
+    assert.equal((await client.call('annotation.list', { projectId })).length, 2);
+    await button('Ask about this version').click();
+    await editor.click();
+    const followup = '请核对交接报告。';
+    await page.keyboard.insertText(followup);
+    await button('Keep question').click();
+    await expect(page.locator('.review-question')).toContainText(followup);
+    const after = await client.call('annotation.list', { projectId });
+    assert.deepEqual(after.find(t => t.messages[0].draft.text === followup).anchor.resource,
+      { id: report.id, version: report.version });
+    await go('overview');
+    await page.reload();
+    await page.locator('.resume-review').click();
+    await expect(page.locator('.review-question')).toContainText(followup);
+    await button('Open original').click();
+    await expect(page.locator('.snapshot-view')).toContainText('Check Wednesday.');
+    await page.keyboard.press('Escape');
+    await expect(button('Open original')).toBeFocused();
+    await button('3 questions').click();
+    await page.locator('.review-thread').filter({ hasText: 'Which days changed?' }).click();
+    await expect(page.getByText('Row found', { exact: true })).toBeVisible();
+
     // Run only local, read-only commands in this disposable folder.
     await go('console');
     const prompt = page.locator('.console-line textarea').first();
@@ -169,7 +229,7 @@ async function episode(browser, limited) {
     await expect(prompt).toHaveValue('');
     const success = commands.filter({ hasText: corrected }).first();
     if (!await success.locator('details').evaluate(e => e.open)) await success.locator('summary').click();
-    await expect(success).toContainText('Wed,42');
+    await expect(success).toContainText('Wed,53');
     assert.deepEqual(errors, []);
   } finally {
     await page.close();
@@ -181,7 +241,7 @@ const { browser } = await launchCaptureBrowser('auto');
 try {
   await episode(browser, true);
   await episode(browser, false);
-  console.log('Verified unavailable Review, plugin search and focus, narrow Files, late navigation, exact saved question and Console recovery.');
+  console.log('Verified unavailable Review, plugin search and focus, narrow Files, late navigation, exact questions, row comparison, report handoff and Console recovery.');
 } finally {
   await browser.close();
 }

@@ -1,0 +1,204 @@
+import { useEffect, useMemo, useState } from 'react';
+import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
+import { changedFields, literalAssignment } from '../src/graph-findings.js';
+import type { Claim, WorkLayers, WorkNode } from '../src/work-layers.js';
+import { ColumnCheck } from './column-check.js';
+import { Icon } from './icons.js';
+import { readPreview, readText } from './previews.js';
+import { fileRef, observations, observed, reviewPath, type Entry } from '../src/recorded-files.js';
+import { Reader } from './result-reader.js';
+import './graph-findings.css';
+
+type Project = { client: BrowserClient; snapshot: WorkspaceSnapshot };
+type Props = Project & {
+  layers: WorkLayers; lines: WorkNode[];
+  lineId: string; claimId: string;
+  onLine: (id: string) => void; onClaim: (id: string) => void;
+  onTrace: (id: string) => void; onReview?: (id: string) => void;
+};
+type Open = (item: Entry) => void;
+const basename = (path: string) => path.split('/').at(-1);
+const clean = (text: string) => text.replace(/`([^`]+)`/g, '$1');
+const date = (item: Entry) => new Date(observed(item)).toLocaleString('en', {
+  month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', second: '2-digit'
+});
+const caution = (claim: Claim) => {
+  const files = claim.trace?.files ?? [];
+  if (files.some(f => f.later === 'unverified')) return 'File missing or unverified';
+  if (files.some(f => f.later)) return 'File changed since this note';
+  return '';
+};
+
+function FileChanges({ client, snapshot, pair, open, text }: Project & {
+  pair: [Entry, Entry]; open: Open; text: string;
+}) {
+  const [later, earlier] = pair;
+  const [changes, setChanges] = useState<ReturnType<typeof changedFields> | null>();
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void Promise.all([earlier, later].map(resource =>
+      readText(client, snapshot, { resource, path: reviewPath(resource) })
+    )).then(([a, b]) => {
+      if (live) setChanges(a && b && !a.cut && !b.cut ? changedFields(a.text, b.text) : null);
+    }).catch(() => { if (live) setChanges(null); });
+    return () => { live = false; };
+  }, [earlier.id, earlier.version, later.id, later.version]);
+  // Put the exact numbers a reader is looking for first. This is ordering
+  // only. The full set of changed top-level fields is still available.
+  const numbers = new Set(text.match(/(?<![A-Za-z_\d])-?\d+(?:\.\d+)?/g));
+  const weight = (row: NonNullable<typeof changes>[number]) =>
+    Number(numbers.has(row.earlier)) + Number(numbers.has(row.later));
+  const sorted = changes?.slice().sort((a, b) => weight(b) - weight(a) ||
+    (a.earlier.length + a.later.length) - (b.earlier.length + b.later.length));
+  return <div className="finding-changes">
+    <div className="finding-filename" title={reviewPath(later)}>
+      <Icon name="braces" size={16} />{basename(reviewPath(later))}
+    </div>
+    <table>
+      <thead><tr><th>Changed field</th>{[earlier, later].map((item, i) => <th key={item.version}>
+        <button title={date(item)} onClick={() => open(item)}>{i ? 'Later' : 'Earlier'}
+          <small>{item.version.slice(0, 8)}</small></button>
+      </th>)}</tr></thead>
+      <tbody>{(expanded ? sorted : sorted?.slice(0, 4))?.map(row =>
+        <tr key={row.field} className={Math.max(row.earlier.length, row.later.length) > 22 ? 'long-values' : ''}>
+          <th>{row.field}</th><td>{row.earlier}</td><td>{row.later}</td></tr>)}</tbody>
+    </table>
+    {sorted?.length ? sorted.length > 4 && <button className="finding-more" aria-expanded={expanded}
+      onClick={() => setExpanded(!expanded)}>{expanded ? 'Show fewer fields' : 'Show all ' + sorted.length + ' changed fields'}</button>
+      : <p>{changes === undefined ? 'Reading recorded versions…' : changes === null
+        ? 'Comparison unavailable. Open either version above.' : 'No comparable top-level values changed.'}</p>}
+  </div>;
+}
+
+function RecordedFigure({ group, client, snapshot, open }: Project & { group: Entry[]; open: Open }) {
+  const [past, setPast] = useState(false);
+  const item = group[past && group[1] ? 1 : 0]!;
+  const [image, setImage] = useState<{ item: Entry; url: string }>();
+  useEffect(() => {
+    let live = true;
+    void readPreview(client, snapshot, { path: reviewPath(item), resource: item, bytes: item.bytes })
+      .then(result => { if (live) setImage({ item, url: result.kind === 'image' ? result.url : '' }); });
+    return () => { live = false; };
+  }, [item.id, item.version, snapshot.project.id]);
+  const loaded = image?.item.version === item.version && image.item.id === item.id;
+  return <div className="finding-figure">
+    <div className="finding-filename"><Icon name="image" size={16} />
+      <span title={reviewPath(item)}>{basename(reviewPath(item))}</span>
+      {group.length > 1 && <button onClick={() => setPast(!past)}>{past ? 'Later figure' : 'Earlier figure'}</button>}
+    </div>
+    <button className="finding-image" onClick={() => open(item)} aria-label={'Open figure ' + reviewPath(item)}>
+      {loaded && image.url ? <img src={image.url} alt="" /> : loaded ? 'Open recorded figure' : 'Reading figure…'}
+    </button>
+    <small>{date(item)} · {item.version.slice(0, 8)}</small>
+  </div>;
+}
+
+function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim; onTrace: (id: string) => void }) {
+  const [selected, setSelected] = useState<Entry>();
+  const groups = useMemo(() => observations(snapshot.resources), [snapshot.resources]);
+  const paths = [...new Set(claim.paths)];
+  const files = paths.map(path => {
+    const trace = claim.trace?.files.find(file => file.path === path);
+    const versions = groups.get(path) ?? [];
+    return { path, trace, versions };
+  });
+  const pairs = files.filter(f => f.versions.length > 1 && observed(f.versions[0]) > observed(f.versions[1]));
+  const json = pairs.filter(f => /\.json$/i.test(f.path))
+    .sort((a, b) => observed(b.versions[0]) - observed(a.versions[0]))[0];
+  const figure = files.find(f => f.versions.length && /\.(png|jpe?g|svg)$/i.test(f.path));
+  const [picked, setPicked] = useState('');
+  const chosen = pairs.find(f => f.path === picked && /\.json$/i.test(f.path)) ?? json;
+  const assignment = literalAssignment(clean(claim.text));
+  const delimited = files.filter(f => f.versions.length && /\.(csv|tsv)$/i.test(f.path));
+  const traced = files.filter(f => f.trace?.kept).length;
+  return <div className="finding-evidence" tabIndex={-1} role="region" aria-label="File history">
+    <div className="findings-heading"><h2>File history</h2>
+      <button onClick={() => onTrace(claim.id)}>Trace on map <Icon name="graph" size={15} /></button>
+    </div>
+    <p className="related-finding">{clean(claim.text)}</p>
+    <p className="finding-caption">{!paths.length ? 'This note names no files.' : traced
+      ? 'Versions traced for ' + traced + ' of ' + files.length + ' paths. Open the file list to inspect them.'
+      : 'No exact version traced to this note. Captures are grouped by file path.'}</p>
+    {assignment && !!delimited.length && <ColumnCheck client={client} projectId={snapshot.project.id}
+      field={assignment.field} value={assignment.value} entries={delimited.map(f => f.versions)} open={setSelected} />}
+    {chosen && <FileChanges key={chosen.versions[0].id + chosen.versions[1].id}
+      client={client} snapshot={snapshot} pair={[chosen.versions[0], chosen.versions[1]]} open={setSelected} text={claim.text} />}
+    {figure && <RecordedFigure key={figure.path} group={figure.versions.length > 1 && observed(figure.versions[0]) === observed(figure.versions[1]) ? figure.versions.slice(0, 1) : figure.versions} client={client} snapshot={snapshot} open={setSelected} />}
+    {files.length > 0 && <details className="finding-files" open={!chosen && !figure}>
+      <summary>{files.length} {files.length === 1 ? 'file' : 'files'} named in the notes</summary>
+      {files.map(({ path, trace, versions }) => {
+        const ref = trace?.kept?.resource;
+        const tracedItem = ref && snapshot.resources.find(item => item.id === ref.id && item.version === ref.version);
+        return <div key={path}>
+          <strong>{path}</strong>
+          {trace?.later && <span>{trace.later === 'unverified' ? 'Unverified' : 'Changed later'}</span>}
+          {tracedItem && <button onClick={() => setSelected(tracedItem)}>Traced · {tracedItem.version.slice(0, 8)}</button>}
+          {versions.slice(0, 2).map(item => <button key={item.version} onClick={() => setSelected(item)}
+            title={date(item)}>{item.version.slice(0, 8)}</button>)}
+          {pairs.some(f => f.path === path) && /\.json$/i.test(path) &&
+            <button disabled={chosen?.path === path} onClick={() => setPicked(path)}>Compare</button>}
+          {!versions.length && !tracedItem && <span>No dated capture here</span>}
+        </div>;
+      })}
+    </details>}
+    {selected && <Reader selected={fileRef(selected)} snapshot={snapshot} client={client} close={() => setSelected(undefined)} />}
+  </div>;
+}
+
+export function Findings({ client, snapshot, layers, lines, lineId, claimId, onLine, onClaim, onReview, onTrace }: Props) {
+  const ids = new Set(layers.claims.map(c => c.line));
+  const choices = lines.filter(line => ids.has(line.id)).sort((a, b) => b.end - a.end);
+  const line = choices.find(item => item.id === lineId) ?? choices[0]!;
+  const statements = line.section?.statements ?? [];
+  const question = statements.find(s => s.kind === 'question');
+  const todos = statements.filter(s => s.kind === 'todo' && !s.done);
+  const claims = layers.claims.filter(c => c.line === line.id);
+  const selected = claims.find(c => c.id === claimId) ?? claims.find(c => c.kind === 'finding') ?? claims[0]!;
+  const reviews = snapshot.annotations as unknown as RhoOutput<'annotation.list'>;
+  const review = snapshot.catalog.operations.some(op => op.method === 'annotation.read' &&
+    op.authorized && op.state === 'available') ? reviews.at(-1) : undefined;
+  const [all, setAll] = useState(false);
+  function list(kind: Claim['kind']) {
+    const items = claims.filter(c => c.kind === kind);
+    if (!items.length) return null;
+    return <div className="finding-list">
+      <h2>{kind === 'finding' ? 'Reported findings' : 'Choices'} <span>{items.length}</span></h2>
+      {(all ? items : items.slice(0, 5)).map(item => <button key={item.id}
+        aria-pressed={selected.id === item.id} onClick={e => {
+          const page = e.currentTarget.closest('.findings-scroll');
+          onClaim(item.id);
+          if (page && page.clientWidth <= 780) requestAnimationFrame(() => {
+            const panel = page.querySelector<HTMLElement>('.finding-evidence');
+            panel?.focus({ preventScroll: true });
+            panel?.scrollIntoView({ block: 'start' });
+          });
+        }}>
+        <span>{clean(item.text)}{caution(item) && <small>{caution(item)}</small>}</span>
+        <Icon name="chevron" size={15} />
+      </button>)}
+      {!all && items.length > 5 && <button className="finding-more" onClick={() => setAll(true)}>Show all {items.length}</button>}
+    </div>;
+  }
+  return <div className="findings-scroll">
+    <div className="findings-page">
+      <header>
+        {choices.length > 1 && <select aria-label="Line of work" value={line.id} onChange={e => onLine(e.target.value)}>
+          {choices.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
+        </select>}
+        <div className="finding-kicker">{question ? 'Question' : 'Line of work'}</div>
+        <h2>{clean(question?.text || line.title)}</h2>
+      </header>
+      {(!!todos.length || (review && onReview)) && <div className="finding-next">
+        {!!todos.length && <div><Icon name="list" size={17} /><span><strong>To do</strong> {todos.map(todo => todo.text).join(' · ')}</span></div>}
+        {review && onReview && <button onClick={() => onReview(review.annotationId)}>
+          <Icon name="question" size={17} />Project review <Icon name="chevron" size={14} /></button>}
+      </div>}
+      <div className="finding-columns">
+        <div>{list('finding')}{list('choice')}</div>
+        <Evidence key={selected.id} client={client} snapshot={snapshot} claim={selected} onTrace={onTrace} />
+      </div>
+    </div>
+  </div>;
+}

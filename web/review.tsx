@@ -1,10 +1,15 @@
 import { TextComparison } from '@rho-workspace/plugin-documents/ui';
-import { useEffect, useState, useRef, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { ReviewPanel } from '@rho-workspace/plugin-annotations/ui';
 import { TableComparison } from '@rho-workspace/plugin-tables/ui';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { AgentMarkdown } from './markdown.js';
 import { canCapture } from './canvas.js';
+import { ReviewDialog } from './review-dialog.js';
+import { ReviewMaterials } from './review-materials.js';
+import { Reader, type ReaderProps } from './result-reader.js';
+import type { Ref } from '../src/recorded-files.js';
+import './review.css';
 import { Snapshot } from './snapshot.js';
 export default function Reviews({
   client,
@@ -52,6 +57,10 @@ export default function Reviews({
             <button onClick={onBrowseFiles}>Browse files</button>
           </div>
         ) : undefined}
+        renderRelated={(thread, ask) => (
+          <Related key={thread.annotationId} thread={thread}
+            snapshot={snapshot} client={client} ask={ask} />
+        )}
         onOpenResource={setSelected}
         onGraphResource={onGraph}
         renderText={(text) => <AgentMarkdown text={text} streaming={false} />}
@@ -75,16 +84,7 @@ export default function Reviews({
         onExport={setExporting}
       />
       {selected && (
-        <ReviewDialog label="Captured result" onClose={() => setSelected(null)}>
-          <button onClick={() => setSelected(null)}>
-            Close captured result
-          </button>
-          <Snapshot
-            client={client}
-            projectId={snapshot.project.id}
-            resource={selected}
-          />
-        </ReviewDialog>
+        <Reader selected={selected} snapshot={snapshot} client={client} close={() => setSelected(null)} />
       )}
       {exporting && (
         <EvidenceExport
@@ -96,6 +96,15 @@ export default function Reviews({
       )}
     </>
   );
+}
+function Related({ client, snapshot, thread, ask }: ReaderProps & {
+  thread: React.ComponentProps<typeof ReviewMaterials>['thread'];
+}) {
+  const [selected, setSelected] = useState<Ref | null>(null);
+  return <>
+    <ReviewMaterials thread={thread} snapshot={snapshot} client={client} open={setSelected} />
+    {selected && <Reader selected={selected} snapshot={snapshot} client={client} ask={ask} onSelect={setSelected} close={() => setSelected(null)} />}
+  </>;
 }
 function EvidenceExport({
   client,
@@ -284,38 +293,5 @@ function CodeChanges({
         );
       })}
     </section>
-  );
-}
-
-function ReviewDialog({
-  label,
-  onClose,
-  children
-}: {
-  label: string;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const trigger = document.activeElement as HTMLElement | null;
-    dialog.current?.showModal();
-    return () => {
-      dialog.current?.close();
-      trigger?.focus();
-    };
-  }, []);
-  return (
-    <dialog
-      className="review-overlay"
-      ref={dialog}
-      aria-label={label}
-      onCancel={(e) => {
-        e.preventDefault();
-        onClose();
-      }}
-    >
-      {children}
-    </dialog>
   );
 }

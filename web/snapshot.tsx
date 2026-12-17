@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AgentMarkdown } from './markdown.js';
 import type { BrowserClient } from '../src/browser.js';
 export function Snapshot({
   client,
@@ -11,11 +12,13 @@ export function Snapshot({
   resource: { id: string; version: string };
   path?: string;
 }) {
+  const [raw, setRaw] = useState(false);
   const [read, setRead] = useState<any>(null),
     [error, setError] = useState('');
   useEffect(() => {
     let live = true,
       url: string | undefined;
+    setRaw(false);
     setRead(null);
     setError('');
     (async () => {
@@ -85,7 +88,7 @@ export function Snapshot({
       live = false;
       if (url) URL.revokeObjectURL(url);
     };
-  }, [resource.id, resource.version]);
+  }, [projectId, path, resource.id, resource.version]);
   return (
     <section className="snapshot-view" aria-label={'Captured ' + path}>
       <p>Captured version {resource.version.slice(0, 12)} · read only</p>
@@ -100,7 +103,8 @@ export function Snapshot({
       ) : read.table ? (
         <>
           <p>
-            First {read.table.rows.length} of {read.table.total} rows
+            {read.table.rows.length === read.table.total ? read.table.total + ' rows' :
+              'First ' + read.table.rows.length + ' of ' + read.table.total + ' rows'} · {read.table.columns.length} columns
           </p>
           <div className="review-table-scroll">
             <table>
@@ -129,7 +133,12 @@ export function Snapshot({
         </>
       ) : (
         <>
-          <pre>{read.text}</pre>
+          {/\.md$/i.test(path) && !read.cut ? <>
+            <button className="reader-raw" aria-pressed={raw} onClick={() => setRaw(!raw)}>
+              {raw ? 'Show formatted text' : 'Show source'}
+            </button>
+            {raw ? <pre>{read.text}</pre> : <AgentMarkdown text={read.text} streaming={false} />}
+          </> : <pre>{read.text}</pre>}
           {read.cut && (
             <p>
               Preview limited to 64 KiB. The captured file is retained in full.

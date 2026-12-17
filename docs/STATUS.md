@@ -1,8 +1,10 @@
 # Rho status
 
-Updated: 2026-12-16.
+Updated: 2026-12-17.
 
 ## Current focus
+
+- **Reading a handoff** (2026-12-17, source). The [project replay](records/READING-A-HANDOFF.md) follows a correction from question to files and a saved follow-up. Graph opens reported findings beside dated captures and keeps the activity map available. Review separates file checks from reply links. A controlled report mismatch was detected. Three archived projects, 90 application checks, 24 component checks and a Chrome replay supply local evidence. Human comprehension and the scientific interpretation remain untested. [Previous batch CI](https://github.com/YuLab-SMU/Rho/actions/runs/49969287488) passed the Linux, Windows and documentation jobs. macOS was skipped.
 
 - **Finding and questioning a result** (2026-12-16, source). [Browser episode](records/FIND-AND-REVIEW.md) covers the 13 default plugin entries, the optional Semantic figures view and a local handoff. Plugin search explains the match, narrow Files keeps its input, and leaving Studio wins over a late file open. Review identifies the version and preserves drafts. Console separates editing from rerunning. [Linux CI](https://github.com/YuLab-SMU/Rho/actions/runs/49967700119) exposed a 20 px overflow during the Agent panel handoff. A local 390 px replay now keeps one visible composer and the unsent text. The browser regression includes missing capabilities and direct replies. Human comprehension, interrupted remote work and platform coverage remain open.
 

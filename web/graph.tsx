@@ -37,6 +37,7 @@ import {
 } from './use-graph-projection.js';
 import { AgentLensDrawer } from './agent-lens-drawer.js';
 import './graph.css';
+import { Findings } from './graph-findings.js';
 
 // The project's work as one graph read at several levels (src/work-layers.ts). It opens on the
 // lines of work: what was asked, what was made and what the notes conclude, each line after the
@@ -155,8 +156,9 @@ const searchKindLabel: Record<SearchMatch['kind'], string> = {
   claim: 'Claim',
 };
 
-export function WorkGraph({ initialResource, client, snapshot, files, agentNow, following, principalId, notesText = '', onFollow, onStopFollowing, onStudio, workspace, onAgent }: {
+export function WorkGraph({ initialResource, onReview, client, snapshot, files, agentNow, following, principalId, notesText = '', onFollow, onStopFollowing, onStudio, workspace, onAgent }: {
   initialResource?: {id:string;version:string}|null; client: BrowserClient; snapshot: WorkspaceSnapshot; files: ProjectFiles; agentNow: AgentNow | null; following: boolean; principalId?: string;
+  onReview?: (id: string) => void;
   // The project notes as they stand: what each line of work concludes.
   notesText?: string;
   onFollow: () => void; onStopFollowing: () => void; onStudio: (compositionId: string, viewId?: string) => void; workspace: () => string;
@@ -257,6 +259,11 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
     return built;
   }, [turns, process, graphFiles, meaning.meanings, meaning.traces, serverProj.supported, serverProj.revision, serverProj.claims, serverProj.claimsById]);
   const lines = layers.nodes.get(layers.root)!.children.map(id => layers.nodes.get(id)!);
+  const [showMap, setShowMap] = useState(!!initialResource || following);
+  const [readLine, setReadLine] = useState('');
+  const [readClaim, setReadClaim] = useState('');
+  const hasFindings = layers.claims.some(c => layers.nodes.get(c.line)?.parent === layers.root);
+  const reading = hasFindings && !showMap;
   const staleClaims = useMemo(() => layers.claims.filter(c => !!c.trace?.files.some(f => f.later)), [layers]);
   const openTodos = useMemo(() => {
     const out: Array<{ lineId: string; lineTitle: string; text: string }> = [];
@@ -299,7 +306,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
     const ro = new ResizeObserver(measure);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [loading]);
+  }, [loading, reading]);
   const wrapWidth = Math.max(760, Math.min(1260, Math.round(canvasWidth * 1.12)));
   const scene = useMemo(() => layoutLayers(layers, open, { figure: path => isPicture(path) && !!newest(path)?.resource, wrap: wrapWidth, quiet: showQuiet }), [layers, open, newest, wrapWidth, showQuiet]);
   const items = useMemo(() => new Map(scene.items.map(i => [i.id, i])), [scene]);
@@ -670,7 +677,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
     const across = Math.min(1, (box.width - padX) / scene.width);
     if (whole < 0.85 && across >= pageAt) { setView({ k: across, x: Math.max(28, (box.width - scene.width * across) / 2), y: padTop }); return; }
     if (whole >= wholeAt) fit(false); else { const k = Math.max(wholeAt, Math.min(1, (box.width - padX) / scene.width)); setView({ k, x: Math.max(28, (box.width - scene.width * k) / 2), y: padTop }); }
-  }, [shape, loading, wrapWidth]);
+  }, [shape, loading, wrapWidth, reading]);
   // What is chosen stays on screen when its details open beside the canvas and narrow it.
   useEffect(() => {
     if (!selected) return;
@@ -791,7 +798,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
     }
     element.addEventListener('wheel', wheel, { passive: false });
     return () => element.removeEventListener('wheel', wheel);
-  }, [following]);
+  }, [following, reading]);
   const [keyOpen, setKeyOpen] = useState(false);
   const [agentLensOpen, setAgentLensOpen] = useState(false);
   // Each move the person makes; the map comes up for those, not for moves the page makes itself.
@@ -895,8 +902,27 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
     <p>{graphProblem ? 'Earlier records are kept. This page will retry.' : 'Work recorded in this project appears here, including sessions observed from your Agent’s own window.'}</p>
     {graphProblem && <p className="inline-error" role="alert">{graphProblem}</p>}
     <div className="empty-actions"><button className="primary" onClick={() => onAgent()}><Icon name="prompt" size={17} stroke={1.6} /><span>Ask Agent</span></button></div></div></section>;
+  const modes = hasFindings && <div className="graph-modes" role="group" aria-label="Graph view">
+    <button aria-pressed={reading} onClick={() => {
+      setPlaying(false);
+      setDrawer(null);
+      setShowMap(false);
+    }}>Findings</button>
+    <button aria-pressed={!reading} onClick={() => setShowMap(true)}>Activity map</button>
+  </div>;
+  if (reading) return <section className="graph-page" aria-labelledby="graph-title">
+    <header className="graph-head findings-head">
+      <h1 id="graph-title">Graph</h1>{modes}
+      <span>From project notes</span>
+    </header>
+    {graphProblem && <p className="inline-error graph-problem" role="alert">{graphProblem}</p>}
+    <Findings client={client} snapshot={snapshot} layers={layers} lines={lines}
+      lineId={readLine} claimId={readClaim} onLine={id => { setReadLine(id); setReadClaim(''); }}
+      onClaim={setReadClaim} onReview={onReview}
+      onTrace={id => { setCursor(null); setQuery(''); setShowMap(true); reveal(id); }} />
+  </section>;
   return <section className="graph-page" aria-labelledby="graph-title">
-    <GraphHead counts={counts} omitted={serverProj.supported ? 0 : omitted + notebook.omitted} reading={!serverProj.supported && read < sessions.length ? { read, of: sessions.length } : null}>
+    <GraphHead modes={modes} counts={counts} omitted={serverProj.supported ? 0 : omitted + notebook.omitted} reading={!serverProj.supported && read < sessions.length ? { read, of: sessions.length } : null}>
       <div ref={toolsPopoverRef} className="graph-tool-pills">
         {staleClaims.length > 0 && <div className="graph-pop-wrap">
           <button type="button" className={'graph-alert-pill stale' + (drawer === 'stale' ? ' open' : '')} aria-expanded={drawer === 'stale'} onClick={() => setDrawer(drawer === 'stale' ? null : 'stale')}>
@@ -921,7 +947,7 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
         </div>}
         {openTodos.length > 0 && <div className="graph-pop-wrap">
           <button type="button" className={'graph-alert-pill todos' + (drawer === 'todos' ? ' open' : '')} aria-expanded={drawer === 'todos'} onClick={() => setDrawer(drawer === 'todos' ? null : 'todos')}>
-            <Icon name="list" size={13} /><span>{openTodos.length} to-dos</span>
+            <Icon name="list" size={13} /><span>{openTodos.length} {openTodos.length === 1 ? 'to-do' : 'to-dos'}</span>
           </button>
           {drawer === 'todos' && <div className="graph-popover todos-popover" role="dialog" aria-label="Open to-dos">
             <div className="graph-popover-head"><strong>Open to-dos in notes</strong><span>{openTodos.length}</span></div>
@@ -1080,10 +1106,10 @@ export function WorkGraph({ initialResource, client, snapshot, files, agentNow, 
   </section>;
 }
 
-function GraphHead({ counts, omitted = 0, reading, children }: { counts: { lines: number; talks: number; asks: number; steps: number; claims: number; stale?: number; typed: number } | null; omitted?: number; reading?: { read: number; of: number } | null; children?: ReactNode }) {
+function GraphHead({ counts, modes, omitted = 0, reading, children }: { modes?: ReactNode; counts: { lines: number; talks: number; asks: number; steps: number; claims: number; stale?: number; typed: number } | null; omitted?: number; reading?: { read: number; of: number } | null; children?: ReactNode }) {
   return <header className="graph-head">
     <div className="graph-heading">
-      <h1 id="graph-title">Graph</h1>
+      <h1 id="graph-title">Graph</h1>{modes}
       <p>{counts ? [plural(counts.lines, 'line'), counts.talks > 0 ? plural(counts.talks, 'conversation') : '', plural(counts.steps, 'step'), counts.claims > 0 ? plural(counts.claims, 'claim') : ''].filter(Boolean).join(' · ') : 'Work graph across lines, files and claims'}
         {reading ? ` · Reading ${reading.read + 1}/${reading.of}…` : ''}{omitted > 0 ? ` · ${omitted} omitted` : ''}</p>
     </div>
@@ -1476,7 +1502,7 @@ function ClaimSaid({ claim, notesText, layers, client, snapshot, agentOf, onAgen
     </div>}
     <div className="meaning-trace meaning-rests">
       <h3 className="caption">Rests on</h3>
-      {claim.paths.length ? <ul className="graph-relations lg-file-list">{claim.paths.map(path => { const f = claim.trace?.files.find(x => x.path === path); return fileLink(path, f ? (f.kept ? 'version kept ' + clock(f.kept.at) : 'no version kept') + (f.changedByStep ? ' · changed since by ' + f.changedByStep.title : f.later === 'unverified' ? ' · missing or unverified' : f.later === 'kept' ? ' · newer version kept since' : f.later === 'written' ? ' · written again since' : '') : undefined); })}</ul>
+      {claim.paths.length ? <ul className="graph-relations lg-file-list">{claim.paths.map(path => { const f = claim.trace?.files.find(x => x.path === path); return fileLink(path, f ? (f.kept ? 'Traced version · ' + clock(f.kept.at) : 'No version traced to this note') + (f.changedByStep ? ' · changed since by ' + f.changedByStep.title : f.later === 'unverified' ? ' · missing or unverified' : f.later === 'kept' ? ' · newer version kept since' : f.later === 'written' ? ' · written again since' : '') : undefined); })}</ul>
         : <p className="graph-facts">It names no file, so nothing in the record can be tied to it.</p>}
     </div>
     {claim.paths.length > 0 && <div className="meaning-trace">

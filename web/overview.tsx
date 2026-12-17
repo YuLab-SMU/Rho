@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import type { Language } from './explore.js';
 import type { BrowserClient, CompositionSummary, ProjectSummary, WorkspaceSnapshot } from '../src/browser.js';
 import { regions, type Region } from '../src/shell-layout.js';
@@ -98,9 +99,28 @@ interface Props {
   onConsole?: (turn?: string) => void;
   onNotebook?: (notebook?: string | null) => void;
   onOpenNotes?: () => void;
+  onReview?: (id: string) => void;
   onCompareStaleClaim?: (claim: ServerClaimSummary) => void;
 }
-export function ProjectOverview({ project, snapshot, client, section, notesText = '', workspace, onExplore, onSection, onAgent, onLayout, onProjectChanged, onOpened, category, files, sources, onFile, linked = false, onPath, onNewConversation, agentTab, onAgentTab, onConsole, onNotebook, onOpenNotes, onCompareStaleClaim }: Props) {
+function ReviewEntry({ review, onOpen }: { review: RhoOutput<'annotation.read'>; onOpen: () => void }) {
+  const { anchor, messages } = review;
+  const subject = anchor.kind === 'table' && anchor.entities?.slice(0, 3).join(', ');
+  const path = 'path' in anchor && anchor.path && !anchor.path.startsWith('.rho/') && anchor.path;
+  const reply = messages.filter(m => m.replyTo && m.author.startsWith('agent:')).at(-1);
+  const status = !reply ? 'No Agent reply yet' : reply.resources?.length
+    ? 'Reply with linked files' : 'Reply without linked files';
+  return <button className="resume-review" onClick={onOpen}>
+    <span className="resume-symbol"><Icon name="question" size={22} /></span>
+    <span className="resume-topic">
+      <span>Project question <span>·</span> {status}</span>
+      <strong>{subject || path || messages[0]?.draft.text || 'Open question'}</strong>
+      {subject && path && <small>{path}</small>}
+    </span>
+    <span className="resume-link">Open review <Icon name="chevron" size={14} /></span>
+  </button>;
+}
+
+export function ProjectOverview({ project, snapshot, client, section, notesText = '', workspace, onExplore, onSection, onAgent, onLayout, onProjectChanged, onOpened, category, files, sources, onFile, linked = false, onPath, onNewConversation, agentTab, onAgentTab, onConsole, onNotebook, onOpenNotes, onReview, onCompareStaleClaim }: Props) {
   // A linked tab's Agent sessions with access are read only while their section is open.
   const [outsideOpen, setOutsideOpen] = useState(false);
   const { runs, problem: runsProblem, readAgain } = useRuns(client, project.id, snapshot.cursor);
@@ -158,7 +178,10 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
   // Nothing recorded yet: no workspaces, results, question, Agent notes or Notebook cells. Runs
   // and cells are read separately, so an unread list is not reported as an empty one, and
   // nothing is painted over an otherwise empty project until those reads settle.
-  const clean = !snapshot.compositions.length && !artifacts.length && !snapshot.taskMap?.question && !snapshot.taskMap?.items.length && !snapshot.conversations?.length && !hasWork && !notebook.cells && !notebook.problem;
+  const review = onReview && snapshot.catalog.operations.some(op =>
+    op.method === 'annotation.read' && op.authorized && op.state === 'available')
+    ? (snapshot.annotations as unknown as RhoOutput<'annotation.list'>).at(-1) : undefined;
+  const clean = !review && !snapshot.compositions.length && !artifacts.length && !snapshot.taskMap?.question && !snapshot.taskMap?.items.length && !snapshot.conversations?.length && !hasWork && !notebook.cells && !notebook.problem;
   const settled = !clean || ((runs !== null || !!runsProblem) && rootEntries !== null && notebookRead);
   const emptyProject = section === 'overview' && clean && runs !== null && runs.length === 0 && rootEntries !== null && notebookRead;
   // The side column earns its place only when it has something to report.
@@ -170,6 +193,8 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
   // An empty project leads with the step that has something behind it, and never with a claim
   // that could not be read: a failed listing keeps the Agent first.
   const browseLeads = (rootEntries ?? 0) > 0;
+  const startingFiles = files?.files.filter(file => /\.(md|txt)$/i.test(file.path))
+    .sort((a, b) => a.path.split('/').length - b.path.split('/').length).slice(0, 5) ?? [];
   const nextSteps = ([
     { key: 'files', label: 'Browse files', icon: 'folder', run: () => onSection('files'), primary: browseLeads },
     { key: 'agent', label: 'Work with Agent', icon: 'prompt', run: () => onAgent(), primary: !browseLeads },
@@ -258,12 +283,20 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
       </div>
     )}
     {section === 'overview' && fileError && <p role="alert">{fileError}</p>}
-    {emptyProject && <div className="empty-project rho-grid-crosshair">
+    {emptyProject && browseLeads && startingFiles.length > 0 ? <section className="project-entry">
+      <h2>Project documents</h2>
+      {startingFiles.map(file => <button key={file.path} onClick={() => onPath ? onPath(file.path) : void open(file)} disabled={!!opening}>
+        <Icon name="document" size={18} /><span>{file.path}</span><Icon name="chevron" size={15} />
+      </button>)}
+      <div className="empty-actions">{nextSteps.map(step => <button key={step.key} onClick={step.run}>
+        <Icon name={step.icon} size={16} />{step.label}</button>)}</div>
+    </section> : emptyProject && <div className="empty-project rho-grid-crosshair">
       <span className="empty-symbol"><Icon name="grid" size={26} stroke={1.5} /></span>
-      <h2>No work yet</h2>
+      <h2>{browseLeads ? 'Explore project files' : rootEntries === -1 ? 'Open project' : 'No work yet'}</h2>
       <div className="empty-actions">{nextSteps.map(step => <button key={step.key} className={step.primary ? 'primary' : undefined} onClick={step.run}><Icon name={step.icon} size={17} stroke={1.6} /><span>{step.label}</span></button>)}</div>
     </div>}
     {section === 'overview' && !emptyProject && settled && <>
+      {review && onReview && <ReviewEntry review={review} onOpen={() => onReview(review.annotationId)} />}
       {snapshot.taskMap?.question && <div className="project-question"><Icon name="prompt" size={18} /><h2>{snapshot.taskMap.question}</h2></div>}
       {files && boarded && <AnswerBoard client={client} snapshot={snapshot} files={files} notesText={notesText} onConversation={id => onAgent(id)} onPath={path => onPath?.(path)} onExplore={onExplore} onConsole={turn => onConsole ? onConsole(turn) : onSection('console')} onGraph={() => onSection('graph')} />}
       {!boarded && staleClaims.length > 0 && (
