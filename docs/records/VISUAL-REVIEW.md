@@ -37,6 +37,18 @@ keyboard and pointer resizing, and the reduced motion preference.
 These checks cover the browser interaction. They do not measure reader
 comfort or the behavior of a particular model.
 
+### Opening a second editor during typing
+
+A separate client changed an ordinary workspace layout while Chromium
+typed in a Python editor. The new test file opened beside the first file.
+In the first recording it wrapped into short fragments as its pane grew.
+We now size the incoming content before revealing it. In the second run
+the outer pane grew from 0 to 507 pixels wide. The editor inside stayed
+507 pixels wide, with its first line 20 pixels high in the opening frames
+and at rest. Adding Files as a background tab left keyboard focus in the
+original editor. The typed function was complete and Undo removed it.
+Both runs used disposable files and the public composition operation.
+
 ## Following a conversation in Graph and Studio
 
 On 2026-12-18 a live conversation showed two progress messages and 22 steps

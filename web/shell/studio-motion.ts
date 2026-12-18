@@ -114,8 +114,17 @@ export function useStudioMotion(stage: RefObject<HTMLElement | null>, order: str
       const dir = old && order.indexOf(old) > order.indexOf(id) ? -1 : 1;
       enter(view.parentElement!, { opacity: 0, translate: (dir * 16) + 'px 0' });
     }
-    for (const pane of opening) {
-      enter(pane, { flexGrow: 0, minWidth: 0, opacity: 0 }, splitTiming);
+    // Lay out the incoming editor at its destination size throughout the
+    // reveal. Otherwise it briefly wraps every few characters near zero width.
+    const panes = Array.from(opening, pane => ({
+      pane,
+      content: pane.firstElementChild,
+      size: pane.parentElement?.dataset.axis === 'horizontal'
+        ? { minWidth: pane.clientWidth + 'px' } : { minHeight: pane.clientHeight + 'px' },
+    }));
+    for (const { pane, content, size } of panes) {
+      if (content instanceof HTMLElement) enter(content, [size, size], splitTiming);
+      enter(pane, [{ flexGrow: 0, minWidth: 0, opacity: 0, overflow: 'clip' }, { overflow: 'clip' }], splitTiming);
     }
   });
 }

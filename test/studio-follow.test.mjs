@@ -107,6 +107,12 @@ test('Graph follows text before files exist and Studio keeps a selected table as
             if (seen.has(animation) || !animation.effect.getKeyframes().some(frame => 'opacity' in frame || 'margin' in frame)) continue;
             seen.add(animation);
             window.arrivals.push(el.classList[0]);
+            if (el.classList.contains('shell-pane')) {
+              const dim = el.parentElement.dataset.axis === 'horizontal' ? 'clientWidth' : 'clientHeight';
+              const content = el.firstElementChild;
+              const start = content[dim];
+              window.paneSize = animation.finished.then(() => [start, content[dim]], () => null);
+            }
           }
         }
       }).observe(stage, { childList: true, subtree: true });
@@ -134,6 +140,8 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     await page.getByRole('button', { name: 'Split views', exact: true }).click();
     await expect(page.locator('.shell-pane').first()).toBeAttached();
     assert.ok((await takeChanges()).arrivals.includes('shell-pane'));
+    const [opening, settled] = await page.evaluate(() => window.paneSize);
+    assert.ok(opening > 0 && Math.abs(opening - settled) <= 1, 'the incoming content opens at its final size');
     await page.getByRole('button', { name: 'Use tabs', exact: true }).click();
     await expect(page.locator('.shell-pane')).toHaveCount(0);
     await expect(row).toContainText('8');
