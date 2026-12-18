@@ -591,3 +591,45 @@ button.tl-name:hover, button.tl-name:active { background: transparent; color: va
 .lg-line.brief .graph-node-title { -webkit-line-clamp: 1; }
 .graph-world[data-zoom=far] .lg-line.brief .graph-node-title { -webkit-line-clamp: 2; }
 .graph-world[data-zoom=far] .lg-line.quiet .graph-node-title { font-size: min(calc(10px / var(--k)), 23px); -webkit-line-clamp: 2; }
+
+/* The message stays readable regardless of the map zoom. */
+.graph-page { container: graph-page / inline-size; }
+.graph-updates { flex: none; max-height: min(34vh, 330px); overflow: auto; padding: 9px 17px 11px; border-bottom: 1px solid var(--color-hairline); font-size: 12px; background: var(--color-surface); color: var(--color-muted); }
+.gu-bar, .gu-controls, .gu-controls label, .gu-context, .gu-files { display: flex; align-items: center; gap: 8px; }
+.gu-bar { flex-wrap: wrap; gap: 3px 10px; }
+.gu-bar strong { color: var(--color-accent); display: inline-flex; align-items: center; gap: 7px; }
+.gu-controls { margin-left: auto; gap: 1px; font-variant-numeric: tabular-nums; }
+.gu-controls label { flex-direction: row; position: relative; gap: 4px; padding: 3px; }
+.gu-controls label:focus-within { outline: 2px solid var(--color-accent); }
+.gu-controls label svg, .gu-text svg { transform: rotate(90deg); }
+.gu-bar select { color: var(--color-muted); font: inherit; border: 1px solid var(--color-control-border); border-radius: 6px; background: var(--color-surface); padding: 3px; cursor: pointer; }
+.gu-controls select { position: absolute; inset: 0; width: 100%; opacity: 0; }
+.gu-text { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; width: 100%; border: 0; background: none; padding: 4px 0 0; text-align: left; font-size: 14px; line-height: 1.55; color: var(--color-ink); cursor: pointer; }
+.gu-text span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.gu-text[aria-expanded=false] span { display: block; max-height: 3.1em; overflow: hidden; }
+.gu-text[aria-expanded=true] { color: var(--color-accent); font-size: 12px; }
+.gu-text[aria-expanded=true] svg { transform: rotate(-90deg); }
+.graph-updates .turn-text, .gu-verbatim { margin-top: 6px; overflow-wrap: anywhere; line-height: 1.55; font-size: 14px; }
+.gu-verbatim { white-space: pre-wrap; }
+.gu-text svg { flex: none; margin-top: 4px; color: var(--color-meta); }
+.gu-files, .gu-context { margin-top: 6px; flex-wrap: wrap; }
+.gu-files button, .gu-context button { padding: 2px 6px; background: var(--color-well); border: 0; border-radius: 5px; color: var(--color-accent); font: inherit; overflow-wrap: anywhere; }
+.gu-files button:hover, .gu-context button:hover { text-decoration: underline; }
+.lg-bundle.output { background: var(--color-surface); border-style: solid; border-color: var(--color-control-border); box-shadow: 0 3px 0 -1px var(--color-well), 0 4px 0 -1px var(--color-control-border), 0 7px 0 -2px var(--color-well), 0 8px 0 -2px var(--color-control-border); }
+.lg-bundle.output[aria-expanded=true] { box-shadow: none; background: var(--color-well); }
+.lg-bundle.output[aria-expanded=true] > svg { transform: rotate(90deg); }
+@container graph-page (max-width: 950px) {
+  .graph-head { flex-wrap: wrap; padding: 7px 12px; gap: 5px; }
+  .graph-heading { flex-basis: 100%; }
+  .graph-tools { flex-wrap: wrap; flex: 1 1 auto; min-width: 0; justify-content: flex-start; }
+  .graph-search-wrap { min-width: 110px; flex: 1 1 120px; }
+  .graph-search-wrap .graph-search { width: 100%; }
+}
+@container graph-page (max-width: 500px) {
+  .graph-updates { padding: 6px 10px 8px; }
+  .gu-bar time { display: none; }
+  .gu-text { font-size: 13px; }
+}
+.lg-row.narrated .lg-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; overflow-wrap: anywhere; }
+.lg-row.narrated .lg-note { margin-top: 2px; font-size: 11.5px; }
+.gu-context .gu-mention { max-width: min(46%, 380px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

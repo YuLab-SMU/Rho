@@ -269,13 +269,20 @@ export function buildWorkLayers(input: LayersInput): WorkLayers {
         if (mode === 'notes') notesSteps.set(turn, [...(notesSteps.get(turn) ?? []), { id, at }]);
       }
     }
-    activities(raws).forEach(({ kind, steps }) => {
+    // A spoken update between actions is a real boundary even when the same
+    // script keeps running. Keep every step and its key; no inferred intention.
+    const sections: Raw[][] = [];
+    for (const step of raws) {
+      if (!sections.length || (!step.tool && !step.error && step.text?.trim() && sections.at(-1)!.some(s => s.tool))) sections.push([]);
+      sections.at(-1)!.push(step);
+    }
+    sections.flatMap(activities).forEach(({ kind, steps }) => {
       const lead = steps.find(s => s.mode) ?? steps[0]!, words = steps.find(s => !s.tool && !s.error && s.text?.trim());
       const edits = steps.filter(s => s.edit).length, ran = steps.filter(s => s.mode === 'build' && !s.edit).length;
       let rounds = 0, edited = false;
       for (const s of steps) { if (s.edit && s.mode === 'build') edited = true; else if (s.mode === 'build' && edited) { rounds++; edited = false; } }
-      const activity: WorkNode = { id: 'v:' + turn + ':' + lead.key, level: 'activity', parent: ask.id, children: [], title: activityTitle(kind, steps, kind === 'notes' && !begun.has(conversationId)),
-        ...(kind !== 'answer' && words ? { said: sentence(words.text!) } : {}), start: Math.min(...steps.map(s => s.from)), end: Math.max(...steps.map(s => s.at)), running: false, steps: 0, failed: 0,
+      const activity: WorkNode = { id: 'v:' + turn + ':' + lead.key, level: 'activity', parent: ask.id, children: [], title: kind === 'answer' && running ? 'Progress update' : activityTitle(kind, steps, kind === 'notes' && !begun.has(conversationId)),
+        ...(words ? { said: sentence(words.text!) } : {}), start: Math.min(...steps.map(s => s.from)), end: Math.max(...steps.map(s => s.at)), running: false, steps: 0, failed: 0,
         kind, edits, runs: ran, cells: steps.filter(s => s.step.operation === 'kernel.run').length, rounds, turn, conversationId, agent };
       if (steps.some(s => s.mode === 'notes')) begun.add(conversationId);
       nodes.set(activity.id, activity); ask.children.push(activity.id);

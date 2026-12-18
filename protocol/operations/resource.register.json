@@ -4,7 +4,7 @@
     "additionalProperties": false,
     "properties": {
       "declaration": {
-        "$ref": "shared.json#/definitions/artifactItem_c270afff"
+        "$ref": "shared.json#/definitions/artifactItem_47999d94"
       },
       "expectedDigest": {
         "pattern": "^[a-f0-9]{64}$",

@@ -1,5 +1,5 @@
 const Reviews = lazy(() => import('./review.js'));
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { BrowserClient, type BrowserConnection, type BrowserProcessReport, type ProjectSummary, type WorkspaceSnapshot } from '../src/browser.js';
@@ -7,7 +7,7 @@ import { Home, projectName as name, trapTab } from './home.js';
 import { storeAgentTab, storedAgentTab, type AgentTab } from './agent-tab.js';
 import type { UiLocation } from '../src/ui-context.js';
 import { fileIcon, ProjectNavigation, sourceLabels, type PlaceRow, type Section, type SourceRow } from './project.js';
-import { sourceItems, sourceRowOrder, useProjectFiles, type SourceItem } from './sources.js';
+import { sourceItems, tablePath, sourceRowOrder, useProjectFiles, type SourceItem } from './sources.js';
 import { savedForm, saveForm, useLiveValues, type Prepared } from '@rho-workspace/plugin-kernel/ui-light';
 import { ExternalConversationsContext, useExternalConversations } from './external-conversations.js';
 import { workAgent, workSessions } from '../src/external-work.js';
@@ -224,6 +224,8 @@ function App() {
   // panel shows too; null is now. A moment is shown to the second, so it holds all of that second:
   // a write and the version kept from it land together. The steps of the work sit in the Studio bar.
   const [replay, setReplay] = useState<{ at: number | null; playing: boolean; speed: number }>({ at: null, playing: false, speed: 1 });
+  const seekStudio = useCallback((at: number | null) => setReplay(r => ({ ...r, at: at === null ? null : Math.floor(at / 1000) * 1000 + 999 })), []);
+  const stopFollowing = useCallback(() => setFollowing(false), []);
   const [replayTimeline, setReplayTimeline] = useState(false);
   const pendingReplayAt = useRef<{ process: string; at: number } | null>(null);
   const [chrome, setChrome] = useState<'full' | 'stage' | 'companion'>(() => parseAddress().chrome);
@@ -1118,9 +1120,9 @@ function App() {
   compareStaleClaimRef.current = claim => {
     const activeSnapshot = shellNow.current.snapshot;
     if (!activeSnapshot) return;
-    const csvFile = claim.staleFiles.find(f => /\.(csv|tsv)$/i.test(f.path)) ?? claim.staleFiles[0];
+    const csvFile = claim.staleFiles.find(f => tablePath(f.path)) ?? claim.staleFiles[0];
     if (!csvFile) return;
-    if (!/\.(csv|tsv)$/i.test(csvFile.path)) {
+    if (!tablePath(csvFile.path)) {
       linked.current(csvFile.path);
       return;
     }
@@ -1138,7 +1140,7 @@ function App() {
     const folder = csvFile.path.includes('/') ? csvFile.path.slice(0, csvFile.path.lastIndexOf('/')) : '';
     const siblingCsv = !earlierRes
       ? shellNow.current.files
-          .filter(f => /\.csv$/i.test(f.path) && f.path !== csvFile.path)
+          .filter(f => tablePath(f.path) && f.path !== csvFile.path)
           .sort((a, b) => {
             const aSame = folder && a.path.startsWith(folder + '/') ? 0 : 1;
             const bSame = folder && b.path.startsWith(folder + '/') ? 0 : 1;
@@ -1687,9 +1689,9 @@ function App() {
                 /></Suspense>}
                 {shownProcess ? <Suspense fallback={<Loading text="Opening the conversation's Studio…" />}><ProcessStudio key={snapshot.project.id + shownProcess} client={client!} snapshot={snapshot} files={files} conversationId={shownProcess} notesText={notes.text}
                     showTimeline={replayTimeline || replay.at !== null || replay.playing}
-                    at={replay.at} playing={replay.playing} speed={replay.speed} onAt={at => setReplay(r => ({ ...r, at: at === null ? null : Math.floor(at / 1000) * 1000 + 999 }))} onPlaying={playing => setReplay(r => ({ ...r, playing }))} onSpeed={speed => setReplay(r => ({ ...r, speed }))}
+                    at={replay.at} playing={replay.playing} speed={replay.speed} onAt={seekStudio} onPlaying={playing => setReplay(r => ({ ...r, playing }))} onSpeed={speed => setReplay(r => ({ ...r, speed }))}
                     stepsTarget={stepsSlot} agentNow={agentSessions.all.find(a => a.conversationId === shownProcess) ?? agentNow} studioAgents={studioAgents.items} following={followingHere}
-                    workspace={{ onAbout: about, contextTarget: context ? contextSlot : null, principalId: connection.principalId, feedbackContextActive: feedbackContext, onShowContext: () => { setFeedbackContext(true); setContext(true); setAgentOpen(false); }, onCommands: setLayoutCommands, agentTarget: agentOpen ? agentSlot : null, onShowAgent: () => setAgentOpen(true), onPersonMoved: () => setFollowing(false), onConversation: openConversation, onExplore: exploreFile, onObject: openObject, prepared, onPrepare: setPrepared }} /></Suspense>
+                    workspace={{ onAbout: about, contextTarget: context ? contextSlot : null, principalId: connection.principalId, feedbackContextActive: feedbackContext, onShowContext: () => { setFeedbackContext(true); setContext(true); setAgentOpen(false); }, onCommands: setLayoutCommands, agentTarget: agentOpen ? agentSlot : null, onShowAgent: () => setAgentOpen(true), onPersonMoved: stopFollowing, onConversation: openConversation, onExplore: exploreFile, onObject: openObject, prepared, onPrepare: setPrepared }} /></Suspense>
                 : composition ? <Suspense fallback={<Loading text="Opening workspace…" />}><Workspace key={snapshot.project.id + composition.compositionId} composition={composition} snapshot={snapshot} client={client!} onAbout={about} contextTarget={context ? contextSlot : null} principalId={connection.principalId} feedbackContextActive={feedbackContext} onShowContext={() => { setFeedbackContext(true); setContext(true); setAgentOpen(false); }} openView={openView} onCommands={setLayoutCommands} agentTarget={agentOpen ? agentSlot : null} onShowAgent={() => setAgentOpen(true)}
                     presences={presences} onPersonMoved={() => setFollowing(false)} following={followingHere && openFollowed}
                     onConversation={openConversation} prepared={prepared} onPrepare={setPrepared} addView={arrangeable ? addMenu : undefined}
@@ -1714,7 +1716,7 @@ function App() {
                   <Suspense fallback={<Loading text="Opening the Notebook…" />}><NotebookPage client={client!} snapshot={snapshot} onConversation={openConversation} onObject={openObject} form={notebookForm} shell={shell} /></Suspense></section>
               : section === 'skills' ? <Suspense fallback={<Loading text="Opening skills…" />}><ProjectSkillsPage client={client!} snapshot={snapshot} onPath={showPath} onConversation={openConversation} onNotebook={showNotebook} onRhoSkills={() => showSection('rho-skills')} onAskAgent={() => talk()} onUseSkill={useSkillInChat} /></Suspense>
               : section === 'rho-skills' ? <Suspense fallback={<Loading text="Opening Rho Skills…" />}><RhoSkillsPage client={client!} snapshot={snapshot} onProjectSkills={hasPlugin('skills') ? () => showSection('skills') : undefined} onPlugins={plugins} /></Suspense>
-              : section === 'graph' ? <Suspense fallback={<Loading text="Opening the graph…" />}><WorkGraph key={snapshot.project.id} onReview={id => reviewNavigation.current(id)} initialResource={graphResource} client={client!} snapshot={snapshot} files={files} agentNow={agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
+              : section === 'graph' ? <Suspense fallback={<Loading text="Opening the graph…" />}><WorkGraph key={snapshot.project.id} onReview={id => reviewNavigation.current(id)} initialResource={graphResource} client={client!} snapshot={snapshot} files={files} agentNow={agentSessions.all.find(a => a.conversationId === selectedConversation) ?? agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
                   onFollow={() => follow()} onStopFollowing={() => setFollowing(false)} onStudio={layout} workspace={sharedWorkspace} onAbout={about} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense>
               : <Suspense fallback={<Loading text="Opening project…" />}><ProjectOverview onSources={showSources} key={project.id} section={section} onReview={id => reviewNavigation.current(id)} notesText={notes.text} notesTitles={notes.titles} workspace={sharedWorkspace} onExplore={exploreFile} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onOpenNotes={!link ? () => showNotes(true) : undefined} onCompareStaleClaim={claim => compareStaleClaimRef.current(claim)} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
             </motion.div>

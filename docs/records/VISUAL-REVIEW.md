@@ -5,6 +5,44 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Following a conversation in Graph and Studio
+
+On 2026-12-18 a live conversation showed two progress messages and 22 steps
+before the first output. The map was empty. The record correctly described
+that work as read-only, but the map hid it. At the end, the map gave 38 files
+their own cards. Replaying individual operations gave little indication of
+what the person had asked or what the Agent had said along the way.
+
+We read the completed record without running the task again. In the projection
+at 2 minutes 51 seconds the open line now includes the question. The full
+record has 94 steps and 130 graph events. It gives 12 message and failure
+stops, including the question, nine progress messages, one refusal and the
+reply. Four stacks of 11, 6, 8 and 3 tables leave 14 output cards. Expanding
+them exposes all 38 paths. File changes previously assigned to a command
+that started later now respect the recorded start time.
+
+We then used an isolated order reconciliation project with a controlled ACP
+peer in Chromium. The peer wrote actual files and sent messages in chunks.
+The second chunk appeared before any output. A message named one export.
+The other changes appeared separately and the stack expanded to show 12
+tables. Stepping back cleared the selected file inspector. An early replay
+kept the scale used for the expanded stack, making the message hard to read.
+Following a message now brings its step into view at a readable scale.
+
+Studio opened the running work in tabs. Selecting a table outside the initial
+set exposed a render loop when the shell republished layout commands. Limiting
+that subscription to changes in layout mode fixed it. The selected table
+stayed visible when the report arrived. A person could then split the views.
+The compact Notebook also let a long editor overlap its previous result at
+600 pixels. Restricting flexible height to the new cell removed the overlap
+at 600 and 380 pixels.
+
+The browser test covers the stream, stack, replay and selected table. It uses
+a protocol peer with known messages. The replay counts come from the earlier
+record. Neither check measures time saved or whether an interpretation is
+correct. A message can name a file without using it as evidence. An observed
+change can still have an unknown writer.
+
 ## Reconcile a report before the meeting
 
 The incoming reader had to distinguish a set of 429 papers from its 97-paper

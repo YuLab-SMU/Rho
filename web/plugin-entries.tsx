@@ -7,7 +7,7 @@ import { Icon } from './icons.js';
 import { renders } from './rendered.js';
 import { readPreview } from './previews.js';
 import { OwnerView } from './shell/owner.js';
-import { kindOf, type ProjectFile } from './sources.js';
+import { kindOf, tablePath, type ProjectFile } from './sources.js';
 import { viewPreview } from './view-previews.js';
 
 type Entries = ReturnType<typeof pluginEntries>;
@@ -47,10 +47,10 @@ function subjectFor(view: View, live: LiveContext): Subject {
     // A plot of points uses a registered keyed table first, else an ordinary project CSV with an explicit key column.
     case 'table': return plots(view)
       ? result(registered(['table'], true))
-        ?? (canCapture(live.snapshot) ? file(first(p => /\.csv$/i.test(p))) : null)
+        ?? (canCapture(live.snapshot) ? file(first(tablePath)) : null)
         ?? result(registered(['table']))
-        ?? { reason: 'This project has no CSV table or registered table to plot yet.' }
-      : (canCapture(live.snapshot) ? file(first(p => /\.csv$/i.test(p))) : null) ?? result(registered(['table'])) ?? { reason: 'This project has no CSV table or registered table yet.' };
+        ?? { reason: 'This project has no CSV, TSV or registered table to plot yet.' }
+      : (canCapture(live.snapshot) ? file(first(tablePath)) : null) ?? result(registered(['table'])) ?? { reason: 'This project has no CSV, TSV or registered table yet.' };
     case 'media': return (canCapture(live.snapshot) ? file(first(p => /\.(png|jpe?g|svg)$/i.test(p))) : null) ?? result(registered(['media', 'image'])) ?? { reason: 'This project has no figure yet.' };
     case 'object': return { reason: 'Shown when the Agent registers an R value in this project.' };
   }

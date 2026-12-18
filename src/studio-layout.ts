@@ -83,10 +83,18 @@ const split = (id: string, axis: 'horizontal' | 'vertical', parts: Array<{ id: s
 // The cells the Agent ran in a live session share the commands' place, as another way it ran code.
 // In rows, for a stage without room for two columns, what the work made is one place (figures
 // first) above how it was made (the script, then the cells, commands and data), each as tabs.
-export function studioTree(views: Array<{ role: StudioRole; node: LayoutNode; figure?: boolean }>, commands: LayoutNode | null, session: LayoutNode | null = null, form: 'columns' | 'rows' = 'columns'): LayoutTree | null {
+export function studioTree(views: Array<{ role: StudioRole; node: LayoutNode; figure?: boolean }>, commands: LayoutNode | null, session: LayoutNode | null = null, form: 'columns' | 'rows' | 'tabs' = 'columns'): LayoutTree | null {
   const nodes: LayoutNode[] = [];
   const region = (id: string, members: LayoutNode[]) => { if (!members.length) return null; nodes.push(group(id, members.map(m => m.id)), ...members); return id; };
   const of = (role: StudioRole) => views.filter(v => v.role === role).slice(0, studioLimits[role]);
+  if (form === 'tabs') {
+    // Keep the live working surface in one group. Incoming views become tabs
+    // without subdividing the person's editor or commands pane.
+    const members = [...of('code').map(v => v.node), session, commands, ...of('result').map(v => v.node),
+      ...of('report').map(v => v.node), ...of('input').map(v => v.node)].filter((n): n is LayoutNode => !!n);
+    const rootId = region(studioIds.work, members);
+    return rootId ? { rootId, nodes } : null;
+  }
   if (form === 'rows') {
     const results = [...of('result'), ...of('report')];
     const made = region(studioIds.made, [...results.filter(v => v.figure), ...results.filter(v => !v.figure)].map(v => v.node));
@@ -114,7 +122,7 @@ export function studioTree(views: Array<{ role: StudioRole; node: LayoutNode; fi
 // The person's saved arrangement with the work's later files added by role, and every view of
 // a file showing the version derived for it now. `known` says which views the person had seen
 // placed when they arranged it; those they closed stay closed.
-export function studioMerge(saved: LayoutTree, derived: LayoutTree, known: (viewId: string) => boolean): LayoutTree {
+export function studioMerge(saved: LayoutTree, derived: LayoutTree, known: (viewId: string) => boolean, keepPanes = false): LayoutTree {
   const nodes = structuredClone(saved.nodes) as LayoutNode[];
   let rootId = saved.rootId;
   const byId = (id: string) => nodes.find(n => n.id === id);
@@ -125,6 +133,13 @@ export function studioMerge(saved: LayoutTree, derived: LayoutTree, known: (view
     if (byId(id) || known(id)) continue;
     const home = derived.nodes.find(n => n.kind === 'group' && n.children?.includes(id))!;
     let target = byId(home.id);
+    if (keepPanes && (!target || target.kind !== 'group' || target.presentation?.mode === 'split')) {
+      // A new role should not split a manually arranged workspace. Prefer
+      // other views from that role or component, then any existing tab group.
+      const tabs = nodes.filter(n => n.kind === 'group' && n.presentation?.mode !== 'split');
+      target = tabs.find(n => n.children?.some(c => home.children?.includes(c)))
+        ?? tabs.find(n => n.children?.some(c => byId(c)?.component === view.component)) ?? tabs[0];
+    }
     if (!target || target.kind !== 'group' || target.presentation?.mode === 'split') {
       // The role's place was closed: it opens again beside what the person kept.
       target = group(home.id, []); nodes.push(target);

@@ -1,3 +1,4 @@
+import { tablePath as isTablePath } from '../sources.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -107,7 +108,7 @@ function Table(props: UiViewProps) {
       out.push({ key: 'res:' + r.id + '@' + r.version, label: rPath.split('/').at(-1) ?? rPath, meta: rPath, ref: { id: r.id, version: r.version }, path: rPath });
     }
     if (canCapture) {
-      const files = (props.shell?.projectFiles?.() ?? []).filter(f => /\.csv$/i.test(f.path) && f.path !== tablePath && !seenPaths.has(f.path));
+      const files = (props.shell?.projectFiles?.() ?? []).filter(f => isTablePath(f.path) && f.path !== tablePath && !seenPaths.has(f.path));
       files.sort((a, b) => {
         const aSame = tableDir && a.path.startsWith(tableDir + '/') ? 0 : 1;
         const bSame = tableDir && b.path.startsWith(tableDir + '/') ? 0 : 1;

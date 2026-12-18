@@ -47,7 +47,7 @@ function part(turn: string, index: number, steps: Step[], said: string | null, e
     : kind === 'build' ? 'Edited ' + names(steps.filter(s => s.kind === 'edit').flatMap(s => s.path ? [s.path] : []))
     : 'Worked';
   return {
-    id: turn + ':' + index, turn, start: steps[0]?.at ?? NaN, end: steps.at(-1)?.at ?? NaN, title, said: !!said, kind,
+    id: turn + ':' + index, turn, start: steps[0]?.at ?? NaN, end: steps.at(-1)?.at ?? extra.start ?? NaN, title, said: !!said, kind,
     steps: steps.length, runs, edits, rounds: rounds(steps),
     files: [...new Set(steps.flatMap(s => s.path ? [s.path] : []))].slice(0, chapterLimits.files),
     notes: refused ? [refused + ' refused'] : [], running: false, ...extra,
@@ -79,7 +79,7 @@ export function chapters(turn: ConversationTurn, id: string, root?: string | nul
   turn.steps.forEach((step, index) => {
     const at = time(step.at);
     if (step.kind === 'text') {
-      if (index > lastTool) return;
+      if (index > lastTool && turn.state !== 'running') return;
       if (notice(step.text ?? '')) { open.notices++; return; }
       close(); open = { said: step.text ?? '', at, steps: [], notices: 0 };
       return;

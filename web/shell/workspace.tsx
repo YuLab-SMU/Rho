@@ -163,7 +163,10 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       const owner = (event.target as Element).closest<HTMLElement>('[data-owner-header],[data-owner-view]')?.dataset;
       const id = owner?.ownerHeader ?? owner?.ownerView;
       if (id && id !== focused && byId.has(id)) bring(id);
-      if (event.type === 'pointerdown') live.hold(id ?? focused);
+      if (event.type === 'pointerdown') {
+        live.hold(id ?? focused);
+        if (id && byId.has(id)) process?.holdView?.(id);
+      }
     };
     element.addEventListener('pointerdown', track, true);
     element.addEventListener('focusin', track, true);
@@ -205,6 +208,10 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
         if (windowMode === 'companion') setOwnedViews(prev => [...new Set([...prev, id])]);
         if (openView.existing) setSharedViews(prev => [...new Set([...prev, id])]);
       }
+    }
+    if (process && following && process.at === null) {
+      const here = document.activeElement?.closest<HTMLElement>('[data-owner-view]')?.dataset.ownerView;
+      if (here && here !== id && byId.has(here)) { onPersonMoved?.(); return; }
     }
     brought.current = openView;
     if (following) bring(id); else show(id);
@@ -1127,7 +1134,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const groupName = (id: string) => groups.length === 1 ? 'Views' : `Views ${groups.findIndex(g => g.id === id) + 1} of ${groups.length}`;
   const firstTitle = (region: Region): string => { const id = region.kind === 'tabs' ? shown(region) : viewOrder(region)[0]; return id ? title(byId.get(id)!) : 'view'; };
   const draw = (region: Region): ReactNode => region.kind === 'tabs'
-    ? <TabGroup key={region.id} group={region} name={groupName(region.id)} selected={shown(region)} onSelect={id => { if (id !== shown(region)) onPersonMoved?.(); show(id); }} onHeader={headerRef(region.id)} render={render} drag={drag} tools={toolsFor(region)} ghostTabs={region.id === primaryGroupId ? upcomingGhostTabs : undefined} />
+    ? <TabGroup key={region.id} group={region} name={groupName(region.id)} selected={shown(region)} onSelect={id => { if (id !== shown(region)) onPersonMoved?.(); process?.holdView?.(id); show(id); }} onHeader={headerRef(region.id)} render={render} drag={drag} tools={toolsFor(region)} ghostTabs={region.id === primaryGroupId ? upcomingGhostTabs : undefined} />
     : <Split key={region.id} region={region} weights={own[region.id] ?? region.weights} onResize={values => resized(region.id, values)}
       label={i => `Resize ${firstTitle(region.children[i - 1])} and ${firstTitle(region.children[i])}`}>{region.children.map(draw)}</Split>;
   // The focused view's layout commands, offered in the command palette.
@@ -1171,7 +1178,9 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     }
     if (allowed('composition.undo') && (recorded as { history?: unknown[] }).history?.length) commands.push({ id: 'layout-undo', label: 'Undo layout change', icon: 'refresh', run: () => void undoLayout() });
     onCommands(commands.length ? { label: 'Layout', commands } : null);
-  }, [focused, recorded, snapshot.catalog, layout.views, windowMode, companionPeers, process]);
+  // Only the mode affects layout commands. Publishing commands renders the
+  // parent again and must not subscribe this effect to its live callbacks.
+  }, [focused, recorded, snapshot.catalog, layout.views, windowMode, companionPeers, !!process]);
   useEffect(() => () => onCommands?.(null), []);
   const tabId = useId(), narrowList = useRef<HTMLDivElement>(null), narrowMoreBtn = useRef<HTMLButtonElement>(null), narrowEditInput = useRef<HTMLInputElement | null>(null), narrowCancelled = useRef(false);
   const [narrowMoreAt, setNarrowMoreAt] = useState<MenuPoint | null>(null);
@@ -1266,7 +1275,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
                       else if (narrowRenameIme.isEscape(e)) { e.preventDefault(); narrowCancelled.current = true; setNarrowEditingId(null); narrowEditInput.current = null; requestAnimationFrame(() => narrowList.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()); }
                     }} />
                 </div> : <>
-                  <button aria-label={render.name?.(id) ?? title(byId.get(id)!)} title={title(byId.get(id)!) + (renamable ? ' · Double-click to rename' : '')} id={tabId + i} role="tab" aria-selected={id === focused} aria-controls={tabId + 'panel'} tabIndex={id === focused ? 0 : -1} aria-keyshortcuts={canArrange ? 'Delete' : undefined} onClick={() => { if (id !== focused) onPersonMoved?.(); show(id); }}
+                  <button aria-label={render.name?.(id) ?? title(byId.get(id)!)} title={title(byId.get(id)!) + (renamable ? ' · Double-click to rename' : '')} id={tabId + i} role="tab" aria-selected={id === focused} aria-controls={tabId + 'panel'} tabIndex={id === focused ? 0 : -1} aria-keyshortcuts={canArrange ? 'Delete' : undefined} onClick={() => { if (id !== focused) onPersonMoved?.(); process?.holdView?.(id); show(id); }}
                     onDoubleClick={renamable ? event => { event.preventDefault(); event.stopPropagation(); show(id); startNarrowRename(id); } : undefined}
                     onKeyDown={event => { if (event.key === 'F2' && renamable) { event.preventDefault(); startNarrowRename(id); } else if (event.key === 'Delete' && canArrange) { event.preventDefault(); closeTab(id); } }}>{render.title(id)}</button>
                   {canArrange && id === focused && <button className="shell-tab-close" tabIndex={-1} aria-hidden="true" title={'Close ' + title(byId.get(id)!)} onClick={() => closeTab(id)}><Icon name="close" size={12} stroke={2} /></button>}
@@ -1279,7 +1288,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
             onClick={event => setNarrowMoreAt(narrowMoreAt ? null : under(event.currentTarget))}><RollingNumber value={order.length} /><Icon name="chevron" size={11} /></button>}
           {canArrange && addView && <AddButton name="Views" content={() => addView(groupNode(groupOf(root, focused)?.id ?? root.id))} />}</div></div>
           {narrowMoreAt && <FloatingMenu at={narrowMoreAt} anchor={narrowMoreBtn.current} label="All tabs" onClose={refocus => { setNarrowMoreAt(null); if (refocus) narrowMoreBtn.current?.focus(); }}>
-            <MenuItems items={order.map(id => ({ id: 'ntab-' + id, label: title(byId.get(id)!), icon: id === focused ? 'check' : 'file', run: () => { if (id !== focused) onPersonMoved?.(); show(id); } }))} />
+            <MenuItems items={order.map(id => ({ id: 'ntab-' + id, label: title(byId.get(id)!), icon: id === focused ? 'check' : 'file', run: () => { if (id !== focused) onPersonMoved?.(); process?.holdView?.(id); show(id); } }))} />
           </FloatingMenu>}
           <div className="shell-header-slot shell-header-narrow" ref={headerRef('narrow')} />
           {focused && <Slot key={focused} container={container(focused)} id={tabId + 'panel'} labelledBy={tabId + order.indexOf(focused)} />}

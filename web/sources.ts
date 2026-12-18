@@ -21,7 +21,8 @@ export function kindOf(path: string): SourceKind | null {
   return kind === 'data' && segments.slice(0, -1).some(part => outputs.has(part.toLowerCase())) ? 'results' : kind;
 }
 // Files the canvas can show in their own owner view; anything else that is text opens as a document.
-export const capturable = (path: string) => /\.(csv|png|jpe?g|svg|pdf)$/i.test(path);
+export const tablePath = (path: string) => /\.(csv|tsv|tab)$/i.test(path);
+export const capturable = (path: string) => tablePath(path) || /\.(png|jpe?g|svg|pdf)$/i.test(path);
 
 export interface ProjectFile extends Entry { category: SourceKind | null }
 export interface ProjectFiles { files: ProjectFile[]; truncated: boolean; reading: boolean; problem: string; readAt: number; refresh(): void }

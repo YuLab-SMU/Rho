@@ -12,6 +12,8 @@ export interface FileAction { key: string; path: string; action: 'read' | 'edit'
 export interface AgentNow {
   conversationId: string; title: string; agent: string; running: boolean;
   external?: boolean;
+  // Reuse the turn already read for this project while the larger projection catches up.
+  activeTurn?: GraphTurn;
   lastAt?: string;
   // The title of a native permission request waiting for the person, if any.
   waiting: string | null;
@@ -61,6 +63,7 @@ function buildAgentNow(
     agent: session.agent,
     running,
     external: !!session.external,
+    ...(running && !session.external ? { activeTurn: read } : {}),
     lastAt: session.lastAt,
     waiting: running ? turn?.permissions?.find(p => p.state === 'pending')?.title ?? null : null,
     latest: activities.at(-1) ?? null,

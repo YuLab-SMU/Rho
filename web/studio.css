@@ -249,3 +249,7 @@
   .studio-agents-bar { padding: 5px 10px; gap: 8px; }
   .studio-agent-pill { max-width: 200px; }
 }
+
+.studio-output-picker { display: flex; align-items: center; gap: 10px; flex: none; min-width: 0; padding: 5px 12px; border-bottom: 1px solid var(--color-hairline); font-size: 12px; color: var(--color-muted); }
+.studio-output-picker span, .studio-output-picker button { white-space: nowrap; }
+.studio-output-picker select { min-width: 0; flex: 1; max-width: 440px; margin-right: auto; color: var(--color-ink); font: inherit; background: var(--color-surface); border: 1px solid var(--color-control-border); border-radius: 6px; padding: 4px 6px; }

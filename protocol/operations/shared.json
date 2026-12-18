@@ -1099,7 +1099,7 @@
       "maxItems": 64,
       "type": "array"
     },
-    "artifactItem_c270afff": {
+    "artifactItem_47999d94": {
       "oneOf": [
         {
           "$ref": "shared.json#/definitions/declaration"
@@ -1111,69 +1111,17 @@
               "additionalProperties": false,
               "properties": {
                 "columns": {
-                  "items": {
-                    "additionalProperties": false,
-                    "properties": {
-                      "name": {
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "nullValues": {
-                        "items": {
-                          "type": "string"
-                        },
-                        "maxItems": 16,
-                        "type": "array"
-                      },
-                      "type": {
-                        "enum": [
-                          "string",
-                          "number",
-                          "boolean"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "name",
-                      "type",
-                      "nullValues"
-                    ],
-                    "type": "object"
-                  },
-                  "maxItems": 256,
-                  "minItems": 1,
-                  "type": "array"
+                  "$ref": "shared.json#/definitions/columns_10280581"
                 },
                 "encoding": {
                   "enum": [
                     "csv",
+                    "tsv",
                     "json-rows"
                   ]
                 },
                 "key": {
-                  "anyOf": [
-                    {
-                      "additionalProperties": false,
-                      "properties": {
-                        "column": {
-                          "minLength": 1,
-                          "type": "string"
-                        },
-                        "namespace": {
-                          "minLength": 1,
-                          "type": "string"
-                        }
-                      },
-                      "required": [
-                        "column",
-                        "namespace"
-                      ],
-                      "type": "object"
-                    },
-                    {
-                      "type": "null"
-                    }
-                  ]
+                  "$ref": "shared.json#/definitions/key_a5221aa7"
                 }
               },
               "required": [
@@ -1199,100 +1147,16 @@
           "type": "object"
         },
         {
-          "additionalProperties": false,
-          "properties": {
-            "format": {
-              "additionalProperties": false,
-              "properties": {
-                "height": {
-                  "exclusiveMinimum": 0,
-                  "type": "number"
-                },
-                "mimeType": {
-                  "enum": [
-                    "image/png",
-                    "image/jpeg",
-                    "image/svg+xml",
-                    "application/pdf"
-                  ]
-                },
-                "pages": {
-                  "minimum": 1,
-                  "type": "integer"
-                },
-                "width": {
-                  "exclusiveMinimum": 0,
-                  "type": "number"
-                }
-              },
-              "required": [
-                "mimeType"
-              ],
-              "type": "object"
-            },
-            "kind": {
-              "const": "media"
-            },
-            "path": {
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          "required": [
-            "path",
-            "kind",
-            "format"
-          ],
-          "type": "object"
+          "$ref": "shared.json#/definitions/schema_44d3c60c"
         },
         {
-          "additionalProperties": false,
-          "properties": {
-            "format": {
-              "additionalProperties": false,
-              "properties": {
-                "classes": {
-                  "items": {
-                    "minLength": 1,
-                    "type": "string"
-                  },
-                  "maxItems": 32,
-                  "type": "array"
-                },
-                "encoding": {
-                  "const": "json"
-                },
-                "observation": {
-                  "const": "exported-snapshot"
-                }
-              },
-              "required": [
-                "encoding",
-                "observation",
-                "classes"
-              ],
-              "type": "object"
-            },
-            "kind": {
-              "const": "object"
-            },
-            "path": {
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          "required": [
-            "path",
-            "kind",
-            "format"
-          ],
-          "type": "object"
+          "$ref": "shared.json#/definitions/schema_7b322681"
         }
       ]
     },
-    "artifacts_d42466ec": {
+    "artifacts_dadc5902": {
       "items": {
-        "$ref": "shared.json#/definitions/artifactItem_c270afff"
+        "$ref": "shared.json#/definitions/artifactItem_47999d94"
       },
       "maxItems": 128,
       "type": "array"
@@ -2597,6 +2461,40 @@
         "at"
       ],
       "type": "object"
+    },
+    "columns_10280581": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "nullValues": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
+          "type": {
+            "enum": [
+              "string",
+              "number",
+              "boolean"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "type",
+          "nullValues"
+        ],
+        "type": "object"
+      },
+      "maxItems": 256,
+      "minItems": 1,
+      "type": "array"
     },
     "commandItem_ae897b34": {
       "additionalProperties": false,
@@ -4511,7 +4409,58 @@
               "additionalProperties": false,
               "properties": {
                 "declaration": {
-                  "$ref": "shared.json#/definitions/artifactItem_c270afff"
+                  "oneOf": [
+                    {
+                      "$ref": "shared.json#/definitions/declaration"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "properties": {
+                        "format": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "columns": {
+                              "$ref": "shared.json#/definitions/columns_10280581"
+                            },
+                            "encoding": {
+                              "enum": [
+                                "csv",
+                                "json-rows"
+                              ]
+                            },
+                            "key": {
+                              "$ref": "shared.json#/definitions/key_a5221aa7"
+                            }
+                          },
+                          "required": [
+                            "encoding",
+                            "columns",
+                            "key"
+                          ],
+                          "type": "object"
+                        },
+                        "kind": {
+                          "const": "table"
+                        },
+                        "path": {
+                          "minLength": 1,
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "path",
+                        "kind",
+                        "format"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "$ref": "shared.json#/definitions/schema_44d3c60c"
+                    },
+                    {
+                      "$ref": "shared.json#/definitions/schema_7b322681"
+                    }
+                  ]
                 },
                 "expectedDigest": {
                   "pattern": "^[a-f0-9]{64}$",
@@ -4721,7 +4670,7 @@
           "$ref": "shared.json#/definitions/args_fcce1a64"
         },
         "artifacts": {
-          "$ref": "shared.json#/definitions/artifacts_d42466ec"
+          "$ref": "shared.json#/definitions/artifacts_dadc5902"
         },
         "completion": {
           "anyOf": [
@@ -5430,6 +5379,31 @@
       },
       "maxItems": 256,
       "type": "array"
+    },
+    "key_a5221aa7": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "column": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "namespace": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "column",
+            "namespace"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "kind_c28c8c97": {
       "maxLength": 64,
@@ -9336,6 +9310,53 @@
       ],
       "type": "object"
     },
+    "schema_44d3c60c": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "additionalProperties": false,
+          "properties": {
+            "height": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            "mimeType": {
+              "enum": [
+                "image/png",
+                "image/jpeg",
+                "image/svg+xml",
+                "application/pdf"
+              ]
+            },
+            "pages": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "width": {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            }
+          },
+          "required": [
+            "mimeType"
+          ],
+          "type": "object"
+        },
+        "kind": {
+          "const": "media"
+        },
+        "path": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "format"
+      ],
+      "type": "object"
+    },
     "schema_4881304b": {
       "additionalProperties": false,
       "properties": {
@@ -9368,6 +9389,49 @@
       "required": [
         "documentId",
         "version"
+      ],
+      "type": "object"
+    },
+    "schema_7b322681": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "additionalProperties": false,
+          "properties": {
+            "classes": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "maxItems": 32,
+              "type": "array"
+            },
+            "encoding": {
+              "const": "json"
+            },
+            "observation": {
+              "const": "exported-snapshot"
+            }
+          },
+          "required": [
+            "encoding",
+            "observation",
+            "classes"
+          ],
+          "type": "object"
+        },
+        "kind": {
+          "const": "object"
+        },
+        "path": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "kind",
+        "format"
       ],
       "type": "object"
     },

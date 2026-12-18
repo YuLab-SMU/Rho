@@ -154,3 +154,21 @@ test('a saved arrangement keeps what the person closed and takes later files int
   const root = merged.nodes.find(n => n.id === merged.rootId);
   assert.equal(root.presentation.axis, 'horizontal'); assert.deepEqual(root.children, [studioIds.left, studioIds.result]);
 });
+
+test('a live trailing update appears before the next tool, and new results can join without a new pane', () => {
+  const live = work();
+  live.state = 'running'; live.endedAt = null;
+  live.steps = [text(1, 'Reading the exports'), tool('a','Read',2,'one.txt'),text(3,'Checking totals')];
+  const parts = chapters(live,'c1/t1',root);
+  assert.equal(parts.at(-1).title,'Checking totals');
+  assert.equal(parts.at(-1).running,true);
+  assert.equal(parts.at(-1).end,ms(3));
+  const start = studioTree([{role:'code',node:view('code')}],view(studioIds.console),null,'tabs');
+  const later = studioTree([{role:'code',node:view('code')},{role:'result',node:view('table')}],view(studioIds.console),null,'columns');
+  const merged = studioMerge(start,later,() => false,true);
+  assert.equal(merged.rootId,start.rootId);
+  assert.deepEqual(merged.nodes.find(n => n.id === merged.rootId).children,['code',studioIds.console,'table']);
+  assert.ok(!merged.nodes.some(n => n.presentation?.mode === 'split'));
+  const again = studioMerge(start,later,id => id === 'table',true);
+  assert.ok(!again.nodes.some(n => n.id === 'table'));
+});

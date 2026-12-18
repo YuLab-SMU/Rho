@@ -1,3 +1,4 @@
+import { tablePath as isTablePath } from '../sources.js';
 import { notesMeaning } from '../../src/notes-meaning.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -390,7 +391,7 @@ function Media(props: UiViewProps) {
         {choices.map(({ path, basis }, index) => <div key={path} className="media-choice">
           {choices[index - 1]?.basis !== basis && <h3>{basis}</h3>}
           <button onClick={() => { related.current?.close(); props.shell?.openPath?.(path); }}>
-            <Icon name={/\.csv$/i.test(path) ? 'table' : 'code'} size={16} />{path}
+            <Icon name={isTablePath(path) ? 'table' : 'code'} size={16} />{path}
           </button>
         </div>)}
       </dialog>

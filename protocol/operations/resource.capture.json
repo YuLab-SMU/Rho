@@ -26,7 +26,7 @@
     ],
     "properties": {
       "declaration": {
-        "$ref": "shared.json#/definitions/artifactItem_c270afff"
+        "$ref": "shared.json#/definitions/artifactItem_47999d94"
       },
       "document": {
         "$ref": "shared.json#/definitions/draft_b15b8474"

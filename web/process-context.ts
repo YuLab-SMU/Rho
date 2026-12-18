@@ -18,6 +18,8 @@ export interface Process {
   setAt(at: number | null): void;
   // Brings the view of a project file forward, when Studio shows one.
   showPath(path: string): void;
+  // Keep a tab the person chose eligible when a later output takes the lead.
+  holdView?(id: string): void;
   // What a file holds: the notes' words, else a model's sentence, else facts read from it.
   holds(path: string): Holds | undefined;
 }

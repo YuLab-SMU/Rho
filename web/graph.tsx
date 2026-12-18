@@ -7,7 +7,9 @@ import { useNotebookTurns, withoutGraphNotebookMarks } from './kernel-turns.js';
 import { personPrincipal } from '../src/terminal-work.js';
 import { buildWorkGraph, foldVersions, type FileKind, type GraphEvent, type GraphNode, type GraphTurn, type WorkGraph as Graph } from '../src/work-graph.js';
 import { ancestors, buildWorkLayers, flows, isNotes, lineFiles, shownAs, support, talksOf, type Claim, type Talk, type WorkLayers, type WorkNode } from '../src/work-layers.js';
-import { layoutLayers, type Item, type Scene, type Wire } from '../src/layers-layout.js';
+import { graphUpdates, withActiveTurn, type GraphUpdate } from '../src/graph-updates.js';
+import { UpdateStrip } from './graph-updates.js';
+import { layoutLayers, outputGroups, type Item, type Scene, type Wire } from '../src/layers-layout.js';
 import { durationText } from '../src/conversation-presentation.js';
 import type { AgentNow } from './agent-now.js';
 import { openInWorkspace } from './canvas.js';
@@ -171,7 +173,8 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   // With what was typed in the project's terminals (fallback path for narrowed paired links without project.graph.read).
   const terminalTurns = useTerminalTurns(client, fallbackSnapshot, messages);
   const notebook = useNotebookTurns(client, fallbackSnapshot, terminalTurns);
-  const turns = serverProj.supported ? serverProj.turns : notebook.turns;
+  const recorded = serverProj.supported ? serverProj.turns : notebook.turns;
+  const turns = useMemo(() => withActiveTurn(recorded, agentNow?.activeTurn), [recorded, agentNow?.activeTurn]);
   const loading = serverProj.supported ? serverProj.loading : fallbackLoading;
   const nbLoading = serverProj.supported ? false : notebook.loading;
   const { marks: allMarks } = useEventMarks(client, snapshot, turns);
@@ -259,11 +262,14 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     return built;
   }, [turns, process, graphFiles, meaning.meanings, meaning.traces, serverProj.supported, serverProj.revision, serverProj.claims, serverProj.claimsById]);
   const lines = layers.nodes.get(layers.root)!.children.map(id => layers.nodes.get(id)!);
-  const [showMap, setShowMap] = useState(!!initialResource || following);
+  const [showMap, setShowMap] = useState(!!initialResource || following || !!agentNow?.running);
+  const updates = useMemo(() => graphUpdates(layers), [layers]);
   const [readLine, setReadLine] = useState('');
   const [readClaim, setReadClaim] = useState('');
   const hasFindings = layers.claims.some(c => layers.nodes.get(c.line)?.parent === layers.root);
+  // A first note arriving must not replace the map the person is watching.
   const reading = hasFindings && !showMap;
+  useEffect(() => { if (!hasFindings && agentNow?.running) setShowMap(true); }, [hasFindings, agentNow?.running]);
   const staleClaims = useMemo(() => layers.claims.filter(c => !!c.trace?.files.some(f => f.later)), [layers]);
   const openTodos = useMemo(() => {
     const out: Array<{ lineId: string; lineTitle: string; text: string }> = [];
@@ -280,8 +286,10 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   const stored = useRef(false);
   const [open, setOpen] = useState<Set<string>>(() => { try { const kept = sessionStorage.getItem(storeKey); if (kept) { stored.current = true; return new Set(JSON.parse(kept) as string[]); } } catch { /* this page only */ } return new Set(); });
   useEffect(() => { if (stored.current) try { sessionStorage.setItem(storeKey, JSON.stringify([...open])); } catch { /* this page only */ } }, [open]);
-  const quietLines = useMemo(() => lines.filter(l => l.quiet), [lines]);
-  const [showQuiet, setShowQuiet] = useState(false);
+  const quietLines = useMemo(() => lines.filter(l => l.quiet && !l.running), [lines]);
+  const visibleLines = lines.filter(l => !l.quiet || l.running);
+  const [includeQuiet, setShowQuiet] = useState(false);
+  const showQuiet = includeQuiet || visibleLines.length === 0;
   const tlStoreKey = 'rho.graph.timeline.v1.' + snapshot.project.id;
   const [timelineOpen, setTimelineOpen] = useState<boolean>(() => {
     try { return sessionStorage.getItem(tlStoreKey) === 'open'; } catch { return false; }
@@ -292,8 +300,19 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     return next;
   });
   const [followReplay, setFollowReplay] = useState(true);
-  const only = lines.filter(l => !l.quiet).length === 1 && lines.length <= 3 ? lines.find(l => !l.quiet)!.id : lines.length === 1 ? lines[0]!.id : null;
-  useEffect(() => { if (only && !stored.current && !loading && !nbLoading) setOpen(new Set([only, ...(layers.nodes.get(only)?.children.filter(cid => layers.nodes.get(cid)?.level === 'talk') ?? [])])); }, [only, loading, nbLoading]);
+  const only = visibleLines.length === 1 && lines.length <= 3 ? visibleLines[0].id : lines.length === 1 ? lines[0]!.id : null;
+  useEffect(() => {
+    if (!only || stored.current || loading || nbLoading) return;
+    const opened = new Set([only]);
+    const asks: WorkNode[] = [];
+    for (const id of layers.nodes.get(only)?.children ?? []) {
+      const child = layers.nodes.get(id)!;
+      if (child.level === 'talk') { opened.add(id); asks.push(...child.children.map(a => layers.nodes.get(a)!)); }
+      else asks.push(child);
+    }
+    if (asks.length === 1 && !asks[0].person && !asks[0].terminal) opened.add(asks[0].id);
+    setOpen(opened);
+  }, [only, loading, nbLoading]);
 
   const newest = useCallback((path: string) => [...(layers.artifacts.get(path)?.nodes ?? [])].reverse().find(n => n.resource) ?? layers.artifacts.get(path)?.nodes.at(-1), [layers]);
   const canvas = useRef<HTMLDivElement>(null);
@@ -504,7 +523,21 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   const [cursor, setCursor] = useState<number | null>(null), [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1);
   const preReplayOpenRef = useRef<Set<string> | null>(null);
   const lastReplayLineRef = useRef<string | null>(null);
-  const times = process.events.map(e => e.at);
+  const [detail, setDetail] = useState<boolean | null>(null);
+  const [jumpId, setJumpId] = useState<string | null>(null);
+  const useUpdates = updates.length > 0 && (detail === null
+    ? updates.some(u => u.kind !== 'Question' && u.kind !== 'Reply') : !detail);
+  const stops = useUpdates ? updates : process.events;
+  const exact = cursor === null ? -1 : updates.findIndex(u => u.id === jumpId && u.at === cursor);
+  const liveIndex = agentNow?.running ? updates.findLastIndex(u => layers.nodes.get(u.id)?.conversationId === agentNow.conversationId) : -1;
+  const updateIndex = cursor === null ? (liveIndex >= 0 ? liveIndex : updates.length - 1) : exact >= 0 ? exact : updates.findLastIndex(u => u.at <= cursor);
+  const update = updates[updateIndex];
+  const stop = update && update.at === cursor && (useUpdates || exact >= 0) ? update : null;
+  function jumpTo(u: GraphUpdate | null) {
+    setPlaying(false); setSelected(null); setJumpId(u?.id ?? null); setCursor(u?.at ?? null);
+    if (u && layers.nodes.get(u.line)?.quiet) setShowQuiet(true);
+    touched.current = !!u;
+  }
   const processNodes = useMemo(() => new Map(process.nodes.map(n => [n.id, n])), [process]);
   const eventWork = useCallback((e: GraphEvent) => { const id = 's:' + e.turn + ':' + e.key; return layers.nodes.has(id) ? id : layers.nodes.has('a:' + e.turn) ? 'a:' + e.turn : null; }, [layers]);
   const current = cursor === null ? null : [...process.events].reverse().find(e => e.at <= cursor) ?? null;
@@ -525,35 +558,35 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   }, [process.events, eventWork, layers]);
 
   const replayInfo = useMemo(() => {
-    if (!current || cursor === null) return null;
-    const workId = eventWork(current);
+    if ((!current && !stop) || cursor === null) return null;
+    const workId = stop?.id ?? eventWork(current!);
     const lineId = workId ? ancestors(layers, workId).find(id => layers.nodes.get(id)?.level === 'line') ?? null : null;
     const activeItemId = workId ? shownAs(layers, workId, open) : lineId;
-    const evNode = processNodes.get(current.node);
-    const touchedPath = evNode?.path ?? null;
-    const isFailed = current.outcome === 'failed' || current.outcome === 'rejected' || current.outcome === 'unknown';
-    const caption = stepCaption(current, processNodes);
+    const touchedPath = stop ? null : processNodes.get(current!.node)?.path ?? null;
+    const isFailed = stop ? !!layers.nodes.get(stop.id)?.failed && stop.kind !== 'Question' : ['failed','rejected','unknown'].includes(current!.outcome ?? '');
+    const caption = stop ? stop.kind + ' · ' + stop.text.slice(0, 140) : stepCaption(current!, processNodes);
     const lineTimes = lineId ? eventsByLine.get(lineId) ?? [] : [];
     const lineDone = lineTimes.filter(t => t <= cursor).length;
     return {
       workId, lineId, activeItemId, touchedPath, isFailed, caption,
-      action: current.action,
-      at: current.at,
+      action: stop?.kind ?? current!.action,
+      at: stop?.at ?? current!.at,
       lineDone, lineTotal: Math.max(1, lineTimes.length),
     };
-  }, [current, cursor, eventWork, layers, open, processNodes, eventsByLine]);
+  }, [current, cursor, eventWork, layers, open, processNodes, eventsByLine, stop]);
 
-  // Pace Replay clearly enough to follow each action, pausing slightly longer on failures and line transitions.
+  // A new stream snapshot should not keep postponing the playback timer.
+  // Several messages can share a clock tick. Keep the record's order within it.
+  const nextUpdate = useUpdates ? updates[cursor === null ? 0 : updateIndex + 1] : undefined;
+  const nextAt = useUpdates ? nextUpdate?.at : cursor === null ? stops[0]?.at : stops.find(e => e.at > cursor)?.at;
+  const delay = useUpdates ? Math.min(7200, 2100 + (stop?.text.length ?? 0) * 20)
+    : Math.min(820, Math.max(260, 15000 / Math.max(1, stops.length)));
   useEffect(() => {
     if (!playing) return;
-    const events = process.events, index = cursor === null ? 0 : events.findIndex(e => e.at > cursor);
-    if (index < 0 || index >= events.length) { setPlaying(false); setCursor(null); return; }
-    const base = Math.min(820, Math.max(260, 15000 / Math.max(1, events.length)));
-    const extra = replayInfo?.isFailed ? 520 : 0;
-    const pace = (base + extra) / speed;
-    const timer = setTimeout(() => setCursor(events[index].at), cursor === null ? 0 : pace);
+    if (nextAt === undefined) { setPlaying(false); if (!useUpdates) setCursor(null); return; }
+    const timer = setTimeout(() => { setJumpId(nextUpdate?.id ?? null); setCursor(nextAt); }, cursor === null ? 0 : (delay + (replayInfo?.isFailed ? 520 : 0)) / speed);
     return () => clearTimeout(timer);
-  }, [playing, cursor, process.events, speed, replayInfo?.isFailed]);
+  }, [playing, cursor, nextAt, nextUpdate?.id, delay, useUpdates, speed, replayInfo?.isFailed]);
 
   // Save pre-replay open state on enter; cleanly restore it when exiting Replay back to Now.
   useEffect(() => {
@@ -572,7 +605,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   useEffect(() => {
     if (cursor === null || !followReplay || !replayInfo?.workId || !replayInfo.lineId) return;
     const lineNode = layers.nodes.get(replayInfo.lineId);
-    if (lineNode?.quiet && !showQuiet) return;
+    if (lineNode?.quiet && !lineNode.running && !showQuiet) setShowQuiet(true);
     const needed = ancestors(layers, replayInfo.workId).filter(id => {
       const lv = layers.nodes.get(id)?.level;
       return lv === 'line' || lv === 'talk' || lv === 'ask' || lv === 'activity';
@@ -587,8 +620,16 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   }, [cursor, followReplay, replayInfo?.workId, replayInfo?.lineId, showQuiet, layers]);
 
   const stepReplay = (dir: -1 | 1) => {
+    if (useUpdates) {
+      if (cursor === null && dir === 1) return;
+      const prev = update && cursor !== null && update.at < cursor ? updateIndex : updateIndex - 1;
+      const index = cursor === null ? updates.length - 1 : dir === 1 ? updateIndex + 1 : prev;
+      if (index >= 0) jumpTo(updates[index] ?? null);
+      return;
+    }
     setPlaying(false);
-    const events = process.events;
+    setSelected(null); setJumpId(null);
+    const events = stops;
     if (!events.length) return;
     if (dir === -1) {
       touched.current = true;
@@ -727,6 +768,11 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     const above = claim ? [claim.line] : layers.nodes.has(id) ? ancestors(layers, id).slice(1).filter(a => a !== layers.root) : cut > 0 ? [id.slice(0, cut)] : [];
     const targetLineId = above.find(a => layers.nodes.get(a)?.level === 'line') ?? (layers.nodes.get(id)?.level === 'line' ? id : undefined);
     if (targetLineId && layers.nodes.get(targetLineId)?.quiet) setShowQuiet(true);
+    if (cut > 0 && targetLineId && !claim && !layers.nodes.has(id)) {
+      const path = id.slice(cut + 1);
+      const groups = outputGroups(layers, targetLineId, lineFiles(layers, targetLineId).made.map(f => f.path));
+      for (const [group, paths] of groups) if (paths.includes(path)) above.push(group);
+    }
     stored.current = true; touched.current = true;
     setOpen(prev => new Set([...prev, ...above]));
     setSelected(id); setSeeking(id);
@@ -745,25 +791,27 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     if (!p || !box) return;
     // Wait until auto-open promotes the line into a frame before locking lastReplayLineRef so bring() frames all 4 columns cleanly.
     const lineNode = replayInfo.lineId ? layers.nodes.get(replayInfo.lineId) : undefined;
-    if (followReplay && lineNode && (!lineNode.quiet || showQuiet) && lineItem?.kind !== 'frame') return;
+    if (followReplay && lineNode && (!lineNode.quiet || lineNode.running || showQuiet) && lineItem?.kind !== 'frame') return;
     const lineChanged = lastReplayLineRef.current !== replayInfo.lineId;
     lastReplayLineRef.current = replayInfo.lineId;
-    if (followReplay && lineChanged && lineItem?.kind === 'frame') {
+    if (followReplay && !stop && lineChanged && lineItem?.kind === 'frame') {
       bring(lineItem.id, true);
       return;
     }
     const v = viewNow.current;
-    const targetK = followReplay ? Math.max(v.k, frameReadable) : Math.max(v.k, 0.72);
+    // A previous file fan-out may have fitted dozens of rows into the
+    // viewport. Keep the current message readable when it folds back up.
+    const targetK = followReplay ? Math.max(v.k, stop ? 0.9 : frameReadable) : Math.max(v.k, 0.72);
     const left = p.x * v.k + v.x, top = p.y * v.k + v.y, w = p.width * v.k, h = p.height * v.k;
     const padX = Math.min(96, box.width * 0.16), padY = Math.min(84, box.height * 0.18);
-    if (lineChanged || left < padX || top < padY || left + w > box.width - padX || top + h > box.height - padY) {
+    if (targetK > v.k || lineChanged || left < padX || top < padY || left + w > box.width - padX || top + h > box.height - padY) {
       glide({
         k: targetK,
         x: box.width / 2 - (p.x + p.width / 2) * targetK,
         y: box.height / 2 - (p.y + p.height / 2) * targetK,
       });
     }
-  }, [cursor, followReplay, replayInfo?.activeItemId, replayInfo?.lineId, showQuiet, scene]);
+  }, [cursor, followReplay, replayInfo?.activeItemId, replayInfo?.lineId, showQuiet, scene, stop?.id]);
   // Every node under one opens: its complete record, step by step.
   function openAll(id: string) {
     const all: string[] = [];
@@ -856,7 +904,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     return false;
   };
   const dim = (id: string) => !!((focus && !focus.has(id)) || (found && !found.shown.has(id)));
-  const counts = { lines: lines.filter(l => !l.quiet).length, talks: new Set(lines.flatMap(l => l.conversations?.filter(c => !c.startsWith('terminal:') && !c.startsWith('notebook:')) ?? [])).size, asks: [...layers.nodes.values()].filter(n => n.level === 'ask' && !n.terminal && !n.person).length, steps: layers.nodes.get(layers.root)!.steps, claims: layers.claims.length, stale: staleClaims.length,
+  const counts = { lines: showQuiet ? lines.length : visibleLines.length, talks: new Set(lines.flatMap(l => l.conversations?.filter(c => !c.startsWith('terminal:') && !c.startsWith('notebook:')) ?? [])).size, asks: [...layers.nodes.values()].filter(n => n.level === 'ask' && !n.terminal && !n.person).length, steps: layers.nodes.get(layers.root)!.steps, claims: layers.claims.length, stale: staleClaims.length,
     typed: [...layers.nodes.values()].filter(n => n.level === 'step' && n.record?.terminal).length };
   const wireFlowing = (w: Wire) => {
     if (hovered && w.kind === 'flow' && (w.from === hovered || w.to === hovered)) return true;
@@ -880,7 +928,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     return !!focus && focus.has(w.from) && focus.has(w.to) && (target?.kind !== 'file' || w.from === selected || w.to === selected || items.get(w.from)?.ref === target.path || items.get(w.to)?.ref === target.path);
   };
   const hasOpenFrames = scene.items.some(i => i.kind === 'frame');
-  const flag = (id: string) => liveItem === id && live ? (agentNow?.agent ?? 'Agent') + ' · ' + live.label : null;
+  const flag = (id: string) => liveItem === id && live && (live.label !== 'Working' || !update) ? (agentNow?.agent ?? 'Agent') + ' · ' + live.label : null;
   // A message or a conversation pressed on the timeline is chosen here as it stands: its line of
   // work lights up and its details open, and nothing on the canvas opens or moves.
   const pick = (picked: TimelinePick) => {
@@ -963,7 +1011,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
             </li>)}</ul>
           </div>}
         </div>}
-        {quietLines.length > 0 && <button type="button" className={'small-button graph-quiet-btn' + (showQuiet ? ' open' : '')} aria-pressed={showQuiet} title={showQuiet ? 'Hide read-only Q&A and terminal threads' : 'Show read-only threads that changed no project files'} onClick={() => { touched.current = false; setShowQuiet(s => !s); }}>
+        {quietLines.length > 0 && visibleLines.length > 0 && <button type="button" className={'small-button graph-quiet-btn' + (showQuiet ? ' open' : '')} aria-pressed={showQuiet} title={showQuiet ? 'Hide read-only Q&A and terminal threads' : 'Show read-only threads that changed no project files'} onClick={() => { touched.current = false; setShowQuiet(s => !s); }}>
           <span>{quietLines.length} read-only</span>
         </button>}
         {serverProj.graphReadSupported && <div className="graph-pop-wrap">
@@ -1031,6 +1079,9 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     </GraphHead>
     {coverage}
     {graphProblem && <p className="inline-error graph-problem" role="alert">{graphProblem}</p>}
+    <UpdateStrip updates={updates} index={updateIndex} live={cursor === null && !!update && !!layers.nodes.get('a:' + update.turn)?.running}
+      allActions={!useUpdates} onActions={all => { setPlaying(false); setDetail(all); }} onJump={jumpTo}
+      onReveal={id => { setPlaying(false); reveal(id); }} />
     <div className={'graph-body' + (target ? ' inspecting' : '')}>
       <div ref={canvas} className={'graph-canvas' + (focus ? ' focusing' : '') + (cursor !== null ? ' replaying' : '')} tabIndex={-1} onPointerDown={pan} onKeyDown={keys}
         onScroll={e => { const el = e.currentTarget, dx = el.scrollLeft, dy = el.scrollTop; if (!dx && !dy) return; el.scrollLeft = 0; el.scrollTop = 0; const v = viewNow.current; setView({ ...v, x: v.x - dx, y: v.y - dy }); }}>
@@ -1076,6 +1127,18 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
                 const replayHit = !!replayInfo?.touchedPath && replayInfo.lineId === item.line && replayInfo.touchedPath === item.ref;
                 return <FileCard key={item.id} {...common} replayHit={replayHit} artifact={newest(item.ref)} category={layers.artifacts.get(item.ref)?.category ?? kindOf(item.ref)} holds={holds(item.ref)} from={item.from ? lineName(layers.nodes.get(item.from)!) : undefined} client={client} snapshot={snapshot} near={near} />;
               }
+              if (item.kind === 'bundle' && item.column === 'made') {
+                const paths = item.paths!, first = paths[0], ext = first.slice(first.lastIndexOf('.') + 1).toUpperCase();
+                const dir = first.slice(0, first.lastIndexOf('/') + 1) || 'Project root';
+                const label = paths.length + ' ' + ext + ' files';
+                return <button key={item.id} className="graph-node lg-file lg-bundle output" data-node={item.id} data-kind="bundle" style={place(item)}
+                  aria-label={(item.open ? 'Collapse ' : 'Expand ') + label + ' in ' + dir + ', including ' + first.split('/').at(-1)} title={paths.join('\n')} aria-expanded={!!item.open}
+                  data-dimmed={dim(item.id) || undefined} data-later={later(item) || undefined} onClick={() => toggle(item.id)}>
+                  <span className="graph-node-icon"><Icon name="folder" size={15} /></span>
+                  <span className="lg-text"><strong className="lg-title">{label}</strong><span className="lg-note">{first.split('/').at(-1)} +{paths.length - 1}</span></span>
+                  <Icon name="chevron" size={13} />
+                </button>;
+              }
               if (item.kind === 'bundle') return <button key={item.id} className="graph-node lg-file lg-bundle" data-node={item.id} data-kind="bundle" style={place(item)} aria-label={`${item.paths!.length} files from ${layers.nodes.get(item.ref)?.title}: ${item.paths!.join(', ')}. Go there`} title={item.paths!.join('\n')}
                 data-dimmed={dim(item.id) || undefined} data-later={later(item) || undefined} onClick={() => setSelected(item.ref)}>
                 <span className="graph-node-icon"><Icon name="workflow" size={14} stroke={1.8} /></span><span className="lg-text"><strong className="lg-title">{item.paths!.length} files</strong><span className="lg-note">From {lineName(layers.nodes.get(item.ref)!)}</span></span></button>;
@@ -1113,7 +1176,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
       collapsed={!timelineOpen} onToggleCollapsed={toggleTimeline}
       followSteps={followReplay} onToggleFollowSteps={() => setFollowReplay(f => !f)}
       onStep={stepReplay} currentCaption={replayInfo?.caption} currentFailed={!!replayInfo?.isFailed}
-      chosen={chosen} onPick={pick} onCursor={at => { setPlaying(false); setCursor(at); if (at === null) { touched.current = false; } else { touched.current = true; } }} onPlay={() => { if (playing) setPlaying(false); else { touched.current = true; if (cursor !== null && cursor >= times.at(-1)!) setCursor(null); setPlaying(true); } }} />}
+      chosen={chosen} onPick={pick} onCursor={at => { setPlaying(false); setSelected(null); setJumpId(null); setCursor(at); if (at === null) { touched.current = false; } else { touched.current = true; } }} onPlay={() => { if (playing) setPlaying(false); else { setSelected(null); touched.current = true; if (cursor !== null && nextAt === undefined) setCursor(null); setPlaying(true); } }} />}
   </section>;
 }
 
@@ -1204,14 +1267,15 @@ function WorkRow({ item, node, selected, dimmed, later, current, flag, waiting, 
     : node.level === 'ask' ? [node.agent, plural(node.steps, 'step'), took(node), askEnd(node)].filter(Boolean).join(' · ')
     : node.level === 'activity' ? [plural(node.steps, 'step'), node.rounds && node.rounds > 1 ? node.rounds + ' rounds' : '', node.failed ? node.failed + ' failed' : ''].filter(Boolean).join(' · ')
     : [node.outcome && node.outcome !== 'returned' && node.outcome !== 'said' ? (outcomes[node.outcome] ?? node.outcome) : '', clock(node.end, true)].filter(Boolean).join(' · ');
-  return <div className={'graph-node lg-row level-' + node.level + (item.open ? ' open' : '') + (node.kind ? ' kind-' + node.kind : '') + (node.action ? ' action-' + node.action : '')} data-node={item.id} data-kind={node.level} style={place(item)}
+  return <div className={'graph-node lg-row level-' + node.level + (item.open ? ' open' : '') + (node.level === 'activity' && node.said ? ' narrated' : '') + (node.kind ? ' kind-' + node.kind : '') + (node.action ? ' action-' + node.action : '')} data-node={item.id} data-kind={node.level} style={place(item)}
     data-selected={selected || undefined} data-dimmed={dimmed || undefined} data-later={later || undefined} data-current={current || undefined} data-bad={bad || undefined} data-live={flag ? '' : undefined}
     onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
     {flag && <Flag text={flag} waiting={waiting} />}
     {can && <button className={'lg-toggle' + (item.open ? ' open' : '')} aria-expanded={!!item.open} aria-label={(item.open ? 'Close ' : 'Open ') + node.title} title={item.open ? 'Close' : node.level === 'talk' ? 'Show its messages' : node.level === 'ask' ? 'Show its activities' : 'Show its steps'} onClick={onToggle}><Icon name="chevron" size={13} /></button>}
     <button className="lg-main" aria-pressed={selected} aria-label={`${node.person ? 'Notebook work' : levelLabel[node.level]}: ${node.title}. ${meta}`} onClick={onSelect} onDoubleClick={can ? onToggle : undefined}>
       <span className="graph-node-icon"><Icon name={workIcon(node)} size={node.level === 'step' ? 12 : 14} stroke={1.8} /></span>
-      <span className="lg-text"><strong className="lg-title" title={node.level === 'ask' ? node.text : node.record?.detail ?? node.title}>{node.title}</strong>
+      <span className="lg-text"><strong className="lg-title" title={node.level === 'ask' ? node.text : node.said ?? node.record?.detail ?? node.title}>{node.level === 'activity' && node.said ? node.said : node.title}</strong>
+        {node.level === 'activity' && node.said && <span className="lg-note">{clock(node.start, true)} · {node.title}</span>}
         {node.level === 'ask' && !item.open && node.answer && <span className="lg-answer">{gist(node.answer)}</span>}</span>
       <span className="lg-meta">{meta}</span>
     </button>

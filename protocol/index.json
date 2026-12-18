@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 308468,
-    "sha256": "393ac72f24a4a07bcab329dfad5f13784f4c557b145a87d49a753ed2ab29b27d"
+    "bytes": 309748,
+    "sha256": "203041df4ba0edc6d85e851dd98f24865ae78eff55d324759f105245960d211c"
   },
   "operations": {
     "action.cancel": {
@@ -871,7 +871,7 @@
       "summary": "resource.capture",
       "path": "operations/resource.capture.json",
       "bytes": 2360,
-      "sha256": "6a22886e89be594d3086614c07042290b9f266c5f6cc2f4c5dbce5929b95f1f3"
+      "sha256": "a813fc716337c4769846dfc2ee975cc547c7c464f340efc5027c003d92300c2f"
     },
     "resource.list": {
       "summary": "resource.list",
@@ -889,7 +889,7 @@
       "summary": "Declare scoped existing bytes and their type/schema at the supplied digest. This read and registration starts no runtime.",
       "path": "operations/resource.register.json",
       "bytes": 742,
-      "sha256": "bd17366bf10d87e3f55972a35165091234c6109d6bc2a2bf6bb5682458696464"
+      "sha256": "1e760e4a6aeee3bea9397ce201c603bff33c468a5bd3f69bc41a81ad43034c05"
     },
     "selection.set": {
       "summary": "selection.set",

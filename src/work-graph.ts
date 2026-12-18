@@ -188,12 +188,12 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
     const runs: Array<{ node: GraphNode; from: number; to: number }> = [];
     activities.forEach((activity, index) => {
       // A step's time is its latest report: when it started while it runs, when it returned
-      // once it has. A finished step ran from the step before it until then.
+      // once it has. Estimate the start from the previous activity only for older records.
       const at = time(activity.step.at) ?? start;
       const before = index ? time(activities[index - 1].step.at) ?? start : start;
       // A terminal recorded when its command started and ended.
       const window = activity.step.terminal ? { from: time(activity.step.startedAt) ?? at, to: activity.outcome === 'requested' ? end : at }
-        : external ? { from: at, to: at } : activity.outcome === 'requested' ? { from: at, to: end } : { from: Math.min(before, at), to: at };
+        : external ? { from: at, to: at } : activity.outcome === 'requested' ? { from: at, to: end } : { from: Math.min(time(activity.step.startedAt) ?? before, at), to: at };
       // A refused step did nothing; a command that ran and failed did, and stays.
       if (activity.outcome === 'rejected') return;
       const isLive = running && index === activities.length - 1 && activity.outcome === 'requested';

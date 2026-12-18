@@ -20,7 +20,8 @@ export interface Item {
   from?: string | null; existing?: boolean; unrecorded?: boolean; figure?: boolean;
   // A closed line of work drawn as its name and counts alone (see sizes.roomy).
   brief?: boolean;
-  // Several files another line of work made, drawn as one: their paths. `ref` is that line.
+  // A group of incoming files from a line or outgoing files from a step.
+  // Output groups retain a header while expanded, with each file independently addressable.
   paths?: string[];
 }
 export interface Wire { id: string; from: string; to: string; kind: 'uses' | 'makes' | 'rests' | 'flow'; basis: Basis; label: string; n: number; paths?: string[] }
@@ -38,10 +39,10 @@ export const sizes = {
   // The room above the first row for a line that builds on one further along, drawn over those between.
   arc: 56,
   head: 58, pad: 20, label: 24, gap: 10, column: 92, indent: 16,
-  work: 392, talk: 48, talkOpen: 36, ask: 82, askOpen: 56, activity: 44, step: 28, stepGap: 2,
+  work: 392, talk: 48, talkOpen: 36, ask: 82, askOpen: 56, activity: 44, narrated: 70, step: 28, stepGap: 2,
   file: { width: 220, height: 48, figure: 148 }, claim: { width: 312, finding: 94, choice: 76, warnExtra: 22 },
   // This many files from one other line of work are drawn as one card.
-  bundle: 2,
+  bundle: 2, outputBundle: 3,
 };
 export interface LayoutOptions {
   // Whether a file draws its picture on its card.
@@ -58,6 +59,33 @@ const wireLabel = (link: Link) => {
     : link.verbs;
   return shown.map(v => v.verb + (v.n > 1 ? ' ' + v.n + '×' : '')).join(' · ');
 };
+
+// Stack siblings from one recorded step or, for unattributed disk changes, one message. The relation stays
+// on each wire. Sharing an extension or a timestamp alone never implies a writer.
+export function outputGroups(layers: WorkLayers, line: string, paths: string[]) {
+  const source = new Map<string, string | null>();
+  const wanted = new Set(paths);
+  for (const t of layers.touches) {
+    if (!t.makes || !wanted.has(t.path)) continue;
+    let parent = layers.nodes.get(t.work);
+    if (parent?.level !== 'step' && !(parent?.level === 'ask' && t.verb === 'changed')) continue;
+    while (parent?.parent && parent.level !== 'line') parent = layers.nodes.get(parent.parent);
+    if (parent?.id !== line) continue;
+    const prior = source.get(t.path);
+    source.set(t.path, prior === undefined || prior === t.work ? t.work : null);
+  }
+  const groups = new Map<string, string[]>();
+  for (const path of paths) {
+    const work = source.get(path), dot = path.lastIndexOf('.'), slash = path.lastIndexOf('/');
+    if (!work || dot <= slash + 1 || dot === path.length - 1) continue;
+    const id = line + '|outputs|' + JSON.stringify([work, path.slice(0, slash + 1), path.slice(dot).toLowerCase()]);
+    const batch = groups.get(id) ?? [];
+    batch.push(path);
+    groups.set(id, batch);
+  }
+  for (const [id, batch] of groups) if (batch.length < S.outputBundle) groups.delete(id);
+  return groups;
+}
 
 interface Frame { items: Item[]; wires: Wire[]; width: number; height: number }
 function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>, options: LayoutOptions): Frame {
@@ -81,7 +109,7 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
     row(ask, 'ask', baseDepth, askOpen ? S.askOpen : S.ask, askOpen);
     if (askOpen) for (const activityId of ask.children) {
       const activity = layers.nodes.get(activityId)!, activityOpen = open.has(activity.id);
-      row(activity, 'activity', baseDepth + 1, S.activity, activityOpen);
+      row(activity, 'activity', baseDepth + 1, activity.said ? S.narrated : S.activity, activityOpen);
       if (activityOpen) { y -= S.gap - S.stepGap; activity.children.forEach((id, i) => row(layers.nodes.get(id)!, 'step', baseDepth + 2, S.step, false, i === activity.children.length - 1 ? S.gap : S.stepGap)); }
     }
   };
@@ -125,7 +153,23 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
   const bundleAt = (paths: string[]) => { const ys = paths.map(middle).filter(Number.isFinite); return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : Infinity; };
   stack([...files.used.filter(f => !bundled.has(f.path)).map(f => fileEntry(f.path, 'used', { from: f.from })),
     ...[...taken].filter(([, paths]) => paths.length >= S.bundle).map(([from, paths]) => ({ id: line.id + '|from|' + from, kind: 'bundle' as const, ref: from, line: line.id, column: 'used' as const, paths, width: S.file.width, height: S.file.height, at: bundleAt(paths) }))], usedX);
-  stack([...files.made.map(f => fileEntry(f.path, 'made', { from: f.from, existing: f.existing })), ...unrecorded.map(path => fileEntry(path, 'made', { unrecorded: true }))], madeX);
+  const groups = outputGroups(layers, line.id, files.made.map(f => f.path));
+  const grouped = new Set<string>();
+  const headers = [...groups].map(([id, paths]) => {
+    const at = bundleAt(paths), expanded = open.has(id);
+    for (const path of paths) {
+      if (!expanded) bundled.set(path, id);
+      grouped.add(path);
+    }
+    return { id, kind: 'bundle' as const, ref: id, line: line.id, column: 'made' as const, paths, open: expanded, width: S.file.width, height: S.file.height, at };
+  });
+  // Keep figures, reports and other single outputs visible before stacks on the same row.
+  const singles = files.made.filter(f => !grouped.has(f.path)).map(f => fileEntry(f.path, 'made', { from: f.from, existing: f.existing }));
+  const byName = new Map(files.made.map(f => [f.path, f]));
+  stack([...singles, ...headers.flatMap(header => [header, ...(!header.open ? [] : header.paths.map(path => {
+    const f = byName.get(path)!;
+    return { ...fileEntry(path, 'made', { from: f.from, existing: f.existing }), at: header.at };
+  }))]), ...unrecorded.map(path => fileEntry(path, 'made', { unrecorded: true }))], madeX);
   const fileAt = new Map(items.flatMap(i => i.kind === 'file' ? [[i.ref, i.y + i.height / 2] as [string, number]] : i.kind === 'bundle' ? i.paths!.map(p => [p, i.y + i.height / 2] as [string, number]) : []));
   stack(claims.map(claim => {
     const ys = claim.paths.map(p => fileAt.get(p)).filter((v): v is number => v !== undefined);
@@ -139,9 +183,10 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
   for (const link of own) {
     const file = bundled.get(link.path) ?? fileId(link.path), into = made.has(link.path) && link.makes;
     // A file the work made: the line goes from the work to it, whatever else the work did with it.
-    wire(link.work + '>' + file, { id: link.work + '>' + file, from: into ? link.work : file, to: into ? file : link.work, kind: into ? 'makes' : 'uses', basis: (link.verbs.find(v => into ? v.verb !== 'read' && v.verb !== 'ran' && v.verb !== 'named' : true) ?? link.verbs[0]!).basis, label: wireLabel(link), n: link.n });
+    const id = link.work + '>' + file + (into ? ':out' : ':in');
+    wire(id, { id, from: into ? link.work : file, to: into ? file : link.work, kind: into ? 'makes' : 'uses', basis: (link.verbs.find(v => into ? v.verb !== 'read' && v.verb !== 'ran' && v.verb !== 'named' : true) ?? link.verbs[0]!).basis, label: wireLabel(link), n: link.n });
   }
-  for (const claim of claims) for (const path of claim.paths) { const file = bundled.get(path) ?? fileId(path); wire(file + '>' + claim.id, { id: file + '>' + claim.id, from: file, to: claim.id, kind: 'rests', basis: 'declared', label: claim.kind === 'finding' ? 'supports' : 'shows', n: 1 }); }
+  for (const claim of claims) for (const path of claim.paths) { const file = bundled.get(path) ?? fileId(path); wire(file + '>' + claim.id, { id: file + '>' + claim.id, from: file, to: claim.id, kind: 'rests', basis: 'declared', label: 'cited in notes', n: 1 }); }
 
   const columns: Array<[string, number, boolean]> = [['Used', usedX, files.used.length > 0], ['Work', workX, hasWork], ['Made', madeX, hasMade], ['Concluded', saidX, claims.length > 0]];
   for (const [text, x, shown] of columns) if (shown) items.push({ id: line.id + '|label|' + text, kind: 'label', ref: text, line: line.id, x, y: S.head, width: 160, height: S.label });
@@ -151,7 +196,9 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
 
 export function layoutLayers(layers: WorkLayers, open: ReadonlySet<string>, options: LayoutOptions = {}): Scene {
   const root = layers.nodes.get(layers.root)!, all = root.children.map(id => layers.nodes.get(id)!);
-  const main = all.filter(l => !l.quiet), quiet = options.quiet === false ? [] : all.filter(l => l.quiet);
+  // Read-only is a property of the record, not a reason to hide work in progress.
+  const main = all.filter(l => !l.quiet || l.running);
+  const quiet = options.quiet === false && main.length ? [] : all.filter(l => l.quiet && !l.running);
   const frames = new Map<string, Frame>();
   for (const line of all) if (open.has(line.id)) frames.set(line.id, lineFrame(layers, line, open, options));
   // A closed line shows the newest figure it made.
@@ -162,7 +209,7 @@ export function layoutLayers(layers: WorkLayers, open: ReadonlySet<string>, opti
   const size = (line: WorkNode) => {
     const frame = frames.get(line.id);
     if (frame) return { width: frame.width, height: frame.height };
-    if (line.quiet) return { ...S.quiet };
+    if (line.quiet && !line.running) return { ...S.quiet };
     if (brief) return { ...S.brief, height: S.brief.height + (hasStale(line) ? S.line.stale : 0) };
     const fig = !!figureOf(line);
     const hasSaid = !fig && !!line.said && line.said !== line.title;
