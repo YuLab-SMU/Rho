@@ -101,6 +101,8 @@ Updated: 2026-12-18.
 
 ## Verification
 
+- **Findings and plugin checks** (2026-12-18). [CI on `7c311cec`](https://github.com/YuLab-SMU/Rho/actions/runs/50216718943) passed on Windows and failed four Linux tests. The [local replay](records/VISUAL-REVIEW.md#findings-and-plugin-checks-on-2026-12-18) passed all 15 tests in the affected files after updating three expectations and declaring default plugin icon colors.
+
 - **Studio windows** (2026-12-16). The web build and all 69 focused tests passed locally, including the two-window Chrome replay. The documentation build and coverage check passed. The preceding main commit `4d3ce9c2` passed [CI run 49736681801](https://github.com/YuLab-SMU/Rho/actions/runs/49736681801).
 
 - **Analysis continuity** (2026-12-15). Both owners built locally. The [initial checks](records/ANALYSIS-CONTINUITY.md#verification-and-limits) covered the original 19 cases. The [follow-up checks](records/ANALYSIS-EXTENSIONS.md#verification) replayed all 13 probes, passed 243 related checks and 16 contract checks, and skipped one Windows-only locale check.

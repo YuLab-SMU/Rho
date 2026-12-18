@@ -29,10 +29,15 @@
 .plugin-kind-cli svg, .plugin-kind-cli .plugin-kind-count { color: inherit; }
 .plugin-kind-detail { font-weight: 400; color: var(--color-meta); }
 .plugin-kind-detail::before { content: '·'; margin-right: 5px; }
-.plugin-symbol { width: 42px; height: 42px; flex: none; display: grid; place-content: center; border-radius: 10px; color: var(--sym-fg, var(--color-accent)); background: var(--sym-bg, var(--color-accent-soft)); }
+.plugin-symbol {
+  --sym-fg: var(--color-accent);
+  --sym-bg: var(--color-accent-soft);
+  width: 42px; height: 42px; flex: none; display: grid; place-content: center; border-radius: 10px;
+  color: var(--sym-fg); background: var(--sym-bg);
+}
 :root[data-rho-scheme="dark"] .plugin-symbol {
-  background: color-mix(in srgb, var(--sym-fg, var(--color-accent)) 22%, var(--color-well));
-  color: color-mix(in srgb, var(--sym-fg, var(--color-accent)) 68%, #f0f2f8);
+  background: color-mix(in srgb, var(--sym-fg) 22%, var(--color-well));
+  color: color-mix(in srgb, var(--sym-fg) 68%, #f0f2f8);
 }
 .ext-nav-mark { background: var(--color-hue-sky) !important; color: var(--color-hue-sky-ink) !important; font-size: 11px; font-weight: 650; }
 .plugin-symbol.large { width: 56px; height: 56px; border-radius: 14px; }

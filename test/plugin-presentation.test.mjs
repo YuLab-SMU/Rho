@@ -156,9 +156,15 @@ test('plugin kinds name each way a plugin is reached from declared or installed 
   assert.deepEqual(names('documents'), ['ui', 'mcp', 'skills', 'claude-code']);
   assert.deepEqual(names('files'), ['page', 'mcp', 'skills']);
   assert.equal(kinds('files')[0].label, 'No view');
-  assert.equal(kinds('console')[0].label, 'Rho page');
+  const terminal = kinds('console')[0];
+  assert.equal(terminal.label, 'Studio view');
+  assert.match(terminal.detail, /Terminal in Studio/);
   assert.equal(kinds('annotations')[0].kind, 'ui');
-  assert.equal(pluginKinds({ id: 'x', package: 'fixture', state: 'available', presentation: { viewNote: 'Inside other views' } }, pluginEntries({ plugins: [], operations: [], components: [], actions: [] }, 'x'))[0].label, 'In other views');
+  const empty = pluginEntries({ plugins: [], operations: [], components: [], actions: [] }, 'x');
+  const fixture = { id: 'x', package: 'fixture', state: 'available' };
+  const labelFor = viewNote => pluginKinds({ ...fixture, presentation: { viewNote } }, empty)[0].label;
+  assert.equal(labelFor('Its own page in each project'), 'Rho page');
+  assert.equal(labelFor('Inside other views'), 'In other views');
   assert.deepEqual(names('kernel'), ['ui', 'mcp', 'skills']);
   assert.equal(kinds('kernel')[0].count, 7);
   // The Agent package links command-line programs in its own manifest; the catalog records them as read.
@@ -172,7 +178,7 @@ test('plugin kinds name each way a plugin is reached from declared or installed 
   assert.ok(facts.cli.includes('rho-agent-mcp'));
   assert.deepEqual(await packageFacts('@rho-workspace/no-such-plugin'), { cli: [] });
   // Without owner copy or a linked command there is only the honest default.
-  const bare = pluginKinds({ id: 'x', package: 'fixture', state: 'available' }, pluginEntries({ plugins: [], operations: [], components: [], actions: [] }, 'x'));
+  const bare = pluginKinds(fixture, empty);
   assert.deepEqual(bare, [{ kind: 'page', label: 'No view', detail: 'No view of its own; your Agent uses it' }]);
   for (const [view, expected] of [[{ id: 'rho.editor', bindings: { document: 'document' } }, 'document'], [{ id: 'markdown.reader', bindings: { document: 'document' } }, 'markdown'], [{ id: 'html.reader', bindings: { document: 'document' } }, 'html'],
     [{ id: 'rho.scatter', bindings: { data: 'table' } }, 'table'], [{ id: 'rho.media', bindings: { data: 'media' } }, 'media'], [{ id: 'rho.object', bindings: { data: 'object' } }, 'object'], [{ id: 'rho.feedback', bindings: { draft: 'document' } }, 'draft'], [{ id: 'rho.notebook', bindings: {} }, 'none']]) assert.equal(viewSubject(view), expected, view.id);

@@ -25,7 +25,12 @@ test('default progressive MCP pages whole contracts, reuses knownRefs, keeps res
  const calls=[],dispatch=service.dispatch.bind(service);service.dispatch=async(request,principal,ref)=>{if(principal.profile)calls.push({method:request.method,bodyBytes:Buffer.byteLength(JSON.stringify(request.body)),contractRef:ref??null});return dispatch(request,principal,ref);};
  const strictEnv={RHO_MCP_REQUIRE_EXPLICIT_RESOLVE:'1'};
  client=await connect(file,measures,strictEnv);const tools=await client.listTools();assert.deepEqual(tools.tools.map(t=>t.name),['rho_index','rho_resolve','rho_call','rho_read']);assert.ok(JSON.stringify(tools).length<8000);assert.equal(calls.length,0);
- const groups=await call(client,'rho_index',{});assert.deepEqual(groups.value.groups,[{owner:'documents',operations:1,name:'Documents',summary:'Claude Code and you work on the same code and notes.'}]);assert.deepEqual(groups.value.entries,[]);
+ const groups=await call(client,'rho_index',{});
+ const {description}=service.plugins.descriptor('documents').presentation;
+ const summary=description.match(/^.+?\.(?=\s|$)/u)?.[0];
+ assert.ok(summary,'Documents must supply a first sentence for owner discovery');
+ assert.deepEqual(groups.value.groups,[{owner:'documents',operations:1,name:'Documents',summary}]);
+ assert.deepEqual(groups.value.entries,[]);
  let index=await call(client,'rho_index',{owner:'documents',cursor:null,maxBytes:16384});assert.equal(index.ok,true);assert.deepEqual(index.value.entries.map(e=>e.id),['document.read']);
  const oldAuthorization=index.value.authorizationRef;const entry=index.value.entries[0],invoke={operation:'document.read',contractRef:entry.contractRef,input:{documentId:doc.id}};
  assert.equal((await call(client,'rho_call',invoke)).error.kind,'condition');assert.equal(calls.some(c=>c.method==='document.read'),false);

@@ -184,7 +184,7 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
     await findings.waitFor({ timeout: 15000 });
     assert.equal(await findings.getAttribute('aria-pressed'), 'true');
     const selected = page.locator('.finding-list button[aria-pressed="true"]');
-    await selected.getByText('File changed since this note', { exact: true }).waitFor({ timeout: 10000 });
+    await selected.getByText('monthly_ozone.csv changed since this note', { exact: true }).waitFor({ timeout: 10000 });
     assert.match(await selected.innerText(), /May has n = 24/);
     const history = page.getByRole('region', { name: 'File history' });
     assert.match(await history.innerText(), /results\/monthly_ozone\.csv/);

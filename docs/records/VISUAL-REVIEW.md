@@ -167,3 +167,23 @@ tests and Chromium visual replays passed on the final build. As before,
 simulated persona reviews check concrete interaction and visual paths; real
 human usability, live external LLM reply quality and `sclet` execution with
 installed single-cell packages remain unverified here.
+
+## Findings and plugin checks on 2026-12-18
+
+We reproduced the four [Linux failures](https://github.com/YuLab-SMU/Rho/actions/runs/50216718943)
+on macOS. Three checks still expected earlier text. In Chrome, the selected
+finding named `monthly_ozone.csv` as changed. Opening the saved table showed
+26 observations for May while the note still reported 24. Console's details
+identified Terminal as a Studio view. The MCP check now compares the Documents
+summary with the first sentence supplied by the installed plugin.
+
+The stylesheet check could not see icon colors supplied inline. We declared
+defaults on each icon and kept the plugin overrides. In light and dark mode,
+the computed foreground and background colors matched the previous build for
+all 13 built-in icons and for an icon with no overrides. All 15 tests in the
+four affected files passed locally.
+
+The first full local run timed out waiting for a second popup after docking
+Files. The unchanged multi-window suite passed three times on its own. With
+test concurrency reduced from five to three, the full run passed 527 tests
+and skipped three Windows cases. The cause of the timeout remains unknown.
