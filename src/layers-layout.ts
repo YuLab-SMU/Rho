@@ -26,6 +26,40 @@ export interface Item {
 }
 export interface Wire { id: string; from: string; to: string; kind: 'uses' | 'makes' | 'rests' | 'flow'; basis: Basis; label: string; n: number; paths?: string[] }
 export interface Scene { items: Item[]; wires: Wire[]; width: number; height: number }
+
+// When the Agent panel leaves too little space for a single open line,
+// frame the work with its outputs if they fit. Keep the other columns
+// reachable even if their first card is much farther down the map.
+export function readingPositions(scene: Scene, width: number) {
+  const positions = new Map<string, { k: number; x: number; y: number }>();
+  const available = width - 32, minScale = 0.82;
+  const lines = scene.items.filter(i => i.kind === 'frame' || i.kind === 'line');
+  if (available <= 0 || scene.width * minScale <= available || lines.length !== 1 || lines[0].kind !== 'frame') return positions;
+  const columns = new Map<Item['column'], { left: number; right: number; top: number }>();
+  for (const i of scene.items) {
+    if (!i.column || i.line !== lines[0].id) continue;
+    const c = columns.get(i.column) ?? { left: i.x, right: i.x + i.width, top: i.y };
+    c.left = Math.min(c.left, i.x);
+    c.right = Math.max(c.right, i.x + i.width);
+    c.top = Math.min(c.top, i.y);
+    columns.set(i.column, c);
+  }
+  if (!columns.has('work')) return positions;
+  for (const [column, name] of [['used', 'Inputs'], ['work', 'Work'], ['made', 'Outputs'], ['said', 'Conclusions']] as const) {
+    const c = columns.get(column);
+    if (!c) continue;
+    let { left, right } = c;
+    const beside = column === 'work' ? columns.get('made') ?? columns.get('used')
+      : column === 'said' ? columns.get('made') : columns.get('work');
+    if (beside && (Math.max(right, beside.right) - Math.min(left, beside.left)) * minScale <= available) {
+      left = Math.min(left, beside.left); right = Math.max(right, beside.right);
+    }
+    const k = Math.min(1, Math.max(minScale, available / (right - left)));
+    const y = column === 'work' ? 32 - lines[0].y * k : Math.min(32, 88 - c.top * k);
+    positions.set(name, { k, x: width / 2 - (left + right) / 2 * k, y });
+  }
+  return positions;
+}
 export const sizes = {
   // Compact graph-native node card: crisp header, optional stale strip, optional compact figure,
   // and clean I/O metrics. Opens into the 4-column subgraph frame on click/double-click.

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { graphUpdates, withActiveTurn } from '../dist/graph-updates.js';
 import { buildWorkGraph, foldVersions } from '../dist/work-graph.js';
 import { buildWorkLayers } from '../dist/work-layers.js';
-import { layoutLayers } from '../dist/layers-layout.js';
+import { layoutLayers, readingPositions } from '../dist/layers-layout.js';
 
 const at = sec => new Date(1700000000000 + sec * 1000).toISOString();
 const say = (sec, text) => ({ at: at(sec), kind: 'text', text, id: 'stream' });
@@ -85,4 +85,27 @@ test('a refusal is a stop, concurrent messages do not inherit files, and unassig
   assert.deepEqual(updates.at(-1).changed,[]);
   const scene = layoutLayers(layers, new Set(layers.nodes.get(layers.root).children));
   assert.ok(scene.items.some(i => i.kind === 'bundle' && i.paths.length === 3));
+});
+
+test('beside the Agent panel, one open line frames work with outputs and jumps to the cited results', () => {
+  const scene = { width: 1460, items: [
+    { kind: 'frame', id: 'task', x: 0, y: 0, width: 1460 },
+    ...[['used', 20, 220, 240], ['work', 332, 392, 82], ['made', 816, 220, 400], ['said', 1128, 312, 960]]
+      .map(([column, x, width, y]) => ({ line: 'task', column, x, width, y })),
+  ] };
+  const visible = (pos, item, width) => item.x * pos.k + pos.x >= 0 && (item.x + item.width) * pos.k + pos.x <= width;
+  const [, input, work, output, claim] = scene.items;
+  const views = readingPositions(scene, 653);
+  assert.deepEqual([...views.keys()], ['Inputs', 'Work', 'Outputs', 'Conclusions']);
+  for (const [label, items] of [['Inputs', [input, work]], ['Work', [work, output]], ['Outputs', [work, output]], ['Conclusions', [output, claim]]]) {
+    const pos = views.get(label);
+    for (const item of items) assert.ok(visible(pos, item, 653), label);
+  }
+  const end = views.get('Conclusions');
+  assert.ok(claim.y * end.k + end.y < 200);
+  const small = readingPositions(scene, 390);
+  assert.ok(visible(small.get('Work'), work, 390));
+  assert.ok(visible(small.get('Outputs'), output, 390));
+  assert.equal(readingPositions(scene, 1500).size, 0);
+  assert.equal(readingPositions({ ...scene, items: [...scene.items, { kind: 'line' }] }, 653).size, 0);
 });

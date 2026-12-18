@@ -9,7 +9,7 @@ import { buildWorkGraph, foldVersions, type FileKind, type GraphEvent, type Grap
 import { ancestors, buildWorkLayers, flows, isNotes, lineFiles, shownAs, support, talksOf, type Claim, type Talk, type WorkLayers, type WorkNode } from '../src/work-layers.js';
 import { graphUpdates, withActiveTurn, type GraphUpdate } from '../src/graph-updates.js';
 import { UpdateStrip } from './graph-updates.js';
-import { layoutLayers, outputGroups, type Item, type Scene, type Wire } from '../src/layers-layout.js';
+import { layoutLayers, outputGroups, readingPositions, type Item, type Scene, type Wire } from '../src/layers-layout.js';
 import { durationText } from '../src/conversation-presentation.js';
 import type { AgentNow } from './agent-now.js';
 import { openInWorkspace } from './canvas.js';
@@ -328,6 +328,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   }, [loading, reading]);
   const wrapWidth = Math.max(760, Math.min(1260, Math.round(canvasWidth * 1.12)));
   const scene = useMemo(() => layoutLayers(layers, open, { figure: path => isPicture(path) && !!newest(path)?.resource, wrap: wrapWidth, quiet: showQuiet }), [layers, open, newest, wrapWidth, showQuiet]);
+  const positions = useMemo(() => readingPositions(scene, canvasWidth), [scene, canvasWidth]);
   const items = useMemo(() => new Map(scene.items.map(i => [i.id, i])), [scene]);
   const flowPorts = useMemo(() => {
     const ins = new Set<string>(), outs = new Set<string>();
@@ -713,12 +714,14 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     if (touched.current || cursor !== null || !scene.items.length || loading) return;
     const box = canvas.current?.getBoundingClientRect();
     if (!box) return;
+    const readingPosition = positions.get('Work');
+    if (readingPosition) { setView(readingPosition); return; }
     const padX = 56, padTop = 56, padBottom = 80;
     const whole = Math.min(1, (box.width - padX) / scene.width, (box.height - padTop - padBottom) / scene.height);
     const across = Math.min(1, (box.width - padX) / scene.width);
     if (whole < 0.85 && across >= pageAt) { setView({ k: across, x: Math.max(28, (box.width - scene.width * across) / 2), y: padTop }); return; }
     if (whole >= wholeAt) fit(false); else { const k = Math.max(wholeAt, Math.min(1, (box.width - padX) / scene.width)); setView({ k, x: Math.max(28, (box.width - scene.width * k) / 2), y: padTop }); }
-  }, [shape, loading, wrapWidth, reading]);
+  }, [shape, loading, canvasWidth, reading]);
   // What is chosen stays on screen when its details open beside the canvas and narrow it.
   useEffect(() => {
     if (!selected) return;
@@ -876,7 +879,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   // Keys: right opens the node in focus and left closes it, or goes to what holds it; up and down
   // move along its column.
   function keys(event: ReactKeyboardEvent<HTMLDivElement>) {
-    if ((event.target as HTMLElement).closest('input, textarea')) return;
+    if ((event.target as HTMLElement).closest('input, textarea, select')) return;
     const from = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('[data-node]')?.dataset.node;
     if (event.key === 'Escape') { if (selected) { event.preventDefault(); setSelected(null); } return; }
     if (event.key === '+' || event.key === '=') { event.preventDefault(); zoomBy(1.2); return; }
@@ -1115,7 +1118,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
             {/* Layer 1: Inter-line flow wires sit BEHIND open frames so they never slice across open steps */}
             <Wires layer="flow" muted={hasOpenFrames && !focus && cursor === null} scene={scene} items={items} on={wireOn} flowing={wireFlowing} focusing={!!focus} labels={near} dim={dim} later={w => { const a = items.get(w.from), b = items.get(w.to); return !!a && !!b && (later(a) || later(b)); }} live={liveItem} />
             {/* Layer 2: Open line frames with solid subtle canvas card surface */}
-            {scene.items.filter(i => i.kind === 'frame').map(item => <Frame key={item.id} item={item} node={layers.nodes.get(item.ref)!} layers={layers} hasIn={flowPorts.ins.has(item.id)} hasOut={flowPorts.outs.has(item.id)} replayActive={replayInfo?.lineId === item.id} replaySoft={replayDim(item.id)} selected={selected === item.id} dimmed={!!found && !found.shown.has(item.id) && ![...found.shown].some(id => items.get(id)?.line === item.id)} flag={null}
+            {scene.items.filter(i => i.kind === 'frame').map(item => <Frame key={item.id} item={item} viewport={positions.size ? { x: -view.x / view.k, width: canvasWidth / view.k } : undefined} node={layers.nodes.get(item.ref)!} layers={layers} hasIn={flowPorts.ins.has(item.id)} hasOut={flowPorts.outs.has(item.id)} replayActive={replayInfo?.lineId === item.id} replaySoft={replayDim(item.id)} selected={selected === item.id} dimmed={!!found && !found.shown.has(item.id) && ![...found.shown].some(id => items.get(id)?.line === item.id)} flag={null}
               onSelect={() => setSelected(selected === item.id ? null : item.id)} onToggle={() => toggle(item.id)} />)}
             {/* Layer 3: Intra-frame file/work/claim wires */}
             <Wires layer="inner" muted={false} scene={scene} items={items} on={wireOn} flowing={wireFlowing} focusing={!!focus} labels={near} dim={dim} later={w => { const a = items.get(w.from), b = items.get(w.to); return !!a && !!b && (later(a) || later(b)); }} live={liveItem} />
@@ -1159,6 +1162,15 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
               {layers.claims.length > 0 && <span><i className="line declared" />Written in project notes</span>}
             </div>}
             <div className="graph-zoom" role="group" aria-label="Zoom and legend">
+              {positions.size > 1 && <select aria-label="Go to column" value="" onChange={event => {
+                const next = positions.get(event.target.value);
+                if (!next) return;
+                touched.current = true; setPlaying(false); if (following) onStopFollowing();
+                glide(next);
+              }}>
+                <option disabled value="">Go to…</option>
+                {[...positions.keys()].map(name => <option key={name}>{name}</option>)}
+              </select>}
               <button className="icon-button" aria-label="Fit the graph" title="Fit (0)" onClick={() => fit()}><Icon name="fit" size={15} /></button>
               <button className="icon-button" aria-label="Zoom out" title="Zoom out (−)" onClick={() => zoomBy(1 / 1.2)}><Icon name="minus" size={15} /></button>
               <span className="graph-zoom-value" aria-live="polite">{Math.round(view.k * 100)}%</span>
@@ -1246,11 +1258,14 @@ function LineCard({ item, node, layers, figure, client, snapshot, near, selected
   </div>;
 }
 
-function Frame({ item, node, layers, hasIn, hasOut, replayActive, replaySoft, selected, dimmed, onSelect, onToggle }: { item: Item; node: WorkNode; layers: WorkLayers; hasIn: boolean; hasOut: boolean; replayActive: boolean; replaySoft: boolean; selected: boolean; dimmed: boolean; flag: string | null; onSelect: () => void; onToggle: () => void }) {
+function Frame({ item, viewport, node, layers, hasIn, hasOut, replayActive, replaySoft, selected, dimmed, onSelect, onToggle }: { item: Item; viewport?: { x: number; width: number }; node: WorkNode; layers: WorkLayers; hasIn: boolean; hasOut: boolean; replayActive: boolean; replaySoft: boolean; selected: boolean; dimmed: boolean; flag: string | null; onSelect: () => void; onToggle: () => void }) {
+  const start = viewport ? Math.max(0, viewport.x - item.x) : 0;
+  const end = viewport ? Math.min(item.width, viewport.x + viewport.width - item.x) : item.width;
+  const header = viewport && end > start ? { marginLeft: start, width: end - start } : undefined;
   return <div className={'lg-frame' + (replayActive ? ' replay-active' : '') + (replaySoft ? ' replay-soft' : '')} data-node={item.id} data-kind="frame" style={place(item)} data-selected={selected || undefined} data-dimmed={dimmed || undefined}>
     {hasIn && <span className="lg-port in" aria-hidden="true" />}
     {hasOut && <span className="lg-port out" aria-hidden="true" />}
-    <div className="lg-frame-head">
+    <div className="lg-frame-head" style={header} data-compact={header && header.width < 840 || undefined}>
       <button className="lg-toggle open" aria-expanded aria-label={'Close ' + lineName(node)} title="Collapse line" onClick={onToggle}><Icon name="chevron" size={14} /></button>
       <button className="lg-main" aria-pressed={selected} aria-label={`Line of work: ${lineName(node)}`} onClick={onSelect} onDoubleClick={onToggle}>
         <strong title={lineName(node)}>{lineName(node)}</strong><span className="lg-facts">{lineFacts(layers, node).map(f => <span key={f} className={/failed|stale/.test(f) ? 'bad' : ''}>{f}</span>)}</span>

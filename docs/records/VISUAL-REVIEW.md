@@ -43,6 +43,18 @@ record. Neither check measures time saved or whether an interpretation is
 correct. A message can name a file without using it as evidence. An observed
 change can still have an unknown writer.
 
+### Returning with the Agent panel open
+
+Reopening the completed conversation in the original dark theme at 1241 by
+890 pixels left 653 pixels for Graph. The update text fit, but the initial
+map scale was 30%. A single open line now starts with its work and outputs
+together when they fit. The same map opened at 88%. The Go to menu reached
+the inputs, work, outputs and conclusions. At Conclusions the two figures
+and the notes appeared side by side at 100%. Fit still showed the full map
+at 30%. At 390 pixels with the Agent panel closed, the work column opened
+at 91% and the other columns were available in the menu. The change leaves
+the multi-line overview and the person's explicit pan and zoom in place.
+
 ## Reconcile a report before the meeting
 
 The incoming reader had to distinguish a set of 429 papers from its 97-paper
