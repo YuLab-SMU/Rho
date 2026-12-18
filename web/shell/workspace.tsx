@@ -12,6 +12,7 @@ import { useImeGuard } from '../platform.js';
 import { ProviderMark } from '../brand-marks.js';
 import type { ViewAgentPresence } from '../../src/studio-agents.js';
 import { registry } from '../registry.js';
+import { useStudioMotion } from './studio-motion.js';
 import { useLive } from './live.js';
 import { OwnerView, availableEntry, title, viewIcon } from './owner.js';
 import { AgentColumn, Digest, Evidence, Interruption, waiting } from './layer.js';
@@ -195,7 +196,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const brought = useRef<string | FilePlacement>('');
   // Following the Agent only changes what is shown; a view the person opens is also held, so a
   // newer layout keeps it. A view merely followed past is not kept beside its replacement.
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!openView) { brought.current = ''; return; }
     if (brought.current === openView) return;
     const id = typeof openView === 'string' ? openView : openView.viewId;
@@ -969,6 +970,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       else if (element.parentElement) unplace(element, element.parentElement);
     }
   });
+  useStudioMotion(stage, order, visible, narrow, !!drag?.dragging);
   const body = (id: string): ReactNode => {
     const view = byId.get(id)!, isVisible = visible.includes(id);
     if (view.component === runtimeExtensionComponent) return <RuntimeExtensionView client={client} projectId={snapshot.project.id} view={view} />;
@@ -1260,7 +1262,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
           <div className="shell-tabbar shell-tabbar-narrow"><div className="shell-tabstrip shell-tabstrip-narrow"><div ref={narrowList} className="shell-tabs" role="tablist" aria-label="Views" onKeyDown={moveNarrow}>
             {order.map((id, i) => {
               const renamable = canArrange && canRenameTab(id), editing = narrowEditingId === id;
-              return <div key={id} className="shell-tab" data-closable={canArrange && !editing ? '' : undefined}>
+              return <div key={id} className="shell-tab" data-view-id={id} data-closable={canArrange && !editing ? '' : undefined}>
                 {editing ? <div className="shell-tab-editing" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
                   <input ref={el => { if (el && narrowEditInput.current !== el) { narrowEditInput.current = el; el.focus(); el.select(); } }} className="shell-tab-input" style={{ width: Math.min(176, Math.max(76, narrowDraft.length * 8 + 18)) }}
                     value={narrowDraft} maxLength={60} aria-label={'Rename ' + title(byId.get(id)!)}

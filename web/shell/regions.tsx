@@ -5,6 +5,7 @@ import { resize, type Region, type Side } from '../../src/shell-layout.js';
 import { Icon } from '../icons.js';
 import { useImeGuard } from '../platform.js';
 import { RollingNumber, springs } from '../ui/index.js';
+import { leavePane } from './studio-motion.js';
 import { FloatingMenu, MenuItems, under, type MenuItem, type MenuPoint } from './menu.js';
 
 type Tabs = Extract<Region, { kind: 'tabs' }>;
@@ -38,19 +39,24 @@ export function place(element: HTMLElement, target: HTMLElement) {
   const active = document.activeElement, focused = active instanceof HTMLElement && element.contains(active) ? active : carried.get(element);
   carried.delete(element);
   if (element.parentElement !== target) target.appendChild(element);
-  if (focused && element.contains(focused) && document.activeElement !== focused) focused.focus({ preventScroll: true });
+  // A tab or another input may already own the next keystroke.
+  if (focused && element.contains(focused) && document.activeElement === document.body) focused.focus({ preventScroll: true });
 }
 export function unplace(element: HTMLElement, from: HTMLElement) {
   if (element.parentElement !== from) return;
   const active = document.activeElement;
-  if (active instanceof HTMLElement && element.contains(active)) carried.set(element, active);
+  if (active instanceof HTMLElement && element.contains(active)) {
+    carried.set(element, active);
+    // Carry focus through this move only, never through a later tab switch.
+    queueMicrotask(() => carried.delete(element));
+  }
   from.removeChild(element);
 }
 export function Slot({ container, id, labelledBy }: { container: HTMLElement; id: string; labelledBy: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const slot = ref.current!; place(container, slot);
-    return () => unplace(container, slot);
+    return () => { leavePane(container, slot); unplace(container, slot); };
   }, [container]);
   return <div ref={ref} id={id} className="shell-panel" role="tabpanel" aria-labelledby={labelledBy} />;
 }
@@ -148,10 +154,8 @@ function DraggableTab({
   });
 
   return (
-    <motion.div
+    <div
       ref={setNodeRef}
-      layout="position"
-      transition={springs.snappy}
       className={'shell-tab' + (makeRoom ? ' is-making-room' : '')}
       data-view-id={id}
       data-dragging={dragging ? '' : undefined}
@@ -223,7 +227,7 @@ function DraggableTab({
           )}
         </>
       )}
-    </motion.div>
+    </div>
   );
 }
 

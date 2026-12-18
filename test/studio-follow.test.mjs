@@ -91,14 +91,69 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     await page.goto(url + '&page=studio');
     await page.reload();
     const pick = page.getByLabel('Inspect an output');
-    await pick.selectOption({ label: 'results/export-8.tsv' }, { timeout: 15000 });
+    await pick.waitFor({ timeout: 15000 });
+    // Observe actual browser animations as the slots change. A later
+    // assertion about a short animation must not depend on the test clock.
+    await page.evaluate(() => {
+      const stage = document.querySelector('.process-stage');
+      const seen = new WeakSet();
+      window.arrivals = [];
+      window.selections = [];
+      new MutationObserver(() => {
+        const active = stage.querySelector('[role=tab][aria-selected=true]')?.textContent;
+        if (active && active !== window.selections.at(-1)) window.selections.push(active);
+        for (const el of stage.querySelectorAll('.shell-panel,.shell-pane,.shell-group,.shell-tab')) {
+          for (const animation of el.getAnimations()) {
+            if (seen.has(animation) || !animation.effect.getKeyframes().some(frame => 'opacity' in frame || 'margin' in frame)) continue;
+            seen.add(animation);
+            window.arrivals.push(el.classList[0]);
+          }
+        }
+      }).observe(stage, { childList: true, subtree: true });
+    });
+    const takeChanges = () => page.evaluate(() => ({ arrivals: window.arrivals.splice(0), selections: window.selections.splice(0) }));
+    await pick.selectOption({ label: 'results/export-6.tsv' });
     const row = page.locator('.ag-row:visible').first();
     await expect(row).toContainText('north', { timeout: 15000 });
-    await expect(row).toContainText('8');
+    await expect(row).toContainText('6');
+    assert.deepEqual((await takeChanges()).arrivals, [], 'reduced motion');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await pick.selectOption({ label: 'results/export-8.tsv' });
+    await expect(row).toContainText('8', { timeout: 15000 });
+    const swap = await takeChanges();
+    assert.ok(swap.selections.every(name => !name.includes('Commands')), 'keep the old table while reading the new one');
+    assert.equal(swap.arrivals.filter(kind => kind === 'shell-panel').length, 1);
     await signal('report');
     await expect(pick.locator('option')).toContainText(['report.md'], { timeout: 15000 });
     await expect(page.getByRole('tab', { selected: true, name: /export-8\.tsv/ })).toBeVisible();
     await expect(row).toContainText('north');
+    await expect(page.getByRole('tab', { name: /report\.md/ })).toBeAttached();
+    const background = await takeChanges();
+    assert.ok(background.arrivals.includes('shell-tab'));
+    assert.ok(!background.arrivals.includes('shell-panel'));
+    await page.getByRole('button', { name: 'Split views', exact: true }).click();
+    await expect(page.locator('.shell-pane').first()).toBeAttached();
+    assert.ok((await takeChanges()).arrivals.includes('shell-pane'));
+    await page.getByRole('button', { name: 'Use tabs', exact: true }).click();
+    await expect(page.locator('.shell-pane')).toHaveCount(0);
+    await expect(row).toContainText('8');
+    assert.ok((await takeChanges()).arrivals.includes('shell-group'));
+    // A detached input must not reclaim focus when the person revisits
+    // its tab with the arrow keys. Its draft still belongs to this view.
+    const commands = page.getByRole('tab', { name: /Commands/ });
+    await commands.click();
+    const draft = page.locator('.console-prompt textarea');
+    await draft.fill('unsent draft');
+    await pick.selectOption({ label: 'results/export-6.tsv' });
+    const result = page.getByRole('tab', { name: /export-6\.tsv/ });
+    await expect(result).toHaveAttribute('aria-selected', 'true');
+    await result.focus();
+    await page.keyboard.press('ArrowLeft');
+    await expect(commands).toBeFocused();
+    await expect(draft).toHaveValue('unsent draft');
+    await page.keyboard.press('ArrowRight');
+    await expect(result).toBeFocused();
+    await expect(row).toContainText('6');
     await signal('finish');
     assert.deepEqual(errors, []);
   } finally {

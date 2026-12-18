@@ -185,14 +185,21 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
     return resource && !untyped.has(resource.id) ? resource : null;
   }, [untyped]);
   const captureKey = (f: StudioFile) => f.path + '\n' + (f.versions.at(-1)?.resource.version ?? '');
+  const singleOutput = tabs && at === null && !saved?.rootId;
+  // Keep the previous output in its slot while its replacement is opening.
+  // Only paths still in this conversation qualify, with their current binding.
+  const [shownOutputs, setShownOutputs] = useState<string[]>([]);
+  const requested = chosen ? shown.find(f => viewId(f.path) === chosen) : undefined;
+  const missing = singleOutput && !!chosen && !requested;
   const candidates = useMemo(() => {
+    const preferred = (f: StudioFile) => missing ? shownOutputs.includes(f.path) : viewId(f.path) === chosen;
     const roles = ['result','report','code','input'] as const;
     const priority = (f: StudioFile) => f.lead ? 0 : f.category === 'figures' ? 1 : tablePath(f.path) || /\.(md|markdown)$/i.test(f.path) ? 2 : 3;
     return roles.flatMap(role => shown.filter(f => f.role === role && (capturable(f.path) || textual(f.path)))
-      .sort((a, b) => Number(viewId(b.path) === chosen) - Number(viewId(a.path) === chosen)
+      .sort((a, b) => Number(preferred(b)) - Number(preferred(a))
         || (role === 'result' || role === 'report' ? priority(a) - priority(b) : 0))
-      .slice(0, tabs && at === null && !saved?.rootId && (role === 'result' || role === 'report') ? 1 : studioLimits[role]));
-  }, [shown, chosen, tabs, at, saved]);
+      .slice(0, singleOutput && (role === 'result' || role === 'report') ? 1 : studioLimits[role]));
+  }, [shown, chosen, singleOutput, missing, shownOutputs]);
   // What the plugins say this conversation's Agent did, and the person since it began.
   const { marks: everyMark } = useEventMarks(client, snapshot, turns);
   const since = whole.turns.length ? Math.min(...whole.turns.map(t => t.start)) : null;
@@ -251,11 +258,23 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
       if (!document || !editor) return null;
       return { id: viewId(file.path), kind: 'view', component: editor.id, version: editor.version, props, bindings: { document: { kind: 'live-document', documentId: document } } };
     };
-    const views = candidates.flatMap(file => { const n = node(file); return n ? [{ role: file.role, node: n, figure: n.component === 'rho.media' }] : []; });
+    const views = candidates.flatMap(file => {
+      let n = node(file);
+      if (!n && singleOutput && (file.role === 'result' || file.role === 'report')) {
+        const previous = shown.find(f => f.role === file.role && shownOutputs.includes(f.path));
+        if (previous) n = node(previous);
+      }
+      return n ? [{ role: file.role, node: n, figure: n.component === 'rho.media' }] : [];
+    });
     const commands: LayoutNode | null = Number.isFinite(firstRun) ? { id: studioIds.console, kind: 'view', component: 'rho.console', version: '1', props: { title: 'Commands' }, bindings: {} } : null;
     const session: LayoutNode | null = Number.isFinite(firstCellShown) ? { id: studioIds.session, kind: 'view', component: 'rho.notebook', version: '1', props: { title: 'Notebook' }, bindings: {} } : null;
     return studioTree(views, commands, session, tabs && at === null ? 'tabs' : form);
-  }, [candidates, docs, captured, at, firstRun, firstCellShown, snapshot.catalog, form, tabs, kept]);
+  }, [candidates, docs, captured, at, firstRun, firstCellShown, snapshot.catalog, form, tabs, kept, shown, shownOutputs, singleOutput]);
+  useLayoutEffect(() => {
+    const paths = singleOutput ? shown.filter(f => (f.role === 'result' || f.role === 'report') &&
+      derived?.nodes.some(n => n.id === viewId(f.path))).map(f => f.path) : [];
+    if (paths.length !== shownOutputs.length || paths.some((p, i) => p !== shownOutputs[i])) setShownOutputs(paths);
+  }, [derived, shown, singleOutput, shownOutputs]);
   useEffect(() => { if (derived && at === null && split === null) setSplit(!running); }, [derived, at, running, split]);
   const tree = useMemo((): LayoutTree | null => {
     if (!saved?.rootId || !saved.nodes?.length) return derived;
@@ -352,12 +371,11 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
   const docsPending = candidates.some(f => textual(f.path) && !(f.path in docs));
   const capturesPending = at === null && candidates.some(f => capturable(f.path) && !kept(f) && !(captureKey(f) in captured));
   const outputs = shown.filter(f => (f.role === 'result' || f.role === 'report') && (capturable(f.path) || textual(f.path)));
-  const requested = shown.find(f => viewId(f.path) === chosen);
   const unavailable = requested && !views.has(chosen!) && !capturesPending && !docsPending;
   return <ProcessContext.Provider value={process}>
     <div className="process-studio" data-rho-view-state={loading || docsPending || capturesPending ? 'loading' : 'ready'}>
       <div ref={stage} className="process-stage">
-        {!!outputs.length && <div className="studio-output-picker">
+        {!!outputs.length && <div className="studio-output-slot"><div className="studio-output-picker">
           <span>{outputs.length} {outputs.length === 1 ? 'output' : 'outputs'}</span>
           <select aria-label="Inspect an output" value="" onChange={e => {
             workspace.onPersonMoved?.(); onPlaying(false); setChosen(e.target.value);
@@ -367,7 +385,8 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
           </select>
           {!saved?.rootId && at === null && (composition?.views.length ?? 0) > 1 && <button type="button" className="small-button"
             onClick={() => { workspace.onPersonMoved?.(); setSplit(tabs); }}>{tabs ? 'Split views' : 'Use tabs'}</button>}
-        </div>}
+        </div></div>}
+        {missing && !loading && <p role="status" className="inline-error">The requested file is no longer listed in this conversation. Choose another output or check Files.</p>}
         {unavailable && <p role="status" className="inline-error">{requested.title} {at === null ? 'is unavailable in this layout. Check Files or reopen a closed view.' : 'has no available view at this point in the replay.'}</p>}
         {problem && <p className="inline-error" role="alert">{problem}</p>}
         {restoreProblem && <p className="inline-error" role="alert">{restoreProblem}</p>}

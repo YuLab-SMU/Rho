@@ -66,6 +66,8 @@
 /* Dedicated single-row view toolbar right below the tab strip; hides cleanly when empty. */
 .shell-header-slot { container-type: inline-size; position: relative; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 5px; flex: none; min-height: 36px; padding: 4px 10px; border-bottom: 1px solid var(--color-divider); background: var(--color-surface); font-size: 12px; color: var(--color-muted); }
 .shell-header-slot:not(:has(.shell-view-header > *)) { display: none; }
+.shell-header-slot:has(.shell-view-header > *) { animation: shell-toolbar-in var(--dur-fast) var(--ease-out-expo); }
+@keyframes shell-toolbar-in { from { opacity: 0; translate: 0 -4px; } }
 .shell-view-header { display: contents; }
 .shell-header-slot [data-toolbar-lead],
 .shell-header-slot .nb-kernel,
@@ -349,6 +351,8 @@ button.agent-output-name { border: 0; background: transparent; padding: 0; justi
 /* A single short file control can share the tab strip without squeezing a docked pane. */
 .shell-pane, .shell-stage { container-name: pane; container-type: inline-size; }
 @container pane (min-width: 480px) {
+  /* Let the activity badge fit beside the name of the arriving view. */
+  .shell-tab:not(:only-child):has(.agent-presence) { max-width: 312px; }
   .shell-group:has(.shell-tab:only-child):has(> .shell-header-slot > .shell-view-header > :is(.rho-html-modes,.rho-md-modes,button.rho-view-notes-btn):only-child) {
     display: grid; grid-template-columns: minmax(0,1fr) auto; grid-template-rows: auto minmax(0,1fr);
     > .shell-header-slot { container-type: normal; background: var(--color-surface-subtle); padding: 0 10px 0 0; border-color: var(--color-hairline); }

@@ -5,6 +5,38 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Motion when Studio opens a view
+
+On 2026-12-18 we recorded Studio in Chromium while a controlled ACP peer
+read an orders table, reported a command, wrote exports and added a report.
+At 1320 by 800 pixels the output picker moved Commands down 40 pixels in one
+frame. Splitting the view cut the table height from 589 to 275 pixels in
+one frame. Only tab positions and the selection indicator were moving.
+
+We repeated those actions while following the conversation. The first view
+now rises into place. Switching tabs brings the new pane in from the side
+of its tab. The output picker opens above the work. A new pane grows beside
+the one that remains, and returning to tabs expands the retained pane from
+its previous bounds. The shared shell moves the view containers and keeps
+one owner per view. A divider interaction takes over immediately.
+
+In the first recording with motion, selecting a different export briefly
+showed Commands while the new table opened. We kept the previous output
+in its slot until the replacement had a binding. Repeating the selection
+went straight from one table to the other. We also removed a separate
+position animation that briefly drew two tab names on top of each other.
+The report arrived in a background tab without moving the selected table.
+
+One pass with an unsent draft exposed a focus problem. Returning to Commands
+took the arrow keys away from the tab strip. Focus now travels with a view
+only during the same move. Four consecutive arrow presses switched tabs
+and left the draft intact. Removing the requested export before it could
+open left the previous table visible with an availability message. Another
+export opened successfully. We checked the narrow layout, a wide split,
+keyboard and pointer resizing, and the reduced motion preference.
+These checks cover the browser interaction. They do not measure reader
+comfort or the behavior of a particular model.
+
 ## Following a conversation in Graph and Studio
 
 On 2026-12-18 a live conversation showed two progress messages and 22 steps
