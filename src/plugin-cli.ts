@@ -1,11 +1,11 @@
 import * as fs from 'node:fs/promises';
 import { watch } from 'node:fs';
 import path from 'node:path';
-import { homedir } from 'node:os';
 import { parseArgs } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import { Extensions } from './extensions.js';
 import { RhoClient } from './client.js';
+import { foundationPaths } from './foundation.js';
 
 const help = `Independent Rho plugins (API 1)
   rho plugin create DIRECTORY [--id my-plugin]
@@ -23,12 +23,41 @@ const help = `Independent Rho plugins (API 1)
 
 SOURCE: npm package, local folder/.tgz, public HTTPS .tgz, or
 git+https://host/repo.git#ref:relative/package
-Management uses the running Rho's private connection file (default ~/Rho/state/connection.json).
+Management uses --connection FILE or, if omitted, connection.json in RHO_STATE_DIR.
+An invalid explicit target stops the command. With neither setting, Rho checks
+the platform state folder (see rho paths) and tries ~/Rho/state only if the
+platform connection file is missing.
 Only install packages you trust: hosts run native code with your OS permissions.
 Install skips lifecycle scripts. Build packages before adding them.
 dev watches source and installs checked snapshots; an invalid edit keeps the previous version.
 Remove preserves project files, live sessions, receipts and retained package revisions.
 `;
+
+async function serviceClient(connection?: string) {
+  // Management commands can change the service. Never redirect an explicit target.
+  const stateDir = process.env.RHO_STATE_DIR;
+  if (connection !== undefined && !connection.trim()) {
+    throw new Error('--connection requires a non-empty file path.');
+  }
+  if (connection === undefined && stateDir !== undefined && !stateDir.trim()) {
+    throw new Error('RHO_STATE_DIR requires a non-empty directory path.');
+  }
+  const { state, home } = foundationPaths();
+  const discover = connection === undefined && stateDir === undefined;
+  const candidates = [connection === undefined ? path.join(state, 'connection.json') : path.resolve(connection)];
+  if (discover) candidates.push(path.join(home, 'Rho', 'state', 'connection.json'));
+  for (const file of candidates) {
+    try { return await RhoClient.fromFile(file); }
+    catch (error) {
+      if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 'ENOENT') throw error;
+    }
+  }
+  const hint = discover
+    ? 'Start Rho with "rho --open --background" or pass --connection <file>.'
+    : 'Check the selected path or pass --connection <file>.';
+  throw new Error(`No Rho service connection found (looked for ${candidates.join(' and ')}). ${hint}`);
+}
+
 export async function pluginCli(args: string[]) {
   const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { connection: { type: 'string' }, id: { type: 'string' }, source: { type: 'string' }, project: { type: 'string' }, input: { type: 'string' }, 'change-id': { type: 'string' }, help: { type: 'boolean' } } });
   const [command, target, operation, marketPlugin] = positionals;
@@ -128,7 +157,7 @@ To put this view in Studio, read \`composition.read\`, then conditionally apply 
     if (!valid) process.exitCode = 1;
     return;
   }
-  const client = await RhoClient.fromFile(path.resolve(values.connection ?? path.join(homedir(), 'Rho', 'state', 'connection.json')));
+  const client = await serviceClient(values.connection);
   const list = async (): Promise<any[]> => (await client.call('extension.list', {}) as any).plugins;
   const find = async () => { const p = (await list()).find(p => p.id === target); if (!p) throw new Error('Plugin is not installed: ' + target); return p; };
   // npm/Git staging can take longer than the ordinary 30-second observation client.
