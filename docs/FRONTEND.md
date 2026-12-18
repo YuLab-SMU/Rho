@@ -479,14 +479,17 @@ inspect what happened. The application gives those actions direct places:
   own edits are saved after a 1.5 s pause (`notesTiming`) with the buffer's write
   conditions, and the Agent's edits arrive through the file. The notes are read only
   when the project has sessions or the panel shows them; below 768 px they are a sheet
-  over the page. The notes take no place in a conversation's Studio layout. A conversation's Studio
-  lays its files out by what each is to the work, as the answer board names them: the
-  data it read above the script it wrote and a Commands view of what ran, with a Session
-  view beside it once the Agent ran cells in a live session, figures above
-  the tables and reports beside them, each role in one place up to its limit
-  (`studioLimits`). A stage under 1100 px wide (`studioWidths`) has no room for two columns of
-  readable views, so the work is laid out in two rows of its whole width: what it made, figures
-  first, above the script, the Notebook, Commands and the data. One line above a file says what it
+  over the page. The notes take no place in a conversation's Studio layout.
+  With no saved arrangement, **By time** shows windows in order of first appearance.
+  Each file keeps its place through edits. Commands and Notebook each appear once.
+  Click a window title to fold it or drag its lower corner to change its height.
+  A batch of similar files shares a window. Click the count to see the filenames
+  or use the arrows to switch files. Inspect an output jumps to that file, even in
+  a folded stack. **Tabs** uses one pane. **Split** groups the work by role,
+  with the inputs, script, Notebook and Commands beside figures, tables and reports.
+  Each role has a limit in these layouts (`studioLimits`). A stage under 1100 px
+  wide (`studioWidths`) or 700 px high uses rows for the split.
+  One line above a file says what it
   holds and, when the work kept more than one version, which one shows, with earlier and later.
   The parts of the work sit in a chip in the Studio bar, named by the Agent's own words
   between steps or by what the steps did, with rounds of editing and running; time runs
@@ -495,8 +498,9 @@ inspect what happened. The application gives those actions direct places:
   the Notebook or Commands view forward. Choosing a
   moment there, a part, or another version replays it: the views, the commands, the
   part and the conversation in the Agent panel all show the record as it stood then, to
-  the second, and a text file shows its version kept then, read only, or says that none was kept. Arranging the
-  views saves the layout as `conversation-<id>`; later files join their role's place and
+  the second, and a text file shows its version kept then, read only, or says that none was kept.
+  Arranging views from Tabs or Split saves the layout as `conversation-<id>`.
+  Later files join their role's place and
   files the person closed stay closed. A moment replayed still shows every view the work
   had then, also those closed. With every view closed, Lay out the work again lays them out
   by role once more, and each group's + lists the work's closed views to open one there.
@@ -780,7 +784,10 @@ the Kernel plugin's `./code` writes the code; `web/page-add.tsx` lists what a pa
 A conversation's Studio (`web/studio-process.tsx`) reads its record, builds the graph
 whole and as cut at the moment shown (`turnsAt` in `src/replay.ts`), takes each file's
 role and kept versions from the whole record (`studioFiles` in `src/studio-layout.ts`)
-and lays the files out (`studioTree`, `studioMerge` over a saved arrangement).
+and builds the time view with `studioRows`. The list in `web/studio-flow.tsx`
+opens only the front file of a stack near the viewport. The shell supplies the
+same view owners across layouts. Tabs and Split use `studioTree`. A saved
+arrangement takes precedence and accepts new views through `studioMerge`.
 `src/project-notes.ts` reads the notes' sections and session markers (`notesSections`,
 `sessionTitles`, bounded by `notesLimits`) and writes the instructions a session is
 given; `web/project-notes.tsx` keeps the notes' one buffer open for the project, saves the

@@ -85,8 +85,22 @@ function ItemRow({ item, root, onPath, onRunAgain }: { item: Item; root: string;
   const run = item.quiet?.[0] ?? item.agent!;
   return <Command node={run} changed={item.changed ?? []} root={root} onPath={onPath} open={run.outcome === 'requested'} onRunAgain={onRunAgain} />;
 }
-const Changed = ({ files, onPath }: { files: Array<{ path: string; name: string }>; onPath: (path: string) => void }) => files.length > 0
-  ? <div className="console-changed"><span>Changed while it ran</span>{files.map(file => <button key={file.path} className="work-file" title={file.path} onClick={() => onPath(file.path)}><Icon name={pathIcon(file.path)} size={13} stroke={1.7} /><span>{file.name}</span></button>)}</div> : null;
+function Changed({ files, onPath }: { files: Array<{ path: string; name: string }>; onPath: (path: string) => void }) {
+  const flow = useProcess()?.flow;
+  if (!files.length) return null;
+  // Only collapse a whole stack when every member changed during this
+  // command. A subset still lists the specific paths observed here.
+  const links = new Map(files.map(file => [file.path, file.name]));
+  if (flow && files.length > 1) for (const row of flow.rows) {
+    if (row.files.length < 2 || !row.file || !row.files.every(f => links.has(f.path))) continue;
+    for (const file of row.files) if (file !== row.file) links.delete(file.path);
+    links.set(row.file.path, row.files.length + ' ' + row.suffix.toUpperCase() + ' files');
+  }
+  return <div className="console-changed"><span>Changed while it ran</span>
+    {[...links].map(([path, name]) => <button key={path} className="work-file" title={path} aria-label={flow && name !== path.split('/').at(-1) ? 'Show ' + name : undefined}
+      onClick={() => onPath(path)}><Icon name={pathIcon(path)} size={13} stroke={1.7} /><span>{name}</span></button>)}
+  </div>;
+}
 
 function Command({ node, changed, root, onPath, open, onRunAgain }: { node: GraphNode; changed: GraphNode[]; root: string; onPath: (path: string) => void; open?: boolean; onRunAgain?: (command: string, from: string) => void }) {
   const command = node.ran ?? node.command!, shown = inProject(node.command!, root);

@@ -92,6 +92,21 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     await page.reload();
     const pick = page.getByLabel('Inspect an output');
     await pick.waitFor({ timeout: 15000 });
+    const flow = page.getByRole('region', { name: 'Windows by first appearance' });
+    const stack = flow.getByRole('button', { name: '12 TSV files', exact: true });
+    await expect(stack).toBeVisible();
+    await expect(flow.locator('.flow-window')).toHaveCount(2);
+    await stack.click();
+    await flow.locator('.flow-files').getByRole('button', { name: 'export-10.tsv', exact: true }).click();
+    await expect(flow.locator('.ag-row').first()).toContainText('10', { timeout: 15000 });
+    await flow.getByRole('button', { name: 'Previous file in stack' }).click();
+    await expect(flow.locator('.ag-row').first()).toContainText('9', { timeout: 15000 });
+    await flow.locator('.flow-window[data-stack] .flow-title').click();
+    await expect(flow.locator('.ag-row:visible')).toHaveCount(0);
+    await pick.selectOption({ label: 'results/export-11.tsv' });
+    await expect(flow.locator('.ag-row').first()).toContainText('11', { timeout: 15000 });
+    await page.getByRole('button', { name: 'Use tabs', exact: true }).click();
+    await expect(page.getByRole('tab', { selected: true, name: /export-11\.tsv/ })).toBeVisible();
     // Observe actual browser animations as the slots change. A later
     // assertion about a short animation must not depend on the test clock.
     await page.evaluate(() => {
@@ -162,6 +177,11 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     await page.keyboard.press('ArrowRight');
     await expect(result).toBeFocused();
     await expect(row).toContainText('6');
+    await page.getByRole('button', { name: 'By time', exact: true }).click();
+    await expect(flow.locator('.flow-window')).toHaveCount(3);
+    await expect(flow.locator('.flow-window').last()).toContainText('report.md');
+    await expect(flow.locator('.ag-row').first()).toContainText('6');
+    await expect(draft).toHaveValue('unsent draft');
     await signal('finish');
     assert.deepEqual(errors, []);
   } finally {

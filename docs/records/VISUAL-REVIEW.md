@@ -5,6 +5,45 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Windows by time and stacked files
+
+On 2026-12-18 a controlled ACP peer read an orders table, reported a command,
+wrote twelve CSV exports and a JSON record, then added a Markdown report.
+We used an isolated service, real files and Chromium. Before this change,
+one export appeared in Tabs and six in Split. We chose another export
+through the output picker.
+
+We repeated the run with By time. The first read, Commands, the export
+stack, the JSON record and the report each had one window. Reading
+`export-10.csv` brought it to the front. We selected `export-8.csv`.
+It stayed visible when the report arrived. The report and the table were
+both reachable through the picker. Switching to Tabs, Split and back
+preserved the selection. A saved layout with only Commands reopened with
+its original root and version.
+
+In three of four early TSV checks, the command notification landed inside
+a burst of writes. It split twelve files into groups of nine and three or
+seven and five. A larger check split eighty CSVs at a timestamp shared
+with another directory. Studio now groups consecutive files of the same
+role and extension in one directory and turn. For display it also tolerates
+up to 100 ms between such files when notifications or other folders interleave.
+Different known runs stay separate. Grouping changes no event or attribution.
+The command shows a single link only when all stack members changed during it.
+
+The repeated large check had eighty CSVs in one stack, thirty documents in
+different directories and a JSON record. We counted three document open or
+capture requests through the first screen. We could select the eightieth
+table, jump to the later report and return. The window list uses the files
+in the conversation record. Missing or unobserved work can still be absent.
+
+In a separate run, a command draft kept focus and its unsent text when
+the report arrived. Deleting an unopened table produced an inline error.
+The next table opened. At narrow widths the expanded list could push the
+selected filename below the screen. After adjusting the scroll position,
+we saw the selection at 690 and 422 px. We checked light and dark themes
+and reduced motion. This exercise tests the interface with controlled
+events. It does not measure human usability or model behavior.
+
 ## Motion when Studio opens a view
 
 On 2026-12-18 we recorded Studio in Chromium while a controlled ACP peer

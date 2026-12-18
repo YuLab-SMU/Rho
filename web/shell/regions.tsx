@@ -52,13 +52,13 @@ export function unplace(element: HTMLElement, from: HTMLElement) {
   }
   from.removeChild(element);
 }
-export function Slot({ container, id, labelledBy }: { container: HTMLElement; id: string; labelledBy: string }) {
+export function Slot({ container, id, labelledBy, role = 'tabpanel' }: { container: HTMLElement; id: string; labelledBy: string; role?: 'group' | 'tabpanel' }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const slot = ref.current!; place(container, slot);
     return () => { leavePane(container, slot); unplace(container, slot); };
   }, [container]);
-  return <div ref={ref} id={id} className="shell-panel" role="tabpanel" aria-labelledby={labelledBy} />;
+  return <div ref={ref} id={id} className="shell-panel" role={role} aria-labelledby={labelledBy} />;
 }
 
 // A tab list that scrolls says which side has more and keeps the selected tab in sight.

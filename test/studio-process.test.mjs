@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { buildWorkGraph } from '../dist/work-graph.js';
 import { turnAt, turnsAt } from '../dist/replay.js';
 import { chapters } from '../dist/studio-chapters.js';
-import { studioAt, studioFiles, studioIds, studioMerge, studioTree } from '../dist/studio-layout.js';
+import { studioAt, studioFiles, studioIds, studioMerge, studioRows, studioTree } from '../dist/studio-layout.js';
 
 const root = '/work/project';
 const kindOf = path => /\.py$/.test(path) ? 'code' : /\.png$/.test(path) ? 'figures' : /^results\//.test(path) ? 'results' : /\.csv$/.test(path) ? 'data' : /\.md$/.test(path) ? 'notes' : null;
@@ -171,4 +171,46 @@ test('a live trailing update appears before the next tool, and new results can j
   assert.ok(!merged.nodes.some(n => n.presentation?.mode === 'split'));
   const again = studioMerge(start,later,id => id === 'table',true);
   assert.ok(!again.nodes.some(n => n.id === 'table'));
+});
+
+test('time windows use first appearance, not role, answer order or the most recent version', () => {
+  const graph = graphOf([work()]);
+  const files = studioFiles(graph);
+  const rows = studioRows(files, graph, ms(4), ms(11));
+  assert.deepEqual(rows.slice(0, 4).map(r => r.key), ['data/swarm.csv', studioIds.console, studioIds.session, 'analysis.py']);
+  assert.equal(rows.find(r => r.key === 'analysis.py').first, ms(14));
+  assert.equal(rows.filter(r => r.key === 'analysis.py').length, 1);
+  assert.deepEqual(studioRows(studioAt(files, ms(8)), graph, ms(4), Infinity).map(r => r.key),
+    ['data/swarm.csv', studioIds.console]);
+});
+
+test('a batch beyond the role limits stays reachable, distinct runs and intervening windows stay distinct', () => {
+  const turn = work();
+  const changes = Array.from({ length: 80 }, (_, i) => ({ path: 'results/part-' + i + '.csv', change: 'created', modifiedAt: at(22) }));
+  changes.push({ path: 'results/later.CSV', change: 'created', modifiedAt: at(45) });
+  turn.files.changed = changes;
+  const graph = graphOf([turn]);
+  const files = studioFiles(graph).filter(f => f.path.startsWith('results/') && /\.csv$/i.test(f.path));
+  const rows = studioRows(files, graph, Infinity, Infinity);
+  assert.deepEqual(rows.map(r => r.files.length), [80, 1]);
+  assert.equal(rows[0].files[9].title, 'part-9.csv');
+  assert.equal(rows[0].files[79].title, 'part-79.csv');
+  const batch = rows[0].files.slice(0, 6).map((f, i) => ({ ...f, first: ms(i) }));
+  batch[2].path = 'other/part-2.csv';
+  batch[3].role = 'input';
+  assert.deepEqual(studioRows(batch, graph, ms(5), Infinity).map(r => r.files.length), [2, 1, 1, 1, 0, 1]);
+});
+
+test('command notifications inside a burst leave source records and distinct runs intact', () => {
+  const files = [0, 1, 2, 3].map(i => ({ path: 'data/' + i + '.csv', first: ms(4) + i, role: 'result' }));
+  const nodes = files.map(file => ({ id: 'f:' + file.path, path: file.path }));
+  const edges = nodes.map((node, i) => ({ from: ['q', 'a', 'a', 'b'][i], to: node.id, turn: 'one',
+    label: i === 0 ? 'changed meanwhile' : 'changed while it ran', at: files[i].first }));
+  const rows = studioRows(files, { nodes, edges }, ms(4) + 1, Infinity);
+  assert.deepEqual(rows.map(r => r.files.length), [3, 0, 1]);
+  assert.equal(edges[0].from, 'q');
+  const mixed = [...files, { path: 'another/info.md', first: files[1].first, role: 'report' }];
+  assert.deepEqual(studioRows(mixed, { nodes, edges }, Infinity, Infinity).map(r => r.files.length), [3, 1, 1]);
+  edges[2].turn = 'two';
+  assert.deepEqual(studioRows(files, { nodes, edges }, Infinity, Infinity).map(r => r.files.length), [2, 1, 1]);
 });

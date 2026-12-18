@@ -12,6 +12,7 @@ import { useImeGuard } from '../platform.js';
 import { ProviderMark } from '../brand-marks.js';
 import type { ViewAgentPresence } from '../../src/studio-agents.js';
 import { registry } from '../registry.js';
+import { StudioFlow } from '../studio-flow.js';
 import { useStudioMotion } from './studio-motion.js';
 import { useLive } from './live.js';
 import { OwnerView, availableEntry, title, viewIcon } from './owner.js';
@@ -53,7 +54,7 @@ export const workspaceLimits = { minSplitPx: 640, readingColumnPx: 260 };
 export function Workspace({ composition: recorded, snapshot, client, onAbout, contextTarget, principalId, onShowContext, feedbackContextActive, openView, onCommands, agentTarget, onShowAgent, presence, presences, onPersonMoved, onConversation, onExplore, onObject, empty, prepared: given, onPrepare, following = false, arrange = true, addView, windowMode = 'primary', windowId: givenWindowId = null, initialWindowViews = null, onDockAllComplete, onWindowCoordinator, onRoutedAction, onWindowLayoutChanged }: { addView?: (into: string) => ReactNode; onConversation?: (id: string) => void; onExplore?: (path: string, language: Language) => void; onObject?: (language: Language, name: string, notebook?: string) => void; empty?: ReactNode; prepared?: Prepared | null; onPrepare?: (prepared: Prepared | null) => void; following?: boolean; arrange?: boolean; presence?: { viewId: string; label: string; verb: string; live: boolean; markName?: string; agentName?: string; warn?: boolean } | null; presences?: readonly ViewAgentPresence[]; onPersonMoved?: () => void; onCommands?: (group: CommandGroup | null) => void; composition: CompositionSummary; snapshot: WorkspaceSnapshot; client: BrowserClient; onAbout: (pluginId: string) => void; contextTarget: HTMLElement | null; principalId?: string; onShowContext: () => void; feedbackContextActive: boolean; mapChipTarget?: HTMLElement | null; openView?: string | FilePlacement; agentTarget?: HTMLElement | null; onShowAgent?: () => void; windowMode?: WindowRole; windowId?: string | null; initialWindowViews?: readonly string[] | null; onDockAllComplete?: () => void; onWindowCoordinator?: (coordinator: WindowCoordinator | null) => void; onRoutedAction?: (action: RoutedAction) => void; onWindowLayoutChanged?: (key: string) => void }) {
   // A conversation's Studio: its files' views show their versions, and a replay arranges nothing.
   const process = useProcess();
-  const live = useLive(snapshot, recorded, client, principalId, !!process), layout = live.layout;
+  const live = useLive(snapshot, recorded, client, principalId, !!process), layout = process?.flow ? recorded : live.layout;
   const effectiveWindowId = useMemo(() => getWindowId(givenWindowId), [givenWindowId]);
   // Views owned by this companion window (empty/unused in primary mode).
   const [ownedViews, setOwnedViews] = useState<string[]>(() => initialWindowViews ? [...new Set(initialWindowViews.filter(Boolean))] : []);
@@ -230,7 +231,8 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const [maximized, setMaximized] = useState<string | null>(null);
   const alone = !narrow && groups.length > 1 ? groups.find(g => g.id === maximized) ?? null : null;
   useEffect(() => { if (alone && focused && !alone.views.includes(focused)) setMaximized(null); }, [focused]);
-  const visible = narrow ? (focused ? [focused] : []) : alone ? [shown(alone)] : groups.map(shown);
+  const visible = process?.flow ? process.flow.rows.filter(r => r.near && !r.folded && byId.has(r.id)).map(r => r.id)
+    : narrow ? (focused ? [focused] : []) : alone ? [shown(alone)] : groups.map(shown);
   // Divider positions the person set in this tab, until the owner's layout changes.
   const [weights, setWeights] = useState<{ version: number; values: Record<string, number[]> }>({ version: layout.version, values: {} });
   const own = weights.version === layout.version ? weights.values : {};
@@ -953,7 +955,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     if (!ref) { ref = element => setHeaders(h => h[group] === element ? h : { ...h, [group]: element }); headerRefs.current.set(group, ref); }
     return ref;
   }, []);
-  const headerOf = (id: string) => narrow ? headers['narrow'] ?? null : headers[groupOf(root, id)?.id ?? ''] ?? null;
+  const headerOf = (id: string) => process?.flow ? headers['time:' + id] ?? null : narrow ? headers['narrow'] ?? null : headers[groupOf(root, id)?.id ?? ''] ?? null;
   // Each view's own controls live in one element of their own, moved into its group's header
   // while it shows, so two owners never share or reorder one slot.
   const ownHeaders = useRef(new Map<string, HTMLDivElement>());
@@ -970,7 +972,8 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       else if (element.parentElement) unplace(element, element.parentElement);
     }
   });
-  useStudioMotion(stage, order, visible, narrow, !!drag?.dragging);
+  // Flow animates new windows in place. Scrolling past one isn't a tab switch.
+  useStudioMotion(stage, order, visible, narrow, !!drag?.dragging || !!process?.flow);
   const body = (id: string): ReactNode => {
     const view = byId.get(id)!, isVisible = visible.includes(id);
     if (view.component === runtimeExtensionComponent) return <RuntimeExtensionView client={client} projectId={snapshot.project.id} view={view} />;
@@ -1238,7 +1241,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     <DndContext sensors={sensors} onDragStart={onDndStart} onDragMove={onDndMove} onDragEnd={onDndEnd} onDragCancel={onDndCancel}>
     <div ref={stage} className="shell-stage rho-grid-surface" onKeyDownCapture={event => { live.hold(focused); if (!event.metaKey && !event.ctrlKey && event.key.length === 1) onPersonMoved?.(); }} onCompositionStartCapture={() => live.hold(focused)}>
       {contextTarget && feedbackContextActive && feedbackSource && feedbackAllowed && feedbackEntry && snapshot.feedback?.draftDocumentId && createPortal(feedbackLimit ? <section className="unavailable" role="status"><h3>Close a view before opening feedback</h3><p>Existing views and input are kept within this layout's view limit.</p></section> : <feedbackEntry.View key={[snapshot.project.id, snapshot.feedback.taskId, feedbackSource, principalId].join(':')} viewId={'feedback:' + feedbackSource} view={{ id: 'feedback:' + feedbackSource, component: feedbackEntry.component, version: feedbackEntry.componentVersion, props: { title: 'Your question', taskId: snapshot.feedback.taskId, sourceSelectionScope: byId.get(feedbackSource) ? selectionScope(byId.get(feedbackSource)!) : { kind: 'shared', id: feedbackSource } }, bindings: { draft: { kind: 'live-document', documentId: snapshot.feedback.draftDocumentId } } }} projectId={snapshot.project.id} snapshot={snapshot} client={client} active principalId={principalId} contextTarget={null} feedbackConfiguration={{ ...snapshot.feedback, draftDocumentId: snapshot.feedback.draftDocumentId }} />, contextTarget)}
-      {!root ? (
+      {process?.flow ? <StudioFlow flow={process.flow} render={render} headerRef={headerRef} /> : !root ? (
         !process && windowMode === 'primary' && leasedElsewhere.size > 0 ? (
           <div className="empty shell-companion-empty">
             <h2>Views are open in your companion window</h2>

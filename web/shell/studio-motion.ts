@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
 import { durations, easings } from '../ui/motion.js';
 
-type Scene = { order: string[]; visible: string[]; narrow: boolean; dragging: boolean };
+type Scene = { order: string[]; visible: string[]; narrow: boolean; suspended: boolean };
 const splitTiming = { seconds: durations.slow, ease: easings.inOutSmooth };
 const same = (a: string[], b: string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
@@ -18,7 +18,7 @@ export function leavePane(owner: HTMLElement, slot: HTMLElement) {
 
 // Animate the slots after the owners have moved into place. No second editor,
 // deferred selection or exit animation holding on to the previous document.
-export function useStudioMotion(stage: RefObject<HTMLElement | null>, order: string[], visible: string[], narrow: boolean, dragging: boolean) {
+export function useStudioMotion(stage: RefObject<HTMLElement | null>, order: string[], visible: string[], narrow: boolean, suspended: boolean) {
   const previous = useRef<Scene | null>(null);
   const running = useRef(new Set<Animation>());
   useLayoutEffect(() => {
@@ -39,14 +39,14 @@ export function useStudioMotion(stage: RefObject<HTMLElement | null>, order: str
 
   useLayoutEffect(() => {
     const box = stage.current, last = previous.current;
-    previous.current = { order, visible, narrow, dragging };
-    if (dragging || (last && narrow !== last.narrow)) {
+    previous.current = { order, visible, narrow, suspended };
+    if (suspended || (last && narrow !== last.narrow)) {
       for (const a of running.current) a.cancel();
       return;
     }
     const changedView = !last || !same(visible, last.visible);
     const changedTabs = !last || !same(order, last.order);
-    if (last?.dragging || (!changedView && !changedTabs)) return;
+    if (last?.suspended || (!changedView && !changedTabs)) return;
     if (!box || !box.animate || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     for (const a of running.current) {
       const target = (a.effect as KeyframeEffect).target;
