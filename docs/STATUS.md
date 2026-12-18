@@ -1,8 +1,10 @@
 # Rho status
 
-Updated: 2026-12-17.
+Updated: 2026-12-18.
 
 ## Current focus
+
+- **Two-round blind persona review and UI/plugin fixes** (2026-12-18, source, Core `19b7ed7`, Plugins `6588f0b`). Two rounds of blind Chromium reviews across isolated copies of the three projects, all 13 built-in plugins and both optional runtime plugins (`Semantic figures`, `sclet`) surfaced and verified fixes in `Rho` and `Rho-plugins`: lexical CSV numeric filtering/sorting, dynamic pane-resize column refitting, viewport-clamped table popovers, keyless CSV scatter plotting with drag-brushing and `Charts → Show it here`, Review inline version switching / distinct version rows / inline alerts / unified conversation titles, undo dirty-state clearing, mobile `390×844` `<dialog>` popover portaling, `Graph` `Agent Lens` / `Agent view` canvas containment, Overview zero-404 static figure handling, healthy direct `R kernel` classification, dark-mode plugin tiles and iframe theming, circular `ggtree` tip-label framing and `.rds` path handoff, and `sclet` resize state persistence with required vs unavailable dependency badges. Recorded in [Visual review](records/VISUAL-REVIEW.md#two-round-blind-persona-review-and-follow-up-fixes). Owner builds, contracts, docs and focused browser/extension/process regressions passed locally; human usability remains untested.
 
 - **Companion window return** (2026-12-17, source). [The initial Linux check](https://github.com/YuLab-SMU/Rho/actions/runs/50017643258/attempts/1) exposed an intermittent companion indicator after close. [The browser trace](records/VISUAL-REVIEW.md#a-disappearing-table-after-a-normal-close) showed a departing window reclaiming its table. A late visibility event can no longer republish released views. A restored page resumes announcements. The failing regression and three focused repeats passed locally after the change.
 

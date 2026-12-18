@@ -67,13 +67,13 @@ const stateWords: Record<ProjectState, string> = { working: 'Agent working', wai
 // a dot on each whose Agent is working. One click goes to another project, where it was left.
 // A project leaves the list from its row: a project is a folder, and removing it here leaves the
 // folder and everything in it as it is.
-export function ProjectList({ projects, total, current, home, states, onHome, onProject, onRemove }: {
+export function ProjectList({ projects, total, current, home, states, onHome, onAdd, onProject, onRemove }: {
   projects: ProjectSummary[]; total: number; current: string | null; home: boolean; states: Record<string, ProjectState>;
-  onHome: () => void; onProject: (project: ProjectSummary) => void; onRemove?: (project: ProjectSummary) => void;
+  onHome: () => void; onAdd?: () => void; onProject: (project: ProjectSummary) => void; onRemove?: (project: ProjectSummary) => void;
 }) {
   const marks = projectMarks(projects);
   return <nav className="nav-section nav-projects" aria-label="Projects">
-    <div className="nav-heading"><span className="section-label">Projects</span><button className="icon-button nav-add" aria-label="Open or create a project" title="Open or create a project" onClick={onHome}><Icon name="plus" size={15} /></button></div>
+    <div className="nav-heading"><span className="section-label">Projects</span><button className="icon-button nav-add" aria-label={onAdd ? 'Create a project' : 'Open or create a project'} title={onAdd ? 'Create a new project' : 'Open or create a project'} onClick={onAdd ?? onHome}><Icon name="plus" size={15} /></button></div>
     <ul className="nav-group">{projects.map(project => {
       const state = states[project.id], name = projectName(project);
       return <li key={project.id} className={'nav-closing' + (onRemove ? ' closable' : '')}><button className={'nav-row nav-project' + (state ? ' ' + state : '') + (project.missingRoot ? ' missing' : '')} aria-label={name + (project.missingRoot ? ' · Folder missing' : state ? ' · ' + stateWords[state] : '')} title={name + (project.missingRoot ? ' · Folder not found on disk' : state ? ' · ' + stateWords[state] : '')} aria-current={!home && current === project.id ? 'page' : undefined} onClick={() => onProject(project)}>

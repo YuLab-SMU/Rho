@@ -105,3 +105,65 @@ The web build and all six window and Skills tests passed. Three additional
 focused runs passed. Repeating the trace showed one release and no later
 announcement. The earlier timeout opening the shared file remains a separate
 observation.
+
+## Two-round blind persona review and follow-up fixes
+
+On 2026-12-18 we ran two independent blind browser review rounds across isolated
+copies of the three real projects (`clusterprofiler-lin-xiaoman`,
+`Rho-Playground`, `ggtree-tutorial`), all 13 built-in plugins and both optional
+runtime plugins (`Semantic figures`, `sclet`) at `1440×900`, `768×1024` and
+`390×844` in Light and Dark schemes. Two simulated reviewers (Karri Saarinen and
+Jeff Johnson personas) operated Chromium directly without access to the prior
+redesign notes or source code and visually inspected captured screenshots.
+
+Round 1 surfaced blocking and misleading defects across tables, charts, Review,
+editor undo, command palette, theme propagation, process health and optional
+plugin views. Follow-up changes in `Rho` and `Rho-plugins` fixed:
+
+- **Tables and Charts**: lexical CSV `contains`, numeric `lt`/`gt` filtering and
+  numeric sorting; right-aligned numeric columns and inline invalid-value hints;
+  `Compare with…` version deduplication, prominent added/removed column banners
+  and right-aligned numeric diff cells; dynamic `ResizeObserver` column refit
+  when Studio splits resize panes; portaled viewport-clamped `Filter`, `Columns`,
+  `Go to row`, `Plot…` and `Compare with…` popovers; keyless CSV `Plot…` opening
+  a linked side-by-side scatter with drag-brushing, high-contrast selection
+  halos, `user-select: none` on SVG axes and live `Charts → Show it here`
+  previews.
+- **Documents, Review, Skills and Overview**: clearing `dirty` and the tab dot
+  when undo returns to disk bytes; inline per-file version switching, synced
+  left-list hashes, distinct `Questioned` vs `Latest` rows, inline validation
+  alerts, left-aligned first text columns in `Open original` and unified `Send to`
+  conversation titles; surfacing `Unreviewed outside edit` warnings on project
+  skills inside `Installed Agent Skills`; excluding hidden tool config files from
+  Overview outputs and checking `.rho.json` sidecars before probing `figure.read`
+  (removing blind `404` responses on static Overview PNGs).
+- **Shell, Navigation, Graph and Theme**: first-open `⌘K` focus, iframe `⌘K`
+  forwarding, `Manage Agents` / `Projects` / extension entries and `Escape`
+  dismissal on `Create project`; portaling `AnchoredPopover` into active Top
+  Layer `<dialog>` elements so mobile `390×844` `Settings & tools` renders above
+  the drawer; always-loaded `.process-nav-badge` styling and healthy `R kernel`
+  classification for direct child runners under a live `rho-service`; mutually
+  exclusive `Agent Lens` and `Agent view` panels contained inside `.graph-canvas`
+  so neither overlaps the `Line of work` inspector or `Agent` drawer; extension-
+  preserving `Files` truncation; dark-mode tinted `.plugin-symbol` tiles and
+  transparent-background agent icons; and clickable `.rds` handoff pre-filling
+  `Semantic figures`.
+- **Optional Plugins (`Semantic figures`, `sclet`)**: host dark-scheme syncing,
+  CTM-aware circular tree framing and increased circular tip-label offset
+  eliminating label/circle collisions, clickable tip labels, honest cleared-
+  selection status, bounded in-memory `rememberState`/`savedState` persistence
+  across `1440 → 768` resizes, structured `sclet` dependency rows distinguishing
+  `Required · Missing` from `Unavailable (needs sclet)` and deduplicated
+  `R version` labels.
+
+Round 2 blind re-tests (with fresh isolated instances and no knowledge of Round
+1 edits) confirmed the Round 1 fixes and uncovered the mobile drawer Top Layer
+stacking, narrow-pane popover clipping, dynamic table column resize, Graph
+overlay stacking, Overview `figure.read` 404s, scatter drag-brushing and
+circular tip-label offset issues fixed in the second pass. Rho selects Core
+`19b7ed7` and Plugins `6588f0b`. Both owner builds,
+`Rho-plugins` full test suite, `Rho` contract/docs/browser/extension/process
+tests and Chromium visual replays passed on the final build. As before,
+simulated persona reviews check concrete interaction and visual paths; real
+human usability, live external LLM reply quality and `sclet` execution with
+installed single-cell packages remain unverified here.

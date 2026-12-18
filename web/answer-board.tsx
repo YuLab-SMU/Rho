@@ -48,19 +48,51 @@ function Figure({ client, snapshot, node }: { client: BrowserClient; snapshot: W
   if (!preview) return <span className="board-figure loading" aria-hidden="true" />;
   if (preview.kind !== 'image') return <span className="board-figure none">{preview.kind === 'none' ? preview.note : ''}</span>;
   const picture = <img className="board-figure" src={preview.url} alt={node.title} />;
-  return preview.sha256 && shell?.figure ? <>{shell.figure({ client, projectId: snapshot.project.id, file: { path: node.path!, sha256: preview.sha256 }, label: node.title, name: node.title, cursor: snapshot.cursor, fallback: picture })}</> : picture;
+  const hasSidecar = Boolean(node.path && /\.png$/i.test(node.path) && (shell?.projectFiles?.() ?? []).some(f => f.path === node.path + '.rho.json'));
+  return preview.sha256 && hasSidecar && shell?.figure ? <>{shell.figure({ client, projectId: snapshot.project.id, file: { path: node.path!, sha256: preview.sha256 }, label: node.title, name: node.title, cursor: snapshot.cursor, fallback: picture })}</> : picture;
+}
+function isNumericBoardCol(col: string, rows: Record<string, unknown>[]) {
+  let seen = 0;
+  for (const row of rows) {
+    const v = row[col];
+    if (v === null || v === undefined || v === '') continue;
+    if (typeof v === 'number') { if (!Number.isFinite(v)) return false; seen++; continue; }
+    if (typeof v === 'string') {
+      const s = v.trim();
+      if (!s || /^(na|nan|null)$/i.test(s)) continue;
+      if (/^0\d+$/.test(s)) return false;
+      if (!Number.isFinite(Number(s))) return false;
+      seen++;
+      continue;
+    }
+    return false;
+  }
+  return seen > 0;
 }
 function Table({ client, snapshot, node, rows, onOpen }: { client: BrowserClient; snapshot: WorkspaceSnapshot; node: GraphNode; rows: number; onOpen?: () => void }) {
   const [page, setPage] = useState<TablePage | null | undefined>(undefined);
+  const [overflowsX, setOverflowsX] = useState(false);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const key = node.path + '@' + (node.resource?.version ?? node.modifiedAt);
   useEffect(() => { setPage(undefined); let live = true; readTable(client, snapshot, fileOf(node), rows).then(p => { if (live) setPage(p); }); return () => { live = false; }; }, [key, rows]);
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    const check = () => setOverflowsX(el.scrollWidth > el.clientWidth + 2);
+    check();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [page]);
   if (page === undefined) return <span className="board-table loading" aria-hidden="true" />;
   if (!page) return <p className="board-note">This table could not be read.</p>;
   const shown = page.rows.slice(0, rows), clipped = page.total > shown.length || page.width > page.columns.length;
+  const numericCols = new Set(page.columns.filter(c => isNumericBoardCol(c, shown)));
   return <div className="board-table-wrap">
-    <div className="board-table-scroll"><table className="board-table"><thead><tr>{page.columns.map(c => <th key={c} title={c}>{c}</th>)}</tr></thead>
-      <tbody>{shown.map((row, i) => <tr key={i}>{page.columns.map(c => <td key={c} title={row[c] === null || row[c] === undefined ? '' : String(row[c])}>{cellText(row[c])}</td>)}</tr>)}</tbody></table></div>
-    <div className="board-table-foot"><small>{page.total > shown.length ? `First ${shown.length} of ${page.total.toLocaleString('en-US')} rows` : `${page.total.toLocaleString('en-US')} ${page.total === 1 ? 'row' : 'rows'}`}{page.width > page.columns.length ? ` · ${page.columns.length} of ${page.width} columns shown` : ` · ${page.width} ${page.width === 1 ? 'column' : 'columns'}`}</small>
+    <div ref={scrollRef} className="board-table-scroll"><table className="board-table"><thead><tr>{page.columns.map(c => <th key={c} className={numericCols.has(c) ? 'num' : undefined} title={c}>{c}</th>)}</tr></thead>
+      <tbody>{shown.map((row, i) => <tr key={i}>{page.columns.map(c => <td key={c} className={numericCols.has(c) ? 'num' : undefined} title={row[c] === null || row[c] === undefined ? '' : String(row[c])}>{cellText(row[c])}</td>)}</tr>)}</tbody></table></div>
+    <div className="board-table-foot"><small>{page.total > shown.length ? `First ${shown.length} of ${page.total.toLocaleString('en-US')} rows` : `${page.total.toLocaleString('en-US')} ${page.total === 1 ? 'row' : 'rows'}`}{page.width > page.columns.length ? ` · ${page.columns.length} of ${page.width} columns loaded (scroll →)` : ` · ${page.width} ${page.width === 1 ? 'column' : 'columns'}${overflowsX ? ' (scroll →)' : ''}`}</small>
       {clipped && onOpen && <button className="text-button board-table-open" onClick={onOpen}>Open full table <Icon name="chevron" size={11} /></button>}</div>
   </div>;
 }

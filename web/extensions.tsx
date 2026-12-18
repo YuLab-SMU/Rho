@@ -8,9 +8,22 @@ import type { ExtensionMarket } from '../src/extension-markets.js';
 import { ExtensionMarkets } from './extension-markets.js';
 import { buildIframeVisualProbeSnippet, registerVisualFrameProbe, type VisualFrameProbeResult } from './visual-bridge.js';
 
-// Keep only a short view-mode name in this browser client. No persisted plugin
-// data, grants or operations. The oldest mode is forgotten after 32 entries.
+// Keep only a short view-mode name and bounded in-memory UI state in this browser client.
+// No persisted plugin data, grants or operations. Oldest entries are evicted past limits.
 const modes = new WeakMap<BrowserClient, Map<string, string>>();
+const viewStates = new WeakMap<BrowserClient, Map<string, string>>();
+const pendingSources = new Map<string, string>();
+const MAX_VIEW_STATES = 16;
+const MAX_VIEW_STATE_BYTES = 64 * 1024;
+
+export function setPendingExtensionSource(pluginId: string, source: string) {
+  pendingSources.set(pluginId, source);
+}
+
+function resolvedHostTheme(): 'dark' | 'light' {
+  if (typeof document === 'undefined') return 'light';
+  return document.documentElement.dataset.rhoScheme === 'dark' ? 'dark' : 'light';
+}
 
 // The frame shares no origin, storage or credentials with the application. Its
 // only application entry is its own plugin's declared operations at this digest.
@@ -32,7 +45,21 @@ export function ExtensionView({ client, projectId, plugin, viewId }: { client: B
     const probeSnippet = buildIframeVisualProbeSnippet(JSON.stringify(token));
     const modeKey = JSON.stringify([projectId, plugin.id, plugin.digest, viewId]);
     const mode = () => JSON.stringify(modes.get(client)?.get(modeKey) ?? '');
-    const bridge = () => `<script>(()=>{const token=${JSON.stringify(token)},waiting=new Map();let next=0;window.rho={viewMode:${mode()},rememberMode:value=>parent.postMessage({type:'rho-view-mode',token,value},'*'),call:(operation,input={},changeId=crypto.randomUUID())=>new Promise((resolve,reject)=>{const id=++next,timer=setTimeout(()=>{waiting.delete(id);reject(new Error('No reply received. Keep changeId '+changeId+' and observe the original invocation.'))},60000);waiting.set(id,{resolve,reject,timer});parent.postMessage({type:'rho-plugin-call',token,id,operation,input,changeId},'*')})};addEventListener('message',event=>{if(event.source!==parent||event.data?.token!==token||event.data?.type!=='rho-plugin-reply')return;const p=waiting.get(event.data.id);if(!p)return;waiting.delete(event.data.id);clearTimeout(p.timer);event.data.error?p.reject(new Error(event.data.error)):p.resolve(event.data.value)});const size=()=>parent.postMessage({type:'rho-plugin-size',token,height:document.documentElement.scrollHeight},'*');addEventListener('load',size);new ResizeObserver(size).observe(document.documentElement);${probeSnippet}})();<\/script>`;
+    const savedState = () => viewStates.get(client)?.get(modeKey) ?? 'null';
+    const takeInitialSource = () => {
+      const value = pendingSources.get(plugin.id);
+      if (value) pendingSources.delete(plugin.id);
+      return JSON.stringify(value ?? '');
+    };
+    const currentTheme = () => JSON.stringify(resolvedHostTheme());
+    const bridge = () => `<script>(()=>{const token=${JSON.stringify(token)},waiting=new Map();let next=0;const applyTheme=t=>{document.documentElement.dataset.rhoTheme=t;if(window.rho)window.rho.theme=t;window.dispatchEvent(new CustomEvent('rho-theme-change',{detail:t}))};const initialTheme=${currentTheme()};document.documentElement.dataset.rhoTheme=initialTheme;window.rho={theme:initialTheme,viewMode:${mode()},savedState:${savedState()},initialSource:${takeInitialSource()},rememberMode:value=>parent.postMessage({type:'rho-view-mode',token,value},'*'),rememberState:value=>{try{const json=JSON.stringify(value);if(json&&json.length<=${MAX_VIEW_STATE_BYTES})parent.postMessage({type:'rho-view-state',token,value:json},'*')}catch{}},call:(operation,input={},changeId=crypto.randomUUID())=>new Promise((resolve,reject)=>{const id=++next,timer=setTimeout(()=>{waiting.delete(id);reject(new Error('No reply received. Keep changeId '+changeId+' and observe the original invocation.'))},60000);waiting.set(id,{resolve,reject,timer});parent.postMessage({type:'rho-plugin-call',token,id,operation,input,changeId},'*')})};addEventListener('keydown',event=>{if((event.metaKey||event.ctrlKey)&&!event.altKey&&event.key.toLowerCase()==='k'){event.preventDefault();parent.postMessage({type:'rho-open-commands',token},'*')}});addEventListener('message',event=>{if(event.source!==parent||event.data?.token!==token)return;if(event.data?.type==='rho-theme'&&(event.data.theme==='dark'||event.data.theme==='light')){applyTheme(event.data.theme);return}if(event.data?.type!=='rho-plugin-reply')return;const p=waiting.get(event.data.id);if(!p)return;waiting.delete(event.data.id);clearTimeout(p.timer);event.data.error?p.reject(new Error(event.data.error)):p.resolve(event.data.value)});const size=()=>parent.postMessage({type:'rho-plugin-size',token,height:document.documentElement.scrollHeight},'*');addEventListener('load',size);new ResizeObserver(size).observe(document.documentElement);${probeSnippet}})();<\/script>`;
+    const themeObserver = new MutationObserver(() => {
+      if (!active || !initialized || !frame.current?.contentWindow) return;
+      frame.current.contentWindow.postMessage({ type: 'rho-theme', token, theme: resolvedHostTheme() }, '*');
+    });
+    if (typeof document !== 'undefined') {
+      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-rho-scheme'] });
+    }
     const unregisterProbe = registerVisualFrameProbe(frame.current, (timeoutMs: number) => new Promise<VisualFrameProbeResult>(resolve => {
       if (!active || !frame.current?.contentWindow || !initialized) { resolve({ state: 'unbridged' }); return; }
       const probeId = crypto.randomUUID();
@@ -44,11 +71,22 @@ export function ExtensionView({ client, projectId, plugin, viewId }: { client: B
       if (!active || event.source !== frame.current?.contentWindow) return;
       if (event.data?.type === 'rho-html-ready' && initialized !== event.source) { initialized = frame.current.contentWindow; frame.current?.contentWindow?.postMessage({ type: 'rho-html-page', html: /<head[\s>]/i.test(html) ? html.replace(/<head[^>]*>/i, match => match + bridge()) : bridge() + html }, '*'); return; }
       const data = event.data;
+      if (data?.type === 'rho-open-commands' && data.token === token) {
+        window.dispatchEvent(new CustomEvent('rho-open-commands'));
+        return;
+      }
       if (data?.type === 'rho-view-mode' && data.token === token && typeof data.value === 'string' && /^[a-z0-9_-]{1,48}$/i.test(data.value)) {
         const saved = modes.get(client) ?? new Map<string, string>();
         saved.delete(modeKey); saved.set(modeKey, data.value);
         if (saved.size > 32) saved.delete(saved.keys().next().value!);
         modes.set(client, saved);
+        return;
+      }
+      if (data?.type === 'rho-view-state' && data.token === token && typeof data.value === 'string' && data.value.length <= MAX_VIEW_STATE_BYTES) {
+        const saved = viewStates.get(client) ?? new Map<string, string>();
+        saved.delete(modeKey); saved.set(modeKey, data.value);
+        if (saved.size > MAX_VIEW_STATES) saved.delete(saved.keys().next().value!);
+        viewStates.set(client, saved);
         return;
       }
       if (data?.type === 'rho-visual-report' && data.token === token && typeof data.probeId === 'string') {
@@ -65,7 +103,7 @@ export function ExtensionView({ client, projectId, plugin, viewId }: { client: B
       catch (e) { reply({ error: e instanceof Error ? e.message : String(e) }); }
       finally { pending--; }
     };
-    window.addEventListener('message', message); return () => { active = false; unregisterProbe(); visualProbes.clear(); window.removeEventListener('message', message); };
+    window.addEventListener('message', message); return () => { active = false; themeObserver.disconnect(); unregisterProbe(); visualProbes.clear(); window.removeEventListener('message', message); };
   }, [html, client, projectId, plugin.id, plugin.digest, attempt]);
   return <div className="extension-view">{error ? <p role="alert">{error} <button onClick={() => retry(x => x + 1)}>Retry</button></p> : !html ? <p role="status">Opening plugin…</p> : <iframe key={attempt + ':' + plugin.digest} ref={frame} title={plugin.title} src="/extension-frame.html" sandbox="allow-scripts allow-forms" style={{ height }} />}</div>;
 }
@@ -90,14 +128,15 @@ export function RuntimeExtensionView({ client, projectId, view }: { client: Brow
   }, [client, projectId, props.pluginId, props.expectedDigest, props.entryId, attempt]);
   if (error) return <section className="extension-view extension-view-unavailable" role="status"><p>{error}</p><button onClick={() => retry(value => value + 1)}>Retry</button></section>;
   if (!plugin || !runtimeExtensionProps(props)) return <p className="extension-view-status" role="status">Opening plugin…</p>;
-  return <section className="runtime-extension-view"><div className="runtime-extension-toolbar"><span>Package digest <code>{plugin.digest.slice(0, 12)}…</code></span><button aria-label="Reload plugin view" onClick={() => retry(value => value + 1)}>Reload plugin view</button></div><ExtensionView key={plugin.digest + ':' + props.entryId} client={client} projectId={projectId} plugin={plugin} viewId={props.entryId} /></section>;
+  return <section className="runtime-extension-view"><div className="runtime-extension-toolbar"><span title={`Verified package digest ${plugin.digest}`}>{plugin.title} · <code>{plugin.digest.slice(0, 10)}</code></span><button className="small-button" aria-label="Reload plugin view" onClick={() => retry(value => value + 1)}><Icon name="refresh" size={13} />Reload</button></div><ExtensionView key={plugin.digest + ':' + props.entryId} client={client} projectId={projectId} plugin={plugin} viewId={props.entryId} /></section>;
 }
 
-export function ThirdPartyPlugins({ client, projectId, canManage, query = '', onOpenInStudio }: { client: BrowserClient; projectId: string; canManage: boolean; query?: string; onOpenInStudio?: (pluginId: string, entryId: string) => void }) {
+export function ThirdPartyPlugins({ client, projectId, canManage, query = '', onOpenInStudio, onMatchCount }: { client: BrowserClient; projectId: string; canManage: boolean; query?: string; onOpenInStudio?: (pluginId: string, entryId: string) => void; onMatchCount?: (count: number) => void }) {
   const [directory, setDirectory] = useState<typeof extensionDirectory>([]);
   const [markets, setMarkets] = useState<ExtensionMarket[]>([]);
   const [plugins, setPlugins] = useState<InstalledExtension[]>([]), [source, setSource] = useState(''), [busy, setBusy] = useState(''), [message, setMessage] = useState(''), [error, setError] = useState('');
   const [opened, setOpened] = useState<{ plugin: InstalledExtension; viewId: string } | null>(null), [skill, setSkill] = useState<{ pluginId: string; title: string; text: string; entryId: string; digest: string } | null>(null);
+  const previewRef = useRef<HTMLElement>(null);
   const refresh = async () => {
     const result = await client.call('extension.list', { projectId });
     // The small index contains package summaries, not entry manifests. Read each
@@ -118,21 +157,24 @@ export function ThirdPartyPlugins({ client, projectId, canManage, query = '', on
   });
   const matches = (value: unknown) => JSON.stringify(value).toLowerCase().includes(query.trim().toLowerCase());
   const visible = plugins.filter(p => matches(p) || markets.some(m => m.plugins.some(e => e.id === p.id && e.version === p.version && matches(e))));
+  useEffect(() => { onMatchCount?.(visible.length); }, [visible.length, onMatchCount]);
+  useEffect(() => {
+    if (opened && previewRef.current) {
+      requestAnimationFrame(() => previewRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+    }
+  }, [opened?.plugin.id, opened?.viewId]);
   const read = (plugin: InstalledExtension, entry: InstalledExtension['manifest']['skills'][number]) => act('Read ' + entry.title, async () => {
     const result = await client.call('extension.content', { projectId, pluginId: plugin.id, expectedDigest: plugin.digest, kind: 'skill', entryId: entry.id });
     setSkill({ pluginId: plugin.id, title: entry.title, entryId: entry.id, digest: plugin.digest, text: result.text as string });
   });
   const chips = (p: InstalledExtension) => [{ icon: 'layout' as const, label: p.manifest.views.length ? 'UI' : 'No view', count: p.manifest.views.length || undefined, detail: p.manifest.views.length ? 'HTML pages of its own, each in a frame of its own' : 'No page of its own; your Agent uses it' },
     { icon: 'tool' as const, label: 'MCP tools', count: p.manifest.operations.length, detail: 'Operations an Agent calls through extension.call' }, { icon: 'book' as const, label: 'Skills', count: p.manifest.skills.length, detail: 'Instructions an Agent reads before using it' }];
-  return <section className="third-party-plugins" aria-labelledby="third-party-title">
-    <header><h2 id="third-party-title">Third-party plugins</h2><p>Independent packages that add tools, Skills and pages of their own. They run native code with your permissions, so choose sources you trust.</p><button disabled={!!busy} onClick={() => void act('Refresh plugins', refresh)}>Refresh plugins</button></header>
-    {canManage && <form className="plugin-install" onSubmit={e => { e.preventDefault(); void act('Install plugin', async () => { await client.call('extension.install', { source: source.trim() }, AbortSignal.timeout(240000)); setSource(''); }); }}>
-      <label htmlFor="plugin-source">Package source</label><div><input id="plugin-source" value={source} onChange={e => setSource(e.target.value)} placeholder="npm package, local folder, .tgz or git+https source" required /><button disabled={!!busy || !source.trim()}>{busy === 'Install plugin' ? 'Installing…' : 'Install plugin'}</button></div>
-    </form>}
-    <p role="status" className="extension-status">{busy && busy !== 'Install plugin' ? busy + '…' : message}</p>{error && <p role="alert" className="extension-error">{error} <button disabled={!!busy} onClick={() => void act('Refresh plugins', refresh)}>Refresh</button></p>}
-    <ExtensionMarkets client={client} markets={markets} installed={plugins} canManage={canManage} query={query} changed={refresh} />
+  const hasQuery = query.trim().length > 0;
+  const installedList = <>
     {!plugins.length ? <p className="plugin-empty">No third-party plugin is installed in this Rho.</p> : !visible.length && <p className="plugin-empty">No installed third-party plugins match “{query}”.</p>}
-    <div className="extension-list">{visible.map(p => <article key={p.id}>
+    <div className="extension-list">{visible.map(p => {
+      const firstView = p.manifest.views[0];
+      return <article key={p.id} id={'third-party-' + p.id}>
       <header className="extension-head">
         <span className="extension-mark" aria-hidden="true">{(p.title || p.id).trim().charAt(0).toUpperCase() || '?'}</span>
         <div className="extension-title"><h3>{p.title}</h3><p>{p.description}</p></div>
@@ -142,7 +184,8 @@ export function ThirdPartyPlugins({ client, projectId, canManage, query = '', on
       <p className="extension-source">Installed from <code>{p.source}</code></p>
       {p.market && <p>Installed from market: {p.market.title}</p>}
       <div className="extension-actions">
-        <button disabled={!!busy || !p.enabled} onClick={() => void act('Open plugin', async () => { const plugin = await client.call('extension.describe', { projectId, pluginId: p.id }) as unknown as InstalledExtension; if (!plugin.manifest.views.length) { setMessage('This plugin has no view. Use its operations from your Agent.'); return; } setOpened({ plugin, viewId: plugin.manifest.views[0].id }); setSkill(null); })}>Open</button>
+        {firstView && onOpenInStudio && <button className="primary" disabled={!!busy || !p.enabled} onClick={() => onOpenInStudio(p.id, firstView.id)}>Open in Studio</button>}
+        {firstView && <button disabled={!!busy || !p.enabled} onClick={() => { setOpened(cur => cur?.plugin.id === p.id && cur.viewId === firstView.id ? null : { plugin: p, viewId: firstView.id }); setSkill(null); }}>{opened?.plugin.id === p.id ? 'Close preview' : 'Preview here'}</button>}
         {canManage && <><button disabled={!!busy} onClick={() => void act('Update plugin', async () => { await client.call('extension.install', { source: p.source, replace: p.id, expectedDigest: p.digest }, AbortSignal.timeout(240000)); if (opened?.plugin.id === p.id) setOpened(null); })}>Update</button><button disabled={!!busy} onClick={() => void manage(p, p.enabled ? 'disable' : 'enable')}>{p.enabled ? 'Disable' : 'Enable'}</button><button className="danger" disabled={!!busy} onClick={() => void manage(p, 'remove')}>Remove</button></>}
       </div>
       <div className="extension-entry-list">
@@ -151,8 +194,8 @@ export function ThirdPartyPlugins({ client, projectId, canManage, query = '', on
         {p.manifest.views.map(view => <div className={'extension-entry' + (opened?.plugin.id === p.id && opened.viewId === view.id ? ' open' : '')} key={view.id}>
           <span className="plugin-entry-symbol" aria-hidden="true"><Icon name="layout" size={16} /></span>
           <span><strong>{view.title}</strong><code>{view.id} · {view.file}</code></span>
-          <button disabled={!!busy || !p.enabled} onClick={() => { setOpened({ plugin: p, viewId: view.id }); setSkill(null); }}>Open {view.title}</button>
-          {onOpenInStudio && <button disabled={!!busy || !p.enabled} onClick={() => onOpenInStudio(p.id, view.id)}>Open in Studio</button>}
+          {p.manifest.views.length > 1 && <button disabled={!!busy || !p.enabled} onClick={() => { setOpened(cur => cur?.plugin.id === p.id && cur.viewId === view.id ? null : { plugin: p, viewId: view.id }); setSkill(null); }}>{opened?.plugin.id === p.id && opened.viewId === view.id ? 'Close preview' : 'Preview'}</button>}
+          {p.manifest.views.length > 1 && onOpenInStudio && <button disabled={!!busy || !p.enabled} onClick={() => onOpenInStudio(p.id, view.id)}>Open in Studio</button>}
         </div>)}
         <h4>Skills <span className="plugin-count">{p.manifest.skills.length}</span></h4>
         {!p.manifest.skills.length && <p className="plugin-empty">No Skill is declared.</p>}
@@ -163,7 +206,7 @@ export function ThirdPartyPlugins({ client, projectId, canManage, query = '', on
         </div>)}
       </div>
       {skill?.pluginId === p.id && <section className="extension-guide"><div className="extension-open-bar"><span><strong>{skill.title}</strong> · <code>{skill.entryId}</code> · package digest <code>{skill.digest.slice(0, 12)}…</code></span><button onClick={() => setSkill(null)}>Close guide</button></div><pre>{skill.text}</pre></section>}
-      {opened?.plugin.id === p.id && <section className="extension-open"><div className="extension-open-bar"><span><strong>{opened.plugin.manifest.views.find(v => v.id === opened.viewId)?.title}</strong> · the package’s own page, in a frame that reaches nothing of Rho but this plugin’s operations</span><button onClick={() => setOpened(null)}>Close view</button></div><ExtensionView key={opened.plugin.digest + opened.viewId} {...opened} client={client} projectId={projectId} /></section>}
+      {opened?.plugin.id === p.id && <section ref={previewRef} className="extension-open"><div className="extension-open-bar"><span><strong>{opened.plugin.manifest.views.find(v => v.id === opened.viewId)?.title}</strong> · the package’s own page, in a frame that reaches nothing of Rho but this plugin’s operations</span><button onClick={() => setOpened(null)}>Close view</button></div><ExtensionView key={opened.plugin.digest + opened.viewId} {...opened} client={client} projectId={projectId} /></section>}
       <details className="extension-operations"><summary>MCP operations <span className="plugin-count">{p.manifest.operations.length}</span></summary>
         <p>Your Agent reads this package with <code>extension.describe</code> and invokes its declared operations with <code>extension.call</code> through the shared Rho MCP connection.</p>
         {p.manifest.operations.map(operation => <details className="plugin-operation" key={operation.id}><summary>{operation.title} · <code>{operation.id}</code></summary>
@@ -171,7 +214,19 @@ export function ThirdPartyPlugins({ client, projectId, canManage, query = '', on
         </details>)}
       </details>
       <details className="extension-identity"><summary>Package identity</summary><dl><dt>Package</dt><dd>{p.name}</dd><dt>Digest</dt><dd>{p.digest}</dd>{p.sourceCommit && <><dt>Git commit</dt><dd>{p.sourceCommit}</dd></>}</dl></details>
-    </article>)}</div>
+    </article>;
+    })}</div>
+  </>;
+  const installAndMarkets = <>
+    {canManage && <form className="plugin-install" onSubmit={e => { e.preventDefault(); void act('Install plugin', async () => { await client.call('extension.install', { source: source.trim() }, AbortSignal.timeout(240000)); setSource(''); }); }}>
+      <label htmlFor="plugin-source">Package source</label><div><input id="plugin-source" value={source} onChange={e => setSource(e.target.value)} placeholder="npm package, local folder, .tgz or git+https source" required /><button disabled={!!busy || !source.trim()}>{busy === 'Install plugin' ? 'Installing…' : 'Install plugin'}</button></div>
+    </form>}
+    <ExtensionMarkets client={client} markets={markets} installed={plugins} canManage={canManage} query={query} changed={refresh} />
+  </>;
+  return <section className="third-party-plugins" aria-labelledby="third-party-title">
+    <header><h2 id="third-party-title">Third-party plugins</h2><p>Independent packages that add tools, Skills and pages of their own. They run native code with your permissions, so choose sources you trust.</p><button disabled={!!busy} onClick={() => void act('Refresh plugins', refresh)}>Refresh plugins</button></header>
+    <p role="status" className="extension-status">{busy && busy !== 'Install plugin' ? busy + '…' : message}</p>{error && <p role="alert" className="extension-error">{error} <button disabled={!!busy} onClick={() => void act('Refresh plugins', refresh)}>Refresh</button></p>}
+    {hasQuery ? <>{installedList}{installAndMarkets}</> : <>{installAndMarkets}{installedList}</>}
     {canManage && directory.filter(entry => !plugins.some(p => p.id === entry.id) && matches(entry)).map(entry => <article className="extension-discovery" key={entry.id}><h3>{entry.title} <small>{entry.version}</small></h3><p>{entry.description}</p><p>{entry.needs}</p><div className="extension-actions"><button disabled={!!busy} onClick={() => void act('Install ' + entry.title, () => client.call('extension.install', { source: entry.source }, AbortSignal.timeout(240000)))}>Install {entry.title}</button><a href={entry.repository} target="_blank" rel="noreferrer">Source and documentation ↗</a></div><details><summary>Installation source</summary><p className="extension-source">{entry.source}</p></details></article>)}
     <details className="extension-development"><summary>Develop and contribute a plugin</summary><p>Start with <code>rho plugin create my-plugin</code>, then <code>rho plugin dev ./my-plugin</code>. Rho watches your package and installs valid changes. Reopen its view after an update.</p><p>Build your package, check it with <code>rho plugin check</code>, and share a Git source or npm tarball. You own its repository and releases.</p><a href="https://github.com/YuLab-SMU/Rho/blob/main/docs/THIRD-PARTY-PLUGINS.md" target="_blank" rel="noreferrer">Authoring and contribution guide ↗</a></details>
   </section>;

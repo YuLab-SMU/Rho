@@ -33,7 +33,10 @@ function roleLabel(entry: BrowserProcessEntry): string {
     return entry.language === 'r' ? 'R kernel' : entry.language === 'python' ? 'Python kernel' : 'Notebook kernel';
   }
   if (entry.role === 'kernel-runner') {
-    return entry.language === 'r' ? 'Orphan R runner' : entry.language === 'python' ? 'Orphan Python runner' : 'Orphan kernel runner';
+    const orphan = entry.health === 'orphaned';
+    if (entry.language === 'r') return orphan ? 'Orphan R runner' : 'R kernel';
+    if (entry.language === 'python') return orphan ? 'Orphan Python runner' : 'Python kernel';
+    return orphan ? 'Orphan kernel runner' : 'Kernel runner';
   }
   return 'Core host';
 }

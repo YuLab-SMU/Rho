@@ -19,11 +19,20 @@ export function PageAdd({ sources, notebook, sessions = 'unavailable', variables
   const [moreOpen, setMoreOpen] = useState(false);
   const [query, filter] = useState('');
   const term = query.trim().toLowerCase();
+  const firstMatch = term && sources
+    ? rows.flatMap(row => sources[row].filter(item => studioViewable(item.path) && item.path.toLowerCase().includes(term)))[0]
+    : undefined;
   // A choice made from a menu closes it.
   const chose = (run: () => void) => (event: MouseEvent<HTMLButtonElement>) => { event.currentTarget.closest('details')?.removeAttribute('open'); run(); };
   const hasSecondaryTools = Boolean(onSessionView) && [sessions, variables, plots, flow, servers].some(state => state !== 'unavailable');
   return <div className="page-add">
-    {sources && <label className="search-field page-add-search"><Icon name="search" size={16} /><input type="search" aria-label="Find file in workspace" value={query} onChange={e => filter(e.target.value)} placeholder="Find a file or folder…" /></label>}
+    {sources && <label className="search-field page-add-search"><Icon name="search" size={16} /><input type="search" aria-label="Find file in workspace" value={query} onChange={e => filter(e.target.value)} onKeyDown={e => {
+      if (e.key === 'Enter' && firstMatch) {
+        e.preventDefault();
+        e.currentTarget.closest('details')?.removeAttribute('open');
+        onFile(firstMatch.path);
+      }
+    }} placeholder="Find a file or folder…" /></label>}
     {!term && <>
     {notebook !== 'unavailable' && <button className="page-add-notebook" onClick={chose(onNotebook)}>
       <Icon name="code" size={17} /><span><strong>{notebook === 'present' ? 'New notebook' : 'Notebook'}</strong><small>{notebook === 'present' ? 'Another notebook, with R and Python sessions of its own' : 'Cells in R and Python sessions of its own'}</small></span>

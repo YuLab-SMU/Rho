@@ -7,7 +7,16 @@
 .review-title h1 { font-weight: 630; font-size: clamp(23px, 3cqw, 30px); letter-spacing: -.035em; }
 .rho-review button, .review-overlay button { background: var(--color-surface); border-color: var(--color-control-border); font-size: 13px; border-radius: 8px; font-weight: 530; }
 .rho-review button:hover:not(:disabled), .review-overlay button:hover { background: var(--color-hover); }
-.rho-review .review-tools button:last-child, .rho-review .review-submit, .review-overlay .reader-ask { color: var(--color-accent-strong); border-color: var(--color-accent-soft); background: var(--color-selected); }
+.rho-review .review-tools button:last-child, .review-overlay .reader-ask { color: var(--color-accent-strong); border-color: var(--color-accent-soft); background: var(--color-selected); }
+.rho-review .review-submit { color: var(--color-on-accent); border-color: var(--color-accent); background: var(--color-accent); font-weight: 560; }
+.rho-review .review-submit:hover:not(:disabled) { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
+.rho-review .review-submit:disabled { color: var(--color-meta); border-color: var(--color-hairline); background: var(--color-well); opacity: 0.72; }
+.review-version-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 10px; font-size: 12.5px; color: var(--color-muted); }
+.review-version-row select { max-width: 100%; padding: 4px 8px; border-radius: 7px; border: 1px solid var(--color-control-border); background: var(--color-surface); color: var(--color-ink); font-size: 12.5px; }
+.review-decision-note { font-size: 12.5px; color: var(--color-muted); margin-top: 6px; }
+.rho-review .review-alert { margin: 8px 0 12px; padding: 8px 12px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--color-failed) 35%, transparent); background: color-mix(in srgb, var(--color-failed) 9%, var(--color-surface)); color: var(--color-failed); font-size: 13px; font-weight: 500; }
+.review-file-name { display: inline-flex; flex-direction: column; gap: 2px; min-width: 0; }
+.review-file-ver { font-size: 11px; color: var(--color-meta); font-weight: 450; }
 .rho-review .review-tools button:last-child:hover, .review-overlay .reader-ask:hover { border-color: var(--color-accent); }
 .review-body { display: grid; grid-template-columns: minmax(0,1fr) minmax(300px,34%); align-items: start; column-gap: clamp(26px,4cqw,46px); border-top: 1px solid var(--color-hairline); padding-top: 24px; }
 .review-body > * { min-width: 0; }

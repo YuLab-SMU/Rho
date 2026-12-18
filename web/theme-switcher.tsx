@@ -1,6 +1,4 @@
-import { motion } from 'motion/react';
 import { themeModes, themePresets, useTheme } from './theme.js';
-import { springs } from './ui/index.js';
 
 /**
  * Compact live Appearance switcher rendered inside the Settings & tools popover.
@@ -22,7 +20,7 @@ export function ThemeSwitcher() {
               aria-pressed={active}
               onClick={() => setMode(entry.id)}
             >
-              {active && <motion.span layoutId="rho-theme-mode-pill" className="theme-mode-pill" transition={springs.pill} aria-hidden="true" />}
+              {active && <span className="theme-mode-pill" aria-hidden="true" />}
               <span className="theme-mode-label">{entry.label}</span>
             </button>
           );

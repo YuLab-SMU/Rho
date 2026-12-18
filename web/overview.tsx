@@ -103,6 +103,7 @@ interface Props {
   onOpenNotes?: () => void;
   onReview?: (id: string) => void;
   onCompareStaleClaim?: (claim: ServerClaimSummary) => void;
+  notesTitles?: ReadonlyMap<string, string>;
 }
 function ReviewEntry({ review, onOpen }: { review: RhoOutput<'annotation.read'>; onOpen: () => void }) {
   const { anchor, messages } = review;
@@ -122,7 +123,7 @@ function ReviewEntry({ review, onOpen }: { review: RhoOutput<'annotation.read'>;
   </button>;
 }
 
-export function ProjectOverview({ project, snapshot, client, section, notesText = '', workspace, onExplore, onSection, onSources, onAgent, onLayout, onProjectChanged, onOpened, category, files, sources, onFile, linked = false, onPath, onNewConversation, agentTab, onAgentTab, onConsole, onNotebook, onOpenNotes, onReview, onCompareStaleClaim }: Props) {
+export function ProjectOverview({ project, snapshot, client, section, notesText = '', notesTitles, workspace, onExplore, onSection, onSources, onAgent, onLayout, onProjectChanged, onOpened, category, files, sources, onFile, linked = false, onPath, onNewConversation, agentTab, onAgentTab, onConsole, onNotebook, onOpenNotes, onReview, onCompareStaleClaim }: Props) {
   // A linked tab's Agent sessions with access are read only while their section is open.
   const [outsideOpen, setOutsideOpen] = useState(false);
   const { runs, problem: runsProblem, readAgain } = useRuns(client, project.id, snapshot.cursor);
@@ -412,7 +413,7 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
         {outsideOpen && <><AgentAccess snapshot={snapshot} /><AgentActivity client={client} projectId={project.id} root={project.root} onOpened={onOpened} /></>}
       </details>}
       </>;
-      return linked ? extra : <AgentPage client={client} snapshot={snapshot} exists={path => !!files?.files.some(file => file.path === path)} onContinue={id => onAgent(id)} onPath={path => onPath?.(path)} onNew={() => onNewConversation?.()} onOpened={onOpened} extra={extra} tab={agentTab} onTab={onAgentTab} />;
+      return linked ? extra : <AgentPage client={client} snapshot={snapshot} notesTitles={notesTitles} exists={path => !!files?.files.some(file => file.path === path)} onContinue={id => onAgent(id)} onPath={path => onPath?.(path)} onNew={() => onNewConversation?.()} onOpened={onOpened} extra={extra} tab={agentTab} onTab={onAgentTab} />;
     })()}
     {section === 'settings' && (() => {
       const externalSources = (project.sources ?? []).filter(s => s.root !== project.root);

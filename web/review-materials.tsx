@@ -108,17 +108,22 @@ export function ReviewMaterials({ client, snapshot, thread, open }: Props) {
     reviewPath(item) === path))[0];
   const target = table && original && table.version !== original.version ? table : undefined;
   const rows = source?.entityKey ? source.rows?.filter(row => typeof row[source.entityKey!] === 'string') ?? [] : [];
-  const others = files.filter(item => reviewPath(item) !== path || !rows.length);
+  const questionedFile = exact ?? (path ? files.find(item => reviewPath(item) === path) : undefined);
+  const others = files.filter(item => reviewPath(item) !== path);
   const figure = others.find(item => /\.(png|jpg|jpeg|svg)$/i.test(reviewPath(item)));
   const documents = others.filter(item => /\.(md|txt|json)$/i.test(reviewPath(item))).slice(0, 3);
   const rest = others.filter(item => item !== figure && !documents.includes(item));
-  function file(item: Entry) {
+  function file(item: Entry, showThumb = false, versionTag?: string) {
     const name = reviewPath(item);
     return <button className="review-file" key={item.id + item.version}
-      title={name} onClick={() => open(fileRef(item))}>
-      {item === figure && <Figure client={client} snapshot={snapshot} item={item} />}
-      <span><Icon name={item === figure ? 'image' : item.kind === 'table' ? 'table' : 'document'} size={16} />
-        <span>{name.split('/').at(-1)}</span><Icon name="chevron" size={13} /></span>
+      title={name + (versionTag ? ' · ' + versionTag : '')} onClick={() => open(fileRef(item))}>
+      {showThumb && <Figure client={client} snapshot={snapshot} item={item} />}
+      <span><Icon name={/\.(png|jpg|jpeg|svg)$/i.test(name) ? 'image' : item.kind === 'table' ? 'table' : 'document'} size={16} />
+        <span className="review-file-name">
+          <span>{name.split('/').at(-1)}</span>
+          {versionTag && <code className="review-file-ver">{versionTag}</code>}
+        </span>
+        <Icon name="chevron" size={13} /></span>
     </button>;
   }
   return <>
@@ -135,14 +140,20 @@ export function ReviewMaterials({ client, snapshot, thread, open }: Props) {
         <small>The original source is unavailable. The question retains its selected rows.</small>
       )}
     </div>}
+    {!rows.length && questionedFile && <div className="review-sources review-subject-file">
+      <h2>File in this question</h2>
+      <p>Recorded version <code>{questionedFile.version.slice(0, 8)}</code>{target ? ` · newer version ${target.version.slice(0, 8)} also captured` : ''}.</p>
+      {file(questionedFile, /\.(png|jpg|jpeg|svg)$/i.test(reviewPath(questionedFile)), target ? `Questioned · ${questionedFile.version.slice(0, 8)}` : undefined)}
+      {target && target.version !== questionedFile.version && file(target, false, `Latest · ${target.version.slice(0, 8)}`)}
+    </div>}
     {!!others.length && <div className="review-sources">
-      <h2>Project files</h2>
+      <h2>Other project files</h2>
       <p>Open a recorded version to read it. The file on disk may differ.</p>
-      {figure && file(figure)}
-      {documents.map(file)}
+      {documents.map(item => file(item))}
+      {figure && file(figure, false)}
       {!!rest.length && <details>
         <summary>{rest.length} more {rest.length === 1 ? 'file' : 'files'}</summary>
-        {rest.map(file)}
+        {rest.map(item => file(item))}
       </details>}
     </div>}
   </>;

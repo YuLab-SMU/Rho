@@ -4,8 +4,8 @@
 .settings-menu > .setting-chip > svg { transform: rotate(90deg); opacity: .7; transition: transform var(--dur-fast) var(--ease-out-expo); }
 .settings-menu > .setting-chip[aria-expanded=true] { background: var(--color-hover); color: var(--color-ink); }
 .settings-menu > .setting-chip[aria-expanded=true] > svg { transform: rotate(-90deg); }
-.menu-pop { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 40; display: flex; flex-direction: column; width: min(300px, calc(100cqw - 32px)); max-height: min(62vh, 460px); padding: 6px; border: 1px solid var(--color-hairline); border-radius: 12px; background: var(--color-surface); box-shadow: 0 12px 32px rgba(20, 30, 25, 0.16); font-size: 13px; }
-.menu-pop.wide { width: min(360px, calc(100cqw - 32px)); height: min(62vh, 460px); }
+.menu-pop { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 40; display: flex; flex-direction: column; width: min(300px, calc(100cqw - 24px), calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: min(62vh, 460px); padding: 6px; border: 1px solid var(--color-hairline); border-radius: 12px; background: var(--color-surface); box-shadow: 0 12px 32px rgba(20, 30, 25, 0.16); font-size: 13px; }
+.menu-pop.wide { width: min(340px, calc(100cqw - 24px), calc(100vw - 24px)); height: min(62vh, 460px); }
 .menu-row, .menu-choice { flex: none; display: flex; justify-content: flex-start; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; color: var(--color-ink); font-weight: 400; text-align: left; }
 .menu-row:hover, .menu-row:focus-visible, .menu-choice:hover, .menu-choice:focus-visible { background: var(--color-hover); outline: none; }
 .menu-row:active, .menu-choice:active { background: var(--color-pressed); }

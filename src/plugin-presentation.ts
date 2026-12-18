@@ -122,7 +122,7 @@ export type PluginKind = { kind: 'ui' | 'page' | 'mcp' | 'skills' | 'claude-code
 export function pluginKinds(plugin: CapabilityPlugin, entries: ReturnType<typeof pluginEntries>): PluginKind[] {
   const listing = plugin.listing, note = pluginPresentation(plugin).viewNote, kinds: PluginKind[] = [];
   if (entries.views.length) kinds.push({ kind: 'ui', label: 'UI', count: entries.views.length, detail: entries.views.length === 1 ? 'One view in the browser' : entries.views.length + ' views in the browser' });
-  else kinds.push({ kind: 'page', label: note === 'Its own page in each project' ? 'Rho page' : note === 'Inside other views' ? 'In other views' : 'No view', detail: note || 'No view of its own; your Agent uses it' });
+  else kinds.push({ kind: 'page', label: note === 'Its own page in each project' ? 'Rho page' : note === 'Inside other views' ? 'In other views' : note?.startsWith('Opens as ') ? 'Studio view' : 'No view', detail: note || 'No view of its own; your Agent uses it' });
   if (entries.operations.length) kinds.push({ kind: 'mcp', label: 'MCP tools', count: entries.operations.length, detail: 'Operations an Agent calls over the shared Rho MCP connection' });
   if (entries.skills.length) kinds.push({ kind: 'skills', label: 'Skills', count: entries.skills.length, detail: 'Instructions an Agent reads before using it' });
   if (listing?.claudeCode) {

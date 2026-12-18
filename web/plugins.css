@@ -29,7 +29,12 @@
 .plugin-kind-cli svg, .plugin-kind-cli .plugin-kind-count { color: inherit; }
 .plugin-kind-detail { font-weight: 400; color: var(--color-meta); }
 .plugin-kind-detail::before { content: '·'; margin-right: 5px; }
-.plugin-symbol { width: 42px; height: 42px; flex: none; display: grid; place-content: center; border-radius: 10px; color: var(--color-accent); background: var(--color-accent-soft); }
+.plugin-symbol { width: 42px; height: 42px; flex: none; display: grid; place-content: center; border-radius: 10px; color: var(--sym-fg, var(--color-accent)); background: var(--sym-bg, var(--color-accent-soft)); }
+:root[data-rho-scheme="dark"] .plugin-symbol {
+  background: color-mix(in srgb, var(--sym-fg, var(--color-accent)) 22%, var(--color-well));
+  color: color-mix(in srgb, var(--sym-fg, var(--color-accent)) 68%, #f0f2f8);
+}
+.ext-nav-mark { background: var(--color-hue-sky) !important; color: var(--color-hue-sky-ink) !important; font-size: 11px; font-weight: 650; }
 .plugin-symbol.large { width: 56px; height: 56px; border-radius: 14px; }
 .plugin-symbol.large svg { width: 28px; height: 28px; }
 .plugin-symbol.small { width: 20px; height: 20px; border-radius: 5px; }
@@ -176,9 +181,10 @@
 .extension-view > p { padding: 14px; font-size: 13px; color: var(--color-muted); }
 .extension-view iframe { display: block; border: 0; width: 100%; height: 360px; background: var(--color-surface); transition: height .15s; }
 .runtime-extension-view { min-width: 0; background: var(--color-surface); }
-.runtime-extension-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 6px 8px; border-bottom: 1px solid var(--color-hairline); color: var(--color-muted); font-size: 12px; }
+.runtime-extension-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; padding: 5px 10px; border-bottom: 1px solid var(--color-hairline); background: var(--color-canvas); color: var(--color-meta); font-size: 11.5px; }
 .runtime-extension-toolbar span { min-width: 0; overflow-wrap: anywhere; }
-.runtime-extension-toolbar button { flex: none; min-height: 28px; padding: 4px 9px; font-size: 12px; }
+.runtime-extension-toolbar code { font-size: 11px; color: var(--color-muted); }
+.runtime-extension-toolbar button { flex: none; min-height: 26px; padding: 2px 9px; font-size: 12px; gap: 5px; }
 .extension-guide pre { margin: 0; padding: 16px; max-height: 480px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--color-well); font-size: 12px; line-height: 1.8; }
 .extension-guide code { white-space: normal; word-break: break-all; }
 .extension-identity dl { font-size: 12px; margin-top: 8px; }

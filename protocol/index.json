@@ -438,14 +438,14 @@
     "data.page": {
       "summary": "data.page",
       "path": "operations/data.page.json",
-      "bytes": 3627,
-      "sha256": "820689b8834316a2484e9c6956dbd8974f0cfd52e367e0f9b4245a5f90595018"
+      "bytes": 3653,
+      "sha256": "38bb8d30bd3787023837509413e5ee060bf8a9851e27ab0ba96e6944d94229aa"
     },
     "data.plot": {
       "summary": "data.plot",
       "path": "operations/data.plot.json",
-      "bytes": 1348,
-      "sha256": "a96c1b985aa7f7590d560aae0e5242afb915b20aa0ae81daf2de68081ee3cb3c"
+      "bytes": 1427,
+      "sha256": "c03f7dd56ecfb6f8614a45d69b579991e55fd2eacafe324fa837e291708f1904"
     },
     "document.abandonSave": {
       "summary": "document.abandonSave",

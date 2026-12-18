@@ -2722,7 +2722,7 @@ export const ownerContracts: OwnerContractSnapshot = {
                 "additionalProperties": false,
                 "properties": {
                   "column": { "minLength": 1, "type": "string" },
-                  "op": { "enum": ["eq", "lt", "gt", "isNull"] },
+                  "op": { "enum": ["eq", "contains", "lt", "gt", "isNull"] },
                   "value": { "type": ["string", "number", "boolean", "null"] }
                 },
                 "required": ["column", "op"],
@@ -2800,6 +2800,7 @@ export const ownerContracts: OwnerContractSnapshot = {
           "inputSchema": {
             "additionalProperties": false,
             "properties": {
+              "keyColumn": { "minLength": 1, "type": "string" },
               "maxPoints": { "minimum": 1, "type": "integer" },
               "resource": _s_1056da899c,
               "x": { "minLength": 1, "type": "string" },
@@ -5087,9 +5088,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.5.4",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-tables/dist/operations.js",
-      "entrySha256": "32adbb0af5aa05a67b67334b01a5195f85d55eb6051dcebcf9d3410e0b17d81d",
+      "entrySha256": "f2a43174b033807c7035b11a55d19ae4a0010e4dbdfb3703f688e942a943cc95",
       "exports": {
-        "operationContracts": "a2962f6f8e7f6e49e6f4e6a8fa97ba5e851a1c9bf2ed75b0a616ce7a4f7f7aee"
+        "operationContracts": "c1b1d3277bb3504ba9c7e893753f18f9e032f0d7c74108a7dd7a60a53ec14338"
       }
     },
     "media": {
@@ -5107,9 +5108,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.4.1",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-charts/dist/operations.js",
-      "entrySha256": "197000c3618fc8818259df94e66802fe170a71dcbda6008dee9bebc61ed30624",
+      "entrySha256": "220f1646b722539577a70d775e59218a69b255782e68f991a3e3bb9800ea961c",
       "exports": {
-        "operationContracts": "a801a39064c119728ff45658add20e4684bacf7b697d7fbf4cdcf5923a52e05f"
+        "operationContracts": "0ba9668e2138c718f7aeb42ed38eaf358ecf10bfcd603d70099662ad6b05ffef"
       }
     },
     "agent": {

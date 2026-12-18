@@ -1,6 +1,6 @@
 import { ThirdPartyPlugins } from './extensions.js';
 import type { BrowserClient } from '../src/browser.js';
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { CapabilityCatalog, CapabilityPlugin, EntryPresentation } from '../src/browser.js';
 import { pluginEntries, pluginGroups, pluginKinds, pluginMatch, pluginPresentation, type PluginKind } from '../src/plugin-presentation.js';
@@ -36,15 +36,12 @@ export function Kinds({ kinds, detailed = false }: { kinds: PluginKind[]; detail
   </span>)}</span>;
 }
 interface Problem { installed: boolean; title: string; body: string; about?: CapabilityPlugin }
-function PluginSymbol({ plugin, size = '', shared = false }: { plugin: CapabilityPlugin; size?: string; shared?: boolean }) {
+function PluginSymbol({ plugin, size = '' }: { plugin: CapabilityPlugin; size?: string; shared?: boolean }) {
   const icon = plugin.presentation?.icon;
   const content = icon?.text ? <span className="plugin-symbol-text">{icon.text}</span> : icon?.paths ? <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
     {icon.paths.map((d, index) => <path key={index} d={d} />)}{icon.dots?.map(([cx, cy], index) => <circle key={index} cx={cx} cy={cy} r="1.8" fill="currentColor" stroke="none" />)}
   </svg> : <Icon name="plugins" />;
-  if (shared) {
-    return <motion.span layoutId={'rho-plugin-symbol-' + plugin.id} transition={springs.snappy} className={'plugin-symbol ' + size} aria-hidden="true" style={icon ? { background: icon.background, color: icon.color } : undefined}>{content}</motion.span>;
-  }
-  return <span className={'plugin-symbol ' + size} aria-hidden="true" style={icon ? { background: icon.background, color: icon.color } : undefined}>{content}</span>;
+  return <span className={'plugin-symbol ' + size} aria-hidden="true" style={icon ? ({ '--sym-bg': icon.background, '--sym-fg': icon.color } as CSSProperties) : undefined}>{content}</span>;
 }
 // A usable plugin shows no state. An unusable one says the first reason and who can change it (U1-06c).
 function problem(plugin: CapabilityPlugin, plugins: CapabilityPlugin[], project: string): Problem | null {
@@ -68,19 +65,38 @@ function Installed({ problem }: { problem: Problem | null }) {
     : <span className="plugin-installed"><Icon name="check" size={12} stroke={2} />Installed</span>;
 }
 
-// The Plugins sidebar: all plugins, then each plugin of this installation.
-export function PluginNavigation({ catalog, pluginId, onSelect }: { catalog?: CapabilityCatalog; pluginId: string; onSelect: (id: string) => void }) {
+// The Plugins sidebar: all plugins, each built-in plugin, and installed third-party packages.
+export function PluginNavigation({ catalog, pluginId, onSelect, thirdParty = [] }: { catalog?: CapabilityCatalog; pluginId: string; onSelect: (id: string) => void; thirdParty?: Array<{ id: string; title: string; enabled: boolean }> }) {
   const plugins = catalog?.plugins ?? [], installed = plugins.filter(p => p.selected && p.packagePresent), absent = plugins.filter(p => !installed.includes(p));
   const row = (plugin: CapabilityPlugin) => <button key={plugin.id} className="nav-row" aria-current={pluginId === plugin.id ? 'page' : undefined} onClick={() => onSelect(plugin.id)}>
     <PluginSymbol plugin={plugin} size="small" /><span className="nav-row-name">{pluginPresentation(plugin).displayName}</span>
   </button>;
+  const scrollToThirdParty = (id: string) => {
+    onSelect('');
+    let tries = 0;
+    const seek = () => {
+      const target = document.getElementById('third-party-' + id);
+      if (target) { target.scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+      if (++tries < 14) setTimeout(seek, 50);
+    };
+    requestAnimationFrame(seek);
+  };
   return <>
     <div className="nav-section plugin-nav-header">
-      <div className="project-heading"><strong>Plugins</strong>{catalog && <span>{installed.length} built-in plugins</span>}</div>
+      <div className="project-heading"><strong>Plugins</strong>{catalog && <span>{installed.length} built-in{thirdParty.length > 0 ? ` · ${thirdParty.length} third-party` : ''}</span>}</div>
       <button className="nav-row" aria-current={!pluginId ? 'page' : undefined} onClick={() => onSelect('')}><Icon name="grid" size={16} stroke={1.8} /><span className="nav-row-name">All plugins</span></button>
     </div>
+    {thirdParty.length > 0 && <section className="nav-section" aria-labelledby="nav-third-party">
+      <div className="nav-heading"><span className="section-label" id="nav-third-party">Third-party</span></div>
+      <div role="group" aria-labelledby="nav-third-party" className="nav-group">{thirdParty.map(ext => (
+        <button key={ext.id} className="nav-row" onClick={() => scrollToThirdParty(ext.id)}>
+          <span className="plugin-symbol small ext-nav-mark" aria-hidden="true">{(ext.title || ext.id).trim().charAt(0).toUpperCase() || '?'}</span>
+          <span className="nav-row-name">{ext.title}</span>
+        </button>
+      ))}</div>
+    </section>}
     {installed.length > 0 && <section className="nav-section" aria-labelledby="nav-installed">
-      <div className="nav-heading"><span className="section-label" id="nav-installed">Installed</span></div>
+      <div className="nav-heading"><span className="section-label" id="nav-installed">Built-in</span></div>
       <div role="group" aria-labelledby="nav-installed" className="nav-group">{installed.map(row)}</div>
     </section>}
     {absent.length > 0 && <section className="nav-section" aria-labelledby="nav-absent">
@@ -103,6 +119,7 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
 }) {
   const [copied, setCopied] = useState<number | null>(null), [copyError, setCopyError] = useState('');
   const [query, setQuery] = useState('');
+  const [thirdPartyMatches, setThirdPartyMatches] = useState(0);
   const search = useRef<HTMLInputElement>(null);
   const shown = useRef(pluginId), focusCard = useRef('');
   const dir = pluginId && !shown.current ? 1 : !pluginId && shown.current ? -1 : 0;
@@ -226,7 +243,7 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
   >
     <header className="plugin-page-heading"><h1>Plugins</h1><p>Choose a tool to see how to use it, what it can access and which actions run code.</p></header>
     <div className="plugin-search"><label htmlFor="plugin-search">Find a plugin or capability</label><input ref={search} id="plugin-search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Try data flow, Markdown, a Skill or an operation name" maxLength={256} /></div>
-    {!visible.length && <p className="plugin-empty" role="status">No built-in plugins match “{query}”. <button onClick={() => { setQuery(''); search.current?.focus(); }}>Clear search</button></p>}
+    {!visible.length && thirdPartyMatches === 0 && <p className="plugin-empty" role="status">No plugins match “{query}”. <button onClick={() => { setQuery(''); search.current?.focus(); }}>Clear search</button></p>}
     {/* Plugins that are not part of this installation form their own group, last. */}
     {[{ category: 'Exact match', plugins: exact }, ...pluginGroups(other.filter(p => !absent.includes(p))), { category: 'Not installed', plugins: absent }].filter(group => group.plugins.length).map(group => <section className="plugin-group" key={group.category}>
       {group.category && <h2>{group.category}</h2>}
@@ -261,7 +278,7 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
       })}</div>
     </section>)}
     {catalog.operations.some(o => o.method === 'extension.list' && o.state === 'available' && o.authorized)
-      ? <ThirdPartyPlugins client={client} projectId={projectId} canManage={canManage} query={query} onOpenInStudio={live?.onOpenInStudio} />
+      ? <ThirdPartyPlugins client={client} projectId={projectId} canManage={canManage} query={query} onOpenInStudio={live?.onOpenInStudio} onMatchCount={setThirdPartyMatches} />
       : <p className="plugin-empty">Third-party plugin information is not granted to this tab.</p>}
   </motion.section>;
 

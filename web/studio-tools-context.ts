@@ -13,6 +13,8 @@ export interface StudioTools {
   conversation(id: string): void;
   // The message whose commands the Console opens at.
   consoleTurn: string | null;
+  // The project path currently focused in Studio, if any, so Files highlights it.
+  activePath?: string | null;
 }
 
 export const StudioToolsContext = createContext<StudioTools | null>(null);

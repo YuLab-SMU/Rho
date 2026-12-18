@@ -449,7 +449,12 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
   const sessionOpen = !!openId && openId.startsWith('x-');
   const session = (sessionOpen ? sessions?.find(s => s.id === openId) : openId ? sessions?.find(s => s.conversationId === openId) : null) ?? null;
   const [outside, setOutside] = useState<{ id: string; turns: SessionTurn[]; earlier: boolean } | null>(null), [copy, setCopy] = useState(false), [handoff, setHandoff] = useState(false);
-  const agentName = sessionOpen ? (session ? sessionAgent(session) : 'Agent') : openId ? (openClient ? (otherAcp(openBackend) && !settings.available(openBackend)?.found && (summary?.adapter?.name || read?.conversation.adapter?.name)) || settings.name(openBackend) : 'Agent') : settings.name(settings.backend);
+  const openConv = summary ?? read?.conversation ?? null;
+  const agentName = sessionOpen
+    ? (session ? sessionAgent(session) : 'Agent')
+    : openId
+      ? (openConv ? conversationAgentName(openConv) : 'Agent')
+      : settings.name(settings.backend);
   const mark = sessionOpen ? (session ? sessionAgent(session) : null) : agentName === 'Agent' ? null : agentName;
   const activeOriginLabel = !sessionOpen && (summary || read?.conversation) ? originTagOf(summary ?? read!.conversation) : null;
   const end = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), composerBoxRef = useRef<HTMLDivElement>(null), ime = useImeGuard();

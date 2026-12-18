@@ -65,12 +65,15 @@ export function NotesPanel({ notes, snapshot, client, principalId, section, onCl
     <header className="notes-head">
       <Icon name="document" size={15} />
       <span className="notes-title"><strong>Project notes</strong>
-        {save && <small className={'notes-save ' + save.state} role="status" title={save.note}>{save.state === 'saved' ? 'Saved ' + clock(save.at!) : save.state === 'saving' ? 'Saving…' : save.state === 'unsaved' ? 'Unsaved' : 'Not saved'}</small>}</span>
-      {staleClaims.length > 0 && (
-        <span className="notes-stale-pill" role="status" title={staleFileNames.length ? `Underlying files changed: ${staleFileNames.join(', ')}` : 'Underlying result files changed'}>
-          {staleClaims.length} outdated
+        <span className="notes-subtitle">
+          {save && <small className={'notes-save ' + save.state} role="status" title={save.note}>{save.state === 'saved' ? 'Saved ' + clock(save.at!) : save.state === 'saving' ? 'Saving…' : save.state === 'unsaved' ? 'Unsaved' : 'Not saved'}</small>}
+          {staleClaims.length > 0 && (
+            <span className="notes-stale-pill" role="status" title={staleFileNames.length ? `Underlying files changed: ${staleFileNames.join(', ')}` : 'Underlying result files changed'}>
+              {staleClaims.length} outdated
+            </span>
+          )}
         </span>
-      )}
+      </span>
       <span ref={setHeader} className="notes-modes" />
       <button className="icon-button" aria-label="Hide notes" title="Hide notes" onClick={onClose}><Icon name="close" size={15} /></button>
     </header>

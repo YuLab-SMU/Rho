@@ -3,6 +3,10 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
+      "keyColumn": {
+        "minLength": 1,
+        "type": "string"
+      },
       "maxPoints": {
         "minimum": 1,
         "type": "integer"

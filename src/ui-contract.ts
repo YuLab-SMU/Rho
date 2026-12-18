@@ -70,6 +70,8 @@ export interface UiViewProps {
   // Optional readiness signal for deterministic capture and observation checks.
   onViewState?: (state: ViewRenderState, detail?: string) => void;
   requestFeedback?: () => void;
+  // Opens a linked view for this view's exact binding beside it; absent when the layout cannot be written.
+  onOpenBeside?: (view: { component: string; version: string; props: Record<string, unknown>; bindings: Record<string, unknown> }) => void;
   // The selection channel the shell assigns (shell-layout.ts selectionScope): views of one
   // table version share it. Without it a view uses a channel of its own id.
   selectionScope?: { kind: 'shared'; id: string };

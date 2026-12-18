@@ -3,6 +3,7 @@
 .shell-split { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .shell-split[data-axis=vertical] { flex-direction: column; }
 .shell-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.shell-split[data-axis=horizontal] > .shell-pane { min-width: 224px; }
 .shell-divider { flex: none; position: relative; touch-action: none; background: var(--color-well); }
 .shell-split[data-axis=horizontal] > .shell-divider { width: 8px; cursor: col-resize; }
 .shell-split[data-axis=vertical] > .shell-divider { height: 8px; cursor: row-resize; }
@@ -12,6 +13,7 @@
 .shell-divider:hover::after, .shell-divider:focus-visible::after { background: var(--color-accent); }
 .shell-divider:focus-visible { outline-offset: -2px; }
 .shell-group { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; overflow: hidden; background: var(--color-surface); }
+.shell-split[data-axis=horizontal] > .shell-group { min-width: 224px; }
 .shell-tabbar { display: flex; flex-wrap: nowrap; align-items: center; flex: none; height: 40px; min-height: 40px; padding: 0 8px; border-bottom: 1px solid var(--color-hairline); background: var(--color-surface-subtle); }
 /* Tabs and + stay on one fixed 40px strip; pane actions (Split, Maximize) stay permanently
    anchored on the right edge instead of wrapping to a second row in split panes. */
@@ -41,11 +43,11 @@
 .shell-tab-more { flex: none; align-self: center; display: inline-flex; align-items: center; gap: 3px; height: 26px; min-height: 0; margin-left: 4px; padding: 0 7px; border: 1px solid var(--color-hairline); border-radius: 6px; background: var(--color-well); color: var(--color-muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
 .shell-tab-more > svg { transform: rotate(90deg); }
 .shell-tab-more:hover, .shell-tab-more[aria-expanded=true] { background: var(--color-hover); color: var(--color-ink); border-color: var(--color-hairline-strong); }
-.shell-tab-add { flex: none; align-self: center; width: 28px; height: 28px; min-height: 0; margin-left: 4px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--color-meta); }
+.shell-tab-add { flex: none; align-self: center; width: 24px; height: 24px; min-height: 0; margin-left: 2px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--color-meta); }
 .shell-tab-add:hover, .shell-tab-add[aria-expanded=true] { background: var(--color-hover); color: var(--color-ink); }
-.shell-pane-actions { display: inline-flex; flex: none; align-items: center; gap: 2px; margin-left: 4px; }
+.shell-pane-actions { display: inline-flex; flex: none; align-items: center; gap: 1px; margin-left: 2px; }
 .shell-pane-actions:empty { display: none; }
-.shell-pane-action { flex: none; align-self: center; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--color-meta); }
+.shell-pane-action { flex: none; align-self: center; width: 24px; height: 24px; min-height: 0; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--color-meta); }
 .shell-pane-action:hover, .shell-pane-action[aria-expanded=true] { background: var(--color-hover); color: var(--color-ink); }
 /* One list of every view, as on a phone: keep tabs, overflow count and + on one non-wrapping row. */
 .shell-tabbar-narrow { flex-wrap: nowrap; }
@@ -60,6 +62,7 @@
 .shell-tab:only-child .shell-tab-name { max-width: 355px; }
 .shell-tab-stem { flex: 0 1 auto; min-width: 3ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-tab-ext { flex: none; }
+.shell-tab-dirty { flex: none; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: var(--color-amber); box-shadow: 0 0 0 1px var(--color-surface); }
 /* Dedicated single-row view toolbar right below the tab strip; hides cleanly when empty. */
 .shell-header-slot { container-type: inline-size; position: relative; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 5px; flex: none; min-height: 36px; padding: 4px 10px; border-bottom: 1px solid var(--color-divider); background: var(--color-surface); font-size: 12px; color: var(--color-muted); }
 .shell-header-slot:not(:has(.shell-view-header > *)) { display: none; }

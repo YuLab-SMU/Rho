@@ -6,6 +6,7 @@ import { fileIcon, size, sourceLabels, type Entry } from './project.js';
 import { agentDisplayName } from './brand-marks.js';
 import { folderName, kindOf, sourceRowOrder, type SourceItem, type SourceRow } from './sources.js';
 import { StudioToolsContext, type StudioTools } from './studio-tools-context.js';
+import { readPreview } from './previews.js';
 import './studio-tools.css';
 
 export { StudioToolsContext, type StudioTools } from './studio-tools-context.js';
@@ -39,10 +40,10 @@ export function ConsoleView({ client, snapshot, view, headerTarget, onProps, onN
       <button type="button" aria-pressed={form === 'terminal'} title="A shell in the project folder, which you and the Agent can both use" onClick={() => choose('terminal')}>Terminal</button>
       <button type="button" aria-pressed={form === 'commands'} title="The commands the Agent ran, by message, and single commands of your own" onClick={() => choose('commands')}>Commands</button>
     </div>, headerTarget, 'term-form-' + (view.id ?? 'console'))}
-    {form === 'commands' && headerTarget && onNewTerminal && createPortal(<button type="button" className="terminal-new-btn" onClick={onNewTerminal} title="Open another terminal tab">+ New</button>, headerTarget, 'term-new-' + (view.id ?? 'console'))}
+    {headerTarget && onNewTerminal && createPortal(<button type="button" className="terminal-new-btn" aria-label="New terminal" onClick={onNewTerminal} title="Open another terminal tab"><Icon name="plus" size={13} stroke={2} /><span>New</span></button>, headerTarget, 'term-new-' + (view.id ?? 'console'))}
     {form === 'terminal'
       ? <Suspense fallback={<p className="loading-inline loading-state" role="status" data-rho-view-state="loading">Opening terminal…</p>}><TerminalPane client={client} projectId={snapshot.project.id} terminalId={typeof view.props.terminal === 'string' ? view.props.terminal : null} onTerminal={terminal => onProps?.({ terminal })} onCommands={() => choose('commands')}
-          toolbar={toolbar} onNewTerminal={onNewTerminal}
+          toolbar={toolbar}
           cursor={snapshot.cursor} who={principal => agentDisplayName(snapshot.agents?.find(a => a.principal === principal)?.label ?? 'An Agent')} /></Suspense>
       : <div className="tool-pane tool-console"><Suspense fallback={<p className="loading-inline loading-state" role="status" data-rho-view-state="loading">Opening console…</p>}><ConsolePage client={client} snapshot={snapshot} files={tools.files} focusTurn={tools.consoleTurn} onPath={tools.open} onConversation={tools.conversation} /></Suspense></div>}
   </>;
@@ -57,10 +58,20 @@ const day = (iso?: string) => {
 };
 const entryIcon = (entry: Pick<Entry, 'path' | 'kind'>): IconName => {
   if (entry.kind === 'folder') return 'folder';
+  if (/\.(csv|tsv|xlsx?|parquet)$/i.test(entry.path)) return 'table';
+  if (/\.(rds|rda|rdata|nwk|newick|tre|tree|nex|nexus|pdf|zip|gz|tar)$/i.test(entry.path)) return 'file';
   const kind = kindOf(entry.path);
-  return kind === 'figures' ? 'image' : kind === 'code' ? 'code' : kind === 'notes' ? 'document' : kind ? 'table' : 'file';
+  return kind === 'figures' ? 'image' : kind === 'code' ? 'code' : kind === 'notes' ? 'document' : 'file';
 };
 type Listing = { entries: Entry[]; truncated: boolean; total: number } | { problem: string } | 'reading';
+
+function FileName({ name }: { name: string }) {
+  const dot = name.lastIndexOf('.');
+  if (dot <= 0 || dot >= name.length - 1 || name.length - dot > 8) {
+    return <span className="files-name">{name}</span>;
+  }
+  return <span className="files-name"><span className="files-stem">{name.slice(0, dot)}</span><span className="files-ext">{name.slice(dot)}</span></span>;
+}
 
 const shortGroupLabel: Record<SourceRow, string> = {
   data: 'Data', code: 'Code', results: 'Results', notes: 'Notes',
@@ -79,6 +90,17 @@ function CopyPath({ path }: { path: string }) {
   </button>;
 }
 
+function ThumbImage({ client, snapshot, item }: { client: BrowserClient; snapshot: WorkspaceSnapshot; item: SourceItem }) {
+  const [url, setUrl] = useState('');
+  useEffect(() => {
+    let live = true;
+    void readPreview(client, snapshot, { path: item.path, resource: item.resource, bytes: item.bytes ?? undefined })
+      .then(res => { if (live && res.kind === 'image') setUrl(res.url); });
+    return () => { live = false; };
+  }, [client, snapshot.project.id, item.path, item.resource?.version]);
+  return url ? <img src={url} alt="" loading="lazy" /> : <Icon name="image" size={18} />;
+}
+
 // The project's folders as a file explorer with built-in auto-group filters (Data, Code, Results,
 // Notes…), so browsing by folder or by type stays in one Files view instead of spawning separate tabs.
 export function FilesView({ client, snapshot }: { client: BrowserClient; snapshot: WorkspaceSnapshot }) {
@@ -87,6 +109,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
   const [listings, setListings] = useState<Record<string, Listing>>({});
   const [unfolded, setUnfolded] = useState<string[]>([]);
   const [query, setQuery] = useState(''), [hidden, setHidden] = useState(false);
+  const [thumbGrid, setThumbGrid] = useState(false);
   const reads = useRef(0);
   const unfoldedRef = useRef<string[]>(unfolded);
   unfoldedRef.current = unfolded;
@@ -142,12 +165,13 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
     const out: React.ReactNode[] = [];
     for (const entry of shown) {
       const open = entry.kind === 'folder' && unfolded.includes(entry.path) && !ancestors.has(entry.path);
+      const isActive = entry.kind === 'file' && tools.activePath === entry.path;
       out.push(<li key={entry.path}>
-        <button className={'files-row' + (entry.hidden ? ' hidden-entry' : '')} style={{ paddingLeft: 8 + depth * 16 }} aria-expanded={entry.kind === 'folder' ? open : undefined} title={entry.path}
+        <button className={'files-row' + (entry.hidden ? ' hidden-entry' : '') + (isActive ? ' active' : '')} style={{ paddingLeft: 8 + depth * 16 }} aria-expanded={entry.kind === 'folder' ? open : undefined} aria-current={isActive ? 'true' : undefined} title={entry.path}
           onClick={() => entry.kind === 'folder' ? fold(entry.path) : tools.open(entry.path)}>
           <span className={'files-twisty' + (open ? ' open' : '')} aria-hidden="true">{entry.kind === 'folder' && <Icon name="chevron" size={11} stroke={2} />}</span>
           <Icon name={entryIcon(entry)} size={15} stroke={1.7} />
-          <span className="files-name">{entry.name}</span>
+          <FileName name={entry.name} />
           <span className="files-size">{entry.kind === 'file' ? size(entry.bytes) : ''}</span>
           <span className="files-when">{day(entry.modifiedAt)}</span>
         </button>
@@ -159,25 +183,43 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
     if (listing.truncated) out.push(<li key=":more" className="files-note" style={{ paddingLeft: 12 + depth * 16 }}>Showing {listing.entries.length} of {listing.total} entries.</li>);
     return out;
   };
+  const resultsHaveImages = filter === 'results' && (tools.sources?.results ?? []).some(item => /\.(png|jpe?g|svg)$/i.test(item.path));
   const filteredBody = (() => {
     if (filter === 'all') return null;
     const items = tools.sources?.[filter] ?? null;
     const shown = (items ?? []).filter(item => !words || item.path.toLocaleLowerCase().includes(words));
     const made = filter === 'results' || filter === 'reports';
-    const ordered = made ? [...shown].sort((a, b) => (modified.get(b.path) ?? '').localeCompare(modified.get(a.path) ?? '')) : shown;
+    const ordered = made
+      ? [...shown].sort((a, b) => (modified.get(b.path) ?? '').localeCompare(modified.get(a.path) ?? '') || a.name.localeCompare(b.name, undefined, { numeric: true }))
+      : [...shown].sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name, undefined, { numeric: true }));
     const groups = new Map<string, SourceItem[]>();
     for (const item of ordered) { const key = made ? '' : item.folder; groups.set(key, [...(groups.get(key) ?? []), item]); }
     if (!items) return <p className="tool-note" role="status">Reading the project folders…</p>;
     if (!items.length) return <p className="tool-note">{tools.files.truncated ? 'None in the folders read.' : `No ${sourceLabels[filter].toLowerCase()} in this project yet.`}</p>;
     if (!shown.length) return <p className="tool-note">Nothing in {sourceLabels[filter]} matches “{query.trim()}”. <button className="text-button" onClick={() => setQuery('')}>Clear</button></p>;
+    if (thumbGrid && resultsHaveImages) {
+      return <div className="files-thumb-grid" role="list" aria-label="Result thumbnails">
+        {ordered.map(item => {
+          const isImg = /\.(png|jpe?g|svg)$/i.test(item.path);
+          const isActive = tools.activePath === item.path;
+          return <button key={item.key} type="button" className={'files-thumb-card' + (isActive ? ' active' : '')} title={item.path} onClick={() => tools.open(item.resource ?? item.path)}>
+            <span className="files-thumb-img">{isImg ? <ThumbImage client={client} snapshot={snapshot} item={item} /> : <Icon name={fileIcon(item)} size={20} />}</span>
+            <span className="files-thumb-name">{item.name}</span>
+          </button>;
+        })}
+      </div>;
+    }
     return <div className="files-list kind-list">{[...groups].map(([folder, list]) => <section key={folder} aria-label={folder || sourceLabels[filter]}>
       {folder && <h3 className="kind-folder"><Icon name="folder" size={13} stroke={1.7} />{folder}</h3>}
-      <ul>{list.map(item => <li key={item.key}><button className="files-row" style={{ paddingLeft: folder ? 20 : 8 }} title={item.path} onClick={() => tools.open(item.resource ?? item.path)}>
-        <Icon name={fileIcon(item)} size={15} stroke={1.7} />
-        <span className="files-name">{item.name}{made && <small>{item.folder}</small>}</span>
-        <span className="files-size">{item.resource ? 'Result' : item.bytes !== null ? size(item.bytes) : ''}</span>
-        <span className="files-when">{day(modified.get(item.path))}</span>
-      </button><CopyPath path={item.path} /></li>)}</ul>
+      <ul>{list.map(item => {
+        const isActive = tools.activePath === item.path;
+        return <li key={item.key}><button className={'files-row' + (isActive ? ' active' : '')} aria-current={isActive ? 'true' : undefined} style={{ paddingLeft: folder ? 20 : 8 }} title={item.path} onClick={() => tools.open(item.resource ?? item.path)}>
+          <Icon name={fileIcon(item)} size={15} stroke={1.7} />
+          <span className="files-name">{item.name}{made && <small>{item.folder}</small>}</span>
+          <span className="files-size">{item.resource ? 'Result' : item.bytes !== null ? size(item.bytes) : ''}</span>
+          <span className="files-when">{day(modified.get(item.path))}</span>
+        </button><CopyPath path={item.path} /></li>;
+      })}</ul>
     </section>)}</div>;
   })();
   return <div className="tool-pane tool-files">
@@ -189,6 +231,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
           {filterChips.map(({ kind, count }) => <option key={kind} value={kind}>{shortGroupLabel[kind]} ({count})</option>)}
         </select>
       </label>}
+      {resultsHaveImages && <button className={'icon-button' + (thumbGrid ? ' on' : '')} aria-pressed={thumbGrid} aria-label={thumbGrid ? 'List view' : 'Thumbnail grid'} title={thumbGrid ? 'Show list view' : 'Show figure thumbnails'} onClick={() => setThumbGrid(v => !v)}><Icon name={thumbGrid ? 'list' : 'grid'} size={15} /></button>}
       {filter === 'all' && <button className={'icon-button' + (hidden ? ' on' : '')} aria-pressed={hidden} aria-label="Show hidden files" title={hidden ? 'Hide hidden files' : 'Show hidden files'} onClick={() => setHidden(!hidden)}><Icon name="eye" size={15} /></button>}
       <button className="icon-button" aria-label="Read the folders again" title="Read the folders again" onClick={() => { again(); tools.files.refresh(); }}><Icon name="refresh" size={15} /></button>
     </div>

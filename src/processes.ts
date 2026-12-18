@@ -752,6 +752,25 @@ export async function inspectRhoProcesses(
       parent.projectRoot ??= info.projectRoot;
       continue;
     }
+    // Direct child runner launched with `--no-keep-sessions` runs directly under an active Rho service.
+    if (parent && parent.role === 'rho-service') {
+      entriesByPid.set(proc.pid, {
+        pid: proc.pid,
+        ppid: proc.ppid,
+        role: 'kernel-runner',
+        health: 'healthy',
+        reason: 'Running directly under active Rho service.',
+        source: ['os'],
+        registered: false,
+        osVerified: true,
+        ...(parent.stateDir ? { stateDir: parent.stateDir } : {}),
+        ...(proc.startedAtMs ? { startedAt: new Date(proc.startedAtMs).toISOString() } : {}),
+        ...(info.projectRoot ? { projectRoot: path.resolve(info.projectRoot) } : {}),
+        ...(info.language ? { language: info.language } : {}),
+        command: proc.command,
+      });
+      continue;
+    }
     // Check if any supervisor already claims this runner pid via its lease.
     const owner = [...entriesByPid.values()].find(e => e.role === 'kernel-supervisor' && e.childPid === proc.pid);
     if (owner) {

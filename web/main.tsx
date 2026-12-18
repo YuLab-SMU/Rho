@@ -11,6 +11,7 @@ import { sourceItems, sourceRowOrder, useProjectFiles, type SourceItem } from '.
 import { savedForm, saveForm, useLiveValues, type Prepared } from '@rho-workspace/plugin-kernel/ui-light';
 import { ExternalConversationsContext, useExternalConversations } from './external-conversations.js';
 import { workAgent, workSessions } from '../src/external-work.js';
+import { setPendingExtensionSource } from './extensions.js';
 import type { InstalledExtension } from '../src/extensions.js';
 import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
 import { useAgentSessionsNow, type AgentNow } from './agent-now.js';
@@ -22,6 +23,8 @@ import { projectNotesPath } from '../src/project-notes.js';
 import { useProjectNotes } from './use-project-notes.js';
 import { compositionName, customConversationTitle, defaultWorkspace, fileKey, openExtensionInWorkspace, openInWorkspace, processComposition, processConversation, renameComposition, renameConversationTitle, subscribeCustomNames } from './canvas.js';
 import { Icon, type IconName } from './icons.js';
+import { pathIcon } from './agent-work.js';
+import { boundResource } from './executions.js';
 import { addFigureTable, addNewNotebook, addNewTerminal, addNotebook, addProjectNotebook, addObject, addSessionView, addTool, canExplore, createWorkspace, loadTable, notebookNames, notebookOn, scriptLanguage, scriptPrepared, sessionTitles, sessionViewOn, toolOn, type Language, type SessionView, type Tool } from './explore.js';
 import { StudioToolsContext, type StudioTools } from './studio-tools-context.js';
 import type { FilePlacement, ResourceTarget } from './canvas.js';
@@ -163,15 +166,15 @@ function App() {
   const client = useMemo(() => new BrowserClient(connection), [link]);
   // A link that could not be used is said once, without taking this machine's access away.
   // Project-scoped notices bind to the project that triggered them so switching projects never leaks errors.
-  const [noticeEntry, setNoticeEntry] = useState<{ projectId: string | null; text: string } | null>(() =>
+  const [noticeEntry, setNoticeEntry] = useState<{ projectId: string | null; text: string; action?: { label: string; run: () => void } } | null>(() =>
     linkCode === null ? null : { projectId: null, text: 'Using the link in this tab. If it is not accepted, this page falls back to this machine.' },
   );
-  const setNotice = (next: string | ((prev: string) => string), scope: 'project' | 'global' | string = 'project') => {
+  const setNotice = (next: string | ((prev: string) => string), scope: 'project' | 'global' | string = 'project', action?: { label: string; run: () => void }) => {
     setNoticeEntry(prev => {
       const value = typeof next === 'function' ? next(prev?.text ?? '') : next;
       if (!value) return null;
       const projectId = scope === 'global' ? null : scope === 'project' ? (current.current?.id ?? null) : scope;
-      return { projectId, text: value };
+      return { projectId, text: value, action };
     });
   };
   const [screen, setScreen] = useState<'home' | 'project' | 'plugins' | 'processes'>('home');
@@ -198,7 +201,8 @@ function App() {
   const [phase, setPhase] = useState<Phase>('connecting');
   const [readAt, setReadAt] = useState<Date | null>(null), [offlineAt, setOfflineAt] = useState<Date | null>(null);
   const [error, setError] = useState(''), [projectLoadError, setProjectLoadError] = useState('');
-  const [homeFocus, setHomeFocus] = useState(false), [mainFocus, setMainFocus] = useState(false);
+  const [homeFocus, setHomeFocus] = useState(false), [homeCreate, setHomeCreate] = useState(0), [mainFocus, setMainFocus] = useState(false);
+  const [installedExtensions, setInstalledExtensions] = useState<Array<{ id: string; title: string; enabled: boolean }>>([]);
   const [compositionId, setCompositionId] = useState(''), [openView, setOpenView] = useState<string | FilePlacement>(''), [openFollowed, setOpenFollowed] = useState(false), [overview, setOverview] = useState(false), [section, setSection] = useState<Section>('overview');
   // About from a view opens that plugin and offers the way back to the project.
   const [pluginId, setPluginId] = useState(''), [pluginReturn, setPluginReturn] = useState(false);
@@ -392,10 +396,24 @@ function App() {
       if (!connection || confirming) return;
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setCommands(value => !value); }
     }
+    function openFromFrame() {
+      if (!connection || confirming) return;
+      setCommands(true);
+    }
     function offline() { setPhase('offline'); setOfflineAt(at => at ?? new Date()); setError('This browser reports no network connection.'); }
-    window.addEventListener('keydown', key); window.addEventListener('offline', offline);
-    return () => { window.removeEventListener('keydown', key); window.removeEventListener('offline', offline); };
+    window.addEventListener('keydown', key); window.addEventListener('rho-open-commands', openFromFrame); window.addEventListener('offline', offline);
+    return () => { window.removeEventListener('keydown', key); window.removeEventListener('rho-open-commands', openFromFrame); window.removeEventListener('offline', offline); };
   }, [connection, confirming]);
+  const canListExtensions = !!snapshot?.catalog.operations.some(o => o.method === 'extension.list' && o.state === 'available' && o.authorized);
+  useEffect(() => {
+    if (!project || !client || !canListExtensions) { setInstalledExtensions([]); return; }
+    let alive = true;
+    client.call('extension.list', { projectId: project.id }).then(
+      res => { if (alive) setInstalledExtensions(res.plugins.map(p => ({ id: p.id, title: p.title || p.id, enabled: p.enabled }))); },
+      () => { if (alive) setInstalledExtensions([]); },
+    );
+    return () => { alive = false; };
+  }, [client, project?.id, canListExtensions, screen]);
   useEffect(() => {
     const media = matchMedia('(max-width: 767px)');
     function change() { setNarrow(media.matches); setNavigation(!media.matches); }
@@ -503,16 +521,31 @@ function App() {
     const path = typeof target === 'string' ? target : target.path;
     const request = ++fileNavigation.current;
     openInWorkspace(client, snapshot, workspace, target, into).then(placed => {
-      if (!placed) setNotice(path + ' · Rho has no viewer for this kind of file yet.', snapshot.project.id);
-      else if (request === fileNavigation.current && current.current?.id === snapshot.project.id) layout(placed.compositionId, placed);
+      if (!placed) {
+        const semFig = /\.rds$/i.test(path) ? installedExtensions.find(e => e.id === 'yulab.semantic-figures' && e.enabled) : undefined;
+        if (semFig && arrangeable) {
+          setNotice(path + ' · Open saved R figure/tree objects in Semantic figures.', snapshot.project.id, {
+            label: 'Open Semantic figures',
+            run: () => { setNotice(''); void openPluginInStudio(semFig.id, undefined, path); },
+          });
+        } else {
+          setNotice(path + ' · Rho has no built-in viewer for this file type yet.', snapshot.project.id);
+        }
+      } else if (request === fileNavigation.current && current.current?.id === snapshot.project.id) {
+        setNotice('');
+        layout(placed.compositionId, placed);
+      }
     },
       error => setNotice(path + ' · ' + (error instanceof Error ? error.message : 'It could not be opened.'), snapshot.project.id));
   }
-  async function openPluginInStudio(pluginId: string, entryId: string) {
+  async function openPluginInStudio(pluginId: string, entryId?: string, initialSource?: string) {
     if (!snapshot || !client || !arrangeable) return;
     try {
+      if (initialSource) setPendingExtensionSource(pluginId, initialSource);
       const plugin = await client.call('extension.describe', { projectId: snapshot.project.id, pluginId }) as unknown as InstalledExtension;
-      const opened = await openExtensionInWorkspace(client, snapshot, sharedWorkspace(), plugin, entryId);
+      const targetEntry = entryId || plugin.manifest.views[0]?.id;
+      if (!targetEntry) { setNotice(`${plugin.title} has no Studio view; use its operations from your Agent.`); return; }
+      const opened = await openExtensionInWorkspace(client, snapshot, sharedWorkspace(), plugin, targetEntry);
       layout(opened.compositionId, opened.viewId);
     } catch (error) { setNotice('The plugin could not be opened in Studio. ' + (error instanceof Error ? error.message : String(error))); }
   }
@@ -657,14 +690,15 @@ function App() {
   }
   // The Agent panel, ready for a new conversation or showing the one chosen.
   function talk(conversationId = 'new') { setSelectedConversation(conversationId); setAgentOpen(true); setContext(false); }
-  // Studio opens on the work going on now, else the tab last open here, else the newest
-  // conversation's, else the person's own workspace.
+  // Studio opens on the work going on now, else the tab last open here, else the person's active
+  // workspace if it has views, else the newest conversation's, else the person's own workspace.
   function studio() {
     const conversations = shownConversations(), kept = project ? sessionStorage.getItem(studioKey(project.id)) : null;
     if (agentNow?.running && conversations.some(c => c.conversationId === agentNow.conversationId)) { follow(agentNow.conversationId, true); return; }
     const keptConversation = kept && processConversation(kept);
     const keptHere = kept && (keptConversation ? conversations.some(c => c.conversationId === keptConversation) : snapshot?.compositions.some(c => c.compositionId === kept));
-    showProcess(keptHere ? kept! : conversations[0] ? processComposition(conversations[0].conversationId) : sharedWorkspace());
+    const activeWs = snapshot?.compositions.find(c => !processConversation(c.compositionId) && c.views.length > 0);
+    showProcess(keptHere ? kept! : activeWs ? activeWs.compositionId : conversations[0] ? processComposition(conversations[0].conversationId) : sharedWorkspace());
   }
   // A conversation's Studio, with that conversation beside it in the Agent panel. While the panel
   // shows the notes it keeps them, at this session's section, and the conversation waits behind Agent.
@@ -928,16 +962,21 @@ function App() {
       ...(project ? [
         { id: 'overview', label: 'Overview', icon: 'overview', meta: name(project), run: showOverview },
         { id: 'settings', label: 'Project settings', icon: 'context', run: () => showSection('settings') },
+        { id: 'agents', label: 'Manage Agents', icon: 'spark', meta: 'Agents & connections', run: () => showAgentPage('agents') },
+        { id: 'conversations', label: 'Conversations', icon: 'chat', meta: name(project), run: () => showAgentPage('conversations') },
         ...(canReview ? [{ id: 'review', label: 'Review results', icon: 'question', run: () => showSection('review') }] satisfies Command[] : []),
         { id: 'plugins', label: 'Plugins', icon: 'plugins', run: plugins },
         { id: 'rho-skills', label: 'Built-in Rho Skills', icon: 'tool', run: () => showSection('rho-skills') },
+      ] satisfies Command[] : projects.length > 0 ? [
+        { id: 'plugins', label: 'Plugins', icon: 'plugins', meta: name(projects[0]!), run: () => { chooseProject(projects[0]!); plugins(); } },
+        { id: 'rho-skills', label: 'Built-in Rho Skills', icon: 'tool', meta: name(projects[0]!), run: () => { chooseProject(projects[0]!); showSection('rho-skills'); } },
       ] satisfies Command[] : []),
       { id: 'open', label: project ? 'Open another project…' : 'Open a project…', icon: 'folder', run: () => { afterCommands.current = () => setHomeFocus(true); setScreen('home'); } },
     ] },
     { label: 'View', commands: [
       ...(narrow ? [{ id: 'navigation', label: 'Show navigation', icon: 'sidebar', run: () => setNavigation(true) }] satisfies Command[]
         : projectVisible ? [{ id: 'navigation', label: (navigation ? 'Hide ' : 'Show ') + sidebarName.toLowerCase(), icon: 'sidebar', run: () => setNavigation(v => !v) }] satisfies Command[] : []),
-      { id: 'context', label: (context && !feedbackContext ? 'Hide' : 'Show') + ' context & access', icon: 'context', run: () => { setFeedbackContext(false); setContext(v => feedbackContext || !v); } },
+      { id: 'context', label: (context && !feedbackContext ? 'Hide' : 'Show') + ' Connection & access', icon: 'context', run: () => { setFeedbackContext(false); setContext(v => feedbackContext || !v); } },
       ...(project && snapshot && arrangeable ? [
         ...(sessions ? [
           { id: 'notebook', label: 'Notebook', icon: 'code', meta: 'Studio', run: () => showNotebook() },
@@ -945,20 +984,23 @@ function App() {
           { id: 'plots', label: 'Plots', icon: 'chart', meta: 'Studio', run: () => sessionViewOnPage(sharedWorkspace(), 'plots') },
           { id: 'flow', label: 'Data flow', icon: 'workflow', meta: 'Studio', run: () => sessionViewOnPage(sharedWorkspace(), 'flow') },
           { id: 'sessions', label: 'Sessions', icon: 'monitor', meta: 'Studio', run: () => sessionViewOnPage(sharedWorkspace(), 'sessions') },
+          { id: 'servers', label: 'Servers', icon: 'server', meta: 'Studio', run: () => sessionViewOnPage(sharedWorkspace(), 'servers') },
         ] satisfies Command[] : []),
         { id: 'console', label: 'Terminal', icon: 'prompt', meta: 'Studio', run: () => showConsole() },
         { id: 'new-terminal', label: 'New terminal', icon: 'prompt', meta: 'Studio', run: () => newTerminalOnPage(studioOpen && composition && !shownProcess ? composition.compositionId : sharedWorkspace()) },
         { id: 'files', label: 'Files', icon: 'folder', meta: 'Studio', run: showFiles },
+        ...installedExtensions.filter(e => e.enabled).map(ext => ({ id: 'ext-' + ext.id, label: ext.title, icon: 'plugins' as IconName, meta: 'Plugin · Studio', run: () => void openPluginInStudio(ext.id) })),
         { id: 'new-workspace', label: 'New workspace', icon: 'plus', meta: 'Studio', run: newWorkspace },
         ...(studioOpen && composition && !shownProcess ? [{ id: 'close-workspace', label: 'Close this workspace', icon: 'close', meta: compositionName(composition.compositionId, project.id), run: () => closeWorkspace(composition.compositionId) }] satisfies Command[] : []),
       ] satisfies Command[] : []),
       ...(project && snapshot && !link && snapshot.catalog.operations.some(o => o.method === 'capture.export' && o.authorized && o.state === 'available') ? [
-        { id: 'export-shot', label: 'Export snapshot (PNG)', icon: 'download', meta: 'Capture', run: () => void runCaptureExport('shot') },
-        { id: 'export-stage', label: 'Export clean stage (PNG)', icon: 'image', meta: 'Capture', run: () => void runCaptureExport('stage') },
+        { id: 'export-shot', label: 'Export snapshot (PNG)', icon: 'download', meta: 'Capture · Full window', run: () => void runCaptureExport('shot') },
+        { id: 'export-stage', label: 'Export clean stage (PNG)', icon: 'image', meta: 'Capture · Canvas only', run: () => void runCaptureExport('stage') },
       ] satisfies Command[] : []),
     ] },
+    ...(projects.length > 0 ? [{ label: 'Projects', commands: projects.map(p => ({ id: 'proj-' + p.id, label: name(p), icon: 'folder' as IconName, meta: p.id === project?.id && projectVisible ? 'Current' : 'Switch project', run: () => switchProject(p) })) }] : []),
     ...(project && shownConversations().length > 0 ? [{ label: 'Conversations', commands: shownConversations().slice(0, 8).map(c => ({ id: 'conv-' + c.conversationId, label: sessionTitle(c), icon: 'chat' as IconName, meta: c.agent, run: () => showProcess(processComposition(c.conversationId)) })) }] : []),
-    ...(project && files.files.length > 0 ? [{ label: 'Project files', commands: files.files.slice(0, 40).map(f => ({ id: 'file-' + f.path, label: f.path.split('/').at(-1) ?? f.path, icon: 'file' as IconName, meta: f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : undefined, run: () => showPath(f.path) })) }] : []),
+    ...(project && files.files.length > 0 ? [{ label: 'Project files', commands: files.files.slice(0, 40).map(f => ({ id: 'file-' + f.path, label: f.path.split('/').at(-1) ?? f.path, icon: pathIcon(f.path), meta: f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : undefined, run: () => showPath(f.path) })) }] : []),
     // After navigation, so the default choice is never a change to the layout.
     ...(screen === 'project' && composition && layoutCommands ? [layoutCommands] : []),
     { label: 'Appearance', commands: [
@@ -1248,8 +1290,8 @@ function App() {
     </div>
     {projectSwitcher}
     <div className="side-scroll">
-      {!inProject && <ProjectList projects={projectList} total={projects.length} current={project?.id ?? null} home={!inProject} states={projectStates} onHome={pick(goHome)} onProject={next => pick(() => switchProject(next))()} onRemove={link ? undefined : removeProject} />}
-      {project && inProject && (screen === 'plugins' ? <div className="plugin-nav-sections"><button className="nav-row" onClick={pick(showOverview)}><Icon name="back" size={14} /><span>Back to project</span></button><Suspense fallback={null}><PluginNavigation catalog={snapshot?.catalog} pluginId={pluginId} onSelect={id => pick(() => choosePlugin(id))()} /></Suspense></div>
+      {!inProject && <ProjectList projects={projectList} total={projects.length} current={project?.id ?? null} home={!inProject} states={projectStates} onHome={pick(goHome)} onAdd={screen === 'home' ? () => setHomeCreate(n => n + 1) : pick(goHome)} onProject={next => pick(() => switchProject(next))()} onRemove={link ? undefined : removeProject} />}
+      {project && inProject && (screen === 'plugins' ? <div className="plugin-nav-sections"><button className="nav-row" onClick={pick(showOverview)}><Icon name="back" size={14} /><span>Back to project</span></button><Suspense fallback={null}><PluginNavigation catalog={snapshot?.catalog} pluginId={pluginId} thirdParty={installedExtensions} onSelect={id => pick(() => choosePlugin(id))()} /></Suspense></div>
       : <ProjectNavigation project={project} snapshot={snapshot} current={here} sources={sources} filesCount={files.readAt ? files.files.filter(f => !f.path.toLowerCase().startsWith('exports/captures/')).length : null} filesFilter={filesFilter} partial={files.truncated} adding={addingSource}
           places={narrow ? placeTabs.map(p => ({ ...p, run: pick(p.run) })) : undefined}
           sessions={shownConversations().map(c => {
@@ -1258,7 +1300,7 @@ function App() {
             return { id: processComposition(c.conversationId), title: sessionTitle(c), agent: c.agent, originAgent: c.originAgent, running, waiting: !!live?.waiting, when: c.lastAt };
           })}
           talking={agentOpen && !narrow && panelConversation ? processComposition(panelConversation) : null}
-          agentState={agentNow?.waiting ? ', needs your choice' : agentNow?.running ? ', working' : ''} onAgents={pick(() => showAgentPage('agents'))}
+          agentState={agentNow?.waiting ? ', needs your choice' : agentNow?.running ? ', working' : ''} onAgents={pick(() => showAgentPage('conversations'))}
           onNewTask={pick(() => talk())} onNewLayout={arrangeable ? pick(newWorkspace) : undefined} onCloseLayout={arrangeable ? closeWorkspace : undefined}
           onRenameLayout={arrangeable ? (id, nextTitle) => renameComposition(project.id, id, nextTitle) : undefined}
           onRenameSession={!link ? (cid, nextTitle) => renameConversationTitle(project.id, cid, nextTitle) : undefined}
@@ -1283,23 +1325,24 @@ function App() {
           className="nav-tools-pop"
           onClose={refocus => { setToolsMenuOpen(false); if (refocus) toolsBtnRef.current?.focus({ preventScroll: true }); }}
         >
-          {inProject && <>
-            <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'settings' ? 'page' : undefined} onClick={closeTools(() => showSection('settings'))}><Icon name="context" size={15} /><span>Project settings</span></button>
-            <button role="menuitem" className="nav-tools-item" aria-current={screen === 'plugins' ? 'page' : undefined} onClick={closeTools(plugins)}><Icon name="plugins" size={15} /><span>Plugins</span></button>
-            <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && section === 'rho-skills' ? 'page' : undefined} onClick={closeTools(() => showSection('rho-skills'))}><Icon name="book" size={15} /><span>Built-in Rho Skills</span></button>
+          {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'settings' ? 'page' : undefined} onClick={closeTools(() => showSection('settings'))}><Icon name="context" size={15} /><span>Project settings</span></button>}
+          {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'agent' && agentTab === 'agents' ? 'page' : undefined} onClick={closeTools(() => showAgentPage('agents'))}><Icon name="spark" size={15} /><span>Manage Agents</span></button>}
+          {(inProject || projects.length > 0) && <>
+            <button role="menuitem" className="nav-tools-item" aria-current={screen === 'plugins' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) chooseProject(projects[0]); plugins(); })}><Icon name="plugins" size={15} /><span>Plugins</span></button>
+            <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && section === 'rho-skills' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) chooseProject(projects[0]); showSection('rho-skills'); })}><Icon name="book" size={15} /><span>Built-in Rho Skills</span></button>
           </>}
           {!link && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'processes' ? 'page' : undefined} onClick={closeTools(openProcesses)}>
             <Icon name="server" size={15} /><span>Local processes</span>
             {processAttn > 0 && <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')}><RollingNumber value={processAttn} /></span>}
           </button>}
-          {(inProject || !link) && <div className="nav-tools-sep" role="separator" />}
+          {(inProject || projects.length > 0 || !link) && <div className="nav-tools-sep" role="separator" />}
           <div className="nav-tools-label">Appearance</div>
           <Suspense fallback={null}><ThemeSwitcher /></Suspense>
           {projectVisible && snapshot && canExportCapture && <>
             <div className="nav-tools-sep" role="separator" />
             <div className="nav-tools-label">Export capture</div>
-            <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void runCaptureExport('shot')}><Icon name="image" size={15} /><span>Snapshot (PNG)</span></button>
-            <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void runCaptureExport('stage')}><Icon name="layout" size={15} /><span>Clean stage (PNG)</span></button>
+            <button role="menuitem" className="nav-tools-item" title="Full window screenshot including sidebar and open panels" disabled={!!captureExport?.busy} onClick={() => void runCaptureExport('shot')}><Icon name="image" size={15} /><span>Snapshot (PNG)</span></button>
+            <button role="menuitem" className="nav-tools-item" title="Workspace canvas only, without navigation chrome or side panels" disabled={!!captureExport?.busy} onClick={() => void runCaptureExport('stage')}><Icon name="layout" size={15} /><span>Clean stage (PNG)</span></button>
             {studioOpen && shownProcess && <>
               <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void runCaptureExport('replay-gif')}><Icon name="run" size={15} /><span>Replay GIF</span></button>
               <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void runCaptureExport('replay-mp4')}><Icon name="monitor" size={15} /><span>Replay MP4</span></button>
@@ -1312,7 +1355,18 @@ function App() {
   </>;
   const closeAgent = () => { setAgentOpen(false); agentReturn(); };
   // What the project's own tools in a workspace work with: its files, and opening one beside them.
-  const studioTools: StudioTools = { files, sources, filesFilter, setFilesFilter, open: target => openIn(sharedWorkspace(), target), conversation: openConversation, consoleTurn };
+  const activeStudioPath = useMemo(() => {
+    if (!studioOpen || !composition || !snapshot) return null;
+    const targetId = typeof openView === 'string' ? openView : openView?.viewId;
+    const view = (targetId ? composition.views.find(v => v.id === targetId) : undefined)
+      ?? composition.views.find(v => v.component !== 'rho.files' && v.component !== 'rho.console');
+    if (!view) return null;
+    const docId = (view.bindings as Record<string, { documentId?: string }> | undefined)?.document?.documentId;
+    if (docId) return snapshot.documents.find(d => d.id === docId)?.path ?? null;
+    const res = boundResource(view, snapshot.resources);
+    return (res?.provenance as { originalPath?: string } | undefined)?.originalPath ?? res?.path ?? null;
+  }, [studioOpen, composition, snapshot, openView]);
+  const studioTools: StudioTools = { files, sources, filesFilter, setFilesFilter, open: target => openIn(sharedWorkspace(), target), conversation: openConversation, consoleTurn, activePath: activeStudioPath };
   // The tasks are on screen beside the panel: the sidebar is, and it shows this project.
   const tasksListed = !narrow && navigation && !!inProject && screen !== 'plugins';
   // A conversation's own header holds its title, the recent conversations and Close.
@@ -1502,7 +1556,7 @@ function App() {
                 label="Open a view in Studio"
                 className="topbar-open-pop"
                 onClose={refocus => { setTopbarMenuOpen(false); if (refocus) topbarOpenBtnRef.current?.focus({ preventScroll: true }); }}
-                onClick={e => { if ((e.target as HTMLElement).closest('button')) setTopbarMenuOpen(false); }}
+                onClick={e => { const btn = (e.target as HTMLElement).closest('button'); if (btn && !btn.classList.contains('page-add-more-toggle')) setTopbarMenuOpen(false); }}
               >
                 <div className="topbar-open-head"><span>Open in Studio</span><button className="text-button" onClick={() => { setTopbarMenuOpen(false); newWorkspace(); }}><Icon name="plus" size={13} />New workspace</button></div>
                 {addMenu(undefined, sharedWorkspace())}
@@ -1516,7 +1570,7 @@ function App() {
         <div className="content-row">
           <main id="main" tabIndex={-1} className={(studioOpen || (screen === 'project' && (section === 'file' || section === 'graph'))) && snapshot ? 'main project-main workspace-main' : 'main'}>
             <AnimatePresence initial={false}>
-              {noticeEntry && (noticeEntry.projectId === null || (screen === 'project' && noticeEntry.projectId === project?.id)) && <motion.div key="notice" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{noticeEntry.text}</p><button onClick={() => setNotice('')}>Dismiss</button></motion.div>}
+              {noticeEntry && (noticeEntry.projectId === null || (screen === 'project' && noticeEntry.projectId === project?.id)) && <motion.div key="notice" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{noticeEntry.text}</p>{noticeEntry.action && <button className="primary" onClick={noticeEntry.action.run}>{noticeEntry.action.label}</button>}<button onClick={() => setNotice('')}>Dismiss</button></motion.div>}
               {captureExport && <motion.div key="capture" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className={'offline-bar ' + (captureExport.error ? '' : 'notice-bar capture-export-bar')} role={captureExport.error ? 'alert' : 'status'}>
                 <Icon name={captureExport.error ? 'offline' : captureExport.busy ? 'refresh' : 'check'} size={17} />
                 <p>{captureExport.busy ? `Exporting ${captureExport.label}…`
@@ -1538,7 +1592,7 @@ function App() {
               transition={{ duration: 0.18, ease: easings.outExpo }}
             >
             {screen === 'processes' && !link ? <Suspense fallback={<Loading text="Reading local processes…" />}><ProcessesPage client={client!} onReport={r => setProcessSummary(r.summary)} back={project ? { label: 'Back to ' + name(project), run: () => { setScreen('project'); setMainFocus(true); } } : { label: 'Back to projects', run: goHome }} /></Suspense>
-              : screen === 'home' || !project ? <Home client={client!} projects={projects} folder={folder} focusRequest={homeFocus} onFocused={() => setHomeFocus(false)} onChoose={chooseProject} onOpened={opened} onRemove={link ? undefined : removeProject} onAccessEnded={() => useLocalAccess('That access has ended. This tab uses this machine.')} />
+              : screen === 'home' || !project ? <Home client={client!} projects={projects} folder={folder} focusRequest={homeFocus} onFocused={() => setHomeFocus(false)} createRequest={homeCreate} onChoose={chooseProject} onOpened={opened} onRemove={link ? undefined : removeProject} onAccessEnded={() => useLocalAccess('That access has ended. This tab uses this machine.')} />
               : !snapshot ? (projectLoadError || phase === 'offline' || project.missingRoot ? <div className="studio-empty project-error-state" role="alert">
                   <span className="empty-symbol"><Icon name="offline" size={24} stroke={1.6} /></span>
                   <h2>Could not open {name(project)}</h2>
@@ -1608,7 +1662,7 @@ function App() {
                         label="Open a view in this companion window"
                         className="topbar-open-pop"
                         onClose={refocus => { setCompanionMenuOpen(false); if (refocus) companionOpenBtnRef.current?.focus({ preventScroll: true }); }}
-                        onClick={e => { if ((e.target as HTMLElement).closest('button')) setCompanionMenuOpen(false); }}
+                        onClick={e => { const btn = (e.target as HTMLElement).closest('button'); if (btn && !btn.classList.contains('page-add-more-toggle')) setCompanionMenuOpen(false); }}
                       >
                         <div className="topbar-open-head"><span>Open in companion window</span></div>
                         {addMenu(undefined, sharedWorkspace())}
@@ -1653,7 +1707,7 @@ function App() {
                   onMove={item => showFile(shownFile.row, item)} onStudio={layout} onList={() => showSources(shownFile.row)} onAbout={about} /></Suspense>
                 : !sources ? <Loading text="Reading the project folders…" />
                 : <div className="studio-empty"><span className="empty-symbol"><Icon name="file" size={26} stroke={1.5} /></span><h2>This file is no longer in the project</h2><p>{shownFile.key.replace(/^\w+:/, '')} was not found when the folders were last read. It may have been moved or removed.</p><div className="empty-actions"><button onClick={() => showSources(shownFile.row)}>All {sourceLabels[shownFile.row].toLowerCase()}</button></div></div>)
-              : section === 'review' ? <Suspense fallback={<Loading text="Opening review…" />}><Reviews key={snapshot.project.id+':'+connection.principalId} client={client!} snapshot={snapshot} principalId={connection.principalId} annotationId={reviewId} initialAnchor={reviewAnchor} canAsk={canReview} onBrowseFiles={arrangeable && canReview ? showFiles : undefined} onGraph={ref=>{showSection('graph');setGraphResource(ref);}} onSent={id => { setSelectedConversation(id); setAgentOpen(true); }} /></Suspense>
+              : section === 'review' ? <Suspense fallback={<Loading text="Opening review…" />}><Reviews key={snapshot.project.id+':'+connection.principalId} client={client!} snapshot={snapshot} principalId={connection.principalId} annotationId={reviewId} initialAnchor={reviewAnchor} notesTitles={notes.titles} canAsk={canReview} onBrowseFiles={arrangeable && canReview ? showFiles : undefined} onGraph={ref=>{showSection('graph');setGraphResource(ref);}} onSent={id => { setSelectedConversation(id); setAgentOpen(true); }} /></Suspense>
               : section === 'console' ? <section className="project-page console-section" aria-labelledby="console-title"><header className="page-heading"><div><h1 id="console-title">Console</h1></div></header>
                   <Suspense fallback={<Loading text="Opening the Console…" />}><ConsolePage client={client!} snapshot={snapshot} files={files} focusTurn={consoleTurn} onPath={showPath} onConversation={id => { setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense></section>
               : section === 'notebook' ? <section className="project-page notebook-section" aria-labelledby="notebook-title"><header className="page-heading"><div><h1 id="notebook-title">Notebook</h1><p>Live R and Python sessions you share with the Agent</p></div><Suspense fallback={null}><FormSwitch form={notebookForm} onForm={form => { setNotebookForm(form); saveForm(form); }} /></Suspense></header>
@@ -1662,7 +1716,7 @@ function App() {
               : section === 'rho-skills' ? <Suspense fallback={<Loading text="Opening Rho Skills…" />}><RhoSkillsPage client={client!} snapshot={snapshot} onProjectSkills={hasPlugin('skills') ? () => showSection('skills') : undefined} onPlugins={plugins} /></Suspense>
               : section === 'graph' ? <Suspense fallback={<Loading text="Opening the graph…" />}><WorkGraph key={snapshot.project.id} onReview={id => reviewNavigation.current(id)} initialResource={graphResource} client={client!} snapshot={snapshot} files={files} agentNow={agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
                   onFollow={() => follow()} onStopFollowing={() => setFollowing(false)} onStudio={layout} workspace={sharedWorkspace} onAbout={about} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense>
-              : <Suspense fallback={<Loading text="Opening project…" />}><ProjectOverview onSources={showSources} key={project.id} section={section} onReview={id => reviewNavigation.current(id)} notesText={notes.text} workspace={sharedWorkspace} onExplore={exploreFile} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onOpenNotes={!link ? () => showNotes(true) : undefined} onCompareStaleClaim={claim => compareStaleClaimRef.current(claim)} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
+              : <Suspense fallback={<Loading text="Opening project…" />}><ProjectOverview onSources={showSources} key={project.id} section={section} onReview={id => reviewNavigation.current(id)} notesText={notes.text} notesTitles={notes.titles} workspace={sharedWorkspace} onExplore={exploreFile} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onOpenNotes={!link ? () => showNotes(true) : undefined} onCompareStaleClaim={claim => compareStaleClaimRef.current(claim)} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
             </motion.div>
           </main>
           {/* At the breakpoint the sheet takes over immediately. An exiting desktop
@@ -1729,7 +1783,7 @@ function Loading({ text }: { text: string }) { return <div className="loading-st
 
 // The Agent panel's width, set by dragging its edge or with the arrow keys on it. It is this
 // viewer's own preference, kept in this browser only.
-const panelWidths = { min: 280, max: 760, initial: 320, step: 24 };
+const panelWidths = { min: 280, max: 760, initial: 344, step: 24 };
 const panelKey = 'rho.agentPanel.width.v1';
 function readWidth() { try { const value = Number(localStorage.getItem(panelKey)); return value >= panelWidths.min ? value : panelWidths.initial; } catch { return panelWidths.initial; } }
 function SidePanel({ label, children }: { label: string; children: ReactNode }) {

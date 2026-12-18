@@ -20,7 +20,8 @@ export default function Reviews({
   onSent,
   canAsk,
   onBrowseFiles,
-  onGraph
+  onGraph,
+  notesTitles,
 }: {
   client: BrowserClient;
   snapshot: WorkspaceSnapshot;
@@ -31,12 +32,17 @@ export default function Reviews({
   canAsk: boolean;
   onBrowseFiles?: () => void;
   onGraph: (ref: { id: string; version: string }) => void;
+  notesTitles?: ReadonlyMap<string, string>;
 }) {
   const [selected, setSelected] = useState<{
       id: string;
       version: string;
     } | null>(null),
     [exporting, setExporting] = useState('');
+  const conversations = (snapshot.conversations ?? []).map(c => {
+    const mapped = notesTitles?.get(c.conversationId);
+    return mapped ? { ...c, title: mapped } : c;
+  });
   return (
     <>
       <ReviewPanel
@@ -47,7 +53,7 @@ export default function Reviews({
         initialAnchor={initialAnchor}
         threads={snapshot.annotations}
         resources={snapshot.resources}
-        conversations={snapshot.conversations ?? []}
+        conversations={conversations}
         contexts={snapshot.contexts}
         onSent={onSent}
         canAsk={canAsk}

@@ -57,7 +57,7 @@ function names(summary: Summary | Listed, settings: AgentSettingsState) {
   return { model: split(modelName).name, modelFull: modelName, effort: effort && effortValue !== null ? valueName(effort, effortValue) : '' };
 }
 
-export function AgentPage({ client, snapshot, exists, onContinue, onPath, onNew, onOpened, extra, tab: shownTab, onTab }: { tab?: AgentTab; onTab?: (tab: AgentTab) => void; client: BrowserClient; snapshot: WorkspaceSnapshot; exists: (path: string) => boolean; onContinue: (id: string) => void; onPath: (path: string) => void; onNew: () => void; onOpened: (compositionId: string, viewId?: string) => void; extra?: ReactNode }) {
+export function AgentPage({ client, snapshot, notesTitles, exists, onContinue, onPath, onNew, onOpened, extra, tab: shownTab, onTab }: { tab?: AgentTab; onTab?: (tab: AgentTab) => void; notesTitles?: ReadonlyMap<string, string>; client: BrowserClient; snapshot: WorkspaceSnapshot; exists: (path: string) => boolean; onContinue: (id: string) => void; onPath: (path: string) => void; onNew: () => void; onOpened: (compositionId: string, viewId?: string) => void; extra?: ReactNode }) {
   const settings = useAgentSettings(client, snapshot.project.id);
   useEffect(() => refreshAgentSettings(client, snapshot.project.id), [client, snapshot.project.id]);
   // A conversation's first session tells Rho what its Agent offers: while a row's Agent has no
@@ -82,7 +82,7 @@ export function AgentPage({ client, snapshot, exists, onContinue, onPath, onNew,
       </button>
     </div>
     {tab === 'conversations' ? <>
-      <Conversations client={client} snapshot={snapshot} settings={settings} exists={exists} onContinue={onContinue} onPath={onPath} onNew={onNew} external={external} />
+      <Conversations client={client} snapshot={snapshot} notesTitles={notesTitles} settings={settings} exists={exists} onContinue={onContinue} onPath={onPath} onNew={onNew} external={external} />
       {extra}
     </> : <AgentsTab key={snapshot.project.id} state={settings} client={client} snapshot={snapshot} onOpened={onOpened} />}
   </div>;
@@ -90,7 +90,7 @@ export function AgentPage({ client, snapshot, exists, onContinue, onPath, onNew,
 
 // ——— Conversations ———
 
-function Conversations({ client, snapshot, settings, exists, onContinue, onPath, onNew, external }: { external: ReturnType<typeof useExternalConversations>; client: BrowserClient; snapshot: WorkspaceSnapshot; settings: AgentSettingsState; exists: (path: string) => boolean; onContinue: (id: string) => void; onPath: (path: string) => void; onNew: () => void }) {
+function Conversations({ client, snapshot, notesTitles, settings, exists, onContinue, onPath, onNew, external }: { notesTitles?: ReadonlyMap<string, string>; external: ReturnType<typeof useExternalConversations>; client: BrowserClient; snapshot: WorkspaceSnapshot; settings: AgentSettingsState; exists: (path: string) => boolean; onContinue: (id: string) => void; onPath: (path: string) => void; onNew: () => void }) {
   const projectId = snapshot.project.id;
   const [query, setQuery] = useState(''), [agent, setAgent] = useState<'all' | AgentKey>('all');
   const [open, setOpen] = useState<string | null>(null), [showTrash, setShowTrash] = useState(false);
@@ -110,7 +110,7 @@ function Conversations({ client, snapshot, settings, exists, onContinue, onPath,
   const all: Array<Summary | ExternalSummary> = [...list, ...sessions];
   const counts = Object.fromEntries(agentKeys.map(key => [key, all.filter(c => keyOf(c) === key).length])) as Record<AgentKey, number>;
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const text = (c: Summary | ExternalSummary) => ('producer' in c ? [c.title, c.where ?? '', c.sessionId] : [c.agentTitle, c.title, names(c, settings).modelFull, c.origin?.where ?? '']).concat(agentNames[keyOf(c)]).join(' ').toLowerCase();
+  const text = (c: Summary | ExternalSummary) => ('producer' in c ? [notesTitles?.get(c.id) ?? '', c.title, c.where ?? '', c.sessionId] : [notesTitles?.get(c.conversationId) ?? '', c.agentTitle, c.title, names(c, settings).modelFull, c.origin?.where ?? '']).concat(agentNames[keyOf(c)]).join(' ').toLowerCase();
   const combined = all.filter(c => (agent === 'all' || keyOf(c) === agent) && words.every(word => text(c).includes(word)));
   combined.sort((a, b) => Number(b.state === 'running') - Number(a.state === 'running') || b.lastAt.localeCompare(a.lastAt));
   const groups = [...new Set(combined.map(c => dayGroup(c.lastAt)))].map(label => ({ label, rows: combined.filter(c => dayGroup(c.lastAt) === label) }));
@@ -145,7 +145,7 @@ function Conversations({ client, snapshot, settings, exists, onContinue, onPath,
     {showTrash ? <TrashList trash={trash} settings={settings} onRestore={summary => void act('conversation.restore', summary)} onDelete={summary => void act('conversation.delete', summary)} />
       : groups.length ? groups.map(group => <div key={group.label} className="conv-day">
         <h3 className="conv-day-label">{group.label}</h3>
-        <ul className="conv-rows"><AnimatePresence mode="popLayout" initial={false}>{group.rows.map((summary, idx) => 'producer' in summary ? <SessionRow key={summary.id} summary={summary} onOpen={() => onContinue(summary.id)} /> : <ConversationRow key={summary.conversationId} index={idx} client={client} snapshot={snapshot} summary={summary} settings={settings} expanded={open === summary.conversationId}
+        <ul className="conv-rows"><AnimatePresence mode="popLayout" initial={false}>{group.rows.map((summary, idx) => 'producer' in summary ? <SessionRow key={summary.id} summary={summary} onOpen={() => onContinue(summary.id)} /> : <ConversationRow key={summary.conversationId} index={idx} client={client} snapshot={snapshot} summary={summary} noteTitle={notesTitles?.get(summary.conversationId)} settings={settings} expanded={open === summary.conversationId}
           onToggle={() => setOpen(id => id === summary.conversationId ? null : summary.conversationId)} exists={exists} onContinue={onContinue} onPath={onPath} onTrash={() => void act('conversation.trash', summary)} onProblem={setProblem} />)}</AnimatePresence></ul>
       </div>)
       : problem || external.problem ? null : <div className="empty-state compact"><p>{all.length ? 'No conversation matches “' + query.trim() + '”.' : 'Every conversation is in the trash.'}</p>{query && <button onClick={() => setQuery('')}>Clear search</button>}</div>}
@@ -162,11 +162,11 @@ function Usage({ summary }: { summary: Summary | Listed }) {
   </div>;
 }
 
-function ConversationRow({ index, client, snapshot, summary, settings, expanded, onToggle, exists, onContinue, onPath, onTrash, onProblem }: {
-  index: number; client: BrowserClient; snapshot: WorkspaceSnapshot; summary: Summary; settings: AgentSettingsState; expanded: boolean; onToggle: () => void;
+function ConversationRow({ index, client, snapshot, summary, noteTitle, settings, expanded, onToggle, exists, onContinue, onPath, onTrash, onProblem }: {
+  index: number; client: BrowserClient; snapshot: WorkspaceSnapshot; summary: Summary; noteTitle?: string; settings: AgentSettingsState; expanded: boolean; onToggle: () => void;
   exists: (path: string) => boolean; onContinue: (id: string) => void; onPath: (path: string) => void; onTrash: () => void; onProblem: (text: string) => void;
 }) {
-  const named = names(summary, settings), running = summary.state === 'running', title = summary.agentTitle || summary.title;
+  const named = names(summary, settings), running = summary.state === 'running', title = noteTitle || summary.agentTitle || summary.title;
   const meta = [ago(summary.lastAt), named.model, named.effort && named.effort + ' effort', summary.turns + (summary.turns === 1 ? ' message' : ' messages'), summary.origin && (summary.origin.copyOf ? 'Copy of a session from ' : 'Started in ') + summary.origin.where].filter(Boolean);
   const [exporting, setExporting] = useState(false);
   async function exportIt() {

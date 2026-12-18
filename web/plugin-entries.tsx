@@ -44,8 +44,12 @@ function subjectFor(view: View, live: LiveContext): Subject {
     case 'markdown': return file(first(p => /\.(md|markdown)$/i.test(p))) ?? { reason: 'This project has no Markdown file yet.' };
     case 'html': return file(first(p => /\.html?$/i.test(p))) ?? { reason: 'This project has no HTML page yet.' };
     // A project file first, named as the person knows it; a registered result only when no file fits.
-    // A plot of points needs a table the Agent registered with a key column, so only a registered table fits it.
-    case 'table': return plots(view) ? result(registered(['table'], true)) ?? { reason: 'Shown for a table the Agent registered with a key column; this project has none yet.' }
+    // A plot of points uses a registered keyed table first, else an ordinary project CSV with an explicit key column.
+    case 'table': return plots(view)
+      ? result(registered(['table'], true))
+        ?? (canCapture(live.snapshot) ? file(first(p => /\.csv$/i.test(p))) : null)
+        ?? result(registered(['table']))
+        ?? { reason: 'This project has no CSV table or registered table to plot yet.' }
       : (canCapture(live.snapshot) ? file(first(p => /\.csv$/i.test(p))) : null) ?? result(registered(['table'])) ?? { reason: 'This project has no CSV table or registered table yet.' };
     case 'media': return (canCapture(live.snapshot) ? file(first(p => /\.(png|jpe?g|svg)$/i.test(p))) : null) ?? result(registered(['media', 'image'])) ?? { reason: 'This project has no figure yet.' };
     case 'object': return { reason: 'Shown when the Agent registers an R value in this project.' };
@@ -54,11 +58,11 @@ function subjectFor(view: View, live: LiveContext): Subject {
 const subjectKey = (s: Subject) => 'reason' in s ? 'reason:' + s.reason : s.resource ? 'resource:' + s.resource.id + '@' + s.resource.version : s.props ? 'props:' + JSON.stringify(s.props) : 'path:' + (s.path ?? '');
 
 // The actual view, mounted the way Studio mounts it, on a real file of this project.
-function LiveView({ view, live, onClose }: { view: View; live: LiveContext; onClose: () => void }) {
-  const [shown, setShown] = useState<{ view: ViewDescription; columns?: string[] } | { problem: string } | null>(null);
+function LiveView({ view, live }: { view: View; live: LiveContext }) {
+  const [shown, setShown] = useState<{ view: ViewDescription; columns?: string[]; keyColumns?: string[]; needsKey?: boolean } | { problem: string } | null>(null);
   const [header, setHeader] = useState<HTMLDivElement | null>(null);
-  // A plot's two columns: the person's choice, else the first two numeric ones.
-  const [axes, setAxes] = useState<{ x?: string; y?: string }>({});
+  // A plot's columns: the person's choice, else the first two numeric ones (and unique key column for lexical CSVs).
+  const [axes, setAxes] = useState<{ x?: string; y?: string; keyColumn?: string }>({});
   const subject = subjectFor(view, live), key = subjectKey(subject);
   useEffect(() => {
     let alive = true;
@@ -73,21 +77,53 @@ function LiveView({ view, live, onClose }: { view: View; live: LiveContext; onCl
           const [own] = Object.keys(view.bindings), [bound] = Object.values(made.node.bindings as Record<string, unknown>);
           const props: Record<string, unknown> = made.node.props ?? {};
           let columns: string[] | undefined;
+          let keyColumns: string[] | undefined;
+          let needsKey = false;
           if (plots(view)) {
-            // The first two columns the registration declares as numbers; without a declaration, the
-            // first two whose sampled values are all numbers.
-            const declared = ((live.snapshot.resources.find(r => r.id === subject.resource?.id) as { format?: { columns?: { name: string; type?: string }[] } } | undefined)?.format?.columns ?? []).filter(c => c.type === 'number').map(c => c.name);
+            const boundRef = bound as { id?: string; version?: string } | undefined;
+            const res = live.snapshot.resources.find(r => r.id === (subject.resource?.id ?? boundRef?.id)) as { format?: { key?: unknown; columns?: { name: string; type?: string }[] } } | undefined;
+            const hasDeclaredKey = !!res?.format?.key;
+            const declared = (res?.format?.columns ?? []).filter(c => c.type === 'number').map(c => c.name);
             let numeric = declared;
-            if (numeric.length < 2) {
+            if (numeric.length < 2 || !hasDeclaredKey) {
               const read = await readPreview(live.client, live.snapshot, subject.resource ? { path: subject.resource.path, resource: subject.resource } : { path: subject.path! });
               if (read.kind !== 'table') throw new Error(`${subject.name} could not be read as a table.`);
-              numeric = read.columns.filter(c => read.rows.length > 0 && read.rows.every(r => r[c] !== '' && r[c] !== null && Number.isFinite(Number(r[c]))));
+              if (numeric.length < 2) {
+                numeric = read.columns.filter(c => {
+                  let count = 0;
+                  for (const r of read.rows) {
+                    const v = r[c];
+                    if (v === '' || v === null || v === undefined) continue;
+                    const s = String(v).trim();
+                    if (!s || /^(na|nan|null)$/i.test(s)) continue;
+                    if (/^0\d+$/.test(s) || !Number.isFinite(Number(s))) return false;
+                    count++;
+                  }
+                  return count > 0;
+                });
+              }
+              if (!hasDeclaredKey) {
+                needsKey = true;
+                keyColumns = read.columns.filter(c => {
+                  const seen = new Set<string>();
+                  for (const r of read.rows) {
+                    const raw = r[c];
+                    const k = raw === null || raw === undefined ? '' : String(raw).trim();
+                    if (!k || seen.has(k)) return false;
+                    seen.add(k);
+                  }
+                  return seen.size > 0;
+                });
+                // Prefer non-numeric identifier columns first
+                keyColumns.sort((a, b) => Number(numeric.includes(a)) - Number(numeric.includes(b)));
+                if (!keyColumns.length) throw new Error(`${subject.name} has no column with unique row keys to identify plotted points.`);
+              }
             }
             if (numeric.length < 2) throw new Error(`${subject.name} has fewer than two numeric columns, so there is nothing to plot.`);
             columns = numeric;
           }
           described = { id: 'plugin-' + made.node.id, component: view.id, version: view.version, props, bindings: own ? { [own]: bound } : {} } as unknown as ViewDescription;
-          if (alive) setShown({ view: described, columns });
+          if (alive) setShown({ view: described, columns, keyColumns, needsKey });
           return;
         } else described = { id: 'plugin-' + view.id, component: view.id, version: view.version, props: subject.props ?? { title: view.displayName }, bindings: {} } as unknown as ViewDescription;
         if (alive) setShown({ view: described });
@@ -96,20 +132,22 @@ function LiveView({ view, live, onClose }: { view: View; live: LiveContext; onCl
     return () => { alive = false; };
   }, [live.client, live.snapshot.project.id, view.id, view.version, key]);
   const columns = shown && 'view' in shown ? shown.columns ?? [] : [];
+  const keyColumns = shown && 'view' in shown ? shown.keyColumns ?? [] : [];
+  const needsKey = shown && 'view' in shown ? !!shown.needsKey : false;
   const x = axes.x ?? columns[0], y = axes.y ?? (columns.find(c => c !== x) ?? columns[1]);
-  const drawn = shown && 'view' in shown ? (columns.length ? { ...shown.view, props: { ...shown.view.props, x, y } } as ViewDescription : shown.view) : null;
-  const axis = (label: string, value: string, set: (v: string) => void) => <label>{label}
-    <select aria-label={label === 'x' ? 'Column across' : 'Column up'} value={value} onChange={e => set(e.target.value)}>{columns.map(c => <option key={c} value={c}>{c}</option>)}</select>
+  const keyColumn = needsKey ? (axes.keyColumn ?? keyColumns[0]) : undefined;
+  const drawn = shown && 'view' in shown ? (columns.length ? { ...shown.view, props: { ...shown.view.props, x, y, ...(keyColumn ? { keyColumn } : {}) } } as ViewDescription : shown.view) : null;
+  const axis = (label: string, value: string, options: string[], set: (v: string) => void) => <label>{label}
+    <select aria-label={label === 'x' ? 'Column across' : label === 'y' ? 'Column up' : 'Row key column'} value={value} onChange={e => set(e.target.value)}>{options.map(c => <option key={c} value={c}>{c}</option>)}</select>
   </label>;
   return <div className="plugin-view-live">
     <div className="plugin-view-live-bar">
       <span>{'reason' in subject ? <>Nothing in this project fits the {view.displayName} view yet.</> : subject.props ? <>The real {view.displayName} view of <code>{subject.name}</code>, from this project’s live session.</> : subject.name ? <>The real {view.displayName} on <code>{subject.name}</code> from this project. What you do here is real.</> : <>The real {view.displayName} view of this project.</>}</span>
-      {columns.length >= 2 && <span className="plugin-view-axes">{axis('x', x, v => setAxes(a => ({ ...a, x: v })))}{axis('y', y, v => setAxes(a => ({ ...a, y: v })))}</span>}
+      {columns.length >= 2 && <span className="plugin-view-axes">{needsKey && keyColumn && axis('key', keyColumn, keyColumns, v => setAxes(a => ({ ...a, keyColumn: v })))}{axis('x', x, columns, v => setAxes(a => ({ ...a, x: v })))}{axis('y', y, columns, v => setAxes(a => ({ ...a, y: v })))}</span>}
       <div ref={setHeader} className="preview-owner-header" />
-      <button className="plugin-view-hide" onClick={onClose}>Hide</button>
     </div>
     <div className="plugin-view-live-body">
-      {drawn ? <OwnerView key={drawn.id + ':' + x + ':' + y} active params={{ view: drawn, snapshot: live.snapshot, client: live.client, principalId: live.principalId, compositionId: 'plugin-preview', compositionVersion: 0, contextTarget: null, headerTarget: header, renderAllowed: true, onAbout: live.onAbout }} />
+      {drawn ? <OwnerView key={drawn.id + ':' + (keyColumn ?? '') + ':' + x + ':' + y} active params={{ view: drawn, snapshot: live.snapshot, client: live.client, principalId: live.principalId, compositionId: 'plugin-preview', compositionVersion: 0, contextTarget: null, headerTarget: header, renderAllowed: true, onAbout: live.onAbout }} />
         : shown && 'problem' in shown ? <div className="studio-empty"><span className="empty-symbol"><Icon name="layout" size={26} stroke={1.5} /></span><h2>{view.displayName}</h2><p>{shown.problem}</p></div>
         : <div className="loading-state" role="status"><span className="loading-dot" /><span>Opening {view.displayName}…</span></div>}
     </div>
@@ -135,7 +173,7 @@ function ViewRow({ view, live }: { view: View; live?: LiveContext }) {
         <span className="plugin-view-state">{inBuild ? 'In this browser build' : 'Not in this browser build'}</span>
       </span>
     </div>
-    {open && live && <LiveView view={view} live={live} onClose={() => setOpen(false)} />}
+    {open && live && <LiveView view={view} live={live} />}
   </li>;
 }
 
@@ -170,7 +208,7 @@ export function PluginSkill({ skill, client, projectId, available }: { skill: Sk
       </span>
       <button disabled={!available || loading} onClick={() => open ? setOpen(false) : read ? setOpen(true) : void load()}>{loading ? 'Reading…' : open ? 'Close skill' : 'Read skill'}</button>
     </div>
-    {!available && <p className="plugin-entry-description">The description is retained; this Skill is not exposed to this tab.</p>}
+    {!available && <p className="plugin-entry-description">Used by connected Agents; full instructions are not exposed in this browser session.</p>}
     {open && <div className="plugin-skill-body">
       {error && <div role="alert"><p>{error}</p><button onClick={() => void load()}>Try again</button></div>}
       {read && <pre className="plugin-skill-text">{read.content}</pre>}

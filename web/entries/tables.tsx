@@ -19,6 +19,7 @@ import { consumeTableCompare, subscribeTableCompare } from '../table-compare-lin
 import { sharedSelection } from './selection.js';
 import { useActiveFigureSelection } from '../figure-link.js';
 import { useStudioCollab } from '../studio-collab.js';
+import { AnchoredPopover } from '../ui/index.js';
 import {
   StickyNoteCard,
   StickyNoteComposer,
@@ -73,18 +74,27 @@ function Table(props: UiViewProps) {
   const [compareError, setCompareError] = useState('');
   const [compareTarget, setCompareTarget] = useState<{ left: { id: string; version: string }; label: string } | null>(null);
   const compareWrapRef = useRef<HTMLDivElement>(null);
+  const [plotOpen, setPlotOpen] = useState(false);
+  const [plotX, setPlotX] = useState('');
+  const [plotY, setPlotY] = useState('');
+  const [plotKey, setPlotKey] = useState('');
+  const plotWrapRef = useRef<HTMLDivElement>(null);
 
   const canCapture = props.snapshot.catalog.operations.some(o => o.method === 'agent.activity.capture' && o.state === 'available' && o.authorized);
+  const scatterComp = props.snapshot.catalog.components.find(c => c.id === 'rho.scatter');
   const tableDir = tablePath && tablePath.includes('/') ? tablePath.slice(0, tablePath.lastIndexOf('/')) : '';
   const compareOptions = useMemo(() => {
     if (!ref?.id || !ref?.version) return [] as Array<{ key: string; label: string; meta: string; ref?: { id: string; version: string }; path?: string }>;
     const out: Array<{ key: string; label: string; meta: string; ref?: { id: string; version: string }; path?: string }> = [];
     const seenPaths = new Set<string>();
+    const seenSameVersions = new Set<string>([ref.version]);
     const origOf = (r: any) => (r.provenance as { originalPath?: string } | undefined)?.originalPath ?? r.path;
     for (const r of props.snapshot.resources) {
-      if (r.kind !== 'table' || (r.id === ref.id && r.version === ref.version)) continue;
+      if (r.kind !== 'table' || r.version === ref.version) continue;
       const rPath = origOf(r);
       if (tablePath && rPath === tablePath) {
+        if (seenSameVersions.has(r.version)) continue;
+        seenSameVersions.add(r.version);
         out.push({ key: 'res:' + r.id + '@' + r.version, label: `${rPath.split('/').at(-1) ?? rPath} (earlier)`, meta: `version ${r.version.slice(0, 7)}`, ref: { id: r.id, version: r.version }, path: rPath });
       }
     }
@@ -110,6 +120,43 @@ function Table(props: UiViewProps) {
     return out;
   }, [props.snapshot.resources, props.shell, ref?.id, ref?.version, tablePath, tableDir, canCapture]);
 
+  const plotCandidates = useMemo(() => {
+    const cols = tableData.columns;
+    const rows = tableData.rows;
+    if (!cols.length || !rows.length) return { numeric: [] as string[], keys: [] as string[] };
+    const numeric = cols.filter(c => {
+      let count = 0;
+      for (const r of rows) {
+        const v = r[c];
+        if (v === null || v === undefined || v === '') continue;
+        if (typeof v === 'number') { if (!Number.isFinite(v)) return false; count++; continue; }
+        const s = String(v).trim();
+        if (!s || /^(na|nan|null)$/i.test(s)) continue;
+        if (/^0\d+$/.test(s) || !Number.isFinite(Number(s))) return false;
+        count++;
+      }
+      return count > 0;
+    });
+    const keys = tableData.entityKey
+      ? [tableData.entityKey]
+      : cols.filter(c => {
+          const seen = new Set<string>();
+          for (const r of rows) {
+            const raw = r[c];
+            const k = raw === null || raw === undefined ? '' : String(raw).trim();
+            if (!k || seen.has(k)) return false;
+            seen.add(k);
+          }
+          return seen.size > 0;
+        }).sort((a, b) => Number(numeric.includes(a)) - Number(numeric.includes(b)));
+    return { numeric, keys };
+  }, [tableData.columns, tableData.rows, tableData.entityKey]);
+
+  const effectivePlotX = plotX && plotCandidates.numeric.includes(plotX) ? plotX : plotCandidates.numeric[0] ?? '';
+  const effectivePlotY = plotY && plotCandidates.numeric.includes(plotY) ? plotY : (plotCandidates.numeric.find(c => c !== effectivePlotX) ?? plotCandidates.numeric[1] ?? '');
+  const effectivePlotKey = tableData.entityKey ?? (plotKey && plotCandidates.keys.includes(plotKey) ? plotKey : plotCandidates.keys[0] ?? '');
+  const canPlot = !!scatterComp && !!props.onOpenBeside && !!ref?.id && !!ref?.version && plotCandidates.numeric.length >= 2 && plotCandidates.keys.length >= 1;
+
   const startCompareOption = useCallback(async (opt: { label: string; ref?: { id: string; version: string }; path?: string }) => {
     setCompareOpen(false);
     setCompareError('');
@@ -128,19 +175,6 @@ function Table(props: UiViewProps) {
       setCompareBusy(false);
     }
   }, [props.client, props.projectId]);
-
-  useEffect(() => {
-    if (!compareOpen) return;
-    const onDown = (e: MouseEvent) => {
-      if (compareWrapRef.current && !compareWrapRef.current.contains(e.target as Node)) setCompareOpen(false);
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isImeComposing(e)) setCompareOpen(false);
-    };
-    document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
-  }, [compareOpen]);
 
   useEffect(() => {
     if (!tablePath || !ref?.id || !ref?.version) return;
@@ -461,25 +495,103 @@ function Table(props: UiViewProps) {
         />
         )}
       </div>
-      {props.active && props.headerTarget && (compareOptions.length > 0 || compareTarget) && createPortal(
+      {props.active && props.headerTarget && !compareTarget && canPlot && createPortal(
+        <div ref={plotWrapRef} className="rho-view-notes-wrap">
+          <button
+            type="button"
+            className={'rho-view-notes-btn' + (plotOpen ? ' open has-open' : '')}
+            aria-label="Plot columns"
+            aria-haspopup="dialog"
+            aria-expanded={plotOpen}
+            title="Plot two numeric columns from this table beside it"
+            onClick={() => { setCompareOpen(false); setPlotOpen(v => !v); }}
+          >
+            <Icon name="chart" size={12} />
+            <span>Plot…</span>
+          </button>
+          <AnchoredPopover
+            open={plotOpen}
+            anchor={plotWrapRef.current}
+            placement="bottom-end"
+            role="dialog"
+            label="Plot columns from this table"
+            className="rho-view-notes-pop"
+            style={{ width: 260, padding: 10 }}
+            onClose={() => setPlotOpen(false)}
+          >
+              <div className="rho-view-notes-pop-head" style={{ padding: '0 0 8px' }}>
+                <strong>Scatter plot</strong>
+                <span>{tablePath?.split('/').at(-1) ?? 'Table'}</span>
+              </div>
+              <form
+                style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+                onSubmit={e => {
+                  e.preventDefault();
+                  if (!scatterComp || !props.onOpenBeside || !ref?.id || !ref?.version || !effectivePlotX || !effectivePlotY) return;
+                  props.onOpenBeside({
+                    component: 'rho.scatter',
+                    version: scatterComp.version,
+                    props: {
+                      title: `${effectivePlotY} vs ${effectivePlotX}`,
+                      x: effectivePlotX,
+                      y: effectivePlotY,
+                      ...(!tableData.entityKey && effectivePlotKey ? { keyColumn: effectivePlotKey } : {}),
+                    },
+                    bindings: { data: { id: ref.id, version: ref.version } },
+                  });
+                  setPlotOpen(false);
+                }}
+              >
+                {!tableData.entityKey && (
+                  <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12 }}>
+                    <span>Row key</span>
+                    <select value={effectivePlotKey} onChange={e => setPlotKey(e.target.value)}>
+                      {plotCandidates.keys.map(k => <option key={k} value={k}>{k}</option>)}
+                    </select>
+                  </label>
+                )}
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12 }}>
+                  <span>X axis</span>
+                  <select value={effectivePlotX} onChange={e => setPlotX(e.target.value)}>
+                    {plotCandidates.numeric.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </label>
+                <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12 }}>
+                  <span>Y axis</span>
+                  <select value={effectivePlotY} onChange={e => setPlotY(e.target.value)}>
+                    {plotCandidates.numeric.map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                </label>
+                <button type="submit" className="primary small-button" style={{ marginTop: 4 }}>Open scatter plot</button>
+              </form>
+          </AnchoredPopover>
+        </div>,
+        props.headerTarget,
+      )}
+      {props.active && props.headerTarget && !compareTarget && compareOptions.length > 0 && createPortal(
         <div ref={compareWrapRef} className="rho-view-notes-wrap">
           <button
             type="button"
-            className={'rho-view-notes-btn' + (compareTarget || compareOpen ? ' open has-open' : '')}
+            className={'rho-view-notes-btn' + (compareOpen ? ' open has-open' : '')}
+            aria-label="Compare table with…"
             aria-haspopup="menu"
             aria-expanded={compareOpen}
             disabled={compareBusy}
             title="Compare this table against an earlier version or sibling CSV"
-            onClick={() => {
-              if (compareTarget) { setCompareTarget(null); setCompareOpen(false); }
-              else setCompareOpen(v => !v);
-            }}
+            onClick={() => { setPlotOpen(false); setCompareOpen(v => !v); }}
           >
             <Icon name="table" size={12} />
-            <span>{compareBusy ? 'Loading…' : compareTarget ? 'Close diff' : 'Compare with…'}</span>
+            <span>{compareBusy ? 'Loading…' : 'Compare with…'}</span>
           </button>
-          {compareOpen && !compareTarget && (
-            <div className="rho-view-notes-pop" role="menu" aria-label="Compare table with">
+          <AnchoredPopover
+            open={compareOpen}
+            anchor={compareWrapRef.current}
+            placement="bottom-end"
+            role="menu"
+            label="Compare table with"
+            className="rho-view-notes-pop"
+            onClose={() => setCompareOpen(false)}
+          >
               <div className="rho-view-notes-pop-head">
                 <strong>Compare with</strong>
                 <span>{compareOptions.length}</span>
@@ -499,8 +611,7 @@ function Table(props: UiViewProps) {
                   </li>
                 ))}
               </ul>
-            </div>
-          )}
+          </AnchoredPopover>
         </div>,
         props.headerTarget,
       )}

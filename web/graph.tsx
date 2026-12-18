@@ -963,24 +963,13 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
             </li>)}</ul>
           </div>}
         </div>}
-        {quietLines.length > 0 && <button type="button" className={'small-button graph-quiet-btn' + (showQuiet ? ' open' : '')} aria-pressed={showQuiet} title={showQuiet ? 'Hide Q&A and terminal-only threads' : 'Show threads that changed no project files'} onClick={() => { touched.current = false; setShowQuiet(s => !s); }}>
-          <span>{quietLines.length} side</span>
+        {quietLines.length > 0 && <button type="button" className={'small-button graph-quiet-btn' + (showQuiet ? ' open' : '')} aria-pressed={showQuiet} title={showQuiet ? 'Hide read-only Q&A and terminal threads' : 'Show read-only threads that changed no project files'} onClick={() => { touched.current = false; setShowQuiet(s => !s); }}>
+          <span>{quietLines.length} read-only</span>
         </button>}
         {serverProj.graphReadSupported && <div className="graph-pop-wrap">
-          <button type="button" className={'small-button graph-agent-view-btn' + (drawer === 'agent' ? ' open' : '')} aria-expanded={drawer === 'agent'} title="See the exact compact graph overview that Agents read via graph.read" onClick={() => setDrawer(drawer === 'agent' ? null : 'agent')}>
+          <button type="button" className={'small-button graph-agent-view-btn' + (drawer === 'agent' ? ' open' : '')} aria-expanded={drawer === 'agent'} title="See the exact compact graph overview that Agents read via graph.read" onClick={() => { setAgentLensOpen(false); setDrawer(drawer === 'agent' ? null : 'agent'); }}>
             <Icon name="spark" size={13} /><span>Agent view</span>
           </button>
-          {drawer === 'agent' && <div className="graph-popover agent-popover" role="dialog" aria-label="Agent graph overview">
-            <div className="graph-popover-head">
-              <strong>Symmetric Agent view</strong>
-              <span className="agent-rev">{serverProj.revision ? `rev ${serverProj.revision}` : 'graph.read'}</span>
-              {agentOverview?.topology && <button type="button" className="text-button" onClick={() => { void navigator.clipboard?.writeText(agentOverview.topology).then(() => { setCopiedTopo(true); setTimeout(() => setCopiedTopo(false), 1600); }); }}>
-                <Icon name="copy" size={13} /><span>{copiedTopo ? 'Copied' : 'Copy'}</span>
-              </button>}
-            </div>
-            <p className="graph-popover-note">Agents query this same server-owned graph via <code>rho_graph_read</code> and <code>rho graph digest</code> without waking any session.</p>
-            <pre className="agent-topology">{agentOverview?.topology ?? 'Reading server graph topology…'}</pre>
-          </div>}
         </div>}
       </div>
       {open.size > 0 && <button className="small-button" onClick={() => { stored.current = true; touched.current = false; setSelected(null); setOpen(new Set()); }}>Collapse all</button>}
@@ -1033,7 +1022,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
         className={'small-button' + (agentLensOpen ? ' active' : '')}
         aria-pressed={agentLensOpen}
         title="Inspect the exact digest, Δ/K boundary, and high-density scan projection visible to the Agent"
-        onClick={() => setAgentLensOpen(open => !open)}
+        onClick={() => { setDrawer(null); setAgentLensOpen(open => !open); }}
       >
         <Icon name="eye" size={14} /> Agent Lens
       </button>
@@ -1041,19 +1030,35 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
         {following ? <><span className="pulse-dot" aria-hidden="true" />Following {agentNow.agent}</> : <><Icon name="follow" size={15} />Follow {agentNow.agent}</>}</button>}
     </GraphHead>
     {coverage}
-    {agentLensOpen && (
-      <AgentLensDrawer
-        client={client}
-        projectId={snapshot.project.id}
-        perspective={serverProj.perspective}
-        agentDigest={serverProj.agentDigest}
-        onClose={() => setAgentLensOpen(false)}
-      />
-    )}
     {graphProblem && <p className="inline-error graph-problem" role="alert">{graphProblem}</p>}
     <div className={'graph-body' + (target ? ' inspecting' : '')}>
       <div ref={canvas} className={'graph-canvas' + (focus ? ' focusing' : '') + (cursor !== null ? ' replaying' : '')} tabIndex={-1} onPointerDown={pan} onKeyDown={keys}
         onScroll={e => { const el = e.currentTarget, dx = el.scrollLeft, dy = el.scrollTop; if (!dx && !dy) return; el.scrollLeft = 0; el.scrollTop = 0; const v = viewNow.current; setView({ ...v, x: v.x - dx, y: v.y - dy }); }}>
+        {drawer === 'agent' && <div className="graph-popover agent-popover" style={{ top: 12, right: 12, zIndex: 35 }} role="dialog" aria-label="Agent graph overview" onPointerDown={e => e.stopPropagation()}>
+          <div className="graph-popover-head">
+            <strong>Symmetric Agent view</strong>
+            <span className="agent-rev">{serverProj.revision ? `rev ${serverProj.revision}` : 'graph.read'}</span>
+            {agentOverview?.topology && <button type="button" className="text-button" onClick={() => { void navigator.clipboard?.writeText(agentOverview.topology).then(() => { setCopiedTopo(true); setTimeout(() => setCopiedTopo(false), 1600); }); }}>
+              <Icon name="copy" size={13} /><span>{copiedTopo ? 'Copied' : 'Copy'}</span>
+            </button>}
+            <button type="button" className="icon-button" aria-label="Close Agent view" onClick={() => setDrawer(null)}>
+              <Icon name="close" size={14} />
+            </button>
+          </div>
+          <p className="graph-popover-note">Agents query this same server-owned graph via <code>rho_graph_read</code> and <code>rho graph digest</code> without waking any session.</p>
+          <pre className="agent-topology">{agentOverview?.topology ?? 'Reading server graph topology…'}</pre>
+        </div>}
+        {agentLensOpen && (
+          <div onPointerDown={e => e.stopPropagation()}>
+            <AgentLensDrawer
+              client={client}
+              projectId={snapshot.project.id}
+              perspective={serverProj.perspective}
+              agentDigest={serverProj.agentDigest}
+              onClose={() => setAgentLensOpen(false)}
+            />
+          </div>
+        )}
         {loading ? <div className="loading-state" role="status"><span className="loading-dot" /><span>Reading what was done…</span></div> : <>
           <div className={'graph-world' + (gliding ? ' gliding' : '')} data-zoom={near ? 'near' : 'far'} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, width: scene.width, height: scene.height, '--k': view.k } as CSSProperties}>
             {/* Layer 1: Inter-line flow wires sit BEHIND open frames so they never slice across open steps */}

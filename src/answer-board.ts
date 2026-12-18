@@ -45,7 +45,7 @@ export function answerBoard(graph: WorkGraph, turn: string, limits: typeof board
     if (!from || !to || to.kind !== 'file') continue;
     const made = (from.kind === 'question' && (e.label === 'wrote' || e.label === 'edited' || e.label === 'changed meanwhile' || e.label === 'reported result')) || (from.kind === 'run' && e.label === 'changed while it ran');
     // A file of no kind the project shows — an Agent's own settings, a cache — is no output of the work.
-    if (!made || !to.category) continue;
+    if (!made || !to.category || (to.path && /(?:^|\/)\.(?:claude|rho|codex|cursor|git|vscode)\//i.test(to.path))) continue;
     // A command's observed change says more about where a file came from than "the Agent wrote it".
     const known = outputs.get(to.id);
     if (!known || (from.kind === 'run' && known.edge.from === question.id)) outputs.set(to.id, { node: to, edge: e });

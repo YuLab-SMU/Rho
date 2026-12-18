@@ -81,10 +81,11 @@ button.board-live { min-height: 0; padding: 0; font-size: inherit; }
 .board-figure.loading, .board-table.loading, .board-outline.loading, .board-text.loading { display: block; height: 160px; border-radius: 6px; background: var(--color-well); }
 .board-figure.none { display: flex; align-items: center; justify-content: center; height: 120px; color: var(--color-meta); font-size: 12px; }
 .board-table-wrap { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.board-table-scroll { overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; }
+.board-table-scroll { overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; background: linear-gradient(to right, var(--color-surface) 24%, transparent), linear-gradient(to left, var(--color-surface) 24%, transparent), radial-gradient(farthest-side at 0 50%, rgba(15, 23, 20, .11), transparent), radial-gradient(farthest-side at 100% 50%, rgba(15, 23, 20, .11), transparent); background-position: left center, right center, left center, right center; background-repeat: no-repeat; background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%; background-attachment: local, local, scroll, scroll; }
 .board-table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; width: max-content; min-width: 100%; }
 .board-table th { position: sticky; top: 0; padding: 5px 12px 5px 0; text-align: left; font-weight: 600; color: var(--color-muted); border-bottom: 1px solid var(--color-hairline); white-space: nowrap; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; background: var(--color-surface); }
 .board-table td { padding: 4px 12px 4px 0; border-bottom: 1px solid var(--color-divider); white-space: nowrap; }
+.board-table th.num, .board-table td.num { text-align: right; font-variant-numeric: tabular-nums; padding-left: 8px; }
 .board-table-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .board-table-open { min-height: 0; padding: 1px 4px; font-size: 11.5px; font-weight: 500; color: var(--color-accent-strong); gap: 3px; }
 .board-table-wrap small, .board-outline small, .board-text small, .board-more { color: var(--color-meta); font-size: 11.5px; }

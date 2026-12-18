@@ -1650,7 +1650,7 @@ export class RhoService {
       }
       return page;
     }
-    if (method === 'data.plot') return owners.need('charts').plot(b.resource, b.x, b.y, b.maxPoints);
+    if (method === 'data.plot') return owners.need('charts').plot(b.resource, b.x, b.y, b.maxPoints, b.keyColumn);
     if (method === 'data.compare') return owners.need('tables').compare(b.left, b.right, b.options);
     if (['composition.apply', 'composition.undo', 'composition.delete', 'view.protection.set'].includes(method)) {
       if (method === 'composition.delete' && (await routing.read())?.compositionId === b.compositionId) {

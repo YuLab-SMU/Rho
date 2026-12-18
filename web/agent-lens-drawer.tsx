@@ -5,12 +5,12 @@ import { Icon } from './icons.js';
 
 const styles = `
 .rho-agent-lens {
-  position: fixed;
-  top: 56px;
-  right: 16px;
-  width: min(460px, calc(100vw - 32px));
-  max-height: calc(100vh - 80px);
-  z-index: 62;
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: min(420px, calc(100% - 24px));
+  max-height: calc(100% - 24px);
+  z-index: 35;
   display: flex;
   flex-direction: column;
   border-radius: 12px;

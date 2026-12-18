@@ -248,7 +248,10 @@ export function AnchoredPopover({
     </AnimatePresence>
   );
 
-  return portal && typeof document !== 'undefined' ? createPortal(content, document.body) : content;
+  const portalTarget = portal && typeof document !== 'undefined'
+    ? (anchor instanceof Element ? (anchor.closest('dialog[open]') ?? document.body) : document.body)
+    : null;
+  return portalTarget ? createPortal(content, portalTarget) : content;
 }
 
 // Small menus that open in place: a press outside closes them, and the arrows step through

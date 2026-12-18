@@ -417,10 +417,10 @@ button.tl-name:hover, button.tl-name:active { background: transparent; color: va
 .lg-toggle svg { transition: transform .16s; }
 .lg-toggle.open svg { transform: rotate(90deg); }
 .graph-node[data-selected] { border-color: var(--color-accent); box-shadow: 0 0 0 3px #1e6b5222; }
-.lg-facts, .lg-line-meta { display: flex; flex-wrap: wrap; gap: 0 5px; color: var(--color-meta); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.5; }
+.lg-facts, .lg-line-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; color: var(--color-meta); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.5; }
 .lg-facts span, .lg-line-meta span { white-space: nowrap; }
-.lg-facts span + span::before, .lg-line-meta span + span::before { content: '·'; margin-right: 5px; color: var(--color-meta); }
-.lg-facts span.bad, .lg-line-meta span.bad { color: var(--color-amber-text); }
+.lg-facts span:not(.bad) + span:not(.bad)::before, .lg-line-meta span:not(.bad) + span:not(.bad)::before { content: '·'; margin-right: 6px; color: var(--color-meta); }
+.lg-facts span.bad, .lg-line-meta span.bad { padding: 0 6px; border-radius: 999px; background: var(--color-amber-soft); color: var(--color-amber-text); font-size: 11px; font-weight: 550; }
 
 .lg-line { border-top: 2.5px solid var(--color-edge-flow); box-shadow: var(--color-shadow-sm); }
 .lg-line:hover { box-shadow: var(--color-shadow-md); }

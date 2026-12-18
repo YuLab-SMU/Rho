@@ -4723,7 +4723,7 @@ export interface DataCompareInput {
 export interface DataPageInput {
   filter?: {
     column: string;
-    op: 'eq' | 'lt' | 'gt' | 'isNull';
+    op: 'eq' | 'contains' | 'lt' | 'gt' | 'isNull';
     value?: string | number | boolean | null;
   };
   limit?: number;
@@ -4766,6 +4766,7 @@ export interface DataPageOutput {
  * via the `definition` "DataPlotInput".
  */
 export interface DataPlotInput {
+  keyColumn?: string;
   maxPoints?: number;
   projectId: string;
   resource: RhoSharedResource;

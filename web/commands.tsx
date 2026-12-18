@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { motion } from 'motion/react';
 import { Icon, type IconName } from './icons.js';
 import { useImeGuard } from './platform.js';
@@ -9,7 +9,17 @@ export interface CommandGroup { label: string; commands: Command[] }
 // Commands only: typing filters the list and never sends a question anywhere.
 export function CommandPalette({ groups, onRun }: { groups: CommandGroup[]; onRun: (command: Command) => void }) {
   const [query, setQuery] = useState(''), [active, setActive] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
   const ime = useImeGuard();
+  useLayoutEffect(() => {
+    const focusInput = () => {
+      if (typeof window !== 'undefined') window.focus();
+      inputRef.current?.focus({ preventScroll: true });
+    };
+    focusInput();
+    const raf = requestAnimationFrame(focusInput);
+    return () => cancelAnimationFrame(raf);
+  }, []);
   const words = query.trim().toLowerCase();
   const shown = groups.map(g => ({ ...g, commands: g.commands.filter(c => !words || (c.label + ' ' + (c.meta ?? '')).toLowerCase().includes(words)) })).filter(g => g.commands.length);
   const flat = shown.flatMap(g => g.commands), current = Math.min(active, flat.length - 1), selected = flat[current];
@@ -27,7 +37,7 @@ export function CommandPalette({ groups, onRun }: { groups: CommandGroup[]; onRu
   return <>
     <div className="command-filter">
       <Icon name="search" size={16} stroke={1.6} />
-      <input role="combobox" aria-label="Command" aria-expanded="true" aria-controls="command-list" aria-autocomplete="list" aria-activedescendant={selected ? 'command-' + selected.id : undefined}
+      <input ref={inputRef} autoFocus role="combobox" aria-label="Command" aria-expanded="true" aria-controls="command-list" aria-autocomplete="list" aria-activedescendant={selected ? 'command-' + selected.id : undefined}
         placeholder="Jump to a file, view, conversation or command…" value={query} onChange={e => { setQuery(e.target.value); setActive(0); }} {...ime.bind} onKeyDown={key} autoComplete="off" spellCheck={false} />
       <kbd>Esc</kbd>
     </div>

@@ -23,6 +23,12 @@ export function ReviewDialog({
       className="review-overlay"
       ref={dialog}
       aria-label={label}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          onClose();
+        }
+      }}
       onCancel={(e) => {
         e.preventDefault();
         onClose();

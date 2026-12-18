@@ -26,8 +26,10 @@ const date = (item: Entry) => new Date(observed(item)).toLocaleString('en', {
 });
 const caution = (claim: Claim) => {
   const files = claim.trace?.files ?? [];
-  if (files.some(f => f.later === 'unverified')) return 'File missing or unverified';
-  if (files.some(f => f.later)) return 'File changed since this note';
+  const unverified = files.filter(f => f.later === 'unverified').map(f => basename(f.path)).filter(Boolean);
+  if (unverified.length) return `${unverified.slice(0, 2).join(', ')} missing or unverified`;
+  const changed = files.filter(f => f.later).map(f => basename(f.path)).filter(Boolean);
+  if (changed.length) return `${changed.slice(0, 2).join(', ')}${changed.length > 2 ? ` +${changed.length - 2}` : ''} changed since this note`;
   return '';
 };
 

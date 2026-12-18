@@ -45,7 +45,7 @@ function TabName({ name }: { name: string }) {
   const dot = name.lastIndexOf('.'), ext = dot > 0 && name.length - dot <= 6 && !/\s/.test(name.slice(dot)) ? name.slice(dot) : '';
   return <span className="shell-tab-name" title={name}><span className="shell-tab-stem">{ext ? name.slice(0, dot) : name}</span>{ext && <span className="shell-tab-ext">{ext}</span>}</span>;
 }
-export const workspaceLimits = { minSplitPx: 640, readingColumnPx: 320 };
+export const workspaceLimits = { minSplitPx: 640, readingColumnPx: 260 };
 // The workspace shell: the owner's composition tree drawn as
 // splits and tab groups, owner views mounted within the rendering budget, and a slot for
 // what Rho adds above the work. It decides nothing about attention; useLive does.
@@ -253,9 +253,16 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     catch (error) { refusal(error); return false; }
   }
   // The recovery for a view this build cannot draw: the same binding in a view it can, as a
-  // new tab beside it. The original view and its reference stay where the Agent put them.
+  // new tab beside it (or split side-by-side for linked scatter plots on wide stages).
   async function openBeside(viewId: string, beside: { component: string; version: string; props: Record<string, unknown>; bindings: Record<string, unknown> }) {
-    const parent = treeNow()?.nodes.find(n => n.kind === 'group' && n.children?.includes(viewId));
+    const view = byId.get(viewId), now = treeNow();
+    if (beside.component === 'rho.scatter' && canSplit && view && now) {
+      const id = newId('view');
+      const ready = placeView(now, view, newId);
+      const next = ready && addBeside(ready, { id, kind: 'view', ...beside } as never, viewId, 'right', newId);
+      if (next && await writeLayout(next)) { show(id); return; }
+    }
+    const parent = now?.nodes.find(n => n.kind === 'group' && n.children?.includes(viewId));
     if (!parent) return;
     setLayoutProblem('');
     const id = newId('view');
@@ -1035,20 +1042,30 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     }
     return map;
   }, [presences, presence]);
+  const isViewDirty = (v: { bindings?: Record<string, unknown> }) => {
+    const docBinding = (v.bindings as Record<string, { kind?: string; documentId?: string }> | undefined)?.document;
+    if (docBinding?.kind !== 'live-document' || !docBinding.documentId) return false;
+    return !!snapshot.documents.find(d => d.id === docBinding.documentId)?.dirty;
+  };
   const render: TabRender = {
     focused, label: id => title(byId.get(id)!), container,
     icon: id => <Icon name={viewIcon(byId.get(id)!, snapshot)} size={14} stroke={2} />,
     name: id => {
+      const v = byId.get(id)!;
+      const dirty = isViewDirty(v);
       const items = presenceByView.get(id);
-      if (!items?.length) return title(byId.get(id)!);
-      return title(byId.get(id)!) + ', ' + (items.length === 1 ? `${items[0]!.agentName} ${items[0]!.verb}` : `${items.length} Agents active`);
+      const base = title(v) + (dirty ? ', unsaved changes' : '');
+      if (!items?.length) return base;
+      return base + ', ' + (items.length === 1 ? `${items[0]!.agentName} ${items[0]!.verb}` : `${items.length} Agents active`);
     },
     title: id => {
       const v = byId.get(id)!;
+      const dirty = isViewDirty(v);
       const items = presenceByView.get(id);
       return <>
         <Icon name={viewIcon(v, snapshot)} size={14} stroke={2} />
         <TabName name={title(v)} />
+        {dirty && <span className="shell-tab-dirty" title="Unsaved changes" aria-hidden="true" />}
         {items && items.length === 1 && (
           <span className={'agent-presence' + (items[0]!.live ? ' live' : '') + (items[0]!.warn ? ' warn' : '')} title={items[0]!.label}>
             {items[0]!.markName

@@ -85,8 +85,8 @@ function useRefocus<T extends HTMLElement>(blocked: boolean) {
   }, [blocked]);
   return pending;
 }
-export function Home({ client, projects, folder, focusRequest, onFocused, onOpened, onChoose, onRemove, onAccessEnded }: {
-  client: BrowserClient; projects: ProjectSummary[]; folder: Folder; focusRequest: boolean; onFocused: () => void;
+export function Home({ client, projects, folder, focusRequest, onFocused, createRequest = 0, onOpened, onChoose, onRemove, onAccessEnded }: {
+  client: BrowserClient; projects: ProjectSummary[]; folder: Folder; focusRequest: boolean; onFocused: () => void; createRequest?: number;
   onOpened: (project: ProjectSummary) => void; onChoose: (project: ProjectSummary) => void; onRemove?: (project: ProjectSummary) => void; onAccessEnded: () => void;
 }) {
   const [query, setQuery] = useState('');
@@ -96,6 +96,7 @@ export function Home({ client, projects, folder, focusRequest, onFocused, onOpen
   const refocus = useRefocus<HTMLElement>(picking);
   // "Open a project…" lands on the most recent project, or on Open folder when there is none.
   useEffect(() => { if (focusRequest) { (firstRow.current ?? openButton.current)?.focus(); onFocused(); } }, [focusRequest]);
+  useEffect(() => { if (createRequest > 0) setSheet(true); }, [createRequest]);
   async function pickFolder(from: HTMLElement | null) {
     if (picking) return;
     trigger.current = from; setFailure(''); setPicking(true);
@@ -120,6 +121,8 @@ export function Home({ client, projects, folder, focusRequest, onFocused, onOpen
         <h1>Your projects</h1>
         {projects.length > 0 && <div className="home-actions">{openFolder}{newProject}</div>}
       </header>
+      {picking && <p className="home-note" role="status">Choose a folder in the system window. Cancel to return here.</p>}
+      {failure && <p className="home-note" role="alert">{failure}</p>}
       {projects.length > 0 && <div className="home-toolbar">
         <div className="search-field project-search"><Icon name="search" size={17} stroke={1.7} /><input aria-label="Find a project" placeholder="Find a project…" value={query} onChange={e => setQuery(e.target.value)} /></div>
       </div>}
@@ -155,8 +158,6 @@ export function Home({ client, projects, folder, focusRequest, onFocused, onOpen
         <p>A project gathers the folders you work in.</p>
         <div className="home-actions">{newProject}{openFolder}</div>
       </div>}
-      {picking && <p className="home-note" role="status">Choose a folder in the system window. Cancel to return here.</p>}
-      {failure && <p className="home-note" role="alert">{failure}</p>}
     </div>
     {sheet && <ProjectSheet client={client} folder={folder} onOpened={onOpened} onAccessEnded={onAccessEnded} onClose={() => { setSheet(false); trigger.current?.focus(); }} />}
   </section>;
@@ -253,7 +254,7 @@ function ProjectSheet({ client, folder, onClose, onOpened, onAccessEnded }: {
     if (creation.current?.key !== key) creation.current = { key, changeId: crypto.randomUUID() };
     void attempt(() => client.call('project.create', { ...payload, changeId: creation.current!.changeId }), (_k, message) => ({ text: message }));
   }
-  return <dialog ref={dialog} className="sheet project-sheet" aria-labelledby="sheet-title" onKeyDown={trapTab}
+  return <dialog ref={dialog} className="sheet project-sheet" aria-labelledby="sheet-title" onKeyDown={e => { if (e.key === 'Escape' && !busy) { e.preventDefault(); dialog.current?.close(); return; } trapTab(e); }}
     onCancel={e => { if (busy) e.preventDefault(); }} onClose={onClose}
     onClick={e => { if (e.target === e.currentTarget && !busy) e.currentTarget.close(); }}>
     <form onSubmit={submit}>

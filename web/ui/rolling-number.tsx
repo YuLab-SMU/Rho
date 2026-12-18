@@ -1,17 +1,5 @@
 import type { CSSProperties } from 'react';
-import NumberFlow, { type Format } from '@number-flow/react';
-
-const canUseNumberFlow = typeof window !== 'undefined' && typeof customElements !== 'undefined';
-
-const rollTiming = {
-  duration: 360,
-  easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-};
-
-const fadeTiming = {
-  duration: 180,
-  easing: 'ease-out',
-};
+import type { Format } from '@number-flow/react';
 
 export interface RollingNumberProps {
   value: number;
@@ -24,9 +12,8 @@ export interface RollingNumberProps {
 }
 
 /**
- * Per-digit vertical rolling number powered by NumberFlow.
- * Only changing digits scroll up/down while unchanged digits stay locked in place.
- * Automatically honors prefers-reduced-motion and renders tabular numerals.
+ * Tabular numeric readout that stays immediately legible and accessible without
+ * shadow-DOM digit overlaps or empty textContent during layout transitions.
  */
 export function RollingNumber({
   value,
@@ -38,27 +25,10 @@ export function RollingNumber({
   style,
 }: RollingNumberProps) {
   if (!Number.isFinite(value)) return null;
-  if (!canUseNumberFlow) {
-    const formatted = new Intl.NumberFormat(locales, format).format(value);
-    return (
-      <span className={'rho-rolling-num' + (className ? ' ' + className : '')} style={style}>
-        {prefix}{formatted}{suffix}
-      </span>
-    );
-  }
+  const formatted = new Intl.NumberFormat(locales, format).format(value);
   return (
-    <NumberFlow
-      value={value}
-      format={format}
-      prefix={prefix}
-      suffix={suffix}
-      locales={locales}
-      className={'rho-rolling-num' + (className ? ' ' + className : '')}
-      style={style}
-      transformTiming={rollTiming}
-      spinTiming={rollTiming}
-      opacityTiming={fadeTiming}
-      respectMotionPreference
-    />
+    <span className={'rho-rolling-num' + (className ? ' ' + className : '')} style={{ fontVariantNumeric: 'tabular-nums', ...style }}>
+      {prefix}{formatted}{suffix}
+    </span>
   );
 }

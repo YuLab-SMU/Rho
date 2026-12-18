@@ -204,7 +204,7 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
                           title={item.displayPath}
                           onClick={() => chooseLocal(item.id)}
                         >
-                          {item.id === selectedLocal?.id && <motion.span layoutId="installed-skills-active-bar" className="skills-row-bar" transition={springs.snappy} aria-hidden="true" />}
+                          {item.id === selectedLocal?.id && <span className="skills-row-bar" aria-hidden="true" />}
                           <span className="skills-row-head">
                             <strong>{item.name}</strong>
                             <span className="skills-row-layer">{item.scope === 'project' ? 'Project' : item.system ? 'Built-in' : localAgentLabel(item.agents[0] ?? 'agents')}</span>
@@ -228,6 +228,9 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
                 client={client}
                 projectId={projectId}
                 item={selectedLocal}
+                projectMatch={selectedLocal.scope === 'project' ? skills.find(s => s.name === selectedLocal.name) ?? null : null}
+                onOpenProjectSkill={name => { setTabChoice('project'); choose(name); }}
+                onPath={onPath}
                 onBack={() => setShowingLocal(false)}
                 onUseSkill={onUseSkill && (selected => { setShowingLocal(true); onUseSkill(selected); })}
               />
@@ -279,12 +282,13 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
   </section>;
 }
 
-function InstalledSkillDetail({ client, projectId, item, onBack, onUseSkill }: {
-  client: BrowserClient; projectId: string; item: LocalSkillItem; onBack: () => void; onUseSkill?: (name: string) => void;
+function InstalledSkillDetail({ client, projectId, item, projectMatch, onOpenProjectSkill, onPath, onBack, onUseSkill }: {
+  client: BrowserClient; projectId: string; item: LocalSkillItem; projectMatch?: Summary | null; onOpenProjectSkill?: (name: string) => void; onPath?: (path: string) => void; onBack: () => void; onUseSkill?: (name: string) => void;
 }) {
   const [read, setRead] = useState<LocalRead | null>(null);
   const [loading, setLoading] = useState(true);
   const [problem, setProblem] = useState('');
+  const projectStatus = projectMatch ? skillStatus(!!projectMatch.outside, projectMatch.last ?? null) : null;
 
   const load = () => {
     setLoading(true);
@@ -314,16 +318,31 @@ function InstalledSkillDetail({ client, projectId, item, onBack, onUseSkill }: {
               {item.scope === 'project' ? 'Project skill' : 'Installed locally'}
             </span>
             {item.agents.map(a => <span key={a} className="skills-identity-state">{localAgentLabel(a)}</span>)}
+            {projectStatus && <span className={'skills-status-badge tone-' + projectStatus.tone} title={projectStatus.label}>{projectStatus.label}</span>}
           </div>
           <h2 id="skill-title">{item.name}</h2>
           {item.description && <p>{item.description}</p>}
         </div>
-        {onUseSkill && (
-          <button type="button" className="primary small-button" title="Insert into the draft without sending" onClick={() => onUseSkill(item.name)}>
-            <Icon name="chat" size={14} />Use in chat
-          </button>
-        )}
+        <div className="skills-head-links">
+          {onUseSkill && (
+            <button type="button" className="primary small-button" title="Insert into the draft without sending" onClick={() => onUseSkill(item.name)}>
+              <Icon name="chat" size={14} />Use in chat
+            </button>
+          )}
+          {projectMatch && onPath && (
+            <button type="button" className="small-button" onClick={() => onPath(skillPath(projectMatch.name))} title={skillPath(projectMatch.name)}>
+              <Icon name="document" size={14} />Edit the file
+            </button>
+          )}
+        </div>
       </header>
+      {projectStatus?.tone === 'outside' && projectMatch && (
+        <div className="skills-banner tone-outside" role="status">
+          <Icon name="info" size={14} />
+          <span>This project skill was written outside Rho and has no recorded review.</span>
+          {onOpenProjectSkill && <button type="button" className="small-button skills-review-btn" onClick={() => onOpenProjectSkill(projectMatch.name)}>Review in Project Conventions</button>}
+        </div>
+      )}
       <section className="skills-identity" aria-label="Skill locations">
         <dl className="skills-metadata">
           <dt>Invoke in chat</dt>
@@ -367,7 +386,7 @@ function SkillRow({ skill, current, author, onChoose }: { skill: Summary; curren
   const last = skill.last;
   const status = skill.version === null && !skill.problem ? null : skillStatus(!!skill.outside, last);
   return <button className="skills-row" aria-current={current ? 'true' : undefined} onClick={onChoose} title={skillPath(skill.name)}>
-    {current && <motion.span layoutId="project-skills-active-bar" className="skills-row-bar" transition={springs.snappy} aria-hidden="true" />}
+    {current && <span className="skills-row-bar" aria-hidden="true" />}
     <span className="skills-row-head">
       <strong>{skillTitle(skill.name)}</strong>
       {status && <span className={'skills-status-badge tone-' + status.tone} title={status.label}>{status.shortLabel}</span>}

@@ -213,7 +213,7 @@ function SkillOverview({ items, selected, onSelect, visibleLayers = Object.keys(
 
 function SkillRow({ item, current, showLayer, onChoose }: { item: UnifiedSkill; current: boolean; showLayer: boolean; onChoose: () => void }) {
   return <button className={'skills-row layer-' + item.layer} aria-current={current ? 'true' : undefined} onClick={onChoose} title={item.source}>
-    {current && <motion.span layoutId="rho-skills-active-bar" className="skills-row-bar" transition={springs.snappy} aria-hidden="true" />}
+    {current && <span className="skills-row-bar" aria-hidden="true" />}
     <span className="skills-row-head">
       <span className={'skills-row-icon layer-' + item.layer} aria-hidden="true"><Icon name={layerIcons[item.layer]} size={13} /></span>
       <strong>{item.title}</strong>
