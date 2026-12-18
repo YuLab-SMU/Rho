@@ -108,9 +108,26 @@ test('commands typed in a terminal are recorded with who typed them, for the per
   const { terminal } = await call('console.terminal.open', { cols: 80, rows: 20 }), terminalId = terminal.terminalId;
   await as('console.terminal.screen', { terminalId, after: 0, waitMs: windows ? 25000 : 8000 });
   const cursor = (await admin.call('observation.snapshot', { projectId: p.id })).cursor;
-  const typed = async (who, data) => who('console.terminal.screen', { terminalId, after: (await who('console.terminal.write', { terminalId, data })).offset, waitMs: 8000 });
-  await typed(call, 'echo mine\r');
-  await typed(as, 'ls no-such-file\r');
+  // A quiet screen can precede the shell's exit marker. Send once and
+  // wait for this terminal's new record, including its retained output.
+  let previous;
+  const typed = async (who, command) => {
+    await who('console.terminal.write', { terminalId, data: command + '\r' });
+    for (const end = Date.now() + 8000; ;) {
+      const [latest] = (await who('console.terminal.commands', { limit: 1 })).commands;
+      if (latest && latest.commandId !== previous && latest.state !== 'running') {
+        assert.equal(latest.terminalId, terminalId);
+        assert.equal(latest.command, command);
+        assert.equal(latest.state, 'exited');
+        previous = latest.commandId;
+        return;
+      }
+      assert.ok(Date.now() < end, 'No settled terminal record for ' + command);
+      await new Promise(resolve => setTimeout(resolve, 100));
+    }
+  };
+  await typed(call, 'echo mine');
+  await typed(as, 'ls no-such-file');
   const { commands } = await as('console.terminal.commands', { limit: 5 });
   assert.deepEqual(commands.map(c => [c.command, c.by, c.state, c.exit, c.cwd]), [['ls no-such-file', [connection.principal ?? commands[0].by[0]], 'exited', commands[0].exit, ''], ['echo mine', ['browser:local'], 'exited', 0, '']]);
   assert.match(commands[0].by[0], /^agent:/); assert.notEqual(commands[0].exit, 0); assert.match(commands[0].output, /no-such-file/);
@@ -118,7 +135,7 @@ test('commands typed in a terminal are recorded with who typed them, for the per
   assert.deepEqual((await call('console.terminal.commands')).commands.map(c => c.commandId), commands.map(c => c.commandId), 'the person reads the same record');
   assert.deepEqual((await as('console.terminal.commands', { limit: 1, offset: 1 })).commands.map(c => c.command), ['echo mine']);
   // What one printed past the start its record holds is read in pages.
-  await typed(as, 'seq 1 5000\r');
+  await typed(as, 'seq 1 5000');
   const [long] = (await as('console.terminal.commands', { limit: 1 })).commands;
   assert.equal(long.command, 'seq 1 5000'); assert.equal(long.stored, true); assert.ok(long.outputBytes > Buffer.byteLength(long.output));
   const page = await as('console.terminal.output', { commandId: long.commandId, maxChars: 1000 });

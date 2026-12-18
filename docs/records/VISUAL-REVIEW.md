@@ -44,6 +44,23 @@ we saw the selection at 690 and 422 px. We checked light and dark themes
 and reduced motion. This exercise tests the interface with controlled
 events. It does not measure human usability or model behavior.
 
+Stepping through Replay showed the input, Commands and then the export
+stack before the report appeared. Returning to Now kept the last sheet
+shown during replay. It did not restore the original manual selection.
+
+### Terminal records during the Studio checks
+
+In the [first Windows run](https://github.com/YuLab-SMU/Rho/actions/runs/50309795365/attempts/1)
+the terminal test expected retained output before it saw the stored flag.
+The [retry](https://github.com/YuLab-SMU/Rho/actions/runs/50309795365/attempts/2)
+caught a command still running when the test expected it to have exited.
+A quiet terminal screen only describes recent output. The test now sends
+each command once and waits up to eight seconds for the next command record
+to settle. It checks the terminal, command and exit state before checking
+attribution, saved output and pagination. An unknown result fails the test.
+Both terminal tests passed in three consecutive local runs. The application
+and terminal implementation were unchanged in this follow-up.
+
 ## Motion when Studio opens a view
 
 On 2026-12-18 we recorded Studio in Chromium while a controlled ACP peer
