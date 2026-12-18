@@ -1,4 +1,23 @@
 import { toolActivity, type ConversationTurn } from './conversation-presentation.js';
+import type { PanelSelection } from './ui-context.js';
+import type { GraphTurn } from './work-graph.js';
+
+// Keep the actual words and their timestamps. Tool inputs and output are
+// not speech. Callers pass the turns visible at the replay cursor.
+export interface StudioMessage { key: string; at: number; author: string; text: string; prompt: boolean; selection?: PanelSelection }
+export function studioMessages(turns: readonly GraphTurn[]): StudioMessage[] {
+  const result: StudioMessage[] = [];
+  for (const { turn, agent, terminal, person, conversationId } of turns) {
+    if (terminal || person) continue;
+    const key = conversationId + '/' + turn.id;
+    if (turn.text.trim()) result.push({ key, at: time(turn.sentAt), author: 'You', prompt: true, text: turn.text.trim(), selection: turn.uiContext?.panelSelection });
+    turn.steps.forEach((step, index) => {
+      if (step.kind !== 'text' || !step.text?.trim() || notice(step.text)) return;
+      result.push({ key: key + '/' + index, at: time(step.at), author: agent, prompt: false, text: step.text.trim() });
+    });
+  }
+  return result.filter(item => Number.isFinite(item.at)).sort((a, b) => a.at - b.at);
+}
 
 // A message's work in the parts a person would tell it in. The Agent's own words between its
 // steps ("Now I'll write the analysis script…") open a part and name it; before any words the

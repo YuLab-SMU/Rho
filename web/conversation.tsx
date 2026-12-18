@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { BrowserApiError, type BrowserClient, type WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
+import type { PanelDraft } from './studio-panel.js';
+import { SelectedItems } from './studio-panel.js';
 import type { UiLocation } from '../src/ui-context.js';
 import { agentTurnLimit, activitySummary, conversationBlocks, currentPlanEntry, durationText, shortPath, stepDuration, type Activity, type AgentAction, type Block } from '../src/conversation-presentation.js';
 import { projectName } from './home.js';
@@ -216,7 +218,7 @@ function TurnView({ turn, running, observation, projectRoot, conversationId, res
   const placeLabel = turn.uiContext?.workspace ? studioPlaceLabel(turn.uiContext.workspace, conversationId, resolveConversationTitle) : null;
   const tccBlocked = !running && hasMacOsTccDenial(turn);
   return <li className={'turn ' + turn.state}>
-    <div className="turn-person"><p data-user-text=""><UserPromptText text={turn.text} /></p>{placeLabel && <small className="turn-place" title={placeLabel}>{placeLabel}</small>}{figureNote(turn.uiContext?.figureSelection)}</div>
+    <div className="turn-person"><p data-user-text=""><UserPromptText text={turn.text} /></p>{placeLabel && <small className="turn-place" title={placeLabel}>{placeLabel}</small>}{figureNote(turn.uiContext?.figureSelection)}{turn.uiContext?.panelSelection && <SelectedItems selection={turn.uiContext.panelSelection} />}</div>
     {(work.length > 0 || choices.length > 0) && <details className="turn-work" open={open} onToggle={event => { const next = event.currentTarget.open; if (next !== open) setShown(next); }}>
       <summary><span className="turn-work-label">{running ? 'Working' : 'Worked'}</span>{said && <span className="turn-work-said">{said}</span>}</summary>
       <div className="turn-work-body">
@@ -402,7 +404,7 @@ function figureNote(brief: any) {
   const where = brief.plot !== undefined ? `plot ${brief.plot}${brief.cell ? ' of cell ' + brief.cell : ''}` : `${brief.path ?? 'a saved figure'}${brief.cell ? ', saved by cell ' + brief.cell : ''}`;
   return <small className="turn-place">{brief.unavailable ? 'A figure selection that could not be read' : `${brief.count} selected mark${brief.count === 1 ? '' : 's'} · ${where}`}</small>;
 }
-export function AgentConversation({ snapshot, client, uiContext, notesTitles, attachment, onDetach, selectedId, onSelected, onOpen, onSent, onStarted, onClose, onAll, onShown, tasksBeside = false, replayOf, replayAt: replaying = null, onNow, sessions, onPath, insertSkill, onInsertedSkill }: {
+export function AgentConversation({ snapshot, client, uiContext, panelDraft, removePanel, notesTitles, attachment, onDetach, selectedId, onSelected, onOpen, onSent, onStarted, onClose, onAll, onShown, tasksBeside = false, replayOf, replayAt: replaying = null, onNow, sessions, onPath, insertSkill, onInsertedSkill }: {
   snapshot: WorkspaceSnapshot; client: BrowserClient; selectedId?: string | null; onSelected?: () => void; onOpen?: (id: string | null) => void;
   notesTitles?: ReadonlyMap<string, string>;
   // The conversation on show, said whenever it changes and null when the panel goes; and whether the
@@ -412,6 +414,8 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
   // Every Agent session in the project folder (agent.sessions.list), and opening a file it names.
   sessions?: ExternalSummary[]; onPath?: (path: string) => void;
   uiContext?: UiLocation;
+  panelDraft?: PanelDraft | null;
+  removePanel?: (draft: PanelDraft) => void;
   // Marks selected in a figure that go with the next message (uiContext names them), and dropping them.
   attachment?: { label: string; count: number } | null; onDetach?: () => void;
   // A skill chosen on the Skills page ("Use in chat") to insert into the composer.
@@ -419,6 +423,7 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
 }) {
   const projectId = snapshot.project.id, openKey = 'rho.conversation.open.v1:' + projectId;
   const [openId, setOpenId] = useState<string | null>(() => selectedId ? (selectedId === 'new' ? null : selectedId) : stored(openKey));
+  const panel = openId && openId === panelDraft?.conversationId ? panelDraft : null;
   const draftKey = 'rho.conversation.draft.v1:' + projectId + ':' + (openId ?? 'new'), pendingKey = 'rho.conversation.pending.v1:' + projectId;
   const [draft, setDraft] = useState(() => stored(draftKey) ?? '');
   const [pending, setPending] = useState<Pending | null>(() => { try { return JSON.parse(stored(pendingKey) ?? 'null'); } catch { return null; } });
@@ -527,6 +532,7 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
         : await client.call('conversation.send', { projectId, conversationId: next.conversationId!, changeId: next.changeId, text: next.text, ...(next.uiContext ? { uiContext: next.uiContext } : {}), ...(next.continuationOf ? { continuationOf: next.continuationOf } : {}) });
       setPending(null); store(pendingKey, null);
       if (!next.continuationOf) { store(draftKey, null); setDraft(''); }
+      if (panel && next.uiContext?.panelSelection === panel.selection) removePanel?.(panel);
       onStarted?.(reply.conversation.conversationId);
       if (next.kind === 'start') { if (next.continue) store('rho.conversation.draft.v1:' + projectId + ':' + next.continue.session, null); open(reply.conversation.conversationId); }
       else setRead(current => current && current.conversation.conversationId === reply.conversation.conversationId ? { ...current, conversation: reply.conversation, turns: [...current.turns.filter(t => t.id !== reply.turn.id), reply.turn] } : current);
@@ -540,7 +546,8 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
   const useContextFork = Boolean(sessionOpen && session && (!session.continueWith || handoff));
   function send() {
     const text = draft.trim() ? draft : '';
-    if (!text) return;
+    if (!text || panel?.problem) return;
+    const location = panel?.selection && uiContext ? { ...uiContext, panelSelection: panel.selection } : uiContext;
     setFollowing(true); setUnseen(false); onSent?.();
     void deliver(sessionOpen
       ? {
@@ -553,7 +560,7 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
             ? { session: openId!, copy: true, mode: 'context-fork' }
             : { session: openId!, copy, mode: 'native' },
         }
-      : openId ? { kind: 'send', conversationId: openId, changeId: 'm-' + crypto.randomUUID(), text, uiContext } : { kind: 'start', changeId: 'm-' + crypto.randomUUID(), text, uiContext });
+      : openId ? { kind: 'send', conversationId: openId, changeId: 'm-' + crypto.randomUUID(), text, uiContext: location } : { kind: 'start', changeId: 'm-' + crypto.randomUUID(), text, uiContext });
     if (attachment) onDetach?.();
   }
   function continueWork(turn: Turn) {
@@ -614,7 +621,7 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
   const others = outside ? outside.turns.filter(t => sessionOpen || (!covered.has(t.id) && Date.parse(t.at) > firstShown)).flatMap(t => { const shown = externalTurnAt(t, replayAt); return shown ? [shown] : []; }) : [];
   const items: Array<{ at: number; rho?: Turn; outside?: SessionTurn }> = [...(turns ?? []).map(t => ({ at: Date.parse(t.sentAt), rho: t })), ...others.map(t => ({ at: Date.parse(t.at), outside: t }))].sort((a, b) => a.at - b.at);
   const blocked = sessionOpen && (!session || (!useContextFork && !!session.open && !copy));
-  const canSend = !busy && !waiting && !!draft.trim() && !blocked;
+  const canSend = !panel?.problem && !busy && !waiting && !!draft.trim() && !blocked;
   const targetAgent = targetAgentFromBackend(
     sessionOpen
       ? (useContextFork ? { backend: settings.backend } : { producer: session?.producer })
@@ -738,6 +745,10 @@ export function AgentConversation({ snapshot, client, uiContext, notesTitles, at
             if (refocus) input.current?.focus({ preventScroll: true });
           }}
         />
+        {panel && <div className="panel-attachment">
+          {panel.selection ? <SelectedItems selection={panel.selection} /> : <span role="alert">{panel.problem}</span>}
+          <button className="icon-button" type="button" aria-label="Remove panel selection" title="Remove panel selection" onClick={() => removePanel?.(panel)}><Icon name="close" size={13} /></button>
+        </div>}
         {attachment && <div className="composer-attachment" role="status" title="These marks and their rows go with your next message"><Icon name="chart" size={14} /><span>{attachment.label}</span>
           <button type="button" className="icon-button" aria-label="Don't send the selected marks" title="Don't send the selected marks" onClick={onDetach}><Icon name="close" size={13} /></button></div>}
         <label htmlFor="conversation-input" className="visually-hidden">{openId ? 'Message ' + agentName : 'Start a conversation'}</label>

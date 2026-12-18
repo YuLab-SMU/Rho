@@ -77,3 +77,10 @@ li:hover > .file-copy, .file-copy:focus-visible { opacity: 1; color: var(--color
 .files-thumb-img { width: 100%; aspect-ratio: 4 / 3; border-radius: 5px; overflow: hidden; background: var(--color-well); display: grid; place-items: center; color: var(--color-meta); }
 .files-thumb-img img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .files-thumb-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; width: 100%; }
+
+.files-row:has(+ .file-text) { padding-right: 68px; }
+.file-text {
+  position: absolute; top: 2px; right: 28px; min-height: 22px; padding: 0 5px; font-size: 11.5px;
+  border: none; background: transparent; color: var(--color-muted);
+}
+.file-text:hover, .file-text:focus-visible { color: var(--color-accent-strong); background: var(--color-accent-soft); }

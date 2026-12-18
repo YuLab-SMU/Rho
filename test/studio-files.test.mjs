@@ -1,0 +1,61 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { expect } from '@playwright/test';
+import { RhoService } from '../dist/server.js';
+import { CheckedClient } from './checked-client.mjs';
+import { launchCaptureBrowser } from '../dist/capture/browser.js';
+
+test('Views scrolls once and Files opens the original text of tables beyond the preview limit', async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-table-text-')));
+  const service = new RhoService({ root, stateDir: path.join(root, 'state'), example: false, coreBinary: '/missing', rscript: '/missing' });
+  let browser;
+  try {
+    try { ({ browser } = await launchCaptureBrowser('auto')); }
+    catch { return t.skip('No local Chromium/Chrome binary available'); }
+    const dir = path.join(root, 'Tables');
+    await fs.mkdir(dir);
+    const wide = Array.from({ length: 300 }, (_, i) => '列' + i).join('\t') + '\n';
+    const long = 'a'.repeat(65535) + '尾部';
+    await fs.writeFile(path.join(dir, 'wide.tsv'), wide);
+    await fs.writeFile(path.join(dir, 'long.tsv'), long);
+    await fs.writeFile(path.join(dir, 'empty.tsv'), '');
+    await service.start();
+    const client = new CheckedClient({ url: service.url, token: service.adminToken });
+    const project = await client.call('project.open', { path: 'Tables' });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 760 } });
+    page.setDefaultTimeout(10000);
+    await page.goto(service.url + '/#project=' + project.id + '&page=studio&workspace=workspace&panel=none');
+    await page.getByText('Views', { exact: true }).first().click();
+    const menu = page.locator('.topbar-open-pop');
+    await menu.locator('.page-add-more-toggle').click();
+    await expect(menu.getByText('Sessions', { exact: true })).toBeVisible();
+    assert.deepEqual(await menu.evaluate(el => [el, ...el.querySelectorAll('*')].filter(node =>
+      node.scrollHeight > node.clientHeight + 1 && ['auto', 'scroll'].includes(getComputedStyle(node).overflowY)
+    ).map(node => node.className)), ['page-add']);
+    await page.keyboard.press('Escape');
+    await page.getByText('Files', { exact: true }).first().click();
+    await expect(page.getByRole('button', { name: 'Open wide.tsv as text' })).toBeVisible();
+    await page.getByText('wide.tsv', { exact: true }).first().click();
+    const text = page.locator('.table-text'), pageText = text.locator('pre');
+    await expect(text).toContainText('256 columns');
+    await expect(pageText).toHaveText(wide);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Open empty.tsv as text' }).click();
+    await expect(text).toContainText('This file is empty.');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Open long.tsv as text' }).click();
+    const start = await pageText.textContent();
+    await text.getByText('Next', { exact: true }).click();
+    await expect(pageText).toHaveText('尾部');
+    assert.equal(start + await pageText.textContent(), long);
+    await text.getByText('Previous', { exact: true }).click();
+    await expect(pageText).toHaveText(start);
+  } finally {
+    await browser?.close();
+    await service.close({ stopSessions: true });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});

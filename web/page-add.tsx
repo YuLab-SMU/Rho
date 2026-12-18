@@ -24,7 +24,7 @@ export function PageAdd({ sources, notebook, sessions = 'unavailable', variables
     : undefined;
   // A choice made from a menu closes it.
   const chose = (run: () => void) => (event: MouseEvent<HTMLButtonElement>) => { event.currentTarget.closest('details')?.removeAttribute('open'); run(); };
-  const hasSecondaryTools = Boolean(onSessionView) && [sessions, variables, plots, flow, servers].some(state => state !== 'unavailable');
+  const toolCount = [sessions, variables, plots, flow, servers].filter(state => state !== 'unavailable').length;
   return <div className="page-add">
     {sources && <label className="search-field page-add-search"><Icon name="search" size={16} /><input type="search" aria-label="Find file in workspace" value={query} onChange={e => filter(e.target.value)} onKeyDown={e => {
       if (e.key === 'Enter' && firstMatch) {
@@ -38,20 +38,20 @@ export function PageAdd({ sources, notebook, sessions = 'unavailable', variables
       <Icon name="code" size={17} /><span><strong>{notebook === 'present' ? 'New notebook' : 'Notebook'}</strong><small>{notebook === 'present' ? 'Another notebook, with R and Python sessions of its own' : 'Cells in R and Python sessions of its own'}</small></span>
     </button>}
     {files !== 'unavailable' && onTool && <button className="page-add-notebook" onClick={chose(() => onTool('files'))}>
-      <Icon name="folder" size={17} /><span><strong>Files</strong><small>{files === 'present' ? 'On this page' : 'The project folders; a file opens beside them'}</small></span>
+      <Icon name="folder" size={17} /><span><strong>Files</strong><small>{files === 'present' ? 'On this page' : 'Browse project folders and open files in an adjacent pane'}</small></span>
     </button>}
     {commands !== 'unavailable' && onTool && <button className="page-add-notebook" onClick={chose(() => onTool('console'))}>
       <Icon name="prompt" size={17} /><span><strong>{commands === 'present' ? 'New terminal' : 'Terminal'}</strong><small>{commands === 'present' ? 'Another shell in the project folder' : 'Your shell in the project folder, and the commands the Agent ran'}</small></span>
     </button>}
-    {hasSecondaryTools && onSessionView && <div className="page-add-more">
+    {toolCount > 0 && onSessionView && <div className="page-add-more">
       <button type="button" className="page-add-more-toggle" aria-expanded={moreOpen} onClick={() => setMoreOpen(open => !open)}>
         <Icon name="chevron" size={13} stroke={2} />
         <span>More tools</span>
-        <small>Sessions, Variables, Plots…</small>
+        <small>{toolCount}</small>
       </button>
       {moreOpen && <div className="page-add-more-group">
         {sessions !== 'unavailable' && <button className="page-add-notebook" onClick={chose(() => onSessionView('sessions'))}>
-          <Icon name="monitor" size={17} /><span><strong>Sessions</strong><small>{sessions === 'present' ? 'On this page' : 'The R and Python processes: where each runs, its state, Interrupt and Stop'}</small></span>
+          <Icon name="monitor" size={17} /><span><strong>Sessions</strong><small>{sessions === 'present' ? 'On this page' : 'Monitor, interrupt, or stop local and remote R and Python sessions'}</small></span>
         </button>}
         {variables !== 'unavailable' && <button className="page-add-notebook" onClick={chose(() => onSessionView('variables'))}>
           <Icon name="list" size={17} /><span><strong>Variables</strong><small>{variables === 'present' ? 'On this page' : 'What the live sessions hold, each value a click away'}</small></span>
@@ -60,7 +60,7 @@ export function PageAdd({ sources, notebook, sessions = 'unavailable', variables
           <Icon name="chart" size={17} /><span><strong>Plots</strong><small>{plots === 'present' ? 'On this page' : 'What the live sessions draw, the newest first'}</small></span>
         </button>}
         {flow !== 'unavailable' && <button className="page-add-notebook" onClick={chose(() => onSessionView('flow'))}>
-          <Icon name="workflow" size={17} /><span><strong>Data flow</strong><small>{flow === 'present' ? 'On this page' : 'How each value was made: what each cell read and made'}</small></span>
+          <Icon name="workflow" size={17} /><span><strong>Data flow</strong><small>{flow === 'present' ? 'On this page' : 'Trace the inputs and outputs of each notebook cell'}</small></span>
         </button>}
         {servers !== 'unavailable' && <button className="page-add-notebook" onClick={chose(() => onSessionView('servers'))}>
           <Icon name="server" size={17} /><span><strong>Servers</strong><small>{servers === 'present' ? 'On this page' : 'Run R and Python on a server you reach with ssh, and look at its files'}</small></span>

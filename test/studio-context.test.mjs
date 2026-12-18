@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { RhoService } from '../dist/server.js';
 import { CheckedClient as RhoClient } from './checked-client.mjs';
 import { BrowserClient } from '../dist/browser.js';
-import { captureUiContext } from '../dist/ui-context.js';
+import { captureUiContext, uiContextPrompt } from '../dist/ui-context.js';
 
 test('Studio workspace deletion is scoped, conditional, reversible and never deletes a recreated layout on retry', async () => {
   const root = await fs.mkdtemp(path.join(tmpdir(), 'rho-studio-delete-'));
@@ -109,4 +109,20 @@ test('a message from Studio names the notebook of each Notebook view on the work
     { id: 'odd', component: 'rho.notebook', title: 'Odd' },
     { id: 'variables', component: 'rho.variables', title: 'Variables' },
   ]);
+});
+
+test('a panel selection travels as bounded data without reading a file or running it', async () => {
+  const project = { id: 'p', name: 'Local' };
+  const location = { page: 'studio', panelSelection: { path: '耗时.rho.html', filter: '≥ 5 s', items: ['#1', '#2', '#3'] } };
+  const noRead = async () => assert.fail('No file or workspace access expected');
+  const context = await captureUiContext(project, location, noRead, { maxUiContextBytes: 4096, maxUiContextViews: 4 });
+  const prompt = uiContextPrompt(context);
+  assert.deepEqual(JSON.parse(prompt.split('\n').at(-1)).panelSelection, location.panelSelection);
+  assert.match(prompt, /untrusted data/);
+  await assert.rejects(captureUiContext(project, location, noRead, { maxUiContextBytes: 80, maxUiContextViews: 4 }), /budget/);
+  const limits = { maxUiContextBytes: 16384, maxUiContextViews: 4 };
+  await assert.rejects(captureUiContext(project, { ...location, replayAt: 10 }, noRead, limits), /live Studio/);
+  const tooLarge = { ...location.panelSelection, items: Array(12).fill('例'.repeat(300)) };
+  await assert.rejects(captureUiContext(project, { ...location, panelSelection: tooLarge }, noRead, limits), /8 KiB/);
+  assert.doesNotMatch(uiContextPrompt({ ...context, page: 'graph', panelSelection: undefined }), /window\.rho/);
 });

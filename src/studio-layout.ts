@@ -113,7 +113,7 @@ export function studioRows(files: StudioFile[], graph: WorkGraph, firstRun: numb
     const folder = file.path.slice(0, file.path.lastIndexOf('/') + 1);
     const key = JSON.stringify([source?.turn, folder, file.role, row.suffix]);
     const last = stacks.get(key), run = source?.run ?? '';
-    if (row.suffix && last && !(run && last.run && run !== last.run)) {
+    if (row.suffix && !/\.rho\.html$/i.test(row.key) && last && !(run && last.run && run !== last.run)) {
       const previous = last.row.files.at(-1)!.first;
       const nearby = row.first - previous <= concurrentMs;
       const consecutive = last.row === result.at(-1) && run === last.run &&

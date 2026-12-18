@@ -2,9 +2,11 @@ const Reviews = lazy(() => import('./review.js'));
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
-import { BrowserClient, type BrowserConnection, type BrowserProcessReport, type ProjectSummary, type WorkspaceSnapshot } from '../src/browser.js';
+import { BrowserApiError, BrowserClient, type BrowserConnection, type BrowserProcessReport, type ProjectSummary, type WorkspaceSnapshot } from '../src/browser.js';
 import { Home, projectName as name, trapTab } from './home.js';
 import { storeAgentTab, storedAgentTab, type AgentTab } from './agent-tab.js';
+import { TableText, type TextRequest } from './table-text.js';
+import { PanelContext, type PanelDraft } from './studio-panel.js';
 import type { UiLocation } from '../src/ui-context.js';
 import { fileIcon, ProjectNavigation, sourceLabels, type PlaceRow, type Section, type SourceRow } from './project.js';
 import { sourceItems, tablePath, sourceRowOrder, useProjectFiles, type SourceItem } from './sources.js';
@@ -116,13 +118,17 @@ function parseAddress(hash = location.hash): HashAddress {
   };
 }
 // Addresses identify retained records, never credentials or an instruction to run work.
-function address(projectId?: string | null, conversationId?: string | null) {
+function address(projectId?: string | null, conversationId?: string | null, conversationStudio = false) {
   const url = new URL(location.href);
   const fragment = new URLSearchParams(url.hash.slice(1));
   if (projectId) fragment.set('project', projectId);
   else {
     fragment.delete('project'); fragment.delete('page'); fragment.delete('workspace');
     fragment.delete('panel'); fragment.delete('replayAt');
+  }
+  if (conversationStudio) {
+    fragment.set('page', 'studio');
+    for (const field of ['workspace', 'view', 'replayAt']) fragment.delete(field);
   }
   if (projectId && conversationId) fragment.set('conversation', conversationId); else fragment.delete('conversation');
   url.hash = fragment.toString();
@@ -188,9 +194,11 @@ function App() {
   const agentOpen = side === 'agent', notesOpen = side === 'notes';
   const setAgentOpen = (next: boolean | ((open: boolean) => boolean)) => setSide(now => (typeof next === 'function' ? next(now === 'agent') : next) ? 'agent' : now === 'agent' ? null : now);
   const showNotes = (open: boolean) => setSide(now => open ? 'notes' : now === 'notes' ? null : now);
-  // Marks the person selected in a figure and asked about: they go with the next message.
+  const [tableText, setTableText] = useState<(TextRequest & { projectId: string }) | null>(null);
+  const [panelDraft, setPanelDraft] = useState<PanelDraft | null>(null);
+  // Marks the person selected in a figure go with the next message.
   const [figureAsk, setFigureAsk] = useState<FigureAsk | null>(null);
-  useEffect(() => setFigureAsk(null), [project?.id]);
+  useEffect(() => { setFigureAsk(null); setPanelDraft(null); setTableText(null); }, [project?.id]);
   const [selectedConversation, setSelectedConversation] = useState<string | null>(null);
   // The conversation the Agent panel shows, which the sidebar marks among the tasks; and which of
   // the Agent page's two lists shows, each of which has a row of its own in the sidebar.
@@ -538,7 +546,12 @@ function App() {
         layout(placed.compositionId, placed);
       }
     },
-      error => setNotice(path + ' · ' + (error instanceof Error ? error.message : 'It could not be opened.'), snapshot.project.id));
+      error => {
+        if (request !== fileNavigation.current || current.current?.id !== snapshot.project.id) return;
+        if (typeof target === 'string' && tablePath(path) && error instanceof BrowserApiError && ['invalid', 'limit'].includes(error.error.kind)) {
+          setTableText({ projectId: snapshot.project.id, path, problem: error.message });
+        } else setNotice(path + ' · ' + (error instanceof Error ? error.message : 'It could not be opened.'), snapshot.project.id);
+      });
   }
   async function openPluginInStudio(pluginId: string, entryId?: string, initialSource?: string) {
     if (!snapshot || !client || !arrangeable) return;
@@ -791,7 +804,8 @@ function App() {
     }
     setReplay(r => ({ ...r, at: null, playing: false }));
   }, [shownProcess]);
-  const files = useProjectFiles(client, project && screen !== 'home' ? project.id : undefined, snapshot?.cursor);
+  const files = useProjectFiles(client, project && screen !== 'home' ? project.id : undefined, snapshot?.cursor,
+    !!shownProcess && !!snapshot?.conversations?.some(c => c.conversationId === shownProcess && c.state === 'running'));
   // The live sessions' values have a place in Sources wherever this tab may read the sessions.
   const readsValues = !!snapshot?.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
   const values = useLiveValues(client, project && screen !== 'home' ? project.id : undefined, snapshot?.cursor, readsValues);
@@ -1368,7 +1382,7 @@ function App() {
     const res = boundResource(view, snapshot.resources);
     return (res?.provenance as { originalPath?: string } | undefined)?.originalPath ?? res?.path ?? null;
   }, [studioOpen, composition, snapshot, openView]);
-  const studioTools: StudioTools = { files, sources, filesFilter, setFilesFilter, open: target => openIn(sharedWorkspace(), target), conversation: openConversation, consoleTurn, activePath: activeStudioPath };
+  const studioTools: StudioTools = { files, sources, filesFilter, setFilesFilter, openText: request => project && setTableText({ ...request, projectId: project.id }), open: target => openIn(sharedWorkspace(), target), conversation: openConversation, consoleTurn, activePath: activeStudioPath };
   // The tasks are on screen beside the panel: the sidebar is, and it shows this project.
   const tasksListed = !narrow && navigation && !!inProject && screen !== 'plugins';
   // A conversation's own header holds its title, the recent conversations and Close.
@@ -1379,7 +1393,15 @@ function App() {
   const agentContents = <>
     {(link || !snapshot) && <div className="drawer-heading"><h2>Agent</h2><button className="icon-button" aria-label="Close Agent" onClick={closeAgent}><Icon name="close" size={18} /></button></div>}
     {snapshot && (link ? <Suspense fallback={<Loading text="Opening Agent panel…" />}><AgentRequest key={snapshot.project.id} snapshot={snapshot} principalId={connection.principalId ?? 'local'} /></Suspense>
-      : <Suspense fallback={<Loading text="Opening Agent panel…" />}><AgentConversation key={snapshot.project.id} snapshot={snapshot} client={client} uiContext={uiContext} notesTitles={notes.titles} attachment={figureAsk} onDetach={() => setFigureAsk(null)} selectedId={selectedConversation} onSelected={() => setSelectedConversation(null)} onOpen={id => address(snapshot.project.id, id)} onSent={() => { if (!studioOpen) follow(undefined, false); }} onStarted={id => { if (shownProcess) follow(id, true); }}
+      : <Suspense fallback={<Loading text="Opening Agent panel…" />}><AgentConversation key={snapshot.project.id} snapshot={snapshot} client={client} uiContext={uiContext}
+        panelDraft={shownProcess && replay.at === null && panelDraft?.projectId === snapshot.project.id && panelDraft.conversationId === shownProcess ? panelDraft : null}
+        removePanel={sent => setPanelDraft(current => current === sent ? null : current)}
+        notesTitles={notes.titles} attachment={figureAsk} onDetach={() => setFigureAsk(null)} selectedId={selectedConversation} onSelected={() => setSelectedConversation(null)} onOpen={id => address(snapshot.project.id, id)} onSent={() => { if (!studioOpen) follow(undefined, false); }} onStarted={id => {
+          if (shownProcess || (studioOpen && !composition?.views.length)) {
+            address(snapshot.project.id, id, true);
+            follow(id, true);
+          }
+        }}
         replayOf={processConversation(shownId)} replayAt={studioOpen ? replay.at : null} onNow={() => setReplay(r => ({ ...r, at: null, playing: false }))}
         onClose={closeAgent} onAll={() => { showAgentPage('conversations'); if (narrow) setAgentOpen(false); }} onShown={setPanelConversation} tasksBeside={tasksListed} sessions={externalConversations.sessions} onPath={showPath} insertSkill={chatSkillInsert} onInsertedSkill={() => setChatSkillInsert(null)} /></Suspense>)}
     <div ref={setAgentSlot} className="agent-slot" />
@@ -1476,13 +1498,15 @@ function App() {
     lines: deepLinkFocus.lines,
     revisionKey: `${appPage}:${shownId}:${composition?.version ?? 0}:${side ?? 'none'}:${replay.at ?? 'now'}:${chrome}:${companionWindowId ?? ''}:${windowLayoutKey}:${deepLinkFocus.view ?? ''}:${deepLinkFocus.note ?? ''}:${deepLinkFocus.lines ?? ''}`,
   });
-  return <ExternalConversationsContext.Provider value={snapshot && !link ? { projectId: snapshot.project.id, value: externalConversations } : null}><ShellContext.Provider value={shell}><StudioToolsContext.Provider value={studioTools}><StudioCollabContext.Provider value={studioCollab}><div className="application"
+  return <ExternalConversationsContext.Provider value={snapshot && !link ? { projectId: snapshot.project.id, value: externalConversations } : null}><ShellContext.Provider value={shell}><PanelContext.Provider value={setPanelDraft}><StudioToolsContext.Provider value={studioTools}><StudioCollabContext.Provider value={studioCollab}><div className="application"
     data-rho-phase={phase} data-rho-screen={screen} data-rho-page={appPage} data-rho-project-id={project?.id ?? ''}
     data-rho-snapshot-loaded={snapshot && snapshot.project.id === project?.id ? 'true' : 'false'}
     data-rho-composition-id={studioOpen ? shownId : ''}
     data-rho-composition-version={studioOpen && composition ? String(composition.version) : ''}
     data-rho-replay-at={studioOpen && replay.at !== null ? String(replay.at) : ''}
     data-rho-chrome={chrome}>
+    {tableText && client && tableText.projectId === snapshot?.project.id &&
+      <TableText client={client} projectId={tableText.projectId} request={tableText} close={() => setTableText(null)} />}
     <a className="skip-link" href="#main">Skip to workspace</a>
     <div className="app-body">
       {!stageChrome && !narrow && navigation && <aside className="project-nav" aria-label={inProject ? sidebarName : 'Navigation'}>{navigationContents}</aside>}
@@ -1745,7 +1769,7 @@ function App() {
     <dialog ref={confirmDialog} className="confirm" aria-labelledby="disconnect-title" aria-describedby="disconnect-body" onCancel={() => setConfirming(false)} onClose={() => { setConfirming(false); confirmReturn.current?.focus(); }}>
       <h2 id="disconnect-title">Use this machine's access?</h2><p id="disconnect-body">This tab stops using its link and keeps working as this machine. Open projects, unsaved edits and running work are unchanged.</p><div className="dialog-actions"><button onClick={() => setConfirming(false)}>Cancel</button><button className="danger" onClick={() => useLocalAccess('This tab now uses this machine.')}>Use this machine</button></div>
     </dialog>
-  </div></StudioCollabContext.Provider></StudioToolsContext.Provider></ShellContext.Provider></ExternalConversationsContext.Provider>;
+  </div></StudioCollabContext.Provider></StudioToolsContext.Provider></PanelContext.Provider></ShellContext.Provider></ExternalConversationsContext.Provider>;
 }
 // The newest thing the Agent reported doing, in the words the Agent panel uses.
 // Paths inside the project read as the project names them.

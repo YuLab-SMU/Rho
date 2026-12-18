@@ -283,6 +283,10 @@ inspect what happened. The application gives those actions direct places:
   beside the prompt switches language, as the one under the notebook form's new cell does. A click in the transcript puts the keyboard in the prompt. A Studio view
   saves its form with the page (`props.form`). A
   Notebook placed under a script by running one of its lines starts as a console.
+- **Text** in Files opens CSV, TSV and TAB files as read-only UTF-8 text.
+  In a table header it reads the displayed resource version. Use Previous
+  and Next to page through large files. Snapshot and read limits still apply.
+  A missing or overly wide header opens text with the reason.
 - **Explore in R or Python** sits in the header of a table view (`.csv`, `.tsv`, also
   gzipped) and of an R or Python script, on the answer board's tables and on the file
   page. A table opens on the person's workspace with the page's Notebook beside it, or
@@ -481,6 +485,9 @@ inspect what happened. The application gives those actions direct places:
   when the project has sessions or the panel shows them; below 768 px they are a sheet
   over the page. The notes take no place in a conversation's Studio layout.
   With no saved arrangement, **By time** shows windows in order of first appearance.
+  The person's request and the Agent's own updates appear between windows.
+  Expand a selection to see what went with a message. A new conversation
+  started in an empty Studio follows the work automatically.
   Each file keeps its place through edits. Commands and Notebook each appear once.
   Click a window title to fold it or drag its lower corner to change its height.
   A batch of similar files shares a window. Click the count to see the filenames
@@ -506,10 +513,11 @@ inspect what happened. The application gives those actions direct places:
   by role once more, and each group's + lists the work's closed views to open one there.
   Studio opens on the work going on now, else the
   Studio last open, else the newest conversation's. The person's workspace is shared with
-  the Agent: nothing opens there by itself. Sending a message from another page follows
-  the turn on the Overview's board; sent from Studio, it leaves the person where they
-  are (a new conversation started from a conversation's Studio opens its own), and
-  the topbar's Agent chip, pressed in Studio, opens the running conversation's Studio. The tab of an open file the Agent last
+  the Agent. Sending a message keeps an occupied workspace in place. An empty
+  workspace or a conversation's Studio follows the conversation receiving the
+  message. On the Overview the board follows the turn. Pressing the topbar's
+  Agent chip in Studio opens the running conversation's Studio.
+  The tab of an open file the Agent last
   named says Reading, Edited, Ran…, and the topbar names the Agent's newest action on
   every project page. Files open from the board, the Graph and Sources.
   Eight views render at once: those on screen, then the most recently shown, then the
@@ -788,6 +796,19 @@ and builds the time view with `studioRows`. The list in `web/studio-flow.tsx`
 opens only the front file of a stack near the viewport. The shell supplies the
 same view owners across layouts. Tabs and Split use `studioTree`. A saved
 arrangement takes precedence and accepts new views through `studioMerge`.
+
+In a conversation's Studio, ask the Agent to make an interactive panel for the
+current task. It can write a self-contained `*.rho.html` file in the project
+root. From a filter or selection event the page can call
+`window.rho?.select(items, filter)` synchronously. Each string in `items`
+identifies a selected item. The optional filter describes the current choice.
+Send an empty list to clear it. A draft holds at most 64 labels of up to
+320 characters each, a filter of up to 240 characters and 8 KiB in total.
+Narrow an oversized selection or remove the attachment before sending.
+The page has no send operation. The person can inspect or remove the
+selection before sending it with the next message. The host treats these
+labels as untrusted data. A regular HTML page or a replay has no selection port.
+
 `src/project-notes.ts` reads the notes' sections and session markers (`notesSections`,
 `sessionTitles`, bounded by `notesLimits`) and writes the instructions a session is
 given; `web/project-notes.tsx` keeps the notes' one buffer open for the project, saves the

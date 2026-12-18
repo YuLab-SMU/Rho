@@ -67,7 +67,7 @@ async function walk(client: BrowserClient, projectId: string, signal: AbortSigna
 
 // One bounded walk when the project opens, and again after its records change, no more
 // often than every few seconds. A failed walk keeps the last result and says so.
-export function useProjectFiles(client: BrowserClient, projectId: string | undefined, cursor: number | undefined): ProjectFiles {
+export function useProjectFiles(client: BrowserClient, projectId: string | undefined, cursor: number | undefined, liveStudio = false): ProjectFiles {
   const [state, setState] = useState<Omit<ProjectFiles, 'refresh'>>({ files: [], truncated: false, reading: false, problem: '', readAt: 0 });
   const [request, setRequest] = useState(0);
   const last = useRef(0), timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -78,6 +78,30 @@ export function useProjectFiles(client: BrowserClient, projectId: string | undef
     setState({ files: [], truncated: false, reading: false, problem: '', readAt: 0 });
     last.current = 0;
   }, [projectId]);
+  // The full walk stops at its budget. In an active Studio keep observing
+  // just the root, where a new panel can appear between two Agent updates.
+  useEffect(() => {
+    if (!projectId || !liveStudio || !state.truncated) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function readRoot(id: string) {
+      try {
+        const listing = await client.call('project.entries', { projectId: id }, controller.signal);
+        if (controller.signal.aborted || listing.truncated) return;
+        const root = listing.entries.filter(e => !e.hidden && e.kind === 'file').map(e => ({ ...e, category: kindOf(e.path) }));
+        setState(current => {
+          const known = current.files.filter(f => !f.path.includes('/'));
+          if (known.length === root.length && known.every((f, i) => f.path === root[i].path && f.modifiedAt === root[i].modifiedAt && f.bytes === root[i].bytes)) return current;
+          return { ...current, readAt: Date.now(), files: [...root, ...current.files.filter(f => f.path.includes('/'))].slice(0, walkLimits.maxFiles) };
+        });
+      } catch { /* Keep the last bounded listing. */ }
+      finally {
+        if (!controller.signal.aborted) timer = setTimeout(() => readRoot(id), 5000);
+      }
+    }
+    void readRoot(projectId);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [client, projectId, liveStudio, state.truncated]);
   // Changes arrive several times a second while an Agent works; the walk follows at most every 5 s.
   // Once a large project hits walk limits (`truncated: true`), skip automatic cursor-driven re-walks
   // so 50k+ directories do not burn disk I/O every 5 s; explicit `refresh()` still re-walks on demand.

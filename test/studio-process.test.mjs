@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildWorkGraph } from '../dist/work-graph.js';
 import { turnAt, turnsAt } from '../dist/replay.js';
-import { chapters } from '../dist/studio-chapters.js';
+import { chapters, studioMessages } from '../dist/studio-chapters.js';
 import { studioAt, studioFiles, studioIds, studioMerge, studioRows, studioTree } from '../dist/studio-layout.js';
 
 const root = '/work/project';
@@ -47,6 +47,21 @@ function work() {
   return turn;
 }
 const graphOf = turns => buildWorkGraph({ turns: turns.map(turn => ({ conversationId: 'c1', conversationTitle: 'Swarming', agent: 'Claude Code', turn })), files, project: { root }, kindOf, now: ms(90) });
+
+test('messages between windows use the words known at that time, without command output or provider notices', () => {
+  const turn = work();
+  turn.uiContext = { panelSelection: { path: 'options.rho.html', items: ['first', 'third'] } };
+  const turns = [{ conversationId: 'c1', agent: 'Codex', turn }];
+  const messages = studioMessages(turnsAt(turns, ms(20)));
+  assert.deepEqual(messages[0].selection, turn.uiContext.panelSelection);
+  assert.equal(messages[1].selection, undefined);
+  assert.deepEqual(messages.map(m => [m.author, m.at, m.text]), [
+    ['You', ms(0), turn.text], ['Codex', ms(12), turn.steps[4].text],
+  ]);
+  assert.equal(studioMessages(turns).at(-1).text, turn.steps.at(-1).text);
+  assert.equal(studioMessages(turnsAt(turns, ms(2))).length, 1);
+  assert.deepEqual(studioMessages([{ ...turns[0], terminal: true }]), []);
+});
 
 test('a replay cuts the record at one moment: later steps, versions and changes are absent and a step still going has no result', () => {
   const turn = work();

@@ -3629,14 +3629,14 @@
       ],
       "type": "object"
     },
-    "decideOutput_5c6884ab": {
+    "decideOutput_266d4db4": {
       "additionalProperties": true,
       "properties": {
         "conversation": {
           "$ref": "shared.json#/definitions/conversation_0c3b11ed"
         },
         "turn": {
-          "$ref": "shared.json#/definitions/turn_113c1261"
+          "$ref": "shared.json#/definitions/turn_98d060b1"
         }
       },
       "required": [
@@ -6916,6 +6916,35 @@
         "plugins",
         "processes"
       ]
+    },
+    "panelSelection_384ed16e": {
+      "additionalProperties": false,
+      "properties": {
+        "filter": {
+          "maxLength": 240,
+          "type": "string"
+        },
+        "items": {
+          "items": {
+            "maxLength": 320,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 64,
+          "minItems": 1,
+          "type": "array"
+        },
+        "path": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "items"
+      ],
+      "type": "object"
     },
     "participants_8de0a453": {
       "items": {
@@ -10847,7 +10876,7 @@
       ],
       "type": "object"
     },
-    "turn_113c1261": {
+    "turn_98d060b1": {
       "additionalProperties": true,
       "properties": {
         "by": {
@@ -11821,6 +11850,9 @@
               "minLength": 1,
               "type": "string"
             },
+            "panelSelection": {
+              "$ref": "shared.json#/definitions/panelSelection_384ed16e"
+            },
             "path": {
               "maxLength": 1024,
               "minLength": 1,
@@ -12005,7 +12037,7 @@
         }
       ]
     },
-    "uiContext_1c8d7c46": {
+    "uiContext_919652b5": {
       "additionalProperties": false,
       "properties": {
         "compositionId": {
@@ -12023,6 +12055,9 @@
           "maxLength": 64,
           "minLength": 1,
           "type": "string"
+        },
+        "panelSelection": {
+          "$ref": "shared.json#/definitions/panelSelection_384ed16e"
         },
         "path": {
           "maxLength": 1024,

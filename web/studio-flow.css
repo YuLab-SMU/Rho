@@ -16,22 +16,30 @@
   background: var(--color-surface-subtle); padding: 16px 18px 28px 12px;
   container: flow / inline-size;
 }
-.flow-window {
+:is(.flow-window, .flow-message) {
   position: relative; padding-left: 86px; isolation: isolate;
   animation: flow-arrive var(--dur-normal) var(--ease-out-expo);
 }
-.flow-window + .flow-window { margin-top: 18px; }
+.studio-flow > * + * { margin-top: 18px; }
+.flow-message p {
+  margin: 0; max-width: 78ch; padding: 9px 4px; font-size: 14px; line-height: 1.65;
+  color: var(--color-ink); overflow-wrap: anywhere; white-space: pre-line;
+}
+.flow-message p > strong:first-child { color: var(--color-accent-strong); margin-right: 10px; font-size: 12px; }
+.flow-message[data-prompt] p > strong:first-child { color: var(--color-muted); }
+.flow-message .text-button { margin-left: 6px; font-size: 12px; }
+.flow-message:not([data-prompt])::after { background: var(--color-accent); }
 .flow-window[data-stack] { margin-bottom: 26px; }
-.flow-window > time {
+:is(.flow-window, .flow-message) > time {
   position: absolute; left: 0; top: 12px; line-height: 16px;
   font-size: 11px; color: var(--color-muted); font-variant-numeric: tabular-nums;
 }
-.flow-window:not(:last-child)::before {
+:is(.flow-window, .flow-message):not(:last-child)::before {
   content: ''; position: absolute; top: 20px; bottom: -38px; left: 66px;
   border-left: 1px solid var(--color-hairline-strong);
 }
 .flow-window[data-stack]::before { bottom: -46px; }
-.flow-window::after {
+:is(.flow-window, .flow-message)::after {
   content: ''; position: absolute; top: 16px; left: 62px; width: 9px; height: 9px;
   background: var(--color-meta); border-radius: 50%; box-shadow: 0 0 0 3px var(--color-surface-subtle);
 }
@@ -84,15 +92,26 @@
   to { opacity: 1; transform: none; }
 }
 @container flow (width < 660px) {
-  .flow-window { padding-left: 0; }
-  .flow-window::before, .flow-window::after { display: none; }
-  .flow-window > time { position: static; display: block; margin: 0 0 4px 4px; }
+  :is(.flow-window, .flow-message) { padding-left: 0; }
+  :is(.flow-window, .flow-message)::before, :is(.flow-window, .flow-message)::after { display: none; }
+  :is(.flow-window, .flow-message) > time { position: static; display: block; margin: 0 0 4px 4px; }
 }
 @container flow (width < 420px) {
   .flow-heading { flex-wrap: wrap; }
   .flow-stack { margin: 0 0 2px 6px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .flow-window, .flow-body > .shell-panel { animation: none; }
+  :is(.flow-window, .flow-message), .flow-body > .shell-panel { animation: none; }
   .flow-title > svg { transition: none; }
+}
+
+.flow-heading > .shell-header-slot {
+  container-type: normal; width: max-content; flex: none; border: 0; min-height: 0;
+  padding: 0; margin-left: 6px; height: 26px;
+}
+.flow-body[data-kind=panel] { height: clamp(470px, 64vh, 740px); }
+.flow-interactive {
+  color: var(--color-accent); background: var(--color-accent-soft); border-radius: 6px;
+  padding: 4px 9px; margin-left: auto; font-size: 12px; font-weight: 500;
+  display: flex; align-items: center; gap: 6px;
 }

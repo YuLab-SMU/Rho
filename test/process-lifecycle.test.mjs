@@ -8,7 +8,7 @@ import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { KernelHost, inspectKernelLeases, stopDetachedKernelLease } from '@rho-workspace/plugin-kernel';
 import { classifyOsCommand, inspectRhoProcesses, pruneRhoProcesses, verifyProcessIdentity } from '../dist/processes.js';
-import { ensureFoundationPaths, foundationPaths, registerFoundationProcess } from '../dist/foundation.js';
+import { ensureFoundationPaths, foundationPaths, listFoundationProcesses, registerFoundationProcess } from '../dist/foundation.js';
 import { RhoClient } from '../dist/client.js';
 import { BrowserClient } from '../dist/browser.js';
 
@@ -136,6 +136,13 @@ test('rho ps tracks service + supervised kernel, restart --if-stale reloads stal
     keptLease = leases[0];
 
     // 2. Verify `rho ps --json --no-os-scan` sees both healthy service and healthy kernel-supervisor.
+    // The kernel publishes its lease before the service finishes the asynchronous
+    // registry write. Wait for that exact supervisor before checking the CLI.
+    const deadline = Date.now() + 5000;
+    while (!(await listFoundationProcesses(f.paths)).some(record => record.pid === keptLease.supervisorPid)) {
+      assert.ok(Date.now() < deadline, 'the service registered its kernel supervisor within five seconds');
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
     const ps1 = await runRho(['ps', '--json', '--no-os-scan'], f.env);
     assert.equal(ps1.code, 0, ps1.stderr);
     const report1 = JSON.parse(ps1.stdout);

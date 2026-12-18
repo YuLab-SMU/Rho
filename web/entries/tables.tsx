@@ -1,5 +1,6 @@
 import { tablePath as isTablePath } from '../sources.js';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { StudioToolsContext } from '../studio-tools-context.js';
+import { useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   TableCardBody,
@@ -53,6 +54,7 @@ function notePreviewText(thread: any, agentInfo: (p: string) => { name: string }
 }
 
 function Table(props: UiViewProps) {
+  const tools = useContext(StudioToolsContext);
   const linkedFigure = useActiveFigureSelection(props.projectId);
   const collab = useStudioCollab();
   const ref = props.view.bindings.data as { id?: string; version?: string } | undefined;
@@ -496,6 +498,9 @@ function Table(props: UiViewProps) {
         />
         )}
       </div>
+      {props.active && props.headerTarget && !compareTarget && tools && tablePath && isTablePath(tablePath) && ref?.id && ref.version && createPortal(
+        <button type="button" className="rho-view-notes-btn" title="Read the exact table version as text"
+          onClick={() => tools.openText({ path: tablePath, resource: { id: ref.id!, version: ref.version! } })}>Text</button>, props.headerTarget)}
       {props.active && props.headerTarget && !compareTarget && canPlot && createPortal(
         <div ref={plotWrapRef} className="rho-view-notes-wrap">
           <button

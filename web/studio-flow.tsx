@@ -1,8 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { StudioMessage } from '../src/studio-chapters.js';
 import { studioIds, type StudioFile, type StudioRow } from '../src/studio-layout.js';
 import { studioViewId } from './process-context.js';
+import { inlineNodes } from './markdown.js';
+import { inlineMarkdown } from '../src/agent-markdown.js';
 import { Icon } from './icons.js';
 import { tablePath } from './sources.js';
+import { isStudioPanel, SelectedItems } from './studio-panel.js';
 import { clock } from './timeline-kinds.js';
 import { Slot, type TabRender } from './shell/regions.js';
 import './studio-flow.css';
@@ -11,6 +15,8 @@ interface WindowRow extends StudioRow {
   id: string; file?: StudioFile; near: boolean; folded: boolean;
 }
 export interface Flow {
+  messages: StudioMessage[];
+  following: boolean;
   rows: WindowRow[];
   jump?: { id: string };
   available: Set<string>;
@@ -75,7 +81,7 @@ export function StudioFlow({ flow, render, headerRef }: { flow: Flow; render: Ta
       }
       flow.observe(new Set(near));
     }, { root: element, rootMargin: '100px 0px' });
-    for (const row of element.children) observer.observe(row);
+    for (const row of element.querySelectorAll(':scope > [data-row]')) observer.observe(row);
     return () => observer.disconnect();
   }, [keys, flow.observe]);
   const target = flow.jump && flow.rows.find(row => row.id === flow.jump!.id);
@@ -86,10 +92,33 @@ export function StudioFlow({ flow, render, headerRef }: { flow: Flow; render: Ta
     if (!row) return;
     reveal(list, row);
   }, [flow.jump, target?.key, target?.folded]);
+  const latest = flow.messages.at(-1);
+  const lastKey = latest && latest.at >= (flow.rows.at(-1)?.first ?? 0) ? latest.key : undefined;
+  useLayoutEffect(() => {
+    const list = root.current, last = list?.lastElementChild;
+    if (flow.following && lastKey && list && last?.matches('.flow-message')) reveal(list, last);
+  }, [flow.following, lastKey]);
+  const entries = [...flow.rows, ...flow.messages].sort((a, b) =>
+    ('at' in a ? a.at : a.first) - ('at' in b ? b.at : b.first) || Number('at' in b) - Number('at' in a));
   return <div ref={root} className="studio-flow" role="region" aria-label="Windows by first appearance"
     onWheel={flow.pause} onTouchMove={flow.pause} onPointerDown={flow.pause} onKeyDownCapture={flow.pause}>
-    {flow.rows.map(row => <WindowCard key={row.key} {...{ row, flow, render, headerRef }} />)}
+    {entries.map(row => 'at' in row
+      ? <FlowMessage key={'message:' + row.key} message={row} />
+      : <WindowCard key={row.key} {...{ row, flow, render, headerRef }} />)}
   </div>;
+}
+
+export function FlowMessage({ message }: { message: StudioMessage }) {
+  const [open, setOpen] = useState(false);
+  const words = Array.from(message.text.slice(0, 482));
+  const long = words.length > 240;
+  return <article className="flow-message" data-prompt={message.prompt || undefined}>
+    <time dateTime={new Date(message.at).toISOString()}>{clock(message.at, true)}</time>
+    <p><strong>{message.author}</strong>{inlineNodes(inlineMarkdown(open || !long ? message.text : words.slice(0, 240).join('') + '…'))}
+      {long && <button type="button" className="text-button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Less' : 'More'}</button>}
+    </p>
+    {message.selection && <SelectedItems selection={message.selection} />}
+  </article>;
 }
 
 function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Flow; render: TabRender; headerRef: HeaderRef }) {
@@ -109,6 +138,7 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
   const base = useId(), ready = flow.available.has(row.id);
   const count = row.files.length, stack = count > 1;
   const index = row.file ? row.files.indexOf(row.file) : 0;
+  const panel = !!row.file && isStudioPanel(row.file.path);
   const title = row.file?.title ?? (row.id === studioIds.console ? 'Commands' : 'Notebook');
   const pick = (file: StudioFile) => {
     if (list) button.current?.focus({ preventScroll: true });
@@ -125,6 +155,8 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
           <Icon name="chevron" size={13} />
           <span id={base + '-name'}>{ready ? render.title(row.id) : title}</span>
         </button>
+        {panel && <span className="flow-interactive"><Icon name="layout" size={13}/>Interactive</span>}
+        {panel && ready && <div className="shell-header-slot" ref={headerRef('time:' + row.id)} />}
         {stack && <div className="flow-stack">
           <button ref={button} aria-expanded={list} aria-controls={list ? base + '-files' : undefined} onClick={() => setList(!list)}>
             <svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
@@ -143,9 +175,9 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
         {row.files.map(file => <button key={file.path} title={file.path} aria-pressed={file === row.file}
           onClick={() => pick(file)}>{file.title}</button>)}
       </div>}
-      <div className="flow-body" id={base} hidden={row.folded} data-kind={row.file && tablePath(row.file.path) ? 'table' : row.suffix === 'json' ? 'json' : row.file?.role ?? row.id}>
+      <div className="flow-body" id={base} hidden={row.folded} data-kind={panel ? 'panel' : row.file && tablePath(row.file.path) ? 'table' : row.suffix === 'json' ? 'json' : row.file?.role ?? row.id}>
         {ready && !row.folded ? <>
-          <div className="shell-header-slot" ref={headerRef('time:' + row.id)} />
+          {!panel && <div className="shell-header-slot" ref={headerRef('time:' + row.id)} />}
           <Slot role="group" key={row.id} container={render.container(row.id)} id={base + '-panel'} labelledBy={base + '-name'} />
         </> : row.near && row.file && !row.folded && <span className="flow-status" role="status">{flow.status(row.file)}</span>}
       </div>

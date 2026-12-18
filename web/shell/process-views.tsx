@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { BrowserClient, ViewDescription, WorkspaceSnapshot } from '../../src/browser.js';
 import { studioViewId, type Process } from '../process-context.js';
+import { isStudioPanel, StudioPanel } from '../studio-panel.js';
 import { Snapshot } from '../snapshot.js';
 import { Icon } from '../icons.js';
 import { HoldsText } from '../holds.js';
@@ -22,8 +23,9 @@ export function ProcessFrame({ view, process, client, snapshot, children }: { vi
   // than one. A file with one kept version says nothing about it; when it was kept is in the title.
   const kept = version ? `Version ${shown} of ${all.length}, kept ${clock(version.at)}` : '';
   const note = !all.length ? (process.at === null ? (holds ? 'Current on disk' : '') : 'No version was kept') : !version ? 'Not kept yet' : all.length > 1 ? `Version ${shown} of ${all.length}` : '';
+  const panel = view.component === 'html.reader' && process.at === null && now && now.role !== 'input' && isStudioPanel(path);
   return <div className="process-frame">
-    {(holds || note) && <div className="process-line" data-fact="observed" title={kept || undefined}>
+    {((holds && !panel) || note) && <div className="process-line" data-fact="observed" title={kept || undefined}>
       {/* What the file holds, marked by where that comes from: the notes, a model or the facts read. */}
       {holds ? <HoldsText className="process-holds" holds={holds} /> : <span className="process-holds" />}
       {note && <span className="process-version">{note}</span>}
@@ -39,6 +41,6 @@ export function ProcessFrame({ view, process, client, snapshot, children }: { vi
         // A file the work touched without keeping a version: nothing shows it as it was then.
         : <p className="process-note">The work had reached this file by {clock(process.at, true)}, but no version of it was kept, so it cannot be shown as it was then.
           <button className="text-button" onClick={() => process.setAt(null)}>Show it now</button></p>
-      : children}
+      : panel ? <StudioPanel projectId={snapshot.project.id} conversationId={process.conversationId} path={path}>{children}</StudioPanel> : children}
   </div>;
 }

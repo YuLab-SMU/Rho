@@ -39,6 +39,13 @@ createInterface({ input: process.stdin }).on('line', async line => {
   update({ sessionUpdate: 'tool_call_update', toolCallId: 'b', status: 'completed' });
   say('done', 'Wrote report.md.');
   await until('finish');
+  update({ sessionUpdate: 'tool_call', toolCallId: 'panel', title: 'Terminal', kind: 'execute', status: 'pending', rawInput: { command: 'node panel.js' } });
+  fs.writeFileSync('orders.rho.html', '<button>Choose</button><button>Clear</button><button>Large</button><script>' +
+    'window.rho?.select(["on load"]);' +
+    'const [choose,clear,large]=document.querySelectorAll("button");' +
+    'choose.onclick=()=>rho.select(["南","西"],"orders");clear.onclick=()=>rho.select([]);large.onclick=()=>rho.select(Array(65).fill("item"));' +
+    '</script>');
+  update({ sessionUpdate: 'tool_call_update', toolCallId: 'panel', status: 'completed' });
   reply({ stopReason: 'end_turn' });
 });
 `;
@@ -93,12 +100,16 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     const pick = page.getByLabel('Inspect an output');
     await pick.waitFor({ timeout: 15000 });
     const flow = page.getByRole('region', { name: 'Windows by first appearance' });
+    await expect(flow.locator('.flow-message').filter({ hasText: 'Checking regional totals.' })).toBeVisible();
     const stack = flow.getByRole('button', { name: '12 TSV files', exact: true });
     await expect(stack).toBeVisible();
     await expect(flow.locator('.flow-window')).toHaveCount(2);
     await stack.click();
     await flow.locator('.flow-files').getByRole('button', { name: 'export-10.tsv', exact: true }).click();
     await expect(flow.locator('.ag-row').first()).toContainText('10', { timeout: 15000 });
+    await flow.getByRole('button', { name: 'Text', exact: true }).click();
+    await expect(page.locator('.table-text pre')).toHaveText('region\titems\nnorth\t10\n');
+    await page.keyboard.press('Escape');
     await flow.getByRole('button', { name: 'Previous file in stack' }).click();
     await expect(flow.locator('.ag-row').first()).toContainText('9', { timeout: 15000 });
     await flow.locator('.flow-window[data-stack] .flow-title').click();
@@ -182,7 +193,29 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     await expect(flow.locator('.flow-window').last()).toContainText('report.md');
     await expect(flow.locator('.ag-row').first()).toContainText('6');
     await expect(draft).toHaveValue('unsent draft');
+    await expect(flow.locator('.flow-message').filter({ hasText: 'See results/export-10.tsv.' })).toBeVisible();
     await signal('finish');
+    const panel = flow.locator('[data-row="orders.rho.html"]');
+    await panel.scrollIntoViewIfNeeded({ timeout: 15000 });
+    const ui = panel.frameLocator('iframe');
+    const choose = ui.getByText('Choose', { exact: true });
+    await expect(choose).toBeVisible({ timeout: 15000 });
+    if (!await page.locator('#conversation-input').isVisible()) await page.getByRole('button', { name: 'Agent panel' }).click();
+    await expect(page.locator('#conversation-input')).toBeVisible();
+    const composer = page.locator('.panel-attachment');
+    await expect(composer).toHaveCount(0);
+    await choose.evaluate(button => button.click());
+    await expect(composer).toHaveCount(0);
+    await choose.click();
+    await expect(composer).toContainText('2 selected');
+    await composer.locator('summary').click();
+    await expect(composer.locator('li')).toHaveText(['南', '西']);
+    await ui.getByText('Clear', { exact: true }).click();
+    await expect(composer).toHaveCount(0);
+    await ui.getByText('Large', { exact: true }).click();
+    await expect(composer).toContainText('up to 64');
+    await composer.getByRole('button', { name: 'Remove panel selection' }).click();
+    await expect(composer).toHaveCount(0);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

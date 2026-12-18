@@ -4,7 +4,7 @@ import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { Icon, type IconName } from './icons.js';
 import { fileIcon, size, sourceLabels, type Entry } from './project.js';
 import { agentDisplayName } from './brand-marks.js';
-import { folderName, kindOf, sourceRowOrder, type SourceItem, type SourceRow } from './sources.js';
+import { folderName, kindOf, sourceRowOrder, tablePath, type SourceItem, type SourceRow } from './sources.js';
 import { StudioToolsContext, type StudioTools } from './studio-tools-context.js';
 import { readPreview } from './previews.js';
 import './studio-tools.css';
@@ -77,6 +77,13 @@ const shortGroupLabel: Record<SourceRow, string> = {
   data: 'Data', code: 'Code', results: 'Results', notes: 'Notes',
   workflows: 'Workflows', reports: 'Reports', references: 'References', environment: 'Env',
 };
+
+function OpenText({ path, resource }: { path: string; resource?: { id: string; version: string } }) {
+  const tools = useContext(StudioToolsContext);
+  if (!tools || !tablePath(path)) return null;
+  return <button type="button" className="file-text" aria-label={'Open ' + path + ' as text'}
+    title="Read as text" onClick={() => tools.openText({ path, resource: resource && { id: resource.id, version: resource.version } })}>Text</button>;
+}
 
 function CopyPath({ path }: { path: string }) {
   const [result, setResult] = useState('');
@@ -175,7 +182,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
           <span className="files-size">{entry.kind === 'file' ? size(entry.bytes) : ''}</span>
           <span className="files-when">{day(entry.modifiedAt)}</span>
         </button>
-        {entry.kind === 'file' && <CopyPath path={entry.path} />}
+        {entry.kind === 'file' && <><OpenText path={entry.path} /><CopyPath path={entry.path} /></>}
         {open && <ul role="group">{rows(entry.path, depth + 1, new Set([...ancestors, entry.path]))}</ul>}
       </li>);
     }
@@ -218,7 +225,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
           <span className="files-name">{item.name}{made && <small>{item.folder}</small>}</span>
           <span className="files-size">{item.resource ? 'Result' : item.bytes !== null ? size(item.bytes) : ''}</span>
           <span className="files-when">{day(modified.get(item.path))}</span>
-        </button><CopyPath path={item.path} /></li>;
+        </button><OpenText path={item.path} resource={item.resource} /><CopyPath path={item.path} /></li>;
       })}</ul>
     </section>)}</div>;
   })();
@@ -245,7 +252,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
       {found.map(file => <li key={file.path}><button className="files-row" style={{ paddingLeft: 8 }} title={file.path} onClick={() => tools.open(file.path)}>
         <span className="files-twisty" aria-hidden="true" /><Icon name={entryIcon(file)} size={15} stroke={1.7} />
         <span className="files-name">{file.name}<small>{folderName(file.path, snapshot.project)}</small></span><span className="files-size">{size(file.bytes)}</span><span className="files-when">{day(file.modifiedAt)}</span>
-      </button><CopyPath path={file.path} /></li>)}
+      </button><OpenText path={file.path} /><CopyPath path={file.path} /></li>)}
       {!found.length && <li className="files-note">{tools.files.reading && !tools.files.readAt ? 'Reading the project folders…' : 'No file name has “' + query.trim() + '”.'}</li>}
       {found.length === filesLimits.matches && <li className="files-note">The first {filesLimits.matches} are shown.</li>}
       {tools.files.truncated && <li className="files-note">Deeper folders were not read; open them below to look inside.</li>}

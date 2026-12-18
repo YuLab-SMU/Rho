@@ -45,7 +45,7 @@
       },
       "turns": {
         "items": {
-          "$ref": "shared.json#/definitions/turn_113c1261"
+          "$ref": "shared.json#/definitions/turn_98d060b1"
         },
         "type": "array"
       }

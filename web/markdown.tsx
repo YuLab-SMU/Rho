@@ -15,7 +15,7 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
 
 // The Agent's prose, rendered without HTML. The caret marks the one message that
 // is still arriving; it moves with each update and never fakes text that is not there.
-function inlineNodes(nodes: Inline[], caret = false): ReactNode[] {
+export function inlineNodes(nodes: Inline[], caret = false): ReactNode[] {
   const out: ReactNode[] = nodes.map((node, i) => {
     switch (node.type) {
       case 'text': return node.text;

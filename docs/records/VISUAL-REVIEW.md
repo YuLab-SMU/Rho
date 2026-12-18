@@ -5,6 +5,53 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Interactive panels in a live conversation
+
+On 2026-12-18 we opened Studio in Chromium and sent real prompts to Codex
+through Rho on isolated copies. The browser selected items in the pages
+Codex wrote. We used the original conversation for each follow-up. We
+did not supply either page or play back recorded Agent events.
+
+The first task asked for a filter over a local TAP report of 180 passing
+tests. Codex wrote `regression-timing.rho.html`. The original file walk
+had stopped at its budget. A refresh exposed the page, but a frame URL
+with a query returned 404. Studio now rechecks just the project root
+every five seconds during live work when the walk was incomplete. The
+HTML component uses the existing frame URL and a private message port.
+
+Selecting at least five seconds attached tests 127, 87 and 15. The message
+was `把这三个优化一下`. The retained context contained all three labels.
+Codex located all three tests and changed their timing or scheduling in
+the copy. It had already listed the three slowest tests in its first
+answer, so that exchange alone cannot distinguish picking from guessing.
+
+For the second task we asked for a checklist made from the current Views
+menu. The empty workspace followed the new conversation. The person's
+request and Codex's explanation preceded Commands. A later explanation
+of alternate labels preceded the new panel, which appeared automatically.
+The pane showed three checks but the draft had none. The document record
+had arrived after the frame and closed the port. The application suite
+also failed at this step. After keeping the port independent of the
+reading-position key, the browser regression passed three times in a row.
+
+We reloaded the updated client in the same session and selected Files,
+Sessions and Data flow, positions 2, 4 and 7 of eight. The draft showed
+one, then two, then three labels. We sent only `把这三个优化一下`. Codex
+named those three and changed just the three default descriptions in
+`web/page-add.tsx`. We compared the file with its starting copy.
+The form's labels are page-provided data. The host cannot verify that
+a page describes its checks honestly. No human comparison was run.
+
+### Files and Views
+
+More tools exposed two scrolling containers in Views. The header now stays
+put and only the list scrolls. Five existing TSVs, including a 3.5 MB
+feature table, opened as tables here. The originally reported file failure
+remains unidentified. Separate checks reproduced an empty file, a header
+with 300 fields and inconsistent row widths. The first two now open as text
+with the reason. The third offers Text in the table header. We also paged
+forward and back across a UTF-8 character split at the byte limit.
+
 ## Windows by time and stacked files
 
 On 2026-12-18 a controlled ACP peer read an orders table, reported a command,

@@ -4,13 +4,14 @@ import type { BrowserClient, CompositionSummary, WorkspaceSnapshot } from '../sr
 import { buildWorkGraph, type GraphEvent, type GraphTurn } from '../src/work-graph.js';
 import { withActiveTurn } from '../src/graph-updates.js';
 import { turnsAt } from '../src/replay.js';
-import { chapters, type Chapter } from '../src/studio-chapters.js';
+import { chapters, studioMessages, type Chapter } from '../src/studio-chapters.js';
 import { studioAt, studioFiles, studioRows, studioIds, studioMerge, studioTree, studioWidths, studioLimits, type StudioFile } from '../src/studio-layout.js';
 import { addInto, type LayoutNode, type LayoutTree } from '../src/shell-layout.js';
 import { askedAbout } from '../src/asking.js';
 import { capturable, tablePath, kindOf, type ProjectFiles } from './sources.js';
 import type { AgentNow } from './agent-now.js';
-import { useFlowRows, type Flow } from './studio-flow.js';
+import { isStudioPanel } from './studio-panel.js';
+import { FlowMessage, useFlowRows, type Flow } from './studio-flow.js';
 import { ProcessContext, studioViewId as viewId, type Process } from './process-context.js';
 import { fileKey } from './canvas.js';
 import { resolveWorkspacePresences, type StudioAgentItem } from '../src/studio-agents.js';
@@ -29,7 +30,7 @@ import { describedFiles, holdsOf } from '../src/file-describer.js';
 // The protected resources are the service and this tab: one conversation's newest messages, read
 // again at most this often while it changes, and replayed at most this fast.
 export const processLimits = { turns: 8, readMs: 700, stepMs: 600, minStepMs: 120 };
-const textual = (path: string) => /\.(R|r|Rmd|qmd|py|md|markdown|txt|json|sh|sql|js|mjs|ts|ya?ml|toml|tex|log)$/.test(path);
+const textual = (path: string) => isStudioPanel(path) || /\.(R|r|Rmd|qmd|py|md|markdown|txt|json|sh|sql|js|mjs|ts|ya?ml|toml|tex|log)$/.test(path);
 
 // One conversation's messages, read again when its recorded version moves, no more often than
 // readMs, so a fast stream still lands on screen.
@@ -285,7 +286,7 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
         return { id: viewId(file.path), kind: 'view', component: owner.id, version: owner.version, props, bindings: { [Object.keys(owner.bindings)[0] ?? 'data']: { id: ref.id, version: ref.version } } };
       }
       const document = docs[file.path];
-      const editor = (/\.(md|markdown)$/i.test(file.path) ? component('markdown.reader') : undefined) ?? component('rho.editor');
+      const editor = (isStudioPanel(file.path) ? component('html.reader') : /\.(md|markdown)$/i.test(file.path) ? component('markdown.reader') : undefined) ?? component('rho.editor');
       if (!document || !editor) return null;
       return { id: viewId(file.path), kind: 'view', component: editor.id, version: editor.version, props, bindings: { document: { kind: 'live-document', documentId: document } } };
     };
@@ -397,8 +398,9 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
       if (following) workspace.onPersonMoved?.();
     }
   }, [at, shown, following, workspace.onPersonMoved]);
+  const messages = useMemo(() => byTime ? studioMessages(shownTurns) : [], [byTime, shownTurns]);
   const timeFlow: Flow | undefined = byTime ? {
-    ...flow, available: views, pick, pause,
+    ...flow, messages, following: following || at !== null, available: views, pick, pause,
     status: file => {
       const pending = textual(file.path) ? !(file.path in docs) : at === null && !(captureKey(file) in captured);
       return pending ? 'Opening…' : at === null ? 'This file could not be opened. Check Files.' : 'No view was kept at this point in the replay.';
@@ -433,7 +435,9 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
         {problem && <p className="inline-error" role="alert">{problem}</p>}
         {restoreProblem && <p className="inline-error" role="alert">{restoreProblem}</p>}
         {composition ? <Workspace key={projectId + compositionId} {...workspace} composition={composition} snapshot={snapshot} client={client} openView={openView} presence={presence} presences={presences} arrange={at === null && !byTime} following={following || at !== null} empty={emptied} addView={reopenMenu} />
-          : <div className="studio-empty"><span className="empty-symbol">{running ? <span className="pulse-dot large" aria-hidden="true" /> : <Icon name="layout" size={26} stroke={1.5} />}</span>
+          : messages.length ? <div className="studio-flow" role="region" aria-label="Conversation progress">
+            {messages.map(message => <FlowMessage key={message.key} message={message} />)}
+          </div> : <div className="studio-empty"><span className="empty-symbol">{running ? <span className="pulse-dot large" aria-hidden="true" /> : <Icon name="layout" size={26} stroke={1.5} />}</span>
             <h2>{problem ? 'Work could not be read' : loading ? 'Reading the conversation…' : running ? (summary?.agent ?? 'The Agent') + ' is starting' : 'Nothing to show yet'}</h2>
             <p>{problem ? 'Earlier records are kept. This page will retry.' : running ? 'The data it reads, the code it writes, the commands it runs and the results they make appear here as it works.' : 'This conversation has not read or made any project files.'}</p></div>}
       </div>

@@ -183,6 +183,13 @@ function explainFailure(e: any): [string, string, Record<string, unknown>] {
   const code = e?.code as string | undefined, target = e?.path as string | undefined;
   const where = target ? ` ${target}` : '';
   switch (code) {
+    case 'CSV_RECORD_INCONSISTENT_FIELDS_LENGTH':
+    case 'CSV_RECORD_INCONSISTENT_COLUMNS':
+      return ['invalid', 'Rows have different numbers of fields. Open Text to inspect the separators and quotes.', { code }];
+    case 'CSV_QUOTE_NOT_CLOSED':
+    case 'CSV_INVALID_CLOSING_QUOTE':
+    case 'INVALID_OPENING_QUOTE':
+      return ['invalid', 'The table has inconsistent quoting. Open Text to inspect the original lines.', { code }];
     case 'ENOENT': return ['not_found', `Nothing exists at${where || ' the requested path'}.`, { code, path: target }];
     case 'EACCES':
     case 'EPERM': return ['scope', `Rho may not write${where}. Check the folder's permissions, or run Rho outside a restricting sandbox.`, { code, path: target, remedy: 'Grant the process write access to that folder, or select a folder it already owns.' }];

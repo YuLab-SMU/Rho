@@ -93,6 +93,8 @@ export interface ShellServices {
   // The current bytes of a project file (as a file snapshot), or null when it cannot be read.
   fileBytes?(path: string, maxBytes: number): Promise<Uint8Array | null>;
   // The URL of the frame that shows an HTML page sent to it, sandboxed and without network.
+  // Data from the current interactive output only. No operation or permission is implied.
+  panelSelection?(selection: unknown): void;
   pageFrame?: string;
   // CodeMirror extensions for a file's language (none when Rho has none for it).
   languageExtensions?(path: string): Promise<unknown[]>;

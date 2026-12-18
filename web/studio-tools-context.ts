@@ -9,6 +9,7 @@ export interface StudioTools {
   filesFilter: 'all' | SourceRow;
   setFilesFilter(next: 'all' | SourceRow): void;
   // A project file, or a registered result as exactly that version, as a view of this workspace.
+  openText(request: import('./table-text.js').TextRequest): void;
   open(target: string | ResourceRef): void;
   conversation(id: string): void;
   // The message whose commands the Console opens at.
