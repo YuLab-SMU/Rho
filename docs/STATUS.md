@@ -101,6 +101,8 @@ Updated: 2026-12-18.
 
 ## Verification
 
+- **Companion window** (2026-12-18). [CI on `9b020c6d`](https://github.com/YuLab-SMU/Rho/actions/runs/50233357392) passed all four earlier checks. Linux timed out opening a note for editing. A [delayed layout read](records/VISUAL-REVIEW.md#switching-notes-in-a-companion-window) reproduced the click on the previous document. Waiting for the requested heading fixed the replay.
+
 - **Findings and plugin checks** (2026-12-18). [CI on `7c311cec`](https://github.com/YuLab-SMU/Rho/actions/runs/50216718943) passed on Windows and failed four Linux tests. The [local replay](records/VISUAL-REVIEW.md#findings-and-plugin-checks-on-2026-12-18) passed all 15 tests in the affected files after updating three expectations and declaring default plugin icon colors.
 
 - **Studio windows** (2026-12-16). The web build and all 69 focused tests passed locally, including the two-window Chrome replay. The documentation build and coverage check passed. The preceding main commit `4d3ce9c2` passed [CI run 49736681801](https://github.com/YuLab-SMU/Rho/actions/runs/49736681801).

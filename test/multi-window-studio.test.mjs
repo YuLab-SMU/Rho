@@ -414,9 +414,10 @@ test('Files reopens a shared document in the requesting window and keeps one buf
     context.on('page', page => page.on('pageerror', error => errors.push(error.stack ?? error.message)));
     const main = await context.newPage();
     const popOut = async name => {
-      const popup = main.waitForEvent('popup');
-      await main.getByRole('button', { name: 'Pop out ' + name + ' to new window' }).click();
-      const page = await popup;
+      const [page] = await Promise.all([
+        main.waitForEvent('popup'),
+        main.getByRole('button', { name: 'Pop out ' + name + ' to new window' }).click(),
+      ]);
       await page.setViewportSize({ width: 1200, height: 800 });
       return page;
     };
@@ -461,6 +462,8 @@ test('Files reopens a shared document in the requesting window and keeps one buf
     assert.equal(await tab(main, 'events.Rmd').count(), 0);
 
     await open(files, note);
+    // The draft still has an Edit button while the requested note is opening.
+    await heading(files, '今日记录');
     await edit(files, '今日记录');
     await files.keyboard.insertText('未保存的文字');
     await main.getByText('未保存的文字', { exact: false }).first().waitFor();
@@ -482,7 +485,9 @@ test('Files reopens a shared document in the requesting window and keeps one buf
     assert.equal((await readLayout()).version, before.version + 1);
 
     await files.getByText('Dock all back', { exact: true }).click();
+    await main.locator('[data-rho-companion-strip="true"]').waitFor({ state: 'hidden' });
     await tab(main, note).click();
+    await heading(main, '今日记录');
     assert.equal(await tab(main, note).count(), 1);
     const detached = await popOut(note);
     await heading(detached, '今日记录');

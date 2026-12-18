@@ -187,3 +187,17 @@ The first full local run timed out waiting for a second popup after docking
 Files. The unchanged multi-window suite passed three times on its own. With
 test concurrency reduced from five to three, the full run passed 527 tests
 and skipped three Windows cases. The cause of the timeout remains unknown.
+
+## Switching notes in a companion window
+
+On 2026-12-18 the [next Linux run](https://github.com/YuLab-SMU/Rho/actions/runs/50233357392)
+passed those four checks but timed out earlier in the multi-window test,
+waiting for the editor in `记录.md`. We delayed one layout read by 450 ms in
+a local replay. The click on Edit reached `初稿.md` while it was still selected.
+When `记录.md` opened, it was in reading mode.
+
+The test now waits for the requested heading before editing. After docking,
+it waits for the companion indicator to clear and the note to appear before
+opening a new window. With the same delay, Edit reached `记录.md` and the
+shared draft, undo and window checks passed. The delay was confined to the
+replay.
