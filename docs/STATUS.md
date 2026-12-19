@@ -4,6 +4,8 @@ Updated: 2026-12-19.
 
 ## Current focus
 
+- **Remote session resources** (2026-12-19, source). [The Sessions check](records/VISUAL-REVIEW.md#where-a-remote-session-runs) separated the runner host and process usage from Slurm node state and job resources. Live checks covered a controller with no detected job. Fixtures covered allocated jobs. [CI for headless plots and Agent help](https://github.com/YuLab-SMU/Rho/actions/runs/50464772096) passed on all three platforms.
+
 - **Help with a failed cell** (2026-12-19, source). [The remote R and browser replay](records/VISUAL-REVIEW.md#asking-about-a-failed-cell) confirmed headless plotting and preserved variables after a preview failure. Console and Notebook open a draft question about the selected error. The person reviews and sends it. [CI for the preceding Hoploom change](https://github.com/YuLab-SMU/Rho/actions/runs/50462225421) passed on all three platforms.
 
 - **Keep Files connected** (2026-12-19, source). [The Hoploom replay](records/VISUAL-REVIEW.md#keeping-a-file-connection-open) used one read-only connection for previously unseen folders and a document. First setup still took about 1.8 seconds. The local browser can connect ahead of browsing. Saves still check the file separately. [CI for folder previews](https://github.com/YuLab-SMU/Rho/actions/runs/50460388342) passed on all three platforms.

@@ -46,7 +46,7 @@ function Plots({ view, client, snapshot, shell }: UiViewProps) {
 }
 function Sessions({ client, snapshot }: UiViewProps) {
   const page = useContext(WorkspaceViewsContext);
-  return <SessionsPane onFork={page?.openNotebook} client={client} snapshot={snapshot} notebooks={page?.notebookNames} onCell={page?.showCell && ((cellId, notebook) => page.showCell!(cellId, notebook ?? null))} />;
+  return <SessionsPane canSample={snapshot.catalog.operations.some(o => o.method === 'kernel.session.resources' && o.authorized && o.state === 'available')} onFork={page?.openNotebook} client={client} snapshot={snapshot} notebooks={page?.notebookNames} onCell={page?.showCell && ((cellId, notebook) => page.showCell!(cellId, notebook ?? null))} />;
 }
 function Flow({ view, client, snapshot, shell }: UiViewProps) {
   const page = useContext(WorkspaceViewsContext);

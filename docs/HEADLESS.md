@@ -1303,6 +1303,14 @@ operations `kernel.places`, `kernel.place.set`, `kernel.place.check`, `kernel.pl
 a place's files; `kernel.servers` and `kernel.server.skill` read the servers Hoploom manages
 and the skills bound to each.
 
+The local browser or operator can call `kernel.session.resources` with
+`projectId` and a live remote `sessionId` from `kernel.read`. The sample
+requires Python 3 and access to the runner's Linux process information on
+the same host. It never starts or reconnects a session. The `slurm` field
+distinguishes a verified job (`job`), an unverified job identifier
+(`unverified`), no detected allocation (`not-detected`) and unavailable
+scheduler evidence (`unknown`). Omitted fields have no measurement.
+
 The local browser or operator can use `kernel.place.connection` with
 `projectId`, `placeId`, the current place's `at` from `kernel.places` and
 `connected` set to true to open or renew a read-only Hoploom connection.

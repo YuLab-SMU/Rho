@@ -717,6 +717,12 @@
       "bytes": 3903,
       "sha256": "63a0f9c62d85f1ea65770d8c660092b786447814e16379ae45f631d6687ed9a8"
     },
+    "kernel.session.resources": {
+      "summary": "Local browser or operator only. Sample the process and Slurm resources of a connected remote session without starting a session or running a cell.",
+      "path": "operations/kernel.session.resources.json",
+      "bytes": 3128,
+      "sha256": "2706105a8d10810937188bc8f5ccafcd5658d8de323e088167cb08731c89cbda"
+    },
     "kernel.start": {
       "summary": "Person at this machine only: start an R or Python session without a cell (the project's own unless notebook names a notebook), where the place names, else where the project runs that language, restoring a checkpoint at that same place unless restore: false asks for a clean session. A live session is returned as it is; one that is stopping is waited for first. An Agent's first cell starts its session.",
       "path": "operations/kernel.start.json",
@@ -924,8 +930,8 @@
     "session.grant": {
       "summary": "session.grant",
       "path": "operations/session.grant.json",
-      "bytes": 6039,
-      "sha256": "766937eea79ca85e1509063be6fccead798787ed98ae80df38b7e94d4b457261"
+      "bytes": 6079,
+      "sha256": "75184ce8e3f33767d0d238acf37f82105efcdca5038a697b3bac8f937c5044d6"
     },
     "session.instructions": {
       "summary": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.",

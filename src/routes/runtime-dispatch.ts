@@ -66,6 +66,10 @@ export async function handleRuntimeDispatch(
   // ends a session, since its values are gone with it, and starts one without a cell, as they
   // manage the sessions' processes. An Agent's first cell starts its session.
   if (method.startsWith('kernel.')) {
+    if (method === 'kernel.session.resources') {
+      requireThat(principal.id === localBrowserId || principal.id === 'operator', 'unauthorized', 'Only the local browser or operator can sample remote session resources.');
+      await capabilities.assertAvailable('kernel.read', principal);
+    }
     if (method === 'kernel.place.connection') {
       requireThat(principal.id === localBrowserId || principal.id === 'operator', 'unauthorized', 'Only the local browser or operator manages file connections.');
       await capabilities.assertAvailable('kernel.place.list', principal);
@@ -91,6 +95,7 @@ export async function handleRuntimeDispatch(
     // copy their files, each through Hoploom or with the person's own ssh setup. The servers
     // Hoploom manages, and the skills bound to each, are read from its registry.
     if (method === 'kernel.place.set') return { handled: true, value: await host.setPlace({ place: b.place, remove: b.remove, use: b.use }, principal.id) };
+    if (method === 'kernel.session.resources') return { handled: true, value: await host.resources(b.sessionId) };
     if (method === 'kernel.place.check') return { handled: true, value: await host.check(b.placeId, principal.id) };
     if (method === 'kernel.place.connection') return { handled: true, value: await host.connectFiles(b.placeId, b.at, b.connected) };
     if (method === 'kernel.place.list') return { handled: true, value: await host.list(b.placeId, b.path ?? '') };

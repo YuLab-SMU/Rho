@@ -5,6 +5,23 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Where a remote session runs
+
+On 2026-12-19 the Sessions card showed a remote alias and a PID. The runner
+had already reported its hostname. A separate check found it on a Slurm
+controller with no job detected. The node was idle in Slurm while the live
+R process held memory. These facts describe different resources.
+
+We checked supervised and direct R sessions over Hoploom in disposable folders.
+Both reported a host, CPU time, one thread and about 66 MiB resident memory.
+Refresh left the cell count at zero. We inspected dark cards at 535 and 360 px.
+After three metrics wrapped onto two rows, shorter labels let them fit together.
+A 390 px light card used a real Python runner with a simulated scheduler reply
+to check a two-node allocation, differing request and grant, GPU count, time
+limit and step statistics. A failed identity check retained the last timestamp
+and values. Refresh after recovery removed the old allocation. No Slurm job
+was submitted. The job figures are test data.
+
 ## Asking about a failed cell
 
 On 2026-12-19 a remote R 4.5.2 session printed six rows, then exited as the

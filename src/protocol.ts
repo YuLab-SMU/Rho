@@ -756,6 +756,7 @@ export const descriptions = {
   'kernel.places': 'Where live sessions run: this machine and the places named on the person\'s remote servers (a server, a folder there and the setup lines run before a session, such as module load), where each language\'s next session starts, and the files copied from them into the project.',
   'kernel.place.set': 'Name a place on a remote server for live sessions (reached through Hoploom or SSH, with a folder and setup lines), change or remove one, or choose where R or Python starts next. Follow the server\'s own skill (kernel.servers) for its folder and setup.',
   'kernel.place.check': 'Connect to a place on a server and report its system, machine, the folder after its setup lines, and R and Python there. Runs the place\'s setup lines; starts no session.',
+  'kernel.session.resources': 'Local browser or operator only. Sample the process and Slurm resources of a connected remote session without starting a session or running a cell.',
   'kernel.place.connection': 'Local browser or operator only. Open, renew or close the read-only Hoploom connection for Files. Supply the current place timestamp from kernel.places.',
   'kernel.place.list': 'The files in a folder within a place\'s folder on its server, folders first, with sizes and times. Paths leading out of the place\'s folder, links among them, are refused.',
   'kernel.place.copy': 'Copy one file within a place\'s folder on its server into the project under remote/<place>/, with its size, time and digest, so it can be opened here. Large files stay on the server.',

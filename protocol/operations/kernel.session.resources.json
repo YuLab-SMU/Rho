@@ -1,0 +1,158 @@
+{
+  "method": "kernel.session.resources",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "sessionId": {
+        "pattern": "^s-[a-f0-9]{16}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "sessionId"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "allocated": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "at": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "controller": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "cpuPercent": {
+        "minimum": 0,
+        "type": "number"
+      },
+      "cpuSeconds": {
+        "minimum": 0,
+        "type": "number"
+      },
+      "elapsed": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "host": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "jobCpus": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "jobId": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "jobState": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "nodeCpuAlloc": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "nodeCpuTotal": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "nodeLoad": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "nodeMemAlloc": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "nodeMemTotal": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "nodeState": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "nodes": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "partition": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "pid": {
+        "minimum": 2,
+        "type": "integer"
+      },
+      "requested": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "rssBytes": {
+        "minimum": 0,
+        "type": "number"
+      },
+      "sessionId": {
+        "pattern": "^s-[a-f0-9]{16}$",
+        "type": "string"
+      },
+      "slurm": {
+        "enum": [
+          "unknown",
+          "not-detected",
+          "unverified",
+          "job"
+        ]
+      },
+      "steps": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "threads": {
+        "minimum": 0,
+        "type": "number"
+      },
+      "timeLimit": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "tres": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "via": {
+        "enum": [
+          "ssh",
+          "hoploom"
+        ]
+      }
+    },
+    "required": [
+      "sessionId",
+      "host",
+      "pid",
+      "at",
+      "via",
+      "cpuPercent",
+      "cpuSeconds",
+      "rssBytes",
+      "threads",
+      "slurm"
+    ],
+    "type": "object"
+  },
+  "description": "Local browser or operator only. Sample the process and Slurm resources of a connected remote session without starting a session or running a cell."
+}

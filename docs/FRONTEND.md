@@ -328,7 +328,14 @@ inspect what happened. The application gives those actions direct places:
   local session saves its serializable values to a notebook-scoped checkpoint); when a checkpoint
   is waiting with no live process, it shows Saved checkpoint with Restore, Start clean and Discard,
   and otherwise says how the session ended and where the next starts, with Start. Sessions that
-  ended earlier are listed under them. **Variables** is an environment pane of the session the
+  ended earlier are listed under them.
+  For a remote session, **Run host** names the machine reported by the runner.
+  The local **Sessions** card samples a visible remote process once. **Refresh**
+  updates CPU, resident memory, CPU time and threads. A fully used core counts
+  as 100%. Slurm lists the job, partition, assigned nodes, requested and allocated
+  resources, time and step usage when available. Node CPU and memory allocation
+  cover all jobs. A failed refresh leaves the previous sample and its time visible.
+  **Variables** is an environment pane of the session the
   newest cell ran in (or the one chosen): its state (opening Sessions), Save checkpoint when idle,
   Find, and a table of Data (two-dimensional values: a data frame's observations and variables, a
   matrix's dimensions), Values (the value at a glance as the session prints it, with its length)

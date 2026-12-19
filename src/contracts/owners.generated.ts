@@ -4831,6 +4831,62 @@ export const ownerContracts: OwnerContractSnapshot = {
           },
           "requires": []
         },
+        "kernel.session.resources": {
+          "effect": "native",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": { "sessionId": { "pattern": "^s-[a-f0-9]{16}$", "type": "string" } },
+            "required": ["sessionId"],
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "allocated": { "minLength": 1, "type": "string" },
+              "at": { "minLength": 1, "type": "string" },
+              "controller": { "minLength": 1, "type": "string" },
+              "cpuPercent": { "minimum": 0, "type": "number" },
+              "cpuSeconds": { "minimum": 0, "type": "number" },
+              "elapsed": { "minLength": 1, "type": "string" },
+              "host": { "minLength": 1, "type": "string" },
+              "jobCpus": { "minLength": 1, "type": "string" },
+              "jobId": { "minLength": 1, "type": "string" },
+              "jobState": { "minLength": 1, "type": "string" },
+              "nodeCpuAlloc": { "minLength": 1, "type": "string" },
+              "nodeCpuTotal": { "minLength": 1, "type": "string" },
+              "nodeLoad": { "minLength": 1, "type": "string" },
+              "nodeMemAlloc": { "minLength": 1, "type": "string" },
+              "nodeMemTotal": { "minLength": 1, "type": "string" },
+              "nodeState": { "minLength": 1, "type": "string" },
+              "nodes": { "minLength": 1, "type": "string" },
+              "partition": { "minLength": 1, "type": "string" },
+              "pid": { "minimum": 2, "type": "integer" },
+              "requested": { "minLength": 1, "type": "string" },
+              "rssBytes": { "minimum": 0, "type": "number" },
+              "sessionId": { "pattern": "^s-[a-f0-9]{16}$", "type": "string" },
+              "slurm": { "enum": ["unknown", "not-detected", "unverified", "job"] },
+              "steps": { "minLength": 1, "type": "string" },
+              "threads": { "minimum": 0, "type": "number" },
+              "timeLimit": { "minLength": 1, "type": "string" },
+              "tres": { "minLength": 1, "type": "string" },
+              "via": { "enum": ["ssh", "hoploom"] }
+            },
+            "required": [
+              "sessionId",
+              "host",
+              "pid",
+              "at",
+              "via",
+              "cpuPercent",
+              "cpuSeconds",
+              "rssBytes",
+              "threads",
+              "slurm"
+            ],
+            "type": "object"
+          },
+          "requires": []
+        },
         "kernel.start": {
           "effect": "native",
           "inputSchema": {
@@ -5249,9 +5305,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.5.24",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-kernel/dist/operations.js",
-      "entrySha256": "28488651335de17e76c38bf7fdad3382bf454bacbe12c3d5cc1c36a15f36245e",
+      "entrySha256": "24a2773533ed3aae39cdae69c75db409c039f5331524df2793332f3f84a068b7",
       "exports": {
-        "operationContracts": "f67b642dcd0e0148f72a7b12f9c74b4ed3ad77b5edd5b396a86af4884723dff5"
+        "operationContracts": "f553e3691857674c6d0f72598bd8ec2ba494a75686700ff08a34de499a283419"
       }
     },
     "figures": {
