@@ -107,7 +107,7 @@ export interface GraphNode {
   // A run: the command as named and as it actually ran, the Agent's own words on what it is
   // for, how it ended (its exit code when the Agent reported one), how long it ran and the
   // last lines it printed.
-  command?: string; ran?: string; purpose?: string; outcome?: ActivityOutcome; end?: string | null; durationMs?: number | null; output?: { text: string; lines: number; cut: boolean };
+  command?: string; ran?: string; purpose?: string; operation?: string; tool?: string; outcome?: ActivityOutcome; end?: string | null; durationMs?: number | null; output?: { text: string; lines: number; cut: boolean };
   // A command typed in a project terminal: who typed it and what the terminal kept of it.
   terminal?: ConversationStep['terminal'];
   // A native permission request for this step that waits for the person.
@@ -202,6 +202,8 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
         const command = activity.step.detail ?? activity.target ?? 'a command', from = window.from, step = activity.step;
         const run: GraphNode = { id: 'r:' + turn.id + ':' + index, kind: 'run', title: shortCommand(displayCommand(command)), command: displayCommand(command), ran: command, ...(step.purpose ? { purpose: step.purpose } : {}), at: from, turn: turn.id, outcome: activity.outcome,
           end: commandEnd(step), durationMs: stepDuration(step), ...(step.output ? { output: { text: step.output.text, lines: step.output.lines, cut: step.output.cut } } : {}), ...(step.terminal ? { terminal: step.terminal } : {}), events: [] };
+        if (step.operation) run.operation = step.operation;
+        if (command === 'a command' && step.tool) run.tool = step.tool;
         nodes.set(run.id, run);
         if (activity.step.id) byStep.set(activity.step.id, run.id);
         note(run, { key: activity.key, at: from, turn: turn.id, action: 'run', label: activity.outcome === 'requested' ? 'Running' : 'Ran', outcome: activity.outcome });

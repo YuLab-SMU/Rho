@@ -216,6 +216,25 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     await expect(composer).toContainText('up to 64');
     await composer.getByRole('button', { name: 'Remove panel selection' }).click();
     await expect(composer).toHaveCount(0);
+    // Return to the same recorded work. Replay should not reopen a live
+    // panel, and glancing at the earlier command must not move the clock.
+    await page.goto(url + '&page=studio&panel=none&replayAt=' + Date.now());
+    await page.reload();
+    const byTime = page.getByRole('region', { name: 'Work by time' });
+    await expect(byTime).toContainText('Checking regional totals.', { timeout: 15000 });
+    await expect(byTime.locator('iframe')).toHaveCount(0);
+    const latest = byTime.getByRole('region', { name: 'Commands', exact: true }).last();
+    await latest.getByRole('button', { name: /Commands/ }).click();
+    const cursor = page.getByRole('slider', { name: 'Moment shown' });
+    const before = await cursor.getAttribute('aria-valuenow');
+    await latest.getByRole('button', { name: 'Previous use' }).click();
+    await expect(latest.getByRole('complementary')).toContainText('report.js');
+    await page.keyboard.press('Escape');
+    await expect(latest.getByRole('complementary')).toHaveCount(0);
+    await expect(latest).toContainText('panel.js');
+    assert.equal(await cursor.getAttribute('aria-valuenow'), before);
+    await page.getByRole('button', { name: 'Replay', exact: true }).click();
+    await expect(flow).toBeVisible();
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

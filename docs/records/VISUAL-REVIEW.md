@@ -5,6 +5,33 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Returning to the Notebook in Replay
+
+On 2026-12-18 a person reported that Studio followed later work back to
+the first Notebook window. The layout placed each window once. Following
+the window therefore took the reader away from the update that explained
+the new calculation.
+
+We opened the completed Codex conversation in Studio on the original local
+service. The record contained 19 Notebook cells. We used the saved times,
+messages, cell IDs and outputs. We did not start an Agent or repeat the analysis.
+
+- At 21:14:20 cell 15 showed its code and a running state. Continuing
+  playback revealed the recorded output, including a median of 0.1944
+  in the row for three groups.
+- At 21:16:07 cells 14–16 followed the 21:13:28 update. With cell 15
+  expanded, **Previous use** showed cell 13. Escape and **Back to this step**
+  each restored the expanded view. In a repeat check the scroll position
+  remained at 1676 pixels through opening and closing the preview.
+- Playback placed cell 17 below the next update. Scrolling up paused it.
+  At the end, cell 19 and the answer stayed in the stream.
+- The same plotting script had different captured versions in two steps.
+  A table without a capture at the selected point showed a missing version
+  message. We did not substitute the final file.
+
+The browser checks cover the recorded conversation in **By time**. They
+do not measure user effort, validate the analysis or change live following.
+
 ## Interactive panels in a live conversation
 
 On 2026-12-18 we opened Studio in Chromium and sent real prompts to Codex

@@ -340,6 +340,7 @@ function App() {
     else if (target.panel === 'agent') setSide('agent');
     else if (target.panel === 'notes' && !link) setSide('notes');
     if (target.replayAt !== null) {
+      setReplayTimeline(true);
       if (target.conversation && !target.workspace) pendingReplayAt.current = { process: target.conversation, at: target.replayAt };
       setReplay(r => ({ ...r, at: target.replayAt, playing: false }));
     } else if (!initial && target.page === 'studio') {
@@ -1659,7 +1660,11 @@ function App() {
                   </h2>
                   <div ref={setStepsSlot} className="steps-slot" />
                   <div className="studio-bar-actions">
-                    <button className={'small-button studio-quick' + (replayTimeline || replay.at !== null || replay.playing ? ' active' : '')} aria-pressed={replayTimeline || replay.at !== null || replay.playing} title="Show or hide step-by-step replay timeline" onClick={() => setReplayTimeline(v => { if (v && replay.at !== null) setReplay(r => ({ ...r, at: null, playing: false })); return !v; })}><Icon name="restore" size={14} /><span>Replay</span></button>
+                    <button className={'small-button studio-quick' + (replayTimeline || replay.at !== null || replay.playing ? ' active' : '')} aria-pressed={replayTimeline || replay.at !== null || replay.playing} title="Show or hide step-by-step replay timeline" onClick={() => {
+                      const hide = replayTimeline || replay.at !== null || replay.playing;
+                      if (hide) setReplay(r => ({ ...r, at: null, playing: false }));
+                      setReplayTimeline(!hide);
+                    }}><Icon name="restore" size={14} /><span>Replay</span></button>
                     {arrangeable && <button className="small-button studio-quick" onClick={() => layout(sharedWorkspace())} title="Switch to your editable Workspace"><Icon name="layout" size={14} /><span>Workspace</span></button>}
                   </div>
                 </div>}

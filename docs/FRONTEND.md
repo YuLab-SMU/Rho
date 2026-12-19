@@ -484,7 +484,7 @@ inspect what happened. The application gives those actions direct places:
   conditions, and the Agent's edits arrive through the file. The notes are read only
   when the project has sessions or the panel shows them; below 768 px they are a sheet
   over the page. The notes take no place in a conversation's Studio layout.
-  With no saved arrangement, **By time** shows windows in order of first appearance.
+  With no saved arrangement, **By time** shows live windows in order of first appearance.
   The person's request and the Agent's own updates appear between windows.
   Expand a selection to see what went with a message. A new conversation
   started in an empty Studio follows the work automatically.
@@ -492,7 +492,16 @@ inspect what happened. The application gives those actions direct places:
   Click a window title to fold it or drag its lower corner to change its height.
   A batch of similar files shares a window. Click the count to see the filenames
   or use the arrows to switch files. Inspect an output jumps to that file, even in
-  a folded stack. **Tabs** uses one pane. **Split** groups the work by role,
+  a folded stack.
+  In **Replay** with **By time**, each recorded message starts a new section.
+  Notebook cells, commands and files appear under the update they followed.
+  Open a cell to see its code. Output appears after the recorded finish.
+  **Previous use** shows the last use from an earlier section in place.
+  Escape returns to the current step. Scrolling in the stream pauses playback.
+  A file preview shows the last capture available by that step or says when
+  none was kept. Closing Replay restores the ordinary windows.
+  See the [recorded check](records/VISUAL-REVIEW.md#returning-to-the-notebook-in-replay).
+  **Tabs** uses one pane. **Split** groups the work by role,
   with the inputs, script, Notebook and Commands beside figures, tables and reports.
   Each role has a limit in these layouts (`studioLimits`). A stage under 1100 px
   wide (`studioWidths`) or 700 px high uses rows for the split.
@@ -501,8 +510,8 @@ inspect what happened. The application gives those actions direct places:
   The parts of the work sit in a chip in the Studio bar, named by the Agent's own words
   between steps or by what the steps did, with rounds of editing and running; time runs
   down the stage's right edge beside the Agent panel, long pauses folded, with the cells and
-  commands its Agent and the person ran since it began, and a moment at one of them brings
-  the Notebook or Commands view forward. Choosing a
+  commands its Agent and the person ran since it began. In Tabs and Split,
+  a moment at one of them brings its view forward. Choosing a
   moment there, a part, or another version replays it: the views, the commands, the
   part and the conversation in the Agent panel all show the record as it stood then, to
   the second, and a text file shows its version kept then, read only, or says that none was kept.

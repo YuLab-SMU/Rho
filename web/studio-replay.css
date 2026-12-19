@@ -1,0 +1,68 @@
+.visit-stream { overflow-anchor: none; }
+.visit { font-size: 13px; line-height: 1.5; }
+.visit:last-child::after { background: var(--color-accent); }
+.visit:last-child > .flow-card { border-color: color-mix(in srgb, var(--color-accent) 42%, var(--color-hairline)); }
+.visit .visit-panel + .visit-panel, .visit .visit-panel + .visit-files, .visit-step, .visit-inspect {
+  border-top: 1px solid var(--color-hairline);
+}
+.visit-heading, .visit-heading button, .visit-files, .visit-earlier {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+}
+.visit-heading { padding: 5px 8px; flex-wrap: wrap; gap: 3px; }
+.visit-heading button, .visit-open {
+  background: transparent; color: var(--color-ink); border: none; text-align: left;
+  font-size: inherit; line-height: 1.5; padding: 6px 8px; border-radius: 6px;
+}
+.visit-heading button:hover, .visit-open:hover { background: var(--color-surface-subtle); }
+.visit-heading .visit-previous { margin-left: auto; color: var(--color-accent-strong); font-size: 12px; }
+.visit-heading .visit-previous:is(:hover,[aria-expanded=true]) { background: var(--color-accent-soft); }
+.visit small, .visit time, .visit-files, .visit-earlier { color: var(--color-muted); font-size: 12px; }
+.visit time { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.visit-list { position: relative; }
+.visit-open {
+  display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 14px;
+  width: 100%; gap: 8px; padding: 10px 13px; align-items: center;
+}
+.visit-open > svg, .visit-heading svg { color: var(--color-muted); }
+.visit-heading button:first-child[aria-expanded=true] svg, .visit-open[aria-expanded=true] > svg:last-child { transform: rotate(90deg); }
+.visit-number { font: 12px ui-monospace, monospace; color: var(--color-accent-strong); }
+.visit-purpose { overflow-wrap: anywhere; }
+.visit-open[aria-expanded=true] .visit-purpose { font-weight: 600; }
+.visit-detail { padding: 0 14px 12px; min-width: 0; }
+.visit-detail pre {
+  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 225px; overflow: auto;
+  margin: 0; padding: 9px; font: 12px/1.55 ui-monospace, monospace; color: var(--color-ink);
+}
+.visit-code { background: var(--color-surface-subtle); border-radius: 6px; }
+.visit:has(.visit-overlay:not([hidden])) { z-index: 2; }
+.visit-overlay { position: absolute; inset: 0; background: color-mix(in srgb, var(--color-surface) 75%, transparent); }
+.visit-overlay aside {
+  position: absolute; right: 8px; top: 0; width: min(460px, calc(100% - 16px));
+  max-height: 310px; overflow: auto; overscroll-behavior: contain; overflow-wrap: anywhere;
+  background: var(--color-surface); color: var(--color-ink); border-radius: 9px;
+  border: 1px solid var(--color-hairline-strong); box-shadow: 0 5px 20px var(--color-hairline-strong);
+}
+.visit-overlay[data-position=above] aside { top: auto; bottom: calc(100% + 46px); }
+.visit-overlay aside .visit-detail pre { overflow: visible; max-height: none; }
+.visit-earlier { padding: 10px 14px 6px; justify-content: space-between; }
+.visit-overlay strong { display: block; margin: 0 14px 10px; }
+.visit-files { padding: 8px 14px; }
+.visit-files select { min-width: 0; max-width: 62%; width: 152px; font: inherit; color: var(--color-ink); padding: 4px; }
+.visit-files > span { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visit-inspect { padding: 12px 14px; overflow-wrap: anywhere; }
+.visit-inspect > div:first-child { display: flex; align-items: center; justify-content: space-between; }
+.visit-inspect .snapshot-view { max-height: 52vh; overflow: auto; overscroll-behavior: contain; }
+.visit-inspect .snapshot-view > p:first-child { color: var(--color-muted); font-size: 12px; margin: 4px 0 10px; }
+.visit-inspect img { display: block; max-width: 100%; height: auto; }
+.visit-inspect pre { font: 12px/1.55 ui-monospace, monospace; }
+.visit-inspect table { white-space: nowrap; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.visit-inspect :is(td, th) { padding: 5px 9px; text-align: left; border: 1px solid var(--color-hairline); }
+@container flow (width < 490px) {
+  .visit-open { grid-template-columns: 28px minmax(0, 1fr) 14px; padding: 9px; gap: 4px 6px; align-items: baseline; }
+  .visit-open time { grid-column: 2; grid-row: 2; }
+  .visit-open > svg:last-child { grid-column: 3; grid-row: 1; align-self: center; }
+  .visit-files { padding: 7px 9px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .visit-step .visit-detail, .visit-overlay aside { animation: flow-arrive var(--dur-fast) var(--ease-out-expo); }
+}

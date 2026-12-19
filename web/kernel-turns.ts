@@ -10,13 +10,16 @@ import type { GraphTurn } from '../src/work-graph.js';
 type Cell = RhoOutput<'kernel.read'>['cells'][number];
 export const notebookReadLimits = { cells: 500 };
 
-// The kernel keeps the person's Notebook cells outside Agent conversations. Read
-// that record and expose the same presentation turns the Graph already consumes.
-export function useNotebookTurns(client: BrowserClient, snapshot: WorkspaceSnapshot, turns: GraphTurn[]) {
-  const available = snapshot.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
+export function useNotebookRecords(client: BrowserClient, snapshot: WorkspaceSnapshot, enabled: boolean) {
+  const available = enabled && snapshot.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
+  const [project, setProject] = useState(snapshot.project.id);
   const [state, setState] = useState<{ cells: Cell[]; omitted: number; loading: boolean; problem: string }>({ cells: [], omitted: 0, loading: available, problem: '' });
   useEffect(() => {
-    if (!available) { setState({ cells: [], omitted: 0, loading: false, problem: '' }); return; }
+    if (!available || project !== snapshot.project.id) {
+      setProject(snapshot.project.id);
+      setState({ cells: [], omitted: 0, loading: available, problem: '' });
+      return;
+    }
     let live = true;
     setState(previous => ({ ...previous, loading: true, problem: '' }));
     client.call('kernel.read', { projectId: snapshot.project.id, limit: notebookReadLimits.cells }).then(read => {
@@ -25,7 +28,14 @@ export function useNotebookTurns(client: BrowserClient, snapshot: WorkspaceSnaps
       if (live) setState(previous => ({ ...previous, loading: false, problem: error instanceof Error ? error.message : 'The Notebook work could not be read.' }));
     });
     return () => { live = false; };
-  }, [available, client, snapshot.cursor, snapshot.project.id]);
+  }, [available, client, snapshot.cursor, snapshot.project.id, project]);
+  return available && project === snapshot.project.id ? state : { cells: [], omitted: 0, loading: available, problem: '' };
+}
+
+// The kernel keeps the person's Notebook cells outside Agent conversations. Read
+// that record and expose the same presentation turns the Graph already consumes.
+export function useNotebookTurns(client: BrowserClient, snapshot: WorkspaceSnapshot, turns: GraphTurn[]) {
+  const state = useNotebookRecords(client, snapshot, true);
   const owners = useMemo(() => (snapshot.conversations ?? []).map(c => ({ conversationId: c.conversationId, principal: c.principal ?? null })), [snapshot.conversations]);
   const principalName = terminalName(snapshot);
   const notebookTurns = useMemo(() => notebookWork(state.cells, notebookNames(snapshot.compositions), {
