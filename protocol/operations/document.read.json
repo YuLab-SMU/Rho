@@ -66,6 +66,9 @@
         "minimum": 0,
         "type": "integer"
       },
+      "server": {
+        "$ref": "shared.json#/definitions/server_92db890a"
+      },
       "undo": {
         "$ref": "shared.json#/definitions/undo_582b8a18"
       },

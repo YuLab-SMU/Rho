@@ -53,6 +53,140 @@ const _s_dd6bd4ea8f: unknown = {
   "type": "object"
 };
 const _s_074f31bb0a: unknown = { "items": _s_dd6bd4ea8f, "maxItems": 128, "minItems": 0, "type": "array" };
+const _s_d7eafb944c: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "afterDigest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+    "at": { "minLength": 1, "type": "string" },
+    "author": { "minLength": 1, "type": "string" },
+    "beforeDigest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+    "changeId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+    "edits": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "from": { "minimum": 0, "type": "integer" },
+          "insert": { "type": "string" },
+          "removed": { "type": "string" },
+          "to": { "minimum": 0, "type": "integer" }
+        },
+        "required": ["from", "to", "insert", "removed"],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "groupId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+    "kind": { "enum": ["edit", "undo", "undo-own", "revert"] },
+    "requestDigest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+    "reverts": {
+      "items": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+      "type": "array",
+      "uniqueItems": true
+    },
+    "revision": { "minimum": 1, "type": "integer" },
+    "undoGroup": { "minLength": 1, "type": "string" },
+    "version": { "minimum": 1, "type": "integer" }
+  },
+  "required": [
+    "changeId",
+    "requestDigest",
+    "author",
+    "kind",
+    "undoGroup",
+    "groupId",
+    "version",
+    "revision",
+    "at",
+    "beforeDigest",
+    "afterDigest",
+    "reverts",
+    "edits"
+  ],
+  "type": "object"
+};
+const _s_2cf24fdab0: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "at": { "minLength": 1, "type": "string" },
+    "author": { "minLength": 1, "type": "string" },
+    "change": {
+      "additionalProperties": false,
+      "properties": {
+        "changeId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+        "expectedRevision": { "minimum": 0, "type": "integer" }
+      },
+      "required": ["changeId", "expectedRevision"],
+      "type": "object"
+    },
+    "contentDigest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+    "expectedDiskDigest": { "anyOf": [{ "pattern": "^[a-f0-9]{64}$", "type": "string" }, { "type": "null" }] },
+    "requestDigest": { "pattern": "^[a-f0-9]{64}$", "type": "string" }
+  },
+  "required": ["requestDigest", "author", "expectedDiskDigest", "contentDigest", "at"],
+  "type": "object"
+};
+const _s_e93a170b2b: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "at": { "minLength": 1, "type": "string" },
+    "author": { "minLength": 1, "type": "string" },
+    "changeId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
+    "kind": { "enum": ["edit", "undo", "save", "abandon-save", "undo-own", "revert"] },
+    "requestDigest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+    "revision": { "minimum": 1, "type": "integer" },
+    "version": { "minimum": 1, "type": "integer" }
+  },
+  "required": ["changeId", "requestDigest", "kind", "author", "revision", "version", "at"],
+  "type": "object"
+};
+const _s_09f62fe403: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "acknowledgedAt": { "minLength": 1, "type": "string" },
+    "author": { "minLength": 1, "type": "string" },
+    "content": { "type": "string" },
+    "dirty": { "type": "boolean" },
+    "diskDigest": { "anyOf": [{ "pattern": "^[a-f0-9]{64}$", "type": "string" }, { "type": "null" }] },
+    "history": { "items": _s_d7eafb944c, "type": "array" },
+    "historyRetainedFromVersion": { "minimum": 1, "type": "integer" },
+    "id": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+    "path": { "minLength": 1, "type": "string" },
+    "pendingSave": _s_2cf24fdab0,
+    "receipt": _s_e93a170b2b,
+    "receipts": { "items": _s_e93a170b2b, "type": "array" },
+    "retainedFromRevision": { "minimum": 1, "type": "integer" },
+    "revision": { "minimum": 0, "type": "integer" },
+    "server": {
+      "additionalProperties": false,
+      "properties": {
+        "destination": { "minLength": 1, "type": "string" },
+        "folder": { "minLength": 1, "type": "string" },
+        "placeId": { "minLength": 1, "type": "string" },
+        "rootId": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+        "via": { "enum": ["ssh", "hoploom", "serverctl"] }
+      },
+      "required": ["placeId", "via", "destination", "folder", "rootId"],
+      "type": "object"
+    },
+    "undo": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "author": { "minLength": 1, "type": "string" },
+          "changeIds": { "items": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" }, "type": "array" },
+          "content": { "type": "string" },
+          "group": { "minLength": 1, "type": "string" }
+        },
+        "required": ["content", "group", "author"],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "version": { "minimum": 1, "type": "integer" }
+  },
+  "required": ["id", "path", "version", "content", "diskDigest", "dirty", "author", "acknowledgedAt", "undo"],
+  "type": "object"
+};
 const _s_0ba9351925: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -419,27 +553,6 @@ const _s_1b13634d27: unknown = {
     }
   },
   "required": ["id", "name", "type", "current"],
-  "type": "object"
-};
-const _s_2cf24fdab0: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "at": { "minLength": 1, "type": "string" },
-    "author": { "minLength": 1, "type": "string" },
-    "change": {
-      "additionalProperties": false,
-      "properties": {
-        "changeId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
-        "expectedRevision": { "minimum": 0, "type": "integer" }
-      },
-      "required": ["changeId", "expectedRevision"],
-      "type": "object"
-    },
-    "contentDigest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-    "expectedDiskDigest": { "anyOf": [{ "pattern": "^[a-f0-9]{64}$", "type": "string" }, { "type": "null" }] },
-    "requestDigest": { "pattern": "^[a-f0-9]{64}$", "type": "string" }
-  },
-  "required": ["requestDigest", "author", "expectedDiskDigest", "contentDigest", "at"],
   "type": "object"
 };
 const _s_a5221aa7b9: unknown = {
@@ -1333,107 +1446,6 @@ const _s_82c3e96b38: unknown = {
   "type": "object"
 };
 const _s_86df14bee8: unknown = { "items": _s_68ad445c3e, "maxItems": 256, "minItems": 1, "type": "array" };
-const _s_d7eafb944c: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "afterDigest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-    "at": { "minLength": 1, "type": "string" },
-    "author": { "minLength": 1, "type": "string" },
-    "beforeDigest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-    "changeId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
-    "edits": {
-      "items": {
-        "additionalProperties": false,
-        "properties": {
-          "from": { "minimum": 0, "type": "integer" },
-          "insert": { "type": "string" },
-          "removed": { "type": "string" },
-          "to": { "minimum": 0, "type": "integer" }
-        },
-        "required": ["from", "to", "insert", "removed"],
-        "type": "object"
-      },
-      "type": "array"
-    },
-    "groupId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
-    "kind": { "enum": ["edit", "undo", "undo-own", "revert"] },
-    "requestDigest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-    "reverts": {
-      "items": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
-      "type": "array",
-      "uniqueItems": true
-    },
-    "revision": { "minimum": 1, "type": "integer" },
-    "undoGroup": { "minLength": 1, "type": "string" },
-    "version": { "minimum": 1, "type": "integer" }
-  },
-  "required": [
-    "changeId",
-    "requestDigest",
-    "author",
-    "kind",
-    "undoGroup",
-    "groupId",
-    "version",
-    "revision",
-    "at",
-    "beforeDigest",
-    "afterDigest",
-    "reverts",
-    "edits"
-  ],
-  "type": "object"
-};
-const _s_e93a170b2b: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "at": { "minLength": 1, "type": "string" },
-    "author": { "minLength": 1, "type": "string" },
-    "changeId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
-    "kind": { "enum": ["edit", "undo", "save", "abandon-save", "undo-own", "revert"] },
-    "requestDigest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-    "revision": { "minimum": 1, "type": "integer" },
-    "version": { "minimum": 1, "type": "integer" }
-  },
-  "required": ["changeId", "requestDigest", "kind", "author", "revision", "version", "at"],
-  "type": "object"
-};
-const _s_91b10bea53: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "acknowledgedAt": { "minLength": 1, "type": "string" },
-    "author": { "minLength": 1, "type": "string" },
-    "content": { "type": "string" },
-    "dirty": { "type": "boolean" },
-    "diskDigest": { "anyOf": [{ "pattern": "^[a-f0-9]{64}$", "type": "string" }, { "type": "null" }] },
-    "history": { "items": _s_d7eafb944c, "type": "array" },
-    "historyRetainedFromVersion": { "minimum": 1, "type": "integer" },
-    "id": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-    "path": { "minLength": 1, "type": "string" },
-    "pendingSave": _s_2cf24fdab0,
-    "receipt": _s_e93a170b2b,
-    "receipts": { "items": _s_e93a170b2b, "type": "array" },
-    "retainedFromRevision": { "minimum": 1, "type": "integer" },
-    "revision": { "minimum": 0, "type": "integer" },
-    "undo": {
-      "items": {
-        "additionalProperties": false,
-        "properties": {
-          "author": { "minLength": 1, "type": "string" },
-          "changeIds": { "items": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" }, "type": "array" },
-          "content": { "type": "string" },
-          "group": { "minLength": 1, "type": "string" }
-        },
-        "required": ["content", "group", "author"],
-        "type": "object"
-      },
-      "type": "array"
-    },
-    "version": { "minimum": 1, "type": "integer" }
-  },
-  "required": ["id", "path", "version", "content", "diskDigest", "dirty", "author", "acknowledgedAt", "undo"],
-  "type": "object"
-};
 const _s_ae897b3403: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -2309,7 +2321,7 @@ export const ownerContracts: OwnerContractSnapshot = {
             "required": ["documentId", "expectedVersion", "pendingRequestDigest", "changeId", "expectedRevision"],
             "type": "object"
           },
-          "outputSchema": _s_91b10bea53,
+          "outputSchema": _s_09f62fe403,
           "requires": []
         },
         "document.change.read": {
@@ -2366,7 +2378,7 @@ export const ownerContracts: OwnerContractSnapshot = {
             "required": ["documentId", "expectedVersion", "edits", "undoGroup"],
             "type": "object"
           },
-          "outputSchema": _s_91b10bea53,
+          "outputSchema": _s_09f62fe403,
           "requires": []
         },
         "document.history": {
@@ -2390,14 +2402,27 @@ export const ownerContracts: OwnerContractSnapshot = {
           "effect": "document",
           "inputSchema": {
             "additionalProperties": false,
-            "properties": { "path": { "minLength": 1, "type": "string" } },
+            "properties": {
+              "path": { "minLength": 1, "type": "string" },
+              "server": {
+                "additionalProperties": false,
+                "properties": {
+                  "destination": { "minLength": 1, "type": "string" },
+                  "folder": { "minLength": 1, "type": "string" },
+                  "placeId": { "minLength": 1, "type": "string" },
+                  "via": { "enum": ["ssh", "hoploom", "serverctl"] }
+                },
+                "required": ["placeId", "via", "destination", "folder"],
+                "type": "object"
+              }
+            },
             "required": ["path"],
             "type": "object"
           },
-          "outputSchema": _s_91b10bea53,
+          "outputSchema": _s_09f62fe403,
           "requires": []
         },
-        "document.read": { "effect": "read", "inputSchema": _s_55055f856f, "outputSchema": _s_91b10bea53, "requires": [] },
+        "document.read": { "effect": "read", "inputSchema": _s_55055f856f, "outputSchema": _s_09f62fe403, "requires": [] },
         "document.revert": {
           "effect": "document",
           "inputSchema": {
@@ -2412,7 +2437,7 @@ export const ownerContracts: OwnerContractSnapshot = {
             "required": ["documentId", "expectedVersion", "targetChangeId", "changeId", "expectedRevision"],
             "type": "object"
           },
-          "outputSchema": _s_91b10bea53,
+          "outputSchema": _s_09f62fe403,
           "requires": []
         },
         "document.save": {
@@ -2430,7 +2455,7 @@ export const ownerContracts: OwnerContractSnapshot = {
             "required": ["documentId", "expectedVersion", "expectedDiskDigest"],
             "type": "object"
           },
-          "outputSchema": _s_91b10bea53,
+          "outputSchema": _s_09f62fe403,
           "requires": []
         },
         "document.undo": {
@@ -2442,7 +2467,7 @@ export const ownerContracts: OwnerContractSnapshot = {
             "required": ["documentId", "expectedVersion"],
             "type": "object"
           },
-          "outputSchema": _s_91b10bea53,
+          "outputSchema": _s_09f62fe403,
           "requires": []
         },
         "document.undoOwn": {
@@ -2453,11 +2478,11 @@ export const ownerContracts: OwnerContractSnapshot = {
             "required": ["documentId", "expectedVersion", "changeId", "expectedRevision"],
             "type": "object"
           },
-          "outputSchema": _s_91b10bea53,
+          "outputSchema": _s_09f62fe403,
           "requires": []
         }
       },
-      "documentSchema": _s_91b10bea53,
+      "documentSchema": _s_09f62fe403,
       "documentSummarySchema": {
         "additionalProperties": true,
         "properties": {
@@ -5067,10 +5092,10 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.4.11",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-documents/dist/operations.js",
-      "entrySha256": "a9b90047c1684ebd8369d899f86604c40a9cbe1beae37759042d22c090dae449",
+      "entrySha256": "ad0345d5be8cfc42d791f19f4b2cccd9025f133b4617c70cf8f012fc33d9e942",
       "exports": {
-        "operationContracts": "9398e0707eb6980cc135b4f7c8edcea0789ca2f96b57a4ac4d8609b38a83ce15",
-        "documentSchema": "91b10bea53aad75704da71c0b2648fed7627f0de51d92c1772677bc8dc8a913e",
+        "operationContracts": "e395270bc093e1297b8a8f704f1901e4f0c8ea1c2ac1f4eaf7a55f5d9b0232a8",
+        "documentSchema": "09f62fe4038ab90be090ec548c8f48a33af75c561699494f06abcfb3737c5f15",
         "documentSummarySchema": "4c7f9b550a9540ce24d3cb561eca929f354b4913f6153fed2ef8811af70c9608",
         "receiptSchema": "e93a170b2be188243f78ad727201a276249871af85a178412f6deb84e26fb97b",
         "pendingSaveSchema": "2cf24fdab070707f9bf4c64d921648bec4d0b7e668d53d68fefa2ad924a1ed4d",

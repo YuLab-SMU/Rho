@@ -154,8 +154,8 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
   const [surface, setSurface] = useState<HTMLElement | null>(null);
   const binding = props.view.bindings.document as { documentId?: string } | undefined;
   const doc = props.snapshot.documents.find(d => d.id === binding?.documentId);
-  const canType = editable(props);
-  const saveable = props.snapshot.catalog.operations.some(o => o.method === 'document.save' && o.state === 'available' && o.authorized);
+  const canType = editable(props) && (!doc?.path.startsWith('server://') || props.principalId === 'browser:local');
+  const saveable = canType && props.snapshot.catalog.operations.some(o => o.method === 'document.save' && o.state === 'available' && o.authorized);
   const path = doc?.path, language = scriptLanguage(path), runCode = props.shell?.runCode, runnable = !!language && !!runCode;
   const [editor, setEditor] = useState<EditorView | null>(null);
   useEffect(() => { if (!Reader) props.onViewState?.(editor ? 'ready' : 'loading'); }, [editor, Reader, props.onViewState]);

@@ -29,7 +29,7 @@ import { pathIcon } from './agent-work.js';
 import { boundResource } from './executions.js';
 import { addFigureTable, addNewNotebook, addNewTerminal, addNotebook, addProjectNotebook, addObject, addSessionView, addTool, canExplore, createWorkspace, loadTable, notebookNames, notebookOn, scriptLanguage, scriptPrepared, sessionTitles, sessionViewOn, toolOn, type Language, type SessionView, type Tool } from './explore.js';
 import { StudioToolsContext, useServerSources, type StudioTools } from './studio-tools-context.js';
-import type { FilePlacement, ResourceTarget } from './canvas.js';
+import type { FilePlacement, ResourceTarget, ServerFileTarget } from './canvas.js';
 import type { Command, CommandGroup } from './commands.js';
 import { pluginPresentation } from '../src/plugin-presentation.js';
 import { ProjectList, ProjectSwitcher, listedProjects, useProjectStates } from './project-list.js';
@@ -551,11 +551,11 @@ function App() {
     openIn(sharedWorkspace(), path);
   }
   // Opens a file in a workspace and shows it there, or says why it could not.
-  function openIn(workspace: string, target: string | ResourceTarget, into?: string) {
+  async function openIn(workspace: string, target: string | ResourceTarget | ServerFileTarget, into?: string) {
     if (!snapshot) return;
     const path = typeof target === 'string' ? target : target.path;
     const request = ++fileNavigation.current;
-    openInWorkspace(client, snapshot, workspace, target, into).then(placed => {
+    return openInWorkspace(client, snapshot, workspace, target, into).then(placed => {
       if (!placed) {
         const semFig = /\.rds$/i.test(path) ? installedExtensions.find(e => e.id === 'yulab.semantic-figures' && e.enabled) : undefined;
         if (semFig && arrangeable) {
@@ -573,6 +573,7 @@ function App() {
     },
       error => {
         if (request !== fileNavigation.current || current.current?.id !== snapshot.project.id) return;
+        if (typeof target !== 'string' && 'server' in target) throw error;
         if (typeof target === 'string' && tablePath(path) && error instanceof BrowserApiError && ['invalid', 'limit'].includes(error.error.kind)) {
           setTableText({ projectId: snapshot.project.id, path, problem: error.message });
         } else setNotice(path + ' · ' + (error instanceof Error ? error.message : 'It could not be opened.'), snapshot.project.id);
@@ -1411,6 +1412,7 @@ function App() {
   }, [studioOpen, composition, snapshot, openView]);
   const studioTools: StudioTools = {
     files, remote, openRemote: remote.enabled ? showRemoteFiles : undefined,
+    openServerFile: remote.enabled && connection.principalId === 'browser:local' ? target => openIn(sharedWorkspace(), target) : undefined,
     manageServers: arrangeable && sessions ? () => sessionViewOnPage(sharedWorkspace(), 'servers') : undefined,
     sources, filesFilter, setFilesFilter, openText: request => project && setTableText({ ...request, projectId: project.id }), open: target => openIn(sharedWorkspace(), target), conversation: openConversation, consoleTurn, activePath: activeStudioPath };
   // The tasks are on screen beside the panel: the sidebar is, and it shows this project.

@@ -5,6 +5,26 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Editing server files in place
+
+On 2026-12-19, opening a server file made a local copy. Saving that copy left
+the original unchanged. In the revised Files view the name opens the server
+text and the download icon makes a separate copy.
+
+In Chromium, we opened a CSV with a Chinese name through a disposable server
+fixture. Typing left the original unchanged. The save button and keyboard
+shortcut both replaced it, and Files picked up the changed byte count.
+Reopening used one editor. An outside edit blocked the next save and left
+both the draft and the outside edit intact. No project copy existed until
+we used the download action. The separate copy still opened as a table.
+
+With a real Hoploom host we created an example R script, opened it through
+the application, added a Unicode comment and saved. Repeating the request
+returned the original receipt. A separate server read matched all 298 bytes.
+The disposable project had no user files and started no analysis session.
+This checks direct text editing on that host. It does not establish preservation
+of custom file metadata or exclude a race with independent writers.
+
 ## Server folders in Files
 
 On 2026-12-19, Servers had its own folder list and a project copy had no way

@@ -10,6 +10,37 @@
       "projectId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
+      },
+      "server": {
+        "additionalProperties": false,
+        "properties": {
+          "destination": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "folder": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "placeId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "via": {
+            "enum": [
+              "ssh",
+              "hoploom",
+              "serverctl"
+            ]
+          }
+        },
+        "required": [
+          "placeId",
+          "via",
+          "destination",
+          "folder"
+        ],
+        "type": "object"
       }
     },
     "required": [

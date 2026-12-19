@@ -1755,7 +1755,16 @@ export class RhoService {
     }
     if (method.startsWith('document.')) {
       const d = owners.need('documents'); let result;
-      if (method === 'document.open') result = await d.open(b.path, principal.id);
+      // A local document grant alone must never confer access to a server.
+      const serverIO: import('@rho-workspace/plugin-documents').ServerDocumentIO | undefined =
+        principal.id === localBrowserId || principal.id === 'operator' ? async (server, file, maximum, write) => {
+          await capabilities.assertAvailable('kernel.place.list', principal);
+          return this.hosts.kernelFor(p).serverDocument(server, file, maximum, write);
+        } : undefined;
+      if (method === 'document.open') {
+        result = await d.open(b.path, principal.id, b.server, serverIO);
+        if (b.server) await this.emit(p, 'document.changed', result.id);
+      }
       if (method === 'document.read') {
         result = await d.read(b.documentId);
         if (principal.id.startsWith('agent:')) {
@@ -1772,7 +1781,7 @@ export class RhoService {
       if (method === 'document.revert') result = await d.revert(b.documentId, b.expectedVersion, b.targetChangeId, principal.id, change!);
       if (method === 'document.history') result = await d.history(b.documentId);
       if (method === 'document.change.read') result = await d.readChange(b.documentId, b.targetChangeId);
-      if (method === 'document.save') result = await d.save(b.documentId, b.expectedVersion, b.expectedDiskDigest, principal.id, change);
+      if (method === 'document.save') result = await d.save(b.documentId, b.expectedVersion, b.expectedDiskDigest, principal.id, change, serverIO);
       if (method === 'document.abandonSave') result = await d.abandonSave(b.documentId, b.expectedVersion, b.pendingRequestDigest, principal.id, change!);
       if (!['document.read', 'document.open', 'document.history', 'document.change.read'].includes(method)) await this.emit(p, 'document.changed', b.documentId);
       return result;

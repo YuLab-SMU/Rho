@@ -10,6 +10,7 @@ export interface StudioTools {
   remote: ReturnType<typeof useServerSources>;
   openRemote?(placeId: string, file?: string): void;
   manageServers?(): void;
+  openServerFile?(target: import('./canvas.js').ServerFileTarget): Promise<void>;
   sources: Record<SourceRow, SourceItem[]> | null;
   filesFilter: 'all' | SourceRow;
   setFilesFilter(next: 'all' | SourceRow): void;

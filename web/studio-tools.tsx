@@ -135,7 +135,10 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
     {target && place && <Suspense fallback={<p className="files-note">Opening server files…</p>}>
       <ServerFiles client={client} projectId={projectId} place={place} start={target.folder} focus={target.focus}
         copies={remote.copies} onFolder={remote.folder} canCopy={remote.canCopy} activePath={tools.activePath}
-        dirty={new Set(snapshot.documents.filter(d => d.dirty).map(d => d.path))}
+        documents={snapshot.documents} dirty={new Set(snapshot.documents.filter(d => d.dirty).map(d => d.path))}
+        onOpen={tools.openServerFile && (path => tools.openServerFile!({ path, server: {
+          placeId: place.placeId, destination: place.destination, via: place.via, folder: place.folder,
+        } }))}
         pathAction={path => <CopyPath path={path} remote />}
         onCopied={() => { remote.refresh(); tools.files.refresh(); }} onPath={tools.open} />
     </Suspense>}

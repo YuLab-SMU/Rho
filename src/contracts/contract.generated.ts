@@ -2716,6 +2716,17 @@ export interface RhoSharedReceipt2 {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedServer".
+ */
+export interface RhoSharedServer {
+  destination: string;
+  folder: string;
+  placeId: string;
+  rootId: string;
+  via: 'ssh' | 'hoploom' | 'serverctl';
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedDocument2".
  */
 export interface RhoSharedDocument2 {
@@ -2733,6 +2744,7 @@ export interface RhoSharedDocument2 {
   receipts?: RhoSharedReceipts;
   retainedFromRevision?: number;
   revision?: number;
+  server?: RhoSharedServer;
   undo: RhoSharedUndo;
   version: number;
 }
@@ -4901,6 +4913,12 @@ export interface DocumentHistoryOutput {
 export interface DocumentOpenInput {
   path: string;
   projectId: string;
+  server?: {
+    destination: string;
+    folder: string;
+    placeId: string;
+    via: 'ssh' | 'hoploom' | 'serverctl';
+  };
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -4922,6 +4940,7 @@ export interface DocumentReadOutput {
   receipts?: RhoSharedReceipts;
   retainedFromRevision?: number;
   revision?: number;
+  server?: RhoSharedServer;
   undo: RhoSharedUndo;
   version: number;
 }

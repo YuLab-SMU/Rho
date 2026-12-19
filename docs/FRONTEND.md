@@ -371,12 +371,14 @@ inspect what happened. The application gives those actions direct places:
   also use the source sidebar or follow a server path from Data flow. The location
   menu switches between the project and its remote folders. Selecting a remote folder
   reads its entries on demand. Use the breadcrumb to go up or filter the current folder.
-  Opening a file copies it to `remote/<place>/` and opens the project copy. The server
-  icon beside a copy locates its original. Refresh the folder to see size or modification
-  time changes. Choose the update button to fetch a new copy. Local edits stay local
-  and the update refuses to overwrite changed files or unsaved buffers. Explore in R
-  or Python from a copy uses the original on the server. A local file is never sent
-  there automatically.
+  In the local browser, click a UTF-8 file name to edit on the server. The editor
+  shows the host and relative path. Use **Save to server** or Cmd/Ctrl+S to write
+  to that file. The folder refreshes after a save. A changed server file blocks
+  the write and leaves the draft open. Reopen the file to merge changes on other
+  lines. After an uncertain reply, **Retry save** checks the same request.
+  The download button explicitly creates a separate project copy under
+  `remote/<place>/`, useful for a table view or a binary file. Edits to that copy
+  stay local. The server icon beside the copy returns to the original.
 - **HTML pages** (a knitted report, a saved widget, a page an Agent wrote) open as the page they
   make, with Page and Edit (Source) in the header over the same buffer as the editor. The page
   runs in a sandboxed frame of its own: its scripts run, it cannot reach Rho, and nothing loads

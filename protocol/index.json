@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 310644,
-    "sha256": "c787a02fe8ebea49e2b8b95f3ba05ec270753e93a3e29b710896d376d2b8aa50"
+    "bytes": 311460,
+    "sha256": "e9f04ab49912f54c682368b29a57450200723d65ec9cd3ebd72be34480fabb9c"
   },
   "operations": {
     "action.cancel": {
@@ -474,14 +474,14 @@
     "document.open": {
       "summary": "document.open",
       "path": "operations/document.open.json",
-      "bytes": 468,
-      "sha256": "ea3a4752f2080b37800b38eb1f6333b5130b195b52639ad358f8ac6ad795ed37"
+      "bytes": 1130,
+      "sha256": "2f818e94717f8122eae03cf7182a3154a5cb454276482f8d4d0a66138d4eed7c"
     },
     "document.read": {
       "summary": "Read the shared acknowledged buffer, including unsaved text and its version.",
       "path": "operations/document.read.json",
-      "bytes": 2009,
-      "sha256": "5f1cde7809abaa14794b853126f62962c517c2f57d4499addbb78874c7bc36bf"
+      "bytes": 2095,
+      "sha256": "711a84fa5197f01931a14e7b1571017839f7b037be9fa099cf784a94082489cf"
     },
     "document.revert": {
       "summary": "document.revert",

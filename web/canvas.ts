@@ -87,9 +87,22 @@ const allowed = (snapshot: WorkspaceSnapshot, method: string) => snapshot.catalo
 const component = (snapshot: WorkspaceSnapshot, id: string) => snapshot.catalog.components.find(c => c.id === id);
 export const canCapture = (snapshot: WorkspaceSnapshot) => allowed(snapshot, 'agent.activity.capture') && !!component(snapshot, 'rho.table') && !!component(snapshot, 'rho.media');
 
+export interface ServerFileTarget {
+  path: string;
+  server: NonNullable<import('../src/contracts/contract.generated.js').DocumentOpenInput['server']>;
+}
 export interface ResourceTarget { id: string; version: string; kind: string; path: string }
 // The view a file opens in, without placing it anywhere: a preview shows it as it is.
-export async function viewFor(client: BrowserClient, snapshot: WorkspaceSnapshot, target: string | ResourceTarget): Promise<{ node: Node; side: Side } | null> {
+export async function viewFor(client: BrowserClient, snapshot: WorkspaceSnapshot, target: string | ResourceTarget | ServerFileTarget): Promise<{ node: Node; side: Side } | null> {
+  // A server path always opens as text in the shared editor. Even CSV and Markdown
+  // must bypass the local capture and preview paths to keep their write target.
+  if (typeof target !== 'string' && 'server' in target) {
+    const editor = component(snapshot, 'rho.editor');
+    if (!editor) throw new Error('Enable the Documents editor to open a server file.');
+    const doc = await client.call('document.open', { projectId: snapshot.project.id, ...target });
+    const title = target.path.split('/').at(-1) + ' · ' + target.server.placeId;
+    return { side: 'code', node: { id: 'doc-' + doc.id.slice(0, 12), kind: 'view', component: editor.id, version: editor.version, props: { title }, bindings: { document: { kind: 'live-document', documentId: doc.id } } } };
+  }
   // A registered result opens as exactly that version, keeping its provenance.
   if (typeof target !== 'string') {
     const owner = component(snapshot, target.kind === 'table' ? 'rho.table' : 'rho.media');
@@ -214,7 +227,7 @@ export async function openReportPair(client: BrowserClient, snapshot: WorkspaceS
   return left.node.id;
 }
 
-export function openInWorkspace(client: BrowserClient, snapshot: WorkspaceSnapshot, compositionId: string, target: string | ResourceTarget, into?: string): Promise<FilePlacement | null> {
+export function openInWorkspace(client: BrowserClient, snapshot: WorkspaceSnapshot, compositionId: string, target: string | ResourceTarget | ServerFileTarget, into?: string): Promise<FilePlacement | null> {
   const key = snapshot.project.id + '/' + compositionId;
   const run = (queues.get(key) ?? Promise.resolve()).catch(() => undefined).then(async () => {
     const made = await viewFor(client, snapshot, target);

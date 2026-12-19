@@ -1301,5 +1301,24 @@ The Notebook's
 operations `kernel.places`, `kernel.place.set`, `kernel.place.check`, `kernel.place.list` and
 `kernel.place.copy` name and check places, choose where each language runs, and list and copy
 a place's files; `kernel.servers` and `kernel.server.skill` read the servers Hoploom manages
-and the skills bound to each. Historical remote-server trial records in Git history describe how a session
+and the skills bound to each.
+
+The local browser and operator can open a server text file with `document.open`.
+Send a relative `path` and a `server` object with the exact `placeId`, `via`,
+`destination` and `folder` from `kernel.places`. The response carries the bound
+source, a `server://` display path and the normal document ID. Use that ID for
+`document.edit` and `document.save`. Saving requires `changeId`, `expectedRevision`,
+`expectedVersion` and the original `expectedDiskDigest`. A document-only grant
+cannot open or write server files. Reading a retained draft stays local.
+
+Existing regular UTF-8 files use the Documents buffer limit (4 MiB by default
+in Rho) and `remoteListTimeoutMs` per transfer. Missing files, binary input,
+links below the server root and changes to the configured location are refused.
+A Python 3 helper checks content on the server before replacing the file in
+its parent directory. The last check and replacement cannot exclude simultaneous
+external writes. An unconfirmed save retains its original request for retry.
+The editor keeps history and drafts in project state. Only `kernel.place.copy`
+creates a local project file.
+
+Historical remote-server trial records in Git history describe how a session
 runs there and ends, and how a server's skills are used.
