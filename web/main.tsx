@@ -837,7 +837,7 @@ function App() {
   const values = useLiveValues(client, project && screen !== 'home' ? project.id : undefined, snapshot?.cursor, readsValues);
   const externalConversations = useExternalConversations(client, !link && project && snapshot?.project.id === project.id ? project.id : null);
   const activeSnapshot = project && snapshot?.project.id === project.id ? snapshot : null;
-  const remote = useServerSources(client, activeSnapshot, arrangeable && screen === 'project');
+  const remote = useServerSources(client, activeSnapshot, arrangeable && screen === 'project', connection.principalId === 'browser:local');
   const agentSessions = useAgentSessionsNow(client, activeSnapshot, externalConversations.sessions);
   const agentNow = agentSessions.primary;
   const connectSummary = useConnectSummary(activeSnapshot, externalConversations.sessions);

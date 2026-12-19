@@ -1303,6 +1303,13 @@ operations `kernel.places`, `kernel.place.set`, `kernel.place.check`, `kernel.pl
 a place's files; `kernel.servers` and `kernel.server.skill` read the servers Hoploom manages
 and the skills bound to each.
 
+The local browser or operator can use `kernel.place.connection` with
+`projectId`, `placeId`, the current place's `at` from `kernel.places` and
+`connected` set to true to open or renew a read-only Hoploom connection.
+Set it to false to close it. This requires access to `kernel.place.list`.
+Still use `kernel.place.list` and `document.open` to read. The connection
+expires after five idle minutes by default. No analysis session starts.
+
 The local browser and operator can open a server text file with `document.open`.
 Send a relative `path` and a `server` object with the exact `placeId`, `via`,
 `destination` and `folder` from `kernel.places`. The response carries the bound

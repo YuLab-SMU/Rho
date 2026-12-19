@@ -101,6 +101,7 @@
             "kernel.inspect",
             "kernel.interrupt",
             "kernel.place.check",
+            "kernel.place.connection",
             "kernel.place.copy",
             "kernel.place.list",
             "kernel.place.set",

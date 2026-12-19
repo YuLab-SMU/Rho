@@ -5,6 +5,29 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Keeping a file connection open
+
+On 2026-12-19, opening an unseen directory still waited for a Hoploom
+command even with a shared SSH connection. We timed a single command
+serving several reads. In a disposable project on the same real server,
+the plugin read five small directories in 10–20 ms each after connecting.
+Reading the 298-byte script took 11 ms. No analysis session started.
+
+In Chromium, **Keep connected** took about 1.8 seconds to reach **Ready**.
+Reloading the page renewed the connection before we selected the server.
+Across two reloads, opening Files at the root took 349 and 374 ms, including
+the view change. Clicks into four uncached subfolders took 47–119 ms.
+An earlier run included a 221 ms visit. The script editor took 212–829 ms
+to appear. These are individual observations with small folders. We checked
+the connection control in a narrow pane and at a 390 px viewport.
+
+The disposable transport recorded one command across renewal, folder
+changes and document opening. A separate command handled the save.
+Tests exercised a dropped connection, a changed root, a stalled read,
+idle expiry, invalid replies and a rejected Agent grant. A failed probe
+after expiry exposed a stale connection record. With the fix a subsequent
+ordinary listing succeeded.
+
 ## Returning to a server folder
 
 On 2026-12-19, four alternating reads of two small folders through

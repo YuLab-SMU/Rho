@@ -75,6 +75,7 @@ esac
   await button('Cancel').click();
   assert.deepEqual((await call('kernel.places')).use, { r: 'lab', python: 'local' });
   const agent = new RhoClient(await service.agentConnection(projectId, 'docs', path.join(root, 'docs.json'), ['document.open', 'document.save']));
+  await assert.rejects(service.agentConnection(projectId, 'reader', path.join(root, 'reader.json'), ['kernel.place.connection']), /operator-only/);
   const server = { placeId: 'lab', via: 'hoploom', destination: 'Lab', folder };
   await assert.rejects(agent.call('document.open', { projectId, server, path: 'data/' + name }), /cannot open server files/);
   await assert.rejects(fs.stat(log), { code: 'ENOENT' });
@@ -117,6 +118,19 @@ esac
   await fs.rm(offline);
   await button('Try again').click();
   await row('new.R').waitFor();
+  // Opt in explicitly. A browser reload renews the connection before Files
+  // is selected, without reading the server's directory or starting a session.
+  const keep = page.getByRole('checkbox', { name: 'Keep connected' });
+  const ready = page.locator('.files-connection').getByText('Ready');
+  await keep.check();
+  await ready.waitFor();
+  const connectedCalls = await countCalls();
+  const renewed = page.waitForResponse(response => response.url().endsWith('/kernel.place.connection') && response.ok());
+  await page.reload();
+  await renewed;
+  await button('Open in Files').click();
+  await ready.waitFor();
+  await row('new.R').waitFor();
   await row('data').click();
   await row(name).waitFor();
   await filter.fill('absent');
@@ -128,6 +142,7 @@ esac
   const editor = page.locator('.rho-doc-editor .cm-content');
   await editor.waitFor();
   await page.locator('.rho-doc-server').getByText('On server').waitFor();
+  assert.equal(await countCalls(), connectedCalls, 'root, child and document reused the same command');
   assert.equal(await editor.innerText().then(s => s.trim()), 'date,total\nMon,1');
   await assert.rejects(fs.stat(local), { code: 'ENOENT' });
   await editor.click();
@@ -141,6 +156,7 @@ esac
     expectedDiskDigest: draft.diskDigest, expectedRevision: draft.revision, changeId: 'denied' }), /authorized editor/);
   await button('Save to server').click();
   await page.locator('.rho-doc-server').getByText('On server').waitFor();
+  assert.equal(await countCalls(), connectedCalls + 1, 'the conditional write ran separately');
   assert.equal(await fs.readFile(remote, 'utf8'), 'date,total\n周一,10');
   await files.locator('.sv-size').filter({ hasText: Buffer.byteLength('date,total\n周一,10') + ' B' }).waitFor({ state: 'attached' });
   await editor.click();
@@ -183,6 +199,8 @@ esac
   for (const folder of ['remote', 'lab', 'data']) await page.locator('.files-row').filter({ hasText: folder }).first().click();
   await button('Show original of ' + name + ' on server').click();
   await files.locator('li.focus').filter({ hasText: name }).waitFor();
+  await keep.uncheck();
+  await ready.waitFor({ state: 'hidden' });
   await button('Files on Research').click();
   await row('data').waitFor();
   await page.setViewportSize({ width: 390, height: 790 });

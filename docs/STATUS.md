@@ -4,6 +4,8 @@ Updated: 2026-12-19.
 
 ## Current focus
 
+- **Keep Files connected** (2026-12-19, source). [The Hoploom replay](records/VISUAL-REVIEW.md#keeping-a-file-connection-open) used one read-only connection for previously unseen folders and a document. First setup still took about 1.8 seconds. The local browser can connect ahead of browsing. Saves still check the file separately. [CI for folder previews](https://github.com/YuLab-SMU/Rho/actions/runs/50460388342) passed on all three platforms.
+
 - **Remote folder latency** (2026-12-19, source). [Timed browser visits](records/VISUAL-REVIEW.md#returning-to-a-server-folder) showed the parent and child folders again in 25 and 39 ms while fresh reads continued. Listing skips the extra Bash login profile. First visits still wait for the remote command. [CI for direct editing](https://github.com/YuLab-SMU/Rho/actions/runs/50458943252) passed on all three platforms.
 
 - **Edit server text in Files** (2026-12-19, source). [The browser and server checks](records/VISUAL-REVIEW.md#editing-server-files-in-place) covered opening, editing, saving, conflict refusal and a separate download. A real Hoploom host returned the expected bytes without a local project copy. Documents retains drafts and history. Existing regular UTF-8 files need Python 3 on the server. [CI for the preceding change](https://github.com/YuLab-SMU/Rho/actions/runs/50456601196) passed on all three platforms.

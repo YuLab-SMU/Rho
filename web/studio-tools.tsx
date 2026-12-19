@@ -118,6 +118,8 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
   const { remote } = tools;
   const target = remote.target;
   const place = remote.places.find(p => p.placeId === target?.placeId);
+  const connection = remote.connection;
+  const kept = !!place && connection?.placeId === place.placeId;
   const local = !target;
   return <div className="tool-pane tool-files">
     {(remote.places.length > 0 || target || remote.problem) && <div className="files-location">
@@ -130,6 +132,16 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
       </select>
       {tools.manageServers && <button className="text-button" title="Manage servers" onClick={tools.manageServers}>Servers</button>}
     </div>}
+    {place && place.via !== 'ssh' && connection && <>
+      <div className="files-connection">
+        <label title="Connect through Hoploom when this project opens. Keeps one server ready for file browsing.">
+          <input type="checkbox" checked={kept} onChange={e => connection.choose(e.target.checked ? place : undefined)} />
+          Keep connected
+        </label>
+        {kept && <span role="status" data-ready={connection.status === 'Ready'}>{connection.status}</span>}
+      </div>
+      {kept && connection.problem && <p className="files-note" role="alert">{connection.problem} <button className="text-button" onClick={connection.retry}>Reconnect</button></p>}
+    </>}
     {remote.problem && <p className="files-note" role="alert">{remote.problem} <button className="text-button" onClick={remote.refresh}>Try again</button></p>}
     {!local && !place && !remote.problem && <p className="files-note" role="status">This server folder is unavailable. <button className="text-button" onClick={remote.refresh}>Refresh</button></p>}
     {target && place && <Suspense fallback={<p className="files-note">Opening server files…</p>}>

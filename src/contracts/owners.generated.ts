@@ -4530,6 +4530,26 @@ export const ownerContracts: OwnerContractSnapshot = {
           },
           "requires": []
         },
+        "kernel.place.connection": {
+          "effect": "native",
+          "inputSchema": {
+            "additionalProperties": false,
+            "properties": {
+              "at": { "minLength": 1, "type": "string" },
+              "connected": { "type": "boolean" },
+              "placeId": { "pattern": "^(?!local$)[a-z][a-z0-9-]{0,31}$", "type": "string" }
+            },
+            "required": ["placeId", "at", "connected"],
+            "type": "object"
+          },
+          "outputSchema": {
+            "additionalProperties": false,
+            "properties": { "connected": { "type": "boolean" } },
+            "required": ["connected"],
+            "type": "object"
+          },
+          "requires": []
+        },
         "kernel.place.copy": {
           "effect": "file",
           "inputSchema": {
@@ -5229,9 +5249,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.5.24",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-kernel/dist/operations.js",
-      "entrySha256": "390ce9332f085843488733e942136f71e5fd575c97c4c543733054a310b68c62",
+      "entrySha256": "28488651335de17e76c38bf7fdad3382bf454bacbe12c3d5cc1c36a15f36245e",
       "exports": {
-        "operationContracts": "83844e9972a05e5da891ef5deb9f24cdb3e7ee62ad9f126cc26e8a01d936e6fa"
+        "operationContracts": "f67b642dcd0e0148f72a7b12f9c74b4ed3ad77b5edd5b396a86af4884723dff5"
       }
     },
     "figures": {

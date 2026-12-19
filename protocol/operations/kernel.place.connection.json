@@ -1,0 +1,43 @@
+{
+  "method": "kernel.place.connection",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "at": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "connected": {
+        "type": "boolean"
+      },
+      "placeId": {
+        "pattern": "^(?!local$)[a-z][a-z0-9-]{0,31}$",
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "placeId",
+      "at",
+      "connected"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "connected": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "connected"
+    ],
+    "type": "object"
+  },
+  "description": "Local browser or operator only. Open, renew or close the read-only Hoploom connection for Files. Supply the current place timestamp from kernel.places."
+}

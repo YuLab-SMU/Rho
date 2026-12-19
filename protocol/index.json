@@ -657,6 +657,12 @@
       "bytes": 959,
       "sha256": "c5b873a01e88e9a00b514f2de0f6f6b85a1123819b5fbe8ef8b54c90cbbe4094"
     },
+    "kernel.place.connection": {
+      "summary": "Local browser or operator only. Open, renew or close the read-only Hoploom connection for Files. Supply the current place timestamp from kernel.places.",
+      "path": "operations/kernel.place.connection.json",
+      "bytes": 956,
+      "sha256": "2d53cafec41e7638d813b9a1773d80e0d2ed7985b6b1e2a0b750b459aab35710"
+    },
     "kernel.place.copy": {
       "summary": "Copy one file within a place's folder on its server into the project under remote/<place>/, with its size, time and digest, so it can be opened here. Large files stay on the server.",
       "path": "operations/kernel.place.copy.json",
@@ -918,8 +924,8 @@
     "session.grant": {
       "summary": "session.grant",
       "path": "operations/session.grant.json",
-      "bytes": 6000,
-      "sha256": "e396b810114288c25bce1ef094a83c2665e6fb3d25c06a3e942080600ca68343"
+      "bytes": 6039,
+      "sha256": "766937eea79ca85e1509063be6fccead798787ed98ae80df38b7e94d4b457261"
     },
     "session.instructions": {
       "summary": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.",
