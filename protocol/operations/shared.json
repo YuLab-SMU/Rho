@@ -2055,7 +2055,7 @@
       ],
       "type": "object"
     },
-    "checkpointItem_20b8e5a5": {
+    "checkpointItem_1080edf4": {
       "additionalProperties": false,
       "properties": {
         "afterCellId": {
@@ -2215,6 +2215,7 @@
         "via": {
           "enum": [
             "ssh",
+            "hoploom",
             "serverctl"
           ]
         }
@@ -10051,7 +10052,7 @@
       ],
       "type": "object"
     },
-    "setOutput_c892afce": {
+    "setOutput_d9f672d2": {
       "additionalProperties": false,
       "properties": {
         "copies": {
@@ -10106,6 +10107,7 @@
               "via": {
                 "enum": [
                   "ssh",
+                  "hoploom",
                   "serverctl"
                 ]
               }

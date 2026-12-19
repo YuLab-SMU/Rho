@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 310592,
-    "sha256": "9f466d4967375b73c5e29dd75b4caae6af944e39b6ca43a712fccf12a851a7db"
+    "bytes": 310644,
+    "sha256": "c787a02fe8ebea49e2b8b95f3ba05ec270753e93a3e29b710896d376d2b8aa50"
   },
   "operations": {
     "action.cancel": {
@@ -625,7 +625,7 @@
       "summary": "Save serializable values and package or module information for an idle R or Python session. Records the reason for each skipped value. Restore is scoped to the notebook, language and place. The same changeId from the same caller returns the same checkpoint without writing twice. Use forkTo and a changeId to seed an unused notebook at the same place from a live session or fromCheckpointId. Source cells and values stay separate. Only the person at this machine discards a saved checkpoint (discard: true).",
       "path": "operations/kernel.checkpoint.json",
       "bytes": 1938,
-      "sha256": "173de5ce44f782e74a3f5553f5e829ee8f6de896cd02732d35d5e042358bdac8"
+      "sha256": "0b5cd111fa8ed61d316c38c74f25c1acb5c5df8671035b733fddca0bb16a3eb2"
     },
     "kernel.complete": {
       "summary": "The names a live session offers after a line being typed (the project's own session unless notebook names a notebook): its values and the names of its packages, the parts of a value after $ or a dot, a table's columns in quotes, a call's arguments, files. line is the line up to the cursor; from is where the name being completed starts in it. A value named before $ or a dot is read; a call is never run. Never starts a session or waits for a cell: while a cell runs or waits the answer is busy. One that takes too long is interrupted.",
@@ -670,16 +670,16 @@
       "sha256": "ec6486ab0433751d5a4031540dc11a7ae3a6c2ee5d3474109a25bdd582306515"
     },
     "kernel.place.set": {
-      "summary": "Name a place on a remote server for live sessions (reached through serverctl or ssh, with a folder and setup lines), change or remove one, or choose where R or Python starts next. Follow the server's own skill (kernel.servers) for its folder and setup.",
+      "summary": "Name a place on a remote server for live sessions (reached through Hoploom or SSH, with a folder and setup lines), change or remove one, or choose where R or Python starts next. Follow the server's own skill (kernel.servers) for its folder and setup.",
       "path": "operations/kernel.place.set.json",
-      "bytes": 2102,
-      "sha256": "1e623cce3bcbec117487d012908b62c83e5a882850101874120be1b1aad61959"
+      "bytes": 2125,
+      "sha256": "f7a663acec9bc3c0d643e5ecea15d038dc2752b064ac763c813de93089dc9627"
     },
     "kernel.places": {
       "summary": "Where live sessions run: this machine and the places named on the person's remote servers (a server, a folder there and the setup lines run before a session, such as module load), where each language's next session starts, and the files copied from them into the project.",
       "path": "operations/kernel.places.json",
       "bytes": 489,
-      "sha256": "af96a0ce6147e8a663114c4e357e77d203cb44416da99271f768602f5bbe6706"
+      "sha256": "1df3b3dc071eb10266416b50d825cc8e02aaaf720554f5d3f58b03e307c9428b"
     },
     "kernel.plot": {
       "summary": "One plot a cell kept, as PNG bytes.",
@@ -691,7 +691,7 @@
       "summary": "The live and ended sessions, their cells (oldest first: code, purpose, who ran it, what it printed, its plots and how it ended), each session's variables and any checkpoint it restored from, and the saved checkpoints waiting to restore. Reading never starts a session.",
       "path": "operations/kernel.read.json",
       "bytes": 1460,
-      "sha256": "b8303923b6aaa6b443b19eec9e2c377f6e18bff30a2dbba18a6c7add4bb4fea8"
+      "sha256": "f83f896d9ff6c60c10bd2dbc428f22751959bc3740e2bc60723a941b0a6d7e38"
     },
     "kernel.run": {
       "summary": "Run a cell of R or Python in a live session of that language: the project's own, where an Agent's cells run, unless notebook names a notebook, whose sessions are its own (each Notebook on a person's workspace has one). What one cell defines stays for the next in that session. Starts the session when none is live, on this machine or at a place on one of the person's servers (place, or where kernel.places says that language runs next); when a saved local checkpoint is waiting for that language and notebook, its values and attached packages or module aliases are restored before the cell runs unless the person passes restore: false. interpreter names the program a session on this machine starts with, in a folder of the project such as .venv/bin/python; the project keeps it for that language's later sessions, and each cell records the program and version that ran it. replaces names an ended cell of the same notebook and language: within the same session a notebook shows the new cell in its place, with the earlier runs under it. If the session has ended, the new run stands in its new session at its actual time and the old session keeps its cells. The same changeId from the same caller returns the same cell and never runs it twice. waitMs waits for the cell to end.",
@@ -706,10 +706,10 @@
       "sha256": "68f15c54c608db0b86397e1fd3ab6a0ddcab3749e7fb6587ae3088e5c975abd2"
     },
     "kernel.servers": {
-      "summary": "The remote servers the person manages with serverctl, read from its registry now (no server is connected to), and the skills bound to each: how that server is used, its modules, data and limits.",
+      "summary": "The remote servers the person manages with Hoploom, read from its registry now (no server is connected to), and the skills bound to each: how that server is used, its modules, data and limits.",
       "path": "operations/kernel.servers.json",
-      "bytes": 3812,
-      "sha256": "1617abe156387e9495c97f0094b64237f386d44c54c56ec20b4c86069339b68e"
+      "bytes": 3903,
+      "sha256": "63a0f9c62d85f1ea65770d8c660092b786447814e16379ae45f631d6687ed9a8"
     },
     "kernel.start": {
       "summary": "Person at this machine only: start an R or Python session without a cell (the project's own unless notebook names a notebook), where the place names, else where the project runs that language, restoring a checkpoint at that same place unless restore: false asks for a clean session. A live session is returned as it is; one that is stopping is waited for first. An Agent's first cell starts its session.",
@@ -798,8 +798,8 @@
     "project.paths": {
       "summary": "Read the canonical path map for this project without starting any runtime: working root directory (where generated scripts, results, Notebook sessions and project-notes.md belong), project kind (folder vs managed-workspace), attached external source folders (@<sourceId> aliases, real disk roots and availability status), configured remote compute places, and addressing conventions.",
       "path": "operations/project.paths.json",
-      "bytes": 3740,
-      "sha256": "a676a552b46149c5a98d7e9072438054d0021df7e2e9b39ce3b85144b31c1031"
+      "bytes": 3767,
+      "sha256": "8a7e70493a7190dd7def55006fee89d9ae3589e0f3e9fd56628e843a7cd88e73"
     },
     "project.pick": {
       "summary": "project.pick",

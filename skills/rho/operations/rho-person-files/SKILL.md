@@ -11,7 +11,7 @@ A person opens a folder themselves; an Agent is not required to read it. Both pe
    - `kind`: `"folder"` (an ordinary user-chosen folder) or `"managed-workspace"` (a Rho-managed workspace separate from any user folder).
    - `root` and `rootExists`: the canonical working directory where scripts, intermediate data, results, figures and `project-notes.md` belong (using project-relative paths).
    - `sources`: attached external source folders with `{ id, alias: "@<id>", name, root, status: "available" | "missing" | "moved" }`. In R/Python/shell scripts read them via their real disk `root`; in Rho file/document APIs address them as `@<id>/<relative>`.
-   - `remotePlaces`: configured remote SSH/serverctl compute places (`placeId`, `label`, `destination`, `folder`, `defaultFor`).
+   - `remotePlaces`: configured remote SSH or Hoploom compute places (`placeId`, `label`, `via`, `destination`, `folder`, `defaultFor`).
    Call `project.paths` (or inspect `scopeHint` from `rho_index`, `paths` in `rho_graph_read`, or cold `rho paths --project .`) whenever unsure which folders belong to the project or before writing files.
 2. `project.entries` lists one level of a folder inside the project, bounded and confined to the folder it names, skipping owner state and symbolic links. Pass `path` to descend; `..` and absolute paths are refused. At the project root, attached external source folders appear as `@<sourceId>` entries alongside `projectRoot` and `sources` metadata, and descend the same way.
 3. `project.openFile` opens one text file as a document and places a single editor view for it in the tab layout. Opening the same file again folds into one view.

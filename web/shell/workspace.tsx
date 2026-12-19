@@ -21,7 +21,7 @@ import { AgentColumn, Digest, Evidence, Interruption, waiting } from './layer.js
 import { openRun, runFirstLine, RunView, SourceLine } from './facts.js';
 import { ActionForm } from './action-form.js';
 import { CommandPane } from '../console.js';
-import { ConsoleView, FilesView, KindView } from '../studio-tools.js';
+import { ConsoleView, FilesView, KindView, StudioToolsContext } from '../studio-tools.js';
 import { FigureTablePane } from '../figure-table.js';
 import type { SourceRow } from '../sources.js';
 import { askCell, askPlot, type Prepared, type SessionScope } from '@rho-workspace/plugin-kernel/ui-light';
@@ -333,8 +333,10 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     setLayoutProblem('');
     addObject(client, snapshot.project.id, layout.compositionId, language, name, stage.current?.clientWidth, notebook).then(id => { onPersonMoved?.(); setOpening(id); }, refusal);
   }
-  // A file a session on a server named is shown in the Servers view, in its folder there.
+  // Route session paths to the same Files pane as the server and sidebar shortcuts.
+  const tools = useContext(StudioToolsContext);
   function openRemote(placeId: string, path: string) {
+    if (tools?.openRemote) { tools.openRemote(placeId, path); return; }
     void import('@rho-workspace/plugin-kernel/ui').then(m => m.showOnServer(placeId, path));
     const servers = layout.views.find(v => v.component === sessionComponents.servers)?.id;
     if (servers) { show(servers); return; }

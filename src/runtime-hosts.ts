@@ -38,6 +38,10 @@ export class RuntimeHosts {
   existingTerminal(projectId: string): TerminalHost | undefined { return this.terminals.get(projectId); }
   existingConsole(projectId: string): ConsoleRunner | undefined { return this.consoles.get(projectId); }
 
+  readPlaces(p: Project) {
+    return this.kernels.get(p.id)?.places() ?? this.plugins.need('kernel').readKernelPlacesCold(p.root);
+  }
+
   async hasLiveKernelLease(p: Project): Promise<boolean> {
     const kernel = this.plugins.optional('kernel');
     if (!kernel) return false;
@@ -134,7 +138,7 @@ export class RuntimeHosts {
         rscript: this.bridge.rscript,
         python: this.config.python,
         ssh: this.config.ssh,
-        serverctl: this.config.serverctl,
+        hoploom: this.config.hoploom ?? this.config.serverctl,
         keepSessions: this.config.keepSessions,
         ownerStateDir: path.resolve(this.config.stateDir),
         ephemeralOwnerState: ephemeral,

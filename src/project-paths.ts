@@ -20,7 +20,7 @@ export interface ProjectSourcePath extends CompactProjectSource {
 export interface ProjectRemotePlace {
   placeId: string;
   label: string;
-  via: 'ssh' | 'serverctl';
+  via: 'ssh' | 'hoploom' | 'serverctl';
   destination: string;
   folder: string;
   defaultFor: Array<'r' | 'python'>;
@@ -69,7 +69,7 @@ export async function describeProjectPaths(
   project: { id: string; root: string; name?: string; workspace?: boolean; sources?: ReadonlyArray<{ id: string; name?: string; root: string }> | null },
   options: {
     readPlaces?: (projectRoot: string) => Promise<{
-      places: Array<{ placeId: string; label?: string; via?: 'ssh' | 'serverctl'; destination: string; folder: string }>;
+      places: Array<{ placeId: string; label?: string; via?: 'ssh' | 'hoploom' | 'serverctl'; destination: string; folder: string }>;
       use?: Partial<Record<'r' | 'python', string>>;
     } | null>;
   } = {},
@@ -89,7 +89,7 @@ export async function describeProjectPaths(
     return {
       placeId: p.placeId,
       label: p.label || p.placeId,
-      via: p.via === 'serverctl' ? 'serverctl' : 'ssh',
+      via: p.via ?? 'ssh',
       destination: p.destination,
       folder: p.folder,
       defaultFor,

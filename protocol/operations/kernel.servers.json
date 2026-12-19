@@ -127,6 +127,10 @@
           "program": {
             "minLength": 1,
             "type": "string"
+          },
+          "version": {
+            "minLength": 1,
+            "type": "string"
           }
         },
         "required": [
@@ -144,5 +148,5 @@
     ],
     "type": "object"
   },
-  "description": "The remote servers the person manages with serverctl, read from its registry now (no server is connected to), and the skills bound to each: how that server is used, its modules, data and limits."
+  "description": "The remote servers the person manages with Hoploom, read from its registry now (no server is connected to), and the skills bound to each: how that server is used, its modules, data and limits."
 }

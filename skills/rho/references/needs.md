@@ -18,7 +18,7 @@ operation with `rho_index` and read its contract with `rho_resolve` before the f
 | comment on a code range or a table row | Annotations, bound to the exact version | `annotation.list`, `annotation.read`, `annotation.reply` |
 | page or compare large tables by stable keys | Tables with declared column types and row keys | `data.page`, `data.compare` |
 | keep how this project is done for the next Agent | The project's skills in `.claude/skills/<name>/SKILL.md` | `skills.list` and `skills.read` before working. `skills.change` when the person corrects a method or a failure's cause is found: their words, one-sentence reason, evidence. Never record results there |
-| run on a lab server | Notebook places over `ssh` or `serverctl` | `kernel.servers` and `kernel.server.skill` first (the server's own rules), then `kernel.place.set`, `kernel.place.check`, and `kernel.run` with `place` |
+| run on a lab server | Notebook places over `ssh` or `hoploom` (legacy `serverctl`) | `kernel.servers` and `kernel.server.skill` first (the server's own rules), then `kernel.place.set`, `kernel.place.check`, and `kernel.run` with `place` |
 | use project-specific Python packages | A virtual environment in the project | See [analysis](analysis.md#python) |
 | have a run that is recorded, can be stopped, and outlives a restart | A managed R run of a saved script with declared requirements and outputs (Core is bundled in the npm package) | `requirements.check`, then `action.submit`; observe with `action.lookup` and `action.output`. Choose it only for that need, not by default |
 | keep or hand over the evidence | Workspace export; evidence package | `workspace.export`; `rho --verify-evidence PATH` checks a package read-only |

@@ -11,6 +11,7 @@ import './studio-tools.css';
 
 export { StudioToolsContext, type StudioTools } from './studio-tools-context.js';
 
+const ServerFiles = lazy(() => import('@rho-workspace/plugin-kernel/ui').then(m => ({ default: m.ServerFiles })));
 const ConsolePage = lazy(() => import('./console.js').then(m => ({ default: m.ConsolePage })));
 const TerminalPane = lazy(() => import('./terminal.js').then(m => ({ default: m.TerminalPane })));
 const outside = <p className="tool-note">This view shows in a Studio workspace.</p>;
@@ -85,9 +86,9 @@ function OpenText({ path, resource }: { path: string; resource?: { id: string; v
     title="Read as text" onClick={() => tools.openText({ path, resource: resource && { id: resource.id, version: resource.version } })}>Text</button>;
 }
 
-function CopyPath({ path }: { path: string }) {
+function CopyPath({ path, remote = false }: { path: string; remote?: boolean }) {
   const [result, setResult] = useState('');
-  return <button className="file-copy" aria-label={'Copy path ' + path} title={result || 'Copy project path'}
+  return <button className="file-copy" aria-label={'Copy path ' + path} title={result || (remote ? 'Copy server path' : 'Copy project path')}
     onClick={async () => {
       try { await navigator.clipboard.writeText(path); setResult('Path copied'); }
       catch { setResult('Could not copy the path'); }
@@ -111,6 +112,38 @@ function ThumbImage({ client, snapshot, item }: { client: BrowserClient; snapsho
 // The project's folders as a file explorer with built-in auto-group filters (Data, Code, Results,
 // Notes…), so browsing by folder or by type stays in one Files view instead of spawning separate tabs.
 export function FilesView({ client, snapshot }: { client: BrowserClient; snapshot: WorkspaceSnapshot }) {
+  const tools = useContext(StudioToolsContext);
+  const projectId = snapshot.project.id;
+  if (!tools) return outside;
+  const { remote } = tools;
+  const target = remote.target;
+  const place = remote.places.find(p => p.placeId === target?.placeId);
+  const local = !target;
+  return <div className="tool-pane tool-files">
+    {(remote.places.length > 0 || target || remote.problem) && <div className="files-location">
+      <Icon name={local ? 'folder' : 'server'} size={15} />
+      <select aria-label="File location" value={target?.placeId ?? ''} title={place?.folder ?? snapshot.project.root}
+        onChange={e => remote.select(e.target.value)}>
+        <option value="">Project files</option>
+        {target && !place && <option value={target.placeId} disabled>{target.placeId}</option>}
+        {remote.places.map(p => <option key={p.placeId} value={p.placeId}>{p.label} · {p.folder}</option>)}
+      </select>
+      {tools.manageServers && <button className="text-button" title="Manage servers" onClick={tools.manageServers}>Servers</button>}
+    </div>}
+    {remote.problem && <p className="files-note" role="alert">{remote.problem} <button className="text-button" onClick={remote.refresh}>Try again</button></p>}
+    {!local && !place && !remote.problem && <p className="files-note" role="status">This server folder is unavailable. <button className="text-button" onClick={remote.refresh}>Refresh</button></p>}
+    {target && place && <Suspense fallback={<p className="files-note">Opening server files…</p>}>
+      <ServerFiles client={client} projectId={projectId} place={place} start={target.folder} focus={target.focus}
+        copies={remote.copies} onFolder={remote.folder} canCopy={remote.canCopy} activePath={tools.activePath}
+        dirty={new Set(snapshot.documents.filter(d => d.dirty).map(d => d.path))}
+        pathAction={path => <CopyPath path={path} remote />}
+        onCopied={() => { remote.refresh(); tools.files.refresh(); }} onPath={tools.open} />
+    </Suspense>}
+    <div className="files-local" hidden={!local}><ProjectFilesView client={client} snapshot={snapshot} /></div>
+  </div>;
+}
+
+function ProjectFilesView({ client, snapshot }: { client: BrowserClient; snapshot: WorkspaceSnapshot }) {
   const tools = useContext(StudioToolsContext);
   const projectId = snapshot.project.id;
   const [listings, setListings] = useState<Record<string, Listing>>({});
@@ -161,6 +194,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
     return sourceRowOrder.map(kind => ({ kind, count: tools.sources![kind]?.length ?? 0 })).filter(item => item.count > 0 || item.kind === filter);
   }, [tools?.sources, filter]);
   if (!tools) return outside;
+  const origins = new Map(tools.remote.copies.map(c => [c.to, c]));
   const rows = (path: string, depth: number, ancestors: ReadonlySet<string>): React.ReactNode[] => {
     const listing = listings[path];
     if (!listing || listing === 'reading') return [<li key=":reading" className="files-note" style={{ paddingLeft: 12 + depth * 16 }} role="status">Reading…</li>];
@@ -172,6 +206,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
     const out: React.ReactNode[] = [];
     for (const entry of shown) {
       const open = entry.kind === 'folder' && unfolded.includes(entry.path) && !ancestors.has(entry.path);
+      const origin = origins.get(entry.path);
       const isActive = entry.kind === 'file' && tools.activePath === entry.path;
       out.push(<li key={entry.path}>
         <button className={'files-row' + (entry.hidden ? ' hidden-entry' : '') + (isActive ? ' active' : '')} style={{ paddingLeft: 8 + depth * 16 }} aria-expanded={entry.kind === 'folder' ? open : undefined} aria-current={isActive ? 'true' : undefined} title={entry.path}
@@ -183,6 +218,8 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
           <span className="files-when">{day(entry.modifiedAt)}</span>
         </button>
         {entry.kind === 'file' && <><OpenText path={entry.path} /><CopyPath path={entry.path} /></>}
+        {origin && <button className="file-origin" title={'Show original · ' + origin.path}
+          aria-label={'Show original of ' + entry.name + ' on server'} onClick={() => tools.remote.select(origin.placeId, origin.path)}><Icon name="server" size={13} /></button>}
         {open && <ul role="group">{rows(entry.path, depth + 1, new Set([...ancestors, entry.path]))}</ul>}
       </li>);
     }
@@ -229,7 +266,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
       })}</ul>
     </section>)}</div>;
   })();
-  return <div className="tool-pane tool-files">
+  return <>
     <div className="tool-bar">
       <label className="tool-search"><Icon name="search" size={14} /><input type="search" aria-label={filter === 'all' ? 'Find a file by name' : 'Filter ' + sourceLabels[filter].toLowerCase()} placeholder={filter === 'all' ? 'Find a file' : 'Filter'} value={query} spellCheck={false} onChange={event => setQuery(event.target.value)} /></label>
       {filterChips.length > 0 && <label className="files-type-select">
@@ -239,6 +276,8 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
         </select>
       </label>}
       {resultsHaveImages && <button className={'icon-button' + (thumbGrid ? ' on' : '')} aria-pressed={thumbGrid} aria-label={thumbGrid ? 'List view' : 'Thumbnail grid'} title={thumbGrid ? 'Show list view' : 'Show figure thumbnails'} onClick={() => setThumbGrid(v => !v)}><Icon name={thumbGrid ? 'list' : 'grid'} size={15} /></button>}
+      {tools.remote.enabled && !tools.remote.places.length && tools.manageServers &&
+        <button className="icon-button" aria-label="Manage servers" title="Manage servers" onClick={tools.manageServers}><Icon name="server" size={15} /></button>}
       {filter === 'all' && <button className={'icon-button' + (hidden ? ' on' : '')} aria-pressed={hidden} aria-label="Show hidden files" title={hidden ? 'Hide hidden files' : 'Show hidden files'} onClick={() => setHidden(!hidden)}><Icon name="eye" size={15} /></button>}
       <button className="icon-button" aria-label="Read the folders again" title="Read the folders again" onClick={() => { again(); tools.files.refresh(); }}><Icon name="refresh" size={15} /></button>
     </div>
@@ -257,7 +296,7 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
       {found.length === filesLimits.matches && <li className="files-note">The first {filesLimits.matches} are shown.</li>}
       {tools.files.truncated && <li className="files-note">Deeper folders were not read; open them below to look inside.</li>}
     </ul> : <ul className="files-list" aria-label="Project files">{rows('', 0, new Set(['']))}</ul>}
-  </div>;
+  </>;
 }
 // A search shows this many matching files.
 export const filesLimits = { matches: 200 };

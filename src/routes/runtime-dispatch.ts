@@ -72,6 +72,7 @@ export async function handleRuntimeDispatch(
     if (method === 'kernel.run' && b.restore === false) requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine starts a clean session.');
     await capabilities.assertAvailable(method, principal);
     if (method === 'kernel.read') return { handled: true, value: await hosts.readKernel(p, b.limit, b.cellId) };
+    if (method === 'kernel.places') return { handled: true, value: await hosts.readPlaces(p) };
     const host = hosts.kernelFor(p);
     if (method === 'kernel.run') return { handled: true, value: await host.run({ language: b.language, code: b.code, purpose: b.purpose, notebook: b.notebook, replaces: b.replaces, changeId: b.changeId, by: principal.id, waitMs: b.waitMs, place: b.place, interpreter: b.interpreter, restore: b.restore }) };
     if (method === 'kernel.events') return { handled: true, value: await host.events(b.limit) };
@@ -83,13 +84,18 @@ export async function handleRuntimeDispatch(
     if (method === 'kernel.start') return { handled: true, value: await host.start({ language: b.language, place: b.place, notebook: b.notebook, restore: b.restore }, principal.id) };
     if (method === 'kernel.stop') return { handled: true, value: await host.stop(b.sessionId, principal.id, { save: b.save }) };
     // Places on servers: the person and their Agent name, check and choose them, and list and
-    // copy their files, each through serverctl or with the person's own ssh setup. The servers
-    // serverctl manages, and the skills bound to each, are read from its registry.
-    if (method === 'kernel.places') return { handled: true, value: await host.places() };
+    // copy their files, each through Hoploom or with the person's own ssh setup. The servers
+    // Hoploom manages, and the skills bound to each, are read from its registry.
     if (method === 'kernel.place.set') return { handled: true, value: await host.setPlace({ place: b.place, remove: b.remove, use: b.use }, principal.id) };
     if (method === 'kernel.place.check') return { handled: true, value: await host.check(b.placeId, principal.id) };
     if (method === 'kernel.place.list') return { handled: true, value: await host.list(b.placeId, b.path ?? '') };
-    if (method === 'kernel.place.copy') return { handled: true, value: await host.copy(b.placeId, b.path, principal.id) };
+    if (method === 'kernel.place.copy') {
+      const value = await host.copy(b.placeId, b.path, principal.id, async path => {
+        const open = (await owners.documentSummaries()).find(doc => doc.path === path);
+        requireThat(!open?.dirty, 'conflict', `${path} has unsaved changes. Resolve them before updating the local copy.`, { path });
+      });
+      return { handled: true, value };
+    }
     if (method === 'kernel.servers') return { handled: true, value: await host.servers() };
     if (method === 'kernel.server.skill') return { handled: true, value: await host.serverSkill(b.server, b.name) };
   }

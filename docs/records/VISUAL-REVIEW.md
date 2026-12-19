@@ -5,6 +5,31 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Server folders in Files
+
+On 2026-12-19, Servers had its own folder list and a project copy had no way
+back to its source in Files. The old command name also hid which Hoploom version
+was in use. We moved the workspace's server folder list into Files and kept
+host selection, checks and session defaults in Servers.
+
+In Chromium, we opened Servers in a disposable project with a local stand-in
+for Hoploom. Searching by tag and cancelling made no remote request. Open in
+Files reached the remote root. A link outside the root was refused and the
+breadcrumb returned to the root. Filtering by a Chinese filename, opening
+the CSV and updating a changed copy all worked. A local edit blocked the next
+update. A separate script with an unsaved editor buffer also kept its contents.
+The project copy linked back to the focused original. The sidebar reused the
+same Files window. No R or Python session started.
+
+At 390 px, the first layout cut off the file extension. The revised row keeps
+the suffix visible. We also checked the 1320 px layout. This replay covers
+explicit local copies. It provides no evidence of two-way editing or of how
+quickly a person can find these controls.
+
+With Hoploom 0.12.1 on PATH and a second disposable project, we selected an
+existing host and read the four expected folders. The session count stayed
+at zero. The copy tests above used only the local fixture.
+
 ## Reading long commands in Console
 
 On 2026-12-19 we opened a copy of City bike-share demand in three columns.

@@ -1,0 +1,124 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { RhoService } from '../dist/server.js';
+import { RhoClient } from '../dist/client.js';
+import { launchCaptureBrowser } from '../dist/capture/browser.js';
+
+// A real project, renderer and runner with only the remote boundary replaced.
+// The shim runs the same bounded folder and file commands in a disposable local folder.
+test('Servers, Sources and Files share one browser and protect local changes', { skip: process.platform === 'win32' }, async t => {
+  const root = await fs.mkdtemp('/tmp/rho-files-');
+  const folder = path.join(root, 'Lab project'), project = path.join(root, 'project');
+  const executable = path.join(root, 'hoploom');
+  const log = path.join(root, 'calls');
+  const service = new RhoService({ root, stateDir: path.join(root, '.service'), example: false, rscript: '/missing', hoploom: executable, ssh: '/missing' });
+  let browser;
+  t.after(async () => {
+    await browser?.close();
+    if (service.server.listening) await service.close();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  await fs.mkdir(project);
+  await fs.mkdir(path.join(folder, 'data'), { recursive: true });
+  const name = '测量 results.csv', remote = path.join(folder, 'data', name);
+  await fs.writeFile(remote, 'date,total\nMon,1\n');
+  await fs.symlink(root, path.join(folder, 'outside'));
+  await fs.writeFile(executable, `#!/bin/sh
+case "$1" in
+  --version) echo 'hoploom 0.12.1' ;;
+  server) echo '[{"alias":"Lab","tags":["research"]},{"alias":"Other"}]' ;;
+  skill) echo '[]' ;;
+  exec)
+    test "$2" = Lab || exit 2
+    echo exec >> "${log}"
+    while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done
+    shift
+    exec "$@" ;;
+  *) exit 2 ;;
+esac
+`, { mode: 0o755 });
+  await service.start();
+  const client = new RhoClient({ url: service.url, token: service.adminToken });
+  const { id: projectId } = await client.call('project.open', { path: 'project' });
+  const call = (method, args = {}) => client.call(method, { projectId, ...args });
+  const place = { placeId: 'lab', label: 'Research', destination: 'Lab', folder };
+  const data = await call('kernel.place.set', { place, use: { r: 'lab' } });
+  assert.equal(data.places[0].via, 'hoploom');
+  assert.equal((await call('kernel.servers')).tool.version, '0.12.1');
+  assert.equal((await call('project.paths')).remotePlaces[0].via, 'hoploom');
+  const nodes = [
+    { id: 'layout', kind: 'group', children: ['servers'] },
+    { id: 'servers', kind: 'view', component: 'rho.servers', version: '1', bindings: {}, props: { title: 'Servers' } },
+  ];
+  await call('composition.apply', { compositionId: 'workspace', expectedVersion: 0, changeId: 'open', operations: [{ op: 'replace', rootId: 'layout', nodes }] });
+  try { ({ browser } = await launchCaptureBrowser()); } catch { return t.skip('Local Chrome unavailable'); }
+  const page = await browser.newPage({ viewport: { width: 1320, height: 790 }, reducedMotion: 'reduce' });
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  page.setDefaultTimeout(9000);
+  await page.goto(service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=none');
+  const button = name => page.getByRole('button', { name, exact: true });
+  const row = text => page.locator('.sv-entry').filter({ hasText: text });
+  const location = page.getByLabel('File location', { exact: true });
+  const files = page.getByRole('region', { name: 'Files on Research' });
+  await page.getByText('Hoploom 0.12.1').waitFor();
+  await button('Add a server').click();
+  await page.getByPlaceholder('Find a host or tag').fill('research');
+  assert.equal(await page.locator('.sv-managed button').count(), 1);
+  await page.locator('.sv-managed button').click();
+  await button('Cancel').click();
+  assert.deepEqual((await call('kernel.places')).use, { r: 'lab', python: 'local' });
+  await assert.rejects(fs.stat(log), { code: 'ENOENT' });
+  await button('Open in Files').click();
+  await row('data').waitFor();
+  assert.equal(await location.inputValue(), 'lab');
+  await row('outside').click();
+  await files.getByRole('alert').filter({ hasText: 'outside' }).waitFor();
+  await files.locator('.sv-crumbs button').first().click();
+  await row('data').click();
+  const filter = page.getByLabel('Filter remote folder');
+  await row(name).waitFor();
+  await filter.fill('absent');
+  await page.getByText('No matching names.').waitFor();
+  await filter.fill('测量');
+  const local = path.join(project, 'remote/lab/data', name);
+  await row(name).click();
+  await button('Update local copy of ' + name).waitFor();
+  assert.equal(await fs.readFile(local, 'utf8'), await fs.readFile(remote, 'utf8'));
+  await page.locator('[role=tab]').filter({ hasText: '测量' }).first().waitFor();
+  await fs.appendFile(remote, 'Tue,2\n');
+  await button('Refresh remote folder').click();
+  await files.getByText('Changed', { exact: true }).waitFor();
+  await button('Update local copy of ' + name).click();
+  await files.getByText('Copied', { exact: true }).waitFor();
+  assert.equal(await fs.readFile(local, 'utf8'), await fs.readFile(remote, 'utf8'));
+  await fs.appendFile(local, 'my edits\n');
+  await button('Update local copy of ' + name).click();
+  await files.getByRole('alert').filter({ hasText: 'locally' }).waitFor();
+  assert.match(await fs.readFile(local, 'utf8'), /my edits/);
+  await location.selectOption('');
+  for (const folder of ['remote', 'lab', 'data']) await page.locator('.files-row').filter({ hasText: folder }).first().click();
+  await button('Show original of ' + name + ' on server').click();
+  await files.locator('li.focus').filter({ hasText: name }).waitFor();
+  await button('Files on Research').click();
+  await row('data').waitFor();
+  await page.setViewportSize({ width: 390, height: 790 });
+  await page.locator('.sv-files').waitFor();
+  assert.ok(await page.locator('.sv-files').evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  const workspace = await call('composition.read', { compositionId: 'workspace' });
+  assert.equal(workspace.nodes.filter(n => n.component === 'rho.files').length, 1);
+  assert.equal(workspace.nodes.filter(n => n.component === 'rho.table').length, 1);
+  assert.equal((await call('kernel.read')).sessions.length, 0);
+  await fs.writeFile(path.join(folder, 'analysis.R'), 'x <- 1');
+  const file = { placeId: 'lab', path: 'analysis.R' };
+  const { copy } = await call('kernel.place.copy', file);
+  const doc = await call('document.open', { path: copy.to });
+  await call('document.edit', { documentId: doc.id, expectedVersion: doc.version, expectedRevision: doc.revision,
+    changeId: 'draft', undoGroup: 'draft', edits: [{ from: 0, to: 0, insert: '# unsaved\n' }] });
+  await fs.writeFile(path.join(folder, 'analysis.R'), 'x <- 2');
+  await assert.rejects(call('kernel.place.copy', file), /unsaved changes/);
+  assert.equal(await fs.readFile(path.join(project, copy.to), 'utf8'), 'x <- 1');
+  assert.deepEqual(errors, []);
+});

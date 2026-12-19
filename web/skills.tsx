@@ -291,7 +291,7 @@ function SystemSkillDetail({ client, snapshot, item, localSkills, onProjectSkill
     {!loading && !problem && item.layer !== 'agent-local' && !body && <p className="skills-note">The metadata is available, but the Skill text was not returned by this source.</p>}
     {item.layer === 'operation' && item.operation && <OperationProvenance skill={item.operation} />}
     {item.layer === 'extension' && item.extension && <p className="skills-note">This Skill is read from the installed extension digest <code>{item.extension.plugin.digest}</code>. Read it again after an extension update.</p>}
-    {item.layer === 'server' && <p className="skills-note">The server owns this file. Rho observes its current bytes through serverctl and does not add project history to it.</p>}
+    {item.layer === 'server' && <p className="skills-note">The server owns this file. Rho observes its current bytes through Hoploom and does not add project history to it.</p>}
     {item.layer === 'agent-local' && <AgentLocalGuide localSkills={localSkills} onOpenSkills={onProjectSkills} />}
   </motion.article>;
 }

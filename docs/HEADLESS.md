@@ -1241,7 +1241,7 @@ processes and keeps their values and in-flight cells; an unattached session whos
 process ended is recorded as `rho-closed`, a running cell as `unknown` and a waiting
 one as `not-run`, and nothing reruns. Stopping an idle session with `kernel.stop` or saving explicitly
 with `kernel.checkpoint` keeps serializable values at the same place. Local
-payloads live in `.rho/plugins/kernel/checkpoints/`. SSH and serverctl payloads
+payloads live in `.rho/plugins/kernel/checkpoints/`. SSH and Hoploom payloads
 stay in the remote account's `~/.cache/rho/checkpoints/`. The next start uses the
 matching notebook, language and place. A failed restore leaves queued code
 `not-run`. The person can start clean with `restore: false` or discard that
@@ -1281,21 +1281,25 @@ to run exploratory code there and to keep the code results rest on in scripts.
 | Notebook run identities | `maxReceipts` 4,096 detailed receipts, at least `maxCells`, plus `maxRetiredRequests` 65,536 compact identities | Return the original cell ID on retry. Reject new runs when both budgets fill. |
 | Remote supervision | `keepSessions` with the POSIX shim, `idleDetachMs` 24 hours | Reconcile the original session at startup. Unverified remote leases block workspace restore. Cold reads do not connect. |
 | Places | `maxPlaces` 16 | Refuse another (`limit`, named). |
-| Start on a server | `remoteStartTimeoutMs` 90 s | End its ssh or serverctl; waiting cells are not run, with what they and the login printed. |
-| A place's check, listing, signal | `remoteCheckTimeoutMs` 60 s, `remoteListTimeoutMs` 30 s, `remoteSignalTimeoutMs` 15 s | End that ssh or serverctl; say it took too long. |
-| A session through serverctl | `serverctlSessionS` 7 days, serverctl's own limit for one command | serverctl ends it; the session ends with that said. |
-| Reading serverctl's registry, a server's skill | `serverctlReadMs` 15 s; `serverSkillBytes` 256 KiB | Say what serverctl said or that it took too long; refuse a larger skill (`limit`, named) with its path. |
+| Start on a server | `remoteStartTimeoutMs` 90 s | End its ssh or Hoploom; waiting cells are not run, with what they and the login printed. |
+| A place's check, listing, signal | `remoteCheckTimeoutMs` 60 s, `remoteListTimeoutMs` 30 s, `remoteSignalTimeoutMs` 15 s | End that ssh or Hoploom; say it took too long. |
+| A session through Hoploom | `serverctlSessionS` 7 days, Hoploom's own limit for one command | Hoploom ends it, the session ends with that said. |
+| Reading Hoploom's registry, a server's skill | `serverctlReadMs` 15 s; `serverSkillBytes` 256 KiB | Report the Hoploom error or that it took too long; refuse a larger skill (`limit`, named) with its path. |
 | A listing | `remoteEntries` 500 from `remoteListBytes` 1 MiB | List the first, count the rest (`omitted`), mark a cut listing (`cut`). |
 | A copy from a server | `remoteCopyBytes` 64 MiB, `remoteCopyTimeoutMs` 10 min; `maxCopies` 500 records | Refuse a larger file (`limit`, named) before it is sent; a file that changed while copied is refused. |
 
 Memory and time used by a cell's own code are not bounded. `--python` (or
 `RHO_PYTHON`) names Python; R is `--rscript` and needs the `jsonlite` package. `--ssh`
 (or `RHO_SSH`) names the ssh program sessions on a server use; it is `ssh`, with the
-person's own config, unless named. `--serverctl` (or `RHO_SERVERCTL`) names serverctl, which
-reaches the servers the person manages with it; it is `serverctl` on the path unless named,
-and its own `SSM_*` settings in the service's environment choose its registry. The Notebook's
+person's own config, unless named. Use `--hoploom` or `RHO_HOPLOOM` to name the managed
+program. The older `--serverctl` and `RHO_SERVERCTL` settings still work. Flags take
+precedence over environment settings. Without an override, Rho looks for `hoploom`
+on PATH first, then `serverctl`. The service's `SSM_*` settings select the registry.
+New managed places use `via: hoploom` with Hoploom. Existing `via: serverctl` places
+keep their identity. `kernel.servers` includes `tool.version` when available.
+The Notebook's
 operations `kernel.places`, `kernel.place.set`, `kernel.place.check`, `kernel.place.list` and
 `kernel.place.copy` name and check places, choose where each language runs, and list and copy
-a place's files; `kernel.servers` and `kernel.server.skill` read the servers serverctl manages
+a place's files; `kernel.servers` and `kernel.server.skill` read the servers Hoploom manages
 and the skills bound to each. Historical remote-server trial records in Git history describe how a session
 runs there and ends, and how a server's skills are used.

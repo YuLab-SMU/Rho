@@ -15,7 +15,7 @@ import { running } from './running.js';
 // minutes finding the commands, restarted Rho on a parent folder that listed every sibling, or
 // registered the folder through a grant; the person was rarely told that Rho is a browser page.
 
-const startOptions = ['root', 'agent-backend', 'acp-command', 'rscript', 'python', 'claude', 'codex', 'core', 'port', 'example', 'plugins', 'limits', 'ssh', 'serverctl'] as const;
+const startOptions = ['root', 'agent-backend', 'acp-command', 'rscript', 'python', 'claude', 'codex', 'core', 'port', 'example', 'plugins', 'limits', 'ssh', 'hoploom', 'serverctl'] as const;
 export const openUsage = `Open a local folder or remote SSH folder in Rho, in the browser on this machine, and start Rho first when it is not running:
   rho open [FOLDER | ssh://[user@]host[:port]/path] [--state-dir SERVICE_STATE] [--no-browser] [--no-check] [--setup SCRIPT] [--json] [START_OPTIONS]
 FOLDER is the local folder to work in (the current folder without it); it stays where it is.

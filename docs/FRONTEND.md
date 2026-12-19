@@ -362,23 +362,21 @@ inspect what happened. The application gives those actions direct places:
   have a meaning written in the code. The code marks the lines that make the chosen value, those it
   comes from and those it leads to, in the colors of the key above the flow; choosing a value puts
   the cursor on the line that makes it, and a click on a line that makes a value chooses it.
-- **Servers** (`rho.servers`) shows where the live sessions run: this machine and each place, a
-  folder on one of the person's servers, reached through serverctl when serverctl manages it and
-  with ssh otherwise. A place shows its server and folder, how it is reached, what its last check saw
-  (system, R and Python there, the machine's name, who checked and how long it took), its live
-  sessions with the machine and process, and a session that lost its connection, with its process
-  there not seen to end. "New sessions R / Python" marks where each language's next session
-  starts. Add a server lists the servers serverctl manages (system, number of skills) and takes
-  one of them or an ssh name, the folder, a name and setup lines, then checks it. A place on a
-  server serverctl manages shows the skills bound to it ("How it is used"); pressing one reads it
-  in place, without its header, with its file's path, in the form as on the card. A check that
-  finds no R where the server has skills says they may say how to set it up.
-  Files lists a folder there; opening a file copies it into `remote/<place>/` and opens the copy,
-  and a copy whose file has changed on the server says so. The Notebook's line has a chip beside
-  the language naming where its next cell runs; session marks, rows, the console bar, Variables
-  and Data flow name the place, and a file named in a server session's Data flow opens in Servers
-  at its folder there. Explore in R or Python from a copy loads its original on the server; a
-  file only on this machine is not sent there.
+- **Servers** (`rho.servers`) lets you choose where the next R and Python sessions
+  start. Running sessions keep their current locations. Add a server searches Hoploom
+  hosts by name or tag and also offers SSH. Select a host, review its skills, set the
+  remote folder and any setup commands, then save to check the connection. Servers
+  shows the installed Hoploom version when available, check results and live sessions.
+- **Open in Files** takes you to that folder in the workspace's Files view. You can
+  also use the source sidebar or follow a server path from Data flow. The location
+  menu switches between the project and its remote folders. Selecting a remote folder
+  reads its entries on demand. Use the breadcrumb to go up or filter the current folder.
+  Opening a file copies it to `remote/<place>/` and opens the project copy. The server
+  icon beside a copy locates its original. Refresh the folder to see size or modification
+  time changes. Choose the update button to fetch a new copy. Local edits stay local
+  and the update refuses to overwrite changed files or unsaved buffers. Explore in R
+  or Python from a copy uses the original on the server. A local file is never sent
+  there automatically.
 - **HTML pages** (a knitted report, a saved widget, a page an Agent wrote) open as the page they
   make, with Page and Edit (Source) in the header over the same buffer as the editor. The page
   runs in a sandboxed frame of its own: its scripts run, it cannot reach Rho, and nothing loads

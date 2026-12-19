@@ -28,7 +28,7 @@ import { Icon, type IconName } from './icons.js';
 import { pathIcon } from './agent-work.js';
 import { boundResource } from './executions.js';
 import { addFigureTable, addNewNotebook, addNewTerminal, addNotebook, addProjectNotebook, addObject, addSessionView, addTool, canExplore, createWorkspace, loadTable, notebookNames, notebookOn, scriptLanguage, scriptPrepared, sessionTitles, sessionViewOn, toolOn, type Language, type SessionView, type Tool } from './explore.js';
-import { StudioToolsContext, type StudioTools } from './studio-tools-context.js';
+import { StudioToolsContext, useServerSources, type StudioTools } from './studio-tools-context.js';
 import type { FilePlacement, ResourceTarget } from './canvas.js';
 import type { Command, CommandGroup } from './commands.js';
 import { pluginPresentation } from '../src/plugin-presentation.js';
@@ -218,7 +218,7 @@ function App() {
   const [reviewId, setReviewId] = useState(''), [reviewAnchor,setReviewAnchor] = useState<any>(null);
   const [context, setContext] = useState(false), [navigation, setNavigation] = useState(true);
   const [feedbackContext, setFeedbackContext] = useState(false);
-  const [category, setCategory] = useState<SourceRow>('data'), [filesFilter, setFilesFilter] = useState<'all' | SourceRow>('all'), [addingSource, setAddingSource] = useState(false);
+  const [category, setCategory] = useState<SourceRow>('data'), [filesFilter, setLocalFilter] = useState<'all' | SourceRow>('all'), [addingSource, setAddingSource] = useState(false);
   // The file shown in place from Sources, by its kind and its key in that kind's list.
   const [shownFile, setShownFile] = useState<{ row: SourceRow; key: string } | null>(null);
   const places = useRef(new Map<string, Place>());
@@ -529,6 +529,12 @@ function App() {
       : addNewNotebook(client!, snapshot.project.id, page, undefined, { notebook, title: notebookNames(snapshot.compositions)[notebook] });
     put.then(id => layout(page, id), error => setNotice('The Notebook could not be opened. ' + (error instanceof Error ? error.message : '')));
   }
+  function setFilesFilter(next: 'all' | SourceRow) { remote.select(); setLocalFilter(next); }
+  function showRemoteFiles(placeId: string, file?: string) {
+    setLocalFilter('all');
+    remote.select(placeId, file);
+    toolOnPage(sharedWorkspace(), 'files');
+  }
   function showFiles() { setFilesFilter('all'); if (arrangeable) toolOnPage(sharedWorkspace(), 'files'); else showSection('files'); }
   function showVariables() { if (arrangeable && sessions) sessionViewOnPage(sharedWorkspace(), 'variables'); else showSection('notebook'); }
   function showSources(next: SourceRow) { if (arrangeable) { setFilesFilter(next); toolOnPage(sharedWorkspace(), 'files'); } else { setCategory(next); showSection('sources'); } }
@@ -830,6 +836,7 @@ function App() {
   const values = useLiveValues(client, project && screen !== 'home' ? project.id : undefined, snapshot?.cursor, readsValues);
   const externalConversations = useExternalConversations(client, !link && project && snapshot?.project.id === project.id ? project.id : null);
   const activeSnapshot = project && snapshot?.project.id === project.id ? snapshot : null;
+  const remote = useServerSources(client, activeSnapshot, arrangeable && screen === 'project');
   const agentSessions = useAgentSessionsNow(client, activeSnapshot, externalConversations.sessions);
   const agentNow = agentSessions.primary;
   const connectSummary = useConnectSummary(activeSnapshot, externalConversations.sessions);
@@ -1328,6 +1335,7 @@ function App() {
       {!inProject && <ProjectList projects={projectList} total={projects.length} current={project?.id ?? null} home={!inProject} states={projectStates} onHome={pick(goHome)} onAdd={screen === 'home' ? () => setHomeCreate(n => n + 1) : pick(goHome)} onProject={next => pick(() => switchProject(next))()} onRemove={link ? undefined : removeProject} />}
       {project && inProject && (screen === 'plugins' ? <div className="plugin-nav-sections"><button className="nav-row" onClick={pick(showOverview)}><Icon name="back" size={14} /><span>Back to project</span></button><Suspense fallback={null}><PluginNavigation catalog={snapshot?.catalog} pluginId={pluginId} thirdParty={installedExtensions} onSelect={id => pick(() => choosePlugin(id))()} /></Suspense></div>
       : <ProjectNavigation project={project} snapshot={snapshot} current={here} sources={sources} filesCount={files.readAt ? files.files.filter(f => !f.path.toLowerCase().startsWith('exports/captures/')).length : null} filesFilter={filesFilter} partial={files.truncated} adding={addingSource}
+          servers={remote.places} onServer={placeId => pick(() => showRemoteFiles(placeId))()}
           places={narrow ? placeTabs.map(p => ({ ...p, run: pick(p.run) })) : undefined}
           sessions={shownConversations().map(c => {
             const live = agentSessions.all.find(a => a.conversationId === c.conversationId && a.running);
@@ -1401,7 +1409,10 @@ function App() {
     const res = boundResource(view, snapshot.resources);
     return (res?.provenance as { originalPath?: string } | undefined)?.originalPath ?? res?.path ?? null;
   }, [studioOpen, composition, snapshot, openView]);
-  const studioTools: StudioTools = { files, sources, filesFilter, setFilesFilter, openText: request => project && setTableText({ ...request, projectId: project.id }), open: target => openIn(sharedWorkspace(), target), conversation: openConversation, consoleTurn, activePath: activeStudioPath };
+  const studioTools: StudioTools = {
+    files, remote, openRemote: remote.enabled ? showRemoteFiles : undefined,
+    manageServers: arrangeable && sessions ? () => sessionViewOnPage(sharedWorkspace(), 'servers') : undefined,
+    sources, filesFilter, setFilesFilter, openText: request => project && setTableText({ ...request, projectId: project.id }), open: target => openIn(sharedWorkspace(), target), conversation: openConversation, consoleTurn, activePath: activeStudioPath };
   // The tasks are on screen beside the panel: the sidebar is, and it shows this project.
   const tasksListed = !narrow && navigation && !!inProject && screen !== 'plugins';
   // A conversation's own header holds its title, the recent conversations and Close.

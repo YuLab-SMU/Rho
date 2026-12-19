@@ -3011,7 +3011,7 @@ export interface RhoSharedCheckpointItem {
   }[];
   variables: RhoSharedVariables;
   variablesOmitted: number;
-  via?: 'ssh' | 'serverctl';
+  via?: 'ssh' | 'hoploom' | 'serverctl';
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -3133,7 +3133,7 @@ export interface RhoSharedSetOutput {
     label: string;
     placeId: string;
     setup: string;
-    via: 'ssh' | 'serverctl';
+    via: 'ssh' | 'hoploom' | 'serverctl';
   }[];
   use: {
     python: string;
@@ -5646,7 +5646,7 @@ export interface KernelPlaceSetInput {
     label?: string;
     placeId: string;
     setup?: string;
-    via?: 'ssh' | 'serverctl';
+    via?: 'ssh' | 'hoploom' | 'serverctl';
   };
   projectId: string;
   remove?: string;
@@ -5772,6 +5772,7 @@ export interface KernelServersOutput {
     ok: boolean;
     problem: string | null;
     program: string;
+    version?: string;
   };
 }
 /**
@@ -6193,7 +6194,7 @@ export interface ProjectPathsOutput {
     folder: string;
     label: string;
     placeId: string;
-    via: 'ssh' | 'serverctl';
+    via: 'ssh' | 'hoploom' | 'serverctl';
   }[];
   root: string;
   rootExists: boolean;
