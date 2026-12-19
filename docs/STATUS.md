@@ -4,6 +4,8 @@ Updated: 2026-12-19.
 
 ## Current focus
 
+- **Remote folder latency** (2026-12-19, source). [Timed browser visits](records/VISUAL-REVIEW.md#returning-to-a-server-folder) showed the parent and child folders again in 25 and 39 ms while fresh reads continued. Listing skips the extra Bash login profile. First visits still wait for the remote command. [CI for direct editing](https://github.com/YuLab-SMU/Rho/actions/runs/50458943252) passed on all three platforms.
+
 - **Edit server text in Files** (2026-12-19, source). [The browser and server checks](records/VISUAL-REVIEW.md#editing-server-files-in-place) covered opening, editing, saving, conflict refusal and a separate download. A real Hoploom host returned the expected bytes without a local project copy. Documents retains drafts and history. Existing regular UTF-8 files need Python 3 on the server. [CI for the preceding change](https://github.com/YuLab-SMU/Rho/actions/runs/50456601196) passed on all three platforms.
 
 - **Server folders in Files** (2026-12-19, source). [The Studio replay](records/VISUAL-REVIEW.md#server-folders-in-files) found the same Files view from Servers, the sidebar and a project copy. Remote folders load on demand. Updates respect local changes and unsaved buffers. Rho prefers Hoploom, reports its version and keeps existing serverctl places and checkpoints. The previous [CI run](https://github.com/YuLab-SMU/Rho/actions/runs/50451292359) passed on Linux and macOS. The Windows Console replay failed when its Python cell returned an error before layout checks. We reproduced it locally with CP1252 and passed the same replay after the Python runner began reading UTF-8 request bytes. A separate read through Hoploom 0.12.1 listed four real server folders without starting a session.

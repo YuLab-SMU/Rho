@@ -5,6 +5,26 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Returning to a server folder
+
+On 2026-12-19, four alternating reads of two small folders through
+`kernel.place.list` took 3.63 to 3.75 seconds each. On the same Hoploom
+host a timed login shell running `true` took 2.23 seconds. The directory
+scan took 5 ms. Skipping the extra login profile for listings brought four
+reads through the plugin to 1.56–2.07 seconds. Session startup was unchanged.
+
+In a disposable Chromium workspace using that host, clicks to first visible
+rows took 2.58 seconds for the root and 2.31 seconds for its child. Returning
+to the root showed its previous rows in 25 ms and revisiting the child took
+39 ms. The refresh icon indicated pending reads. Fresh results arrived after
+1.82 and 1.87 seconds respectively. These timings describe that run.
+
+In a separate replay we held the remote replies while navigating between
+two previously read folders. Three visits shared two requests. Releasing
+the replies showed a new file. A simulated disconnection cleared the old
+rows and offered a retry. Reconnecting and retrying recovered the listing.
+The same replay covered editing, conflicting saves and explicit downloads.
+
 ## Editing server files in place
 
 On 2026-12-19, opening a server file made a local copy. Saving that copy left

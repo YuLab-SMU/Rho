@@ -13,9 +13,11 @@ test('Servers, Sources and Files share one browser and protect local changes', {
   const folder = path.join(root, 'Lab project'), project = path.join(root, 'project');
   const executable = path.join(root, 'hoploom');
   const log = path.join(root, 'calls');
+  const hold = path.join(root, 'hold'), offline = path.join(root, 'offline');
   const service = new RhoService({ root, stateDir: path.join(root, '.service'), example: false, rscript: '/missing', hoploom: executable, ssh: '/missing' });
   let browser;
   t.after(async () => {
+    await fs.rm(hold, { force: true });
     await browser?.close();
     if (service.server.listening) await service.close();
     await fs.rm(root, { recursive: true, force: true });
@@ -33,6 +35,8 @@ case "$1" in
   exec)
     test "$2" = Lab || exit 2
     echo exec >> "${log}"
+    while test -f "${hold}"; do sleep 0.05; done
+    if test -f "${offline}"; then echo "Server unavailable" >&2; exit 1; fi
     while [ "$#" -gt 0 ] && [ "$1" != -- ]; do shift; done
     shift
     exec "$@" ;;
@@ -80,8 +84,40 @@ esac
   await row('outside').click();
   await files.getByRole('alert').filter({ hasText: 'outside' }).waitFor();
   await files.locator('.sv-crumbs button').first().click();
+  await files.locator('header button:enabled').waitFor();
   await row('data').click();
   const filter = page.getByLabel('Filter remote folder');
+  await row(name).waitFor();
+  // Hold the transport until we've actually seen both previous listings.
+  // Returning to a pending parent must share the read, not restart it.
+  const up = files.locator('.sv-crumbs button').first();
+  const countCalls = async () => (await fs.readFile(log, 'utf8')).trim().split('\n').length;
+  const before = await countCalls();
+  await fs.writeFile(hold, '');
+  await fs.writeFile(path.join(folder, 'new.R'), 'x <- 1');
+  await up.click();
+  await row('data').waitFor();
+  assert.equal(await row('new.R').count(), 0);
+  assert.equal(await files.getByText(/Reading Research/).count(), 0);
+  await row('data').click();
+  await row(name).waitFor();
+  // Wait for both reads to reach the shim even on a busy CI machine.
+  const until = Date.now() + 5000;
+  while (await countCalls() < before + 2 && Date.now() < until) await new Promise(resolve => setTimeout(resolve, 20));
+  assert.equal(await countCalls() - before, 2);
+  await up.click();
+  await row('data').waitFor();
+  await fs.rm(hold);
+  await row('new.R').waitFor();
+  assert.equal(await countCalls() - before, 2);
+  await fs.writeFile(offline, '');
+  await button('Refresh remote folder').click();
+  await files.getByRole('alert').filter({ hasText: 'Server unavailable' }).waitFor();
+  assert.equal(await row('new.R').count(), 0);
+  await fs.rm(offline);
+  await button('Try again').click();
+  await row('new.R').waitFor();
+  await row('data').click();
   await row(name).waitFor();
   await filter.fill('absent');
   await page.getByText('No matching names.').waitFor();
