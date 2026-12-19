@@ -17,7 +17,7 @@ const PNG_1X1 = Buffer.from(
   'base64',
 );
 
-test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1-click TableComparison, single-line Graph fit, zero-404 static PNG, and native PDF viewer', async t => {
+test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1-click TableComparison, single-line Graph fit, zero-404 static PNG, and PDF page viewer', async t => {
   let launched;
   try {
     launched = await launchCaptureBrowser('auto');
@@ -233,13 +233,20 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
     assert.match(staticBadge ?? '', /Static image.*not row-bound/i);
     if (shotDir) await page.screenshot({ path: path.join(shotDir, '05-static-png-1440.png') });
 
-    // 7. Native PDF preview: opens cleanly in Studio with blob iframe + Open in new tab + Download, zero notice-bar error!
+    // 7. Wait for the rendered page, then check both ways to use the original PDF.
     await page.locator('button:has-text("Overview")').first().click();
     await page.waitForSelector('button:has-text("qc_report.pdf")', { timeout: 10000 });
     await page.locator('button:has-text("qc_report.pdf")').first().click();
-    await page.waitForSelector('.rho-media-pdf iframe[src^="blob:"]', { timeout: 10000 });
-    assert.equal(await page.locator('.rho-media-pdf a:has-text("Open in new tab")').count(), 1);
-    assert.equal(await page.locator('.rho-media-pdf a:has-text("Download")').count(), 1);
+    const viewer = page.locator('.rho-pdf[data-rho-view-state="ready"]');
+    await viewer.locator('canvas[data-pdf-page="1"]').waitFor({ timeout: 10000 });
+    const openPdf = viewer.getByRole('link', { name: 'Open in new tab' });
+    const savePdf = viewer.getByRole('link', { name: 'Download' });
+    assert.equal(await openPdf.getAttribute('target'), '_blank');
+    assert.match(await openPdf.getAttribute('href'), /^blob:/);
+    assert.equal(await savePdf.getAttribute('href'), await openPdf.getAttribute('href'));
+    const [download] = await Promise.all([page.waitForEvent('download', { timeout: 10000 }), savePdf.click()]);
+    assert.equal(download.suggestedFilename(), 'qc_report.pdf');
+    assert.deepEqual(await fs.readFile(await download.path()), MINIMAL_PDF);
     assert.equal(await page.locator('.notice-bar').count(), 0, 'PDF must open cleanly without an unsupported-file error notice');
     if (shotDir) await page.screenshot({ path: path.join(shotDir, '06-pdf-viewer-1440.png') });
 

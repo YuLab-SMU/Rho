@@ -133,6 +133,13 @@ test('Studio keeps notes beside their selected code, rendered Markdown, chart ma
     await expect(button(/^Add note/)).toContainText('L2');
     await page.keyboard.press('Escape');
     await expect(button(/^Add note/)).toHaveCount(0);
+    // Dismiss before the next paint, while the caret measurement is still pending.
+    await line.evaluate(async el => {
+      el.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true, key: 'ArrowRight', shiftKey: true }));
+      el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    await expect(button(/^Add note/)).toHaveCount(0);
     await line.click({ position: { x: 12, y: 7 } });
     await button(/^Add note/).click();
     await save('Line two');
@@ -152,8 +159,12 @@ test('Studio keeps notes beside their selected code, rendered Markdown, chart ma
     await tab('handout.pdf');
     const pdf = page.locator('canvas[data-pdf-page]');
     await expect(pdf).toBeVisible();
+    // Page controls are outside the drawing, even in explicit area mode.
+    await button('Stick note').click();
     await button('Next').click();
     await expect(pdf).toHaveAttribute('data-pdf-page', '2');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await button(/Drag to mark an area/).click();
     const sheet = await pdf.boundingBox();
     await brush(sheet.x + 50, sheet.y + 100, 75, 48);
     await nearby(sheet.x + 125, sheet.y + 148);

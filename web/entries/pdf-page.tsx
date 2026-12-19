@@ -11,12 +11,13 @@ const defaultPixels = 6_000_000;
 
 // One page at a time. Keep a stable local surface for pointer coordinates even
 // in embedded browsers that do not supply a native PDF viewer.
-export default function PdfPage({ client, projectId, resource, active = true, page, onPage, onCount, maxReadBytes, maxPixels = defaultPixels }: {
+export default function PdfPage({ client, projectId, resource, active = true, page, onPage, onCount, filename, maxReadBytes, maxPixels = defaultPixels }: {
   client: BrowserClient; projectId: string; resource: { id: string; version: string };
   active?: boolean; page?: number; onPage?: (page: number) => void; onCount?: (count: number) => void;
-  maxReadBytes?: number; maxPixels?: number;
+  filename?: string; maxReadBytes?: number; maxPixels?: number;
 }) {
   const [pdf, setPdf] = useState<PDFDocumentProxy | null>(null);
+  const [url, setUrl] = useState('');
   const [current, setCurrent] = useState(1), [zoom, setZoom] = useState(false);
   const [ready, setReady] = useState(0), [failure, setFailure] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -24,20 +25,31 @@ export default function PdfPage({ client, projectId, resource, active = true, pa
   const { id, version } = resource;
   const number = page ?? current, go = onPage ?? setCurrent;
   useEffect(() => {
-    setReady(0); setPdf(null); setFailure(''); setCurrent(1);
+    setReady(0); setPdf(null); setFailure(''); setCurrent(1); setUrl('');
     if (!active) return;
     const controller = new AbortController();
+    let original: string | undefined;
     let load: ReturnType<typeof getDocument> | undefined;
     void readWhole(client, projectId, { id, version }, mediaByteBudget, maxReadBytes, controller.signal)
       .then(async data => {
         if (controller.signal.aborted) return;
+        // Save the exact bound bytes before the PDF worker takes ownership.
+        // Replay already supplies download controls outside this viewer.
+        if (filename) {
+          original = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }));
+          setUrl(original);
+        }
         load = getDocument({ data, useWasm: false });
         const doc = await load.promise;
         if (!controller.signal.aborted) { setPdf(doc); onCount?.(doc.numPages); }
       })
       .catch(e => { if (!controller.signal.aborted) setFailure(e instanceof Error ? e.message : 'Could not read this PDF.'); });
-    return () => { controller.abort(); void load?.destroy(); };
-  }, [active, client, projectId, id, version, maxReadBytes, onCount, attempt]);
+    return () => {
+      controller.abort();
+      if (original) URL.revokeObjectURL(original);
+      void load?.destroy();
+    };
+  }, [active, client, projectId, id, version, filename, maxReadBytes, onCount, attempt]);
   useEffect(() => {
     if (!pdf || !active) return;
     let disposed = false, render: RenderTask | undefined;
@@ -57,12 +69,18 @@ export default function PdfPage({ client, projectId, resource, active = true, pa
     return () => { disposed = true; render?.cancel(); };
   }, [pdf, active, number, maxPixels]);
   if (!active) return null;
-  return <div className="rho-pdf">
-    {pdf && <div className="rho-pdf-tools" role="group" aria-label="PDF page">
-      {pdf.numPages > 1 && <button disabled={number === 1} onClick={() => go(number - 1)}>Previous</button>}
-      <span>Page {number} of {pdf.numPages}</span>
-      {pdf.numPages > 1 && <button disabled={number === pdf.numPages} onClick={() => go(number + 1)}>Next</button>}
-      <button aria-pressed={zoom} onClick={() => setZoom(value => !value)}>{zoom ? 'Fit page' : 'Fit width'}</button>
+  return <div className="rho-pdf" data-rho-view-state={failure ? 'error' : ready === number ? 'ready' : 'loading'}>
+    {(pdf || url) && <div className="rho-pdf-tools" role="group" aria-label="PDF page">
+      {pdf && <>
+        {pdf.numPages > 1 && <button disabled={number === 1} onClick={() => go(number - 1)}>Previous</button>}
+        <span>Page {number} of {pdf.numPages}</span>
+        {pdf.numPages > 1 && <button disabled={number === pdf.numPages} onClick={() => go(number + 1)}>Next</button>}
+        <button aria-pressed={zoom} onClick={() => setZoom(value => !value)}>{zoom ? 'Fit page' : 'Fit width'}</button>
+      </>}
+      {url && <>
+        <a href={url} target="_blank" rel="noopener noreferrer">Open in new tab</a>
+        <a href={url} download={filename}>Download</a>
+      </>}
     </div>}
     <div className={'rho-pdf-scroll' + (zoom ? ' zoom' : '')} key={number}>
       {failure ? <p role="alert">{failure} <button onClick={() => setAttempt(v => v + 1)}>Try again</button></p> :

@@ -41,18 +41,16 @@ function readRange(page: HTMLElement, content: string, node: Node | null) {
 
 export function useTextNote(active: boolean, editor: EditorView | null, page: HTMLElement | null, content: string) {
   const quick = useQuickNote<TextNote>(active, content);
-  const { setTarget } = quick;
+  const { setTarget, afterLayout, dismiss } = quick;
   useEffect(() => {
     const root = editor?.contentDOM ?? page;
     if (!active || !root) return;
-    let frame = 0;
     function offer(e: PointerEvent | KeyboardEvent) {
       const keyboard = e instanceof KeyboardEvent;
       if (keyboard ? e.isComposing || !e.shiftKey || !/^(Arrow|End|Home)/.test(e.key) : e.button !== 0) return;
       if (e.target instanceof Element && e.target.closest('a,button,input,[data-sticky-pin]')) return;
       const node = e.target instanceof Node ? e.target : null;
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
+      afterLayout(() => {
         if (editor?.composing || !root?.isConnected) return;
         const head = editor?.state.selection.main;
         const caret = keyboard && head ? editor?.coordsAtPos(head.head) : getSelection()?.focusNode?.parentElement?.getBoundingClientRect();
@@ -72,12 +70,11 @@ export function useTextNote(active: boolean, editor: EditorView | null, page: HT
     root.addEventListener('pointerup', offer);
     root.addEventListener('keyup', offer);
     return () => {
-      cancelAnimationFrame(frame);
       root.removeEventListener('pointerup', offer);
       root.removeEventListener('keyup', offer);
-      setTarget(null);
+      dismiss();
     };
-  }, [active, editor, page, content, setTarget]);
+  }, [active, editor, page, content, setTarget, afterLayout, dismiss]);
   return quick;
 }
 

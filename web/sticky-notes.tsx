@@ -50,17 +50,33 @@ export function spotFromPoint(x: number, y: number, placement: 'right' | 'below'
 // transfer focus once the person actually asks to write a note.
 export function useQuickNote<T extends { spot: StickyAnchorSpot }>(active: boolean, revision: unknown) {
   const [target, setTarget] = useState<T | null>(null);
-  useEffect(() => { setTarget(null); }, [active, revision]);
-  useEffect(() => {
-    if (!target) return;
+  // A selection can be dismissed before the editor has laid out its new
+  // caret. Cancel that measurement too, or it will reopen the shortcut.
+  const pending = useRef(0);
+  const dismiss = useCallback(() => {
+    cancelAnimationFrame(pending.current);
+    pending.current = 0;
+    setTarget(null);
+  }, []);
+  const afterLayout = useCallback((offer: () => void) => {
+    cancelAnimationFrame(pending.current);
+    pending.current = requestAnimationFrame(() => { pending.current = 0; offer(); });
+  }, []);
+  useLayoutEffect(() => {
+    dismiss();
+    if (!active) return;
     const hide = (e: Event) => {
-      if (e.target instanceof Element && e.target.closest('.rho-quick-note')) return;
-      setTarget(null);
+      if (e.target instanceof Element && e.target.closest('.rho-quick-note') &&
+        !(e instanceof KeyboardEvent && e.key === 'Escape')) return;
+      dismiss();
     };
     const events = ['pointerdown', 'keydown', 'beforeinput', 'compositionstart', 'scroll', 'resize', 'blur'];
     for (const event of events) window.addEventListener(event, hide, true);
-    return () => { for (const event of events) window.removeEventListener(event, hide, true); };
-  }, [target]);
+    return () => {
+      cancelAnimationFrame(pending.current);
+      for (const event of events) window.removeEventListener(event, hide, true);
+    };
+  }, [active, revision, dismiss]);
   function action(open: (item: T) => void, detail?: string) {
     if (!active || !target) return null;
     const at = target.spot;
@@ -71,7 +87,7 @@ export function useQuickNote<T extends { spot: StickyAnchorSpot }>(active: boole
       <Icon name="sticky-plus" size={14}/>Add note{detail && <small>{detail}</small>}
     </button>, document.body);
   }
-  return { target, setTarget, action };
+  return { target, setTarget, action, afterLayout, dismiss };
 }
 
 function computePopoverCoords(

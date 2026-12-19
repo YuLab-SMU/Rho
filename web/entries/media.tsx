@@ -241,7 +241,7 @@ function Media(props: UiViewProps) {
   const onOverlayDown = (e: React.PointerEvent) => {
     if (e.button !== 0 || !e.isPrimary || !canAnnotate || !imgBox || composer) return;
     if (!(e.target instanceof Element) || e.target.closest('[data-sticky-pin]')) return;
-    if (!annotating && !e.target.matches('img,canvas[data-pdf-page]')) return;
+    if (annotating ? !overlayRef.current?.contains(e.target) : !e.target.matches('img,canvas[data-pdf-page]')) return;
     e.preventDefault();
     const p = normalizedPoint(e);
     dragStart.current = p;
@@ -295,7 +295,7 @@ function Media(props: UiViewProps) {
   const media = (
     isPdf && ref?.id && ref.version ?
       <Suspense fallback={<p role="status">Opening PDF…</p>}>
-        <PdfPage active={props.active} client={props.client} projectId={props.projectId}
+        <PdfPage active={props.active} client={props.client} projectId={props.projectId} filename={mediaPath?.split('/').pop() || title}
           resource={{ id: ref.id, version: ref.version }} page={page} onPage={setPage} onCount={setPdfCount}
           maxReadBytes={(props.snapshot.limits.resources as { maxReadBytes?: number } | undefined)?.maxReadBytes}/>
       </Suspense> :

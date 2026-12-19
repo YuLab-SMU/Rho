@@ -1,5 +1,6 @@
 .rho-pdf { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
-.rho-pdf-tools { display: flex; align-items: center; gap: 12px; justify-content: center; padding: 6px; font-size: 12px; }
+.rho-pdf-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; justify-content: center; padding: 6px; font-size: 12px; }
+.rho-pdf-tools a { color: var(--color-accent-strong); text-underline-offset: 3px; }
 .rho-pdf button { color: var(--color-accent-strong); padding: 4px 6px; border-radius: 4px; }
 .rho-pdf button:hover { background: var(--color-well); }
 .rho-pdf button:disabled { opacity: .5; }

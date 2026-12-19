@@ -42,6 +42,19 @@ verified that page 2's note disappeared on page 1 and could be reopened
 on page 2. These are interaction checks on local data. We did not rerun
 the analysis or add test notes to the original project.
 
+[Linux CI](https://github.com/YuLab-SMU/Rho/actions/runs/50442473028)
+exposed two gaps. Escape could dismiss the shortcut before the next frame
+measured the selection, then the measurement brought it back. The old PDF
+test waited for a browser frame. Its other checks identified missing links
+to open and download the original PDF. We reproduced both failures locally.
+
+Dismissal now cancels the pending measurement. The browser check sends
+Escape in the same frame as a keyboard selection. It also waits for a
+rendered PDF page and compares the downloaded bytes with the source.
+During a separate check, clicking **Next** in area mode started a note on
+page 1. Restricting the gesture to the drawing let us switch to page 2
+without opening a note and mark the intended region there.
+
 ## Folded activity in Studio
 
 On 2026-12-18 the folded window in a person's screenshot said only
