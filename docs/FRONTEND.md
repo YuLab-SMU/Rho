@@ -220,6 +220,12 @@ inspect what happened. The application gives those actions direct places:
   conversation) and its purpose, for an Agent's cell or a named one only; the code
   highlighted; under it how long it took or how it ended, and when; then what it printed,
   streamed while it runs, with messages, warnings and errors in their place and its plots.
+  In the local browser, **Ask Agent about this error** opens an editable question
+  below the conversation in the Agent panel. It adds the failed cell's identity,
+  code and diagnostic to the draft. Long excerpts show an omission marker. Check
+  the text before sending. The button also works for past errors in Console and
+  Notebook. **Ask Agent about this cell** covers unknown outcomes and cells that
+  did not run. Neither action runs the cell.
   A cell names its language only in a notebook that holds cells of both. Long code and
   output show their first lines. Where a session started or ended the list says so, and
   that values from before an end are gone. A cell is edited where it stands: pressing its code,

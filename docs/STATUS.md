@@ -4,6 +4,8 @@ Updated: 2026-12-19.
 
 ## Current focus
 
+- **Help with a failed cell** (2026-12-19, source). [The remote R and browser replay](records/VISUAL-REVIEW.md#asking-about-a-failed-cell) confirmed headless plotting and preserved variables after a preview failure. Console and Notebook open a draft question about the selected error. The person reviews and sends it. [CI for the preceding Hoploom change](https://github.com/YuLab-SMU/Rho/actions/runs/50462225421) passed on all three platforms.
+
 - **Keep Files connected** (2026-12-19, source). [The Hoploom replay](records/VISUAL-REVIEW.md#keeping-a-file-connection-open) used one read-only connection for previously unseen folders and a document. First setup still took about 1.8 seconds. The local browser can connect ahead of browsing. Saves still check the file separately. [CI for folder previews](https://github.com/YuLab-SMU/Rho/actions/runs/50460388342) passed on all three platforms.
 
 - **Remote folder latency** (2026-12-19, source). [Timed browser visits](records/VISUAL-REVIEW.md#returning-to-a-server-folder) showed the parent and child folders again in 25 and 39 ms while fresh reads continued. Listing skips the extra Bash login profile. First visits still wait for the remote command. [CI for direct editing](https://github.com/YuLab-SMU/Rho/actions/runs/50458943252) passed on all three platforms.

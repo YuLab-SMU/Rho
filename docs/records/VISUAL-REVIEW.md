@@ -5,6 +5,27 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Asking about a failed cell
+
+On 2026-12-19 a remote R 4.5.2 session printed six rows, then exited as the
+runner tried to draw its PNG preview. The server had no display. The default
+Xlib device failed and Cairo drew the same plot. In a fresh session, running
+only the last line passed the R function `profile` to `plot` because the
+data frame had never been defined there.
+
+We replayed the unchanged example in a disposable server folder over Hoploom.
+The old runner exited. With the new runner the Studio browser showed six rows
+and a 1008 × 720 plot. In a separate check an invalid device produced a cell
+error, then the same session still had all six rows and drew again.
+
+The Console had no action at either failure. We checked **Ask Agent about
+this error** in a 390 px Console, a 1320 px Notebook and the remote example
+in a 1300 px dark workspace. The editable question identified the selected
+cell and included its code and diagnostic. A Python process that exited after
+printing an error tested recovery of a diagnostic from ordinary output.
+A second click kept one copy and preserved a Chinese draft. No message was sent
+and no cell was rerun by the action. We did not evaluate an Agent response.
+
 ## Keeping a file connection open
 
 On 2026-12-19, opening an unseen directory still waited for a Hoploom

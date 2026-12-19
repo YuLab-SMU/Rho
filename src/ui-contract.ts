@@ -85,6 +85,8 @@ export interface UiViewProps {
 // What the shell offers any view that shows project content. Each service is optional and
 // a view works without it: a link to a project file stays a link, code stays plain.
 export interface ShellServices {
+  // Open an editable message for this project. Only the person can send it.
+  draftAgent?(projectId: string, message: string): void;
   openReview?(annotationId?: string, anchor?: { kind: 'document'; documentId: string; version: number; from: number; to: number }): void;
   // Shows a project file the way the person's own choice of it would, here or in Studio.
   openPath?(path: string): void;

@@ -198,7 +198,8 @@ function App() {
   const [panelDraft, setPanelDraft] = useState<PanelDraft | null>(null);
   // Marks the person selected in a figure go with the next message.
   const [figureAsk, setFigureAsk] = useState<FigureAsk | null>(null);
-  useEffect(() => { setFigureAsk(null); setPanelDraft(null); setTableText(null); }, [project?.id]);
+  const [agentQuestion, setAgentQuestion] = useState<{ projectId: string; message: string } | null>(null);
+  useEffect(() => { setFigureAsk(null); setPanelDraft(null); setTableText(null); setAgentQuestion(null); }, [project?.id]);
   const [selectedConversation, setSelectedConversation] = useState<string | null>(null);
   // The conversation the Agent panel shows, which the sidebar marks among the tasks; and which of
   // the Agent page's two lists shows, each of which has a row of its own in the sidebar.
@@ -1131,6 +1132,12 @@ function App() {
   const reviewNavigation=useRef<(id?:string,anchor?:any)=>void>(()=>{});
   reviewNavigation.current=(id,anchor)=>{showSection('review');setReviewId(id??'');setReviewAnchor(anchor??null);};
   const askFigure = useRef<(ask: FigureAsk) => void>(() => {});
+  const draftAgent = useRef<(projectId: string, message: string) => void>(() => {});
+  draftAgent.current = (projectId, message) => {
+    if (link || snapshot?.project.id !== projectId) return;
+    if (chrome === 'companion' && windowCoordinatorRef.current?.routeActionToPrimary({ type: 'draft-agent', projectId, message })) return;
+    setAgentQuestion({ projectId, message }); setAgentOpen(true); setContext(false);
+  };
   askFigure.current = ask => {
     if (chrome === 'companion' && windowCoordinatorRef.current?.routeActionToPrimary({ type: 'ask-agent', ask })) {
       return;
@@ -1197,7 +1204,8 @@ function App() {
     if (typeof window !== 'undefined' && window.innerWidth < 1320) showNotes(false);
     linked.current(csvFile.path);
   };
-  const shell = useMemo(() => shellServices(client, () => shellNow.current, path => linked.current(path), (id, anchor) => reviewNavigation.current(id, anchor), ask => askFigure.current(ask), dataset => openFigureTable.current(dataset), claim => compareStaleClaimRef.current(claim)), [client]);
+  const shell = useMemo(() => shellServices(client, () => shellNow.current, path => linked.current(path), (id, anchor) => reviewNavigation.current(id, anchor), ask => askFigure.current(ask), dataset => openFigureTable.current(dataset), claim => compareStaleClaimRef.current(claim),
+    link ? undefined : (id, message) => draftAgent.current(id, message)), [client, link]);
   const fileOnScreen = section === 'file' && shownFile ? sources?.[shownFile.row].find(item => item.key === shownFile.key) : undefined;
   const here = screen === 'plugins' ? 'plugins' : screen !== 'project' ? '' : studioOpen ? 'studio:' + (composition?.compositionId ?? compositionId) : section === 'sources' ? 'sources:' + category : section === 'file' && shownFile ? 'file:' + shownFile.row + ':' + shownFile.key : section === 'documents' ? 'files' : section === 'agent' ? 'agents' : section;
   const openConversation = (id: string) => { setSelectedConversation(id); setAgentOpen(true); setContext(false); };
@@ -1426,6 +1434,7 @@ function App() {
     {(link || !snapshot) && <div className="drawer-heading"><h2>Agent</h2><button className="icon-button" aria-label="Close Agent" onClick={closeAgent}><Icon name="close" size={18} /></button></div>}
     {snapshot && (link ? <Suspense fallback={<Loading text="Opening Agent panel…" />}><AgentRequest key={snapshot.project.id} snapshot={snapshot} principalId={connection.principalId ?? 'local'} /></Suspense>
       : <Suspense fallback={<Loading text="Opening Agent panel…" />}><AgentConversation key={snapshot.project.id} snapshot={snapshot} client={client} uiContext={uiContext}
+        question={agentQuestion?.projectId === snapshot.project.id ? agentQuestion : null} onInsertedQuestion={() => setAgentQuestion(null)}
         panelDraft={shownProcess && replay.at === null && panelDraft?.projectId === snapshot.project.id && panelDraft.conversationId === shownProcess ? panelDraft : null}
         removePanel={sent => setPanelDraft(current => current === sent ? null : current)}
         notesTitles={notes.titles} attachment={figureAsk} onDetach={() => setFigureAsk(null)} selectedId={selectedConversation} onSelected={() => setSelectedConversation(null)} onOpen={id => address(snapshot.project.id, id)} onSent={() => { if (!studioOpen) follow(undefined, false); }} onStarted={id => {
@@ -1467,6 +1476,7 @@ function App() {
     setCompanionViews(null);
   }
   function handleRoutedAction(action: RoutedAction) {
+    if (action.type === 'draft-agent') draftAgent.current(action.projectId, action.message);
     if (action.type === 'ask-agent') {
       setFigureAsk(action.ask);
       setAgentOpen(true);

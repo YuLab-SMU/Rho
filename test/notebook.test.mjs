@@ -154,16 +154,14 @@ test('Agent saves stage checkpoints while discarding or clean-restarting stays p
   assert.equal(clean.cell.outputs[0].text, 'False\n');
 });
 
-test('narrow Console wraps source lines with their prompts and preserves wide printed columns', async t => {
+async function consolePage(t, seed) {
   const { launchCaptureBrowser } = await import('../dist/capture/browser.js');
   let browser;
   try { ({ browser } = await launchCaptureBrowser()); }
   catch { return t.skip('No local Chromium/Chrome binary available'); }
   t.after(() => browser.close());
   const { service, admin, p, call } = await setup(t);
-  const code = `value = ("港口 ${'station_'.repeat(22)}"\n         " end")\nprint(value)`;
-  const { cell } = await call('kernel.run', { language: 'python', code, changeId: 'wrap', waitMs: 30000 });
-  assert.equal(cell.state, 'done');
+  await seed(call);
   const { catalog } = await call('observation.snapshot');
   const component = 'rho.notebook';
   const nodes = [
@@ -173,6 +171,17 @@ test('narrow Console wraps source lines with their prompts and preserves wide pr
   await admin.call('composition.apply', { projectId: p.id, compositionId: 'workspace', expectedVersion: 0, changeId: 'open', operations: [{ op: 'replace', rootId: 'group', nodes }] });
   const page = await browser.newPage({ viewport: { width: 390, height: 800 }, reducedMotion: 'reduce' });
   await page.goto(service.url + '/#project=' + p.id + '&page=studio&workspace=workspace&panel=none');
+  return { page, call };
+}
+
+test('narrow Console wraps source lines with their prompts and preserves wide printed columns', async t => {
+  const code = `value = ("港口 ${'station_'.repeat(22)}"\n         " end")\nprint(value)`;
+  const app = await consolePage(t, async call => {
+    const { cell } = await call('kernel.run', { language: 'python', code, changeId: 'wrap', waitMs: 30000 });
+    assert.equal(cell.state, 'done');
+  });
+  if (!app) return;
+  const { page } = app;
   const input = page.locator('.nbc-input');
   await input.locator('code span:not(.nbc-prompt)').first().waitFor({ state: 'attached', timeout: 8000 });
   for (const width of [390, 1500]) {
@@ -197,4 +206,43 @@ test('narrow Console wraps source lines with their prompts and preserves wide pr
   }
   await page.setViewportSize({ width: 390, height: 800 });
   assert.ok(await page.locator('.nbc-out').first().evaluate(el => { el.scrollLeft = 80; return el.scrollLeft > 0; }));
+});
+
+test('Console and Notebook draft questions for the failed cell without running or sending', async t => {
+  const code = 'raise ValueError("missing hour")';
+  const crash = 'import os\nprint("Error in preview: " + "X11 unavailable", flush=True)\nos._exit(1)';
+  const cells = [];
+  const app = await consolePage(t, async call => {
+    for (const source of ['n = 6', code, crash]) {
+      const { cell } = await call('kernel.run', { language: 'python', code: source, changeId: 'failure-' + cells.length, waitMs: 30000 });
+      cells.push(cell.cellId);
+    }
+  });
+  if (!app) return;
+  const { page, call } = app;
+  page.setDefaultTimeout(9000);
+  const help = page.getByRole('button', { name: 'Ask Agent about this error', exact: true });
+  await help.nth(1).waitFor();
+  assert.equal(await help.count(), 2);
+  assert.ok(await help.last().evaluate(el => el.getBoundingClientRect().right <= innerWidth));
+  await help.last().click();
+  const box = page.locator('#conversation-input');
+  await page.waitForFunction(() => document.querySelector('#conversation-input')?.value.includes('X11 unavailable'));
+  const message = await box.inputValue();
+  assert.ok(message.includes(cells[2]) && message.includes(crash));
+  assert.ok(!message.includes('missing hour'));
+  await box.fill('保留这段草稿');
+  await page.getByRole('button', { name: 'Close Agent', exact: true }).click();
+  await page.setViewportSize({ width: 1320, height: 800 });
+  await page.locator('.nb-form').getByRole('button', { name: 'Notebook', exact: true }).click();
+  await page.locator('.nb-cell .nb-help').first().waitFor();
+  await help.first().click();
+  await page.waitForFunction(() => document.querySelector('#conversation-input')?.value.includes('ValueError: missing hour'));
+  const edited = await box.inputValue();
+  assert.ok(edited.startsWith('保留这段草稿') && edited.includes(code) && edited.includes(cells[1]));
+  assert.ok(!edited.includes(cells[2]));
+  await help.first().click();
+  assert.equal(await box.inputValue(), edited);
+  assert.deepEqual((await call('kernel.read')).cells.map(c => c.cellId), cells);
+  assert.equal((await call('observation.snapshot')).conversations.length, 0);
 });

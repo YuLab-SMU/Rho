@@ -45,6 +45,7 @@ export interface CrossWindowDragItem {
 }
 
 export type RoutedAction =
+  | { type: 'draft-agent'; projectId: string; message: string }
   | { type: 'ask-agent'; ask: FigureAsk }
   | { type: 'explore'; path: string; language: Language; script: { dirty: boolean } | null }
   | { type: 'show-cell'; cellId: string; notebook: string | null }

@@ -404,7 +404,7 @@ function figureNote(brief: any) {
   const where = brief.plot !== undefined ? `plot ${brief.plot}${brief.cell ? ' of cell ' + brief.cell : ''}` : `${brief.path ?? 'a saved figure'}${brief.cell ? ', saved by cell ' + brief.cell : ''}`;
   return <small className="turn-place">{brief.unavailable ? 'A figure selection that could not be read' : `${brief.count} selected mark${brief.count === 1 ? '' : 's'} · ${where}`}</small>;
 }
-export function AgentConversation({ snapshot, client, uiContext, panelDraft, removePanel, notesTitles, attachment, onDetach, selectedId, onSelected, onOpen, onSent, onStarted, onClose, onAll, onShown, tasksBeside = false, replayOf, replayAt: replaying = null, onNow, sessions, onPath, insertSkill, onInsertedSkill }: {
+export function AgentConversation({ snapshot, client, uiContext, panelDraft, removePanel, notesTitles, attachment, onDetach, selectedId, onSelected, onOpen, onSent, onStarted, onClose, onAll, onShown, tasksBeside = false, replayOf, replayAt: replaying = null, onNow, sessions, onPath, insertSkill, onInsertedSkill, question, onInsertedQuestion }: {
   snapshot: WorkspaceSnapshot; client: BrowserClient; selectedId?: string | null; onSelected?: () => void; onOpen?: (id: string | null) => void;
   notesTitles?: ReadonlyMap<string, string>;
   // The conversation on show, said whenever it changes and null when the panel goes; and whether the
@@ -420,6 +420,7 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   attachment?: { label: string; count: number } | null; onDetach?: () => void;
   // A skill chosen on the Skills page ("Use in chat") to insert into the composer.
   insertSkill?: { name: string; seq: number } | null; onInsertedSkill?: () => void;
+  question?: { message: string } | null; onInsertedQuestion?: () => void;
 }) {
   const projectId = snapshot.project.id, openKey = 'rho.conversation.open.v1:' + projectId;
   const [openId, setOpenId] = useState<string | null>(() => selectedId ? (selectedId === 'new' ? null : selectedId) : stored(openKey));
@@ -647,6 +648,29 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
 
   useEffect(() => { setActiveSuggestion(0); }, [triggerKey, pickerQuery, acMode]);
   useEffect(() => { if (!rawTrigger && dismissedTriggerKey) setDismissedTriggerKey(null); }, [rawTrigger, dismissedTriggerKey]);
+  useEffect(() => {
+    if (!question || selectedId) return;
+    if (waiting || blocked) {
+      setProblem('This conversation cannot accept a draft right now. Open a new conversation and ask again.');
+      onInsertedQuestion?.();
+      return;
+    }
+    // Keep existing text intact and let a second click return to the same question.
+    const start = draft.indexOf(question.message);
+    const prefix = draft ? draft + '\n\n' : '';
+    const pos = start < 0 ? prefix.length : start;
+    if (start < 0) edit(prefix + question.message);
+    setCaret(pos);
+    setPickerOpen(false);
+    onInsertedQuestion?.();
+    requestAnimationFrame(() => {
+      const box = input.current;
+      if (!box) return;
+      box.focus();
+      box.scrollTop = 0;
+      box.setSelectionRange(pos, pos);
+    });
+  }, [question, selectedId]);
   useEffect(() => {
     if (!insertSkill?.name) return;
     const token = formatSkillToken(insertSkill.name, targetAgent, 'skill');
