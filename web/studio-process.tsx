@@ -449,7 +449,8 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
       return opening(file) ? 'Opening…' : at === null ? 'This file could not be opened. Check Files.' : 'No view was kept at this point in the replay.';
     },
   } : undefined;
-  const process: Process = useMemo(() => ({ conversationId, flow: timeFlow, kernelCells, graph, whole, at, files: shown, every, setAt: onAt, holdView, showPath: path => pick(viewId(path)), holds: path => holdsOf(path, said, described, at) }), [described, conversationId, kernelCells, graph, whole, at, shown, every, said, holdView, onAt, timeFlow, pick]);
+  const current = useMemo(() => new Map(files.files.map(file => [file.path, file])), [files.files]);
+  const process: Process = useMemo(() => ({ conversationId, answerFiles: { client, snapshot, current }, flow: timeFlow, kernelCells, graph, whole, at, files: shown, every, setAt: onAt, holdView, showPath: path => pick(viewId(path)), holds: path => holdsOf(path, said, described, at) }), [described, conversationId, client, snapshot, current, kernelCells, graph, whole, at, shown, every, said, holdView, onAt, timeFlow, pick]);
   const docsPending = candidates.some(f => textual(f.path) && !(f.path in docs));
   const capturesPending = at === null && candidates.some(f => capturable(f.path) && !kept(f) && !(captureKey(f) in captured));
   const outputs = shown.filter(f => (f.role === 'result' || f.role === 'report') && (capturable(f.path) || textual(f.path)));

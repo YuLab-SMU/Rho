@@ -1,5 +1,27 @@
 /* Tactile Spatial Sticky Notes (Post-it Material + Inline Pins + Zero-Drawer Canvas). */
 
+.rho-quick-note {
+  position: fixed;
+  z-index: 74;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 31px;
+  max-width: min(150px, 96vw);
+  padding: 5px 10px;
+  border: 1px solid var(--color-hairline);
+  border-radius: 8px;
+  box-shadow: 0 2px 5px #10182814, 0 5px 20px #10182820;
+  background: var(--color-surface, white);
+  color: var(--color-ink);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rho-quick-note svg, .rho-quick-note:hover { color: var(--color-accent-strong); }
+button.rho-quick-note:hover { background: var(--color-surface); border-color: var(--color-accent); }
+.rho-quick-note small { opacity: .7; font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
 .rho-sticky-layer {
   position: relative;
   display: flex;
@@ -195,14 +217,16 @@
   flex: none;
 }
 
-.rho-postit-anchor {
+.rho-postit .rho-postit-anchor {
+  display: block;
+  text-align: left;
   min-width: 0;
   flex: 0 1 auto;
   min-height: 0;
   padding: 1px 6px;
   border: 0;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.62);
+  background: color-mix(in srgb, var(--postit-ink) 6%, transparent);
   color: var(--postit-muted);
   font-size: 10.5px;
   font-weight: 600;
@@ -218,7 +242,7 @@
 }
 
 .rho-postit-anchor:not(.static):hover {
-  background: rgba(255, 255, 255, 0.92);
+  background: color-mix(in srgb, var(--postit-ink) 12%, transparent);
   color: var(--postit-ink);
 }
 
@@ -707,16 +731,16 @@
 }
 
 .cm-line.rho-note-line {
-  background: rgba(254, 243, 199, 0.36);
+  background: color-mix(in srgb, #f5bc38 14%, transparent);
   border-left: 2.5px solid #d97706 !important;
 }
 
 .cm-line.rho-note-line-agent {
-  background: rgba(224, 231, 255, 0.36);
+  background: color-mix(in srgb, #8397ef 15%, transparent);
   border-left: 2.5px solid #4f63d2 !important;
 }
 
-.rho-cm-sticky-pin {
+.cm-line button.rho-cm-sticky-pin {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -741,7 +765,7 @@
   box-shadow: 0 3px 7px rgba(180, 83, 9, 0.22);
 }
 
-.rho-cm-sticky-pin.agent {
+.cm-line button.rho-cm-sticky-pin.agent {
   border-color: #c3d0fb;
   background: linear-gradient(180deg, #eef2ff 0%, #e0e7ff 100%);
   color: #3b4cc0;
@@ -825,8 +849,8 @@
   border: 1.5px dashed rgba(217, 119, 6, 0.72);
   border-radius: 6px;
   background: rgba(254, 243, 199, 0.12);
-  pointer-events: auto;
-  cursor: pointer;
+  /* The mark under a saved region must remain selectable. */
+  pointer-events: none;
   transition: background 0.14s, border-color 0.14s;
 }
 
@@ -873,6 +897,17 @@
   box-shadow: 0 2px 6px rgba(120, 60, 10, 0.18);
 }
 
+.rho-media-overlay button.rho-media-pin-tag {
+  min-height: 21px;
+  pointer-events: auto;
+  cursor: pointer;
+  background: #ffedaa;
+  color: #723a0b;
+}
+.rho-media-overlay button.rho-media-pin-tag:hover { background: #ffd977; }
+.rho-media-overlay .rho-media-pin-box.agent button { background: #e5ebff; color: #31449a; }
+.rho-media-overlay .rho-media-pin-box:focus-within { border-style: solid; }
+.rho-media-overlay.annotating button.rho-media-pin-tag { pointer-events: none; }
 .rho-media-pin-box.agent .rho-media-pin-tag,
 .rho-media-pin-box.locus .rho-media-pin-tag {
   border-color: #4f63d2;
@@ -1061,3 +1096,5 @@
   background: #d97706;
   color: #fff;
 }
+
+.rho-sticky-main > .rho-md { position: relative; min-height: 0; }

@@ -1,0 +1,73 @@
+.studio-answer {
+  container: answer / inline-size;
+  background: var(--color-surface); color: var(--color-ink);
+  border-radius: 12px; border: 1px solid var(--color-hairline);
+  padding: 8px clamp(14px, 2cqi, 28px) 22px;
+  font-size: 14px; line-height: 1.72; overflow-wrap: anywhere;
+}
+.studio-answer > header, .answer-toggle, .answer-file, .answer-expand {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+}
+.studio-answer > header { justify-content: space-between; margin: 0 0 10px -5px; }
+.studio-answer .answer-toggle {
+  padding: 3px 5px; border: none; border-radius: 6px; background: transparent;
+  color: var(--color-muted); font-size: 12px;
+}
+.answer-toggle strong { color: var(--color-ink); font-size: 13px; }
+.answer-toggle[aria-expanded=true] > svg:last-child { transform: rotate(90deg); }
+.studio-answer .answer-toggle:hover { background: var(--color-hover); }
+.studio-answer .turn-text { min-width: 0; line-height: inherit; overflow-wrap: anywhere; }
+.studio-answer .turn-text .md-heading { font-size: 15px; line-height: 1.55; font-weight: 640; letter-spacing: 0; }
+.studio-answer .turn-text > .md-heading + * { margin-top: 9px; }
+.studio-answer > .turn-text:first-of-type > p:first-child:has(> strong:first-child) {
+  font-size: 16px; line-height: 1.65;
+}
+.studio-answer .turn-text li + li { margin-top: 5px; }
+.studio-answer .turn-text li::marker { color: var(--color-meta); }
+.studio-answer [data-files] { display: flex; flex-wrap: wrap; gap: 7px; }
+.answer-summary {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.answer-pair { display: grid; gap: 20px; }
+.studio-answer > .turn-text + .answer-pair { margin-top: 20px; }
+.studio-answer > .answer-pair + .turn-text {
+  border-top: 1px solid var(--color-divider); padding-top: 18px; margin-top: 20px;
+}
+@container answer (min-width: 830px) {
+  .answer-pair { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
+}
+.answer-file, .reader-head button.answer-file {
+  display: inline-flex; max-width: 100%; vertical-align: middle; align-items: center; justify-content: flex-start;
+  gap: 5px; padding: 3px 6px; border-radius: 6px; border: 0; background: var(--color-accent-soft);
+  color: var(--color-accent-strong); font-size: 13px; font-weight: 510; line-height: 1.5; text-align: left;
+  white-space: normal; overflow-wrap: anywhere;
+}
+.answer-file svg { flex: none; }
+.answer-file:hover, .reader-head button.answer-file:hover { text-decoration: underline; text-underline-offset: 3px; }
+.answer-file small, .answer-missing small, .answer-reader small { font-size: 11px; color: var(--color-muted); }
+.studio-answer [role=alert] { color: var(--color-amber-text); font-size: 12px; }
+.studio-answer .answer-figure {
+  position: relative; display: flex; width: 100%; padding: 0; align-items: center; justify-content: center;
+  background: var(--color-well); border: 1px solid var(--color-hairline-strong); border-radius: 8px;
+  overflow: hidden; cursor: zoom-in; color: var(--color-muted); font-size: 13px;
+}
+.answer-figure:not(:has(img)) { aspect-ratio: 16 / 9; }
+.answer-figure img { display: block; width: 100%; max-height: 56vh; object-fit: contain; background: white; }
+.answer-expand {
+  position: absolute; top: 8px; right: 8px; padding: 5px; border-radius: 6px; opacity: 0;
+  color: var(--color-ink); background: var(--color-surface); box-shadow: 0 0 0 1px var(--color-hairline-strong);
+}
+.answer-figure:is(:hover,:focus-visible) .answer-expand { opacity: 1; }
+dialog.review-overlay:has(.answer-reader) { border-radius: 12px; max-width: 1120px; }
+.answer-reader { flex-wrap: wrap; }
+.answer-reader h2 { font-size: 15px; }
+.answer-reader small { margin-right: auto; }
+.answer-media { height: min(76dvh, 63vw, 880px); overflow: auto; display: flex; flex-direction: column; }
+@container answer (max-width: 560px) {
+  .studio-answer > .turn-text:first-of-type > p:first-child:has(> strong:first-child) { font-size: 15px; }
+}
+
+.answer-local { display: inline-flex; min-width: 0; align-items: center; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.answer-local small { color: var(--color-muted); }
+.answer-local code { font-size: 12px; overflow-wrap: anywhere; }
+.answer-local button { display: inline-flex; padding: 5px; }

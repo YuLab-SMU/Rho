@@ -1,4 +1,4 @@
-import { Fragment, useState, type ReactNode } from 'react';
+import { createContext, Fragment, useContext, useState, type ReactNode } from 'react';
 import { markdownBlocks, type Block, type Inline } from '../src/agent-markdown.js';
 import { Icon } from './icons.js';
 
@@ -13,6 +13,17 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
   }}><Icon name={state === 'copied' ? 'check' : 'copy'} size={14} /></button>;
 }
 
+export type FileMention = Extract<Inline, { type: 'file' }>;
+export const MarkdownFiles = createContext<((mention: FileMention, label: string) => ReactNode) | null>(null);
+function labelOf(nodes: Inline[]): string {
+  return nodes.map(n => 'text' in n ? n.text : 'children' in n ? labelOf(n.children) : ' ').join('');
+}
+function FileLabel({ mention }: { mention: FileMention }) {
+  const render = useContext(MarkdownFiles);
+  const label = labelOf(mention.children) || mention.path.split(/[/\\]/).at(-1) || 'File';
+  return render ? render(mention, label) : label;
+}
+
 // The Agent's prose, rendered without HTML. The caret marks the one message that
 // is still arriving; it moves with each update and never fakes text that is not there.
 export function inlineNodes(nodes: Inline[], caret = false): ReactNode[] {
@@ -23,6 +34,7 @@ export function inlineNodes(nodes: Inline[], caret = false): ReactNode[] {
       case 'strong': return <strong key={i}>{inlineNodes(node.children)}</strong>;
       case 'em': return <em key={i}>{inlineNodes(node.children)}</em>;
       case 'code': return <code key={i} className="md-inline">{node.text}</code>;
+      case 'file': return <FileLabel key={i} mention={node} />;
       case 'link': return <a key={i} href={node.href} target="_blank" rel="noreferrer noopener">{inlineNodes(node.children)}</a>;
     }
   });
@@ -31,8 +43,8 @@ export function inlineNodes(nodes: Inline[], caret = false): ReactNode[] {
 }
 function blockNode(block: Block, key: string, caret: boolean): ReactNode {
   switch (block.type) {
-    case 'paragraph': return <p key={key}>{inlineNodes(block.children, caret)}</p>;
-    case 'heading': return <p key={key} className="md-heading" data-level={block.level}>{inlineNodes(block.children, caret)}</p>;
+    case 'paragraph': return <p key={key} data-files={block.children.every(n => n.type === 'file' && !n.image) || undefined}>{inlineNodes(block.children, caret)}</p>;
+    case 'heading': return <p key={key} className="md-heading" data-level={block.level} role="heading" aria-level={block.level}>{inlineNodes(block.children, caret)}</p>;
     case 'code': return <div key={key} className="md-code-block">
       <div className="md-code-head"><span>{block.language || 'Code'}</span>{!caret && <CopyButton text={block.text} label="Copy code" />}</div>
       <pre className="md-code"><code>{block.text}{caret && <span className="stream-caret" aria-hidden="true" />}</code></pre>
@@ -51,7 +63,9 @@ function blockNode(block: Block, key: string, caret: boolean): ReactNode {
   }
 }
 export function AgentMarkdown({ text, streaming }: { text: string; streaming: boolean }) {
-  const blocks = markdownBlocks(text);
+  return <MarkdownBlocks blocks={markdownBlocks(text)} streaming={streaming} />;
+}
+export function MarkdownBlocks({ blocks, streaming = false }: { blocks: Block[]; streaming?: boolean }) {
   return <div className={'turn-text' + (streaming ? ' streaming' : '')}>
     {blocks.map((block, i) => blockNode(block, String(i), streaming && i === blocks.length - 1))}
   </div>;

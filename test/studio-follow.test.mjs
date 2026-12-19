@@ -46,6 +46,7 @@ createInterface({ input: process.stdin }).on('line', async line => {
     'choose.onclick=()=>rho.select(["南","西"],"orders");clear.onclick=()=>rho.select([]);large.onclick=()=>rho.select(Array(65).fill("item"));' +
     '</script>');
   update({ sessionUpdate: 'tool_call_update', toolCallId: 'panel', status: 'completed' });
+  say('complete', 'Totals checked.\n\n## Results\n\n[Open report](report.md)\n\n:codex-file-citation{path="results/export-10.tsv" purpose="output"}');
   reply({ stopReason: 'end_turn' });
 });
 `;
@@ -227,6 +228,17 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     const byTime = page.getByRole('region', { name: 'Work by time' });
     await expect(byTime).toContainText('Checking regional totals.', { timeout: 15000 });
     await expect(byTime.locator('iframe')).toHaveCount(0);
+    const answer = byTime.locator('.studio-answer');
+    await expect(answer.getByRole('heading', { name: 'Results' })).toBeVisible();
+    await expect(answer).not.toContainText('codex-file-citation');
+    await expect(answer.getByRole('button', { name: 'export-10.tsv' })).toBeVisible();
+    const stamp = page.getByRole('slider', { name: 'Moment shown' });
+    const answerTime = await stamp.getAttribute('aria-valuenow');
+    await answer.getByRole('button', { name: 'Open report' }).click();
+    await expect(page.getByRole('dialog')).toContainText('Regional totals');
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    assert.equal(await stamp.getAttribute('aria-valuenow'), answerTime);
     const latest = byTime.getByRole('region', { name: 'Commands', exact: true }).last();
     await expect(latest.locator('.visit-brief')).toContainText(['panel.js']);
     await expect(latest.locator('.visit-counts')).toContainText('finished');

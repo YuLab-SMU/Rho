@@ -5,6 +5,43 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Reading an answer and marking its files
+
+On 2026-12-18 we opened the last reply at 21:22:55 in the same completed
+conversation. The time view cut the message at 240 characters. Expanding
+it left heading markers, a figure caption without the figure and a raw
+file citation. The record contained the figure, PDF, Markdown and tables.
+It had no saved copy of the 38.8 MB archive.
+
+After the change the first screen showed the author's conclusion and
+figure. We enlarged the image, opened the methods and the per-sample
+table, and closed the preview at the same replay position. The browser's
+embedded PDF frame was blank. The new page viewer showed the saved
+handout. The archive exceeds the ordinary snapshot limit, so the reply
+shows its current project path with a copy action. A separate controlled
+conversation exercised opening a current report with no earlier copy.
+
+We copied the chart, saved mark record, handout, script and Markdown to an
+isolated project. Initially, choosing the top note control still selected
+data points. Saving from the chart toolbar put the card roughly 850 pixels
+to the right of the selection. Folding it left no marker. The area layer
+had only been mounted over the static image.
+
+The two chart actions now name their targets. Selecting two lines and two
+points showed **Add note** beside the pointer. We saved there and separately
+marked a title using **Stick note on area**. After reload, three pins
+remained, including the older mark note without stored bounds. Its original
+marks supplied its position. Opening a pin showed the note beside the plot.
+A caret on line 13 offered that line, and a two-line selection offered
+lines 12–13. A note on a rendered paragraph reopened on line 5 in Edit.
+A PDF pin stayed on the same region after fitting the page to the width.
+
+The automated browser check also used a second PDF page, repeated paragraphs,
+an unbound image and an interactive PNG with an explicit row map. It
+verified that page 2's note disappeared on page 1 and could be reopened
+on page 2. These are interaction checks on local data. We did not rerun
+the analysis or add test notes to the original project.
+
 ## Folded activity in Studio
 
 On 2026-12-18 the folded window in a person's screenshot said only

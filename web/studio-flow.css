@@ -21,13 +21,14 @@
   animation: flow-arrive var(--dur-normal) var(--ease-out-expo);
 }
 .studio-flow > * + * { margin-top: 18px; }
-.flow-message p {
+.flow-words {
   margin: 0; max-width: 78ch; padding: 9px 4px; font-size: 14px; line-height: 1.65;
-  color: var(--color-ink); overflow-wrap: anywhere; white-space: pre-line;
+  color: var(--color-ink); overflow-wrap: anywhere;
 }
-.flow-message p > strong:first-child { color: var(--color-accent-strong); margin-right: 10px; font-size: 12px; }
-.flow-message[data-prompt] p > strong:first-child { color: var(--color-muted); }
-.flow-message .text-button { margin-left: 6px; font-size: 12px; }
+.flow-words > strong { float: left; color: var(--color-accent-strong); margin-right: 10px; font-size: 12px; line-height: 23px; }
+.flow-message[data-prompt] .flow-words > strong { color: var(--color-muted); }
+.flow-excerpt { max-height: 8.25em; overflow: hidden; mask-image: linear-gradient(black 75%, transparent); }
+.flow-words .text-button { font-size: 12px; }
 .flow-message:not([data-prompt], [data-activity])::after { background: var(--color-accent); }
 .flow-window[data-stack] { margin-bottom: 26px; }
 :is(.flow-window, .flow-message) > time {

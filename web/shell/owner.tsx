@@ -1,4 +1,4 @@
-import { Suspense, useContext, useEffect, useLayoutEffect, useState } from 'react';
+import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import type { BrowserClient, ViewDescription, WorkspaceSnapshot } from '../../src/browser.js';
 import type { ViewRenderState } from '../../src/ui-contract.js';
 import { pluginPresentation } from '../../src/plugin-presentation.js';
@@ -95,6 +95,8 @@ function LazyViewFallback({ onPending }: { onPending: (pending: boolean) => void
   return <p className="loading-inline loading-state" role="status" data-rho-view-state="loading">Loading view…</p>;
 }
 
+const MarkdownWithNotes = lazy(() => import('../entries/documents.js').then(m => ({ default: m.Editor })));
+
 // One owner view in the layout. The owner draws its content; the shell attaches the exact
 // layout/build/client identity to the owner's own visibility evidence.
 export function OwnerView({ params, active }: { params: OwnerParams; active: boolean }) {
@@ -105,6 +107,7 @@ export function OwnerView({ params, active }: { params: OwnerParams; active: boo
   const entry = availableEntry(view, snapshot);
   if (entry && !params.renderAllowed) return <section className="unavailable" role="status" data-rho-view-id={view.id} data-rho-component={view.component} data-rho-view-state="error"><h2>This layout has reached its view limit</h2><p>Existing views and input are kept. Close another view before opening this one.</p></section>;
   if (entry) {
+    const View = view.component === 'markdown.reader' ? MarkdownWithNotes : entry.View;
     const matchesOwner = snapshot.compositions.some(c => c.compositionId === params.compositionId && c.version === params.compositionVersion && c.views.some(v => v.id === view.id && JSON.stringify(v.bindings) === JSON.stringify(view.bindings)));
     const witness = matchesOwner && snapshot.presentation?.witnesses.find(w => w.compositionId === params.compositionId && w.compositionVersion === params.compositionVersion && w.views.some(v => v.viewId === view.id));
     const observation = witness && params.principalId && snapshot.catalog.operations.some(o => o.method === 'view.observe' && o.authorized && o.state === 'available') ? async (value: any) => {
@@ -113,7 +116,7 @@ export function OwnerView({ params, active }: { params: OwnerParams; active: boo
       try { await params.client.call('view.observe', input); }
       catch (error: any) { if (error?.error?.kind || error?.kind) throw error; await params.client.call('view.observe', input); }
     } : undefined;
-    return <div className="shell-owner" data-owner-body="" data-rho-view-id={view.id} data-rho-component={view.component} data-rho-view-state={suspending ? 'loading' : (viewState ?? 'ready')}><Suspense fallback={<LazyViewFallback onPending={setSuspending} />}><entry.View viewId={view.id} view={view} projectId={snapshot.project.id} snapshot={snapshot} client={params.client} active={active} contextTarget={params.contextTarget} principalId={params.principalId} selectionScope={selectionScope(view)} headerTarget={params.headerTarget} renderObservation={observation} onViewState={setViewState} requestFeedback={params.onRequestFeedback ? () => params.onRequestFeedback!(view.id) : undefined} onOpenBeside={params.onOpenBeside} shell={shell} /></Suspense></div>;
+    return <div className="shell-owner" data-owner-body="" data-rho-view-id={view.id} data-rho-component={view.component} data-rho-view-state={suspending ? 'loading' : (viewState ?? 'ready')}><Suspense fallback={<LazyViewFallback onPending={setSuspending} />}><View {...(view.component === 'markdown.reader' ? { Reader: entry.View } : {})} viewId={view.id} view={view} projectId={snapshot.project.id} snapshot={snapshot} client={params.client} active={active} contextTarget={params.contextTarget} principalId={params.principalId} selectionScope={selectionScope(view)} headerTarget={params.headerTarget} renderObservation={observation} onViewState={setViewState} requestFeedback={params.onRequestFeedback ? () => params.onRequestFeedback!(view.id) : undefined} onOpenBeside={params.onOpenBeside} shell={shell} /></Suspense></div>;
   }
   const why = explain(view, snapshot), fallback = besideOf(view, snapshot);
   return <section className="unavailable" aria-label={title(view)} data-rho-view-id={view.id} data-rho-component={view.component} data-rho-view-state="error">

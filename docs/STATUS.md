@@ -4,6 +4,8 @@ Updated: 2026-12-18.
 
 ## Current focus
 
+- **Reading and marking results in Studio** (2026-12-18, source). [The browser check](records/VISUAL-REVIEW.md#reading-an-answer-and-marking-its-files) covered a completed answer with its captured figure, report, PDF and tables. Studio distinguishes the current file when a copy is missing. A separate project checked notes on plot marks, image and PDF regions, code and rendered Markdown. A PDF region names a page and area, with no text selection. [The preceding folded-window change](https://github.com/YuLab-SMU/Rho/actions/runs/50438065249) passed CI.
+
 - **Folded windows in Studio** (2026-12-18, source). [The same replay](records/VISUAL-REVIEW.md#folded-activity-in-studio) now shows what the commands did and how many were still running. The ring stops when playback pauses. Separate finish times took the count from three to two to zero. A controlled live check also covered folding and reopening Commands. [The preceding Replay change](https://github.com/YuLab-SMU/Rho/actions/runs/50435244792) passed CI.
 
 - **Returning to a window in Replay** (2026-12-18, source). In [a completed conversation](records/VISUAL-REVIEW.md#returning-to-the-notebook-in-replay), Studio showed the next Notebook cells under the next update. Previous use opened the earlier calculation in place. This applies to **By time** in Replay. Live windows still keep their first position. We checked 19 recorded cells, two versions of one script and a missing table capture without rerunning the task. All 65 targeted checks passed. [CI for the preceding commit](https://github.com/YuLab-SMU/Rho/actions/runs/50325273345) passed.

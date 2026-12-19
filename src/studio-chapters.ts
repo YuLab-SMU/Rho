@@ -4,16 +4,18 @@ import type { GraphTurn } from './work-graph.js';
 
 // Keep the actual words and their timestamps. Tool inputs and output are
 // not speech. Callers pass the turns visible at the replay cursor.
-export interface StudioMessage { key: string; at: number; author: string; text: string; prompt: boolean; selection?: PanelSelection }
+export interface StudioMessage { key: string; at: number; author: string; text: string; prompt: boolean; answer?: boolean; selection?: PanelSelection }
 export function studioMessages(turns: readonly GraphTurn[]): StudioMessage[] {
   const result: StudioMessage[] = [];
   for (const { turn, agent, terminal, person, conversationId } of turns) {
     if (terminal || person) continue;
     const key = conversationId + '/' + turn.id;
+    const answer = turn.state === 'completed' ? turn.steps.findLastIndex(step =>
+      step.kind === 'tool' || (step.kind === 'text' && !!step.text?.trim() && !notice(step.text))) : -1;
     if (turn.text.trim()) result.push({ key, at: time(turn.sentAt), author: 'You', prompt: true, text: turn.text.trim(), selection: turn.uiContext?.panelSelection });
     turn.steps.forEach((step, index) => {
       if (step.kind !== 'text' || !step.text?.trim() || notice(step.text)) return;
-      result.push({ key: key + '/' + index, at: time(step.at), author: agent, prompt: false, text: step.text.trim() });
+      result.push({ key: key + '/' + index, at: time(step.at), author: agent, prompt: false, text: step.text.trim(), ...(index === answer ? { answer: true } : {}) });
     });
   }
   return result.filter(item => Number.isFinite(item.at)).sort((a, b) => a.at - b.at);

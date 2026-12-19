@@ -7,6 +7,7 @@ import { describeAnchor, projectDocumentNote } from '@rho-workspace/plugin-annot
 import { graphMarks, graphNodeAt, languageNames, runPurpose, scriptFlow, scriptGraph, scriptLanguage, selectionCode, statementAt, type Making } from '@rho-workspace/plugin-kernel/code';
 import { ScriptFlowView } from '@rho-workspace/plugin-kernel/ui';
 import type { FrameBodyProps, UiContribution, UiViewProps } from '../../src/ui-contract.js';
+import { blockAt, MarkdownPins, useTextNote } from './text-note.js';
 import { Icon } from '../icons.js';
 import { ProviderMark } from '../brand-marks.js';
 import { languageExtensions, languageOf } from '../languages.js';
@@ -148,14 +149,16 @@ function spotAtLine(editor: EditorView | null, lineNum: number): StickyAnchorSpo
 // retain the editor, its undo state or the text when navigating away.
 const editorPlaces = new WeakMap<UiViewProps['client'], Map<string, StateEffect<unknown>>>();
 
-function Editor(props: UiViewProps) {
+export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiViewProps> }) {
+  const { Reader } = props;
+  const [surface, setSurface] = useState<HTMLElement | null>(null);
   const binding = props.view.bindings.document as { documentId?: string } | undefined;
   const doc = props.snapshot.documents.find(d => d.id === binding?.documentId);
   const canType = editable(props);
   const saveable = props.snapshot.catalog.operations.some(o => o.method === 'document.save' && o.state === 'available' && o.authorized);
   const path = doc?.path, language = scriptLanguage(path), runCode = props.shell?.runCode, runnable = !!language && !!runCode;
   const [editor, setEditor] = useState<EditorView | null>(null);
-  useEffect(() => { props.onViewState?.(editor ? 'ready' : 'loading'); }, [editor, props.onViewState]);
+  useEffect(() => { if (!Reader) props.onViewState?.(editor ? 'ready' : 'loading'); }, [editor, Reader, props.onViewState]);
   // Restore this exact document revision after the editor has received its text.
   // Restoring a viewport must never run a cell, focus the editor or dispatch an edit.
   const positionKey = JSON.stringify([props.projectId, props.principalId, props.viewId, doc?.id, doc?.revision, doc?.version]);
@@ -202,7 +205,12 @@ function Editor(props: UiViewProps) {
   const canAnnotate = props.snapshot.catalog.operations.some(o => o.method === 'annotation.create' && o.state === 'available' && o.authorized);
   const [liveContent, setLiveContent] = useState('');
   const [selRange, setSelRange] = useState<{ from: number; to: number; lines: [number, number] } | null>(null);
-  const [composingNote, setComposingNote] = useState<{ from: number; to: number; lines: [number, number]; spot: StickyAnchorSpot | null } | null>(null);
+  const [composingNote, setComposingNote] = useState<{ version: number; from: number; to: number; lines: [number, number]; spot: StickyAnchorSpot | null } | null>(null);
+  const readSurface = useCallback((element: HTMLElement | null, content: string) => {
+    setSurface(element);
+    if (element) setLiveContent(content);
+  }, []);
+  const quick = useTextNote(!!doc && props.active && canAnnotate && !composingNote, editor, surface, liveContent);
   const sticky = useFloatingStickyNotes();
   const toggleNoteRef = useRef(sticky.toggleNote);
   toggleNoteRef.current = sticky.toggleNote;
@@ -227,12 +235,16 @@ function Editor(props: UiViewProps) {
     return out;
   }, [props.snapshot.annotations, doc?.id, doc?.version, path, liveContent]);
 
+  const pins = useMemo(() => docThreads.flatMap(d =>
+    d.projection && d.projection.state !== 'outdated' && d.thread.status !== 'resolved'
+      ? [{ id: d.thread.annotationId, line: d.projection.lines[0], label: d.label }] : []), [docThreads]);
   const jumpToLine = useCallback((lineNum: number) => {
+    if (surface) blockAt(surface, lineNum)?.scrollIntoView({ block: 'center' });
     if (!editor) return;
     const clamped = Math.max(1, Math.min(lineNum, editor.state.doc.lines));
     const pos = editor.state.doc.line(clamped).from;
     editor.dispatch({ selection: { anchor: pos }, effects: CodeView.scrollIntoView(pos, { y: 'center' }) });
-  }, [editor]);
+  }, [editor, surface]);
 
   useEffect(() => {
     if (!editor) return;
@@ -370,7 +382,7 @@ function Editor(props: UiViewProps) {
     const endPos = to > from && editor.state.doc.lineAt(to).from === to ? to - 1 : to;
     const lines: [number, number] = [editor.state.doc.lineAt(from).number, editor.state.doc.lineAt(endPos).number];
     const spot = spotAtLine(editor, lines[0]) ?? (btnEl ? spotFromElement(btnEl, 'below') : null);
-    setComposingNote({ from, to, lines, spot });
+    setComposingNote({ version: doc.version, from, to, lines, spot });
   };
 
   const body = <div className="rho-sticky-layer">
@@ -393,19 +405,23 @@ function Editor(props: UiViewProps) {
           ))}
         </div>
       )}
+      {Reader ? <Reader {...props} {...{ onReadSurface: readSurface, onSourceEditor: setEditor, sourceExtensions: extensionsFor }} /> :
       <DocumentEditorView view={props.view} extensionsFor={extensionsFor} onEditor={setEditor} projectId={props.projectId} client={props.client} active={props.active}
         documentVersion={doc?.version} documentRevision={doc?.revision} principalId={props.principalId} contextTarget={props.contextTarget} headerTarget={props.headerTarget} maxUnconfirmedBytes={bufferBytes(props)} editable={canType} saveable={saveable}
         reviewSelection={props.shell?.openReview ? anchor => props.shell!.openReview!(undefined, anchor) : undefined}
-        askable={props.snapshot.catalog.operations.some(o => o.method === 'context.create' && o.state === 'available' && o.authorized)} />
+        askable={props.snapshot.catalog.operations.some(o => o.method === 'context.create' && o.state === 'available' && o.authorized)} />}
+      {surface && pins.length > 0 && <MarkdownPins page={surface} pins={pins} toggle={(id, el) => sticky.toggleNote(id, spotFromElement(el))}/>}
     </div>
-    {composingNote && doc && (
+    {doc && quick.action(item => setComposingNote({ ...item, version: doc.version }),
+      quick.target && quick.target.lines[0] !== quick.target.lines[1] ? 'L' + quick.target.lines.join('–') : 'L' + quick.target?.lines[0])}
+    {props.active && composingNote && doc && (
       <StickyNoteComposer
         projectId={props.projectId}
         client={props.client}
         anchor={{
           kind: 'document',
           documentId: doc.id,
-          version: doc.version,
+          version: composingNote.version,
           from: composingNote.from,
           to: composingNote.to,
           ...(path ? { path } : {}),
@@ -421,7 +437,7 @@ function Editor(props: UiViewProps) {
         onCancel={() => setComposingNote(null)}
       />
     )}
-    {sticky.visibleEntries.map((entry, idx) => {
+    {props.active && sticky.visibleEntries.map((entry, idx) => {
       const hit = docThreads.find(d => d.thread.annotationId === entry.id);
       if (!hit) return null;
       const { thread, projection, label } = hit;
@@ -453,7 +469,7 @@ function Editor(props: UiViewProps) {
   </div>;
 
   return <>
-    {canAnnotate && doc && props.active && props.headerTarget && createPortal(
+    {canAnnotate && doc && editor && props.active && props.headerTarget && createPortal(
       <button
         type="button"
         data-sticky-pin="true"

@@ -46,6 +46,34 @@ export function spotFromPoint(x: number, y: number, placement: 'right' | 'below'
   return { left: x, top: y, right: x + 4, bottom: y + 4, placement };
 }
 
+// A pointer shortcut is transient. Keep the selection in its owner and only
+// transfer focus once the person actually asks to write a note.
+export function useQuickNote<T extends { spot: StickyAnchorSpot }>(active: boolean, revision: unknown) {
+  const [target, setTarget] = useState<T | null>(null);
+  useEffect(() => { setTarget(null); }, [active, revision]);
+  useEffect(() => {
+    if (!target) return;
+    const hide = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest('.rho-quick-note')) return;
+      setTarget(null);
+    };
+    const events = ['pointerdown', 'keydown', 'beforeinput', 'compositionstart', 'scroll', 'resize', 'blur'];
+    for (const event of events) window.addEventListener(event, hide, true);
+    return () => { for (const event of events) window.removeEventListener(event, hide, true); };
+  }, [target]);
+  function action(open: (item: T) => void, detail?: string) {
+    if (!active || !target) return null;
+    const at = target.spot;
+    return createPortal(<button type="button" className="rho-quick-note" data-sticky-pin="true"
+      style={{ left: Math.max(8, Math.min(innerWidth - 158, at.left + 8)), top: at.bottom + 48 > innerHeight ? Math.max(8, at.top - 44) : at.bottom + 9 }}
+      onPointerDown={e => { e.preventDefault(); e.stopPropagation(); }}
+      onClick={e => { e.stopPropagation(); setTarget(null); open(target); }}>
+      <Icon name="sticky-plus" size={14}/>Add note{detail && <small>{detail}</small>}
+    </button>, document.body);
+  }
+  return { target, setTarget, action };
+}
+
 function computePopoverCoords(
   spot: StickyAnchorSpot | null | undefined,
   cardWidth: number,

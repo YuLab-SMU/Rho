@@ -496,6 +496,14 @@ inspect what happened. The application gives those actions direct places:
   A batch of similar files shares a window. Click the count to see the filenames
   or use the arrows to switch files. Inspect an output jumps to that file, even in
   a folded stack.
+
+  A completed turn ending in text shows the full **Answer**. A leading
+  illustration can sit beside the next section when space allows. File links
+  use the last copy captured by the message time. When there is no such
+  copy, **Current file** identifies an existing project file. Only clicking
+  it requests its bytes. Files over the ordinary 8 MiB snapshot limit show
+  a copyable project path instead. Missing files stay unavailable.
+
   In **Replay** with **By time**, each recorded message starts a new section.
   Notebook cells, commands and files appear under the update they followed.
   Open a cell to see its code. Output appears after the recorded finish.
@@ -507,6 +515,26 @@ inspect what happened. The application gives those actions direct places:
   A file preview shows the last capture available by that step or says when
   none was kept. Closing Replay restores the ordinary windows.
   See the [recorded check](records/VISUAL-REVIEW.md#returning-to-the-notebook-in-replay).
+
+  In a live document view, click a code line or select a passage in code or
+  Markdown and choose **Add note** beside it. The line label shows the target.
+  Formatted Markdown uses a unique match within the selected blocks when
+  possible and the source lines of those blocks otherwise. Read and Edit
+  share the same document and notes.
+
+  On interactive charts, select marks and choose **Add note** or **Note on
+  selection**. **Stick note on area** lets you mark any part of the drawing.
+  In a static image or PDF, click or drag directly. Select a pin to reopen
+  the note. The header lists notes even when the original marks are missing.
+
+  The PDF reader displays one page at a time within the media byte budget.
+  It lowers the render scale beyond six million pixels per page
+  (`PdfPage.maxPixels`) or 8192 pixels along either edge. It reports a
+  read or render failure with a retry. Each page occupies an equal vertical
+  band of the resource's normalized region. A note on a different PDF version
+  stays in the list without assuming the page still matches.
+  See [the browser check](records/VISUAL-REVIEW.md#reading-an-answer-and-marking-its-files).
+
   **Tabs** uses one pane. **Split** groups the work by role,
   with the inputs, script, Notebook and Commands beside figures, tables and reports.
   Each role has a limit in these layouts (`studioLimits`). A stage under 1100 px

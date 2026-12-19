@@ -165,6 +165,7 @@
     "ag-grid-react": "36.2.0",
     "json-schema-to-typescript": "^16.0.0",
     "motion": "^15.0.2",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "typescript": "5.9.3",

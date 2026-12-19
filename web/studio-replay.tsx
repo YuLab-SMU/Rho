@@ -128,7 +128,8 @@ export function StudioReplay({ client, projectId, at, nextMoment, parts, problem
   useLayoutEffect(() => {
     const root = list.current!;
     const resize = new ResizeObserver(() => {
-      if (!reading.current && root.scrollTop + root.clientHeight < root.scrollHeight - 1) root.scrollTop = root.scrollHeight;
+      if (!reading.current && root.scrollTop + root.clientHeight < root.scrollHeight - 1)
+        root.scrollTop += followDistance(root);
     });
     resize.observe(root);
     return () => resize.disconnect();
@@ -136,7 +137,7 @@ export function StudioReplay({ client, projectId, at, nextMoment, parts, problem
   const latest = parts.at(-1);
   const playing = at !== null && nextMoment !== undefined;
   const arriving = playing && latest && !latest.uses.length && !latest.files.length;
-  const size = parts.reduce((n, part) => n + part.uses.length + part.files.length, parts.length + (arriving ? 1 : 0));
+  const size = parts.reduce((n, part) => n + part.uses.length + part.files.length, parts.length + (arriving || latest?.message?.answer ? 1 : 0));
   useLayoutEffect(() => {
     const root = list.current;
     if (!root) return;
@@ -148,7 +149,7 @@ export function StudioReplay({ client, projectId, at, nextMoment, parts, problem
     position.current = { at, size };
     const backward = at !== null && prior !== null && at < prior;
     const delta = picked ? picked.getBoundingClientRect().top - root.getBoundingClientRect().top - 12
-      : root.scrollHeight - root.clientHeight - root.scrollTop;
+      : followDistance(root);
     if (!picked && !backward && delta <= 1) return;
     const instant = !picked && (prior === null || backward) || matchMedia('(prefers-reduced-motion: reduce)').matches;
     root.scrollBy({ top: delta, behavior: instant ? 'instant' : 'smooth' });
@@ -174,4 +175,12 @@ export function StudioReplay({ client, projectId, at, nextMoment, parts, problem
     </div>}
     {problem && <p role="status">{problem}</p>}
   </div>;
+}
+
+// A long reply starts at the conclusion. Following the bottom edge would
+// land the reader at the last attachment, skipping the entire answer.
+function followDistance(root: HTMLElement) {
+  const answer = root.querySelector(':scope > [data-answer]:last-child');
+  const bottom = root.scrollHeight - root.clientHeight - root.scrollTop;
+  return answer ? Math.min(bottom, answer.getBoundingClientRect().top - root.getBoundingClientRect().top - 12) : bottom;
 }

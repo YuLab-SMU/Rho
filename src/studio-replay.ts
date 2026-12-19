@@ -141,7 +141,10 @@ function operationTitle(use: ReplayUse) {
   // Only name literal file operands of a simple read. Keep the actual
   // command in the disclosure, including any later shell segments.
   if (use.code) {
-    const parts = segments(displayCommand(use.code));
+    const source = displayCommand(use.code)
+      .replace(/^(?:\/[\w.-]+\/)?(?:zsh|bash|sh)\s+-[il]*c\s+['"]/, '')
+      .replace(/^(?:export\s+\w+=[^\n]*\n)+/, '');
+    const parts = segments(source);
     const first = parts.find(s => !/^(cd|pwd)(\s|$)/.test(s));
     if (first && /^(read|cat|head|tail)\s/.test(first)) {
       const names = first.split(/\s+/).slice(1).filter(s => /^[\w./-]+\.\w+$/.test(s)).map(s => s.split('/').at(-1));
@@ -150,6 +153,14 @@ function operationTitle(use: ReplayUse) {
     if (first && /^ls(\s|$)/.test(first)) {
       const dir = first.split(/\s+/).slice(1).find(s => /^[.\w/][\w./-]*$/.test(s));
       return 'List files' + (dir ? ' in ' + dir : '') + (parts.at(-1) !== first ? '…' : '');
+    }
+    // The shell wrapper and temporary directory can fill the whole line.
+    // Name the first invocation without attributing the script's exit to it.
+    if (first && (source.includes('\n') || use.title.endsWith('…'))) {
+      const [program, ...args] = first.split(/\s+/);
+      const names = args.filter(s => /^[\w./-]+\.\w+$/.test(s) && !s.startsWith('-')).map(s => s.split('/').at(-1));
+      if (program && /^[\w./-]+$/.test(program) && names.length)
+        return program.split('/').at(-1) + ' · ' + names.slice(0, 3).join(', ') + ' …';
     }
     return use.title;
   }

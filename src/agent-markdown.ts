@@ -1,12 +1,14 @@
 // The Agent writes Markdown; the panel reads it as prose, lists and code. This
 // parser produces a small token tree with no raw HTML. Links are limited to an
-// explicit http(s)/mailto target; everything else stays text. Unicode is preserved.
+// explicit http(s)/mailto target. File references carry no navigable URL. A
+// project view must resolve them against its own inventory. Unicode is preserved.
 export type Inline =
   | { type: 'text'; text: string }
   | { type: 'break' }
   | { type: 'strong'; children: Inline[] }
   | { type: 'em'; children: Inline[] }
   | { type: 'code'; text: string }
+  | { type: 'file'; path: string; image: boolean; children: Inline[] }
   | { type: 'link'; href: string; children: Inline[] };
 export type Block =
   | { type: 'paragraph'; children: Inline[] }
@@ -56,8 +58,19 @@ export function inlineMarkdown(source: string): Inline[] {
         i = end + marker.length; continue;
       }
     }
-    if (char === '[') {
-      const close = source.indexOf(']', i + 1);
+    if (char === ':' && /^:{1,2}codex-file-citation\{/.test(source.slice(i))) {
+      const citation = /^:{1,2}codex-file-citation\{([^{}\n]*)\}/.exec(source.slice(i));
+      const path = citation && /(?:^|\s)path="([^"\n]+)"/.exec(citation[1])?.[1];
+      if (citation && path) {
+        flush();
+        out.push({ type: 'file', path, image: false, children: [{ type: 'text', text: path.split(/[/\\]/).at(-1)! }] });
+        i += citation[0].length; continue;
+      }
+    }
+    const image = char === '!' && source[i + 1] === '[';
+    if (char === '[' || image) {
+      const start = i + (image ? 2 : 1);
+      const close = source.indexOf(']', start);
       if (close > i && source[close + 1] === '(') {
         // Balance parentheses so a URL target may itself contain them.
         let end = close + 2, depth = 1;
@@ -66,10 +79,13 @@ export function inlineMarkdown(source: string): Inline[] {
           else if (source[end] === ')' && --depth === 0) break;
         }
         if (depth === 0) {
-          const href = safeHref(source.slice(close + 2, end)), children = inlineMarkdown(source.slice(i + 1, close));
+          const target = source.slice(close + 2, end).trim(), href = safeHref(target);
+          const children = inlineMarkdown(source.slice(start, close));
           flush();
-          // An unsafe target is shown as its label, never as a live link.
-          if (href) out.push({ type: 'link', href, children }); else out.push(...children);
+          if (href) out.push({ type: 'link', href, children });
+          else if (target && !/^(?:[a-z][\w+.-]*:|[/\\]{2}|#)/i.test(target.replace(/^[a-z]:[/\\]/i, '/')))
+            out.push({ type: 'file', path: target, image, children });
+          else out.push(...children);
           i = end + 1; continue;
         }
       }

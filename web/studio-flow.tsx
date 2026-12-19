@@ -3,8 +3,9 @@ import { visitSummary, type ReplayUse } from '../src/studio-replay.js';
 import type { StudioMessage } from '../src/studio-chapters.js';
 import { studioIds, type StudioFile, type StudioRow } from '../src/studio-layout.js';
 import { studioViewId } from './process-context.js';
-import { inlineNodes } from './markdown.js';
-import { inlineMarkdown } from '../src/agent-markdown.js';
+import { MarkdownBlocks } from './markdown.js';
+import { markdownBlocks } from '../src/agent-markdown.js';
+import { StudioAnswer } from './studio-answer.js';
 import { Icon } from './icons.js';
 import { tablePath } from './sources.js';
 import { isStudioPanel, SelectedItems } from './studio-panel.js';
@@ -102,7 +103,7 @@ export function StudioFlow({ flow, render, headerRef }: { flow: Flow; render: Ta
   useLayoutEffect(() => {
     const list = root.current, last = list?.lastElementChild;
     if (flow.following && lastKey && list && last?.matches('.flow-message')) reveal(list, last);
-  }, [flow.following, lastKey]);
+  }, [flow.following, lastKey, latest?.answer]);
   const entries = [...flow.rows, ...flow.messages].sort((a, b) =>
     ('at' in a ? a.at : a.first) - ('at' in b ? b.at : b.first) || Number('at' in b) - Number('at' in a));
   return <div ref={root} className="studio-flow" role="region" aria-label="Windows by first appearance"
@@ -115,13 +116,15 @@ export function StudioFlow({ flow, render, headerRef }: { flow: Flow; render: Ta
 
 export function FlowMessage({ message, working }: { message: StudioMessage; working?: boolean }) {
   const [open, setOpen] = useState(false);
-  const words = Array.from(message.text.slice(0, 482));
-  const long = words.length > 240;
-  return <article className="flow-message" data-activity={working ? 'running' : undefined} data-prompt={message.prompt || undefined}>
+  const blocks = useMemo(() => message.answer ? [] : markdownBlocks(message.text), [message.text, message.answer]);
+  const long = message.text.length > 240 || blocks.length > 4;
+  return <article className="flow-message" data-answer={message.answer} data-activity={working ? 'running' : undefined} data-prompt={message.prompt || undefined}>
     <time dateTime={new Date(message.at).toISOString()}>{clock(message.at, true)}</time>
-    <p><strong>{message.author}</strong>{inlineNodes(inlineMarkdown(open || !long ? message.text : words.slice(0, 240).join('') + '…'))}
+    {message.answer ? <StudioAnswer message={message}/> : <div className="flow-words">
+      <strong>{message.author}</strong>
+      <div className={long && !open ? 'flow-excerpt' : undefined}><MarkdownBlocks blocks={blocks}/></div>
       {long && <button type="button" className="text-button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Less' : 'More'}</button>}
-    </p>
+    </div>}
     {message.selection && <SelectedItems selection={message.selection} />}
   </article>;
 }

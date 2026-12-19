@@ -1,4 +1,6 @@
 import { createContext, useContext } from 'react';
+import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
+import type { ProjectFile } from './sources.js';
 import type { WorkGraph } from '../src/work-graph.js';
 import type { Flow } from './studio-flow.js';
 import type { Holds } from '../src/file-describer.js';
@@ -10,6 +12,7 @@ import { fileKey } from './canvas.js';
 // conversation's Studio see no process and behave as they always do.
 export interface Process {
   conversationId: string;
+  answerFiles: { client: BrowserClient; snapshot: WorkspaceSnapshot; current: ReadonlyMap<string, ProjectFile> };
   flow?: Flow;
   // Only native session receipts select cells; a shared Agent grant is not a conversation.
   kernelCells?: readonly string[];

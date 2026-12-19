@@ -1,7 +1,8 @@
 import { tablePath as isTablePath } from '../sources.js';
 import { notesMeaning } from '../../src/notes-meaning.js';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { dragRegion, pageRegion, resourceRegion, type Region } from '../../src/media-region.js';
 import { MediaView } from '@rho-workspace/plugin-media/ui';
 import { describeAnchor, projectFigureNote, projectMediaNote } from '@rho-workspace/plugin-annotations/ui';
 import type { UiContribution, UiViewProps } from '../../src/ui-contract.js';
@@ -12,6 +13,8 @@ import {
   StickyNoteComposer,
   ViewNotesHeaderPill,
   spotFromElement,
+  spotFromPoint,
+  useQuickNote,
   useFloatingStickyNotes,
   type StickyAnchorSpot,
   type StickyProvenance,
@@ -19,6 +22,37 @@ import {
 
 function clamp01(v: number): number {
   return Math.max(0, Math.min(1, v));
+}
+
+const PdfPage = lazy(() => import('./pdf-page.js'));
+type MarkSurface = { svg: SVGSVGElement; elements: ReadonlyArray<{ el: Element; marks: string[] }> };
+
+function paintedBounds(el: Element) {
+  if (el instanceof SVGSVGElement) {
+    const box = el.viewBox.baseVal, matrix = el.getScreenCTM();
+    if (matrix && box.width && box.height) {
+      const origin = new DOMPoint(box.x, box.y).matrixTransform(matrix);
+      return new DOMRect(origin.x, origin.y, box.width * matrix.a, box.height * matrix.d);
+    }
+  }
+  return el.getBoundingClientRect();
+}
+
+function markRegion(surface: MarkSurface | null, marks: string[]) {
+  if (!surface || !marks.length) return;
+  const box = paintedBounds(surface.svg);
+  if (!box.width || !box.height) return;
+  const ids = new Set(marks);
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const item of surface.elements) {
+    if (!item.marks.some(m => ids.has(m))) continue;
+    const r = item.el.getBoundingClientRect();
+    left = Math.min(left, r.left); top = Math.min(top, r.top);
+    right = Math.max(right, r.right); bottom = Math.max(bottom, r.bottom);
+  }
+  if (!Number.isFinite(left)) return;
+  const point = (x: number, y: number) => ({ x: clamp01((x - box.left) / box.width), y: clamp01((y - box.top) / box.height) });
+  return dragRegion(point(left, top), point(right, bottom));
 }
 
 function Media(props: UiViewProps) {
@@ -38,28 +72,39 @@ function Media(props: UiViewProps) {
   const focusSeq = useRef(0);
   const [focusNote, setFocusNote] = useState<{ marks: string[]; seq: number } | null>(null);
 
+  const [markSurface, setMarkSurface] = useState<MarkSurface | null>(null);
+  const [pdfCount, setPdfCount] = useState(1);
+  const [page, setPage] = useState(1);
+  const [original, setOriginal] = useState(false);
+  const title = String(props.view.props.title ?? 'figure');
+  const isPdf = mimeType === 'application/pdf' || /\.pdf$/i.test(mediaPath ?? title);
+  const quick = useQuickNote<{ spot: StickyAnchorSpot; region?: Region }>(
+    props.active && canAnnotate && !composer && !annotating, [ref?.version, page, original, fit].join(':'));
   const stageRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ x: number; y: number } | null>(null);
-  const [imgBox, setImgBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
+  const [imgBox, setImgBox] = useState<{ left: number; top: number; width: number; height: number; clip: number } | null>(null);
 
-  // Pixel-lock the normalized [0..1] annotation overlay to the exact rendered <img> bounds
-  // inside .rho-media-stage so pins never drift into letterbox whitespace when resizing or toggling Fit/100%.
+  // The common overlay follows the painted image, SVG viewBox or PDF page.
+  // Observing the host alone misses an SVG that gets letterboxed after selection.
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
+    const target = () => markSurface?.svg.isConnected ? markSurface.svg : stage.querySelector('img,canvas[data-pdf-page]');
     let raf = 0;
     const sync = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
-        const img = stage.querySelector('img');
+        const img = target();
         if (!img) { setImgBox(null); return; }
         const sr = stage.getBoundingClientRect();
-        const ir = img.getBoundingClientRect();
+        const ir = paintedBounds(img);
         if (ir.width < 2 || ir.height < 2) { setImgBox(null); return; }
         setImgBox(prev => {
-          const next = { left: ir.left - sr.left, top: ir.top - sr.top, width: ir.width, height: ir.height };
-          if (prev && Math.abs(prev.left - next.left) < 0.5 && Math.abs(prev.top - next.top) < 0.5 && Math.abs(prev.width - next.width) < 0.5 && Math.abs(prev.height - next.height) < 0.5) return prev;
+          const clip = img instanceof HTMLCanvasElement && img.parentElement
+            ? Math.max(0, img.parentElement.getBoundingClientRect().top - ir.top) : 0;
+          const next = { left: ir.left - sr.left, top: ir.top - sr.top, width: ir.width, height: ir.height, clip };
+          if (prev && prev.clip === next.clip && Math.abs(prev.left - next.left) < 0.5 && Math.abs(prev.top - next.top) < 0.5 && Math.abs(prev.width - next.width) < 0.5 && Math.abs(prev.height - next.height) < 0.5) return prev;
           return next;
         });
       });
@@ -67,13 +112,13 @@ function Media(props: UiViewProps) {
     const ro = new ResizeObserver(sync);
     ro.observe(stage);
     const mo = new MutationObserver(() => {
-      const img = stage.querySelector('img');
+      const img = target();
       if (img) { ro.observe(img); img.addEventListener('load', sync, { once: true }); }
       sync();
     });
-    mo.observe(stage, { childList: true, subtree: true, attributes: true });
+    mo.observe(stage, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-pdf-page', 'viewBox', 'width', 'height', 'hidden'] });
     stage.addEventListener('scroll', sync, { capture: true, passive: true });
-    const existingImg = stage.querySelector('img');
+    const existingImg = target();
     if (existingImg) { ro.observe(existingImg); existingImg.addEventListener('load', sync, { once: true }); }
     sync();
     return () => {
@@ -82,10 +127,9 @@ function Media(props: UiViewProps) {
       mo.disconnect();
       stage.removeEventListener('scroll', sync, { capture: true });
     };
-  }, [fit, size?.width, size?.height, props.active]);
+  }, [fit, size?.width, size?.height, props.active, markSurface, page]);
 
   const sha256 = ref?.version;
-  const title = String(props.view.props.title ?? 'figure');
 
   const mediaLoci = useMemo(() => collab.loci.filter(l => {
     if (l.locus.kind === 'media') {
@@ -108,6 +152,7 @@ function Media(props: UiViewProps) {
       provenance: StickyProvenance | null;
       region?: { x: number; y: number; width: number; height: number };
       marks?: string[];
+      page?: number;
     }> = [];
     for (const raw of all) {
       const t = raw as any;
@@ -119,9 +164,11 @@ function Media(props: UiViewProps) {
           label: describeAnchor(t),
           state: proj.state,
           provenance: proj.state === 'projected'
-            ? { state: 'projected', summary: 'Anchored on an earlier image version · normalized coordinates preserved' }
+            ? { state: 'projected', summary: isPdf ? 'Earlier PDF version · page position unverified' : 'Anchored on an earlier image version · normalized coordinates preserved' }
             : null,
-          region: proj.region,
+          ...(isPdf
+            ? proj.state === 'exact' ? pageRegion(proj.region, pdfCount) : {}
+            : { region: proj.region }),
         });
       } else if (t.anchor?.kind === 'figure') {
         const proj = projectFigureNote(t, { sha256, path: mediaPath ?? undefined });
@@ -136,11 +183,12 @@ function Media(props: UiViewProps) {
               ? { state: 'outdated', summary: 'Anchored on an earlier plot render; original marks may have changed' }
               : null,
           marks: proj.marks,
+          region: proj.state === 'exact' ? t.anchor.bbox ?? markRegion(markSurface, proj.marks) : undefined,
         });
       }
     }
     return out;
-  }, [props.snapshot.annotations, ref?.id, ref?.version, mediaPath, sha256]);
+  }, [props.snapshot.annotations, ref?.id, ref?.version, mediaPath, sha256, isPdf, pdfCount, markSurface]);
 
   const spotForRegion = useCallback((region?: { x: number; y: number; width: number; height: number }): StickyAnchorSpot | null => {
     const ov = overlayRef.current;
@@ -155,24 +203,31 @@ function Media(props: UiViewProps) {
     };
   }, []);
 
-  const onPinFigureNote = useCallback((target: { figure: { cellId?: string; plot?: number; path?: string; sha256?: string }; layer?: number; marks: string[]; entities?: { keyColumn: string; values: string[] }; label: string }) => {
+  const onPinFigureNote = (target: { figure: { cellId?: string; plot?: number; path?: string; sha256?: string }; layer?: number; marks: string[]; entities?: { keyColumn: string; values: string[] }; label: string }) => {
     if (!canAnnotate) return;
-    const sr = stageRef.current?.getBoundingClientRect();
+    const bbox = markRegion(markSurface, target.marks);
+    // The figure anchor has no page field. Keep PDF selections on their
+    // actual page as regions, never as marks silently attributed to page 1.
+    if (isPdf) {
+      if (bbox) openRegion(bbox);
+      return;
+    }
     setComposer({
       anchor: {
         kind: 'figure',
         figure: { ...target.figure, ...(mediaPath && !target.figure.path ? { path: mediaPath } : {}) },
         ...(target.layer !== undefined ? { layer: target.layer } : {}),
         marks: target.marks,
+        ...(bbox ? { bbox } : {}),
         ...(target.entities ? { entities: target.entities } : {}),
-        label: target.label,
+        label: target.label.slice(0, 200),
       },
       label: target.entities?.values.length
         ? `Plot · ${target.entities.values.slice(0, 2).join(', ')}${target.entities.values.length > 2 ? ` +${target.entities.values.length - 2}` : ''}`
         : target.label,
-      spot: sr ? { left: sr.right - 310, top: sr.top + 36, right: sr.right - 290, bottom: sr.top + 56, placement: 'below' } : null,
+      spot: quick.target?.spot ?? spotForRegion(bbox),
     });
-  }, [canAnnotate, mediaPath]);
+  };
 
   const normalizedPoint = (e: React.PointerEvent) => {
     const rect = overlayRef.current?.getBoundingClientRect();
@@ -184,7 +239,9 @@ function Media(props: UiViewProps) {
   };
 
   const onOverlayDown = (e: React.PointerEvent) => {
-    if (!annotating || e.button !== 0) return;
+    if (e.button !== 0 || !e.isPrimary || !canAnnotate || !imgBox || composer) return;
+    if (!(e.target instanceof Element) || e.target.closest('[data-sticky-pin]')) return;
+    if (!annotating && !e.target.matches('img,canvas[data-pdf-page]')) return;
     e.preventDefault();
     const p = normalizedPoint(e);
     dragStart.current = p;
@@ -207,33 +264,41 @@ function Media(props: UiViewProps) {
   const onOverlayUp = (e: React.PointerEvent) => {
     const s = dragStart.current;
     dragStart.current = null;
-    if (!s || !ref?.id || !ref?.version) { setDraftBox(null); return; }
-    const p = normalizedPoint(e);
-    const w = Math.abs(p.x - s.x);
-    const h = Math.abs(p.y - s.y);
-    const region = (w < 0.025 && h < 0.025)
-      ? { x: clamp01(p.x - 0.07), y: clamp01(p.y - 0.06), width: 0.14, height: 0.12 }
-      : { x: Math.min(s.x, p.x), y: Math.min(s.y, p.y), width: Math.max(0.03, w), height: Math.max(0.03, h) };
+    if (!s) {
+      if (e.button === 0 && !annotating && markSurface && e.target instanceof Element && e.target.closest('.fig-canvas'))
+        quick.setTarget({ spot: spotFromPoint(e.clientX, e.clientY, 'below') });
+      return;
+    }
+    const region = dragRegion(s, normalizedPoint(e));
     setDraftBox(null);
+    if (annotating) openRegion(region);
+    else quick.setTarget({ region, spot: spotFromPoint(e.clientX, e.clientY, 'below') });
+  };
+
+  function openRegion(region: Region) {
+    if (!ref?.id || !ref.version) return;
     setAnnotating(false);
-    const regionLabel = `${title} · (${Math.round(region.x * 100)}%, ${Math.round(region.y * 100)}%)`;
+    const location = isPdf ? 'Page ' + page + ' of ' + pdfCount : Math.round(region.x * 100) + '%, ' + Math.round(region.y * 100) + '%';
+    const label = title.slice(0, 150) + ' · ' + location;
     setComposer({
       anchor: {
-        kind: 'media',
-        resource: { id: ref.id, version: ref.version },
+        kind: 'media', resource: { id: ref.id, version: ref.version },
         ...(mediaPath ? { path: mediaPath } : {}),
-        region,
-        label: regionLabel,
+        region: isPdf ? resourceRegion(region, page, pdfCount) : region, label,
       },
-      label: regionLabel,
-      spot: spotForRegion(region),
+      label, spot: spotForRegion(region),
     });
-  };
+  }
 
   const activeIds = useMemo(() => new Set(sticky.visibleEntries.map(e => e.id)), [sticky.visibleEntries]);
 
   const media = (
-    <div ref={stageRef} className="rho-media-stage">
+    isPdf && ref?.id && ref.version ?
+      <Suspense fallback={<p role="status">Opening PDF…</p>}>
+        <PdfPage active={props.active} client={props.client} projectId={props.projectId}
+          resource={{ id: ref.id, version: ref.version }} page={page} onPage={setPage} onCount={setPdfCount}
+          maxReadBytes={(props.snapshot.limits.resources as { maxReadBytes?: number } | undefined)?.maxReadBytes}/>
+      </Suspense> :
       <MediaView
         view={props.view}
         projectId={props.projectId}
@@ -244,14 +309,13 @@ function Media(props: UiViewProps) {
         maxReadBytes={(props.snapshot.limits.resources as { maxReadBytes?: number } | undefined)?.maxReadBytes}
         mimeType={mimeType}
       />
+  );
+  const overlay = imgBox && (
       <div
         ref={overlayRef}
         className={'rho-media-overlay' + (annotating ? ' annotating' : '')}
-        style={imgBox ? { left: imgBox.left, top: imgBox.top, width: imgBox.width, height: imgBox.height, right: 'auto', bottom: 'auto' } : undefined}
-        onPointerDown={onOverlayDown}
-        onPointerMove={onOverlayMove}
-        onPointerUp={onOverlayUp}
-        onPointerCancel={() => { dragStart.current = null; setDraftBox(null); }}
+        style={{ left: imgBox.left, top: imgBox.top, width: imgBox.width, height: imgBox.height, right: 'auto', bottom: 'auto',
+          clipPath: imgBox.clip ? 'inset(' + imgBox.clip + 'px 0 0)' : undefined }}
       >
         {mediaLoci.filter(l => l.locus.region).map(l => {
           const r = l.locus.region!;
@@ -265,37 +329,37 @@ function Media(props: UiViewProps) {
             </div>
           );
         })}
-        {viewThreads.filter(t => t.region && t.thread.status !== 'resolved').map(({ thread, label, region }, idx) => {
+        {viewThreads.filter(t => t.region && (!t.page || t.page === page) && t.thread.status !== 'resolved').map(({ thread, label, region }, idx) => {
           const first = thread.messages?.[0];
           const isAgent = typeof first?.author === 'string' && first.author.startsWith('agent:');
           const who = first ? collab.agentInfo(first.author).name : 'Note';
           const body = String(first?.draft?.text ?? '').replace(/\s+/g, ' ').trim();
           const isOpen = activeIds.has(thread.annotationId);
           return (
-            <button
+            <div
               key={thread.annotationId}
-              type="button"
-              data-sticky-pin="true"
               className={'rho-media-pin-box' + (isAgent ? ' agent' : '') + (isOpen ? ' active' : '')}
               style={{ left: `${region!.x * 100}%`, top: `${region!.y * 100}%`, width: `${region!.width * 100}%`, height: `${region!.height * 100}%` }}
-              title={body ? `${who}: ${body.slice(0, 88)}` : label}
-              onClick={e => {
-                e.stopPropagation();
-                setComposer(null);
-                sticky.toggleNote(thread.annotationId, spotFromElement(e.currentTarget, 'right'));
-              }}
             >
-              <span className="rho-media-pin-tag">
+              <button type="button" data-sticky-pin="true" className="rho-media-pin-tag"
+                style={{ ...(region!.y < .04 ? { top: 0 } : {}), ...(region!.x > .9 ? { left: 'auto', right: 0 } : {}) }}
+                title={body ? `${who}: ${body.slice(0, 88)}` : label}
+                onClick={e => {
+                  e.stopPropagation();
+                  setComposer(null);
+                  if (thread.anchor?.marks?.length) setFocusNote({ marks: thread.anchor.marks, seq: ++focusSeq.current });
+                  sticky.toggleNote(thread.annotationId, spotForRegion(region) ?? spotFromElement(e.currentTarget));
+                }}>
                 <Icon name="sticky" size={10} />
-                <span>{isAgent ? who : `#${idx + 1}`}</span>
-              </span>
-            </button>
+                <span>{isAgent ? who : '#' + (idx + 1)}</span>
+              </button>
+            </div>
           );
         })}
         {(() => {
-          const previewBox = draftBox ?? (composer?.anchor?.kind === 'media'
-            ? (composer.anchor.region as { x: number; y: number; width: number; height: number } | undefined) ?? null
-            : null);
+          const anchor = composer?.anchor;
+          const preview = anchor?.kind === 'media' ? pageRegion(anchor.region as Region, isPdf ? pdfCount : 1) : undefined;
+          const previewBox = draftBox ?? quick.target?.region ?? (preview?.page === page ? preview.region : anchor?.bbox as Region | undefined);
           return previewBox ? (
             <div
               className="rho-media-draft-box"
@@ -304,10 +368,7 @@ function Media(props: UiViewProps) {
           ) : null;
         })()}
       </div>
-    </div>
   );
-
-  const isPdf = mimeType === 'application/pdf' || /\.pdf$/i.test(title);
   const canReadFigure = props.snapshot.catalog.operations.some(o => o.method === 'figure.read' && o.state === 'available' && o.authorized);
   const canReadKernel = props.snapshot.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
   const hasFigureSidecar = Boolean(
@@ -316,16 +377,28 @@ function Media(props: UiViewProps) {
     && (props.shell?.projectFiles?.() ?? []).some(f => f.path === mediaPath + '.rho.json'),
   );
   const [binding, setBinding] = useState<{ sha256: string; pages: number; bound: boolean } | null>(null);
-  const [page, setPage] = useState(1);
-  const [original, setOriginal] = useState(false);
   useEffect(() => {
-    setPage(1); setOriginal(false); setBinding(null);
+    setPage(1); setPdfCount(1); setOriginal(false); setBinding(null);
+    setAnnotating(false); setComposer(null);
+  }, [sha256, mediaPath]);
+  useEffect(() => {
+    if (annotating) {
+      const cancel = (event: KeyboardEvent) => {
+        if (event.key === 'Escape' && !event.isComposing) {
+          setAnnotating(false); setDraftBox(null); dragStart.current = null;
+        }
+      };
+      window.addEventListener('keydown', cancel);
+      return () => window.removeEventListener('keydown', cancel);
+    }
+  }, [annotating]);
+  useEffect(() => {
     if (!props.active || !canReadFigure || !sha256 || !/^[a-f0-9]{64}$/.test(sha256)) return;
     let live = true;
     const probeFigure = () => props.client.call('figure.read', { projectId: props.projectId, sha256, ...(mediaPath ? { path: mediaPath } : {}), form: 'selections' }).then(
       res => {
         const pages = (res as { figure: { pages?: number } }).figure.pages ?? 1;
-        if (live) setBinding({ sha256, pages, bound: true });
+        if (live) { setBinding({ sha256, pages, bound: true }); if (isPdf) setPdfCount(pages); }
       },
       () => { if (live) setBinding({ sha256, pages: 1, bound: false }); },
     );
@@ -378,6 +451,8 @@ function Media(props: UiViewProps) {
       cursor: props.snapshot.cursor,
       fallback: media,
       onPinNote: canAnnotate ? onPinFigureNote : undefined,
+      onMarkSurface: setMarkSurface,
+      renderPinAction: pin => !quick.target?.region && quick.action(pin, isPdf ? 'Page ' + page : undefined),
       focusNote,
     })
     : null;
@@ -395,14 +470,14 @@ function Media(props: UiViewProps) {
           </button>
         </div>)}
       </dialog>
-      {props.headerTarget && !isPdf && (size || canAnnotate || (!isBoundFigure && binding !== null)) && createPortal(
+      {props.active && props.headerTarget && (size || canAnnotate || (!isBoundFigure && binding !== null)) && createPortal(
         <span className="media-controls">
-          {!isBoundFigure && (
+          {!isPdf && !isBoundFigure && (
             <span className="media-static-badge" title="No matching figure data was found for this image">
               Static image · not row-bound
             </span>
           )}
-          {!isBoundFigure && mediaPath && props.shell?.openPath &&
+          {!isPdf && !isBoundFigure && mediaPath && props.shell?.openPath &&
             <button type="button" className="rho-view-notes-btn" aria-haspopup="dialog" onClick={showFiles}>
               <Icon name="table" size={12} />Find tables &amp; code
             </button>}
@@ -417,13 +492,14 @@ function Media(props: UiViewProps) {
             <button
               type="button"
               data-sticky-pin="true"
+              disabled={!imgBox || !!composer}
               className={'rho-view-notes-btn' + (annotating ? ' open has-open' : '')}
               aria-pressed={annotating}
-              title="Click or drag a spot on the image to stick a note"
+              title="Click or drag to attach a note to any area"
               onClick={() => setAnnotating(v => !v)}
             >
               <Icon name="sticky-plus" size={12} />
-              <span>{annotating ? 'Cancel' : 'Stick note'}</span>
+              <span>{annotating ? 'Drag to mark an area · Cancel' : isBoundFigure ? 'Stick note on area' : 'Stick note'}</span>
             </button>
           )}
         </span>,
@@ -438,6 +514,7 @@ function Media(props: UiViewProps) {
         onSelectThread={(annotationId, fallbackSpot) => {
           setComposer(null);
           const match = viewThreads.find(t => t.thread.annotationId === annotationId);
+          if (match?.page) setPage(match.page);
           if (match?.marks?.length) {
             setFocusNote({ marks: match.marks, seq: ++focusSeq.current });
           }
@@ -452,8 +529,14 @@ function Media(props: UiViewProps) {
         </>}
         <button type="button" className="text-button" onClick={() => setOriginal(!original)}>{original ? 'Interactive figure' : 'Original PDF'}</button>
       </div>}
-      <div className="rho-sticky-main" key={page}>{figure ?? media}</div>
-      {composer && (
+      <div className="rho-sticky-main rho-media-stage" ref={stageRef}
+        onPointerDown={onOverlayDown} onPointerMove={onOverlayMove} onPointerUp={onOverlayUp}
+        onPointerCancel={() => { dragStart.current = null; setDraftBox(null); }}>
+        {figure ?? media}
+        {overlay}
+      </div>
+      {quick.target?.region && quick.action(target => openRegion(target.region!))}
+      {props.active && composer && (
         <StickyNoteComposer
           projectId={props.projectId}
           client={props.client}
@@ -468,9 +551,9 @@ function Media(props: UiViewProps) {
           onCancel={() => setComposer(null)}
         />
       )}
-      {sticky.visibleEntries.map((entry, idx) => {
+      {props.active && sticky.visibleEntries.map((entry, idx) => {
         const hit = viewThreads.find(t => t.thread.annotationId === entry.id);
-        if (!hit) return null;
+        if (!hit || (hit.page && hit.page !== page)) return null;
         const { thread, label, provenance, marks } = hit;
         return (
           <StickyNoteCard

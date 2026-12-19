@@ -77,3 +77,10 @@ test('a failure stays visible through later successes and a missing result never
   const cell = { kind: 'cell', title: '复核样本', number: 4, status: 'done' };
   assert.equal(visitSummary([cell]).lines[0].title, '[4] 复核样本');
 });
+
+test('a folded command names the wrapped invocation and keeps its recorded outcome', () => {
+  const code = "/bin/zsh -lc 'export TMPDIR=$PWD/temp\npandoc README.md -o book.html\nls book.html'";
+  const { lines, totals } = visitSummary([{ kind: 'command', code, title: 'export TMPDIR…', status: 'Exit 1' }]);
+  assert.match(lines[0].title, /^pandoc · README.md, book.html/);
+  assert.equal(totals.failed, 1);
+});
