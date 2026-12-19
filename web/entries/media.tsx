@@ -84,18 +84,19 @@ function Media(props: UiViewProps) {
   const overlayRef = useRef<HTMLDivElement>(null);
   const dragStart = useRef<{ x: number; y: number } | null>(null);
   const [imgBox, setImgBox] = useState<{ left: number; top: number; width: number; height: number; clip: number } | null>(null);
+  const paintedElement = useCallback(() => markSurface?.svg.isConnected
+    ? markSurface.svg : stageRef.current?.querySelector('img,canvas[data-pdf-page]'), [markSurface]);
 
   // The common overlay follows the painted image, SVG viewBox or PDF page.
   // Observing the host alone misses an SVG that gets letterboxed after selection.
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    const target = () => markSurface?.svg.isConnected ? markSurface.svg : stage.querySelector('img,canvas[data-pdf-page]');
     let raf = 0;
     const sync = () => {
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
-        const img = target();
+        const img = paintedElement();
         if (!img) { setImgBox(null); return; }
         const sr = stage.getBoundingClientRect();
         const ir = paintedBounds(img);
@@ -112,13 +113,13 @@ function Media(props: UiViewProps) {
     const ro = new ResizeObserver(sync);
     ro.observe(stage);
     const mo = new MutationObserver(() => {
-      const img = target();
+      const img = paintedElement();
       if (img) { ro.observe(img); img.addEventListener('load', sync, { once: true }); }
       sync();
     });
     mo.observe(stage, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-pdf-page', 'viewBox', 'width', 'height', 'hidden'] });
     stage.addEventListener('scroll', sync, { capture: true, passive: true });
-    const existingImg = target();
+    const existingImg = paintedElement();
     if (existingImg) { ro.observe(existingImg); existingImg.addEventListener('load', sync, { once: true }); }
     sync();
     return () => {
@@ -127,7 +128,7 @@ function Media(props: UiViewProps) {
       mo.disconnect();
       stage.removeEventListener('scroll', sync, { capture: true });
     };
-  }, [fit, size?.width, size?.height, props.active, markSurface, page]);
+  }, [fit, size?.width, size?.height, props.active, paintedElement, page]);
 
   const sha256 = ref?.version;
 
@@ -230,8 +231,11 @@ function Media(props: UiViewProps) {
   };
 
   const normalizedPoint = (e: React.PointerEvent) => {
-    const rect = overlayRef.current?.getBoundingClientRect();
-    if (!rect || rect.width <= 0 || rect.height <= 0) return { x: 0.5, y: 0.5 };
+    // The overlay can be a frame behind a zoom or scroll. Record against
+    // the surface under the pointer, never an earlier overlay rectangle.
+    const el = paintedElement();
+    const rect = el && paintedBounds(el);
+    if (!rect || rect.width < 2 || rect.height < 2) return null;
     return {
       x: clamp01((e.clientX - rect.left) / rect.width),
       y: clamp01((e.clientY - rect.top) / rect.height),
@@ -239,11 +243,12 @@ function Media(props: UiViewProps) {
   };
 
   const onOverlayDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 || !e.isPrimary || !canAnnotate || !imgBox || composer) return;
+    if (e.button !== 0 || !e.isPrimary || !canAnnotate || composer) return;
     if (!(e.target instanceof Element) || e.target.closest('[data-sticky-pin]')) return;
     if (annotating ? !overlayRef.current?.contains(e.target) : !e.target.matches('img,canvas[data-pdf-page]')) return;
-    e.preventDefault();
     const p = normalizedPoint(e);
+    if (!p) return;
+    e.preventDefault();
     dragStart.current = p;
     setDraftBox({ x: p.x, y: p.y, width: 0, height: 0 });
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -252,6 +257,7 @@ function Media(props: UiViewProps) {
   const onOverlayMove = (e: React.PointerEvent) => {
     if (!dragStart.current) return;
     const p = normalizedPoint(e);
+    if (!p) return;
     const s = dragStart.current;
     setDraftBox({
       x: Math.min(s.x, p.x),
@@ -269,8 +275,10 @@ function Media(props: UiViewProps) {
         quick.setTarget({ spot: spotFromPoint(e.clientX, e.clientY, 'below') });
       return;
     }
-    const region = dragRegion(s, normalizedPoint(e));
     setDraftBox(null);
+    const end = normalizedPoint(e);
+    if (!end) return;
+    const region = dragRegion(s, end);
     if (annotating) openRegion(region);
     else quick.setTarget({ region, spot: spotFromPoint(e.clientX, e.clientY, 'below') });
   };

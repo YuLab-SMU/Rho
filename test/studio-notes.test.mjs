@@ -173,7 +173,19 @@ test('Studio keeps notes beside their selected code, rendered Markdown, chart ma
     await expect(pdf).toHaveAttribute('data-pdf-page', '1');
     await expect(button('#1')).toHaveCount(0);
     await button('Next').click();
+    await expect(pdf).toHaveAttribute('data-pdf-page', '2');
     await button('Fit width').click();
+    // A brush can start before the overlay has followed the resized page.
+    const wide = await pdf.boundingBox();
+    const start = { x: wide.x + 30, y: wide.y + 60 };
+    await brush(start.x, start.y, 92, 68);
+    const draft = page.locator('.rho-media-draft-box');
+    await expect(draft).toBeVisible();
+    await expect.poll(async () => {
+      const bounds = await draft.boundingBox();
+      return bounds ? Math.max(Math.abs(bounds.x - start.x), Math.abs(bounds.y - start.y)) : Infinity;
+    }, { message: 'the draft starts at the pointer on the resized page' }).toBeLessThan(2);
+    await page.keyboard.press('Escape');
     await open('#1', 'Second page');
 
     await tab('blank.png');

@@ -55,6 +55,14 @@ During a separate check, clicking **Next** in area mode started a note on
 page 1. Restricting the gesture to the drawing let us switch to page 2
 without opening a note and mark the intended region there.
 
+We then selected part of the saved handout immediately after choosing
+**Fit width**. In four attempts the box began about 78 pixels below the
+pointer. Its first corner used the overlay from the preceding frame.
+Selection now measures the displayed page at each pointer event. Four
+repeats placed the corner within one pixel. We saved a note, reloaded
+the project, checked its marker at both scales and reopened it. All four
+edges stayed within one pixel of the intended area.
+
 ## Folded activity in Studio
 
 On 2026-12-18 the folded window in a person's screenshot said only
