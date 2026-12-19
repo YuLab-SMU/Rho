@@ -5,6 +5,27 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Running on a compute node
+
+The first resource check showed a direct R session on the login controller.
+On 2026-12-19 we used a disposable shared directory and separate one-CPU jobs
+with two-minute limits. The server check and Files stayed on the login side.
+An R job on a compute node printed six rows and drew a 1008 × 720 PNG. Slurm
+buffered a subsequent print without a newline. Terminating the runner's output
+marker with a newline let the next cell print the row count without changing
+the displayed text. At 480 and 360 px the dark Sessions card showed the worker,
+login host, job, partition, limits, allocation, step use and node load. The
+controller reported memory in the request and omitted it from the grant.
+Refresh kept the two original cells.
+
+Two successful runs initially ended with signal 9 in accounting when the relay
+stopped. Closing input before escalating let the final Python job finish with
+exit code zero. We interrupted a sleeping cell, reattached to the same job and
+PID, then read a value retained by that interpreter. A 390 px browser check
+covered an invalid partition, corrected settings and a blocked direct session.
+Simulated refusals, a login host and a mismatched allocation ran no setup or
+cell. No GPU or long queue was exercised.
+
 ## Where a remote session runs
 
 On 2026-12-19 the Sessions card showed a remote alias and a PID. The runner

@@ -1303,10 +1303,21 @@ operations `kernel.places`, `kernel.place.set`, `kernel.place.check`, `kernel.pl
 a place's files; `kernel.servers` and `kernel.server.skill` read the servers Hoploom manages
 and the skills bound to each.
 
+The local browser or operator can set `place.slurm` in `kernel.place.set`
+with `partition`, `cpus`, `memoryMiB` and `minutes`. Omitting this field keeps
+the current choice. A server with `srun` and `scontrol` refuses direct launches.
+Each scheduled session needs Python 3 and shared home and project directories.
+The relay requests one task on a single node and excludes the login host.
+The compute step verifies the job before setup and restore. Allocation waits
+up to 30 seconds within the remote startup timeout. Failed starts leave
+queued cells unrun. The session reports `jobId`, `loginHost` and the worker's
+`host` and `pid`.
+
 The local browser or operator can call `kernel.session.resources` with
-`projectId` and a live remote `sessionId` from `kernel.read`. The sample
-requires Python 3 and access to the runner's Linux process information on
-the same host. It never starts or reconnects a session. The `slurm` field
+`projectId` and a live remote `sessionId` from `kernel.read`. Scheduled
+sessions expose job and step accounting where available. The sample omits
+process metrics across hosts. A direct process sample requires Python 3
+and access to the runner's Linux process information on the same host. It never starts or reconnects a session. The `slurm` field
 distinguishes a verified job (`job`), an unverified job identifier
 (`unverified`), no detected allocation (`not-detected`) and unavailable
 scheduler evidence (`unknown`). Omitted fields have no measurement.

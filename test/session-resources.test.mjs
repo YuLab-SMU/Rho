@@ -42,8 +42,9 @@ esac
     nodeState: 'MIXED', nodeCpuAlloc: '12', nodeCpuTotal: '64', nodeMemAlloc: '16384', nodeMemTotal: '131072', ...details }));
   await sample({ slurm: 'job', jobId: '423', jobState: 'RUNNING', partition: 'compute', nodes: 'compute-[01,02]', requested: 'cpu=2,mem=8G', allocated: 'cpu=4,mem=8G,gres/gpu=1',
     elapsed: '00:20:12', timeLimit: '02:00:00', steps: '423.0 · avg CPU 00:02 · max RSS 301M' });
-  const nodes = [{ id: 'group', kind: 'group', children: ['sessions'] },
-    { id: 'sessions', kind: 'view', component: 'rho.sessions', version: '1', props: { title: 'Sessions' }, bindings: {} }];
+  const nodes = [{ id: 'group', kind: 'group', children: ['sessions', 'servers'] },
+    { id: 'sessions', kind: 'view', component: 'rho.sessions', version: '1', props: { title: 'Sessions' }, bindings: {} },
+    { id: 'servers', kind: 'view', component: 'rho.servers', version: '1', props: { title: 'Servers' }, bindings: {} }];
   await admin.call('composition.apply', { projectId, compositionId: 'workspace', expectedVersion: 0, changeId: 'open', operations: [{ op: 'replace', rootId: 'group', nodes }] });
   try { ({ browser } = await launchCaptureBrowser()); } catch { return t.skip('Local Chrome unavailable'); }
   const page = await browser.newPage({ viewport: { width: 390, height: 940 }, reducedMotion: 'reduce' });
@@ -63,6 +64,27 @@ esac
   await refresh.click();
   await panel.getByText('No Slurm allocation detected').waitFor();
   assert.doesNotMatch(await panel.innerText(), /Job 423|Could not verify/);
+  assert.equal((await call('kernel.read')).cells.length, 1);
+  const agent = new RhoClient(await service.agentConnection(projectId, 'worker', path.join(root, 'worker.json'), ['kernel.place.set', 'kernel.run']));
+  const place = { placeId: 'lab', destination: 'lab', folder: root, via: 'ssh' };
+  await assert.rejects(agent.call('kernel.place.set', { projectId, place: { ...place, slurm: null } }), /chooses Slurm/);
+  await page.getByRole('tab', { name: 'Servers' }).click();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await page.getByLabel('New R and Python sessions').selectOption('slurm');
+  const partition = page.getByLabel('Partition');
+  await partition.fill('bad input');
+  await page.getByRole('button', { name: 'Save and check' }).click();
+  assert.equal((await call('kernel.places')).places[0].slurm, undefined);
+  await partition.fill('fast_cpu');
+  await page.getByLabel('CPUs', { exact: true }).fill('2');
+  await page.getByLabel('RAM (MiB)').fill('4096');
+  await page.getByLabel('Time (min)').fill('60');
+  await page.getByRole('button', { name: 'Save and check' }).click();
+  await page.getByText(/fast_cpu · 2 CPUs · 4 GiB · 60 min/).first().waitFor();
+  assert.deepEqual((await call('kernel.places')).places[0].slurm, { partition: 'fast_cpu', cpus: 2, memoryMiB: 4096, minutes: 60 });
+  await page.getByRole('tab', { name: 'Sessions' }).click();
+  await page.getByText(/New cells blocked/).waitFor();
+  await assert.rejects(agent.call('kernel.run', { projectId, language: 'python', code: 'print(v)', changeId: 'unsafe' }), /login host/);
   assert.equal((await call('kernel.read')).cells.length, 1);
   await call('kernel.stop', { sessionId: session.sessionId, save: false });
   await assert.rejects(call('kernel.session.resources', { sessionId: session.sessionId }), /no live remote process/);

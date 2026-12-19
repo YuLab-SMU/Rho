@@ -146,10 +146,6 @@
       "pid",
       "at",
       "via",
-      "cpuPercent",
-      "cpuSeconds",
-      "rssBytes",
-      "threads",
       "slurm"
     ],
     "type": "object"

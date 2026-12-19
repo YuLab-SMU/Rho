@@ -67,7 +67,7 @@
         "$ref": "shared.json#/definitions/cell_82260dbc"
       },
       "session": {
-        "$ref": "shared.json#/definitions/sessionItem_8aa0bd73"
+        "$ref": "shared.json#/definitions/sessionItem_b9367a27"
       }
     },
     "required": [

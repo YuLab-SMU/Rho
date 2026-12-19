@@ -329,10 +329,16 @@ inspect what happened. The application gives those actions direct places:
   is waiting with no live process, it shows Saved checkpoint with Restore, Start clean and Discard,
   and otherwise says how the session ended and where the next starts, with Start. Sessions that
   ended earlier are listed under them.
+  In **Servers → Edit**, choose **Slurm compute node** and enter the partition,
+  CPU count, memory in MiB and time in minutes. Each R or Python session
+  requests its own job. The time limit includes idle time. **Save and check**
+  tests the login host. **Start** requests a worker. If a direct session is
+  still open, new cells are blocked. **Stop** can save eligible values from
+  an idle session. **Restart on Slurm** starts clean after confirmation.
   For a remote session, **Run host** names the machine reported by the runner.
-  The local **Sessions** card samples a visible remote process once. **Refresh**
-  updates CPU, resident memory, CPU time and threads. A fully used core counts
-  as 100%. Slurm lists the job, partition, assigned nodes, requested and allocated
+  **Sessions** samples once on display and again on **Refresh**. Direct process
+  metrics include memory, CPU time, threads and CPU with one core at 100%.
+  Slurm lists the job, partition, assigned nodes, requested and allocated
   resources, time and step usage when available. Node CPU and memory allocation
   cover all jobs. A failed refresh leaves the previous sample and its time visible.
   **Variables** is an environment pane of the session the

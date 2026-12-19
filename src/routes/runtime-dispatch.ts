@@ -74,6 +74,7 @@ export async function handleRuntimeDispatch(
       requireThat(principal.id === localBrowserId || principal.id === 'operator', 'unauthorized', 'Only the local browser or operator manages file connections.');
       await capabilities.assertAvailable('kernel.place.list', principal);
     }
+    if (method === 'kernel.place.set' && b.place?.slurm !== undefined) requireThat(principal.id === localBrowserId || principal.id === 'operator', 'unauthorized', 'Only the local browser or operator chooses Slurm resources.');
     if (method === 'kernel.stop') requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine ends a live session. Open Rho in a browser on this machine.');
     if (method === 'kernel.start') requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine starts a session without a cell. Run a cell to start one.');
     if (method === 'kernel.checkpoint' && b.discard) requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine discards a saved checkpoint.');

@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 311460,
-    "sha256": "e9f04ab49912f54c682368b29a57450200723d65ec9cd3ebd72be34480fabb9c"
+    "bytes": 312584,
+    "sha256": "3fecbdb091baf851e66684ebd8f47beabffd0dbebedc09f59f9ced213d6235ce"
   },
   "operations": {
     "action.cancel": {
@@ -625,7 +625,7 @@
       "summary": "Save serializable values and package or module information for an idle R or Python session. Records the reason for each skipped value. Restore is scoped to the notebook, language and place. The same changeId from the same caller returns the same checkpoint without writing twice. Use forkTo and a changeId to seed an unused notebook at the same place from a live session or fromCheckpointId. Source cells and values stay separate. Only the person at this machine discards a saved checkpoint (discard: true).",
       "path": "operations/kernel.checkpoint.json",
       "bytes": 1938,
-      "sha256": "0b5cd111fa8ed61d316c38c74f25c1acb5c5df8671035b733fddca0bb16a3eb2"
+      "sha256": "e8f80c03a34da286606bb81f6a83e511bbef04ebde8f417af1d64730cbbe03f7"
     },
     "kernel.complete": {
       "summary": "The names a live session offers after a line being typed (the project's own session unless notebook names a notebook): its values and the names of its packages, the parts of a value after $ or a dot, a table's columns in quotes, a call's arguments, files. line is the line up to the cursor; from is where the name being completed starts in it. A value named before $ or a dot is read; a call is never run. Never starts a session or waits for a cell: while a cell runs or waits the answer is busy. One that takes too long is interrupted.",
@@ -655,7 +655,7 @@
       "summary": "Connect to a place on a server and report its system, machine, the folder after its setup lines, and R and Python there. Runs the place's setup lines; starts no session.",
       "path": "operations/kernel.place.check.json",
       "bytes": 959,
-      "sha256": "c5b873a01e88e9a00b514f2de0f6f6b85a1123819b5fbe8ef8b54c90cbbe4094"
+      "sha256": "06e0d59d1f1a329d811a658a725d704fa08fff3d5faf00e09d74566f8e1184bd"
     },
     "kernel.place.connection": {
       "summary": "Local browser or operator only. Open, renew or close the read-only Hoploom connection for Files. Supply the current place timestamp from kernel.places.",
@@ -678,14 +678,14 @@
     "kernel.place.set": {
       "summary": "Name a place on a remote server for live sessions (reached through Hoploom or SSH, with a folder and setup lines), change or remove one, or choose where R or Python starts next. Follow the server's own skill (kernel.servers) for its folder and setup.",
       "path": "operations/kernel.place.set.json",
-      "bytes": 2125,
-      "sha256": "f7a663acec9bc3c0d643e5ecea15d038dc2752b064ac763c813de93089dc9627"
+      "bytes": 2358,
+      "sha256": "27b2d14d199ab9dda4099859cae5f1c963daec6e494f0d9a3fa9daa7ccba02f0"
     },
     "kernel.places": {
       "summary": "Where live sessions run: this machine and the places named on the person's remote servers (a server, a folder there and the setup lines run before a session, such as module load), where each language's next session starts, and the files copied from them into the project.",
       "path": "operations/kernel.places.json",
       "bytes": 489,
-      "sha256": "1df3b3dc071eb10266416b50d825cc8e02aaaf720554f5d3f58b03e307c9428b"
+      "sha256": "28f6c12d09650ba6b0210cdfdc3679265c85140442bf1da54d32d8d9172477b1"
     },
     "kernel.plot": {
       "summary": "One plot a cell kept, as PNG bytes.",
@@ -697,13 +697,13 @@
       "summary": "The live and ended sessions, their cells (oldest first: code, purpose, who ran it, what it printed, its plots and how it ended), each session's variables and any checkpoint it restored from, and the saved checkpoints waiting to restore. Reading never starts a session.",
       "path": "operations/kernel.read.json",
       "bytes": 1460,
-      "sha256": "f83f896d9ff6c60c10bd2dbc428f22751959bc3740e2bc60723a941b0a6d7e38"
+      "sha256": "051f6077f437bb88d79e4e3932b4191f838634a4d364e1d404f07617e74c98a6"
     },
     "kernel.run": {
       "summary": "Run a cell of R or Python in a live session of that language: the project's own, where an Agent's cells run, unless notebook names a notebook, whose sessions are its own (each Notebook on a person's workspace has one). What one cell defines stays for the next in that session. Starts the session when none is live, on this machine or at a place on one of the person's servers (place, or where kernel.places says that language runs next); when a saved local checkpoint is waiting for that language and notebook, its values and attached packages or module aliases are restored before the cell runs unless the person passes restore: false. interpreter names the program a session on this machine starts with, in a folder of the project such as .venv/bin/python; the project keeps it for that language's later sessions, and each cell records the program and version that ran it. replaces names an ended cell of the same notebook and language: within the same session a notebook shows the new cell in its place, with the earlier runs under it. If the session has ended, the new run stands in its new session at its actual time and the old session keeps its cells. The same changeId from the same caller returns the same cell and never runs it twice. waitMs waits for the cell to end.",
       "path": "operations/kernel.run.json",
       "bytes": 2904,
-      "sha256": "bee762137d04c30c412f703a8aec20b7dd65bc5d7c0d5d54d4ec06dfdf5a5fd2"
+      "sha256": "e4591554268db28c7d7b6e4dcc33e6937301515310c8a1c5e76c391d58354fd5"
     },
     "kernel.server.skill": {
       "summary": "One skill bound to a server, as its file reads now: how that server is used. Read it before naming a place there or running work on it.",
@@ -720,20 +720,20 @@
     "kernel.session.resources": {
       "summary": "Local browser or operator only. Sample the process and Slurm resources of a connected remote session without starting a session or running a cell.",
       "path": "operations/kernel.session.resources.json",
-      "bytes": 3128,
-      "sha256": "2706105a8d10810937188bc8f5ccafcd5658d8de323e088167cb08731c89cbda"
+      "bytes": 3053,
+      "sha256": "07bc4aefab53e083b657e64226a593a6b7adc8985c78c0f31ee89b519567cf68"
     },
     "kernel.start": {
       "summary": "Person at this machine only: start an R or Python session without a cell (the project's own unless notebook names a notebook), where the place names, else where the project runs that language, restoring a checkpoint at that same place unless restore: false asks for a clean session. A live session is returned as it is; one that is stopping is waited for first. An Agent's first cell starts its session.",
       "path": "operations/kernel.start.json",
       "bytes": 1162,
-      "sha256": "498e7e4d12e00ad766a9df22ee17b5c737f48f68ca5296b0b873b835c6f86727"
+      "sha256": "c63cd7ee06abb1ce13b24a0320fd671e243da9ab8d1a45f058d4debc14dc4da0"
     },
     "kernel.stop": {
       "summary": "Person at this machine only: end one live session. When idle, its serializable values are saved to a scoped checkpoint unless save: false; a running cell ends with an error and waiting cells are not run. A session that has ended is returned unchanged.",
       "path": "operations/kernel.stop.json",
       "bytes": 803,
-      "sha256": "3e3b93f636f602b1d2f86822350723e50b5d204f151ae46171c6523d5bfcd75f"
+      "sha256": "075cf2945bba23348b781a87c8e697aecb34c8932433de1b4004ce4dadfd4682"
     },
     "media.describe": {
       "summary": "media.describe",

@@ -1062,6 +1062,7 @@ export type RhoSharedPlace = {
   folder: string;
   label: string;
   placeId: string;
+  slurm?: RhoSharedSlurm;
 } | null;
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -2991,6 +2992,16 @@ export interface RhoSharedReadOutput2 {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedSlurm".
+ */
+export interface RhoSharedSlurm {
+  cpus: number;
+  memoryMiB: number;
+  minutes: number;
+  partition: string;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedCheckpointItem".
  */
 export interface RhoSharedCheckpointItem {
@@ -3106,6 +3117,7 @@ export interface RhoSharedCheck {
   at: string;
   by: string;
   folder: string | null;
+  hasSlurm?: boolean;
   host: string | null;
   jsonlite: boolean | null;
   matplotlib: boolean | null;
@@ -3145,6 +3157,7 @@ export interface RhoSharedSetOutput {
     label: string;
     placeId: string;
     setup: string;
+    slurm?: RhoSharedSlurm;
     via: 'ssh' | 'hoploom' | 'serverctl';
   }[];
   use: {
@@ -3162,7 +3175,9 @@ export interface RhoSharedSessionItem2 {
   endedAt: string | null;
   ending: ('stopped' | 'exited' | 'disconnected' | 'rho-closed' | 'not-started') | null;
   host?: string | null;
+  jobId?: string;
   language: 'r' | 'python';
+  loginHost?: string;
   notebook?: string;
   pid: number | null;
   place?: RhoSharedPlace;
@@ -5682,6 +5697,7 @@ export interface KernelPlaceSetInput {
     label?: string;
     placeId: string;
     setup?: string;
+    slurm?: RhoSharedSlurm | null;
     via?: 'ssh' | 'hoploom' | 'serverctl';
   };
   projectId: string;
@@ -5827,8 +5843,8 @@ export interface KernelSessionResourcesOutput {
   allocated?: string;
   at: string;
   controller?: string;
-  cpuPercent: number;
-  cpuSeconds: number;
+  cpuPercent?: number;
+  cpuSeconds?: number;
   elapsed?: string;
   host: string;
   jobCpus?: string;
@@ -5844,11 +5860,11 @@ export interface KernelSessionResourcesOutput {
   partition?: string;
   pid: number;
   requested?: string;
-  rssBytes: number;
+  rssBytes?: number;
   sessionId: string;
   slurm: 'unknown' | 'not-detected' | 'unverified' | 'job';
   steps?: string;
-  threads: number;
+  threads?: number;
   timeLimit?: string;
   tres?: string;
   via: 'ssh' | 'hoploom';

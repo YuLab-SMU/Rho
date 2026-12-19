@@ -33,7 +33,7 @@
       },
       "checkpoints": {
         "items": {
-          "$ref": "shared.json#/definitions/checkpointItem_1080edf4"
+          "$ref": "shared.json#/definitions/checkpointItem_68c937f3"
         },
         "type": "array"
       },
@@ -43,7 +43,7 @@
       },
       "sessions": {
         "items": {
-          "$ref": "shared.json#/definitions/sessionItem_8aa0bd73"
+          "$ref": "shared.json#/definitions/sessionItem_b9367a27"
         },
         "type": "array"
       }

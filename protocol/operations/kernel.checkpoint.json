@@ -53,7 +53,7 @@
       "checkpoint": {
         "anyOf": [
           {
-            "$ref": "shared.json#/definitions/checkpointItem_1080edf4"
+            "$ref": "shared.json#/definitions/checkpointItem_68c937f3"
           },
           {
             "type": "null"

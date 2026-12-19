@@ -28,6 +28,16 @@
             "maxLength": 4096,
             "type": "string"
           },
+          "slurm": {
+            "anyOf": [
+              {
+                "$ref": "shared.json#/definitions/slurm_c19f285a"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "via": {
             "enum": [
               "ssh",
@@ -73,7 +83,7 @@
     "type": "object"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/setOutput_d9f672d2"
+    "$ref": "shared.json#/definitions/setOutput_0a876003"
   },
   "description": "Name a place on a remote server for live sessions (reached through Hoploom or SSH, with a folder and setup lines), change or remove one, or choose where R or Python starts next. Follow the server's own skill (kernel.servers) for its folder and setup."
 }
