@@ -106,15 +106,19 @@ test('a warm graph notices replacement, missing evidence and a newly exceeded di
   await fs.unlink(csv);
   assert.equal((await sync()).claims[0].staleFiles[0].reason, 'unverified');
   const wide = path.join(p.root, 'wide');
+  const { default: fsp } = await import('node:fs/promises');
+  const lstat = fsp.lstat, beforeCreate = await lstat(p.root);
   await fs.mkdir(wide);
   await Promise.all(Array.from({ length: 250 }, (_, i) => fs.writeFile(path.join(wide, i + '.txt'), '')));
   // Directory entries can change within one filesystem timestamp tick.
-  // Keep real file stats and the directory identity, freezing only the directory clock.
-  const { default: fsp } = await import('node:fs/promises');
-  const lstat = fsp.lstat, sameTick = await lstat(wide);
+  // Freeze the root before mkdir and the new folder at the file limit.
+  // Keep real file stats and directory identities throughout.
+  const clocks = new Map([[p.root, beforeCreate], [wide, await lstat(wide)]]);
   t.mock.method(fsp, 'lstat', (file, ...args) =>
-    file === wide && !args.length ? Promise.resolve(sameTick) : lstat(file, ...args));
-  assert.ok(!(await sync()).filesTruncated);
+    !args.length && clocks.has(file) ? Promise.resolve(clocks.get(file)) : lstat(file, ...args));
+  const full = await sync();
+  assert.equal(full.files.filter(f => f.path.startsWith('wide/')).length, 250);
+  assert.ok(!full.filesTruncated);
   await fs.writeFile(path.join(wide, 'z.txt'), '');
   const partial = await sync();
   assert.equal(partial.filesTruncated, true);

@@ -277,11 +277,9 @@ class ProjectWatch {
     if (cached && cached.scope === scope && start - cached.at < (this.options.reconcileMs ?? 5000)) {
       // Renames can precede OS event delivery. Check directory identities and
       // direct evidence on every read, including same-size, same-mtime writes.
-      const dirs = await mapBounded([...listings], WALK_STAT_CONCURRENCY, async ([dir, listing]) => {
-        if (listing.files.length >= MAX_FILES_PER_DIR) return await listDirectory(dir, listing) === listing;
-        const st = await fs.lstat(dir).catch(() => null);
-        return st?.isDirectory() && directoryKey(st) === listing.signature;
-      });
+      const roots = new Set([project.root, ...(project.sources ?? []).map(s => s.root)]);
+      const dirs = await mapBounded([...listings], WALK_STAT_CONCURRENCY, async ([dir, listing]) =>
+        await listDirectory(dir, listing, roots.has(dir)) === listing);
       if (dirs.every(Boolean) && cached === this.cached) {
         const refs = new Set(references);
         const critical = cached.walk.files.filter(f => refs.has(f.path) || f.category === 'code' || /(?:^|\/)\.(?:git|rho)ignore$/.test(f.path));
@@ -328,15 +326,15 @@ class ProjectWatch {
 
 type WatchDirectory = (dir: string, identity: string, emptyLeaf: boolean) => void;
 const sameNames = (a: string[], b: string[]) => a.length === b.length && a.every((name, i) => name === b[i]);
-async function listDirectory(dir: string, previous?: DirectoryListing): Promise<DirectoryListing | null> {
+async function listDirectory(dir: string, previous: DirectoryListing | undefined, isRoot: boolean): Promise<DirectoryListing | null> {
   const st = await fs.lstat(dir).catch(() => null);
   if (!st?.isDirectory()) return null;
   const signature = directoryKey(st);
-  // At the per-directory limit a new entry can change coverage or displace
-  // another file before either the directory clock or the watcher catches up.
-  // Check names at that boundary while still reusing a quiet walk's file stats.
+  // A new top-level folder or a file at the limit can change coverage
+  // before either the directory clock or the watcher catches up. Recheck
+  // names in both cases while still reusing a quiet walk's file stats.
   const sameClock = previous?.signature === signature;
-  if (sameClock && previous.files.length < MAX_FILES_PER_DIR) return previous;
+  if (!isRoot && sameClock && previous.files.length < MAX_FILES_PER_DIR) return previous;
   const entries = await fs.readdir(dir, { withFileTypes: true }).catch(() => null);
   if (!entries) return null;
   const dirs: string[] = [], files: string[] = [], code: string[] = [];
@@ -383,7 +381,8 @@ export async function walkProjectFiles(project: PathScope, listings?: Map<string
   let cursor = 0;
   while (cursor < queue.length && results.length < MAX_WALK_FILES) {
     const batch = queue.slice(cursor, cursor + WALK_STAT_CONCURRENCY);
-    const lists = await mapBounded(batch, WALK_STAT_CONCURRENCY, item => listDirectory(item.dir, listings?.get(item.dir)));
+    const lists = await mapBounded(batch, WALK_STAT_CONCURRENCY, item =>
+      listDirectory(item.dir, listings?.get(item.dir), item.depth === 0));
     for (const listing of lists) {
       if (results.length >= MAX_WALK_FILES) break;
       const { dir, prefix, depth, ignore } = queue[cursor++]!;

@@ -73,6 +73,15 @@ cached file stats. This adds directory reads on busy projects. The test detected
 the extra file, admitted a priority script and cleared the partial result after
 the extras were removed.
 
+On 2026-12-19 we followed up on [another Windows failure](https://github.com/YuLab-SMU/Rho/actions/runs/50444450500).
+The same job passed on retry. Freezing the root directory clock before
+creating the folder exposed a second way to miss the warning. A cached
+root listing hid all 250 files. Graph now rereads the names at each
+project and declared source root, including on a warm read. Unchanged
+listings still reuse cached file stats. The check sees 250 files before
+adding the extra one. The runner did not report the directory clocks.
+This check does not cover an unchanged clock in every nested folder.
+
 In a disposable PBMC copy with 251 extra text files in a test folder, the server
 reported the affected folder but neither view showed it. Both Findings and
 Activity map now name a folder to check, with a disclosure for multiple folders.
