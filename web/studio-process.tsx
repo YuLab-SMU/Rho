@@ -19,7 +19,7 @@ import { clock, failed, kindOfAction, span, stretchSizes } from './timeline-kind
 import { conversationMarks, markCaption, type EventMark } from '../src/timeline-events.js';
 import { useEventMarks } from './timeline-events.js';
 import { useNotebookRecords } from './kernel-turns.js';
-import { replayParts } from '../src/studio-replay.js';
+import { replayParts, studioUses } from '../src/studio-replay.js';
 import { StudioReplay } from './studio-replay.js';
 import { useTurns } from './work-turns.js';
 import { processComposition } from './canvas.js';
@@ -130,7 +130,7 @@ function SideTimeline({ steps, marks, spans, at, playing, speed, running, onAt, 
   const head = at === null ? null : toY(at);
   const pauses = stretches.slice(1).map((s, i) => ({ y: offsets[i + 1] - gap, length: s.start - stretches[i].end, start: s.start }));
   return <aside className="side-timeline" aria-label="Replay timeline">
-    <span className="side-tl-title" aria-hidden="true">Replay</span>
+    <span className="side-tl-title" aria-hidden="true">{playing ? 'Playing' : at === null ? 'Replay' : 'Paused'}</span>
     <div className="side-tl-controls">
       <button className="icon-button" aria-label={playing ? 'Pause' : at === null ? 'Play from the start' : 'Play from here'} onClick={onPlay}><Icon name={playing ? 'pause' : 'run'} size={15} /></button>
       <button className="side-tl-speed" aria-label={'Speed ' + speed + '×'} onClick={onSpeed}>{speed}×</button>
@@ -211,6 +211,11 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
       const add = (key: string, at: number, label: string) =>
         events.push({ key, at, label, action: 'report', node: '', turn: '' });
       for (const m of narration) if (!m.prompt) add('speech:' + m.key, m.at, m.text.slice(0, 140));
+      // A run can end between two graph events, including parallel calls
+      // that finish at different times. A receipt is a real playback stop.
+      for (const run of whole.nodes) if (run.finishedAt != null && run.operation !== 'kernel.run') {
+        add('finish:' + run.id, run.finishedAt, (run.end ?? 'Result') + ' · ' + (run.tool || run.title));
+      }
       for (const mark of marks) if (mark.end > mark.at && mark.outcome !== 'running')
         add('finish:' + mark.key, mark.end, mark.label);
     }
@@ -351,17 +356,17 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
   const signature = JSON.stringify(tree) + ':' + (saved?.version ?? 0);
   const composition = useMemo((): CompositionSummary | null => tree ? { ...(saved ?? {}), compositionId, version: saved?.version ?? 0, rootId: tree.rootId, nodes: tree.nodes as never, views: tree.nodes.filter(n => n.kind === 'view') as never } : null, [signature]);
 
-  // Replay steps through the conversation's marks and the person's; at the end it returns to now.
+  // The marker and the timer follow the same cursor, including the last stop.
+  const nextMoment = playing ? (at === null ? moments[0] : moments.find(t => t > at)) : undefined;
   useEffect(() => {
     if (!playing) return;
-    const index = at === null ? 0 : moments.findIndex(t => t > at);
-    if (index < 0 || index >= moments.length) { onPlaying(false); onAt(null); return; }
+    if (nextMoment === undefined) { onPlaying(false); onAt(null); return; }
     const said = at !== null && narration.some(m => m.at <= at && at - m.at < 1000);
     const pace = (byTime ? said ? processLimits.messageMs : processLimits.stepMs
       : Math.min(processLimits.stepMs, Math.max(processLimits.minStepMs, 12000 / Math.max(1, moments.length)))) / speed;
-    const timer = setTimeout(() => onAt(moments[index]), at === null ? 0 : pace);
+    const timer = setTimeout(() => onAt(nextMoment), at === null ? 0 : pace);
     return () => clearTimeout(timer);
-  }, [playing, at, moments, speed, byTime, narration]);
+  }, [playing, at, moments.length, nextMoment, speed, byTime, narration]);
 
   // What comes forward: a file the person asked for here, else the one the work was on at the
   // moment shown: the Agent's newest file while following now, or the step at the replay moment.
@@ -428,11 +433,20 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
     const receipts = marks.filter(m => m.source === 'kernel.events' && m.who === 'conversation');
     return calls.length > receipts.length;
   }, [history, whole, marks]);
+  const activity = useMemo(() => {
+    const uses = byTime && !history ? studioUses(graph, marks) : [];
+    return { cell: uses.filter(u => u.kind === 'cell'), command: uses.filter(u => u.kind === 'command') };
+  }, [byTime, history, graph, marks]);
+  const opening = (file: StudioFile) => textual(file.path) ? !(file.path in docs)
+    : at === null && !kept(file) && !(captureKey(file) in captured);
+  const workingNow = !!live && !live.waiting;
+  const targeted = live?.latest?.action === 'execute' || live?.files.at(-1)?.key === live?.latest?.key;
   const timeFlow: Flow | undefined = byTime ? {
+    activity, opening, working: workingNow,
+    busy: workingNow && targeted && live?.latest?.outcome === 'requested' ? followId : undefined,
     ...flow, messages, following: following || at !== null, available: views, pick, pause,
     status: file => {
-      const pending = textual(file.path) ? !(file.path in docs) : at === null && !(captureKey(file) in captured);
-      return pending ? 'Opening…' : at === null ? 'This file could not be opened. Check Files.' : 'No view was kept at this point in the replay.';
+      return opening(file) ? 'Opening…' : at === null ? 'This file could not be opened. Check Files.' : 'No view was kept at this point in the replay.';
     },
   } : undefined;
   const process: Process = useMemo(() => ({ conversationId, flow: timeFlow, kernelCells, graph, whole, at, files: shown, every, setAt: onAt, holdView, showPath: path => pick(viewId(path)), holds: path => holdsOf(path, said, described, at) }), [described, conversationId, kernelCells, graph, whole, at, shown, every, said, holdView, onAt, timeFlow, pick]);
@@ -463,12 +477,12 @@ export function ProcessStudio({ client, snapshot, files, conversationId, notesTe
         {unavailable && <p role="status" className="inline-error">{requested.title} {at === null ? 'is unavailable in this layout. Check Files or reopen a closed view.' : 'has no available view at this point in the replay.'}</p>}
         {problem && <p className="inline-error" role="alert">{problem}</p>}
         {restoreProblem && <p className="inline-error" role="alert">{restoreProblem}</p>}
-        {replay ? <StudioReplay client={client} projectId={projectId} at={at} parts={replay}
+        {replay ? <StudioReplay client={client} projectId={projectId} at={at} nextMoment={nextMoment} parts={replay}
           problem={eventsProblem || notebook.problem || (notebook.omitted || incomplete ? 'Some Notebook records are unavailable.' : '')}
           pause={pause} pick={pick} jump={jump} close={() => { setChosen(null); setJump(undefined); }} />
         : composition ? <Workspace key={projectId + compositionId} {...workspace} composition={composition} snapshot={snapshot} client={client} openView={openView} presence={presence} presences={presences} arrange={at === null && !byTime} following={following || at !== null} empty={emptied} addView={reopenMenu} />
           : messages.length ? <div className="studio-flow" role="region" aria-label="Conversation progress">
-            {messages.map(message => <FlowMessage key={message.key} message={message} />)}
+            {messages.map(message => <FlowMessage key={message.key} message={message} working={workingNow && message === messages.at(-1)} />)}
           </div> : <div className="studio-empty"><span className="empty-symbol">{running ? <span className="pulse-dot large" aria-hidden="true" /> : <Icon name="layout" size={26} stroke={1.5} />}</span>
             <h2>{problem ? 'Work could not be read' : loading ? 'Reading the conversation…' : running ? (summary?.agent ?? 'The Agent') + ' is starting' : 'Nothing to show yet'}</h2>
             <p>{problem ? 'Earlier records are kept. This page will retry.' : running ? 'The data it reads, the code it writes, the commands it runs and the results they make appear here as it works.' : 'This conversation has not read or made any project files.'}</p></div>}

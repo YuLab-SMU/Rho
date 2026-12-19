@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { replayParts } from '../dist/studio-replay.js';
+import { replayParts, visitSummary } from '../dist/studio-replay.js';
 import { conversationMarks } from '../dist/timeline-events.js';
 
 const graph = { nodes: [], events: [] };
@@ -50,4 +50,30 @@ test('revisiting a path keeps its earlier capture in place and never borrows a l
   assert.equal(parts(7)[0].files[0].version, undefined);
   assert.equal(parts(25)[1].files[0].version.at, 10);
   assert.deepEqual(parts(null).map(p => p.files.map(f => [f.at, f.version.at])), [[[5, 10]], [[22, 30]]]);
+});
+
+test('a folded group keeps the operation, its objects and counts as parallel calls return', () => {
+  const read = { kind: 'command', code: 'cd project && rtk read README.md counts.tsv', status: 'Exit 0', title: 'cd project…' };
+  const lookup = { kind: 'command', title: 'mcp.example.resolve-library-id', status: 'running' };
+  for (let i = 0; i <= 3; i++) {
+    const uses = [read, ...Array.from({ length: 3 }, (_, j) => j < i ? { ...lookup, status: 'Finished' } : lookup)];
+    const { totals, lines } = visitSummary(uses);
+    assert.equal(totals.finished, 1 + i);
+    assert.equal(totals.running, 3 - i);
+    assert.deepEqual(lines.map(l => [l.title, l.count]), [['Read README.md, counts.tsv', 1], ['Example · Resolve library ID', 3]]);
+    assert.equal(lines[1].outcome, i === 3 ? 'finished' : 'running');
+  }
+});
+
+test('a failure stays visible through later successes and a missing result never counts as finished', () => {
+  const uses = ['Exit 2', 'Exit 0', 'Finished', 'running'].map((status, i) => ({ kind: 'command', title: 'task ' + i, status }));
+  const { lines, totals } = visitSummary(uses);
+  assert.deepEqual(lines.map(l => l.title), ['task 0', 'task 3']);
+  assert.equal(totals.failed, 1);
+  const failure = { ...uses[0], output: 'unknown option --short' };
+  assert.equal(visitSummary([failure]).lines[0].title, 'Output · unknown option --short');
+  assert.equal(visitSummary([{ ...failure, cut: true }]).lines[0].title, 'task 0');
+  assert.equal(visitSummary([{ kind: 'command', title: 'Unobserved' }]).totals.unknown, 1);
+  const cell = { kind: 'cell', title: '复核样本', number: 4, status: 'done' };
+  assert.equal(visitSummary([cell]).lines[0].title, '[4] 复核样本');
 });

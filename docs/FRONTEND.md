@@ -490,12 +490,18 @@ inspect what happened. The application gives those actions direct places:
   started in an empty Studio follows the work automatically.
   Each file keeps its place through edits. Commands and Notebook each appear once.
   Click a window title to fold it or drag its lower corner to change its height.
+  Folded Commands and Notebook show up to two activities and counts by
+  outcome. A running step or a problem can stay visible through later successes.
+  The ring on the left turns while work is in progress or a file is opening.
   A batch of similar files shares a window. Click the count to see the filenames
   or use the arrows to switch files. Inspect an output jumps to that file, even in
   a folded stack.
   In **Replay** with **By time**, each recorded message starts a new section.
   Notebook cells, commands and files appear under the update they followed.
   Open a cell to see its code. Output appears after the recorded finish.
+  Playback marks the next step before the first window appears. Pausing
+  leaves a still ring for work in progress at that moment. See the
+  [folded activity](records/VISUAL-REVIEW.md#folded-activity-in-studio) example.
   **Previous use** shows the last use from an earlier section in place.
   Escape returns to the current step. Scrolling in the stream pauses playback.
   A file preview shows the last capture available by that step or says when

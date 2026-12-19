@@ -1,7 +1,7 @@
 import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { BrowserClient } from '../src/browser.js';
-import type { ReplayPart, ReplayUse } from '../src/studio-replay.js';
-import { FlowMessage } from './studio-flow.js';
+import { visitSummary, recordedOutcome, type ReplayPart, type ReplayUse } from '../src/studio-replay.js';
+import { FlowMessage, VisitLines, VisitCounts } from './studio-flow.js';
 import { Snapshot } from './snapshot.js';
 import { studioViewId } from './process-context.js';
 import { clock } from './timeline-kinds.js';
@@ -10,7 +10,7 @@ import './studio-replay.css';
 
 interface Replay {
   client: BrowserClient; projectId: string;
-  at: number | null; parts: ReplayPart[]; problem: string;
+  at: number | null; nextMoment?: number; parts: ReplayPart[]; problem: string;
   jump?: { id: string; part?: string };
   pick: (id: string, part: string) => void; pause: () => void; close: () => void;
 }
@@ -29,7 +29,7 @@ function Detail({ use }: { use: ReplayUse }) {
 function RecordedStep({ use }: { use: ReplayUse }) {
   const [expanded, setExpanded] = useState(false);
   const id = useId();
-  const status = use.status && !['done', 'returned', 'Exit 0', 'Finished'].includes(use.status) ? use.status : '';
+  const status = recordedOutcome(use) === 'finished' ? '' : use.status;
   return <div className="visit-step">
     <button className="visit-open" aria-expanded={expanded} aria-controls={id} onClick={() => setExpanded(!expanded)}>
       {use.number != null ? <span className="visit-number">[{use.number}]</span> : <Icon name="prompt" size={13} />}
@@ -47,6 +47,7 @@ function Visits({ uses, previous }: { uses: ReplayUse[]; previous?: ReplayUse })
   const title = cells ? 'Notebook' : 'Commands';
   const [open, expand] = useState(cells);
   const history = previous && past;
+  const { lines, totals } = visitSummary(uses);
   const back = () => { setPast(null); toggle.current?.focus({ preventScroll: true }); };
   return <section className="visit-panel" aria-label={title} onBlur={e => {
     if (history && !e.currentTarget.contains(e.relatedTarget)) setPast(null);
@@ -54,8 +55,13 @@ function Visits({ uses, previous }: { uses: ReplayUse[]; previous?: ReplayUse })
     if (e.key === 'Escape' && history) { e.stopPropagation(); back(); }
   }}>
     <div className="visit-heading">
-      <button aria-expanded={open} aria-controls={id} onClick={() => { setPast(null); expand(!open); }}>
-        <Icon name="chevron" size={13} /><strong>{title}</strong><small>{count(uses.length, cells ? 'cell' : 'command')}</small>
+      <button className="visit-toggle" aria-expanded={open} aria-controls={id} onClick={() => { setPast(null); expand(!open); }}>
+        <span className="visit-caption">
+          <Icon name="chevron" size={13} /><strong>{title}</strong>
+          <small>{cells ? count(uses.length, 'cell') : uses.length}</small>
+          <VisitCounts totals={totals} open={open} />
+        </span>
+        {!open && <VisitLines lines={lines} />}
       </button>
       {previous && open && <button ref={toggle} className="visit-previous" aria-controls={id + '-past'} aria-expanded={!!history}
         onClick={e => {
@@ -79,14 +85,16 @@ function Visits({ uses, previous }: { uses: ReplayUse[]; previous?: ReplayUse })
   </section>;
 }
 
-function Part({ part, pick, selected, preview }: {
-  part: ReplayPart; pick: Replay['pick']; selected?: string; preview?: ReactNode;
+function Part({ part, pick, selected, preview, playing, latest }: {
+  part: ReplayPart; pick: Replay['pick']; selected?: string; preview?: ReactNode; playing: boolean; latest: boolean;
 }) {
   const cells = part.uses.filter(use => use.kind === 'cell');
   const commands = part.uses.filter(use => use.kind === 'command');
   const start = Math.min(part.uses[0]?.at ?? Infinity, part.files[0]?.at ?? Infinity);
   if (!Number.isFinite(start)) return null;
-  return <article className="flow-window visit" data-visit={part.key}>
+  const active = part.uses.some(use => use.status === 'running');
+  const activity = active ? (playing ? 'running' : 'paused') : latest && playing ? 'advancing' : undefined;
+  return <article className="flow-window visit" data-visit={part.key} data-activity={activity}>
     {stamp(start)}
     <div className="flow-card">
       {!!cells.length && <Visits uses={cells} previous={part.previousCell} />}
@@ -107,7 +115,7 @@ function Part({ part, pick, selected, preview }: {
 
 // Follow the newest entry, never the first occurrence of an editor. A manual
 // file selection may look back. Previous use stays inside the same card.
-export function StudioReplay({ client, projectId, at, parts, problem, pick, jump, close, pause }: Replay) {
+export function StudioReplay({ client, projectId, at, nextMoment, parts, problem, pick, jump, close, pause }: Replay) {
   const list = useRef<HTMLDivElement>(null);
   const owner = jump && parts.findLast(part => (!jump.part || jump.part === part.key) &&
     part.files.some(f => studioViewId(f.path) === jump.id));
@@ -125,7 +133,10 @@ export function StudioReplay({ client, projectId, at, parts, problem, pick, jump
     resize.observe(root);
     return () => resize.disconnect();
   }, []);
-  const size = parts.reduce((n, part) => n + part.uses.length + part.files.length, parts.length);
+  const latest = parts.at(-1);
+  const playing = at !== null && nextMoment !== undefined;
+  const arriving = playing && latest && !latest.uses.length && !latest.files.length;
+  const size = parts.reduce((n, part) => n + part.uses.length + part.files.length, parts.length + (arriving ? 1 : 0));
   useLayoutEffect(() => {
     const root = list.current;
     if (!root) return;
@@ -146,7 +157,7 @@ export function StudioReplay({ client, projectId, at, parts, problem, pick, jump
     onWheel={hold} onTouchMove={hold} onPointerDown={hold} onKeyDownCapture={hold}>
     {parts.map(part => <Fragment key={part.key}>
       {part.message && <FlowMessage message={part.message} />}
-      <Part part={part} pick={pick} selected={part === owner ? selected?.path : undefined}
+      <Part part={part} pick={pick} playing={playing} latest={part === latest} selected={part === owner ? selected?.path : undefined}
         preview={part === owner && selected && <div className="visit-inspect">
           <div><strong>{selected.path}</strong>
             <button className="icon-button" aria-label="Close preview" onClick={close}><Icon name="close" size={15} /></button>
@@ -158,6 +169,9 @@ export function StudioReplay({ client, projectId, at, parts, problem, pick, jump
           </> : <p role="status">No version of this file was kept by this step.</p>}
         </div>} />
     </Fragment>)}
+    {arriving && <div className="flow-window visit-next" data-activity="running">
+      {stamp(nextMoment)}<span>Next recorded step</span>
+    </div>}
     {problem && <p role="status">{problem}</p>}
   </div>;
 }

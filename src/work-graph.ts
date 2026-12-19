@@ -108,6 +108,9 @@ export interface GraphNode {
   // for, how it ended (its exit code when the Agent reported one), how long it ran and the
   // last lines it printed.
   command?: string; ran?: string; purpose?: string; operation?: string; tool?: string; outcome?: ActivityOutcome; end?: string | null; durationMs?: number | null; output?: { text: string; lines: number; cut: boolean };
+  // The receipt can arrive after the last activity update. Never use a
+  // turn's end or an estimated duration as a command completion.
+  finishedAt?: number;
   // A command typed in a project terminal: who typed it and what the terminal kept of it.
   terminal?: ConversationStep['terminal'];
   // A native permission request for this step that waits for the person.
@@ -203,6 +206,8 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
         const run: GraphNode = { id: 'r:' + turn.id + ':' + index, kind: 'run', title: shortCommand(displayCommand(command)), command: displayCommand(command), ran: command, ...(step.purpose ? { purpose: step.purpose } : {}), at: from, turn: turn.id, outcome: activity.outcome,
           end: commandEnd(step), durationMs: stepDuration(step), ...(step.output ? { output: { text: step.output.text, lines: step.output.lines, cut: step.output.cut } } : {}), ...(step.terminal ? { terminal: step.terminal } : {}), events: [] };
         if (step.operation) run.operation = step.operation;
+        const finish = time(step.outcomeAt) ?? time(step.at);
+        if (activity.outcome !== 'requested' && finish != null && finish > from) run.finishedAt = finish;
         if (command === 'a command' && step.tool) run.tool = step.tool;
         nodes.set(run.id, run);
         if (activity.step.id) byStep.set(activity.step.id, run.id);

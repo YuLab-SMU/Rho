@@ -101,6 +101,10 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     await pick.waitFor({ timeout: 15000 });
     const flow = page.getByRole('region', { name: 'Windows by first appearance' });
     await expect(flow.locator('.flow-message').filter({ hasText: 'Checking regional totals.' })).toBeVisible();
+    const liveCommands = flow.getByRole('region', { name: 'Commands', exact: true }).first();
+    await liveCommands.locator('.flow-title').click();
+    await expect(liveCommands.locator('.flow-brief')).toContainText('export.js');
+    await liveCommands.locator('.flow-title').click();
     const stack = flow.getByRole('button', { name: '12 TSV files', exact: true });
     await expect(stack).toBeVisible();
     await expect(flow.locator('.flow-window')).toHaveCount(2);
@@ -224,6 +228,11 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     await expect(byTime).toContainText('Checking regional totals.', { timeout: 15000 });
     await expect(byTime.locator('iframe')).toHaveCount(0);
     const latest = byTime.getByRole('region', { name: 'Commands', exact: true }).last();
+    await expect(latest.locator('.visit-brief')).toContainText(['panel.js']);
+    await expect(latest.locator('.visit-counts')).toContainText('finished');
+    await page.setViewportSize({ width: 680, height: 760 });
+    await expect.poll(() => byTime.evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
+    await page.setViewportSize({ width: 1400, height: 860 });
     await latest.getByRole('button', { name: /Commands/ }).click();
     const cursor = page.getByRole('slider', { name: 'Moment shown' });
     const before = await cursor.getAttribute('aria-valuenow');

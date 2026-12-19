@@ -5,6 +5,27 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Folded activity in Studio
+
+On 2026-12-18 the folded window in a person's screenshot said only
+“Commands 7 commands”. We opened the same completed conversation at
+20:59:09. Four commands had finished. Three Context7 library lookups
+were still open. Replay stepped over their finish times because the
+timeline used the starts of the calls.
+
+We included the recorded finishes and checked the same interval again.
+The folded card showed a read of the project files and three lookups.
+The running count fell from three at 20:59:09 to two at 20:59:11.
+At 20:59:12 all seven had finished. The ring rotated during playback
+and stopped on pause. Before the first command appeared, the next
+marker showed a time without revealing the command. Later, folding
+Notebook kept the titles of cells 15 and 16 visible.
+
+The first live browser check showed counts without the command text.
+After the fix, folding Commands showed the script name. That check used
+a controlled Agent in a disposable project. The completed conversation
+was read from its records without starting a new analysis.
+
 ## Returning to the Notebook in Replay
 
 On 2026-12-18 a person reported that Studio followed later work back to

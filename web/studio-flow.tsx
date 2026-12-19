@@ -1,4 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { visitSummary, type ReplayUse } from '../src/studio-replay.js';
 import type { StudioMessage } from '../src/studio-chapters.js';
 import { studioIds, type StudioFile, type StudioRow } from '../src/studio-layout.js';
 import { studioViewId } from './process-context.js';
@@ -16,6 +17,10 @@ interface WindowRow extends StudioRow {
 }
 export interface Flow {
   messages: StudioMessage[];
+  activity: { cell: ReplayUse[]; command: ReplayUse[] };
+  busy?: string;
+  working: boolean;
+  opening: (file: StudioFile) => boolean;
   following: boolean;
   rows: WindowRow[];
   jump?: { id: string };
@@ -103,22 +108,41 @@ export function StudioFlow({ flow, render, headerRef }: { flow: Flow; render: Ta
   return <div ref={root} className="studio-flow" role="region" aria-label="Windows by first appearance"
     onWheel={flow.pause} onTouchMove={flow.pause} onPointerDown={flow.pause} onKeyDownCapture={flow.pause}>
     {entries.map(row => 'at' in row
-      ? <FlowMessage key={'message:' + row.key} message={row} />
+      ? <FlowMessage key={'message:' + row.key} message={row} working={flow.working && lastKey === row.key && !flow.busy} />
       : <WindowCard key={row.key} {...{ row, flow, render, headerRef }} />)}
   </div>;
 }
 
-export function FlowMessage({ message }: { message: StudioMessage }) {
+export function FlowMessage({ message, working }: { message: StudioMessage; working?: boolean }) {
   const [open, setOpen] = useState(false);
   const words = Array.from(message.text.slice(0, 482));
   const long = words.length > 240;
-  return <article className="flow-message" data-prompt={message.prompt || undefined}>
+  return <article className="flow-message" data-activity={working ? 'running' : undefined} data-prompt={message.prompt || undefined}>
     <time dateTime={new Date(message.at).toISOString()}>{clock(message.at, true)}</time>
     <p><strong>{message.author}</strong>{inlineNodes(inlineMarkdown(open || !long ? message.text : words.slice(0, 240).join('') + '…'))}
       {long && <button type="button" className="text-button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Less' : 'More'}</button>}
     </p>
     {message.selection && <SelectedItems selection={message.selection} />}
   </article>;
+}
+
+type Summary = ReturnType<typeof visitSummary>;
+export function VisitCounts({ totals, open }: { totals: Summary['totals']; open: boolean }) {
+  return <span className="visit-counts">
+    {Object.entries(totals).map(([state, n]) => n > 0 && (state !== 'finished' || !open) &&
+      <span key={state} data-outcome={state}>{n} {state}</span>)}
+  </span>;
+}
+
+export function VisitLines({ lines }: { lines: Summary['lines'] }) {
+  return <>{lines.map(({ use, title, count, outcome }) =>
+    <span key={use.key} className="visit-brief" data-outcome={outcome}>
+      <Icon name={use.kind === 'cell' ? 'code' : use.code ? 'prompt' : 'tool'} size={14} />
+      <span title={use.title}>{title}</span>
+      {count > 1 && <small>×{count}</small>}
+      {outcome !== 'finished' && outcome !== 'running' && <small>{use.status || outcome}</small>}
+      <time dateTime={new Date(use.at).toISOString()}>{clock(use.at, true)}</time>
+    </span>)}</>;
 }
 
 function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Flow; render: TabRender; headerRef: HeaderRef }) {
@@ -139,6 +163,10 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
   const count = row.files.length, stack = count > 1;
   const index = row.file ? row.files.indexOf(row.file) : 0;
   const panel = !!row.file && isStudioPanel(row.file.path);
+  const uses = row.file ? undefined : row.id === studioIds.console ? flow.activity.command : flow.activity.cell;
+  const brief = row.folded && uses?.length ? visitSummary(uses) : undefined;
+  const opening = row.near && !row.folded && !ready && row.file && flow.opening(row.file);
+  const busy = opening || flow.busy === row.id || (flow.working && uses?.some(u => u.status === 'running'));
   const title = row.file?.title ?? (row.id === studioIds.console ? 'Commands' : 'Notebook');
   const pick = (file: StudioFile) => {
     if (list) button.current?.focus({ preventScroll: true });
@@ -146,7 +174,7 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
     flow.pick(studioViewId(file.path));
   };
   return <section ref={card} className="flow-window" data-row={row.key} data-stack={stack || undefined}
-    data-current={flow.jump?.id === row.id || undefined} aria-label={title}>
+    data-current={flow.jump?.id === row.id || undefined} data-activity={busy ? 'running' : undefined} aria-label={title}>
     <time dateTime={new Date(row.first).toISOString()} title={new Date(row.first).toLocaleString()}>{clock(row.first, true)}</time>
     <div className="flow-card">
       <div className="flow-heading">
@@ -155,6 +183,7 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
           <Icon name="chevron" size={13} />
           <span id={base + '-name'}>{ready ? render.title(row.id) : title}</span>
         </button>
+        {brief && <VisitCounts totals={brief.totals} open={false} />}
         {panel && <span className="flow-interactive"><Icon name="layout" size={13}/>Interactive</span>}
         {panel && ready && <div className="shell-header-slot" ref={headerRef('time:' + row.id)} />}
         {stack && <div className="flow-stack">
@@ -169,6 +198,7 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
           <button aria-label="Next file in stack" disabled={index + 1 === count} onClick={() => pick(row.files[index + 1]!)}><Icon name="chevron" size={14}/></button>
         </div>}
       </div>
+      {brief && <div className="flow-brief"><VisitLines lines={brief.lines} /></div>}
       {stack && list && <div id={base + '-files'} className="flow-files" onKeyDown={e => {
         if (e.key === 'Escape') { setList(false); button.current?.focus(); }
       }}>

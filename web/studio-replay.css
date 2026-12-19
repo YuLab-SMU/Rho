@@ -1,6 +1,6 @@
 .visit-stream { overflow-anchor: none; }
 .visit { font-size: 13px; line-height: 1.5; }
-.visit:last-child::after { background: var(--color-accent); }
+.visit:last-child:not([data-activity])::after { background: var(--color-accent); }
 .visit:last-child > .flow-card { border-color: color-mix(in srgb, var(--color-accent) 42%, var(--color-hairline)); }
 .visit .visit-panel + .visit-panel, .visit .visit-panel + .visit-files, .visit-step, .visit-inspect {
   border-top: 1px solid var(--color-hairline);
@@ -24,7 +24,13 @@
   width: 100%; gap: 8px; padding: 10px 13px; align-items: center;
 }
 .visit-open > svg, .visit-heading svg { color: var(--color-muted); }
-.visit-heading button:first-child[aria-expanded=true] svg, .visit-open[aria-expanded=true] > svg:last-child { transform: rotate(90deg); }
+.visit-toggle[aria-expanded=true] .visit-caption > svg, .visit-open[aria-expanded=true] > svg:last-child { transform: rotate(90deg); }
+.visit-heading .visit-toggle {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; flex: 1 1 auto; min-width: 0; width: 0;
+}
+.visit-caption { display: flex; align-items: center; gap: 3px 8px; min-width: 0; flex-wrap: wrap; }
+.visit-caption > svg { transition: transform var(--dur-fast); }
+.visit-next { font-size: 12px; line-height: 40px; color: var(--color-muted); }
 .visit-number { font: 12px ui-monospace, monospace; color: var(--color-accent-strong); }
 .visit-purpose { overflow-wrap: anywhere; }
 .visit-open[aria-expanded=true] .visit-purpose { font-weight: 600; }
@@ -58,6 +64,9 @@
 .visit-inspect table { white-space: nowrap; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .visit-inspect :is(td, th) { padding: 5px 9px; text-align: left; border: 1px solid var(--color-hairline); }
 @container flow (width < 490px) {
+  .visit-heading .visit-toggle { width: 100%; }
+  .visit-counts { column-gap: 4px; }
+  .visit-counts > span + span::before { margin-right: 4px; }
   .visit-open { grid-template-columns: 28px minmax(0, 1fr) 14px; padding: 9px; gap: 4px 6px; align-items: baseline; }
   .visit-open time { grid-column: 2; grid-row: 2; }
   .visit-open > svg:last-child { grid-column: 3; grid-row: 1; align-self: center; }

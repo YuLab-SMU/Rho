@@ -70,6 +70,9 @@ test('a replay cuts the record at one moment: later steps, versions and changes 
   const then = turnAt(turn, ms(20));
   assert.equal(then.state, 'running'); assert.equal(then.endedAt, null);
   assert.deepEqual(then.steps.map(s => s.id ?? s.text.slice(0, 3)), ['a', 'b', 'c', 'API', 'Now', 'd', 'e']);
+  const finishes = item => graphOf([item]).nodes.filter(n => n.kind === 'run' && n.at === ms(16)).map(n => n.finishedAt);
+  assert.deepEqual(finishes(then), [undefined], 'a pending action has no invented end');
+  assert.deepEqual(finishes(turn), [ms(24)], 'a command can finish between two other actions');
   const running = then.steps.at(-1);
   assert.equal(running.outcome, 'requested'); assert.equal(running.exitCode, undefined); assert.equal(running.output, undefined);
   assert.deepEqual(then.evidence.records.map(r => r.key), ['d'], 'only versions kept by then');
