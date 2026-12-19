@@ -3,7 +3,15 @@ import assert from 'node:assert/strict';
 import { buildWorkGraph } from '../dist/work-graph.js';
 import { turnAt, turnsAt } from '../dist/replay.js';
 import { chapters, studioMessages } from '../dist/studio-chapters.js';
+import { fileStacks } from '../dist/shell-layout.js';
 import { studioAt, studioFiles, studioIds, studioMerge, studioRows, studioTree } from '../dist/studio-layout.js';
+
+test('file stacks keep folder, extension and view identity, including separated siblings', () => {
+  const files = ['a/1.csv', 'b/1.csv', 'a/tab.tsv', 'a/2.CSV', 'a/1.csv', 'a/a.rho.html', 'a/b.rho.html', 'Notebook', 'Files'];
+  const groups = fileStacks(files.map((_, i) => i), i => files[i]);
+  assert.deepEqual(groups.map(g => g.items), [[0, 3, 4], [1], [2], [5], [6], [7], [8]]);
+  assert.equal(groups[0].suffix, 'csv');
+});
 
 const root = '/work/project';
 const kindOf = path => /\.py$/.test(path) ? 'code' : /\.png$/.test(path) ? 'figures' : /^results\//.test(path) ? 'results' : /\.csv$/.test(path) ? 'data' : /\.md$/.test(path) ? 'notes' : null;

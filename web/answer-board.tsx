@@ -4,7 +4,9 @@ import { ExploreIn } from './explore-in.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { buildWorkGraph, foldVersions, type GraphNode, type WorkGraph } from '../src/work-graph.js';
-import { boardThreads, commandGist, type BoardItem } from '../src/answer-board.js';
+import { StackPicker } from './file-stack.js';
+import { fileStacks } from '../src/shell-layout.js';
+import { answerBoard, boardLimits, boardThreads, commandGist, type BoardItem } from '../src/answer-board.js';
 import { askText, askedAbout, type Asking } from '../src/asking.js';
 import { agentTurnLimit, durationText } from '../src/conversation-presentation.js';
 import { useTurns } from './work-turns.js';
@@ -178,18 +180,20 @@ function Said({ text }: { text: string }) {
   return <>{text.split('`').map((part, i) => i % 2 ? <code key={i}>{part}</code> : part)}</>;
 }
 
-function Item({ client, snapshot, item, onPath, onExplore, said, span, ask, holds }: { client: BrowserClient; snapshot: WorkspaceSnapshot; item: BoardItem; onPath: (path: string) => void; onExplore?: (path: string, language: Language) => void; said?: string; span?: number; ask?: { open: boolean; toggle: () => void; box: React.ReactNode };
+function Item({ client, snapshot, item, onPath, onExplore, said, span, ask, holds, stack }: { stack?: React.ReactNode; client: BrowserClient; snapshot: WorkspaceSnapshot; item: BoardItem; onPath: (path: string) => void; onExplore?: (path: string, language: Language) => void; said?: string; span?: number; ask?: { open: boolean; toggle: () => void; box: React.ReactNode };
   // What the file holds: the notes' words, else a model's sentence, else facts read from it.
   holds?: Holds }) {
   const { node, role } = item;
   const figure = node.category === 'figures', table = /\.(csv|tsv)$/i.test(node.path ?? '');
-  const body = role === 'run' ? null : figure ? <Figure client={client} snapshot={snapshot} node={node} />
+  const pdf = /\.pdf$/i.test(node.path ?? '');
+  const body = role === 'run' || pdf ? null : figure ? <Figure client={client} snapshot={snapshot} node={node} />
     : table && (role === 'primary' || role === 'supporting') ? <Table client={client} snapshot={snapshot} node={node} rows={role === 'primary' ? 12 : 5} onOpen={node.path ? () => onPath(node.path!) : undefined} />
     : role === 'method' ? <Method client={client} snapshot={snapshot} node={node} />
     : (role === 'primary' || role === 'supporting') && /\.(json|txt|md|ya?ml|log)$/i.test(node.path ?? '') ? <Text client={client} snapshot={snapshot} node={node} lines={role === 'primary' ? 16 : 8} /> : null;
   if (role === 'run') return <div className="board-item role-run"><Run node={node} /><small className="board-why"><Said text={item.why} /></small></div>;
   return <article className={'board-item role-' + role + (span ? ' span-' + span : '') + (ask?.open ? ' asking' : '')}>
-    <header><div className="board-item-title"><button className="board-name" title={'Show ' + node.path} onClick={() => onPath(node.path!)}><Icon name={pathIcon(node.path!)} size={15} stroke={1.7} /><strong>{node.title}</strong></button>
+    <header><div className="board-item-title"><button className="board-name" title={'Show ' + node.path} onClick={() => onPath(node.path!)}><Icon name={pdf ? 'document' : pathIcon(node.path!)} size={15} stroke={1.7} /><strong>{node.title}</strong></button>
+      {stack}
       <span className="board-item-actions">{ask && <button className="text-button board-ask-button" aria-expanded={ask.open} onClick={ask.toggle}>Ask</button>}
       {onExplore && explorableTable(node.path) && canExplore(snapshot) && <ExploreIn languages={['r', 'python']} title={l => `Open ${node.title} in Studio with the Notebook beside it, loaded into the ${languageNames[l]} session as a new value`} onExplore={l => onExplore(node.path!, l)} />}</span></div>
       {holds && <HoldsText className="board-holds" holds={holds} />}
@@ -366,7 +370,8 @@ function TurnSwitcher({ threads, shownId, graph, onChoose }: { threads: ReturnTy
   </div>;
 }
 
-export function AnswerBoard({ client, snapshot, files, notesText = '', onConversation, onPath, onExplore, onConsole, onGraph, onAsked }: {
+export function AnswerBoard({ client, snapshot, files, notesText = '', onConversation, onPath, onExplore, onConsole, onGraph, onAsked, onInspect }: {
+  onInspect?: (conversationId: string, path?: string) => void;
   client: BrowserClient; snapshot: WorkspaceSnapshot; files: ProjectFiles; notesText?: string; onExplore?: (path: string, language: Language) => void;
   onConversation: (conversationId: string) => void; onPath: (path: string) => void; onConsole: (turn?: string) => void; onGraph: () => void;
   // After a question is sent: show the conversation where the Agent answers it.
@@ -381,7 +386,11 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   // The newest answer is shown, and a new one takes its place, unless the person chose another.
   const [chosen, setChosen] = useState<string | null>(null);
   const thread = (chosen && threads.find(t => t.turn.id === chosen)) || threads[0];
-  const shown = thread?.turn, board = thread?.board, followUps = thread?.followUps ?? [];
+  const shown = thread?.turn, followUps = thread?.followUps ?? [];
+  const [fronts, setFronts] = useState<Record<string, string>>({});
+  // Apply the card limit after grouping. Only the front file reads a preview.
+  const board = useMemo(() => thread?.board.omitted.supporting
+    ? answerBoard(graph, thread.turn.id, { ...boardLimits, supporting: Infinity }) : thread?.board, [thread, graph]);
   // What the person is asking about: a key for where its box shows, and the request identity
   // for the words they are sending.
   const [asking, setAsking] = useState<{ key: string; about: Asking } | null>(null);
@@ -444,12 +453,16 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   // A question asked since that the Agent is answering now, named where the eye starts.
   const running = followUps.find(t => t.running), askingNow = running ? { id: running.id, title: clip(askedAbout(graph.nodes.find(n => n.id === 'q:' + running.id)?.text ?? '').question.split('\n')[0]!, 60) } : null;
   const results = [primary, ...supporting].filter(Boolean) as BoardItem[];
+  const grouped = fileStacks(results, i => i.node.path);
+  const cards = grouped.slice(0, boardLimits.supporting + Number(!!primary));
+  const omitted = results.length - cards.reduce((n, g) => n + g.items.length, 0);
+  const beside = cards.length - Number(!!primary);
   const holds = (item: BoardItem) => item.node.path ? meaning.holds(item.node.path) : undefined;
   const section = meaning.meanings.find(m => m.conversationId === conversationId);
   const choices = section?.statements.filter(s => s.kind === 'choice') ?? [];
   const said = results.length > 1 && results.every(i => i.why === results[0].why) ? results[0].why : undefined;
   // Results past the two beside the leading one go three to a row; a last row of one or two is shared out.
-  const below = primary ? Math.max(0, supporting.length - 2) : supporting.length, tail = below % 3;
+  const below = primary ? Math.max(0, beside - 2) : beside, tail = below % 3;
   const title = section?.title || snapshot.conversations?.find(c => c.conversationId === shown.conversationId)?.agentTitle;
   const boardEyebrow = shown.running ? 'Working on answer' : chosen && chosen !== threads[0]?.turn.id ? 'Recorded answer' : 'Latest answer';
   return <section className="project-section answer-board" aria-labelledby="board-title">
@@ -463,7 +476,11 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
           {askingNow && <> · <button className="text-button board-live" onClick={() => document.getElementById('board-follow-' + askingNow.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}>Answering “{askingNow.title}”</button></>}</p>
       </div>
       <div className="board-actions">
-        {threads.length > 1 && <TurnSwitcher threads={threads} shownId={shown.id} graph={graph} onChoose={setChosen} />}
+        {threads.length > 1 && <TurnSwitcher threads={threads} shownId={shown.id} graph={graph} onChoose={id => {
+          setChosen(id);
+          const turn = threads.find(t => t.turn.id === id)?.turn;
+          if (turn) onInspect?.(turn.conversationId);
+        }} />}
         <button className="small-button board-conv-btn" onClick={() => onConversation(shown.conversationId)}><Icon name="chat" size={13} /><span>Conversation</span></button>
       </div>
     </header>
@@ -477,11 +494,22 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
     {(primary || supporting.length > 0) && <div className="board-results-block">
       {/* How the results came about, said once when it is the same for all of them. */}
       <p className="board-results-why"><strong>Results</strong>{said && <> · <Said text={said} /></>}</p>
-      <div className={'board-results beside-' + Math.min(supporting.length, 2)}>
-        {primary && <Item client={client} snapshot={snapshot} item={primary} onPath={openPath} onExplore={explorePath} said={said} holds={holds(primary)} ask={shown.running || external ? undefined : askFor(primary)} />}
-        {supporting.map((item, i) => <Item key={item.node.id} client={client} snapshot={snapshot} item={item} onPath={openPath} onExplore={explorePath} said={said} holds={holds(item)} span={i >= supporting.length - tail ? 6 / tail : undefined} ask={shown.running || external ? undefined : askFor(item)} />)}
+      <div className={'board-results beside-' + Math.min(beside, 2)}>
+        {cards.map(({ items, suffix }, i) => {
+          const first = items[0], key = shown.id + '/' + first.node.id;
+          const item = items.find(x => x.node.id === fronts[key]) ?? first;
+          const stack = items.length > 1 && <StackPicker suffix={suffix} value={item.node.id}
+            files={items.map(x => ({ id: x.node.id, label: x.node.title }))}
+            pick={id => {
+              setFronts(prev => ({ ...prev, [key]: id }));
+              onInspect?.(conversationId, items.find(x => x.node.id === id)?.node.path);
+            }}/>;
+          return <Item key={key} client={client} snapshot={snapshot} item={{ ...item, role: first.role }}
+            stack={stack} onPath={openPath} onExplore={explorePath} said={said} holds={holds(item)}
+            span={i >= cards.length - tail ? 6 / tail : undefined} ask={shown.running || external ? undefined : askFor(item)} />;
+        })}
       </div>
-      {more('supporting')}
+      {omitted > 0 && <small className="board-more">{omitted} more in Files</small>}
     </div>}
     {(method.length > 0 || runs.length > 0 || inputs.length > 0 || reports.length > 0 || board.otherCommands > 0) && <div className="board-how">
       {method.length > 0 && <div className="board-row"><span className="board-label">Method</span><div className="board-cells">{method.map(item => <Item key={item.node.id} client={client} snapshot={snapshot} item={item} onPath={openPath} holds={holds(item)} ask={shown.running || external ? undefined : askFor(item)} />)}</div></div>}

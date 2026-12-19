@@ -1,0 +1,16 @@
+label.file-stack {
+  display: inline-flex; flex-direction: row; flex: none; align-items: center; align-self: center; gap: 5px;
+  position: relative; padding: 4px 7px; border-radius: 6px; line-height: 16px;
+  color: var(--color-accent-strong); background: var(--color-accent-soft);
+  font-size: 12px; font-weight: 550; white-space: nowrap; cursor: pointer;
+}
+.file-stack > svg:last-of-type { transform: rotate(90deg); }
+.file-stack > select {
+  position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+  margin: 0; min-width: 0; padding: 0; font: inherit;
+}
+.file-stack:is(:hover,:focus-within) { outline: 1px solid var(--color-accent); }
+.shell-tab > .file-stack { margin-right: 8px; padding: 3px 5px; gap: 2px; font-size: 11px; }
+.shell-tab[data-closable]:has(> .file-stack) > [role=tab][aria-selected=true] { padding-right: 6px; }
+.shell-tab[data-closable]:has(> [aria-selected=true]) > .file-stack { margin-right: 30px; }
+.shell-tab:has(> .file-stack) { min-width: min(164px, 100%); }

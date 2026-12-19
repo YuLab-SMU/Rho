@@ -5,6 +5,36 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Opening the same windows
+
+On 2026-12-19 we opened a copy of a completed conversation on a separate
+local service. The conversation had 28 outputs and no manual workspace.
+Choosing it in the sidebar showed the work. **Open Workspace** on Overview
+opened an empty space. That button always looked for a manual layout.
+
+The button now resumes the selected work. We chose `top20.tsv` from 21 TSVs
+on the answer board and opened the workspace. The file appeared in the
+step where it first opened. In Studio, the first implementation listed only
+the three tables already loaded. The tab now lists all 21 in the same folder
+and role. We chose `samples.tsv` and returned to its five-file batch by time.
+Replay lists the files per step. A step without a retained copy of
+`top20.tsv` reported that gap. A PDF now opens from its name on the board
+without the broken image thumbnail.
+
+After a split was saved, selecting an output outside the original pane
+limit gave an unavailable message. Selecting it now opens a temporary
+view. We saw both tables on returning to the split. In a separate manual
+workspace we stacked three tables beside a PDF, moved one table into its
+own pane, switched layouts twice and checked the two visible tables.
+At 390 px wide the picker and both layout controls remained in reach.
+
+[The conversation check](../../test/studio-follow.test.mjs) also selects
+a file in Replay without moving the clock. [The ordinary workspace
+check](../../test/studio-notes.test.mjs) switches images, types in an
+editor, switches layouts and undoes the edit. The saved nodes and layout
+version stayed unchanged. These are browser observations on copies.
+They do not measure how quickly someone finds the controls.
+
 ## Reading an answer and marking its files
 
 On 2026-12-18 we opened the last reply at 21:22:55 in the same completed

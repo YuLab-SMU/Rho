@@ -53,8 +53,9 @@
 .visit-earlier { padding: 10px 14px 6px; justify-content: space-between; }
 .visit-overlay strong { display: block; margin: 0 14px 10px; }
 .visit-files { padding: 8px 14px; }
-.visit-files select { min-width: 0; max-width: 62%; width: 152px; font: inherit; color: var(--color-ink); padding: 4px; }
-.visit-files > span { margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visit-files .text-button { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.visit-files > time { margin-left: auto; }
+.visit-files + .visit-files { padding-top: 2px; }
 .visit-inspect { padding: 12px 14px; overflow-wrap: anywhere; }
 .visit-inspect > div:first-child { display: flex; align-items: center; justify-content: space-between; }
 .visit-inspect .snapshot-view { max-height: 52vh; overflow: auto; overscroll-behavior: contain; }

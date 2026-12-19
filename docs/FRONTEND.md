@@ -484,7 +484,11 @@ inspect what happened. The application gives those actions direct places:
   conditions, and the Agent's edits arrive through the file. The notes are read only
   when the project has sessions or the panel shows them; below 768 px they are a sheet
   over the page. The notes take no place in a conversation's Studio layout.
-  With no saved arrangement, **By time** shows live windows in order of first appearance.
+  On Overview, **Open Workspace** resumes a conversation selected in the
+  panel or on the answer board. A file picked in a result stack opens with
+  that conversation. Use **New workspace** for a blank layout.
+
+  **By time** shows conversation windows in order of first appearance.
   The person's request and the Agent's own updates appear between windows.
   Expand a selection to see what went with a message. A new conversation
   started in an empty Studio follows the work automatically.
@@ -495,7 +499,16 @@ inspect what happened. The application gives those actions direct places:
   The ring on the left turns while work is in progress or a file is opening.
   A batch of similar files shares a window. Click the count to see the filenames
   or use the arrows to switch files. Inspect an output jumps to that file, even in
-  a folded stack.
+  a folded stack. Studio groups files with the same extension in the same
+  folder and pane. The count on a tab opens its list. Separate panes can
+  show different members side by side. In Replay, files are grouped within
+  each step.
+
+  Ordinary workspaces also offer **By time** and **Studio**. They start
+  with the saved window order and append windows opened in this session.
+  The numbers are positions. Opening timestamps are unavailable. Switching
+  layouts keeps the editor and its undo history and leaves saved splits
+  intact. See [the browser check](records/VISUAL-REVIEW.md#opening-the-same-windows).
 
   A completed turn ending in text shows the full **Answer**. A leading
   illustration can sit beside the next section when space allows. File links
@@ -535,7 +548,7 @@ inspect what happened. The application gives those actions direct places:
   stays in the list without assuming the page still matches.
   See [the browser check](records/VISUAL-REVIEW.md#reading-an-answer-and-marking-its-files).
 
-  **Tabs** uses one pane. **Split** groups the work by role,
+  **Tabs** uses one pane before the first saved arrangement. **Studio** groups the work by role,
   with the inputs, script, Notebook and Commands beside figures, tables and reports.
   Each role has a limit in these layouts (`studioLimits`). A stage under 1100 px
   wide (`studioWidths`) or 700 px high uses rows for the split.
@@ -544,14 +557,15 @@ inspect what happened. The application gives those actions direct places:
   The parts of the work sit in a chip in the Studio bar, named by the Agent's own words
   between steps or by what the steps did, with rounds of editing and running; time runs
   down the stage's right edge beside the Agent panel, long pauses folded, with the cells and
-  commands its Agent and the person ran since it began. In Tabs and Split,
+  commands its Agent and the person ran since it began. In Tabs and Studio,
   a moment at one of them brings its view forward. Choosing a
   moment there, a part, or another version replays it: the views, the commands, the
   part and the conversation in the Agent panel all show the record as it stood then, to
   the second, and a text file shows its version kept then, read only, or says that none was kept.
-  Arranging views from Tabs or Split saves the layout as `conversation-<id>`.
+  Arranging views from Tabs or Studio saves the layout as `conversation-<id>`.
   Later files join their role's place and
-  files the person closed stay closed. A moment replayed still shows every view the work
+  files the person closed stay closed. Selecting a specific output outside
+  the saved panes opens it temporarily. A moment replayed still shows every view the work
   had then, also those closed. With every view closed, Lay out the work again lays them out
   by role once more, and each group's + lists the work's closed views to open one there.
   Studio opens on the work going on now, else the

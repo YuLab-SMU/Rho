@@ -30,8 +30,10 @@
 .flow-excerpt { max-height: 8.25em; overflow: hidden; mask-image: linear-gradient(black 75%, transparent); }
 .flow-words .text-button { font-size: 12px; }
 .flow-message:not([data-prompt], [data-activity])::after { background: var(--color-accent); }
-.flow-window[data-stack] { margin-bottom: 26px; }
-:is(.flow-window, .flow-message) > time {
+.flow-window[data-stack] { margin-bottom: 30px; }
+.flow-position { width: 52px; text-align: right; }
+.flow-window:has(.flow-position) .flow-title { flex: 1; justify-content: flex-start; }
+:is(.flow-window, .flow-message) > :is(time,.flow-position) {
   position: absolute; left: 0; top: 12px; line-height: 16px;
   font-size: 11px; color: var(--color-muted); font-variant-numeric: tabular-nums;
 }
@@ -39,7 +41,7 @@
   content: ''; position: absolute; top: 20px; bottom: -38px; left: 66px;
   border-left: 1px solid var(--color-hairline-strong);
 }
-.flow-window[data-stack]::before { bottom: -46px; }
+.flow-window[data-stack]::before { bottom: -50px; }
 :is(.flow-window, .flow-message)::after {
   content: ''; position: absolute; top: 16px; left: 62px; width: 9px; height: 9px;
   background: var(--color-meta); border-radius: 50%; box-shadow: 0 0 0 3px var(--color-surface-subtle);
@@ -52,7 +54,9 @@
 .flow-card { position: relative; }
 .flow-window[data-current] .flow-card { border-color: color-mix(in srgb, var(--color-accent) 58%, var(--color-hairline)); }
 .flow-window[data-stack] .flow-card::before, .flow-window[data-stack] .flow-card::after {
-  content: ''; position: absolute; inset: 14px 8px -6px; z-index: -1; pointer-events: none;
+  content: ''; position: absolute; inset: 14px 9px -6px; z-index: -1;
+  border-color: color-mix(in srgb, var(--color-accent) 24%, var(--color-hairline));
+  background: color-mix(in srgb, var(--color-accent) 6%, var(--color-surface)); pointer-events: none;
 }
 .flow-window[data-stack] .flow-card::before { inset: 20px 16px -11px; z-index: -2; }
 .flow-heading, .flow-title, .flow-title > span, .flow-stack, .flow-stack button {
@@ -95,7 +99,7 @@
 @container flow (width < 660px) {
   :is(.flow-window, .flow-message) { padding-left: 0; }
   :is(.flow-window, .flow-message)::before, :is(.flow-window, .flow-message)::after { display: none; }
-  :is(.flow-window, .flow-message) > time { position: static; display: block; margin: 0 0 4px 4px; }
+  :is(.flow-window, .flow-message) > :is(time,.flow-position) { position: static; display: block; margin: 0 0 4px 4px; }
 }
 @container flow (width < 420px) {
   .flow-heading { flex-wrap: wrap; }

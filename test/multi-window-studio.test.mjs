@@ -424,6 +424,12 @@ test('Files reopens a shared document in the requesting window and keeps one buf
     const open = (page, name) => page.locator('.files-row[title="' + name + '"]').click();
     const tab = (page, name) => page.locator('[role="tab"][title="' + name + '"]');
     const heading = (page, title) => page.getByRole('heading', { name: title, exact: true }).waitFor();
+    const selectNote = async page => {
+      const stack = page.getByLabel('2 MD files', { exact: true });
+      if (await stack.count()) await stack.selectOption({ label: note });
+      else await tab(page, note).click();
+      await tab(page, note).waitFor();
+    };
     const closeNote = async page => {
       await page.locator('button[title="Close ' + note + '"]').click();
       await tab(page, note).waitFor({ state: 'detached' });
@@ -454,7 +460,7 @@ test('Files reopens a shared document in the requesting window and keeps one buf
     await files.locator('.cm-content:visible').filter({ hasText: 'value <- 123' }).waitFor();
     await open(files, '初稿.md');
     await heading(files, 'First draft');
-    await tab(files, note).click();
+    await selectNote(files);
     await heading(files, '今日记录');
     await open(files, '初稿.md');
     await heading(files, 'First draft');
@@ -486,7 +492,7 @@ test('Files reopens a shared document in the requesting window and keeps one buf
 
     await files.getByText('Dock all back', { exact: true }).click();
     await main.locator('[data-rho-companion-strip="true"]').waitFor({ state: 'hidden' });
-    await tab(main, note).click();
+    await selectNote(main);
     await heading(main, '今日记录');
     assert.equal(await tab(main, note).count(), 1);
     const detached = await popOut(note);

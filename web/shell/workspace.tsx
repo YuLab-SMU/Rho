@@ -12,6 +12,7 @@ import { useImeGuard } from '../platform.js';
 import { ProviderMark } from '../brand-marks.js';
 import type { ViewAgentPresence } from '../../src/studio-agents.js';
 import { registry } from '../registry.js';
+import { useWindowLayout } from './window-layout.js';
 import { StudioFlow } from '../studio-flow.js';
 import { useStudioMotion } from './studio-motion.js';
 import { useLive } from './live.js';
@@ -231,7 +232,13 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const [maximized, setMaximized] = useState<string | null>(null);
   const alone = !narrow && groups.length > 1 ? groups.find(g => g.id === maximized) ?? null : null;
   useEffect(() => { if (alone && focused && !alone.views.includes(focused)) setMaximized(null); }, [focused]);
-  const visible = process?.flow ? process.flow.rows.filter(r => r.near && !r.folded && byId.has(r.id)).map(r => r.id)
+  const selectWindow = (id: string) => {
+    if (id !== focused) onPersonMoved?.();
+    process?.holdView?.(id);
+    show(id);
+  };
+  const { flow, tabGroup, toolbar } = useWindowLayout(layout, snapshot, order, focused, selectWindow, process, windowMode === 'primary');
+  const visible = flow ? flow.rows.filter(r => r.near && !r.folded && byId.has(r.id)).map(r => r.id)
     : narrow ? (focused ? [focused] : []) : alone ? [shown(alone)] : groups.map(shown);
   // Divider positions the person set in this tab, until the owner's layout changes.
   const [weights, setWeights] = useState<{ version: number; values: Record<string, number[]> }>({ version: layout.version, values: {} });
@@ -955,7 +962,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     if (!ref) { ref = element => setHeaders(h => h[group] === element ? h : { ...h, [group]: element }); headerRefs.current.set(group, ref); }
     return ref;
   }, []);
-  const headerOf = (id: string) => process?.flow ? headers['time:' + id] ?? null : narrow ? headers['narrow'] ?? null : headers[groupOf(root, id)?.id ?? ''] ?? null;
+  const headerOf = (id: string) => flow ? headers['time:' + id] ?? null : narrow ? headers['narrow'] ?? null : headers[groupOf(root, id)?.id ?? ''] ?? null;
   // Each view's own controls live in one element of their own, moved into its group's header
   // while it shows, so two owners never share or reorder one slot.
   const ownHeaders = useRef(new Map<string, HTMLDivElement>());
@@ -973,7 +980,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     }
   });
   // Flow animates new windows in place. Scrolling past one isn't a tab switch.
-  useStudioMotion(stage, order, visible, narrow, !!drag?.dragging || !!process?.flow);
+  useStudioMotion(stage, order, visible, narrow, !!drag?.dragging || !!flow);
   const body = (id: string): ReactNode => {
     const view = byId.get(id)!, isVisible = visible.includes(id);
     if (view.component === runtimeExtensionComponent) return <RuntimeExtensionView client={client} projectId={snapshot.project.id} view={view} />;
@@ -1138,8 +1145,13 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const primaryGroupId = groups[0]?.id ?? null;
   const groupName = (id: string) => groups.length === 1 ? 'Views' : `Views ${groups.findIndex(g => g.id === id) + 1} of ${groups.length}`;
   const firstTitle = (region: Region): string => { const id = region.kind === 'tabs' ? shown(region) : viewOrder(region)[0]; return id ? title(byId.get(id)!) : 'view'; };
-  const draw = (region: Region): ReactNode => region.kind === 'tabs'
-    ? <TabGroup key={region.id} group={region} name={groupName(region.id)} selected={shown(region)} onSelect={id => { if (id !== shown(region)) onPersonMoved?.(); process?.holdView?.(id); show(id); }} onHeader={headerRef(region.id)} render={render} drag={drag} tools={toolsFor(region)} ghostTabs={region.id === primaryGroupId ? upcomingGhostTabs : undefined} />
+  const drawTabs = (region: Tabs) => {
+    const selected = shown(region), { tabs, picker } = tabGroup(region.views, selected);
+    return <TabGroup key={region.id} group={{ ...region, views: tabs }} name={groupName(region.id)} selected={selected}
+      onSelect={selectWindow} onHeader={headerRef(region.id)} render={{ ...render, picker }}
+      drag={drag} tools={toolsFor(region)} ghostTabs={region.id === primaryGroupId ? upcomingGhostTabs : undefined} />;
+  };
+  const draw = (region: Region): ReactNode => region.kind === 'tabs' ? drawTabs(region)
     : <Split key={region.id} region={region} weights={own[region.id] ?? region.weights} onResize={values => resized(region.id, values)}
       label={i => `Resize ${firstTitle(region.children[i - 1])} and ${firstTitle(region.children[i])}`}>{region.children.map(draw)}</Split>;
   // The focused view's layout commands, offered in the command palette.
@@ -1206,12 +1218,13 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     narrowEditInput.current = null;
     if (value) commitTabRename(id, value);
   }
+  const narrowTabs = tabGroup(narrow ? order : [], focused);
   function moveNarrow(event: KeyboardEvent<HTMLDivElement>) {
     if (narrowEditingId) return;
-    const index = order.indexOf(focused), count = order.length;
+    const index = narrowTabs.tabs.indexOf(focused), count = narrowTabs.tabs.length;
     const next = { ArrowRight: (index + 1) % count, ArrowLeft: (index - 1 + count) % count, Home: 0, End: count - 1 }[event.key];
     if (next === undefined) return;
-    event.preventDefault(); show(order[next]); event.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')[next]?.focus();
+    event.preventDefault(); selectWindow(narrowTabs.tabs[next]); event.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')[next]?.focus();
   }
   const focusObject = live.screen?.views.find(v => v.id === focused)?.object ?? null;
   const toggleEvidence = () => { setEvidence(v => !v); onShowAgent?.(); live.act({ kind: 'reveal', target: evidence ? null : live.screen?.agent?.object ?? 'workspace' }); };
@@ -1231,7 +1244,8 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       </div>
     )}
     <Digest live={live} />
-    {crowded && canSplit && <div className="shell-reading">
+    {toolbar}
+    {!flow && crowded && canSplit && <div className="shell-reading">
       <strong>{focused && title(byId.get(focused)!)}</strong>
       <div role="group" aria-label="Workspace layout">
         <button aria-pressed={narrow} onClick={() => setSplitChoice('')}>Tabs</button>
@@ -1241,7 +1255,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     <DndContext sensors={sensors} onDragStart={onDndStart} onDragMove={onDndMove} onDragEnd={onDndEnd} onDragCancel={onDndCancel}>
     <div ref={stage} className="shell-stage rho-grid-surface" onKeyDownCapture={event => { live.hold(focused); if (!event.metaKey && !event.ctrlKey && event.key.length === 1) onPersonMoved?.(); }} onCompositionStartCapture={() => live.hold(focused)}>
       {contextTarget && feedbackContextActive && feedbackSource && feedbackAllowed && feedbackEntry && snapshot.feedback?.draftDocumentId && createPortal(feedbackLimit ? <section className="unavailable" role="status"><h3>Close a view before opening feedback</h3><p>Existing views and input are kept within this layout's view limit.</p></section> : <feedbackEntry.View key={[snapshot.project.id, snapshot.feedback.taskId, feedbackSource, principalId].join(':')} viewId={'feedback:' + feedbackSource} view={{ id: 'feedback:' + feedbackSource, component: feedbackEntry.component, version: feedbackEntry.componentVersion, props: { title: 'Your question', taskId: snapshot.feedback.taskId, sourceSelectionScope: byId.get(feedbackSource) ? selectionScope(byId.get(feedbackSource)!) : { kind: 'shared', id: feedbackSource } }, bindings: { draft: { kind: 'live-document', documentId: snapshot.feedback.draftDocumentId } } }} projectId={snapshot.project.id} snapshot={snapshot} client={client} active principalId={principalId} contextTarget={null} feedbackConfiguration={{ ...snapshot.feedback, draftDocumentId: snapshot.feedback.draftDocumentId }} />, contextTarget)}
-      {process?.flow ? <StudioFlow flow={process.flow} render={render} headerRef={headerRef} /> : !root ? (
+      {flow ? <StudioFlow flow={flow} render={render} headerRef={headerRef} /> : !root ? (
         !process && windowMode === 'primary' && leasedElsewhere.size > 0 ? (
           <div className="empty shell-companion-empty">
             <h2>Views are open in your companion window</h2>
@@ -1263,7 +1277,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       )
         : narrow ? <section className="shell-group">
           <div className="shell-tabbar shell-tabbar-narrow"><div className="shell-tabstrip shell-tabstrip-narrow"><div ref={narrowList} className="shell-tabs" role="tablist" aria-label="Views" onKeyDown={moveNarrow}>
-            {order.map((id, i) => {
+            {narrowTabs.tabs.map((id, i) => {
               const renamable = canArrange && canRenameTab(id), editing = narrowEditingId === id;
               return <div key={id} className="shell-tab" data-view-id={id} data-closable={canArrange && !editing ? '' : undefined}>
                 {editing ? <div className="shell-tab-editing" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
@@ -1283,6 +1297,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
                   <button aria-label={render.name?.(id) ?? title(byId.get(id)!)} title={title(byId.get(id)!) + (renamable ? ' · Double-click to rename' : '')} id={tabId + i} role="tab" aria-selected={id === focused} aria-controls={tabId + 'panel'} tabIndex={id === focused ? 0 : -1} aria-keyshortcuts={canArrange ? 'Delete' : undefined} onClick={() => { if (id !== focused) onPersonMoved?.(); process?.holdView?.(id); show(id); }}
                     onDoubleClick={renamable ? event => { event.preventDefault(); event.stopPropagation(); show(id); startNarrowRename(id); } : undefined}
                     onKeyDown={event => { if (event.key === 'F2' && renamable) { event.preventDefault(); startNarrowRename(id); } else if (event.key === 'Delete' && canArrange) { event.preventDefault(); closeTab(id); } }}>{render.title(id)}</button>
+                  {narrowTabs.picker(id)}
                   {canArrange && id === focused && <button className="shell-tab-close" tabIndex={-1} aria-hidden="true" title={'Close ' + title(byId.get(id)!)} onClick={() => closeTab(id)}><Icon name="close" size={12} stroke={2} /></button>}
                   {id === focused && <motion.span layoutId="rho-shell-tab-bar-narrow" className="shell-tab-indicator" transition={springs.pill} aria-hidden="true" />}
                 </>}
@@ -1296,7 +1311,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
             <MenuItems items={order.map(id => ({ id: 'ntab-' + id, label: title(byId.get(id)!), icon: id === focused ? 'check' : 'file', run: () => { if (id !== focused) onPersonMoved?.(); process?.holdView?.(id); show(id); } }))} />
           </FloatingMenu>}
           <div className="shell-header-slot shell-header-narrow" ref={headerRef('narrow')} />
-          {focused && <Slot key={focused} container={container(focused)} id={tabId + 'panel'} labelledBy={tabId + order.indexOf(focused)} />}
+          {focused && <Slot key={focused} container={container(focused)} id={tabId + 'panel'} labelledBy={tabId + narrowTabs.tabs.indexOf(focused)} />}
         </section>
         : draw(alone ?? root)}
       {/* While something is dragged, each side of the whole page takes it as a column or a row. */}

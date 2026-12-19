@@ -188,7 +188,8 @@ test('Studio keeps notes beside their selected code, rendered Markdown, chart ma
     await page.keyboard.press('Escape');
     await open('#1', 'Second page');
 
-    await tab('blank.png');
+    await page.getByLabel('2 PNG files', { exact: true }).selectOption({ label: 'blank.png' });
+    await expect(page.getByRole('tab', { name: 'blank.png' })).toHaveAttribute('aria-selected', 'true');
     const image = page.locator('.rho-media-stage img:visible');
     await expect(image).toBeVisible();
     await expect(page.locator('.rho-media-overlay:visible')).toBeVisible();
@@ -197,6 +198,31 @@ test('Studio keeps notes beside their selected code, rendered Markdown, chart ma
     await nearby(rect.x + 64, rect.y + 59);
     await save('Static image');
     await open('#1', 'Static image');
+    // The ordinary workspace has no conversation. Preserve ownership,
+    // selection, draft text and undo across both projections.
+    const before = await call('composition.read', { compositionId: 'workspace' });
+    await button('By time').click();
+    const flow = page.getByRole('region', { name: 'Windows by first appearance' });
+    await expect(flow.locator('.flow-window')).toHaveCount(4);
+    await expect(flow.locator('[data-stack] .flow-title')).toContainText('blank.png');
+    await flow.getByRole('button', { name: 'Previous file in stack' }).click();
+    await expect(flow.locator('[data-stack] .flow-title')).toContainText('plot.png');
+    await button('Studio layout').click();
+    await expect(page.getByRole('tab', { name: 'plot.png' })).toHaveAttribute('aria-selected', 'true');
+    await tab('script.py');
+    await line.click();
+    await page.keyboard.press('End');
+    await page.keyboard.insertText(' # draft');
+    await button('By time').click();
+    await expect(flow.locator('.cm-content[aria-label="script.py"]')).toContainText('# draft');
+    await button('Studio layout').click();
+    await expect(line).toContainText('# draft');
+    await line.click();
+    await page.keyboard.press('ControlOrMeta+z');
+    await expect(line).not.toContainText('# draft');
+    const after = await call('composition.read', { compositionId: 'workspace' });
+    assert.equal(after.version, before.version);
+    assert.deepEqual(after.nodes, before.nodes);
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

@@ -1,8 +1,10 @@
 # Rho status
 
-Updated: 2026-12-18.
+Updated: 2026-12-19.
 
 ## Current focus
+
+- **Opening the same windows** (2026-12-19, source). [The browser check](records/VISUAL-REVIEW.md#opening-the-same-windows) followed a selection from a stack of 21 tables through Overview, Studio, By time and a saved split. Ordinary workspaces can also switch layouts. They show session order because the stored layout has no opening times. Replay keeps files with the step that used them. [The preceding Windows check](https://github.com/YuLab-SMU/Rho/actions/runs/50444450500) passed on retry. A [separate reproduction](records/READING-A-HANDOFF.md#when-the-graph-cannot-show-every-file) led to rechecking directory entries at the project and source roots.
 
 - **Reading and marking results in Studio** (2026-12-18, source). [The browser check](records/VISUAL-REVIEW.md#reading-an-answer-and-marking-its-files) covered a completed answer with its captured figure, report, PDF and tables. Studio labels a current file when a copy is missing. A separate project checked notes on plot marks, image and PDF regions, code and rendered Markdown. PDF notes target a page and area, with no text selection. A selection started immediately after zoom now follows the displayed page. Four local repeats placed its corner within one pixel of the pointer. [Linux CI](https://github.com/YuLab-SMU/Rho/actions/runs/50442473028) caught a late shortcut after Escape and a test for the old PDF frame. [The fixes passed CI](https://github.com/YuLab-SMU/Rho/actions/runs/50443602891) on Linux and Windows.
 

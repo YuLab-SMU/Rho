@@ -6,6 +6,7 @@ import { studioViewId } from './process-context.js';
 import { MarkdownBlocks } from './markdown.js';
 import { markdownBlocks } from '../src/agent-markdown.js';
 import { StudioAnswer } from './studio-answer.js';
+import { Sheets } from './file-stack.js';
 import { Icon } from './icons.js';
 import { tablePath } from './sources.js';
 import { isStudioPanel, SelectedItems } from './studio-panel.js';
@@ -13,8 +14,12 @@ import { clock } from './timeline-kinds.js';
 import { Slot, type TabRender } from './shell/regions.js';
 import './studio-flow.css';
 
-interface WindowRow extends StudioRow {
-  id: string; file?: StudioFile; near: boolean; folded: boolean;
+// Ordinary panes keep their real view ids, including two views of one file.
+type Sheet = StudioFile & { viewId?: string };
+export type FlowRow = Omit<StudioRow, 'files'> & { files: Sheet[]; position?: number };
+const sheetId = (file: Sheet) => file.viewId ?? studioViewId(file.path);
+interface WindowRow extends FlowRow {
+  id: string; file?: Sheet; near: boolean; folded: boolean;
 }
 export interface Flow {
   messages: StudioMessage[];
@@ -35,14 +40,14 @@ export interface Flow {
 
 // Keep one front sheet per stack. Leaving the row or receiving a newer
 // batch never resets the sheet the person was reading.
-export function useFlowRows(rows: StudioRow[], jump?: { id: string }) {
+export function useFlowRows(rows: FlowRow[], jump?: { id: string }) {
   const [near, observe] = useState<Set<string> | null>(null);
   const [folded, setFolded] = useState(() => new Set<string>());
   const [front, setFront] = useState(() => new Map<string, string>());
   const windows = useMemo((): WindowRow[] => rows.map((row, i) => {
-    const active = jump && row.files.find(f => studioViewId(f.path) === jump.id);
-    const file = active ?? row.files.find(f => f.path === front.get(row.key)) ?? row.files[0];
-    const id = file ? studioViewId(file.path) : row.key;
+    const active = jump && row.files.find(f => sheetId(f) === jump.id);
+    const file = active ?? row.files.find(f => sheetId(f) === front.get(row.key)) ?? row.files[0];
+    const id = file ? sheetId(file) : row.key;
     return { ...row, id, file, near: near?.has(row.key) ?? i < 2, folded: folded.has(row.key) };
   }), [rows, jump, front, near, folded]);
   const requested = jump && windows.find(row => row.id === jump.id);
@@ -54,10 +59,10 @@ export function useFlowRows(rows: StudioRow[], jump?: { id: string }) {
   useLayoutEffect(() => {
     if (!requested) return;
     if (requested.folded) fold(requested.key);
-    if (requested.file && requested.files.length > 1 && front.get(requested.key) !== requested.file.path) {
-      setFront(new Map(front).set(requested.key, requested.file.path));
+    if (requested.file && requested.files.length > 1 && front.get(requested.key) !== requested.id) {
+      setFront(new Map(front).set(requested.key, requested.id));
     }
-  }, [jump, requested?.key, requested?.file?.path]);
+  }, [jump, requested?.key, requested?.id]);
   return { rows: windows, observe, fold, jump };
 }
 
@@ -171,14 +176,15 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
   const opening = row.near && !row.folded && !ready && row.file && flow.opening(row.file);
   const busy = opening || flow.busy === row.id || (flow.working && uses?.some(u => u.status === 'running'));
   const title = row.file?.title ?? (row.id === studioIds.console ? 'Commands' : 'Notebook');
-  const pick = (file: StudioFile) => {
+  const pick = (file: Sheet) => {
     if (list) button.current?.focus({ preventScroll: true });
     setList(false);
-    flow.pick(studioViewId(file.path));
+    flow.pick(sheetId(file));
   };
   return <section ref={card} className="flow-window" data-row={row.key} data-stack={stack || undefined}
     data-current={flow.jump?.id === row.id || undefined} data-activity={busy ? 'running' : undefined} aria-label={title}>
-    <time dateTime={new Date(row.first).toISOString()} title={new Date(row.first).toLocaleString()}>{clock(row.first, true)}</time>
+    {row.position ? <span className="flow-position">{String(row.position).padStart(2, '0')}</span>
+      : <time dateTime={new Date(row.first).toISOString()} title={new Date(row.first).toLocaleString()}>{clock(row.first, true)}</time>}
     <div className="flow-card">
       <div className="flow-heading">
         <button className="flow-title" aria-expanded={!row.folded} aria-controls={base}
@@ -191,9 +197,7 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
         {panel && ready && <div className="shell-header-slot" ref={headerRef('time:' + row.id)} />}
         {stack && <div className="flow-stack">
           <button ref={button} aria-expanded={list} aria-controls={list ? base + '-files' : undefined} onClick={() => setList(!list)}>
-            <svg aria-hidden="true" width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round">
-              <path d="m2 6 8-4 8 4-8 4zM2 10l8 4 8-4M2 14l8 4 8-4"/>
-            </svg>
+            <Sheets/>
             {count} {row.suffix.toUpperCase()} files
           </button>
           <button aria-label="Previous file in stack" disabled={!index} onClick={() => pick(row.files[index - 1]!)}><Icon name="back" size={14}/></button>
@@ -205,7 +209,7 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
       {stack && list && <div id={base + '-files'} className="flow-files" onKeyDown={e => {
         if (e.key === 'Escape') { setList(false); button.current?.focus(); }
       }}>
-        {row.files.map(file => <button key={file.path} title={file.path} aria-pressed={file === row.file}
+        {row.files.map(file => <button key={sheetId(file)} title={file.path} aria-pressed={file === row.file}
           onClick={() => pick(file)}>{file.title}</button>)}
       </div>}
       <div className="flow-body" id={base} hidden={row.folded} data-kind={panel ? 'panel' : row.file && tablePath(row.file.path) ? 'table' : row.suffix === 'json' ? 'json' : row.file?.role ?? row.id}>

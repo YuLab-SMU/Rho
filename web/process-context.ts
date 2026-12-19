@@ -14,6 +14,8 @@ export interface Process {
   conversationId: string;
   answerFiles: { client: BrowserClient; snapshot: WorkspaceSnapshot; current: ReadonlyMap<string, ProjectFile> };
   flow?: Flow;
+  // Index all selectable siblings, including those outside the mounted pane limit.
+  stacks?: ReadonlyMap<string, StudioFile[]>;
   // Only native session receipts select cells; a shared Agent grant is not a conversation.
   kernelCells?: readonly string[];
   // The work at the moment shown, and the whole record for what comes after it.

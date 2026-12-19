@@ -51,6 +51,27 @@ export function tabGroups(region: Region): Extract<Region, { kind: 'tabs' }>[] {
 }
 // Reading order: the narrow surface lists every view this way.
 export function viewOrder(region: Region | null): string[] { return region ? tabGroups(region).flatMap(g => g.views) : []; }
+
+// Group only siblings within the caller's boundary (a pane, a step, or
+// an answer). A stack never takes ownership of a file or changes its id.
+export function fileStacks<T>(items: readonly T[], pathOf: (item: T) => string | undefined) {
+  type Stack = { suffix: string; items: T[] };
+  const groups: Stack[] = [], byKind = new Map<string, Stack>();
+  for (const item of items) {
+    const path = pathOf(item) ?? '';
+    const suffix = /\.rho\.html$/i.test(path) ? '' : /\.([^.\/]+)$/.exec(path)?.[1]?.toLowerCase() ?? '';
+    const key = path.slice(0, path.lastIndexOf('/') + 1) + suffix;
+    const stack = suffix && byKind.get(key);
+    if (stack) stack.items.push(item);
+    else {
+      const group = { suffix, items: [item] };
+      if (suffix) byKind.set(key, group);
+      groups.push(group);
+    }
+  }
+  return groups;
+}
+
 export function groupOf(region: Region | null, viewId: string) { return region ? tabGroups(region).find(g => g.views.includes(viewId)) ?? null : null; }
 function replace(region: Region, id: string, next: Region): Region {
   if (region.id === id) return next;

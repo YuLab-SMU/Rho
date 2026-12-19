@@ -2,6 +2,8 @@ import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactNode } fr
 import type { BrowserClient } from '../src/browser.js';
 import { visitSummary, recordedOutcome, type ReplayPart, type ReplayUse } from '../src/studio-replay.js';
 import { FlowMessage, VisitLines, VisitCounts } from './studio-flow.js';
+import { fileStacks } from '../src/shell-layout.js';
+import { StackPicker } from './file-stack.js';
 import { Snapshot } from './snapshot.js';
 import { studioViewId } from './process-context.js';
 import { clock } from './timeline-kinds.js';
@@ -99,15 +101,20 @@ function Part({ part, pick, selected, preview, playing, latest }: {
     <div className="flow-card">
       {!!cells.length && <Visits uses={cells} previous={part.previousCell} />}
       {!!commands.length && <Visits uses={commands} previous={part.previousCommand} />}
-      {!!part.files.length && <div className="visit-files">
-        <Icon name="file" size={14} />
-        <select aria-label="Inspect a file from this step" value={selected ?? ''}
-          onChange={e => pick(studioViewId(e.target.value), part.key)}>
-          <option disabled value="">{count(part.files.length, 'file')} in this step</option>
-          {part.files.map(file => <option value={file.path} key={file.path}>{clock(file.at, true)} · {file.path}</option>)}
-        </select>
-        <span>{(selected ?? part.files.at(-1)!.path).split('/').at(-1)}</span>
-      </div>}
+      {fileStacks(part.files, file => file.path).map(({ items, suffix }) => {
+        const current = items.find(f => f.path === selected);
+        const file = current ?? items[0];
+        const inspect = (path: string) => pick(studioViewId(path), part.key);
+        return <div className="visit-files" key={items[0].path}>
+          <Icon name="file" size={14} />
+          <button type="button" className="text-button" title={file.path} onClick={() => inspect(file.path)}>
+            {file.path.split('/').at(-1)}
+          </button>
+          {items.length > 1 && <StackPicker suffix={suffix} value={current?.path} pick={inspect}
+            files={items.map(f => ({ id: f.path, label: clock(f.at, true) + ' · ' + f.path }))}/>}
+          {stamp(file.at)}
+        </div>;
+      })}
       {preview}
     </div>
   </article>;

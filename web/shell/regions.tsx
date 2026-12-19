@@ -10,7 +10,7 @@ import { FloatingMenu, MenuItems, under, type MenuItem, type MenuPoint } from '.
 
 type Tabs = Extract<Region, { kind: 'tabs' }>;
 // `name` is the tab's accessible name where its drawn title is laid out in parts.
-export interface TabRender { focused?: string; title: (id: string) => ReactNode; icon?: (id: string) => ReactNode; label: (id: string) => string; name?: (id: string) => string; container: (id: string) => HTMLElement }
+export interface TabRender { picker?: (id: string) => ReactNode; focused?: string; title: (id: string) => ReactNode; icon?: (id: string) => ReactNode; label: (id: string) => string; name?: (id: string) => string; container: (id: string) => HTMLElement }
 // What the person can do with a group's tabs besides choosing one: close a tab, open its menu,
 // rename a tab in place, add a view into the group, maximize the group, and move the whole group by its empty strip.
 export interface TabTools { close?: (id: string) => void; rename?: (id: string, nextTitle: string) => void; canRename?: (id: string) => boolean; menu?: (id: string) => MenuItem[]; add?: () => ReactNode; movable?: boolean; maximized?: boolean; onMaximize?: () => void; popOut?: (id: string) => void; popOutLabel?: string; dockBack?: (id: string) => void }
@@ -205,6 +205,7 @@ function DraggableTab({
           >
             {render.title(id)}
           </button>
+          {render.picker?.(id)}
           {tools?.close && selected && (
             <button
               className="shell-tab-close"

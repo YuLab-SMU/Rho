@@ -93,7 +93,7 @@ interface Props {
   onExplore?: (path: string, language: Language) => void;
   onSources?: (row: SourceRow) => void;
   onSection: (section: Section) => void; onAgent: (conversationId?: string) => void;
-  onLayout: (id: string, view?: string) => void; onProjectChanged: (project: ProjectSummary) => void; onOpened: (id: string, view?: string) => void;
+  onOpenWorkspace: (inspection?: { conversationId: string; path?: string }) => void; onLayout: (id: string, view?: string) => void; onProjectChanged: (project: ProjectSummary) => void; onOpened: (id: string, view?: string) => void;
   category?: SourceRow; files?: ProjectFiles; sources?: Record<SourceRow, SourceItem[]> | null; onFile?: (row: SourceRow, item: SourceItem) => void;
   // The Agent page: a tab opened from a narrower link has no conversations here, only its handoff.
   linked?: boolean; onPath?: (path: string) => void; onNewConversation?: () => void; agentTab?: AgentTab; onAgentTab?: (tab: AgentTab) => void;
@@ -123,7 +123,8 @@ function ReviewEntry({ review, onOpen }: { review: RhoOutput<'annotation.read'>;
   </button>;
 }
 
-export function ProjectOverview({ project, snapshot, client, section, notesText = '', notesTitles, workspace, onExplore, onSection, onSources, onAgent, onLayout, onProjectChanged, onOpened, category, files, sources, onFile, linked = false, onPath, onNewConversation, agentTab, onAgentTab, onConsole, onNotebook, onOpenNotes, onReview, onCompareStaleClaim }: Props) {
+export function ProjectOverview({ project, snapshot, client, section, notesText = '', notesTitles, workspace, onOpenWorkspace, onExplore, onSection, onSources, onAgent, onLayout, onProjectChanged, onOpened, category, files, sources, onFile, linked = false, onPath, onNewConversation, agentTab, onAgentTab, onConsole, onNotebook, onOpenNotes, onReview, onCompareStaleClaim }: Props) {
+  const [inspection, setInspection] = useState<{ conversationId: string; path?: string }>();
   // A linked tab's Agent sessions with access are read only while their section is open.
   const [outsideOpen, setOutsideOpen] = useState(false);
   const { runs, problem: runsProblem, readAgain } = useRuns(client, project.id, snapshot.cursor);
@@ -280,7 +281,7 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
         {section === 'overview' && <p title={where.full}>{where.text}</p>}
       </div>
       {section === 'overview' && !emptyProject && settled && <div className="overview-head-actions">
-        <button className="primary" onClick={() => onLayout(workspace())}><Icon name="layout" size={15} /><span>Open Workspace</span></button>
+        <button className="primary" onClick={() => onOpenWorkspace(inspection)}><Icon name="layout" size={15} /><span>Open Workspace</span></button>
         <button onClick={() => onNewConversation ? onNewConversation() : onAgent()}><Icon name="chat" size={15} /><span>Ask Agent</span></button>
       </div>}
       {isFiles && <ActionButton loading={reading} loadingLabel="Refreshing files…" onClick={() => void listFolder(folder?.path)}><Icon name="refresh" size={15} />Refresh</ActionButton>}
@@ -319,7 +320,7 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
       {files && sources && (notesText || (!boarded && !figures.length)) && <ProjectGuide compact={boarded || !!figures.length} expanded={guideFirst} files={files} sources={sources} text={notesText}
         onPair={openPair} onOpen={path => onPath ? onPath(path) : void open({ path })}
         preview={item => <Thumb client={client} snapshot={snapshot} item={item} modifiedAt={modified.get(item.path)} />} />}
-      {files && boarded && <AnswerBoard client={client} snapshot={snapshot} files={files} notesText={notesText} onConversation={id => onAgent(id)} onPath={path => onPath?.(path)} onExplore={onExplore} onConsole={turn => onConsole ? onConsole(turn) : onSection('console')} onGraph={() => onSection('graph')} />}
+      {files && boarded && <AnswerBoard onInspect={(conversationId, path) => setInspection({ conversationId, path })} client={client} snapshot={snapshot} files={files} notesText={notesText} onConversation={id => onAgent(id)} onPath={path => onPath?.(path)} onExplore={onExplore} onConsole={turn => onConsole ? onConsole(turn) : onSection('console')} onGraph={() => onSection('graph')} />}
       {!boarded && staleClaims.length > 0 && (
         <section className="overview-stale-card" aria-label="Outdated notes">
           <div className="overview-stale-head">
