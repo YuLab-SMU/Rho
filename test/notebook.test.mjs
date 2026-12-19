@@ -153,3 +153,48 @@ test('Agent saves stage checkpoints while discarding or clean-restarting stays p
   const clean = await call('kernel.run', { language: 'python', code: "'stage_val' in globals()", changeId: 'clean-1', restore: false, waitMs: 30000 });
   assert.equal(clean.cell.outputs[0].text, 'False\n');
 });
+
+test('narrow Console wraps source lines with their prompts and preserves wide printed columns', async t => {
+  const { launchCaptureBrowser } = await import('../dist/capture/browser.js');
+  let browser;
+  try { ({ browser } = await launchCaptureBrowser()); }
+  catch { return t.skip('No local Chromium/Chrome binary available'); }
+  t.after(() => browser.close());
+  const { service, admin, p, call } = await setup(t);
+  const code = `value = ("港口 ${'station_'.repeat(22)}"\n         " end")\nprint(value)`;
+  const { cell } = await call('kernel.run', { language: 'python', code, changeId: 'wrap', waitMs: 30000 });
+  assert.equal(cell.state, 'done');
+  const { catalog } = await call('observation.snapshot');
+  const component = 'rho.notebook';
+  const nodes = [
+    { id: 'group', kind: 'group', children: ['console'] },
+    { id: 'console', kind: 'view', component, version: catalog.components.find(c => c.id === component).version, props: { form: 'console' }, bindings: {} },
+  ];
+  await admin.call('composition.apply', { projectId: p.id, compositionId: 'workspace', expectedVersion: 0, changeId: 'open', operations: [{ op: 'replace', rootId: 'group', nodes }] });
+  const page = await browser.newPage({ viewport: { width: 390, height: 800 }, reducedMotion: 'reduce' });
+  await page.goto(service.url + '/#project=' + p.id + '&page=studio&workspace=workspace&panel=none');
+  const input = page.locator('.nbc-input');
+  await input.locator('code span:not(.nbc-prompt)').first().waitFor({ state: 'attached', timeout: 8000 });
+  for (const width of [390, 1500]) {
+    await page.setViewportSize({ width, height: 800 });
+    const result = await input.evaluate(el => {
+      const range = document.createRange(), selection = window.getSelection();
+      range.selectNodeContents(el.querySelector('code'));
+      selection.removeAllRanges();
+      selection.addRange(range);
+      const selected = selection.toString();
+      selection.removeAllRanges();
+      const prompts = [...el.querySelectorAll('[data-prompt]')];
+      return {
+        selected, overflow: el.scrollWidth - el.clientWidth, prompts: prompts.map(x => x.dataset.prompt),
+        tops: prompts.map(x => x.getBoundingClientRect().top), lineHeight: parseFloat(getComputedStyle(el).lineHeight),
+      };
+    });
+    assert.equal(result.selected, code);
+    assert.ok(result.overflow <= 1, 'the command fits without a horizontal scrollbar');
+    assert.deepEqual(result.prompts, ['>>>', '...', '>>>']);
+    if (width === 390) assert.ok(result.tops[1] - result.tops[0] > 2 * result.lineHeight, 'continuation prompt follows the wrapped line');
+  }
+  await page.setViewportSize({ width: 390, height: 800 });
+  assert.ok(await page.locator('.nbc-out').first().evaluate(el => { el.scrollLeft = 80; return el.scrollLeft > 0; }));
+});

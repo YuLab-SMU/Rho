@@ -5,6 +5,24 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Reading long commands in Console
+
+On 2026-12-19 we opened a copy of City bike-share demand in three columns.
+At 334 px wide, the middle Console had 16 commands and 15 separate horizontal
+scroll areas. The reported screenshot showed a thick track under each long
+command. In Chrome with overlay scrollbars, the ends disappeared off the right
+edge. The prompts occupied a separate column with one mark per source line.
+
+The Notebook plugin now puts the prompt on its source line. A wrapped line
+continues with an indent. At the same width all 16 commands fit, and selecting
+each command returned its original text. We checked light and dark views.
+Notebook and table scrollbars use a thin thumb on a transparent track.
+
+The [browser check](../../test/notebook.test.mjs) ran a Python cell in a
+disposable project. It checked the selected code and prompt sequence at
+390 and 1500 px, the continuation prompt after a wrapped line and horizontal
+scrolling of wide printed output. The bike-share R session stayed closed.
+
 ## Opening the same windows
 
 On 2026-12-19 we opened a copy of a completed conversation on a separate
