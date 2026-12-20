@@ -906,34 +906,45 @@ function App() {
         const fallback = agentDisplayName(principal.slice('agent:'.length));
         return { name: fallback, markName: fallback, isAgent: true };
       },
+      noteNotice: (projectId, message) => setNotice(message, projectId),
       handoffNote: async (thread, targetConversationId) => {
         const pid = activeSnapshot?.project.id;
-        if (!pid || !client) return { mode: 'copied', message: 'Project not loaded' };
+        if (!pid || !client) throw new Error('Open the project to ask an Agent.');
         const inRhoConv = targetConversationId
           ?? (panelConversation && !panelConversation.startsWith('ext:') ? panelConversation : null)
           ?? (activeSnapshot.conversations ?? []).find(c => !c.trashedAt)?.conversationId
           ?? null;
-        await client.call('annotation.update', {
+        // A handoff request and its conversation message have separate receipts.
+        const actionId = crypto.randomUUID();
+        const updated = await client.call('annotation.update', {
           projectId: pid,
           annotationId: thread.annotationId,
           expectedVersion: thread.version,
-          changeId: 'handoff-' + crypto.randomUUID().slice(0, 10),
+          changeId: 'handoff-' + actionId,
           handoff: { targetConversationId: inRhoConv },
-        } as never);
+        });
         const { describeAnchor } = await import('@rho-workspace/plugin-annotations/ui');
-        const anchorText = describeAnchor(thread);
-        const firstText = String(thread.messages?.[0]?.draft?.text ?? '').replace(/\s+/g, ' ').trim();
+        const anchorText = describeAnchor(updated);
+        const firstText = (updated.messages[0]?.draft.text ?? '').replace(/\s+/g, ' ').trim();
         const prompt = `Please check sticky note ${thread.annotationId} (${anchorText}): "${firstText}". Use annotation.read to inspect its anchor and annotation.reply to respond.`;
         const canSend = !link && !!inRhoConv && activeSnapshot.catalog.operations.some(o => o.method === 'conversation.send' && o.authorized && o.state === 'available');
         if (canSend && inRhoConv) {
-          await client.call('conversation.send', { projectId: pid, conversationId: inRhoConv, text: prompt } as never);
-          setSelectedConversation(inRhoConv);
-          setAgentOpen(true);
-          setContext(false);
-          return { mode: 'dispatched', message: 'Sent to Agent' };
+          try {
+            await client.call('conversation.send', { projectId: pid, conversationId: inRhoConv, changeId: 'note-' + actionId, text: prompt });
+          } catch (error) {
+            if (error instanceof BrowserApiError) throw error;
+            throw new Error('Delivery unconfirmed. Check the conversation before sending again.');
+          }
+          if (current.current?.id === pid) {
+            setSelectedConversation(inRhoConv);
+            setAgentOpen(true);
+            setContext(false);
+          }
+          return { mode: 'dispatched', version: updated.version };
         }
-        try { await navigator.clipboard.writeText(prompt); } catch {}
-        return { mode: 'copied', message: 'Handed off · prompt copied' };
+        try { await navigator.clipboard.writeText(prompt); }
+        catch { throw new Error('Could not copy the prompt. Allow clipboard access or share the note manually.'); }
+        return { mode: 'copied', version: updated.version };
       },
       openPath: path => showPath(path),
       clearPreview: async previewId => {

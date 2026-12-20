@@ -5,6 +5,28 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Sending a sticky note
+
+On 2026-12-19 we marked an image region in a temporary project, wrote a
+Chinese audit note and clicked **Ask Agent**. The browser received HTTP 200
+for `annotation.update` and HTTP 400 for `conversation.send`. The second
+request lacked `changeId`. The card showed both a schema error and **Sent to
+Agent** because it treated the saved handoff request as confirmation. The
+local test Agent received no additional message.
+
+After giving each operation its own typed request and change ID, we saw the
+note ID, chart position and text in the original conversation. We also tried
+**Ask Agent** from the composer while the test Agent was busy. The note
+survived the refusal. A first attempt at showing a page notice left the
+warning visible after recovery. Moving the outcome to the saved card let
+**Nudge Agent** clear that warning and send once without creating another note.
+
+We dropped a response after the service accepted a subsequent message.
+The card asked us to check the conversation and the service recorded one
+new turn. Reopening a card with only a saved request showed **Requested**.
+With no conversation, simulated clipboard denial and success produced an
+error and **Prompt copied** respectively. Neither started an Agent.
+
 ## Running on a compute node
 
 The first resource check showed a direct R session on the login controller.

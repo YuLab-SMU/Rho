@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react';
+import type { AnnotationUpdateOutput } from '../src/contracts/contract.generated.js';
 import type { LiveSubLocus } from '../src/studio-agents.js';
 
 export interface IntentPreviewItem {
@@ -27,11 +28,17 @@ export interface IntentPreviewItem {
   summary?: string;
 }
 
+export interface NoteDelivery {
+  version: number;
+  mode: 'dispatched' | 'copied';
+}
+
 export interface StudioCollabValue {
   loci: readonly LiveSubLocus[];
   previews: readonly IntentPreviewItem[];
   agentInfo: (principal: string) => { name: string; markName: string; isAgent: boolean };
-  handoffNote: (thread: any, targetConversationId?: string | null) => Promise<{ mode: 'dispatched' | 'copied'; message: string }>;
+  handoffNote: (thread: Pick<AnnotationUpdateOutput, 'annotationId' | 'version'>, targetConversationId?: string | null) => Promise<NoteDelivery>;
+  noteNotice: (projectId: string, message: string) => void;
   openPath: (path: string) => void;
   clearPreview: (previewId: string) => Promise<void>;
 }
@@ -40,7 +47,8 @@ const defaultCollab: StudioCollabValue = {
   loci: [],
   previews: [],
   agentInfo: (p) => ({ name: p.startsWith('agent:') ? 'Agent' : 'You', markName: p.startsWith('agent:') ? 'Agent' : 'You', isAgent: p.startsWith('agent:') }),
-  handoffNote: async () => ({ mode: 'copied', message: 'Copied' }),
+  handoffNote: async () => { throw new Error('Open the project to ask an Agent.'); },
+  noteNotice: () => {},
   openPath: () => {},
   clearPreview: async () => {},
 };

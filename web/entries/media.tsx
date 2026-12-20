@@ -551,10 +551,10 @@ function Media(props: UiViewProps) {
           anchor={composer.anchor}
           anchorLabel={composer.label}
           spot={composer.spot}
-          onCreated={created => {
+          onCreated={(created, handoff) => {
             const spot = composer.spot;
             setComposer(null);
-            sticky.openNoteAt(created.annotationId, spot);
+            sticky.openNoteAt(created.annotationId, spot, handoff);
           }}
           onCancel={() => setComposer(null)}
         />
@@ -565,6 +565,7 @@ function Media(props: UiViewProps) {
         const { thread, label, provenance, marks } = hit;
         return (
           <StickyNoteCard
+            initialHandoff={entry.initialHandoff}
             key={thread.annotationId}
             thread={thread}
             projectId={props.projectId}

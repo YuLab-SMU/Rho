@@ -5,7 +5,7 @@ import type { BrowserClient } from '../src/browser.js';
 import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
 import { isImeComposing, useImeGuard } from './platform.js';
-import { useStudioCollab } from './studio-collab.js';
+import { useStudioCollab, type NoteDelivery } from './studio-collab.js';
 import './sticky-notes.css';
 
 function shortClock(iso: string | undefined): string {
@@ -130,7 +130,15 @@ function computePopoverCoords(
   return { left, top };
 }
 
-function deliveryReceipt(thread: any, agentInfo: (p: string) => { name: string; markName: string; isAgent: boolean }) {
+type InitialHandoff = NoteDelivery | { mode: 'failed'; message: string };
+
+const handoffReceipts = {
+  dispatched: { shortText: 'Sent to Agent', title: 'Message sent to the conversation' },
+  copied: { shortText: 'Prompt copied', title: 'Paste the prompt into your Agent conversation.' },
+  requested: { shortText: 'Requested', title: 'Handoff requested. Check the conversation to confirm delivery.' },
+};
+
+function deliveryReceipt(thread: any, agentInfo: (p: string) => { name: string; markName: string; isAgent: boolean }, delivery: NoteDelivery | null) {
   const messages: any[] = Array.isArray(thread.messages) ? thread.messages : [];
   const first = messages[0];
   const isAgentAuthored = typeof first?.author === 'string' && first.author.startsWith('agent:');
@@ -176,13 +184,9 @@ function deliveryReceipt(thread: any, agentInfo: (p: string) => { name: string; 
     };
   }
   if (thread.handoff?.requestedAt) {
-    const epochPart = typeof thread.handoff.epoch === 'number' ? ` · epoch ${thread.handoff.epoch}` : '';
-    return {
-      tone: 'handed' as const,
-      shortText: 'Sent to Agent',
-      title: `Handed to Agent${epochPart} · waiting to be read`,
-      who: null,
-    };
+    // A saved request alone cannot establish whether a conversation accepted it.
+    const mode = delivery && delivery.version === thread.version ? delivery.mode : 'requested';
+    return { tone: 'handed' as const, ...handoffReceipts[mode], who: null };
   }
   return {
     tone: 'open' as const,
@@ -254,6 +258,7 @@ export function StickyPinButton({
  */
 export function StickyNoteCard({
   thread,
+  initialHandoff,
   projectId,
   client,
   principalId,
@@ -271,6 +276,7 @@ export function StickyNoteCard({
   onOpenResource,
 }: {
   thread: any;
+  initialHandoff?: InitialHandoff;
   projectId: string;
   client: BrowserClient;
   principalId?: string;
@@ -295,8 +301,8 @@ export function StickyNoteCard({
   const editIme = useImeGuard();
   const replyIme = useImeGuard();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [handoffNotice, setHandoffNotice] = useState('');
+  const [error, setError] = useState(initialHandoff?.mode === 'failed' ? initialHandoff.message : '');
+  const [delivery, setDelivery] = useState<NoteDelivery | null>(initialHandoff?.mode === 'failed' ? null : initialHandoff ?? null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [dragOffset, setDragOffset] = useState<{ dx: number; dy: number }>({ dx: 0, dy: 0 });
@@ -312,7 +318,7 @@ export function StickyNoteCard({
     const h = cardRef.current?.offsetHeight || 210;
     const w = cardRef.current?.offsetWidth || 276;
     setBasePos(computePopoverCoords(spot, w, h, stackIndex));
-  }, [isFloating, spot, stackIndex, thread.messages?.length, replyOpen]);
+  }, [isFloating, spot, stackIndex, thread.messages?.length, replyOpen, error]);
 
   useEffect(() => {
     if (replyOpen) replyInputRef.current?.focus();
@@ -322,7 +328,7 @@ export function StickyNoteCard({
   const first = messages[0];
   const isAgentNote = typeof first?.author === 'string' && first.author.startsWith('agent:');
   const isResolved = thread.status === 'resolved';
-  const receipt = deliveryReceipt(thread, collab.agentInfo);
+  const receipt = deliveryReceipt(thread, collab.agentInfo, delivery);
   const label = anchorLabel ?? describeAnchor(thread);
   const firstAuthor = first ? collab.agentInfo(first.author) : { name: 'You', markName: 'You', isAgent: false };
 
@@ -449,11 +455,9 @@ export function StickyNoteCard({
 
   async function handoff() {
     if (busy) return;
-    setBusy(true); setError(''); setHandoffNotice('');
+    setBusy(true); setError(''); setDelivery(null);
     try {
-      const outcome = await collab.handoffNote(thread);
-      setHandoffNotice(outcome.mode === 'dispatched' ? 'Sent to Agent' : 'Copied prompt');
-      setTimeout(() => setHandoffNotice(''), 2800);
+      setDelivery(await collab.handoffNote(thread));
     } catch (e: any) {
       setError(e?.error?.message ?? e?.message ?? 'Could not hand note to Agent.');
     } finally {
@@ -731,9 +735,9 @@ export function StickyNoteCard({
             </button>
           )}
         </div>
-        <span className={'rho-postit-receipt tone-' + receipt.tone} title={receipt.title}>
+        <span className={'rho-postit-receipt tone-' + receipt.tone} role="status" title={receipt.title}>
           <span className="rho-postit-receipt-dot" aria-hidden="true" />
-          <span>{handoffNotice || receipt.shortText}</span>
+          <span>{receipt.shortText}</span>
         </span>
       </footer>
     </article>
@@ -765,7 +769,7 @@ export function StickyNoteComposer({
   defaultKind?: 'question' | 'note';
   spot?: StickyAnchorSpot | null;
   style?: CSSProperties;
-  onCreated: (thread: any) => void;
+  onCreated: (thread: any, handoff?: InitialHandoff) => void;
   onCancel: () => void;
 }) {
   const collab = useStudioCollab();
@@ -818,10 +822,12 @@ export function StickyNoteComposer({
         text: trimmed,
         anchor,
       } as never);
-      if (alsoHandoff) {
-        await collab.handoffNote(created).catch(() => undefined);
-      }
-      onCreated(created);
+      // Creation succeeded. A failed handoff belongs on the saved card so
+      // retrying cannot create a second note.
+      const handoff = alsoHandoff ? await collab.handoffNote(created).catch((error): InitialHandoff => ({
+        mode: 'failed', message: 'Note saved. ' + (error instanceof Error ? error.message : 'Could not hand the note to the Agent.'),
+      })) : undefined;
+      onCreated(created, handoff);
     } catch (e: any) {
       setError(e?.error?.message ?? e?.message ?? 'Could not stick note.');
       setBusy(false);
@@ -945,12 +951,14 @@ export function StickyNoteComposer({
   return isFloating && typeof document !== 'undefined' ? createPortal(slip, document.body) : slip;
 }
 
+type OpenNote = { id: string; spot: StickyAnchorSpot | null; initialHandoff?: InitialHandoff };
+
 /**
  * Coordinates the single active (unpinned) floating sticky note + any canvas-pinned (`📌`) sticky notes
  * for a Studio view, handling click-outside and Escape folding automatically.
  */
 export function useFloatingStickyNotes() {
-  const [openNote, setOpenNote] = useState<{ id: string; spot: StickyAnchorSpot | null } | null>(null);
+  const [openNote, setOpenNote] = useState<OpenNote | null>(null);
   const [pinnedNotes, setPinnedNotes] = useState<Record<string, StickyAnchorSpot | null>>({});
 
   const toggleNote = useCallback((id: string, spot: StickyAnchorSpot | null = null) => {
@@ -960,8 +968,8 @@ export function useFloatingStickyNotes() {
     });
   }, []);
 
-  const openNoteAt = useCallback((id: string, spot: StickyAnchorSpot | null = null) => {
-    setOpenNote({ id, spot });
+  const openNoteAt = useCallback((id: string, spot: StickyAnchorSpot | null = null, initialHandoff?: InitialHandoff) => {
+    setOpenNote({ id, spot, initialHandoff });
   }, []);
 
   const foldNote = useCallback((id: string) => {
@@ -1012,12 +1020,12 @@ export function useFloatingStickyNotes() {
     };
   }, [openNote, pinnedNotes]);
 
-  const visibleEntries: Array<{ id: string; spot: StickyAnchorSpot | null; pinned: boolean }> = [];
+  const visibleEntries: Array<OpenNote & { pinned: boolean }> = [];
   for (const [id, spot] of Object.entries(pinnedNotes)) {
     visibleEntries.push({ id, spot, pinned: true });
   }
   if (openNote && !(openNote.id in pinnedNotes)) {
-    visibleEntries.push({ id: openNote.id, spot: openNote.spot, pinned: false });
+    visibleEntries.push({ ...openNote, pinned: false });
   }
 
   return {

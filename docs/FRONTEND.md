@@ -564,6 +564,15 @@ inspect what happened. The application gives those actions direct places:
   In a static image or PDF, click or drag directly. Select a pin to reopen
   the note. The header lists notes even when the original marks are missing.
 
+  **Ask Agent** saves the note and requests a handoff. With an available
+  conversation in Rho, **Sent to Agent** means the conversation accepted
+  the message. **Read** and **Replied** require separate evidence. If the
+  card says **Prompt copied**, paste it into the Agent conversation.
+  **Requested** means Rho has a saved handoff request. You may see this
+  when reopening a card. If delivery is uncertain, check the conversation
+  before using **Nudge Agent** to send again from the same note.
+  See the [handoff check](records/VISUAL-REVIEW.md#sending-a-sticky-note).
+
   The PDF reader displays one page at a time within the media byte budget.
   It lowers the render scale beyond six million pixels per page
   (`PdfPage.maxPixels`) or 8192 pixels along either edge. It reports a

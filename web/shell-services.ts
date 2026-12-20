@@ -5,6 +5,7 @@ import type { Entry } from './project.js';
 import type { FigureAsk, FigurePinNote, FigureProps, FigureTableDataset } from '@rho-workspace/plugin-figures/ui';
 import { readFile, readImage } from './previews.js';
 import { figureRefKey, publishFigure, useFigureTableOpen } from './figure-link.js';
+import { useStudioCollab } from './studio-collab.js';
 
 // Keep heavy Markdown/KaTeX, CodeMirror, Figure and StickyNote modules out of the initial shell
 // entry chunk by loading them on demand only when a view actually renders or invokes them.
@@ -13,6 +14,7 @@ const LazySemanticFigure = lazy(() => import('@rho-workspace/plugin-figures/ui')
 const LazyStickyNoteComposer = lazy(() => import('./sticky-notes.js').then(m => ({ default: m.StickyNoteComposer })));
 
 function LinkedFigure(props: FigureProps) {
+  const { noteNotice } = useStudioCollab();
   const key = figureRefKey(props.projectId, props.file ?? { cellId: props.cellId, plot: props.plot });
   const linkedTableOpen = useFigureTableOpen(key);
   const [inlinePin, setInlinePin] = useState<FigurePinNote | null>(null);
@@ -50,7 +52,12 @@ function LinkedFigure(props: FigureProps) {
         },
         anchorLabel: inlinePin.label,
         spot: null,
-        onCreated: () => setInlinePin(null),
+        onCreated: (_, handoff) => {
+          setInlinePin(null);
+          // Inline plots don't open a floating card to show the outcome.
+          if (handoff?.mode === 'failed') noteNotice(props.projectId, handoff.message);
+          if (handoff?.mode === 'copied') noteNotice(props.projectId, 'Note saved. Paste the copied prompt into your Agent conversation.');
+        },
         onCancel: () => setInlinePin(null),
       }),
     ),

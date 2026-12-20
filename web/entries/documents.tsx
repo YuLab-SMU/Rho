@@ -429,10 +429,10 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
         }}
         anchorLabel={`${(path ?? 'File').split('/').at(-1)} · ${composingNote.lines[0] === composingNote.lines[1] ? `L${composingNote.lines[0]}` : `L${composingNote.lines[0]}–${composingNote.lines[1]}`}`}
         spot={composingNote.spot}
-        onCreated={created => {
+        onCreated={(created, handoff) => {
           const spot = composingNote.spot;
           setComposingNote(null);
-          sticky.openNoteAt(created.annotationId, spot);
+          sticky.openNoteAt(created.annotationId, spot, handoff);
         }}
         onCancel={() => setComposingNote(null)}
       />
@@ -443,6 +443,7 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
       const { thread, projection, label } = hit;
       return (
         <StickyNoteCard
+          initialHandoff={entry.initialHandoff}
           key={thread.annotationId}
           thread={thread}
           projectId={props.projectId}

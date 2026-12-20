@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import { expect } from '@playwright/test';
+import { launchCaptureBrowser } from '../dist/capture/browser.js';
 import { RhoService } from '../dist/server.js';
 import { CheckedClient as RhoClient } from './checked-client.mjs';
 import { BrowserClient } from '../dist/browser.js';
@@ -55,6 +57,102 @@ async function fixture(root) {
   };
   return { service, operator, p, person, starts, settled, running };
 }
+
+test('Ask Agent and Nudge Agent on a chart note distinguish saving, copying and sending', async t => {
+  let launched;
+  try { launched = await launchCaptureBrowser(); }
+  catch { return t.skip('No local Chromium/Chrome binary available'); }
+  const { browser } = launched;
+  const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'rho-note-send-')));
+  const f = await fixture(root);
+  try {
+    const { p, person, operator } = f;
+    const projectId = p.id;
+    const page = await browser.newPage({ viewport: { width: 1300, height: 820 }, reducedMotion: 'reduce' });
+    const button = name => page.getByRole('button', { name, exact: true });
+    const card = page.locator('article.rho-postit');
+    const receipt = card.getByRole('status');
+    const alert = card.getByRole('alert');
+    const notes = async () => (await operator.call('observation.snapshot', { projectId })).annotations;
+    const draft = async (x, text) => {
+      await button('Stick note').click();
+      const area = page.locator('.rho-media-overlay.annotating');
+      await area.click({ position: { x, y: 120 } });
+      await page.getByRole('dialog').getByRole('textbox').fill(text);
+      await button('Audit').click();
+    };
+    await page.screenshot({ path: path.join(p.root, 'chart.png'), clip: { x: 0, y: 0, width: 720, height: 420 } });
+    const { id, version } = await operator.call('agent.activity.capture', { projectId, path: 'chart.png' });
+    const { catalog } = await operator.call('observation.snapshot', { projectId });
+    const chart = { kind: 'view', id: 'chart', component: 'rho.media', version: catalog.components.find(c => c.id === 'rho.media').version,
+      props: { title: 'chart.png' }, bindings: { data: { id, version } } };
+    await operator.call('composition.apply', { projectId, compositionId: 'workspace', expectedVersion: 0, changeId: 'chart-view',
+      operations: [{ op: 'replace', rootId: 'holder', nodes: [{ kind: 'group', id: 'holder', children: ['chart'] }, chart] }] });
+    await page.goto(f.service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=none');
+
+    // No conversation. Keep the user's actual clipboard out of the test.
+    await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText: async () => { throw new Error('denied'); } },
+    }));
+    await draft(100, '核查第一个标签');
+    await button('Stick').click();
+    await card.getByRole('button', { name: 'Ask Agent' }).click();
+    await expect(alert).toContainText('Could not copy');
+    await expect(receipt).toHaveText('Requested');
+    await page.evaluate(() => { navigator.clipboard.writeText = async text => { window.copied = text; }; });
+    await button('Nudge Agent').click();
+    await expect(receipt).toHaveText('Prompt copied');
+    assert.match(await page.evaluate(() => window.copied), /核查第一个标签/);
+    assert.equal((await f.starts()).length, 0);
+
+    const first = await person.call('conversation.start', { projectId, changeId: 'start', text: 'slow' });
+    const conversationId = first.conversation.conversationId;
+    await f.running(conversationId, 1);
+    await page.reload();
+    await button('#1').click();
+    await expect(receipt).toHaveText('Requested');
+    await button('Fold sticky note').click();
+    await draft(240, '核查第二个标签');
+    await button('Ask Agent').click();
+    await expect(alert).toContainText('still answering');
+    await expect(receipt).toHaveText('Requested');
+    assert.equal((await f.starts()).length, 1);
+    await person.call('conversation.stop', { projectId, conversationId, turnId: first.turn.id });
+    await f.settled(conversationId, 1);
+
+    await button('Nudge Agent').click();
+    await expect(receipt).toHaveText('Sent to Agent');
+    await expect(alert).toHaveCount(0);
+    const saved = await notes();
+    assert.equal(saved.length, 2, 'retry reuses the saved note');
+    const target = saved.find(n => n.handoff?.targetConversationId === conversationId);
+    const sent = (await f.settled(conversationId, 2)).turns[1];
+    assert.ok(sent.text.includes(target.annotationId));
+    assert.match(sent.text, /chart\.png.*核查第二个标签/);
+    assert.equal((await f.starts()).length, 2);
+
+    // The second explicit nudge reaches the service, but its acknowledgement is lost.
+    await page.route('**/api/v2/conversation.send', async route => {
+      await route.fetch();
+      await route.abort();
+    }, { times: 1 });
+    await button('Nudge Agent').click();
+    await expect(alert).toContainText('Check the conversation');
+    await expect(receipt).toHaveText('Requested');
+    assert.equal((await f.settled(conversationId, 3)).turns[2].text, sent.text);
+    assert.equal((await f.starts()).length, 3, 'no automatic resend after a missing acknowledgement');
+
+    await page.reload();
+    await draft(380, '核查第三个标签');
+    await button('Ask Agent').click();
+    await expect(receipt).toHaveText('Sent to Agent');
+    assert.match((await f.settled(conversationId, 4)).turns[3].text, /核查第三个标签/);
+  } finally {
+    await browser.close();
+    await f.service.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
 
 test('messages freeze the sending tab location and carry it to an existing Agent session', async () => {
   const root = await fs.mkdtemp(path.join(tmpdir(), 'rho-ui-context-'));
