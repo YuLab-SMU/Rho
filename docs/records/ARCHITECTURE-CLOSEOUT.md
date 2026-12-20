@@ -58,3 +58,23 @@ The 25 focused checks covered both comparison paths, missing captures,
 a stale preview, a lost edit response, draft recovery, scoped edits and
 the decision on an earlier answer. The [browser episode](VERSION-HANDOFF.md)
 distinguishes a scripted walkthrough from independent usability evidence.
+
+## 0.5.28 · Shared work after restart
+
+A fresh [relay](NOTES-RELAY.md) passed 96 handoffs with 288
+updates. The late retry preserved the final state. An intervening
+edit remained separate from the earlier author's text.
+
+For the [branch replay](NOTES-BRANCHES.md), two simulated contributors
+started from the same note. One counted the nine available days in
+June. The other calculated their mean. We submitted the count first,
+the mean first and both concurrently in three separate projects.
+Both proposals survived each ordering. After explicit selection,
+all three cold reads returned identical note bytes. The note kept
+29.44 ppb as a mean for the observed days and left the full month
+out of the comparison.
+
+The original verifiers checked these four new projects alongside
+archived controls. All 65 focused continuity checks passed. These
+runs exercise the application merge and retry paths. They do not
+measure agreement between independent people.
