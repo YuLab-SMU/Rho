@@ -277,9 +277,12 @@ inspect what happened. The application gives those actions direct places:
   or as a console, one transcript as R or Python print it at a terminal. Each cell is its code
   after the prompt (`>`/`+` in R, `>>>`/`...` in Python, a new statement at the prompt) and what
   it printed under it, messages muted, warnings amber, errors red; a cell someone else ran has
-  a comment line with who and why (`# Claude Code · Fit the model`). Plots show under their
-  prompt, or on the person's own page as a line that brings them forward in Plots. Session
-  starts and ends are marked. A bar above names each session's state (there, a click opens
+  a comment line with who and why (`# Claude Code · Fit the model`). Console shows each plot under its prompt.
+  With a figure record, hover, selection and **Ask the Agent** work there even after
+  the session ends. **Open in Plots** also opens a live plot in its own view.
+  A static picture shows the reason R supplied. In a live R session, **Install**
+  adds recognized CRAN dependencies to the user's personal library on that machine.
+  Run the plotting command again once R can load them. Session starts and ends are marked. A bar above names each session's state (there, a click opens
   Sessions) with Interrupt, and Stop where Sessions is not the place for it, and Clear
   (Ctrl+L) hides earlier output from this view only. The prompt sits under the last output:
   Enter runs finished code and goes on to another line, indented, in unfinished code (an

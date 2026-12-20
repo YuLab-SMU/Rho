@@ -177,3 +177,76 @@ test('the centre of a hollow PDF point selects its row only on the displayed pag
   await page.getByRole('button', { name: 'Original PDF' }).click();
   await page.getByRole('button', { name: 'Interactive figure' }).waitFor();
 });
+
+test('Console offers an explicit R dependency repair and keeps the redrawn plot selectable after the session ends', { skip: pdfSkip, timeout: 90000 }, async t => {
+  const root = await fs.mkdtemp(path.join(process.platform === 'win32' ? tmpdir() : '/tmp', 'rho-console-plot-'));
+  const service = await new RhoService({ root, stateDir: path.join(root, '.service'), rscript, example: false, keepSessions: false }).start();
+  let browser;
+  t.after(async () => {
+    await browser?.close();
+    await service.close({ stopSessions: true });
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const admin = new RhoClient({ url: service.url, token: service.adminToken });
+  const { id: projectId } = await admin.call('project.create', { name: 'Plot' });
+  const person = new BrowserClient({ url: service.url });
+  const call = (method, input = {}) => person.call(method, { projectId, ...input });
+  const draw = 'plot(profile, type="b", pch=19)';
+  const run = (changeId, code) => call('kernel.run', { language: 'r', code, changeId, waitMs: 30000 });
+  // Shadow a package inside R's own temp directory. Neither attempt needs the network:
+  // first the user library is blocked by a file, then the actual installed package is visible.
+  const { cell, session } = await run('draw', `
+lib <- tempfile()
+dir.create(file.path(lib, "gridGraphics", "Meta"), recursive=TRUE)
+writeLines(c("Package: gridGraphics", "Version: 0.0.0"), file.path(lib, "gridGraphics", "DESCRIPTION"))
+.libPaths(c(lib, .libPaths()))
+blocker <- tempfile()
+file.create(blocker)
+Sys.setenv(R_LIBS_USER=blocker)
+profile <- data.frame(hour=1:6, rides=c(8,13,21,34,21,13))
+${draw}`);
+  assert.match(cell.outputs.find(o => o.kind === 'plot')?.figureProblem ?? '', /Install gridGraphics /);
+  const { catalog } = await call('observation.snapshot');
+  const component = 'rho.notebook';
+  await call('composition.apply', { compositionId: 'workspace', changeId: 'show', expectedVersion: 0,
+    operations: [{ op: 'replace', rootId: 'group', nodes: [
+      { id: 'group', kind: 'group', children: ['console'] },
+      { id: 'console', kind: 'view', component, version: catalog.components.find(v => v.id === component).version, props: { form: 'console' }, bindings: {} },
+    ] }],
+  });
+  ({ browser } = await launchCaptureBrowser());
+  const page = await browser.newPage({ viewport: { width: 390, height: 800 }, reducedMotion: 'reduce' });
+  page.setDefaultTimeout(12000);
+  await page.goto(service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=none');
+  const log = page.getByRole('log', { name: 'Console' });
+  const button = name => log.getByRole('button', { name, exact: true });
+  await button('Install gridGraphics').waitFor();
+  assert.equal((await call('kernel.read')).cells.length, 1);
+  await button('Install gridGraphics').click();
+  await button('Retry installation').waitFor();
+  const failed = (await call('kernel.read')).cells.at(-1);
+  assert.equal(failed.state, 'error');
+  assert.match(JSON.stringify(failed.outputs), /Cannot write to the personal R library/);
+  await run('restore-library', 'unlink(file.path(lib, "gridGraphics"), recursive=TRUE); Sys.setenv(R_LIBS_USER=lib); stopifnot(requireNamespace("gridGraphics", quietly=TRUE))');
+  await button('Retry installation').click();
+  await log.getByText(/gridGraphics ready/).waitFor();
+  const installed = (await call('kernel.read')).cells;
+  assert.equal(installed.length, 4, 'installing never replays the drawing cell');
+  assert.equal(installed.at(-1).sessionId, session.sessionId);
+  assert.equal(installed.at(-1).state, 'done');
+  const redrawn = await run('redraw', draw);
+  assert.equal(redrawn.cell.outputs.find(o => o.kind === 'plot')?.figure?.bound, 6, JSON.stringify(redrawn.cell.outputs));
+  await log.locator('.nbc-plot').nth(1).scrollIntoViewIfNeeded();
+  const points = log.locator('circle[data-rho]');
+  await points.nth(3).hover();
+  assert.match(await log.locator('.fig-tip').innerText(), /34/);
+  await points.nth(3).click();
+  await button('Ask the Agent').waitFor();
+  await page.keyboard.press('Escape');
+  await button('Ask the Agent').waitFor({ state: 'hidden' });
+  await call('kernel.stop', { sessionId: session.sessionId, save: false });
+  await log.locator('.nbc-plot-line').first().waitFor({ state: 'hidden' });
+  await points.nth(0).click();
+  await log.getByText('1 point selected', { exact: true }).waitFor();
+  assert.equal((await call('kernel.read')).sessions.length, 1);
+});

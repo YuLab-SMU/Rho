@@ -5,6 +5,25 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Selecting points in Console
+
+On 2026-12-19 a retained R plot showed a PNG without its recorded diagnostic in
+Console. Its original session could not load `svglite`. Console reduced the next
+live plot to a link. We installed a compatible CRAN archive of `svglite` in a
+personal R library using a working compiler on the allocated compute node. We
+ran just the drawing line using the restored table. The job and process stayed
+the same. The new figure bound all six points. Hover showed hour 4 and 34 rides.
+Click selected one point and a drag selected three. The selection offered table,
+note and Agent actions. Escape cleared it.
+
+In a disposable project, a blocked library produced an installation error.
+A retry downloaded `gridGraphics` from CRAN into a temporary library. Repeating
+the identical drawing command initially gave no output. R now compares snapshots
+within the current page and records a new page even with identical values.
+A 390 px browser replay verified the error, retry and selection after ending R.
+The automated test restores a local dependency for the retry so it works offline.
+A general CRAN install can still fail on incompatible system libraries or compilers.
+
 ## Sending a sticky note
 
 On 2026-12-19 we marked an image region in a temporary project, wrote a

@@ -4,6 +4,8 @@ Updated: 2026-12-19.
 
 ## Current focus
 
+- **Console plots** (2026-12-19, source). [The inline plot replay](records/VISUAL-REVIEW.md#selecting-points-in-console) covered a six-point figure in a running Slurm session. Console keeps selectable figures inline. Missing R dependencies have an install action in the live session. Static history stays unchanged. The repeat-drawing fix applies to newly started R runners.
+
 - **Rho 0.5.24** selects Core `19b7ed7` and Plugins `2baa7e0`. It includes remote editing in Files, Slurm session placement and resource reporting, Agent help for failed cells, and [sticky note delivery](records/VISUAL-REVIEW.md#sending-a-sticky-note). [CI for the note fix](https://github.com/YuLab-SMU/Rho/actions/runs/50560502266) passed on Linux and Windows. The release workflow verifies the packed application separately.
 
 - **Sticky note delivery** (2026-12-19, source). [The chart note replay](records/VISUAL-REVIEW.md#sending-a-sticky-note) reproduced a saved request followed by a rejected message. Ask Agent and Nudge Agent now supply the message change ID. The card distinguishes a saved request, a copied prompt and an accepted message. A local test Agent covered busy recovery and a lost acknowledgement. The [Slurm session CI](https://github.com/YuLab-SMU/Rho/actions/runs/50468725064) passed on all three platforms.
