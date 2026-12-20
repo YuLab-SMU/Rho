@@ -209,6 +209,12 @@ inspect what happened. The application gives those actions direct places:
   in its conversation's Studio and, from a cell's link, in a Project notebook view. A Notebook
   saved before this without a notebook of its own stays the Project notebook.
   A notebook split beside itself or shown on another page is the same notebook.
+  Starting or restoring a session in Sessions opens its notebook in the right
+  language. Open notebook returns to an active session. In Notebook or Console,
+  click the language and status at the top to choose a running session by
+  notebook, host and job ID. This opens its notebook without running a cell.
+  If Run would request another Slurm job for the same language on the same
+  server, a message above the prompt offers the existing session.
   Each lists only its own cells. A script's line, a table to explore and an expression from a
   value's view go to the notebook the person last worked in, and Variables, Plots and Data flow
   show its sessions (at first the first Notebook drawn), with a choice of notebook in their

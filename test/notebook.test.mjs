@@ -246,3 +246,72 @@ test('Console and Notebook draft questions for the failed cell without running o
   assert.deepEqual((await call('kernel.read')).cells.map(c => c.cellId), cells);
   assert.equal((await call('observation.snapshot')).conversations.length, 0);
 });
+
+test('starting and choosing sessions opens their own notebook and language without sending a cell', async t => {
+  const { launchCaptureBrowser } = await import('../dist/capture/browser.js');
+  let browser;
+  try { ({ browser } = await launchCaptureBrowser()); }
+  catch { return t.skip('No local Chromium/Chrome binary available'); }
+  t.after(() => browser.close());
+  const { service, admin, p, call } = await setup(t);
+  const notebook = 'nb-12345678';
+  const nodes = [
+    { id: 'group', kind: 'group', children: ['book', 'sessions'] },
+    { id: 'book', kind: 'view', component: 'rho.notebook', version: '1', props: { title: 'Analysis', notebook, form: 'console' }, bindings: {} },
+    { id: 'sessions', kind: 'view', component: 'rho.sessions', version: '1', props: { title: 'Sessions' }, bindings: {} },
+  ];
+  await admin.call('composition.apply', { projectId: p.id, compositionId: 'workspace', expectedVersion: 0, changeId: 'open',
+    operations: [{ op: 'replace', rootId: 'group', nodes }] });
+  const page = await browser.newPage({ viewport: { width: 400, height: 800 }, reducedMotion: 'reduce' });
+  page.setDefaultTimeout(12000);
+  const button = name => page.getByRole('button', { name, exact: true });
+  const tab = name => page.getByRole('tab', { name, exact: true });
+  const shown = name => page.getByRole('tab', { name, exact: true, selected: true }).waitFor();
+  const picker = page.getByTitle('Choose a live session', { exact: true });
+  const menu = page.getByRole('dialog', { name: 'Choose a live session' });
+  const projectPython = page.getByRole('region', { name: 'Python session of Project notebook' });
+  const rPrompt = page.getByRole('textbox', { name: 'R prompt' });
+  const pyPrompt = page.getByRole('textbox', { name: 'Python prompt' });
+  await page.goto(service.url + '/#project=' + p.id + '&page=studio&workspace=workspace&panel=none');
+  await tab('Analysis').click();
+  await rPrompt.fill('draft <- "保留"');
+  await tab('Sessions').click();
+  await projectPython.getByRole('button', { name: 'Start' }).click();
+  await shown('Project notebook');
+  const cell = page.getByRole('textbox', { name: /New Python cell/ });
+  await cell.waitFor();
+  await picker.filter({ hasText: /idle/ }).waitFor();
+  const project = (await call('kernel.read')).sessions[0];
+  assert.equal(project.notebook, undefined);
+  assert.equal(project.cells, 0);
+  await cell.fill('print(6 * 7)');
+  await tab('Sessions').click();
+  await button('Start Python').click();
+  await shown('Analysis');
+  await pyPrompt.waitFor();
+  await picker.filter({ hasText: /idle/ }).waitFor();
+  assert.equal(await pyPrompt.textContent(), '');
+  await button('Python. Switch to R').click();
+  assert.match(await rPrompt.textContent(), /保留/);
+  await picker.click();
+  await menu.getByRole('button', { name: /Python.*Project notebook/ }).click();
+  await shown('Project notebook');
+  assert.match(await cell.textContent(), /6 \* 7/);
+  assert.equal((await call('kernel.read')).cells.length, 0);
+  await page.locator('.nb-composer:visible').getByRole('button', { name: 'Run', exact: true }).click();
+  await page.getByText('42', { exact: true }).waitFor();
+  await picker.click();
+  await menu.getByRole('button', { name: /Python.*Analysis/ }).click();
+  await shown('Analysis');
+  await pyPrompt.waitFor();
+  await tab('Sessions').click();
+  await projectPython.getByRole('button', { name: 'Open notebook' }).click();
+  await shown('Project notebook');
+  await cell.waitFor();
+  const read = await call('kernel.read');
+  assert.equal(read.sessions.length, 2);
+  assert.equal(read.cells.length, 1);
+  assert.equal(read.cells[0].sessionId, project.sessionId);
+  assert.equal(read.sessions.find(s => s.notebook === notebook).cells, 0);
+  assert.equal((await call('composition.read', { compositionId: 'workspace' })).views.filter(v => v.component === 'rho.notebook').length, 2);
+});

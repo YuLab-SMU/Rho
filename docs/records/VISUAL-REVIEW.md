@@ -5,6 +5,26 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Opening a running session
+
+On 2026-12-19, starting Python in Project notebook left Sessions in front.
+The tab called Notebook still said Python had not started. That tab had its
+own sessions. Choosing the same server there could request another allocation.
+
+Sessions now opens the notebook and language returned by the start request.
+The session menu also opens that notebook from Notebook or Console. In a
+400-pixel browser window, two local Python processes ran in separate notebooks.
+The R draft with Chinese text stayed in its original notebook. Switching
+sessions sent no cells. Running the pending Python cell returned 42 in the
+selected process and left the other process at zero cells.
+
+With a simulated Slurm scheduler, the prompt warned about a new job and
+offered the existing one. Returning to it and running a cell used the same
+session and only one allocation. A separate restore recovered the saved value.
+A refused start showed the scheduler error without a successful start entry.
+In a live workspace the menu distinguished R and Python jobs on the same
+compute node. Switching between them kept their job IDs and ran no cells.
+
 ## Saving before a Slurm time limit
 
 On 2026-12-19 a running R session showed elapsed time from a single sample.

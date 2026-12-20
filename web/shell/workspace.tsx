@@ -52,7 +52,7 @@ export const workspaceLimits = { minSplitPx: 640, readingColumnPx: 260 };
 // The workspace shell: the owner's composition tree drawn as
 // splits and tab groups, owner views mounted within the rendering budget, and a slot for
 // what Rho adds above the work. It decides nothing about attention; useLive does.
-export function Workspace({ composition: recorded, snapshot, client, onAbout, contextTarget, principalId, onShowContext, feedbackContextActive, openView, onCommands, agentTarget, onShowAgent, presence, presences, onPersonMoved, onConversation, onExplore, onObject, empty, prepared: given, onPrepare, following = false, arrange = true, addView, windowMode = 'primary', windowId: givenWindowId = null, initialWindowViews = null, onDockAllComplete, onWindowCoordinator, onRoutedAction, onWindowLayoutChanged }: { addView?: (into: string) => ReactNode; onConversation?: (id: string) => void; onExplore?: (path: string, language: Language) => void; onObject?: (language: Language, name: string, notebook?: string) => void; empty?: ReactNode; prepared?: Prepared | null; onPrepare?: (prepared: Prepared | null) => void; following?: boolean; arrange?: boolean; presence?: { viewId: string; label: string; verb: string; live: boolean; markName?: string; agentName?: string; warn?: boolean } | null; presences?: readonly ViewAgentPresence[]; onPersonMoved?: () => void; onCommands?: (group: CommandGroup | null) => void; composition: CompositionSummary; snapshot: WorkspaceSnapshot; client: BrowserClient; onAbout: (pluginId: string) => void; contextTarget: HTMLElement | null; principalId?: string; onShowContext: () => void; feedbackContextActive: boolean; mapChipTarget?: HTMLElement | null; openView?: string | FilePlacement; agentTarget?: HTMLElement | null; onShowAgent?: () => void; windowMode?: WindowRole; windowId?: string | null; initialWindowViews?: readonly string[] | null; onDockAllComplete?: () => void; onWindowCoordinator?: (coordinator: WindowCoordinator | null) => void; onRoutedAction?: (action: RoutedAction) => void; onWindowLayoutChanged?: (key: string) => void }) {
+export function Workspace({ composition: recorded, snapshot, client, onAbout, contextTarget, principalId, onShowContext, feedbackContextActive, openView, onCommands, agentTarget, onShowAgent, presence, presences, onPersonMoved, onConversation, onExplore, onObject, empty, prepared: given, onPrepare, following = false, arrange = true, addView, windowMode = 'primary', windowId: givenWindowId = null, initialWindowViews = null, onDockAllComplete, onWindowCoordinator, onRoutedAction, onWindowLayoutChanged }: { addView?: (into: string) => ReactNode; onConversation?: (id: string) => void; onExplore?: (path: string, language: Language) => void; onObject?: (language: Language, name: string, notebook?: string) => void; empty?: ReactNode; prepared?: Prepared | null; onPrepare?: (prepared: Prepared | null) => void; following?: boolean; arrange?: boolean; presence?: { viewId: string; label: string; verb: string; live: boolean; markName?: string; agentName?: string; warn?: boolean } | null; presences?: readonly ViewAgentPresence[]; onPersonMoved?: () => void; onCommands?: (group: CommandGroup | null) => void; composition: CompositionSummary; snapshot: WorkspaceSnapshot; client: BrowserClient; onAbout: (pluginId: string) => void; contextTarget: HTMLElement | null; principalId?: string; onShowContext: () => void; feedbackContextActive: boolean; mapChipTarget?: HTMLElement | null; openView?: string | (FilePlacement & { sessionLanguage?: Language }); agentTarget?: HTMLElement | null; onShowAgent?: () => void; windowMode?: WindowRole; windowId?: string | null; initialWindowViews?: readonly string[] | null; onDockAllComplete?: () => void; onWindowCoordinator?: (coordinator: WindowCoordinator | null) => void; onRoutedAction?: (action: RoutedAction) => void; onWindowLayoutChanged?: (key: string) => void }) {
   // A conversation's Studio: its files' views show their versions, and a replay arranges nothing.
   const process = useProcess();
   const live = useLive(snapshot, recorded, client, principalId, !!process), layout = process?.flow ? recorded : live.layout;
@@ -195,6 +195,12 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     if (live.movedBy === 'owners' && here && here !== live.active && byId.has(here) && (narrow || groupOf(root, here)?.id === groupOf(root, live.active)?.id)) { live.hold(here); return; }
     bring(live.active);
   }, [live.active, root]);
+  const [sessionTarget, setSessionTarget] = useState<WorkspaceViews['sessionTarget']>(null);
+  function selectSession(id: string, language: Language) {
+    const request = { viewId: id, language, taken: () => setSessionTarget(value => value === request ? null : value) };
+    setSessionTarget(request);
+    setLastNotebook(id);
+  }
   const brought = useRef<string | FilePlacement>('');
   // Following the Agent only changes what is shown; a view the person opens is also held, so a
   // newer layout keeps it. A view merely followed past is not kept beside its replacement.
@@ -205,6 +211,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     if (!byId.has(id)) return;
     if (typeof openView !== 'string') {
       if (openView.compositionId !== layout.compositionId || !peersVersion) return;
+      if (openView.sessionLanguage) selectSession(id, openView.sessionLanguage);
       // Each click is a distinct request, including a repeat after switching tabs. Only the
       // window that actually placed a new file should acquire an exclusive companion lease.
       if (!order.includes(id)) {
@@ -358,12 +365,25 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     askCell(cellId);
     openNotebook(notebook);
   }
-  function openNotebook(notebook: string | null) {
-    const view = notebooks.find(v => notebookOf(v) === notebook);
-    if (view) { onPersonMoved?.(); show(view.id); return; }
+  // The destination can be an existing tab or a view that has yet to mount.
+  // Pass the language to that view only, independently of any prepared code.
+  function openNotebook(notebook: string | null, language?: Language) {
+    const matches = notebooks.filter(v => notebookOf(v) === notebook);
+    const view = matches.find(v => v.id === focused) ?? matches.find(v => order.includes(v.id)) ?? matches[0];
+    function reveal(id: string) {
+      onPersonMoved?.();
+      if (language) {
+        selectSession(id, language);
+        if (windowMode === 'companion' && !order.includes(id)) setOwnedViews(prev => [...new Set([...prev, id])]);
+        if (leasedElsewhere.has(id)) setSharedViews(prev => [...new Set([...prev, id])]);
+      }
+      if (byId.has(id)) show(id);
+      else setOpening(id);
+    }
+    if (view) { reveal(view.id); return; }
     setLayoutProblem('');
     (notebook ? addNewNotebook(client, snapshot.project.id, layout.compositionId, undefined, { notebook, title: names[notebook] }) : addProjectNotebook(client, snapshot.project.id, layout.compositionId))
-      .then(id => { onPersonMoved?.(); setOpening(id); }, refusal);
+      .then(reveal, refusal);
   }
   // A script's line run from its editor: the person's cell in the shared session, in the order the
   // lines were run. A page without the Notebook gets one under the script, as a console sits under
@@ -418,7 +438,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
         if (windowMode === 'companion' && !layout.views.some(v => v.component === sessionComponents.plots && activeOwnedViews.includes(v.id)) && coordinatorRef.current?.routeActionToPrimary({ type: 'show-plot', cellId, plot })) return;
         askPlot(cellId, plot); showSessionView('plots');
       },
-      showCell, openNotebook,
+      showCell, openNotebook, sessionTarget,
       showSessions: () => showSessionView('sessions'),
     } : {}),
   };

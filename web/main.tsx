@@ -55,7 +55,9 @@ const ProjectOverview = lazy(() => import('./overview.js').then(module => ({ def
 const FilePreview = lazy(() => import('./preview.js').then(module => ({ default: module.FilePreview })));
 const WorkGraph = lazy(() => import('./graph.js').then(module => ({ default: module.WorkGraph })));
 const ConsolePage = lazy(() => import('./console.js').then(module => ({ default: module.ConsolePage })));
-const NotebookPage = lazy(() => import('@rho-workspace/plugin-kernel/ui').then(module => ({ default: module.NotebookPage })));
+const NotebookPage = lazy(() => import('@rho-workspace/plugin-kernel/ui').then(({ NotebookPage: Page, PlacePopoverProvider }) => ({
+  default: (props: Parameters<typeof Page>[0]) => <PlacePopoverProvider value={AnchoredPopover}><Page {...props} /></PlacePopoverProvider>,
+})));
 const FormSwitch = lazy(() => import('@rho-workspace/plugin-kernel/ui').then(module => ({ default: module.FormSwitch })));
 const AgentConversation = lazy(() => import('./conversation.js').then(module => ({ default: module.AgentConversation })));
 const NotesPanel = lazy(() => import('./project-notes.js').then(module => ({ default: module.NotesPanel })));
@@ -521,14 +523,17 @@ function App() {
   // person's workspace in Studio, put there or brought forward. A tab that may not arrange a
   // workspace keeps the pages they had before.
   function showConsole(turn?: string) { setConsoleTurn(turn ?? null); if (arrangeable) toolOnPage(sharedWorkspace(), 'console'); else showSection('console'); }
-  function showNotebook(notebook?: string | null) {
+  function showNotebook(notebook?: string | null, language?: Language) {
     if (!arrangeable || !sessions || !snapshot) { showSection('notebook'); return; }
     const page = sharedWorkspace();
     if (notebook === undefined) { notebookOnPage(page); return; }
     // An Overview cell opens the notebook that actually ran it, including the Project notebook.
     const put = notebook === null ? addProjectNotebook(client!, snapshot.project.id, page)
       : addNewNotebook(client!, snapshot.project.id, page, undefined, { notebook, title: notebookNames(snapshot.compositions)[notebook] });
-    put.then(id => layout(page, id), error => setNotice('The Notebook could not be opened. ' + (error instanceof Error ? error.message : '')));
+    put.then(id => {
+      const destination = language ? { compositionId: page, viewId: id, existing: true, sessionLanguage: language } : id;
+      layout(page, destination);
+    }, error => setNotice('The Notebook could not be opened. ' + (error instanceof Error ? error.message : '')));
   }
   function setFilesFilter(next: 'all' | SourceRow) { remote.select(); setLocalFilter(next); }
   function showRemoteFiles(placeId: string, file?: string) {
@@ -1793,7 +1798,8 @@ function App() {
               : section === 'console' ? <section className="project-page console-section" aria-labelledby="console-title"><header className="page-heading"><div><h1 id="console-title">Console</h1></div></header>
                   <Suspense fallback={<Loading text="Opening the Console…" />}><ConsolePage client={client!} snapshot={snapshot} files={files} focusTurn={consoleTurn} onPath={showPath} onConversation={id => { setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense></section>
               : section === 'notebook' ? <section className="project-page notebook-section" aria-labelledby="notebook-title"><header className="page-heading"><div><h1 id="notebook-title">Notebook</h1><p>Live R and Python sessions you share with the Agent</p></div><Suspense fallback={null}><FormSwitch form={notebookForm} onForm={form => { setNotebookForm(form); saveForm(form); }} /></Suspense></header>
-                  <Suspense fallback={<Loading text="Opening the Notebook…" />}><NotebookPage client={client!} snapshot={snapshot} onConversation={openConversation} onObject={openObject} form={notebookForm} shell={shell} /></Suspense></section>
+                  <Suspense fallback={<Loading text="Opening the Notebook…" />}><NotebookPage client={client!} snapshot={snapshot} onConversation={openConversation} onObject={openObject} form={notebookForm} shell={shell}
+                    notebooks={notebookNames(snapshot.compositions)} sessionLinks={arrangeable && sessions ? { openSession: showNotebook, sessions: () => sessionViewOnPage(sharedWorkspace(), 'sessions') } : undefined} /></Suspense></section>
               : section === 'skills' ? <Suspense fallback={<Loading text="Opening skills…" />}><ProjectSkillsPage client={client!} snapshot={snapshot} onPath={showPath} onConversation={openConversation} onNotebook={showNotebook} onRhoSkills={() => showSection('rho-skills')} onAskAgent={() => talk()} onUseSkill={useSkillInChat} /></Suspense>
               : section === 'rho-skills' ? <Suspense fallback={<Loading text="Opening Rho Skills…" />}><RhoSkillsPage client={client!} snapshot={snapshot} onProjectSkills={hasPlugin('skills') ? () => showSection('skills') : undefined} onPlugins={plugins} /></Suspense>
               : section === 'graph' ? <Suspense fallback={<Loading text="Opening the graph…" />}><WorkGraph key={snapshot.project.id} onReview={id => reviewNavigation.current(id)} initialResource={graphResource} client={client!} snapshot={snapshot} files={files} agentNow={agentSessions.all.find(a => a.conversationId === selectedConversation) ?? agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
