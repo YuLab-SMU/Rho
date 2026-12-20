@@ -3,6 +3,10 @@ node_modules/
 dist/
 target/
 *.tsbuildinfo
+# CLI links generated when the checkout is used as a local install prefix
+/bin/rho
+/bin/rho-screen-check
+/bin/rho-ui
 __pycache__/
 
 # Local work, runtime state and diagnostics
