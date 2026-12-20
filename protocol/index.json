@@ -742,10 +742,10 @@
       "sha256": "4c242856e37e5f02fab41989d17fda9b4f77bb6585787d3fc07659d85e9af193"
     },
     "notes.append": {
-      "summary": "Append or update only your own `<!-- rho:session <id> -->` section in project-notes.md through the shared document buffer (zero prior full-file read, preserving human unsaved edits and undo stack), preflighting optional replies and reporting completed writes if a later reply fails.",
+      "summary": "Update your own session in project-notes.md without a full read. Omit sessionId. By default replace your generated section, preserving later notes. Use mode=\"extend\" with a new title and body to add a subsection without restating earlier work. Use a fresh changeId per update and reuse it only for an exact retry. Optional replies are preflighted and partial completion is reported.",
       "path": "operations/notes.append.json",
-      "bytes": 4839,
-      "sha256": "678dbc4ac97f1c6d6c7c49da676294b9bc4bb1671c83bad64bd4cc7a723e1d83"
+      "bytes": 5034,
+      "sha256": "7a311643ade811bf2630872b237916a85600747b160b473012d5f02ee4bed1e2"
     },
     "object.read": {
       "summary": "Read a bounded exported JSON object snapshot, not live R memory.",

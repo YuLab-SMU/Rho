@@ -5915,6 +5915,7 @@ export interface MediaDescribeOutput {
 export interface NotesAppendInput {
   body?: string;
   changeId: string;
+  mode?: 'replace' | 'extend';
   projectId: string;
   /**
    * @maxItems 16

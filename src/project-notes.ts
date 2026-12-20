@@ -23,6 +23,7 @@ export function notesInstructions(
   return [
     `Rho session ${conversationId}: replies sit beside files and ${projectNotesPath} (one level-2 heading per session, ${sessionMarker(conversationId)} on the next line; Change only your own section).`,
     `- Shared notes (<= 30 lines at natural milestones in the language the person writes in; skip pure read-only/no-change checks): use 1-step \`rho_call({ operation: "notes.append", input: { changeId, title, sections: { question, dataAndMethod, keyResults, choices, files, todo }, replies? } })\` (omit empty sections; \`- [ ] open, - [x] done\`; link [path](path); tag derived tables \`[N=..., filter=...]\` — \`stale: false\` checks bytes only).`,
+    'To add a follow-up without replacing prior notes, use `notes.append` with `{changeId, mode:"extend", title, body}`.',
     '- Figures & code: skip decorative plots; avoid re-reading your own high-resolution image files—prefer `rho_visual_read({ mode: "scan", preset: "integrity"|"delta" })` for visual audits & S0->S1 checks. Above each top-level statement creating a reported value or file, put `# means: …` (or `# means NAME: …` for multiple), under 200 characters, in the language the person writes in.',
     '- Hygiene: write scripts/outputs once core math succeeds; put temp scratch ONLY inside `.rho/scratch/` (auto-ignored; never write directly into `.rho/` root or `/tmp`; avoid `rm -rf *`). Never parse `.rho/rho/*`, `.rho/plugins/*`, or `~/.claude/projects/*.jsonl`; exclude `.rho/` from `find`/`grep`.',
     ...(options.workGraph !== false ? [
@@ -51,6 +52,7 @@ export function staticNotesInstructions(
   return [
     `Rho session (see Turn-1 \`<rho_work_state_digest>\` or \`<rho_session_context>\` for session ID, root, external sources and open notes): write scripts, results, figures and ${projectNotesPath} inside the working folder with relative paths.`,
     `- Shared notes (<= 30 lines at milestones in the person's language; skip read-only/no-change checks): 1-step \`rho_call({ operation: "notes.append", input: { changeId, title, sections: { question, dataAndMethod, keyResults, choices, files, todo }, replies? } })\` (Rho binds \`<!-- rho:session -->\` automatically; link [path](path); tag derived tables \`[N=..., filter=...]\` — \`stale: false\` checks bytes only; never full-read from line 1).`,
+    'To add a follow-up without replacing prior notes, use `notes.append` with `{changeId, mode:"extend", title, body}`.',
     '- Figures & code: skip decorative plots; prefer `rho_visual_read({ mode: "scan", preset: "integrity"|"delta" })` for visual audits & S0->S1 checks (unchanged repeat scans omit duplicate pixels unless `includeImage: true`). Above top-level statements creating reported values/files, put `# means: …` (< 200 chars).',
     '- Hygiene: write outputs once core math succeeds; put temp scratch ONLY inside `.rho/scratch/` (auto-ignored; never write in `.rho/` root or `/tmp`; avoid `rm -rf *`). Never parse `.rho/rho/*`, `.rho/plugins/*`, or `~/.claude/projects/*.jsonl`; exclude `.rho/` from `find`/`grep`.',
     ...(options.workGraph !== false ? [
@@ -114,6 +116,15 @@ const plain = (heading: string) => heading.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1
 // The notes' level-2 sections, each with the session its marker names, if any. A marker
 // counts in the lines before the section's first text; headings inside code are not sections.
 export function notesSections(text: string): NotesSection[] {
+  return scanNotes(text).sections;
+}
+
+export function singleSessionSection(text: string, sessionId: string) {
+  const { sections, closed } = scanNotes(text);
+  return closed && sections.length === 1 && sections[0]?.conversationId === sessionId;
+}
+
+function scanNotes(text: string) {
   const out: NotesSection[] = [];
   let fence: string | null = null, open: NotesSection | null = null, looking = false;
   text.split('\n').forEach((line, index) => {
@@ -128,7 +139,7 @@ export function notesSections(text: string): NotesSection[] {
     if (named) { if (!out.some(s => s.conversationId === named[1])) open.conversationId = named[1]!; looking = false; }
     else if (line.trim()) looking = false;
   });
-  return out;
+  return { sections: out, closed: fence === null };
 }
 
 // Each session's title as its section names it.
@@ -146,12 +157,19 @@ export interface NotesAppendSections {
   todo?: string;
 }
 
+function notesHeading(title: string) {
+  return title.replace(/[\r\n]+/g, ' ').trim().slice(0, notesLimits.titleChars) || 'Session notes';
+}
+
+export function renderNotesAddition(title: string, body: string) {
+  return '\n### ' + notesHeading(title) + '\n' + body.trim() + '\n';
+}
+
 export function renderNotesSection(
   conversationId: string,
   input: { title: string; sections?: NotesAppendSections; body?: string },
 ): string {
-  const cleanTitle = input.title.replace(/[\r\n]+/g, ' ').trim().slice(0, notesLimits.titleChars) || 'Session notes';
-  const lines: string[] = [`## ${cleanTitle}`, sessionMarker(conversationId)];
+  const lines: string[] = [`## ${notesHeading(input.title)}`, sessionMarker(conversationId)];
   const ordered: Array<[keyof NotesAppendSections, string]> = [
     ['question', 'Question'],
     ['dataAndMethod', 'Data & method'],

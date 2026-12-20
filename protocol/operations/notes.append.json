@@ -11,6 +11,12 @@
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       },
+      "mode": {
+        "enum": [
+          "replace",
+          "extend"
+        ]
+      },
       "projectId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
@@ -201,5 +207,5 @@
     ],
     "type": "object"
   },
-  "description": "Append or update only your own `<!-- rho:session <id> -->` section in project-notes.md through the shared document buffer (zero prior full-file read, preserving human unsaved edits and undo stack), preflighting optional replies and reporting completed writes if a later reply fails."
+  "description": "Update your own session in project-notes.md without a full read. Omit sessionId. By default replace your generated section, preserving later notes. Use mode=\"extend\" with a new title and body to add a subsection without restating earlier work. Use a fresh changeId per update and reuse it only for an exact retry. Optional replies are preflighted and partial completion is reported."
 }

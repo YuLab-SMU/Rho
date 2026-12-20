@@ -20,7 +20,7 @@ const hash = value => createHash('sha256').update(value).digest('hex');
 const ref = ({ id, version }) => ({ id, version });
 const text = '# Project notes\n\n## Ozone\n\n### Key results\n\n- Finding: May has n = 24. See [monthly table](monthly.csv).\n\n### Next steps\n\n- [ ] 复核五月和八月。\n';
 
-async function handoff(t, mode = 'retained') {
+async function handoff(t, mode = 'retained', original = text) {
   const base = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-handoff-')));
   const root = path.join(base, 'projects'), stateDir = path.join(base, 'state'), dir = path.join(root, 'Ozone');
   await fs.mkdir(dir, { recursive: true });
@@ -41,7 +41,7 @@ async function handoff(t, mode = 'retained') {
   }
   await write(table, old);
   const saved = mode === 'retained' ? await call('resource.capture', { path: table }) : null;
-  await write(notes, text);
+  await write(notes, original);
   await call('document.open', { path: notes });
   assert.equal((await call('project.graph.read')).claims[0].stale, false);
   await service.close({ stopSessions: true });
@@ -219,4 +219,57 @@ test('a scoped receiver can add one check to a dirty handoff without overwriting
   assert.equal(claim.stale, true);
   assert.equal(claim.fileVersions[0].boundSha256, hash(old));
   assert.deepEqual(cold(claim.id).claim.fileVersions, claim.fileVersions);
+});
+
+test('a confirmed finding update only changes matched numbers and refuses stale previews', async t => {
+  let browser;
+  try { ({ browser } = await launchCaptureBrowser()); }
+  catch { t.skip('No local Chromium/Chrome binary available'); return; }
+  t.after(() => browser.close());
+  const initial = text.replace('May has n = 24.', 'May 24 and 24.125 ppb. August 23 and 60.000 ppb.');
+  const revised = text.replace('May has n = 24.', 'May 26 and 23.615385 ppb. August 26 and 59.961538 ppb.');
+  const { url, call, dir, write, receiver } = await handoff(t, 'retained', initial);
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+  page.setDefaultTimeout(10000);
+  await page.goto(url);
+  const disk = () => fs.readFile(path.join(dir, notes), 'utf8');
+  const button = name => page.getByRole('button', { name, exact: true });
+  const review = () => button('Review note update').click();
+  const apply = () => button('Apply to notes').click();
+  const panel = page.locator('.note-update');
+  await button('Compare changes').click();
+  await review();
+  await panel.getByText(/August 26 and 59.961538/).waitFor();
+  assert.equal(await panel.locator('li').count(), 4);
+  await button('Cancel').click();
+  assert.equal(await disk(), initial);
+
+  await review();
+  await button('Apply to notes').waitFor();
+  await write(table, current.replace('23.615385', '24.615385'));
+  await apply();
+  await panel.getByRole('alert').filter({ hasText: 'table or finding changed' }).waitFor();
+  assert.equal(await disk(), initial);
+  await write(table, current);
+  await review();
+  await button('Apply to notes').waitFor();
+  const agent = await receiver();
+  await agent.call('notes.append', { changeId: 'june', title: 'June', body: '保留我的补记。' });
+  const withPeer = await disk();
+  await apply();
+  await panel.getByRole('alert').waitFor();
+  assert.equal(await disk(), withPeer);
+
+  await review();
+  await apply();
+  await panel.getByText(/Values saved/).waitFor();
+  assert.equal(await disk(), withPeer.replace(initial.trim(), revised.trim()));
+  const doc = await call('document.open', { path: notes });
+  assert.equal(doc.dirty, false);
+  assert.equal(doc.history.at(-1).edits.length, 4);
+  const [claim] = (await call('project.graph.read')).claims;
+  assert.equal(claim.stale, false);
+  assert.equal(claim.fileVersions[0].boundSha256, hash(current));
+  const undone = await call('document.undoOwn', { documentId: doc.id, expectedRevision: doc.revision, expectedVersion: doc.version, changeId: 'undo-numbers' });
+  assert.equal(undone.content, withPeer);
 });

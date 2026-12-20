@@ -1210,7 +1210,7 @@ function App() {
       if (window.innerWidth < 1320) showNotes(false);
       const placed = await openIn(workspace, { id: right.id, version: right.version, kind: right.kind, path });
       if (placed) requestTableCompare({
-        projectId, targetPath: path, rightRef: { id: right.id, version: right.version },
+        projectId, targetPath: path, claimId: claim.id, rightRef: { id: right.id, version: right.version },
         leftRef: { id: left.id, version: left.version },
         leftLabel: (typeof source === 'string' ? source : path).split('/').at(-1) + ' · ' + before.slice(0, 8),
       });

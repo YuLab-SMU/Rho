@@ -1,0 +1,9 @@
+.note-update { flex: none; max-height: 55%; overflow: auto; padding: 12px 16px; border-top: 1px solid var(--color-hairline); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+.note-update div, .note-update ul { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.note-update ul { list-style: none; margin: 8px 0; padding: 0; font-variant-numeric: tabular-nums; }
+.note-update li { padding: 3px 7px; border-radius: 5px; background: var(--color-well); }
+.note-update p { margin: 0 0 10px; }
+.note-update p[role=status] { margin: 0; }
+.note-update b, .note-update p[role=status] { color: var(--color-accent-strong); }
+.note-update span, .note-update del { color: var(--color-muted); }
+.note-update span[role=alert] { color: var(--color-failed); }

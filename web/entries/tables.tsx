@@ -17,7 +17,8 @@ import { describeAnchor, projectTableNote, rowSignature } from '@rho-workspace/p
 import type { FrameBodyProps, UiContribution, UiViewProps } from '../../src/ui-contract.js';
 import { Icon } from '../icons.js';
 import { isImeComposing } from '../platform.js';
-import { consumeTableCompare, subscribeTableCompare } from '../table-compare-link.js';
+import { NoteUpdate } from '../note-update.js';
+import { consumeTableCompare, subscribeTableCompare, type TableCompareIntent } from '../table-compare-link.js';
 import { sharedSelection } from './selection.js';
 import { useActiveFigureSelection } from '../figure-link.js';
 import { useStudioCollab } from '../studio-collab.js';
@@ -75,7 +76,7 @@ function Table(props: UiViewProps) {
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareBusy, setCompareBusy] = useState(false);
   const [compareError, setCompareError] = useState('');
-  const [compareTarget, setCompareTarget] = useState<{ left: { id: string; version: string }; label: string } | null>(null);
+  const [compareTarget, setCompareTarget] = useState<{ left: { id: string; version: string }; label: string; intent?: TableCompareIntent } | null>(null);
   const compareWrapRef = useRef<HTMLDivElement>(null);
   const [plotOpen, setPlotOpen] = useState(false);
   const [plotX, setPlotX] = useState('');
@@ -186,7 +187,7 @@ function Table(props: UiViewProps) {
       const intent = consumeTableCompare(props.projectId, tablePath, id, version);
       if (!intent) return;
       setCompareError('');
-      setCompareTarget({ left: intent.leftRef, label: intent.leftLabel });
+      setCompareTarget({ left: intent.leftRef, label: intent.leftLabel, intent });
     };
     applyPending();
     return subscribeTableCompare(applyPending);
@@ -451,16 +452,22 @@ function Table(props: UiViewProps) {
       <div className="rho-sticky-main">
         {compareError && <p className="inline-error" role="alert" style={{ margin: '8px 12px' }}>{compareError}</p>}
         {compareTarget && ref?.id && ref?.version ? (
-          <TableComparison
-            client={props.client}
-            projectId={props.projectId}
-            left={compareTarget.left}
-            right={{ id: ref.id, version: ref.version }}
-            leftLabel={compareTarget.label}
-            rightLabel={(tablePath?.split('/').at(-1) ?? String(props.view.props.title ?? 'Current')) + ' · ' + ref.version.slice(0, 8)}
-            autoRun
-            onClose={() => setCompareTarget(null)}
-          />
+          <>
+            <TableComparison
+              client={props.client}
+              projectId={props.projectId}
+              left={compareTarget.left}
+              right={{ id: ref.id, version: ref.version }}
+              leftLabel={compareTarget.label}
+              rightLabel={(tablePath?.split('/').at(-1) ?? String(props.view.props.title ?? 'Current')) + ' · ' + ref.version.slice(0, 8)}
+              autoRun
+              onClose={() => setCompareTarget(null)}
+            />
+            {compareTarget.intent?.claimId && compareTarget.intent.rightRef.id === ref.id && compareTarget.intent.rightRef.version === ref.version
+              && ['document.open', 'document.edit', 'document.save', 'project.graph.read'].every(method =>
+                props.snapshot.catalog.operations.some(o => o.method === method && o.state === 'available' && o.authorized))
+              && <NoteUpdate key={compareTarget.intent.seq} client={props.client} intent={compareTarget.intent} />}
+          </>
         ) : (
         <TableView
           view={props.view}

@@ -9,6 +9,7 @@ export interface TableCompareIntent {
   rightRef: Ref;
   leftRef: Ref;
   leftLabel: string;
+  claimId?: string;
   seq: number;
 }
 
