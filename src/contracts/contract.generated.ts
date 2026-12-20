@@ -859,9 +859,9 @@ export type RhoSharedResponses = {
 export type RhoSharedAdapter = RhoSharedSchema5 | null;
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
- * via the `definition` "RhoSharedObservation".
+ * via the `definition` "RhoSharedObservation2".
  */
-export type RhoSharedObservation = {
+export type RhoSharedObservation2 = {
   at: string;
   commands?: {
     at: string;
@@ -1525,6 +1525,33 @@ export interface RhoSharedDomain {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedObservation".
+ */
+export interface RhoSharedObservation {
+  /**
+   * @maxItems 32
+   */
+  inputs: {
+    argument: number;
+    sha256: string;
+  }[];
+  /**
+   * @maxItems 32
+   */
+  items: {
+    kind: 'file' | 'child' | 'package' | 'setting';
+    name: string;
+    sha256: string | null;
+    version: string | null;
+  }[];
+  partial: boolean;
+  runtime: {
+    platform: string;
+    version: string;
+  };
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedEvidence".
  */
 export interface RhoSharedEvidence {
@@ -1551,6 +1578,7 @@ export interface RhoSharedEvidence {
     version: string;
   }[];
   manifestDigest: string;
+  observation?: RhoSharedObservation;
   /**
    * @maxItems 128
    */
@@ -1739,6 +1767,16 @@ export interface RhoSharedSchema2 {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedObserveDependencies".
+ */
+export interface RhoSharedObserveDependencies {
+  /**
+   * @maxItems 8
+   */
+  publicSettings: string[];
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedRequirementItem".
  */
 export interface RhoSharedRequirementItem {
@@ -1754,6 +1792,7 @@ export interface RhoSharedExecutionInput {
   args: RhoSharedArgs;
   artifacts: RhoSharedArtifacts;
   completion: string | null;
+  observeDependencies?: RhoSharedObserveDependencies;
   requirements: RhoSharedRequirements2;
   script: RhoSharedScript;
 }
@@ -4777,7 +4816,7 @@ export interface ConversationConfigureInput {
 export interface ConversationConfigureOutput {
   config: RhoSharedChoicesEntry;
   conversation: RhoSharedConversation;
-  observation: RhoSharedObservation;
+  observation: RhoSharedObservation2;
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -4845,7 +4884,7 @@ export interface ConversationReadOutput {
   config?: RhoSharedChoicesEntry;
   conversation: RhoSharedConversation;
   first: number;
-  observation?: RhoSharedObservation;
+  observation?: RhoSharedObservation2;
   turns: RhoSharedTurn[];
 }
 /**
@@ -5569,10 +5608,11 @@ export interface GraphReadOutput {
       changes: {
         after: RhoSharedAfter2;
         before: RhoSharedAfter2;
-        kind: 'file' | 'package' | 'setting' | 'runtime' | 'code' | 'executor';
+        kind: 'file' | 'package' | 'setting' | 'runtime' | 'code' | 'executor' | 'child';
         name: string;
+        observed?: true;
       }[];
-      coverage: 'reported' | 'partial' | 'unknown';
+      coverage: 'reported' | 'observed' | 'partial' | 'unknown';
       from: RhoSharedFrom;
       output: string;
       outputChanged: boolean;
@@ -5604,6 +5644,7 @@ export interface GraphReadOutput {
         reportedSha256: string | null;
         version: string;
       }[];
+      observation?: RhoSharedObservation;
       operationId: string;
       output: string;
       report: 'matched' | 'conflict' | 'unknown';
@@ -6755,7 +6796,7 @@ export interface ProjectWorkReadOutput {
     droppedEvents?: number;
     id: string;
     lastMessage?: string;
-    observation: RhoSharedObservation;
+    observation: RhoSharedObservation2;
     omittedMessageChars?: number;
     /**
      * @maxItems 256

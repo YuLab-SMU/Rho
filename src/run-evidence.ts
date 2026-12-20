@@ -1,25 +1,45 @@
 import fs from 'node:fs/promises';
 import { canonical, confined, digest } from '@rho-workspace/plugin-contracts';
 import type { Operation } from './requests.js';
+import { readObservation, type RunObservation } from './run-observation.js';
 import { dependencyReport, type DependencyReport } from './run-dependencies.js';
 
 export type CheckedFile = { path: string; bytes: number; sha256: string };
 type Runtime = { name: 'R'; version: string; platform: string };
 type Input = { argument: number; id: string; version: string; path: string | null; reportedSha256: string | null };
 export type RunEvidence = DependencyReport & {
+  observation?: RunObservation;
   checkedAt: string; manifestDigest: string;
   scriptSha256: string; codeSha256: string; executorConfigSha256: string;
   inputs: Input[]; outputs: CheckedFile[];
   report: 'matched' | 'conflict' | 'unknown'; runtime: Runtime | null;
 };
 
-// The script R ran is the plan's code after the one library-path line Rho put in front of it;
-// it is the script only when its digest is the one the run recorded.
+// Check the original snapshot independently of the library prefix and
+// optional runner. Earlier plans and scripts containing the marker still work.
+const delimiter = '\n# rho-script-v1\n';
+function withoutLibrary(code: string) {
+  return code.startsWith('.libPaths(') ? code.slice(code.indexOf('\n') + 1) : code;
+}
+function observedBody(plan: Operation['plan']) {
+  const code = withoutLibrary(plan.code);
+  if (!code.startsWith('# rho-observer-v1\n')) return null;
+  const index = code.indexOf(delimiter), end = code.lastIndexOf('\n# rho-finish-v1\n');
+  if (index < 0 || end < index + delimiter.length) return null;
+  const body = code.slice(index + delimiter.length, end);
+  return digest(body) === plan.source.sha256 ? body : null;
+}
+export function observationOptions(run: Operation) {
+  const options = run.request?.input?.observeDependencies;
+  return options && observedBody(run.plan) !== null ? options : undefined;
+}
 export function scriptThatRan(plan: any): string | null {
   const recorded = plan?.source?.sha256, code = plan?.code;
   if (typeof code !== 'string' || typeof recorded !== 'string') return null;
-  const body = code.startsWith('.libPaths(') ? code.slice(code.indexOf('\n') + 1) : code;
-  return digest(body) === recorded ? body : digest(code) === recorded ? code : null;
+  const body = withoutLibrary(code);
+  if (digest(body) === recorded) return body;
+  if (digest(code) === recorded) return code;
+  return observedBody(plan);
 }
 export async function inventoryOf(root: string, plan: any, maximum: number) {
   if (typeof plan?.completion !== 'string') return null;
@@ -40,15 +60,19 @@ const marker = 'RHO_EVIDENCE_V1 ';
 
 // Only a complete, single producer report from the original request is eligible.
 // Keep only selected facts, never log text, raw settings or host paths.
-function report(page: any, outputs: CheckedFile[], inputs: Input[]): Pick<RunEvidence, 'report' | 'runtime'> & DependencyReport {
-  const unknown = { report: 'unknown', runtime: null } as const;
-  const conflict = { report: 'conflict', runtime: null } as const;
+function completeLines(page: any): string[] {
   if (page?.stream !== 'stdout' || page.offset !== 0 || page.run_terminal !== true ||
       page.lossy !== false || page.more_retained !== false || page.info?.eof !== true ||
       page.info.truncated !== false || page.info.retention_error != null ||
       typeof page.text !== 'string' || Buffer.byteLength(page.text) !== page.info.observed_bytes ||
-      page.info.retained_bytes !== page.info.observed_bytes) return unknown;
-  const lines = page.text.split(/\r?\n/).filter((s: string) => s.startsWith(marker));
+      page.info.retained_bytes !== page.info.observed_bytes) return [];
+  return page.text.split(/\r?\n/);
+}
+
+function report(all: string[], outputs: CheckedFile[], inputs: Input[]): Pick<RunEvidence, 'report' | 'runtime'> & DependencyReport {
+  const unknown = { report: 'unknown', runtime: null } as const;
+  const conflict = { report: 'conflict', runtime: null } as const;
+  const lines = all.filter(s => s.startsWith(marker));
   if (lines.length !== 1) return unknown;
   let data;
   try { data = JSON.parse(lines[0].slice(marker.length)); } catch { return unknown; }
@@ -103,5 +127,8 @@ export function runEvidence(run: Operation, outputs: CheckedFile[], page: unknow
   }
   if (canonical(inputs.map(({ id, version }) => ({ id, version }))) !== canonical(run.plan.source.inputs)) return;
   const { checkedAt, manifestDigest } = run.integrity;
-  return { ...identity, checkedAt, manifestDigest, inputs, outputs, ...report(page, outputs, inputs) };
+  const lines = completeLines(page);
+  const observation = readObservation(lines, observationOptions(run), inputs);
+  return { ...identity, checkedAt, manifestDigest, inputs, outputs, ...report(lines, outputs, inputs),
+    ...(observation ? { observation } : {}) };
 }

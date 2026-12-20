@@ -268,7 +268,10 @@ export class Requests {
         if (result?.exitCode === 0 && result.reply?.ok) page = result.reply.value;
       }
       const evidence = runEvidence(run, inventory.artifacts, page, await files.list());
-      if (evidence && (!run.evidence || evidence.report !== 'unknown')) run.evidence = evidence;
+      // A check without stdout access cannot erase an earlier observation.
+      if (evidence && (!run.evidence || evidence.report !== 'unknown' || evidence.observation)) {
+        run.evidence = evidence;
+      }
     }
     await this.persist(run);
     return facts;

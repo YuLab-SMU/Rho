@@ -105,12 +105,17 @@ type Support = RhoOutput<'graph.read'>['execution'];
 type Comparison = NonNullable<NonNullable<Support>['comparisons']>[number];
 type Change = Comparison['changes'][number];
 
+function dependencyLabel(kind: Change['kind']) {
+  return kind === 'file' ? 'File ' : kind === 'child' ? 'Rscript child ' :
+    kind === 'package' ? 'Package ' : kind === 'setting' ? 'Setting ' : '';
+}
+
 function RunChanges({ comparisons, groups, open, path }: {
   comparisons: Comparison[]; groups: Map<string, Entry[]>; open: Open; path: string;
 }) {
   const value = ({ kind, name }: Change, fact: Change['before']) => {
-    if (!fact) return <span data-status="unknown">Unreported</span>;
-    const saved = kind === 'file' && groups.get(name)?.find(r => r.version === fact.sha256);
+    if (!fact) return <span data-status="unknown">No record</span>;
+    const saved = (kind === 'file' || kind === 'child') && groups.get(name)?.find(r => r.version === fact.sha256);
     const label = [fact.version, fact.sha256?.slice(0, 8)].filter(Boolean).join(' · ');
     return saved ? <button title={name + ' · ' + saved.version} onClick={() => open(saved)}>{label}</button>
       : <span title={fact.sha256 ?? undefined}>{label}</span>;
@@ -122,19 +127,20 @@ function RunChanges({ comparisons, groups, open, path }: {
   };
   return <div className="finding-history">
     <strong>Run comparisons · Same script and arguments</strong>
-    <p>In request order. Reported differences alone cannot prove the cause.</p>
+    <p>In request order. Differences alone cannot prove the cause.</p>
     {comparisons.map(pair => <div key={pair.from.requestId + pair.to.requestId + pair.output}>
       {run(pair.from)} → {run(pair.to)} · <span title={pair.from.outputSha256 + ' → ' + pair.to.outputSha256}>
         {pair.outputChanged ? 'Output changed' : 'Same output'}</span>
-      {pair.changes.map(c => <div key={c.kind + '/' + c.name}>
-        <span>{c.kind === 'file' ? 'File ' : c.kind === 'package' ? 'Package ' : c.kind === 'setting' ? 'Setting ' : ''}{c.name}</span>
+      {pair.changes.map(c => <div key={[c.observed, c.kind, c.name].join('/')}>
+        <span>{c.observed ? 'Observed · ' : ''}{dependencyLabel(c.kind)}{c.name}</span>
         {' · '}{value(c, c.before)} → {value(c, c.after)}
       </div>)}
-      {pair.coverage !== 'reported' && <div data-status="unknown">
-        {pair.coverage === 'partial' ? 'Some versions were not reported.' : 'Dependency comparison unavailable.'}
-      </div>}
-      {!pair.changes.length && pair.coverage === 'reported' && (pair.outputChanged
-        ? <div data-status="unknown">The recorded facts do not explain the change.</div> : <div>No reported difference.</div>)}
+      {pair.coverage === 'unknown' || pair.coverage === 'partial'
+        ? <div data-status="unknown">{pair.coverage === 'partial'
+          ? 'Partial comparison. Some versions are missing.' : 'Dependency comparison unavailable.'}</div>
+        : !pair.changes.length && (pair.outputChanged
+          ? <div data-status="unknown">The recorded facts do not explain the change.</div>
+          : <div>No recorded difference.</div>)}
     </div>)}
   </div>;
 }
@@ -168,11 +174,29 @@ function Execution({ client, projectId, path, sha, groups, open, cursor }: {
         {result.matches.map(run => <div key={run.requestId + '/' + run.output}>
           <b title={run.requestId}>{run.operationId}</b> · Same bytes as {sha.slice(0, 8)}
           <div>Run script · {version(run.script, run.scriptSha256, run.currentScriptSha256, 'Source')}</div>
-          {run.inputs.map(i => <div key={i.argument}>
-            {i.reportedSha256 === i.version ? 'Script reports reading' : 'Supplied input'} · {version(i.path, i.version, i.currentSha256, 'Argument ' + i.argument)}
-            {!i.reportedSha256 ? ' · Read unknown' : i.reportedSha256 !== i.version &&
-              <strong data-status="conflict"> · Reported read differs</strong>}</div>)}
-          <div>{run.runtime ? 'Script reports R ' + run.runtime.version + ' · ' + run.runtime.platform : 'Runtime unknown'}</div>
+          {run.inputs.map(i => {
+            const observed = run.observation?.inputs.find(v => v.argument === i.argument);
+            return <div key={i.argument}>
+              {observed ? 'Observed CSV read' : i.reportedSha256 === i.version ? 'Script reports reading' : 'Supplied input'}
+              {' · '}{version(i.path, i.version, i.currentSha256, 'Argument ' + i.argument)}
+              {observed && observed.sha256 !== i.version && <strong data-status="conflict"> · Observed bytes differ</strong>}
+              {i.reportedSha256 && i.reportedSha256 !== i.version && <strong data-status="conflict"> · Reported read differs</strong>}
+              {!i.reportedSha256 && !observed && ' · Read unknown'}</div>;
+          })}
+          {run.observation && <details><summary>Runtime observations</summary>
+            <div>R {run.observation.runtime.version} · {run.observation.runtime.platform}</div>
+            {run.observation.items.map(item => {
+              const saved = (item.kind === 'file' || item.kind === 'child') &&
+                groups.get(item.name)?.find(v => v.version === item.sha256);
+              return <div key={item.kind + '/' + item.name}>{dependencyLabel(item.kind)}
+                {saved ? <button title={saved.version} onClick={() => open(saved)}>{item.name} · {saved.version.slice(0, 8)}</button>
+                  : <span title={item.sha256 ?? undefined}>{item.name} · {item.version ?? item.sha256?.slice(0, 8)}</span>}</div>;
+            })}
+            {run.observation.partial && <strong data-status="unknown">Some observations are missing.</strong>}
+            <p>Selected R calls, newly loaded namespaces and public settings only. Child activity and other reads may be missing.</p>
+          </details>}
+          {run.runtime ? <div>Script reports R {run.runtime.version} · {run.runtime.platform}</div>
+            : !run.observation && <div>Runtime unknown</div>}
           {run.report === 'conflict' && <strong data-status="conflict">Script report conflicts with the run record.</strong>}
           {run.dependencies ? <details><summary>Reported dependencies</summary>
             {run.dependencies.files.map(f => <div key={f.path}>File · {version(f.path, f.sha256, f.currentSha256, 'Helper')}</div>)}
@@ -180,12 +204,14 @@ function Execution({ client, projectId, path, sha, groups, open, cursor }: {
               {p.sha256 && <span title={p.sha256}> · {p.sha256.slice(0, 8)}</span>}</div>)}
             {run.dependencies.settings.map(s => <div key={'setting/' + s.name} title={s.sha256}>Setting · {s.name} · {s.sha256.slice(0, 8)}</div>)}
             <p>The script may use other dependencies.</p>
-          </details> : <div data-status="unknown">{run.dependencyIssue === 'limit' ? 'Dependency report exceeds the limit.'
-            : run.dependencyIssue === 'invalid' ? 'Invalid dependency report.' : 'Dependencies unknown.'}</div>}
+          </details> : <div data-status={run.observation && !run.dependencyIssue ? undefined : 'unknown'}>{run.dependencyIssue === 'limit' ? 'Dependency report exceeds the limit.'
+            : run.dependencyIssue === 'invalid' ? 'Invalid dependency report.' : run.observation ? 'No script dependency report.' : 'Dependencies unknown.'}</div>}
           <details><summary>Run details</summary>
             <div>Request · {run.requestId}</div><div>Script · {run.scriptSha256}</div>
             <div>Submitted code · {run.codeSha256}</div>
             {run.inputs.map(i => <div key={i.argument}>Argument {i.argument} · {i.version}
+              {run.observation?.inputs.filter(x => x.argument === i.argument).map(x =>
+                <div key={x.argument}>Observed · {x.sha256}</div>)}
               {i.reportedSha256 && i.reportedSha256 !== i.version && <div>Reported · {i.reportedSha256}</div>}</div>)}
             <div>Executor configuration · {run.executorConfigSha256}</div>
             <div>Output · {run.output} · {sha}</div><div>Checked · {run.checkedAt}</div>

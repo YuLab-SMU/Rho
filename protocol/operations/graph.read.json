@@ -84,12 +84,16 @@
                           "setting",
                           "runtime",
                           "code",
-                          "executor"
+                          "executor",
+                          "child"
                         ]
                       },
                       "name": {
                         "minLength": 1,
                         "type": "string"
+                      },
+                      "observed": {
+                        "const": true
                       }
                     },
                     "required": [
@@ -105,6 +109,7 @@
                 "coverage": {
                   "enum": [
                     "reported",
+                    "observed",
                     "partial",
                     "unknown"
                   ]
@@ -275,6 +280,9 @@
                     "type": "object"
                   },
                   "type": "array"
+                },
+                "observation": {
+                  "$ref": "shared.json#/definitions/observation_b07e53d7"
                 },
                 "operationId": {
                   "minLength": 1,

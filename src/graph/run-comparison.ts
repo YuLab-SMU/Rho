@@ -8,9 +8,10 @@ export type CheckedRun = {
 };
 
 function observations(e: RunEvidence) {
-  const items = new Map<string, Pick<Change, 'kind' | 'name'> & { fact: Change['before'] }>();
-  function add(kind: Change['kind'], name: string, sha256: string | null, version: string | null = null) {
-    items.set(kind + '/' + name, { kind, name, fact: { version, sha256 } });
+  const items = new Map<string, Pick<Change, 'kind' | 'name' | 'observed'> & { fact: Change['before'] }>();
+  function add(kind: Change['kind'], name: string, sha256: string | null, version: string | null = null, observed = false) {
+    items.set((observed ? 'runtime/' : '') + kind + '/' + name,
+      { kind, name, ...(observed ? { observed: true } : {}), fact: { version, sha256 } });
   }
   add('code', 'Submitted code', e.codeSha256);
   add('executor', 'Executor configuration', e.executorConfigSha256);
@@ -18,6 +19,11 @@ function observations(e: RunEvidence) {
   for (const f of e.dependencies?.files ?? []) add('file', f.path, f.sha256);
   for (const p of e.dependencies?.packages ?? []) add('package', p.name, p.sha256 ?? null, p.version);
   for (const s of e.dependencies?.settings ?? []) add('setting', s.name, s.sha256);
+  if (e.observation) {
+    const { runtime, items } = e.observation;
+    add('runtime', 'R', null, runtime.version + ' · ' + runtime.platform, true);
+    for (const item of items) add(item.kind, item.name, item.sha256, item.version, true);
+  }
   return items;
 }
 
@@ -28,17 +34,20 @@ function compare(a: CheckedRun, b: CheckedRun, output: string): Comparison {
   const from = endpoint(a), to = endpoint(b);
   const left = observations(a.evidence), right = observations(b.evidence);
   const changes: Change[] = [];
-  let coverage: Comparison['coverage'] = a.evidence.dependencies && b.evidence.dependencies ? 'reported' : 'unknown';
+  const reports = a.evidence.dependencies && b.evidence.dependencies;
+  const observedPair = a.evidence.observation && b.evidence.observation;
+  let coverage: Comparison['coverage'] = reports ? 'reported' : 'unknown';
+  if (observedPair) coverage = a.evidence.observation?.partial || b.evidence.observation?.partial ? 'partial' : 'observed';
   for (const key of new Set([...left.keys(), ...right.keys()])) {
     const old = left.get(key), next = right.get(key);
     const before = old?.fact ?? null, after = next?.fact ?? null;
     if (before?.version === after?.version && before?.sha256 === after?.sha256) continue;
-    const { kind, name } = (old ?? next)!;
+    const { kind, name, observed } = (old ?? next)!;
     // A newly reported item may always have been present. Absent evidence
     // cannot establish that a package was added or a setting was removed.
-    if (coverage === 'unknown' && ['file', 'package', 'setting'].includes(kind)) continue;
-    if (coverage === 'reported' && (!before || !after || !!before.sha256 !== !!after.sha256)) coverage = 'partial';
-    changes.push({ kind, name, before, after });
+    if (observed ? !observedPair : !reports && ['file', 'package', 'setting'].includes(kind)) continue;
+    if (coverage !== 'unknown' && (!before || !after || !!before.sha256 !== !!after.sha256)) coverage = 'partial';
+    changes.push({ kind, name, before, after, ...(observed ? { observed } : {}) });
   }
   return { from, to, output, outputChanged: from.outputSha256 !== to.outputSha256, coverage, changes };
 }

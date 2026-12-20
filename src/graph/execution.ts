@@ -3,8 +3,9 @@ import path from 'node:path';
 import { canonical, confined, digest } from '@rho-workspace/plugin-contracts';
 import { ProjectPaths } from '@rho-workspace/plugin-files';
 import type { Operation } from '../requests.js';
-import { executionIdentity } from '../run-evidence.js';
+import { executionIdentity, observationOptions } from '../run-evidence.js';
 import { dependencyReport, type DependencyReport } from '../run-dependencies.js';
+import { checkedObservation } from '../run-observation.js';
 import { compareRuns, type CheckedRun } from './run-comparison.js';
 import type { GraphProjectRef } from './service.js';
 
@@ -89,6 +90,8 @@ export async function executionSupport(project: GraphProjectRef, target: string,
       const key = digest(canonical([run.actionVersion, script, e.scriptSha256, run.request.input.args]));
       const deps = dependencyReport(e.report === 'matched' ? e.dependencies : undefined);
       e.dependencies = deps.dependencies;
+      const observation = checkedObservation(e.observation, observationOptions(run), e.inputs);
+      e.observation = observation;
       runs.push({ key, operationId: run.operationId, requestId: run.core.requestId, acceptedAt: run.acceptedAt, evidence: e });
       for (const output of outputs) {
         if (result.matches.length >= limits.matches) { result.truncated = true; break; }
@@ -100,6 +103,7 @@ export async function executionSupport(project: GraphProjectRef, target: string,
         const dependencies = await dependenciesWithVersions(deps);
         const dependencyIssue = deps.dependencyIssue ?? e.dependencyIssue;
         result.matches.push({
+          ...(observation ? { observation } : {}),
           ...(dependencies ? { dependencies } : {}), ...(dependencyIssue ? { dependencyIssue } : {}),
           operationId: run.operationId, requestId: run.core.requestId, checkedAt: e.checkedAt,
           output: output.path, script, ...identity, currentScriptSha256: await current(script), inputs,

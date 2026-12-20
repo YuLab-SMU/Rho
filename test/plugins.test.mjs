@@ -96,6 +96,9 @@ test('exported R objects remain usable without requirements, Documents or an R i
     const observation = await c.call('observation.snapshot', { projectId: p.id });
     assert.equal(observation.host.exitCode, 3);
     assert.deepEqual(observation.operations, []);
-    assert.deepEqual(observation.limits.r, { maxScriptBytes: 8 });
+    assert.deepEqual(observation.limits.r, {
+      maxScriptBytes: 8, maxObservationBytes: 8 * 1024 * 1024,
+      maxObservationFileBytes: 1024 * 1024, maxObservations: 32,
+    });
   } finally { await service.close(); }
 });

@@ -7,7 +7,8 @@ import { setTimeout } from 'node:timers/promises';
 import { digest } from '@rho-workspace/plugin-contracts';
 import { RhoService } from '../dist/server.js';
 import { runtime } from '../dist/runtime.js';
-import { runEvidence } from '../dist/run-evidence.js';
+import { readObservation } from '../dist/run-observation.js';
+import { runEvidence, scriptThatRan } from '../dist/run-evidence.js';
 import { compareRuns } from '../dist/graph/run-comparison.js';
 import { executionLimits, executionSupport } from '../dist/graph/execution.js';
 import { CheckedClient } from './checked-client.mjs';
@@ -149,11 +150,12 @@ async function fixture(t) {
   const original = 'value\n1\n2\n99\n';
   await save('data.csv', original);
   const { id, version } = await call('resource.capture', { path: 'data.csv', expectedDigest: digest(original) });
-  async function submit(operationId, code, literal = 'literal') {
+  async function submit(operationId, code, literal = 'literal', observeDependencies) {
     await save('analysis.R', code);
     const intent = { operationId, action: 'r.execute', actionVersion: '0.2.0', input: {
       script: { kind: 'disk', path: 'analysis.R', digest: digest(code) }, requirements: [],
       args: [literal, { resource: { id, version } }], completion: 'inventory.json',
+      ...(observeDependencies ? { observeDependencies } : {}),
       artifacts: [{ path: 'result.csv', kind: 'file', format: { mimeType: 'text/csv' } }],
     } };
     const submitted = await call('action.submit', intent);
@@ -167,11 +169,16 @@ async function fixture(t) {
     await call('artifact.check', { operationId });
     const result = await call('action.submit', intent);
     assert.equal(result.core.requestId, submitted.core.requestId);
-    assert.equal(result.evidence.report, 'matched');
+    assert.equal(result.evidence.report, observeDependencies ? 'unknown' : 'matched');
     assert.equal(result.evidence.scriptSha256, digest(code));
     assert.equal(result.evidence.codeSha256, run.native.record.script.sha256);
-    assert.equal(result.evidence.inputs[0].reportedSha256, version);
-    assert.match(result.evidence.runtime.version, /^\d+\.\d+\.\d+$/);
+    if (observeDependencies) {
+      assert.equal(result.evidence.inputs[0].reportedSha256, null);
+      assert.deepEqual(result.evidence.observation.inputs, [{ argument: 2, sha256: version }]);
+    } else {
+      assert.equal(result.evidence.inputs[0].reportedSha256, version);
+      assert.match(result.evidence.runtime.version, /^\d+\.\d+\.\d+$/);
+    }
     return result;
   }
   async function restart() {
@@ -331,4 +338,94 @@ test('unreported or unchanged observations do not explain different output bytes
   const unexplained = comparison(e => { e.outputs[0].sha256 = digest('different'); e.dependencies.packages.reverse(); });
   assert.equal(unexplained.outputChanged, true);
   assert.deepEqual(unexplained.changes, []);
+});
+
+const watch = { publicSettings: ['RHO_PUBLIC_DIGITS'] };
+const wire = (...cells) => ['RHO_OBSERVATION_V1', '4.5.2', 'aarch64-apple-darwin20', '0', ...cells].join('\t');
+test('only a complete selected runtime record is eligible, independently of producer evidence', () => {
+  const row = wire('input', '2', ref.version, 'setting', 'RHO_PUBLIC_DIGITS', digest('6'));
+  const read = (...lines) => readObservation(lines, watch, [{ argument: 2 }]);
+  assert.equal(read(row).items[0].sha256, digest('6'));
+  assert.equal(read(row).inputs[0].sha256, ref.version);
+  assert.equal(read(row, row), undefined);
+  assert.equal(parse(page(row)).observation, undefined);
+  const selected = operation();
+  selected.request.input.observeDependencies = watch;
+  // An uninstrumented legacy plan cannot opt itself in via its log or a request edit.
+  assert.equal(parse(page(row), selected).observation, undefined);
+  const assembled = '.libPaths(c())\n# rho-observer-v1\ninit()\n# rho-script-v1\n' + source + '\n# rho-finish-v1\nfinish()';
+  selected.plan.code = assembled;
+  selected.native.record.request.code_sha256 = selected.native.record.script.sha256 = digest(assembled);
+  assert.equal(parse(page(row), selected).observation.items.length, 1);
+  assert.equal(parse({ ...page(row), lossy: true }, selected).observation, undefined);
+  assert.equal(parse(page(marker() + row), selected).report, 'matched');
+  assert.equal(parse(page(marker() + row), selected).observation.items.length, 1);
+  assert.equal(read(row.replace('\t0\t', '\t1\t')).partial, true);
+  for (const cells of [
+    ['input', '1', ref.version], ['input', '02', ref.version],
+    ['setting', 'RHO_PUBLIC_OTHER', digest('1')], ['setting', 'RHO_PUBLIC_DIGITS', 'plaintext'],
+    ['package', 'p', '1.2', 'package', 'p', '1.3'], ['package', 'p', '1.2 /path'],
+    ['file', 'h.R', ref.version, 'file', 'h.R', ref.version], ['file', '.git/x.R', ref.version],
+    ['child', '/private/x.R', ref.version], ['child', 'a/../x.R', ref.version],
+    ['child', 'x.R --value', ref.version], ['file', 'd/.rho/x.R', ref.version],
+    ['unknown', 'a', 'b'], ['file', 'missing.R'],
+    Array.from({ length: 33 }, (_, i) => ['file', i + '.R', ref.version]).flat(),
+  ]) assert.equal(read(wire(...cells)), undefined);
+  assert.equal(scriptThatRan({ code, source: { sha256: digest(source) } }), source);
+});
+
+test('the runtime collector keeps dynamic source, late namespace, child and public setting distinct from reports',
+  { timeout: 90000 }, async t => {
+    const { project, save, submit, read, restart } = await fixture(t);
+    const code = script.split("cat(sprintf('RHO_EVIDENCE_V1")[0].replace('value <- mean(x)', [
+      'source(file.path(".",paste0("hel","per.R")))',
+      'stopifnot(requireNamespace("splines", quietly=TRUE))',
+      'if (FALSE) source("dead.R")',
+      'secret <- Sys.getenv("RHO_PRIVATE_SETTING")',
+      'value <- round(estimate(x) + as.numeric(system2("Rscript",c("--vanilla","child.R"),stdout=TRUE)),',
+      '  as.integer(Sys.getenv("RHO_PUBLIC_DIGITS")))',
+    ].join('\n'));
+    const first = 'estimate <- function(x) mean(x)\nSys.setenv(RHO_PUBLIC_DIGITS="6")\n';
+    const second = first.replace('mean', 'median').replace('"6"', '"1"');
+    await save('helper.R', first);
+    await save('child.R', 'cat(0)\n');
+    const a = await submit('one', code, 'literal', watch);
+    await save('helper.R', second);
+    await save('child.R', 'cat(2)\n');
+    const b = await submit('two', code, 'literal', watch);
+    assert.equal(a.evidence.codeSha256, b.evidence.codeSha256);
+    assert.equal(b.evidence.dependencies, undefined);
+    assert.equal(b.evidence.runtime, null);
+    assert.equal(b.evidence.observation.partial, false);
+    assert.ok(b.evidence.observation.items.some(s => s.kind === 'package' && s.name === 'splines'));
+    await save('result.csv', await read(b.plan.output + '/result.csv'));
+    const service = await restart();
+    const reader = new CheckedClient({ url: service.url, token: service.adminToken });
+    const graph = (await reader.call('graph.read', { projectId: project.id, mode: 'support', path: 'result.csv' })).execution;
+    assert.deepEqual(graph.matches[0].observation, b.evidence.observation);
+    const [pair] = graph.comparisons;
+    assert.equal(pair.coverage, 'observed');
+    assert.deepEqual(pair.changes.map(c => c.kind), ['file', 'child', 'setting']);
+    assert.ok(pair.changes.every(c => c.observed));
+    assert.equal(pair.changes[0].before.sha256, digest(first));
+    assert.equal(pair.changes[2].after.sha256, digest('1'));
+    assert.doesNotMatch(JSON.stringify(graph), /RHO_PRIVATE_SETTING|dead\.R/);
+    assert.equal(await read('count.txt'), 'xx');
+  });
+
+test('a hidden change and a missing observer do not imply an added dependency or a cause', () => {
+  const observation = readObservation([wire('file', 'helper.R', ref.version)], watch, []);
+  const a = { key: 'k', requestId: '1', operationId: 'a', acceptedAt: '2026-01-01', evidence: parse(page('')) };
+  a.evidence.observation = observation;
+  const b = { ...a, requestId: '2', operationId: 'b', acceptedAt: '2026-01-02', evidence: structuredClone(a.evidence) };
+  b.evidence.outputs[0].sha256 = digest('changed');
+  for (const coverage of ['observed', 'partial', 'unknown']) {
+    if (coverage === 'partial') b.evidence.observation.partial = true;
+    if (coverage === 'unknown') delete b.evidence.observation;
+    const result = { matches: [{ requestId: '2', output: output.path }] };
+    compareRuns([a, b], result, 8);
+    assert.equal(result.comparisons[0].coverage, coverage);
+    assert.equal(result.comparisons[0].outputChanged, true);
+    assert.deepEqual(result.comparisons[0].changes, []);
+  }
 });

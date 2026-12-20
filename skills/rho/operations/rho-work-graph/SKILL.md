@@ -56,6 +56,28 @@ input read report when the checker has `action.output`. Report a conflict
 if those reads differ from the supplied versions. An argument alone leaves
 the read unknown. Never resubmit an analysis to fill in a missing record.
 
+## Inspect an observed R run
+
+For a new, authorized `r.execute` where the script supplies no dependency
+report, the caller can include an optional field in its input.
+
+```json
+{"observeDependencies":{"publicSettings":["RHO_PUBLIC_DIGITS"]}}
+```
+
+Use an empty array for no settings. Only list nonsecret public names. Values
+with few possibilities can be guessed from their digests. The monitor adds
+an R search path entry and a final stdout line. Check that the script can
+tolerate that. Never enable monitoring by retrying a different request.
+
+After `artifact.check` by a caller with `action.output`, look for
+`evidence.observation` and the matching graph entry's `observation`.
+`report: "unknown"` still describes the script's own report. Check the
+observed input positions against the supplied hashes. Follow the file or
+Rscript child digest to a captured version. A package here was newly loaded
+and present at the end. Namespace-qualified calls, code inside children and
+other reads can go unseen. Treat missing observations as unknown.
+
 ## Compare runs with the same script and arguments
 
 Start from a checked output. Read `execution.comparisons` in acceptance order.
@@ -73,6 +95,7 @@ and selected `name` and `sha256` in `settings`. Use empty arrays for unused
 categories. Keep the total within 32 entries. Never log secrets or dump
 the environment. Only matching input and output reports qualify.
 
-Treat `coverage` as the scope of the two reports. Even `reported` can miss
-dependencies. A version difference suggests what to investigate. Verify the
-method against its source before attributing a change to it.
+Check `coverage` and each difference's `observed` flag. Both `observed`
+and `reported` can miss dependencies. Treat `partial` as incomplete.
+A version difference suggests what to investigate. Check the method
+against its source before attributing a change to it.

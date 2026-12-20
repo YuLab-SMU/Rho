@@ -98,12 +98,20 @@ const dependencies = (file: object) => obj({
   packages: { type: 'array', maxItems: 32, items: packageVersion },
   settings: { type: 'array', maxItems: 32, items: obj({ name: text, sha256: digest }) },
 });
+const runtimeObservation = obj({
+  runtime: obj({ version: text, platform: text }), partial: { type: 'boolean' },
+  inputs: { type: 'array', maxItems: 32, items: obj({ argument: positive, sha256: digest }) },
+  items: { type: 'array', maxItems: 32, items: obj({
+    kind: { enum: ['file', 'child', 'package', 'setting'] }, name: text, sha256: nullableDigest,
+    version: { type: ['string', 'null'] },
+  }) },
+});
 const runFacts = {
   ...executionFacts, manifestDigest: digest, inputs: { type: 'array', items: obj(evidenceInput) },
   outputs: { type: 'array', maxItems: 128, items: obj({ path: text, bytes: integer, sha256: digest }) },
 };
 export const runEvidenceSchema = obj({
-  ...runFacts, dependencies: dependencies(obj({ path: text, sha256: digest })), dependencyIssue,
+  ...runFacts, observation: runtimeObservation, dependencies: dependencies(obj({ path: text, sha256: digest })), dependencyIssue,
 }, Object.keys(runFacts));
 
 const matchFacts = {
@@ -115,16 +123,16 @@ const endpoint = obj({ operationId: text, requestId: digest, acceptedAt: timesta
 const observation = { anyOf: [obj({ version: { type: ['string', 'null'] }, sha256: nullableDigest }), { type: 'null' }] };
 const comparison = obj({
   from: endpoint, to: endpoint, output: text, outputChanged: { type: 'boolean' },
-  coverage: { enum: ['reported', 'partial', 'unknown'] },
+  coverage: { enum: ['reported', 'observed', 'partial', 'unknown'] },
   changes: { type: 'array', items: obj({
-    kind: { enum: ['file', 'package', 'setting', 'runtime', 'code', 'executor'] },
-    name: text, before: observation, after: observation,
-  }) },
+    kind: { enum: ['file', 'package', 'setting', 'runtime', 'code', 'executor', 'child'] },
+    name: text, before: observation, after: observation, observed: { const: true },
+  }, ['kind', 'name', 'before', 'after']) },
 });
 export const executionSupportSchema = obj({
   path: text, sha256: nullableDigest, producer: { const: 'unconfirmed' }, truncated: { type: 'boolean' },
   matches: { type: 'array', items: obj({
-    ...matchFacts, dependencyIssue, dependencies: dependencies(obj({ path: text, sha256: digest, currentSha256: nullableDigest })),
+    ...matchFacts, observation: runtimeObservation, dependencyIssue, dependencies: dependencies(obj({ path: text, sha256: digest, currentSha256: nullableDigest })),
   }, Object.keys(matchFacts)) },
   comparisons: { type: 'array', items: comparison },
 }, ['path', 'sha256', 'producer', 'truncated', 'matches']);

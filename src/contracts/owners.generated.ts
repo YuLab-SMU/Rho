@@ -1510,6 +1510,38 @@ const _s_82c3e96b38: unknown = {
   "type": "object"
 };
 const _s_86df14bee8: unknown = { "items": _s_68ad445c3e, "maxItems": 256, "minItems": 1, "type": "array" };
+const _s_9014551d6d: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "args": {
+      "items": { "oneOf": [{ "maxLength": 4096, "type": "string" }, _s_77b2a02f0a] },
+      "maxItems": 64,
+      "type": "array"
+    },
+    "artifacts": { "items": _s_47999d94f8, "maxItems": 128, "type": "array" },
+    "completion": { "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }] },
+    "observeDependencies": {
+      "additionalProperties": false,
+      "properties": {
+        "publicSettings": {
+          "items": {
+            "pattern": "^RHO_PUBLIC_(?![A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASS|AUTH|CREDENTIAL|PRIVATE))[A-Z][A-Z0-9_]{0,51}$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": ["publicSettings"],
+      "type": "object"
+    },
+    "requirements": _s_691a45cb2c,
+    "script": _s_745d1d3c74
+  },
+  "required": ["script", "args", "requirements", "artifacts", "completion"],
+  "type": "object"
+};
 const _s_ae897b3403: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -2109,22 +2141,6 @@ const _s_d7046da68c: unknown = {
   "required": ["annotationId", "version", "anchor", "source", "messages", "receipts", "retainedFromVersion"],
   "type": "object"
 };
-const _s_d81e9f50fb: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "args": {
-      "items": { "oneOf": [{ "maxLength": 4096, "type": "string" }, _s_77b2a02f0a] },
-      "maxItems": 64,
-      "type": "array"
-    },
-    "artifacts": { "items": _s_47999d94f8, "maxItems": 128, "type": "array" },
-    "completion": { "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }] },
-    "requirements": _s_691a45cb2c,
-    "script": _s_745d1d3c74
-  },
-  "required": ["script", "args", "requirements", "artifacts", "completion"],
-  "type": "object"
-};
 const _s_d8c6e0f17d: unknown = {
   "items": {
     "additionalProperties": false,
@@ -2621,7 +2637,7 @@ export const ownerContracts: OwnerContractSnapshot = {
             "properties": {
               "action": { "const": "r.execute" },
               "actionVersion": { "const": "0.2.0" },
-              "input": _s_d81e9f50fb,
+              "input": _s_9014551d6d,
               "operationId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
               "repairOf": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" }
             },
@@ -5176,7 +5192,7 @@ export const ownerContracts: OwnerContractSnapshot = {
       "requirementsSchema": _s_691a45cb2c
     },
     "execution": {
-      "input": _s_d81e9f50fb
+      "input": _s_9014551d6d
     }
   },
   "provenance": {
@@ -5210,9 +5226,9 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.4.2",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-r/dist/operations.js",
-      "entrySha256": "1fcd052b18bac5bf18f4c63aea071646c57d206e38bc60ed7b03ceae0e45f333",
+      "entrySha256": "eafcef9d1a463d7b2431bf53ee6c238c1ac658d8e21d38d33c62ed6f601e4583",
       "exports": {
-        "operationContracts": "97cbee9923777a4ee7bf3a3d7ccd916ec8f7acbc6ea0bb8b9428abbcf97e0af5"
+        "operationContracts": "efc15776715a7c418ad347f6826eefcdb078e41705c253d2071cf2f8ae9f5a00"
       }
     },
     "requirements": {
@@ -5384,7 +5400,7 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.4.2",
       "entry": "./contract",
       "entryPath": "@rho-workspace/plugin-r/dist/contract.js",
-      "entrySha256": "520e99ea2a8d20fd283a1bdb8c94ee53e0ea8e06ba0fdf7a7bffdbbbd40426f7",
+      "entrySha256": "638ac64141fa500236e78b0c4e416b6ace6b80b496e8f3950ee21604a7e59362",
       "exports": {
         "declarationSchema": "7b322681333d209b6befc51fa21896b4bab75e4703f053104bda3f275edde679",
         "scriptSchema": "745d1d3c740b970351271e5fdcdcc58a1853a5e6f647d418a578c89e9deb1f0d"
@@ -5409,7 +5425,7 @@ export const ownerContracts: OwnerContractSnapshot = {
       "declarationsDigest": "47999d94f8ebf558704855dc10401c19809030ceb961a41b307a1901ee4e1386",
       "requirementsDigest": "691a45cb2ca01a630e8e7157ea63da07471ada74c5f90d5cee7b10a123d32c0c",
       "exports": {
-        "input": "d81e9f50fb8c6d6024d38654fdbf1cab05c50647c3d75e3a038596530848da90"
+        "input": "9014551d6dba50834a9c6dc53abf44a3ffc65084e6e5a15da5604c436377d64e"
       }
     }
   }

@@ -4901,7 +4901,14 @@
       },
       "type": "array"
     },
-    "evidence_a97bf708": {
+    "evidence_d575f6bc": {
+      "items": {
+        "$ref": "shared.json#/definitions/evidenceItem_fb90577f"
+      },
+      "maxItems": 16,
+      "type": "array"
+    },
+    "evidence_f30989c9": {
       "additionalProperties": false,
       "properties": {
         "checkedAt": {
@@ -5010,6 +5017,9 @@
           "pattern": "^[a-f0-9]{64}$",
           "type": "string"
         },
+        "observation": {
+          "$ref": "shared.json#/definitions/observation_b07e53d7"
+        },
         "outputs": {
           "items": {
             "additionalProperties": false,
@@ -5065,13 +5075,6 @@
       ],
       "type": "object"
     },
-    "evidence_d575f6bc": {
-      "items": {
-        "$ref": "shared.json#/definitions/evidenceItem_fb90577f"
-      },
-      "maxItems": 16,
-      "type": "array"
-    },
     "example_381efb3f": {
       "additionalProperties": false,
       "properties": {
@@ -5108,6 +5111,9 @@
               "type": "null"
             }
           ]
+        },
+        "observeDependencies": {
+          "$ref": "shared.json#/definitions/observeDependencies_fda553f2"
         },
         "requirements": {
           "$ref": "shared.json#/definitions/requirements"
@@ -6049,7 +6055,7 @@
       ],
       "type": "object"
     },
-    "listOutput_318e19df": {
+    "listOutput_a3d1be28": {
       "items": {
         "$ref": "shared.json#/definitions/run"
       },
@@ -7186,6 +7192,124 @@
           "type": "null"
         }
       ]
+    },
+    "observation_b07e53d7": {
+      "additionalProperties": false,
+      "properties": {
+        "inputs": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "argument": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "sha256": {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "argument",
+              "sha256"
+            ],
+            "type": "object"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "file",
+                  "child",
+                  "package",
+                  "setting"
+                ]
+              },
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "sha256": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-f0-9]{64}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "sha256",
+              "version"
+            ],
+            "type": "object"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
+        "partial": {
+          "type": "boolean"
+        },
+        "runtime": {
+          "additionalProperties": false,
+          "properties": {
+            "platform": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "version": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "version",
+            "platform"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "runtime",
+        "partial",
+        "inputs",
+        "items"
+      ],
+      "type": "object"
+    },
+    "observeDependencies_fda553f2": {
+      "additionalProperties": false,
+      "properties": {
+        "publicSettings": {
+          "items": {
+            "pattern": "^RHO_PUBLIC_(?![A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASS|AUTH|CREDENTIAL|PRIVATE))[A-Z][A-Z0-9_]{0,51}$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "publicSettings"
+      ],
+      "type": "object"
     },
     "openAnnotations_4d82402f": {
       "items": {
@@ -9704,7 +9828,7 @@
           "$ref": "shared.json#/definitions/domain_8e947ad0"
         },
         "evidence": {
-          "$ref": "shared.json#/definitions/evidence_a97bf708"
+          "$ref": "shared.json#/definitions/evidence_f30989c9"
         },
         "execution": {
           "enum": [
