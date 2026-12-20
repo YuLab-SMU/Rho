@@ -40,9 +40,19 @@ Injected write failures covered the queued receipt, dispatch intent, result and 
 
 An R interrupt check failed once under load. Its fixed 1.5 second wait expired while the cell was still queued. The test now waits for a file written by R inside the cell before requesting an interrupt, and checks that the same session runs the next cell.
 
+## Concurrent retries after restart
+
+A follow-up replay on Rho `6915c9c8` found a conflict before the calls reached either component. The first Notebook and Console requests after restart could both try to acquire the same project lock for the same service. A regression test reproduced the false report that another service held the project.
+
+The service now shares the pending acquisition per project after checking each caller's scope. A failed attempt is forgotten so a later request can try again. The independent writer test still refused a second service and admitted it after the first closed.
+
+In each of three disposable projects we sent eight concurrent requests for one Python cell and eight for one shell command. We kept just two records and two full receipts in each component, ran two more actions in each, checked that the original detailed receipts were absent and restarted Rho. Repeating both groups of eight calls returned one original identity per action. Each file contained one byte. The Python cell kept its session ID and the command kept exit code 7. Both replies marked the expired output as cut. Changed inputs conflicted.
+
 ## Cost and limits
 
 Two runs per build used one warm Python session, 60 sequential cells printing 8 KiB each and about 583 KB of final state. The middle response time of the final ten cells rose from 0.4 ms in both baseline runs to 43.8 and 44.3 ms with the writes included. Interrupt through same-request readback took 30.8 and 33.5 ms, up from 1.3 and 0.6 ms. These are local observations for short cells. A smaller durable receipt log is worth measuring before increasing history budgets.
+
+Two further runs per build measured 120 cells each with the same output size. The 360 state replacements per run totalled about 415 MB before the change and 209 MB after it. The old host returned early and drained queued writes later. The figures sum the file sizes at replacement and exclude device overhead. With the change, the interrupt call returned in 0.15 to 1.29 ms. Including the saved result took 29.13 to 37.09 ms.
 
 Checkpoint history defaults to 65,536 identities. Console keeps 2,048 full receipts by default and up to 65,536 compact identities. A full budget refuses new identities with `limit` and keeps existing retries. Legacy records still present can be read. Identities already lost before upgrade cannot be recovered.
 
@@ -57,10 +67,10 @@ node --test --test-concurrency=2 test/kernel*.test.mjs test/console.test.mjs \
   test/request-durability.test.mjs test/remote-reattach.test.mjs test/slurm.test.mjs
 ```
 
-From Rho run the six service checks with a local Python interpreter.
+From Rho run the seven service checks with a local Python interpreter.
 
 ```sh
 node --test test/kernel-recovery.test.mjs
 ```
 
-The local component run passed 115 tests with five Windows-only skips. The application run passed 81 tests including the six above, continuity, lifecycle, service, protocol, Notebook, Console and Graph coverage. The contract checks passed. These counts cover the selected suites.
+The focused local component run passed 115 tests with five Windows-only skips. The complete plugin suite included those checks and passed 323 tests with six platform skips. The expanded application run passed 93 tests including the seven above, project paths, lifecycle, service, protocol, Notebook, Console and Graph coverage. Contract checks passed. The schema validator warned that it ignored the date-time format on some checks.

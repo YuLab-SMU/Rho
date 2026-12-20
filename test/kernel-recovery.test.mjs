@@ -21,7 +21,7 @@ async function open(root, options = {}) {
   const admin = new RhoClient({ url: service.url, token: service.adminToken });
   const p = await admin.call('project.open', { path: 'case' });
   const person = new BrowserClient({ url: service.url });
-  return { service, call: (method, body = {}) => person.call(method, { projectId: p.id, ...body }) };
+  return { service, projectId: p.id, call: (method, body = {}) => person.call(method, { projectId: p.id, ...body }) };
 }
 const code = "with open('counter.txt', 'a') as f:\n    f.write('x')\nprint('kept')";
 const input = { language: 'python', code, changeId: 'once', waitMs: 10000 };
@@ -99,4 +99,35 @@ test('a late kernel.checkpoint retry names the expired snapshot and keeps its re
     await assert.rejects(save('A'), e => e.message.includes(a.checkpoint.checkpointId) && /replaced or discarded/.test(e.message));
     assert.deepEqual((await call('kernel.read')).checkpoints, [b.checkpoint]);
   } finally { await service.close({ stopSessions: true }); }
+});
+
+test('simultaneous first retries after restart share the project writer lease', { timeout: 60000 }, async t => {
+  const root = await project(t);
+  const { service, projectId, call } = await open(root, { keepSessions: false });
+  const command = { changeId: 'echo-once', command: 'echo hit>> hits.txt' };
+  let cellId, commandId;
+  try {
+    cellId = (await call('kernel.run', input)).cell.cellId;
+    commandId = (await call('console.run', command)).command.commandId;
+    const until = Date.now() + 10000;
+    while ((await call('console.list')).commands[0].state === 'running') {
+      assert.ok(Date.now() < until, 'the original command did not finish');
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+  } finally { await service.close(); }
+
+  // Do not open the project first. The concurrent calls must take the service's first lease.
+  const next = await new RhoService({ root, stateDir: path.join(root, '.service'), example: false, keepSessions: false }).start();
+  try {
+    const retry = (op, body) => new BrowserClient({ url: next.url }).call(op, { projectId, ...body });
+    const results = await Promise.allSettled(Array.from({ length: 8 }, () =>
+      [retry('kernel.run', input), retry('console.run', command)]).flat());
+    for (const result of results) {
+      if (result.status === 'rejected') throw result.reason;
+      if (result.value.cell) assert.equal(result.value.cell.cellId, cellId);
+      else assert.equal(result.value.command.commandId, commandId);
+    }
+    assert.equal(await fs.readFile(path.join(root, 'case/counter.txt'), 'utf8'), 'x');
+    assert.equal((await fs.readFile(path.join(root, 'case/hits.txt'), 'utf8')).trim(), 'hit');
+  } finally { await next.close(); }
 });

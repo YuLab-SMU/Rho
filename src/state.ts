@@ -432,21 +432,31 @@ export class State {
   visible(project: Project, principal: Principal) {
     return (!principal.projectId || principal.projectId === project.id) && (!principal.projectRoot || project.root === principal.projectRoot || project.root.startsWith(principal.projectRoot + path.sep) || !!principal.selectedProjects?.includes(project.id));
   }
-  private acquired = new Set<string>();
-  private async acquire(project: Project) {
-    if (!this.acquired.has(project.id)) {
-      const directory = await stateDirectory(project.root, '.rho');
-      this.releases.push(await lease(directory)); this.acquired.add(project.id);
-      // Agents outside Rho look in .rho first and read its state files to find out how to work
-      // here (every observed run did, one for two minutes). This note sends them to the commands.
-      const note = path.join(project.root, '.rho', 'README.md');
-      if (await fs.readFile(note, 'utf8').catch(() => '') !== rhoFolderNote) await fs.writeFile(note, rhoFolderNote).catch(() => {});
-      // Prevent ripgrep/fd/ag from scanning internal `.rho/` storage even in bare or external CLI sessions.
-      for (const ignoreName of ['.ignore', '.rgignore']) {
-        const ignoreFile = path.join(project.root, '.rho', ignoreName);
-        if (await fs.readFile(ignoreFile, 'utf8').catch(() => '') !== '*\n') {
-          await fs.writeFile(ignoreFile, '*\n').catch(() => {});
-        }
+  // Kernel calls can run outside the project queue. Share the first lease attempt
+  // within this service, keeping the filesystem lock exclusive across services.
+  private acquired = new Map<string, Promise<void>>();
+  private acquire(project: Project) {
+    const existing = this.acquired.get(project.id);
+    if (existing) return existing;
+    const pending = this.acquireProject(project).catch(error => {
+      this.acquired.delete(project.id);
+      throw error;
+    });
+    this.acquired.set(project.id, pending);
+    return pending;
+  }
+  private async acquireProject(project: Project) {
+    const directory = await stateDirectory(project.root, '.rho');
+    this.releases.push(await lease(directory));
+    // Agents outside Rho look in .rho first and read its state files to find out how to work
+    // here (every observed run did, one for two minutes). This note sends them to the commands.
+    const note = path.join(project.root, '.rho', 'README.md');
+    if (await fs.readFile(note, 'utf8').catch(() => '') !== rhoFolderNote) await fs.writeFile(note, rhoFolderNote).catch(() => {});
+    // Prevent ripgrep/fd/ag from scanning internal `.rho/` storage even in bare or external CLI sessions.
+    for (const ignoreName of ['.ignore', '.rgignore']) {
+      const ignoreFile = path.join(project.root, '.rho', ignoreName);
+      if (await fs.readFile(ignoreFile, 'utf8').catch(() => '') !== '*\n') {
+        await fs.writeFile(ignoreFile, '*\n').catch(() => {});
       }
     }
   }
@@ -472,5 +482,9 @@ export class State {
     else await confined(this.root, path.relative(this.root, project.root) || '.');
     await this.acquire(project); return project;
   }
-  async close() { for (const release of this.releases.splice(0).reverse()) await release(); this.acquired.clear(); }
+  async close() {
+    await Promise.allSettled(this.acquired.values());
+    for (const release of this.releases.splice(0).reverse()) await release();
+    this.acquired.clear();
+  }
 }
