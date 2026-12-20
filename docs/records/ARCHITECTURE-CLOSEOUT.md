@@ -1,0 +1,41 @@
+# Architecture closeout for Rho 0.5
+
+This maintenance batch covers the eleven review rounds after
+[0.5.25](https://github.com/YuLab-SMU/Rho/tree/v0.5.25).
+Versions 0.5.26 through 0.5.31 are local builds. Only 0.5.32 is
+selected for registry publication after installation checks. The
+[release workflow](../RELEASE.md#ci-and-npm-publication) publishes
+the retained candidate. A source commit alone establishes no installation.
+
+## 0.5.26 · Original findings
+
+We replayed the review against the integrated source at
+[`fba7e43c`](https://github.com/YuLab-SMU/Rho/commit/fba7e43c2e6b07769cc90664aab597961e181a15).
+Every probe used a fresh disposable project. The baseline used the
+0.5.25 tag. The eight findings below keep their original priorities.
+
+| ID | Before | Observed after the repairs |
+| --- | --- | --- |
+| P0 01 | A completed Python cell ran again after exit | Forced exit after a delayed reply. Retrying returned the original session and cell with one byte on disk. |
+| P1 02 | Reading the timeline adopted and closed Python | No registration on either read. Python stayed alive after the reader closed. |
+| P1 03 | Late save A replaced a newer B | A retained its retired ID. Only B remained available. |
+| P1 04 | Console receipt eviction let a command run again | The original command ID and exit 0 came back. The file still held one byte. |
+| P1 05 | Opening B ran a cell in A | Both distinct and colliding view IDs printed Batch B in the selected Notebook. |
+| P1 06 | Reverse completion left a stale running command | The graph revision changed on the slow exit and matched the cold read. |
+| P1 07 | Known exits appeared unknown | The graph showed returned exits 7 and 0, two actions and one failure. |
+| P2 08 | Matching session IDs hid one producer | Both synthetic messages survived all three ID combinations. |
+
+The [request replay](REQUEST-RECOVERY.md) checks the original receipt
+and file after eviction. The [session and graph replay](GRAPH-IDENTITY.md)
+checks the selected Notebook, the live and cold graph, and a paired
+browser without private grants. The three timing controls kept the
+original cell. In three projects, eight simultaneous retries per action
+after restart and eviction left one write per action. Changed inputs
+conflicted. The old probes that expected a missing receipt or a new
+history entry used the corrected assertions documented in those records.
+
+The service and browser subset passed 41 checks. The component subset
+passed 135 and skipped five Windows checks on macOS. Offline verification
+of all eleven evidence bundles covered recorded results and expected
+baseline failures. A recorded simulation cannot establish how an
+independent person would use Rho.

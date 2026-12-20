@@ -51,6 +51,7 @@ Earlier per-iteration episodes, withdrawn design commissions and superseded acce
 
 | Record | Scope |
 | --- | --- |
+| [Architecture closeout](records/ARCHITECTURE-CLOSEOUT.md) | Original findings, installed handoffs, regression coverage and release limits |
 | [Backend acceptance 0.1](records/BACKEND-ACCEPTANCE.md) | Initial headless backend acceptance boundary and limits |
 | [Base-R episode](records/BASE-R-EPISODE.md) | Canonical integrated flow: anchored question, external edit, comparison and recovery |
 | [CI and npm delivery](records/CI-EPISODE.md) | Cross-platform CI matrix, offline installs and npm Trusted Publishing |
