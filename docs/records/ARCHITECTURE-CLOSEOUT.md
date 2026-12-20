@@ -120,3 +120,28 @@ check on Apple silicon.
 One source build raced a rebuild of the shared plugin output directory
 and missed the requirements module. Separate worktrees for packaging
 and source checks removed the overlap. The repeated build passed.
+
+## 0.5.31 · Freeze and integrated checks
+
+The runtime, WebUI, protocol and component selection remained unchanged
+from the eleven-round integration. The selected Core commit begins
+`19b7ed7` and the Plugins commit begins `b5c3eb3`. The contract check
+verified the published index with 185 operations. Pack preflight
+checked all 15 selected plugin packages including contracts.
+
+On installed 0.5.29 we repeated the [same-version package
+experiment](PACKAGE-DRIFT.md) using the bundled Core, three scoped
+roles and a simulated review. We recomputed five monthly values per
+execution outside R and checked them after restart.
+
+| Series | Executions | Detected | Missed | False positives | Wrong caller |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Main | 5 | 4 | 0 | 0 | 0 |
+| Extended, including the main cases | 10 | 8 | 1 | 0 | 0 |
+
+Changing a captured coefficient from 0 to 5 with the same function
+body still changed the table without a recorded explanation. The
+browser showed this limit. Differences in loaded code alone do not
+establish cause. Neither scan found any of the four seeded private
+patterns. These scans cover only the files and patterns tested.
+No further dependency tracking is part of this release.
