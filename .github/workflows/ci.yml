@@ -322,7 +322,7 @@ jobs:
       # The selected Plugins' terminals and the Agent clients they start, on each system: the
       # pseudo-terminal and its shells (on Windows the console host, PowerShell and Git Bash), and
       # npm's batch-file shims.
-      - name: Test the Plugins' terminals and Agent starts
+      - name: Test plugin request recovery, terminals and Agent starts
         if: ${{ !cancelled() }}
         working-directory: Rho-plugins
         run: |
@@ -330,7 +330,7 @@ jobs:
             export TEMP="$RUNNER_TEMP"
             export TMP="$RUNNER_TEMP"
           fi
-          node --test --test-timeout=300000 test/console.test.mjs test/agent-describe.test.mjs
+          node --test --test-timeout=300000 test/console.test.mjs test/agent-describe.test.mjs test/request-durability.test.mjs
       # Reuses the built Plugins and Rho checkout to verify npm pack/install/upgrade/uninstall and
       # native user service registration (systemd --user, schtasks) without spinning up duplicate VMs.
       - name: Run foundation episode
@@ -456,10 +456,10 @@ jobs:
           npm ci --no-audit --no-fund
           npm run build
           npm run test:platform
-      - name: Test the Plugins' terminals and Agent starts
+      - name: Test plugin request recovery, terminals and Agent starts
         if: ${{ !cancelled() }}
         working-directory: Rho-plugins
-        run: node --test --test-timeout=300000 test/console.test.mjs test/agent-describe.test.mjs
+        run: node --test --test-timeout=300000 test/console.test.mjs test/agent-describe.test.mjs test/request-durability.test.mjs
       - name: Run foundation episode
         working-directory: Rho
         env:

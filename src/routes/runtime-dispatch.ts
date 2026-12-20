@@ -81,10 +81,10 @@ export async function handleRuntimeDispatch(
     if (method === 'kernel.run' && b.restore === false) requireThat(principal.id === localBrowserId, 'unauthorized', 'Only the person at this machine starts a clean session.');
     await capabilities.assertAvailable(method, principal);
     if (method === 'kernel.read') return { handled: true, value: await hosts.readKernel(p, b.limit, b.cellId) };
+    if (method === 'kernel.events') return { handled: true, value: await hosts.readKernelEvents(p, b.limit) };
     if (method === 'kernel.places') return { handled: true, value: await hosts.readPlaces(p) };
     const host = hosts.kernelFor(p);
     if (method === 'kernel.run') return { handled: true, value: await host.run({ language: b.language, code: b.code, purpose: b.purpose, notebook: b.notebook, replaces: b.replaces, changeId: b.changeId, by: principal.id, waitMs: b.waitMs, place: b.place, interpreter: b.interpreter, restore: b.restore }) };
-    if (method === 'kernel.events') return { handled: true, value: await host.events(b.limit) };
     if (method === 'kernel.inspect') return { handled: true, value: await host.inspect({ language: b.language, notebook: b.notebook, name: b.name, path: b.path, offset: b.offset, limit: b.limit, sort: b.sort, picture: b.picture, snapshot: b.snapshot }) };
     if (method === 'kernel.complete') return { handled: true, value: await host.complete({ language: b.language, notebook: b.notebook, line: b.line }) };
     if (method === 'kernel.plot') return { handled: true, value: await host.plot(b.cellId, b.plot) };

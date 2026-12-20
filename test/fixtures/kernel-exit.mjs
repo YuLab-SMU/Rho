@@ -1,0 +1,39 @@
+// Kill only this disposable service, without its normal close() or a final state flush.
+import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
+import { setTimeout as pause } from 'node:timers/promises';
+import path from 'node:path';
+import { RhoService } from '../../dist/server.js';
+import { BrowserClient } from '../../dist/browser.js';
+import { RhoClient } from '../../dist/client.js';
+
+const [root, phase, code] = process.argv.slice(2);
+const service = await new RhoService({ root, stateDir: path.join(root, '.service'), example: false,
+  keepSessions: true, ephemeralState: false, python: process.env.RHO_PYTHON }).start();
+const admin = new RhoClient({ url: service.url, token: service.adminToken });
+const person = new BrowserClient({ url: service.url });
+const p = await admin.call('project.open', { path: 'case' });
+const run = (changeId, code) => person.call('kernel.run', { projectId: p.id, language: 'python', code, changeId, waitMs: 15000 });
+await run('warm', 'v = 1');
+await person.call('kernel.checkpoint', { projectId: p.id, language: 'python', changeId: 'warm-save' });
+
+const file = path.join(p.root, '.rho/plugins/kernel/state.json');
+const rename = fs.rename;
+fs.rename = async (from, to) => {
+  if (to === file) {
+    const state = JSON.parse(await fs.readFile(from, 'utf8')).receipts.find(r => r.changeId === 'once')?.state;
+    if (phase === 'before-dispatch' && state === 'running') process.exit(42);
+    if (phase === 'dispatch-intent' && state === 'running') { await rename(from, to); process.exit(42); }
+    if (phase === 'before-result' && state === 'done') process.exit(42);
+    if (phase === 'after-reply') await pause(150);
+  }
+  return rename(from, to);
+};
+syncBuiltinESMExports();
+const reply = await run('once', code);
+if (phase === 'after-reply' && reply.cell.state === 'done') {
+  process.send({ id: reply.cell.cellId, session: reply.cell.sessionId }, () => process.exit(42));
+} else {
+  await service.close({ stopSessions: true });
+  process.exit(1);
+}

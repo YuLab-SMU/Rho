@@ -1,0 +1,102 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fork } from 'node:child_process';
+import { once } from 'node:events';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { RhoService } from '../dist/server.js';
+import { BrowserClient } from '../dist/browser.js';
+import { RhoClient } from '../dist/client.js';
+
+async function project(t) {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(process.platform === 'win32' ? tmpdir() : '/tmp', 'rho-retry-')));
+  await fs.mkdir(path.join(root, 'case'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  return root;
+}
+async function open(root, options = {}) {
+  const service = await new RhoService({ root, stateDir: path.join(root, '.service'), example: false,
+    keepSessions: true, ephemeralState: false, python: process.env.RHO_PYTHON, ...options }).start();
+  const admin = new RhoClient({ url: service.url, token: service.adminToken });
+  const p = await admin.call('project.open', { path: 'case' });
+  const person = new BrowserClient({ url: service.url });
+  return { service, call: (method, body = {}) => person.call(method, { projectId: p.id, ...body }) };
+}
+const code = "with open('counter.txt', 'a') as f:\n    f.write('x')\nprint('kept')";
+const input = { language: 'python', code, changeId: 'once', waitMs: 10000 };
+for (const [phase, expected] of [
+  ['before-dispatch', 'not-run'], ['dispatch-intent', 'unknown'], ['before-result', 'done'], ['after-reply', 'done'],
+]) test('kernel.run keeps the original request across service exit at ' + phase, { timeout: 60000 }, async t => {
+  const root = await project(t);
+  const child = fork(new URL('./fixtures/kernel-exit.mjs', import.meta.url), [root, phase, code], { timeout: 40000 });
+  let reply;
+  child.once('message', m => { reply = m; });
+  const [exit] = await once(child, 'exit');
+  const { service, call } = await open(root);
+  try {
+    assert.equal(exit, 42, 'the child reached the selected fault');
+    const original = (await call('kernel.read')).cells.find(c => c.changeId === 'once');
+    assert.ok(original, 'request survives the crash');
+    if (phase === 'after-reply') {
+      assert.deepEqual(reply, { id: original.cellId, session: original.sessionId });
+      assert.equal(original.state, 'done');
+    }
+    const { cell } = await call('kernel.run', input);
+    assert.equal(cell.cellId, original.cellId);
+    assert.equal(cell.state, expected);
+    if (expected === 'done') assert.equal(cell.outputs.map(o => o.text).join('').trim(), 'kept');
+    await assert.rejects(call('kernel.run', { ...input, code: '0' }), /already names a different cell/);
+    assert.equal(await fs.readFile(path.join(root, 'case/counter.txt'), 'utf8').catch(e => {
+      if (e.code === 'ENOENT') return '';
+      throw e;
+    }), expected === 'done' ? 'x' : '');
+  } finally { await service.close({ stopSessions: true }); }
+});
+
+test('cold history and timeline reads leave a detached Python session with its original supervisor', async t => {
+  const root = await project(t);
+  const first = await open(root);
+  const { session } = await first.call('kernel.run', { ...input, code: 'answer = 42' });
+  await first.service.close();
+  const registered = [];
+  let owner;
+  try {
+    const cold = await open(root, { keepSessions: false, processRegistry: {
+      register: async e => { if (e.role === 'kernel-supervisor') registered.push(e.sessionId); },
+      unregister: async () => {},
+    } });
+    try {
+      assert.equal((await cold.call('kernel.read')).sessions[0].pid, session.pid);
+      const { events } = await cold.call('kernel.events');
+      assert.deepEqual(events.map(e => [e.label, e.outcome]), [['answer = 42', 'done']]);
+      assert.equal((await cold.call('kernel.read')).sessions[0].pid, session.pid);
+    } finally { await cold.service.close(); }
+    owner = await open(root);
+    assert.deepEqual(registered, []);
+    process.kill(session.pid, 0);
+    const resumed = await owner.call('kernel.run', { ...input, changeId: 'check', code: 'print(answer)' });
+    assert.equal(resumed.session.pid, session.pid);
+    assert.equal(resumed.cell.outputs[0].text.trim(), '42');
+  } finally {
+    owner ??= await open(root);
+    await owner.service.close({ stopSessions: true });
+  }
+});
+
+test('a late kernel.checkpoint retry names the expired snapshot and keeps its replacement', async t => {
+  const root = await project(t);
+  const { service, call } = await open(root, { keepSessions: false });
+  const save = changeId => call('kernel.checkpoint', { language: 'python', changeId });
+  try {
+    const run = v => call('kernel.run', { ...input, changeId: 'set-' + v, code: 'v = ' + v });
+    await run(1);
+    const a = await save('A');
+    assert.deepEqual(await save('A'), a);
+    await run(2);
+    const b = await save('B');
+    await run(3);
+    await assert.rejects(save('A'), e => e.message.includes(a.checkpoint.checkpointId) && /replaced or discarded/.test(e.message));
+    assert.deepEqual((await call('kernel.read')).checkpoints, [b.checkpoint]);
+  } finally { await service.close({ stopSessions: true }); }
+});

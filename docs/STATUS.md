@@ -1,8 +1,10 @@
 # Rho status
 
-Updated: 2026-12-19.
+Updated: 2026-12-20.
 
 ## Current focus
+
+- **[Retrying after exit](records/REQUEST-RECOVERY.md)** (2026-12-20, source). Rho selects Plugins `98acb03` and Core `19b7ed7`. Across four service exits Notebook kept the original request. Timeline reads left the interpreter alone, a delayed checkpoint retry preserved the newer save and a repeated Console command wrote one byte after receipt eviction. Local checks passed 81 application and 115 component tests with five Windows-only skips. The extra writes raised late short-cell response times to about 44 ms in the local replay. Studio notebook routing and stale Graph revisions and outcomes remain open.
 
 - **Rho 0.5.25** selects Core `19b7ed7` and Plugins `004ce2c`. It includes [switching live sessions](records/VISUAL-REVIEW.md#opening-a-running-session), [Slurm time limits and checkpoints](records/VISUAL-REVIEW.md#saving-before-a-slurm-time-limit), and [interactive Console plots](records/VISUAL-REVIEW.md#selecting-points-in-console) with R dependency installation. The [session update](https://github.com/YuLab-SMU/Rho/actions/runs/50572143977) passed CI on Linux, macOS and Windows. The release workflow verifies the packed candidate separately.
 

@@ -622,10 +622,10 @@
       "sha256": "3c52bb7a057d2cc0195bee43544f07a6f5eb4046542a953df8008b181624c370"
     },
     "kernel.checkpoint": {
-      "summary": "Save serializable values and package or module information for an idle R or Python session. Records the reason for each skipped value. Restore is scoped to the notebook, language and place. The same changeId from the same caller returns the same checkpoint without writing twice. Use forkTo and a changeId to seed an unused notebook at the same place from a live session or fromCheckpointId. Source cells and values stay separate. Only the person at this machine discards a saved checkpoint (discard: true).",
+      "summary": "Save serializable values and package or module information for an idle R or Python session. Records the reason for each skipped value. Restore is scoped to the notebook, language and place. The same changeId from the same caller returns the original checkpoint while retained. A replaced or discarded checkpoint returns not_found with its original ID and leaves the current save unchanged. Use forkTo and a changeId to seed an unused notebook at the same place from a live session or fromCheckpointId. Source cells and values stay separate. Only the person at this machine discards a saved checkpoint (discard: true).",
       "path": "operations/kernel.checkpoint.json",
-      "bytes": 1938,
-      "sha256": "e8f80c03a34da286606bb81f6a83e511bbef04ebde8f417af1d64730cbbe03f7"
+      "bytes": 2048,
+      "sha256": "e7df58ecdb7e3c56908722c88928f44ab5e108142d48d688c9e16699460f36e5"
     },
     "kernel.complete": {
       "summary": "The names a live session offers after a line being typed (the project's own session unless notebook names a notebook): its values and the names of its packages, the parts of a value after $ or a dot, a table's columns in quotes, a call's arguments, files. line is the line up to the cursor; from is where the name being completed starts in it. A value named before $ or a dot is read; a call is never run. Never starts a session or waits for a cell: while a cell runs or waits the answer is busy. One that takes too long is interrupted.",

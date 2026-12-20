@@ -72,15 +72,15 @@ export class RuntimeHosts {
     }
   }
 
-  // Cold read-only kernel snapshot when no live KernelHost or supervised lease exists.
-  // Prevents passive kernel.read / useLiveValues polling from allocating a live KernelHost.
+  // Reads can use an existing host. A lease on disk alone never triggers reattachment.
   async readKernel(p: Project, limit?: number, cellId?: string) {
     const existing = this.kernels.get(p.id);
     if (existing) return existing.read(limit, cellId);
-    if (this.config.keepSessions && await this.hasLiveKernelLease(p)) {
-      return this.kernelFor(p).read(limit, cellId);
-    }
     return this.plugins.need('kernel').readKernelSnapshotCold(p.root, limit, cellId);
+  }
+
+  async readKernelEvents(p: Project, limit?: number) {
+    return this.plugins.need('kernel').kernelEvents(await this.readKernel(p, limit));
   }
 
   consoleFor(p: Project): ConsoleRunner {
