@@ -39,3 +39,22 @@ passed 135 and skipped five Windows checks on macOS. Offline verification
 of all eleven evidence bundles covered recorded results and expected
 baseline failures. A recorded simulation cannot establish how an
 independent person would use Rho.
+
+## 0.5.27 · Reading the handoff
+
+The monthly handoff started with two tables derived from the same
+153 records. The first calculation retained 111 rows and the second
+retained 116. An independent calculation found changes in May and
+August only.
+
+To check a handoff in the existing WebUI, open the outdated note and
+compare its saved table with the current one. In Graph, inspect the
+same versions from file history. Check the keyed row before updating
+a number. If the comparison cannot recover the older bytes, leave the
+question open. If another writer saves during review, reopen the
+comparison before applying a correction.
+
+The 25 focused checks covered both comparison paths, missing captures,
+a stale preview, a lost edit response, draft recovery, scoped edits and
+the decision on an earlier answer. The [browser episode](VERSION-HANDOFF.md)
+distinguishes a scripted walkthrough from independent usability evidence.
