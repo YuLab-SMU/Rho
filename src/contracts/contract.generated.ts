@@ -1543,6 +1543,11 @@ export interface RhoSharedObservation {
     name: string;
     sha256: string | null;
     version: string | null;
+    /**
+     * @minItems 1
+     * @maxItems 3
+     */
+    via?: string[];
   }[];
   partial: boolean;
   runtime: {
@@ -1770,6 +1775,7 @@ export interface RhoSharedSchema2 {
  * via the `definition` "RhoSharedObserveDependencies".
  */
 export interface RhoSharedObserveDependencies {
+  followRscript?: boolean;
   /**
    * @maxItems 8
    */
@@ -5611,6 +5617,11 @@ export interface GraphReadOutput {
         kind: 'file' | 'package' | 'setting' | 'runtime' | 'code' | 'executor' | 'child';
         name: string;
         observed?: true;
+        /**
+         * @minItems 1
+         * @maxItems 3
+         */
+        via?: string[];
       }[];
       coverage: 'reported' | 'observed' | 'partial' | 'unknown';
       from: RhoSharedFrom;

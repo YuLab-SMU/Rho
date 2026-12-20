@@ -429,3 +429,70 @@ test('a hidden change and a missing observer do not imply an added dependency or
     assert.deepEqual(result.comparisons[0].changes, []);
   }
 });
+
+const tree = { ...watch, followRscript: true };
+test('transitive observations require an explicit selection and a complete chain of recorded callers', () => {
+  const links = ['child', 'a.R', ref.version, 'child@a.R', 'b.R', ref.version];
+  const leaf = ['file@a.R>b.R', 'leaf.R', ref.version];
+  const record = wire(...links, ...leaf);
+  assert.deepEqual(readObservation([record], tree, []).items[2].via, ['a.R', 'b.R']);
+  assert.equal(readObservation([record], watch, []), undefined);
+  const run = operation();
+  run.request.input.observeDependencies = tree;
+  const traced = '# rho-observer-v1\n# rho-children-v1\n';
+  for (const header of ['# rho-observer-v1\n', traced]) {
+    run.plan.code = header + 'init()\n# rho-script-v1\n' + source + '\n# rho-finish-v1\nfinish()';
+    run.native.record.request.code_sha256 = run.native.record.script.sha256 = digest(run.plan.code);
+    assert.equal(!!parse(page(record), run).observation, header === traced);
+  }
+  for (const cells of [
+    leaf, [...links, ...leaf, ...leaf], [...links, 'file@b.R', 'leaf.R', ref.version],
+    [...links, 'setting@a.R', 'RHO_PUBLIC_DIGITS', ref.version], ['input@a.R', '2', ref.version],
+    ...['', 'a.R>', 'a.R>>b.R', 'a.R>b.R>c.R>d.R', '../x.R', '.rho/private.R', 'a.R@b.R']
+      .map(path => [...links, 'file@' + path, 'leaf.R', ref.version]),
+  ]) assert.equal(readObservation([wire(...cells)], tree, [{ argument: 2 }]), undefined);
+});
+
+test('changes are compared inside one caller chain, never across different processes', () => {
+  const record = (a, b) => readObservation([wire('child', 'a.R', ref.version, 'child', 'b.R', ref.version,
+    'package@a.R', 'pkg', a, ...(b ? ['package@b.R', 'pkg', b] : []))], tree, []);
+  const a = { key: 'k', requestId: '1', operationId: 'a', acceptedAt: '2026-01-01', evidence: parse(page('')) };
+  a.evidence.observation = record('1.0', '3.0');
+  const b = { ...a, requestId: '2', operationId: 'b', acceptedAt: '2026-01-02', evidence: structuredClone(a.evidence) };
+  for (const both of [true, false]) {
+    b.evidence.observation = record('2.0', both ? '3.0' : null);
+    const result = { matches: [{ requestId: '2', output: output.path }] };
+    compareRuns([a, b], result, 8);
+    const [pair] = result.comparisons;
+    assert.equal(pair.coverage, both ? 'observed' : 'partial');
+    assert.deepEqual(pair.changes.map(c => [c.via, c.before.version, c.after.version]), [[['a.R'], '1.0', '2.0']]);
+  }
+});
+
+test('checked outputs retain callers and qualified input reads across a cold restart', { timeout: 90000 }, async t => {
+  const { project, save, submit, read, restart } = await fixture(t);
+  const code = script.split("cat(sprintf('RHO_EVIDENCE_V1")[0]
+    .replace('read.csv(', 'utils::read.csv(').replace('value <- mean(x)', [
+      'v <- base::system2("Rscript", c("--vanilla","child.R"), stdout=TRUE)',
+      'value <- mean(x) + as.numeric(v)',
+    ].join('\n'));
+  await save('child.R', 'cat(base::system2("Rscript", c("--vanilla","nested.R"), stdout=TRUE))\n');
+  await save('nested.R', 'base::source("leaf.R"); cat(n)\n');
+  await save('leaf.R', 'n <- 1\n');
+  const a = await submit('first', code, 'literal', tree);
+  await save('leaf.R', 'n <- 2\n');
+  const b = await submit('second', code, 'literal', tree);
+  assert.equal(a.evidence.scriptSha256, b.evidence.scriptSha256);
+  assert.equal(a.evidence.codeSha256, b.evidence.codeSha256);
+  await save('result.csv', await read(b.plan.output + '/result.csv'));
+  const service = await restart();
+  const reader = new CheckedClient({ url: service.url, token: service.adminToken });
+  const graph = (await reader.call('graph.read', { projectId: project.id, mode: 'support', path: 'result.csv' })).execution;
+  assert.deepEqual(graph.matches[0].observation, b.evidence.observation);
+  const [pair] = graph.comparisons;
+  assert.equal(pair.outputChanged, true);
+  assert.equal(pair.coverage, 'observed');
+  assert.deepEqual(pair.changes, [{ observed: true, via: ['child.R','nested.R'], kind: 'file', name: 'leaf.R',
+    before: { sha256: digest('n <- 1\n'), version: null }, after: { sha256: digest('n <- 2\n'), version: null } }]);
+  assert.equal(await read('count.txt'), 'xx');
+});

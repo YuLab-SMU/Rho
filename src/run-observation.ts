@@ -4,6 +4,7 @@
 export type ObservedItem = {
   kind: 'file' | 'child' | 'package' | 'setting';
   name: string; sha256: string | null; version: string | null;
+  via?: string[];
 };
 export type RunObservation = {
   runtime: { version: string; platform: string };
@@ -35,17 +36,31 @@ export function checkedObservation(raw: any, options: any, inputs: { argument: n
         result.inputs.some(x => x.argument === i.argument)) return;
     result.inputs.push({ argument: i.argument, sha256: i.sha256 });
   }
+  const keys = new Set<string>();
+  const key = (kind: string, name: string, via?: string[]) => JSON.stringify([via, kind, name]);
   for (const entry of raw.items) {
-    const { kind, name, version, sha256 } = entry ?? {};
-    if (typeof name !== 'string' || result.items.some(e => e.kind === kind && e.name === name)) return;
+    const { kind, name, version, sha256, via } = entry ?? {};
+    if (typeof name !== 'string' || (kind !== 'child' && kind !== 'file' && kind !== 'package' && kind !== 'setting')) return;
+    if (via !== undefined && (options.followRscript !== true || kind === 'setting' ||
+        !Array.isArray(via) || !via.length || via.length > 3 ||
+        !via.every(p => typeof p === 'string' && safeFile(p)))) return;
+    const id = key(kind, name, via);
+    if (keys.has(id)) return;
+    keys.add(id);
     if (kind === 'package') {
       if (!/^[A-Za-z][A-Za-z0-9.]{0,63}$/.test(name) || sha256 !== null || typeof version !== 'string' ||
           version.length > 64 || !/^\d+(?:[.-]\d+)+$/.test(version)) return;
     } else {
       if (version !== null || !isDigest(sha256)) return;
-      if (kind === 'setting' ? !selected.includes(name) : !['file', 'child'].includes(kind) || !safeFile(name)) return;
+      if (kind === 'setting' ? !selected.includes(name) : !safeFile(name)) return;
     }
-    result.items.push({ kind, name, version, sha256 });
+    result.items.push({ kind, name, version, sha256, ...(via ? { via: [...via] } : {}) });
+  }
+  // Never attach a leaf to a guessed parent. Each recorded step must itself
+  // be a checked child in the same record, including on cold reads.
+  for (const { via } of result.items) if (via) {
+    const caller = via.at(-1)!;
+    if (!keys.has(key('child', caller, via.length > 1 ? via.slice(0, -1) : undefined))) return;
   }
   return result;
 }
@@ -57,11 +72,14 @@ export function readObservation(lines: string[], options: unknown, inputs: { arg
   if ((flag !== '0' && flag !== '1') || cells.length % 3 || cells.length > 96) return;
   const raw = { runtime: { version, platform }, partial: flag === '1', inputs: [] as unknown[], items: [] as unknown[] };
   for (let i = 0; i < cells.length; i += 3) {
-    const kind = cells[i], name = cells[i + 1]!, value = cells[i + 2];
+    const [kind, route, extra] = cells[i]!.split('@');
+    if (extra !== undefined || (kind === 'input' && route !== undefined)) return;
+    const via = route?.split('>');
+    const name = cells[i + 1]!, value = cells[i + 2];
     if (kind === 'input') {
       if (!/^[1-9]\d?$/.test(name)) return;
       raw.inputs.push({ argument: Number(name), sha256: value });
-    } else raw.items.push({ kind, name, version: kind === 'package' ? value : null, sha256: kind === 'package' ? null : value });
+    } else raw.items.push({ kind, name, via, version: kind === 'package' ? value : null, sha256: kind === 'package' ? null : value });
   }
   return checkedObservation(raw, options, inputs);
 }

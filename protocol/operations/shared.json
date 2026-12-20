@@ -4895,20 +4895,7 @@
       ],
       "type": "object"
     },
-    "evidence_a85dd6f6": {
-      "items": {
-        "$ref": "shared.json#/definitions/evidenceItem_fb90577f"
-      },
-      "type": "array"
-    },
-    "evidence_d575f6bc": {
-      "items": {
-        "$ref": "shared.json#/definitions/evidenceItem_fb90577f"
-      },
-      "maxItems": 16,
-      "type": "array"
-    },
-    "evidence_f30989c9": {
+    "evidence_6fbd1aec": {
       "additionalProperties": false,
       "properties": {
         "checkedAt": {
@@ -5018,7 +5005,7 @@
           "type": "string"
         },
         "observation": {
-          "$ref": "shared.json#/definitions/observation_b07e53d7"
+          "$ref": "shared.json#/definitions/observation_9239bca8"
         },
         "outputs": {
           "items": {
@@ -5075,6 +5062,19 @@
       ],
       "type": "object"
     },
+    "evidence_a85dd6f6": {
+      "items": {
+        "$ref": "shared.json#/definitions/evidenceItem_fb90577f"
+      },
+      "type": "array"
+    },
+    "evidence_d575f6bc": {
+      "items": {
+        "$ref": "shared.json#/definitions/evidenceItem_fb90577f"
+      },
+      "maxItems": 16,
+      "type": "array"
+    },
     "example_381efb3f": {
       "additionalProperties": false,
       "properties": {
@@ -5113,7 +5113,7 @@
           ]
         },
         "observeDependencies": {
-          "$ref": "shared.json#/definitions/observeDependencies_fda553f2"
+          "$ref": "shared.json#/definitions/observeDependencies_2dff7702"
         },
         "requirements": {
           "$ref": "shared.json#/definitions/requirements"
@@ -6055,7 +6055,7 @@
       ],
       "type": "object"
     },
-    "listOutput_a3d1be28": {
+    "listOutput_b1a0f0d4": {
       "items": {
         "$ref": "shared.json#/definitions/run"
       },
@@ -7193,7 +7193,7 @@
         }
       ]
     },
-    "observation_b07e53d7": {
+    "observation_9239bca8": {
       "additionalProperties": false,
       "properties": {
         "inputs": {
@@ -7250,6 +7250,15 @@
                   "string",
                   "null"
                 ]
+              },
+              "via": {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 1,
+                "type": "array"
               }
             },
             "required": [
@@ -7293,9 +7302,12 @@
       ],
       "type": "object"
     },
-    "observeDependencies_fda553f2": {
+    "observeDependencies_2dff7702": {
       "additionalProperties": false,
       "properties": {
+        "followRscript": {
+          "type": "boolean"
+        },
         "publicSettings": {
           "items": {
             "pattern": "^RHO_PUBLIC_(?![A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASS|AUTH|CREDENTIAL|PRIVATE))[A-Z][A-Z0-9_]{0,51}$",
@@ -9828,7 +9840,7 @@
           "$ref": "shared.json#/definitions/domain_8e947ad0"
         },
         "evidence": {
-          "$ref": "shared.json#/definitions/evidence_f30989c9"
+          "$ref": "shared.json#/definitions/evidence_6fbd1aec"
         },
         "execution": {
           "enum": [

@@ -856,6 +856,101 @@ const _s_34f5821dba: unknown = {
   "required": ["args", "source", "output", "codeDigest"],
   "type": "object"
 };
+const _s_77b2a02f0a: unknown = {
+  "additionalProperties": false,
+  "properties": { "resource": _s_1056da899c },
+  "required": ["resource"],
+  "type": "object"
+};
+const _s_c7dc578e2b: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "columns": _s_1028058121,
+    "encoding": { "enum": ["csv", "tsv", "json-rows"] },
+    "key": _s_a5221aa7b9
+  },
+  "required": ["encoding", "columns", "key"],
+  "type": "object"
+};
+const _s_e7f2f8ebbb: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "format": _s_c7dc578e2b,
+    "kind": { "const": "table" },
+    "path": { "minLength": 1, "type": "string" }
+  },
+  "required": ["path", "kind", "format"],
+  "type": "object"
+};
+const _s_47999d94f8: unknown = { "oneOf": [_s_0ba9351925, _s_e7f2f8ebbb, _s_44d3c60c04, _s_7b32268133] };
+const _s_9ef701e5ec: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "minimumVersion": { "pattern": "^[0-9]+([.-][0-9]+)*$", "type": "string" },
+    "package": { "pattern": "^[A-Za-z][A-Za-z0-9.]*$", "type": "string" },
+    "source": { "enum": ["cran", "bioconductor"] }
+  },
+  "required": ["package", "source"],
+  "type": "object"
+};
+const _s_691a45cb2c: unknown = { "items": _s_9ef701e5ec, "maxItems": 64, "type": "array", "uniqueItems": true };
+const _s_745d1d3c74: unknown = {
+  "oneOf": [
+    {
+      "additionalProperties": false,
+      "properties": {
+        "digest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+        "kind": { "const": "disk" },
+        "path": { "minLength": 1, "type": "string" }
+      },
+      "required": ["kind", "path", "digest"],
+      "type": "object"
+    },
+    {
+      "additionalProperties": false,
+      "properties": {
+        "documentId": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
+        "kind": { "const": "buffer" },
+        "version": { "minimum": 1, "type": "integer" }
+      },
+      "required": ["kind", "documentId", "version"],
+      "type": "object"
+    }
+  ]
+};
+const _s_385e26489b: unknown = {
+  "additionalProperties": false,
+  "properties": {
+    "args": {
+      "items": { "oneOf": [{ "maxLength": 4096, "type": "string" }, _s_77b2a02f0a] },
+      "maxItems": 64,
+      "type": "array"
+    },
+    "artifacts": { "items": _s_47999d94f8, "maxItems": 128, "type": "array" },
+    "completion": { "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }] },
+    "observeDependencies": {
+      "additionalProperties": false,
+      "properties": {
+        "followRscript": { "type": "boolean" },
+        "publicSettings": {
+          "items": {
+            "pattern": "^RHO_PUBLIC_(?![A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASS|AUTH|CREDENTIAL|PRIVATE))[A-Z][A-Z0-9_]{0,51}$",
+            "type": "string"
+          },
+          "maxItems": 8,
+          "type": "array",
+          "uniqueItems": true
+        }
+      },
+      "required": ["publicSettings"],
+      "type": "object"
+    },
+    "requirements": _s_691a45cb2c,
+    "script": _s_745d1d3c74
+  },
+  "required": ["script", "args", "requirements", "artifacts", "completion"],
+  "type": "object"
+};
 const _s_a1bd5a2e11: unknown = {
   "oneOf": [
     {
@@ -993,27 +1088,6 @@ const _s_454fd112fb: unknown = {
   ],
   "type": "object"
 };
-const _s_c7dc578e2b: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "columns": _s_1028058121,
-    "encoding": { "enum": ["csv", "tsv", "json-rows"] },
-    "key": _s_a5221aa7b9
-  },
-  "required": ["encoding", "columns", "key"],
-  "type": "object"
-};
-const _s_e7f2f8ebbb: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "format": _s_c7dc578e2b,
-    "kind": { "const": "table" },
-    "path": { "minLength": 1, "type": "string" }
-  },
-  "required": ["path", "kind", "format"],
-  "type": "object"
-};
-const _s_47999d94f8: unknown = { "oneOf": [_s_0ba9351925, _s_e7f2f8ebbb, _s_44d3c60c04, _s_7b32268133] };
 const _s_49e2d0706b: unknown = {
   "additionalProperties": true,
   "properties": {
@@ -1310,47 +1384,6 @@ const _s_68c937f347: unknown = {
   ],
   "type": "object"
 };
-const _s_9ef701e5ec: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "minimumVersion": { "pattern": "^[0-9]+([.-][0-9]+)*$", "type": "string" },
-    "package": { "pattern": "^[A-Za-z][A-Za-z0-9.]*$", "type": "string" },
-    "source": { "enum": ["cran", "bioconductor"] }
-  },
-  "required": ["package", "source"],
-  "type": "object"
-};
-const _s_691a45cb2c: unknown = { "items": _s_9ef701e5ec, "maxItems": 64, "type": "array", "uniqueItems": true };
-const _s_745d1d3c74: unknown = {
-  "oneOf": [
-    {
-      "additionalProperties": false,
-      "properties": {
-        "digest": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-        "kind": { "const": "disk" },
-        "path": { "minLength": 1, "type": "string" }
-      },
-      "required": ["kind", "path", "digest"],
-      "type": "object"
-    },
-    {
-      "additionalProperties": false,
-      "properties": {
-        "documentId": { "pattern": "^[a-f0-9]{64}$", "type": "string" },
-        "kind": { "const": "buffer" },
-        "version": { "minimum": 1, "type": "integer" }
-      },
-      "required": ["kind", "documentId", "version"],
-      "type": "object"
-    }
-  ]
-};
-const _s_77b2a02f0a: unknown = {
-  "additionalProperties": false,
-  "properties": { "resource": _s_1056da899c },
-  "required": ["resource"],
-  "type": "object"
-};
 const _s_81618e4814: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -1510,38 +1543,6 @@ const _s_82c3e96b38: unknown = {
   "type": "object"
 };
 const _s_86df14bee8: unknown = { "items": _s_68ad445c3e, "maxItems": 256, "minItems": 1, "type": "array" };
-const _s_9014551d6d: unknown = {
-  "additionalProperties": false,
-  "properties": {
-    "args": {
-      "items": { "oneOf": [{ "maxLength": 4096, "type": "string" }, _s_77b2a02f0a] },
-      "maxItems": 64,
-      "type": "array"
-    },
-    "artifacts": { "items": _s_47999d94f8, "maxItems": 128, "type": "array" },
-    "completion": { "anyOf": [{ "minLength": 1, "type": "string" }, { "type": "null" }] },
-    "observeDependencies": {
-      "additionalProperties": false,
-      "properties": {
-        "publicSettings": {
-          "items": {
-            "pattern": "^RHO_PUBLIC_(?![A-Z0-9_]*(?:KEY|TOKEN|SECRET|PASS|AUTH|CREDENTIAL|PRIVATE))[A-Z][A-Z0-9_]{0,51}$",
-            "type": "string"
-          },
-          "maxItems": 8,
-          "type": "array",
-          "uniqueItems": true
-        }
-      },
-      "required": ["publicSettings"],
-      "type": "object"
-    },
-    "requirements": _s_691a45cb2c,
-    "script": _s_745d1d3c74
-  },
-  "required": ["script", "args", "requirements", "artifacts", "completion"],
-  "type": "object"
-};
 const _s_ae897b3403: unknown = {
   "additionalProperties": false,
   "properties": {
@@ -2637,7 +2638,7 @@ export const ownerContracts: OwnerContractSnapshot = {
             "properties": {
               "action": { "const": "r.execute" },
               "actionVersion": { "const": "0.2.0" },
-              "input": _s_9014551d6d,
+              "input": _s_385e26489b,
               "operationId": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" },
               "repairOf": { "pattern": "^[A-Za-z0-9._:@-]{1,128}$", "type": "string" }
             },
@@ -5192,7 +5193,7 @@ export const ownerContracts: OwnerContractSnapshot = {
       "requirementsSchema": _s_691a45cb2c
     },
     "execution": {
-      "input": _s_9014551d6d
+      "input": _s_385e26489b
     }
   },
   "provenance": {
@@ -5228,7 +5229,7 @@ export const ownerContracts: OwnerContractSnapshot = {
       "entryPath": "@rho-workspace/plugin-r/dist/operations.js",
       "entrySha256": "eafcef9d1a463d7b2431bf53ee6c238c1ac658d8e21d38d33c62ed6f601e4583",
       "exports": {
-        "operationContracts": "efc15776715a7c418ad347f6826eefcdb078e41705c253d2071cf2f8ae9f5a00"
+        "operationContracts": "30469d4068d4db4f497afd349c08e1f7c2b116b0c478c41ed98995b68aa612db"
       }
     },
     "requirements": {
@@ -5400,7 +5401,7 @@ export const ownerContracts: OwnerContractSnapshot = {
       "packageVersion": "0.4.2",
       "entry": "./contract",
       "entryPath": "@rho-workspace/plugin-r/dist/contract.js",
-      "entrySha256": "638ac64141fa500236e78b0c4e416b6ace6b80b496e8f3950ee21604a7e59362",
+      "entrySha256": "1a3dbd4e36580e836f0be227750380c3adf4fe738c6c2870b4a1084b67a4dad8",
       "exports": {
         "declarationSchema": "7b322681333d209b6befc51fa21896b4bab75e4703f053104bda3f275edde679",
         "scriptSchema": "745d1d3c740b970351271e5fdcdcc58a1853a5e6f647d418a578c89e9deb1f0d"
@@ -5425,7 +5426,7 @@ export const ownerContracts: OwnerContractSnapshot = {
       "declarationsDigest": "47999d94f8ebf558704855dc10401c19809030ceb961a41b307a1901ee4e1386",
       "requirementsDigest": "691a45cb2ca01a630e8e7157ea63da07471ada74c5f90d5cee7b10a123d32c0c",
       "exports": {
-        "input": "9014551d6dba50834a9c6dc53abf44a3ffc65084e6e5a15da5604c436377d64e"
+        "input": "385e26489b78e06f065e1c20a971c9677583382e8a42f0ddcea39ecdd472a821"
       }
     }
   }

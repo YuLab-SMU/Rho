@@ -31,7 +31,10 @@ function observedBody(plan: Operation['plan']) {
 }
 export function observationOptions(run: Operation) {
   const options = run.request?.input?.observeDependencies;
-  return options && observedBody(run.plan) !== null ? options : undefined;
+  if (!options || observedBody(run.plan) === null) return;
+  const traced = withoutLibrary(run.plan.code).startsWith('# rho-observer-v1\n# rho-children-v1\n');
+  if (traced !== (options.followRscript === true)) return;
+  return options;
 }
 export function scriptThatRan(plan: any): string | null {
   const recorded = plan?.source?.sha256, code = plan?.code;

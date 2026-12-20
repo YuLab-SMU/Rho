@@ -8,10 +8,10 @@ export type CheckedRun = {
 };
 
 function observations(e: RunEvidence) {
-  const items = new Map<string, Pick<Change, 'kind' | 'name' | 'observed'> & { fact: Change['before'] }>();
-  function add(kind: Change['kind'], name: string, sha256: string | null, version: string | null = null, observed = false) {
-    items.set((observed ? 'runtime/' : '') + kind + '/' + name,
-      { kind, name, ...(observed ? { observed: true } : {}), fact: { version, sha256 } });
+  const items = new Map<string, Pick<Change, 'kind' | 'name' | 'observed' | 'via'> & { fact: Change['before'] }>();
+  function add(kind: Change['kind'], name: string, sha256: string | null, version: string | null = null, observed = false, via?: string[]) {
+    items.set(JSON.stringify([observed, via, kind, name]),
+      { kind, name, ...(via ? { via } : {}), ...(observed ? { observed: true } : {}), fact: { version, sha256 } });
   }
   add('code', 'Submitted code', e.codeSha256);
   add('executor', 'Executor configuration', e.executorConfigSha256);
@@ -22,7 +22,7 @@ function observations(e: RunEvidence) {
   if (e.observation) {
     const { runtime, items } = e.observation;
     add('runtime', 'R', null, runtime.version + ' · ' + runtime.platform, true);
-    for (const item of items) add(item.kind, item.name, item.sha256, item.version, true);
+    for (const item of items) add(item.kind, item.name, item.sha256, item.version, true, item.via);
   }
   return items;
 }
@@ -42,12 +42,15 @@ function compare(a: CheckedRun, b: CheckedRun, output: string): Comparison {
     const old = left.get(key), next = right.get(key);
     const before = old?.fact ?? null, after = next?.fact ?? null;
     if (before?.version === after?.version && before?.sha256 === after?.sha256) continue;
-    const { kind, name, observed } = (old ?? next)!;
+    const { kind, name, observed, via } = (old ?? next)!;
     // A newly reported item may always have been present. Absent evidence
     // cannot establish that a package was added or a setting was removed.
     if (observed ? !observedPair : !reports && ['file', 'package', 'setting'].includes(kind)) continue;
     if (coverage !== 'unknown' && (!before || !after || !!before.sha256 !== !!after.sha256)) coverage = 'partial';
-    changes.push({ kind, name, before, after, ...(observed ? { observed } : {}) });
+    // The other caller may not have been visible. Its absence alone
+    // cannot establish an addition, deletion or move between processes.
+    if (via && (!before || !after)) continue;
+    changes.push({ kind, name, before, after, ...(observed ? { observed } : {}), ...(via ? { via } : {}) });
   }
   return { from, to, output, outputChanged: from.outputSha256 !== to.outputSha256, coverage, changes };
 }

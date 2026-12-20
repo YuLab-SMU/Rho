@@ -74,9 +74,18 @@ After `artifact.check` by a caller with `action.output`, look for
 `evidence.observation` and the matching graph entry's `observation`.
 `report: "unknown"` still describes the script's own report. Check the
 observed input positions against the supplied hashes. Follow the file or
-Rscript child digest to a captured version. A package here was newly loaded
-and present at the end. Namespace-qualified calls, code inside children and
-other reads can go unseen. Treat missing observations as unknown.
+Rscript child digest to a captured version. The default observer sees newly
+loaded packages still present at exit. Qualified calls and child internals
+can go unseen.
+
+If the work needs child evidence and can tolerate changes to R startup
+flags and tracing, set `followRscript: true` inside `observeDependencies`.
+This follows selected synchronous `Rscript --vanilla` calls through three
+levels. It can also capture a namespace before unloading. Compare each
+`via` chain in order from the first child to the immediate caller. Match
+the chain, kind and name together. A missing path, an unloaded package
+without a version or a different chain cannot establish a removal. Treat
+missing evidence as unknown, even if the output changed.
 
 ## Compare runs with the same script and arguments
 

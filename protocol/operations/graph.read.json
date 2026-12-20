@@ -94,6 +94,15 @@
                       },
                       "observed": {
                         "const": true
+                      },
+                      "via": {
+                        "items": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "maxItems": 3,
+                        "minItems": 1,
+                        "type": "array"
                       }
                     },
                     "required": [
@@ -282,7 +291,7 @@
                   "type": "array"
                 },
                 "observation": {
-                  "$ref": "shared.json#/definitions/observation_b07e53d7"
+                  "$ref": "shared.json#/definitions/observation_9239bca8"
                 },
                 "operationId": {
                   "minLength": 1,

@@ -125,19 +125,21 @@ function RunChanges({ comparisons, groups, open, path }: {
     return <><b title={r.acceptedAt + ' · ' + r.requestId}>{r.operationId}</b>
       {table && <> <button title={'Open table · ' + table.version} onClick={() => open(table)}>{table.version.slice(0, 8)}</button></>}</>;
   };
+  const allPartial = comparisons.length > 1 && comparisons.every(pair => pair.coverage === 'partial');
   return <div className="finding-history">
     <strong>Run comparisons · Same script and arguments</strong>
     <p>In request order. Differences alone cannot prove the cause.</p>
+    {allPartial && <div data-status="unknown">Partial comparisons. Some versions are missing in every pair.</div>}
     {comparisons.map(pair => <div key={pair.from.requestId + pair.to.requestId + pair.output}>
       {run(pair.from)} → {run(pair.to)} · <span title={pair.from.outputSha256 + ' → ' + pair.to.outputSha256}>
         {pair.outputChanged ? 'Output changed' : 'Same output'}</span>
-      {pair.changes.map(c => <div key={[c.observed, c.kind, c.name].join('/')}>
+      {pair.changes.map(c => <div key={JSON.stringify([c.observed, c.via, c.kind, c.name])}>
         <span>{c.observed ? 'Observed · ' : ''}{dependencyLabel(c.kind)}{c.name}</span>
         {' · '}{value(c, c.before)} → {value(c, c.after)}
+        {c.via && <div>Via {c.via.join(' → ')}</div>}
       </div>)}
-      {pair.coverage === 'unknown' || pair.coverage === 'partial'
-        ? <div data-status="unknown">{pair.coverage === 'partial'
-          ? 'Partial comparison. Some versions are missing.' : 'Dependency comparison unavailable.'}</div>
+      {!allPartial && pair.coverage === 'partial' && <div data-status="unknown">Partial comparison. Some versions are missing.</div>}
+      {pair.coverage === 'unknown' ? <div data-status="unknown">Dependency comparison unavailable.</div>
         : !pair.changes.length && (pair.outputChanged
           ? <div data-status="unknown">The recorded facts do not explain the change.</div>
           : <div>No recorded difference.</div>)}
@@ -188,9 +190,10 @@ function Execution({ client, projectId, path, sha, groups, open, cursor }: {
             {run.observation.items.map(item => {
               const saved = (item.kind === 'file' || item.kind === 'child') &&
                 groups.get(item.name)?.find(v => v.version === item.sha256);
-              return <div key={item.kind + '/' + item.name}>{dependencyLabel(item.kind)}
+              return <div key={JSON.stringify([item.via, item.kind, item.name])}>{dependencyLabel(item.kind)}
                 {saved ? <button title={saved.version} onClick={() => open(saved)}>{item.name} · {saved.version.slice(0, 8)}</button>
-                  : <span title={item.sha256 ?? undefined}>{item.name} · {item.version ?? item.sha256?.slice(0, 8)}</span>}</div>;
+                  : <span title={item.sha256 ?? undefined}>{item.name} · {item.version ?? item.sha256?.slice(0, 8)}</span>}
+                {item.via && <div>Via {item.via.join(' → ')}</div>}</div>;
             })}
             {run.observation.partial && <strong data-status="unknown">Some observations are missing.</strong>}
             <p>Selected R calls, newly loaded namespaces and public settings only. Child activity and other reads may be missing.</p>
