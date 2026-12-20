@@ -78,3 +78,24 @@ The original verifiers checked these four new projects alongside
 archived controls. All 65 focused continuity checks passed. These
 runs exercise the application merge and retry paths. They do not
 measure agreement between independent people.
+
+## 0.5.29 · Documents, commands and code
+
+The document tests exercised HTTP and a separate MCP process, including
+author undo and targeted revert. Other checks covered native attachments,
+previous valid outputs after a failed update, scoped feedback and a
+managed request after a lost acknowledgement. This subset passed 53
+checks and skipped a Windows command shell case on macOS.
+
+The [upgrade regression](../../scripts/ci/upgrade-replay.mjs) opens a
+disposable project, appends to separate files from Python and Console,
+closes the old service, and resubmits both requests to the new one.
+The registry packages 0.5.24 and 0.5.25 and the local 0.5.26 each
+passed when reopened with the installed 0.5.27 build. Each retained
+the project, session, cell, output, command and exit code. Both files
+kept one append and reusing an ID with changed input failed.
+
+Run `node scripts/ci/upgrade-replay.mjs OLD_PACKAGE NEW_PACKAGE`
+from the checkout with paths to the two installed package directories.
+This tests an orderly upgrade with saved receipts. A receipt lost
+before an old service exited cannot be reconstructed from the retry.
