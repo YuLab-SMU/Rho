@@ -99,3 +99,24 @@ Run `node scripts/ci/upgrade-replay.mjs OLD_PACKAGE NEW_PACKAGE`
 from the checkout with paths to the two installed package directories.
 This tests an orderly upgrade with saved receipts. A receipt lost
 before an old service exited cannot be reconstructed from the retry.
+
+## 0.5.30 · Recovery and installation
+
+The 20 stability checks passed, including the 50,000-file walk, a
+restore interrupted during a write, refusal of a corrupt archive
+before touching an active kernel, preservation of unsaved buffers,
+passive reads after restart and an unknown execution outcome. This
+is a functional scale check. It establishes no latency guarantee.
+
+The [installation episode](../../scripts/ci/foundation-episode.mjs)
+passed all 32 steps with a disposable home directory and npm prefix.
+The test repacked a copy of the bundled 0.5.28 installation so its
+dependencies were available offline. It exercised migration, restart
+after a crash, local upgrade and removal. Native service registration
+stayed in preview. The separate platform matrix checked simulated
+paths. Each original local tarball gets its own empty-cache install
+check on Apple silicon.
+
+One source build raced a rebuild of the shared plugin output directory
+and missed the requirements module. Separate worktrees for packaging
+and source checks removed the overlap. The repeated build passed.
