@@ -52,6 +52,8 @@ import { Conversations, conversationLimits, packExternalContinuation, type Conve
 import { captureUiContext } from './ui-context.js';
 import { fileURLToPath } from 'node:url';
 import { describeLimits } from './file-describer.js';
+import { externalSessionId } from '@rho-workspace/plugin-agent/external-session';
+import { sessionProducer } from './session-identity.js';
 import { projectWork } from './project-work.js';
 import { describeProjectPaths } from './project-paths.js';
 import { WorkLayersService, readColdManagedOperations } from './graph/service.js';
@@ -1009,16 +1011,19 @@ export class RhoService {
     const external = agent ? agent.listExternalSessions(p.root) : { sessions: [], omitted: 0 };
     const native = (await import('@rho-workspace/plugin-agent/native-sessions')).listNativeSessions(p.root, {}, { includeSubagents: Boolean(options.includeSubagents) });
     const conversations = [...await this.conversations.list(p, {}), ...await this.conversations.list(p, { trashed: true })];
-    const bySession = new Map(conversations.filter(c => c.sessionId).map(c => [c.sessionId!, c]));
+    const bySource = new Map(conversations.flatMap(c => {
+      const producer = sessionProducer(c);
+      return producer && c.sessionId ? [[externalSessionId(producer, c.sessionId), c] as const] : [];
+    }));
     const [harness, opencodeTarget, antigravityTarget] = await Promise.all([
       this.conversations.harness(),
       this.conversations.acpBackendForProducer('opencode'),
       this.conversations.acpBackendForProducer('antigravity'),
     ]);
     const sessions = [...external.sessions, ...native.sessions].flatMap(s => {
-      const conversation = bySession.get(s.sessionId);
+      const conversation = bySource.get(s.id);
       if (conversation?.trashedAt) return [];
-      if (s.parentSessionId && bySession.get(s.parentSessionId)?.trashedAt) return [];
+      if (s.parentSessionId && bySource.get(externalSessionId(s.producer, s.parentSessionId))?.trashedAt) return [];
       const continueWith = s.producer === 'claude-code' ? 'claude-acp' as const
         : s.producer === 'codex' ? 'codex-acp' as const
         : s.producer === 'dsh' ? harness

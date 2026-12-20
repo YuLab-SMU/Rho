@@ -8,6 +8,7 @@ const loadConsolePlugin = () => (consolePluginPromise ??= import('@rho-workspace
 let agentPluginPromise: Promise<typeof import('@rho-workspace/plugin-agent') | null> | null = null;
 const loadAgentPlugin = () => (agentPluginPromise ??= import('@rho-workspace/plugin-agent').catch(() => null));
 import type { Conversations } from '../conversations.js';
+import { sessionProducer } from '../session-identity.js';
 import { externalWork, workAgent } from '../external-work.js';
 import type { Plugins } from '../plugins.js';
 import { projectNotesPath } from '../project-notes.js';
@@ -54,20 +55,21 @@ export function createProjectGraphPorts(
         ]);
         const out = [];
         for (const s of [...active, ...trashed]) {
-          const full = await conversations.read(projectObj, {
+          const full = s.trashedAt ? null : await conversations.read(projectObj, {
             conversationId: s.conversationId,
             limit: Math.max(200, s.turns || 200),
           }).catch(() => null);
-          if (!full) continue;
+          if (!full && !s.trashedAt) continue;
           out.push({
             id: s.conversationId,
             title: s.agentTitle || s.title,
             agent: workAgent(s.client),
             principal: s.principal ?? null,
             sessionId: s.sessionId ?? null,
+            producer: sessionProducer(s),
             trashed: !!s.trashedAt,
-            turns: full.turns,
-            observation: full.observation ?? null,
+            turns: full?.turns ?? [],
+            observation: full?.observation ?? null,
           });
         }
         return out;
@@ -117,24 +119,14 @@ export function createProjectGraphPorts(
       return mod ? mod.readConsoleCommandsCold(project.root).catch(() => []) : [];
     },
 
-    readExternalHarness: async (ownedSessionIds?: ReadonlySet<string>) => {
+    readExternalHarness: async ownedSourceIds => {
       if (plugins && !plugins.optional('agent')) return [];
       const agentMod = await loadAgentPlugin();
       if (!agentMod) return [];
-      const owned = new Set<string>(ownedSessionIds ?? []);
-      if (conversations) {
-        const [activeConvs, trashedConvs] = await Promise.all([
-          conversations.list(projectObj, {}),
-          conversations.list(projectObj, { trashed: true }),
-        ]);
-        for (const c of [...activeConvs, ...trashedConvs]) {
-          if (c.sessionId) owned.add(c.sessionId);
-        }
-      }
       const listed = agentMod.listExternalSessions(project.root).sessions;
       const turns = [];
       for (const s of listed) {
-        if (owned.has(s.sessionId)) continue;
+        if (ownedSourceIds.has(s.id)) continue;
         const read = agentMod.readExternalSession(project.root, { session: s.id, limit: 200 });
         if (read) turns.push(...externalWork(read as any, project));
       }

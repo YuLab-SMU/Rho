@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { conversationMarks, eventMarks, markCaption } from '../dist/timeline-events.js';
+import { conversationMarks, eventMarks, markCaption, withoutGraphMarks } from '../dist/timeline-events.js';
 
 const at = s => new Date(Date.UTC(2026, 10, 1, 1, 0, s)).toISOString();
 // A conversation of the Agent panel, and an Agent the person connected from its own window.
@@ -30,4 +30,20 @@ test('each plugin event goes to the lane of whoever did it', () => {
 test("a conversation's share is its Agent's events and the person's since it began", () => {
   const marks = eventMarks([event('k-1', 'browser:local', 5, 6), event('k-2', 'browser:local', 15, 16), event('k-3', 'agent:aa', 20, 21), event('k-4', 'operator', 25, 26)], owners, 0);
   assert.deepEqual(conversationMarks(marks, 'c-1', Date.parse(at(10))).map(m => m.key), ['kernel.events:k-2', 'kernel.events:k-3']);
+});
+
+test('the timeline counts a projected command once and keeps unrelated or unrepresented plugin marks', () => {
+  const marks = eventMarks([
+    event('exit7', 'operator', 1, 4, 'failed', 'console.events'),
+    event('exit0', 'operator', 2, 3, 'done', 'console.events'),
+    event('missing', 'operator', 5, 6, 'failed', 'console.events'),
+    event('exit7', 'operator', 7, 8), event('cell', 'operator', 8, 9),
+  ], [], Date.parse(at(10)));
+  const turns = [{ kernelCells: ['cell'], turn: { steps: [
+    { console: { commandId: 'exit7' }, outcome: 'returned', failed: true },
+    { console: { commandId: 'exit0' }, outcome: 'returned' },
+    { console: { commandId: 'missing' }, outcome: 'rejected' },
+  ] } }];
+  assert.deepEqual(withoutGraphMarks(marks, turns).map(m => m.key), ['console.events:missing', 'kernel.events:exit7']);
+  assert.deepEqual(withoutGraphMarks(marks, []), marks);
 });

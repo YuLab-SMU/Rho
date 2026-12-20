@@ -1,4 +1,5 @@
 import type { Conversations } from './conversations.js';
+import { sessionProducer } from './session-identity.js';
 import { projectNotesPath } from './project-notes.js';
 import type { Project } from './state.js';
 import type { observeSessionFiles, readAgentActivity, readExternalAcp, listExternalSessions, readExternalSession } from '@rho-workspace/plugin-agent';
@@ -18,7 +19,7 @@ export async function projectWork(input: {
   const owned = input.conversations.sessions.map(c => {
     const calls = input.activity.filter(a => a.principal === c.principal && a.outcome === 'returned');
     return { id: 'conversation:' + c.conversationId, source: c.backend !== 'claude-cli' ? 'acp' as const : 'claude-cli' as const, sessionId: c.sessionId,
-      title: c.title, agent: c.client, state: c.state, conversationId: c.conversationId, principal: c.principal, version: c.version, observation: c.observation,
+      title: c.title, agent: c.origin && c.sessionId ? sessionProducer(c) ?? undefined : c.client, state: c.state, conversationId: c.conversationId, principal: c.principal, version: c.version, observation: c.observation,
       operationIds: [...new Set(calls.flatMap(a => a.operationId ? [a.operationId] : []))].slice(-256),
       resourceRefs: [...new Map(calls.flatMap(a => a.resource ? [[a.resource.id + '@' + a.resource.version, a.resource] as const] : [])).values()].slice(-256) };
   });

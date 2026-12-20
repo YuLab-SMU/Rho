@@ -69,36 +69,31 @@ export function terminalWork(turns: readonly GraphTurn[], commands: readonly Ter
   return out;
 }
 
-export interface ConsoleCommandRecord {
-  commandId: string;
-  command: string;
-  cwd: string;
-  by: string;
-  startedAt: string;
-  endedAt: string | null;
-  state: string;
-  exit: { code: number | null; signal: string | null } | null;
-  problem: string | null;
-}
+export type ConsoleCommandRecord = RhoOutput<'console.list'>['commands'][number];
+
+// A process can return a non-zero code. Keep the observation distinct from
+// the process status, and leave any enclosing Agent turn's judgment alone.
+const consoleOutcomes = {
+  running: 'requested', continuing: 'requested', exited: 'returned',
+  stopped: 'returned', 'not-started': 'rejected', unknown: 'unknown',
+} as const satisfies Record<ConsoleCommandRecord['state'], NonNullable<ConversationStep['outcome']>>;
 
 function consoleStep(command: ConsoleCommandRecord): ConversationStep {
-  const running = command.state === 'running';
-  const failed = command.state === 'failed' || command.state === 'stopped' || (command.exit?.code !== null && command.exit?.code !== undefined && command.exit.code !== 0);
-  const outcome: NonNullable<ConversationStep['outcome']> = running ? 'requested'
-    : command.state === 'completed' || command.state === 'failed' || command.state === 'stopped' ? 'returned'
-    : 'unknown';
+  const { commandId, cwd, by, state, exit, endedAt, stop, problem } = command;
+  const failed = state === 'exited' && (exit?.signal || (exit?.code != null && exit.code !== 0));
   return {
     kind: 'tool',
-    id: 'console:' + command.commandId,
-    at: command.endedAt ?? command.startedAt,
+    id: 'console:' + commandId,
+    at: endedAt ?? command.startedAt,
     startedAt: command.startedAt,
     tool: 'Bash',
     operation: 'console.run',
     toolKind: 'execute',
     detail: command.command,
-    outcome,
+    outcome: consoleOutcomes[state],
+    console: { commandId, cwd, by, state, exit, endedAt, stop, problem },
     ...(failed ? { failed: true } : {}),
-    ...(typeof command.exit?.code === 'number' ? { exitCode: command.exit.code } : {}),
+    ...(state !== 'not-started' && exit?.code != null ? { exitCode: exit.code } : {}),
   };
 }
 
@@ -133,12 +128,17 @@ export function consoleCommandWork(
   const groups: ConsoleCommandRecord[][] = [], open = new Map<string, { group: ConsoleCommandRecord[]; last: number }>();
   for (const command of rest) {
     const at = time(command.startedAt) ?? now, run = open.get(command.by);
-    const end = command.state === 'running' ? now : time(command.endedAt) ?? at;
+    const end = consoleOutcomes[command.state] === 'requested' ? now : time(command.endedAt) ?? at;
     if (run && at - run.last <= terminalWorkLimits.gapMs) { run.group.push(command); run.last = Math.max(run.last, end); continue; }
     const group = [command]; groups.push(group); open.set(command.by, { group, last: end });
   }
   for (const group of groups) {
-    const first = group[0]!, who = first.by, running = group.some(c => c.state === 'running');
+    const first = group[0]!, who = first.by;
+    const steps = group.map(consoleStep);
+    const state = steps.some(s => s.outcome === 'requested') ? 'running'
+      : steps.some(s => s.outcome === 'unknown') ? 'unknown'
+      : steps.some(s => s.failed || s.outcome === 'rejected') ? 'failed'
+      : group.some(c => c.state === 'stopped') ? 'stopped' : 'completed';
     const last = group.reduce((latest, c) => (c.endedAt ?? c.startedAt) > latest ? c.endedAt ?? c.startedAt : latest, first.startedAt);
     const isPerson = who === personPrincipal || who === 'operator';
     const agent = who === personPrincipal ? 'You' : who === 'operator' ? 'Operator' : name(who);
@@ -151,18 +151,18 @@ export function consoleCommandWork(
       turn: {
         id: 'cg-' + first.commandId,
         by: who,
-        text: 'Ran in the console',
+        text: steps.every(s => s.outcome === 'rejected') ? 'Could not start in the console' : 'Ran in the console',
         sentAt: first.startedAt,
         startedAt: first.startedAt,
-        endedAt: running ? null : last,
-        state: running ? 'running' : 'completed',
+        endedAt: state === 'running' || state === 'unknown' ? null : last,
+        state,
         model: null,
         stop: null,
         retry: null,
         result: null,
         problem: null,
         omitted: 0,
-        steps: group.map(consoleStep),
+        steps,
       },
     });
   }

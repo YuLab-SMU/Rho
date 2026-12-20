@@ -262,7 +262,7 @@ export function Timeline({ graph, marks = [], cursor, playing, running, speed, o
             <small className="tl-dock-idx">{index}/{blocks.length}</small>
           </> : <>
             <span>{conversations > 0 ? plural(conversations, 'conversation') : plural(steps, 'action')}</span>
-            <small>{plural(steps, 'action')}</small>
+            {conversations > 0 && <small>{plural(steps, 'action')}</small>}
             {refused > 0 && <button type="button" className="tl-dock-fail" onClick={() => { setOnly('failed'); onToggleCollapsed?.(); }}><i aria-hidden="true" />{refused} failed</button>}
           </>}
         </div>

@@ -1,0 +1,190 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { observeDshSession } from '@rho-workspace/plugin-agent/dsh-session';
+import { externalSessionId } from '@rho-workspace/plugin-agent/external-session';
+import { RhoService } from '../dist/server.js';
+import { BrowserClient } from '../dist/browser.js';
+import { RhoClient } from '../dist/client.js';
+import { WorkLayersService } from '../dist/graph/service.js';
+
+const at = sec => new Date(1700000000000 + sec * 1000).toISOString();
+
+async function fixture(t) {
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-graph-continuity-')));
+  const project = { id: 'test', root: path.join(dir, 'project') };
+  const nativeSources = {
+    codexHome: path.join(dir, 'codex'), claudeConfigDir: path.join(dir, 'claude'),
+    antigravityDir: path.join(dir, 'antigravity'), opencodeDataDir: path.join(dir, 'opencode'),
+  };
+  await fs.mkdir(project.root);
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const open = () => {
+    const service = new WorkLayersService({ nativeSources });
+    t.after(() => service.close());
+    return service;
+  };
+  return { project, nativeSources, open };
+}
+
+test('Graph invalidates the earlier Console command when commands exit in reverse order', async t => {
+  const { project, open } = await fixture(t);
+  const graph = open();
+  const slow = { commandId: 'slow', command: 'sleep 3; exit 7', cwd: '.', by: 'operator', startedAt: at(0),
+    endedAt: null, state: 'running', exit: null, problem: null };
+  const fast = { ...slow, commandId: 'fast', command: 'exit 0', startedAt: at(1),
+    endedAt: at(2), state: 'exited', exit: { code: 0, signal: null } };
+  const ports = { readConsoleCommands: async () => [slow, fast] };
+  const read = () => graph.syncProject(project, ports);
+  const first = await read();
+  assert.equal(first.projection.turns[0].turn.state, 'running');
+  assert.equal((await read()).l2Hit, true);
+
+  Object.assign(slow, { state: 'exited', endedAt: at(3), exit: { code: 7, signal: null } });
+  const live = await read();
+  assert.equal(live.l2Hit, false);
+  assert.notEqual(live.projection.revision, first.projection.revision);
+  assert.deepEqual(live.projection.turns[0].turn.steps.map(s => s.exitCode), [7, 0]);
+  assert.deepEqual(live.projection.turns[0].turn.steps.map(s => s.outcome), ['returned', 'returned']);
+  assert.equal(live.projection.turns[0].turn.state, 'failed');
+  assert.equal((await read()).l2Hit, true);
+  graph.close();
+  const coldGraph = open();
+  const cold = await coldGraph.syncProject(project, ports);
+  assert.equal(cold.projection.revision, live.projection.revision);
+  assert.deepEqual(cold.projection.turns, live.projection.turns);
+
+  let revision = cold.projection.revision;
+  for (const change of [{ endedAt: at(4) }, { exit: { code: 0, signal: null } },
+    { exit: { code: null, signal: 'SIGTERM' } }, { exit: { code: null, signal: 'SIGINT' } },
+    { problem: 'Output truncated' }, { state: 'stopped' }]) {
+    Object.assign(slow, change);
+    const next = await coldGraph.syncProject(project, ports);
+    assert.notEqual(next.projection.revision, revision, JSON.stringify(change));
+    revision = next.projection.revision;
+  }
+});
+
+const sessionId = '019a0000-0000-7000-8000-000000000208';
+const childId = '019a0000-0000-7000-8000-000000000209';
+const ownedId = 'c-0000000000000208';
+const ownedTurn = { id: 't1', by: 'browser:local', text: 'Owned message', sentAt: at(0),
+  startedAt: at(0), endedAt: at(5), state: 'completed', steps: [], omitted: 0 };
+
+async function rollout(project, sources, id, text, parent) {
+  const dir = path.join(sources.codexHome, 'sessions', '2026', '12', '15');
+  await fs.mkdir(dir, { recursive: true });
+  const events = [
+    { type: 'session_meta', payload: { id, cwd: project.root, originator: 'codex_cli_rs',
+      thread_source: parent ? 'subagent' : 'user',
+      ...(parent ? { source: { subagent: { thread_spawn: { parent_thread_id: parent, depth: 1 } } } } : {}) } },
+    { type: 'event_msg', payload: { type: 'user_message', message: text } },
+    { type: 'event_msg', payload: { type: 'agent_message', message: 'Summary ready' } },
+    { type: 'event_msg', payload: { type: 'task_complete' } },
+  ];
+  await fs.writeFile(path.join(dir, 'rollout-2026-12-15T09-00-00-' + id + '.jsonl'),
+    events.map((event, i) => JSON.stringify({ ...event, timestamp: at(i) })).join('\n') + '\n');
+}
+
+test('Graph scopes native suppression, trash and cached child links to the owning producer', async t => {
+  const { project, nativeSources, open } = await fixture(t);
+  await rollout(project, nativeSources, sessionId, 'Codex parent');
+  await rollout(project, nativeSources, childId, 'Codex worker', sessionId);
+  const service = open();
+  const nativeId = externalSessionId('codex', sessionId);
+  async function check(producer, trashed, expected, parent) {
+    const conversation = { id: ownedId, agent: 'Codex', title: 'Owned', principal: null, producer,
+      sessionId, trashed, turns: [ownedTurn] };
+    const { turns } = await service.projection(project, { readConversations: async () => [conversation] });
+    assert.deepEqual(turns.map(t => t.turn.text).sort(), expected);
+    assert.equal(turns.find(t => t.subagent)?.parentConversationId, parent);
+  }
+  const all = ['Codex parent', 'Codex worker', 'Owned message'];
+  await check(undefined, false, all, nativeId); // A display name is not evidence.
+  await check('claude-code', false, all, nativeId);
+  await check('codex', false, ['Codex worker', 'Owned message'], ownedId);
+  await check('claude-code', false, all, nativeId); // The child's file never changed.
+  await check('claude-code', true, all.slice(0, 2), nativeId);
+  await check('codex', true, [], undefined);
+  const other = { id: 'second', root: path.join(path.dirname(project.root), 'second') };
+  await fs.mkdir(other.root);
+  // A second project's same-ID Harness records are outside this index.
+  let count;
+  await service.projection(other, { readExternalHarness: async ids => { count = ids.size; return []; } });
+  assert.equal(count, 0);
+  await check('codex', false, ['Codex worker', 'Owned message'], ownedId);
+});
+
+async function retained(project, fields) {
+  const dir = path.join(project.root, '.rho', 'rho', 'conversations');
+  await fs.mkdir(dir, { recursive: true });
+  const record = { id: ownedId, format: 2, client: 'claude-code', backend: 'claude-acp', title: 'Owned',
+    version: 1, changeId: 'owned', createdAt: at(0), updatedAt: at(1), turns: [], acpSessionId: sessionId, ...fields };
+  await fs.writeFile(path.join(dir, ownedId + '.json'), JSON.stringify(record));
+  await fs.writeFile(path.join(dir, 'index.json'), JSON.stringify({ format: 1, conversations: [{ conversationId: ownedId }] }));
+}
+
+test('cold Graph distinguishes a continued Codex record from a copy, a fork or a different producer', async t => {
+  const { project, nativeSources, open } = await fixture(t);
+  await rollout(project, nativeSources, sessionId, 'Codex parent');
+  const origin = { producer: 'codex', sessionId, where: 'terminal', copy: false };
+  for (const [fields, visible] of [
+    [{ client: 'claude-code' }, true],
+    [{ client: 'acp', backend: 'acp' }, true],
+    [{ client: 'codex', origin: { ...origin, copy: true } }, true],
+    [{ client: 'acp', origin: { ...origin, mode: 'context-fork', copy: true } }, true],
+    [{ client: 'codex', backend: 'codex-acp', origin }, false],
+    [{ client: 'codex', backend: 'codex-acp' }, false],
+  ]) {
+    await retained(project, { ...fields, turns: [ownedTurn] });
+    const service = open();
+    const { turns } = await service.projection(project);
+    assert.equal(turns.some(t => t.turn.text === 'Codex parent'), visible, JSON.stringify(fields));
+    service.close();
+  }
+});
+
+test('local Graph and session listing agree on Harness ownership while a paired tab keeps its grants', async t => {
+  const { project } = await fixture(t);
+  const root = path.dirname(project.root);
+  const service = await new RhoService({ root, stateDir: path.join(root, '.service'),
+    coreBinary: '/missing', rscript: '/missing', example: false }).start();
+  t.after(() => service.close());
+  const admin = new RhoClient({ url: service.url, token: service.adminToken });
+  const p = await admin.call('project.open', { path: 'project' });
+  const person = new BrowserClient({ url: service.url });
+  const input = { projectId: p.id };
+  const events = [['turn/start', { turn: 1 }], ['user/message', { source: { kind: 'user' }, content: 'Harness work' }],
+    ['turn/end', { turn: 1, reason: { kind: 'completed' } }]].map(([type, data], seq) => ({ seq, type, data, time: 1000 + seq }));
+  observeDshSession(p.root, { version: 4, id: sessionId, cwd: p.root, createdAt: 1000 }, events);
+  const same = { client: 'acp', backend: 'acp', origin: { producer: 'dsh', sessionId, where: 'Harness', copy: false } };
+  for (const [fields, visible, linked] of [
+    [{}, true, false], [{ trashedAt: at(2) }, true, false], [same, false, true],
+    [{ ...same, trashedAt: at(2) }, false, false], [{}, true, false],
+  ]) {
+    await retained(p, fields);
+    const listed = (await person.call('agent.sessions.list', input)).sessions.find(s => s.producer === 'dsh');
+    assert.equal(!!listed, visible || linked);
+    assert.equal(listed?.conversationId, linked ? ownedId : undefined);
+    const { turns } = await person.call('project.graph.read', input);
+    assert.equal(turns.some(t => t.turn.text === 'Harness work'), visible);
+  }
+  // Stop at a deliberately absent adapter. Only a real owner should
+  // reject an in-place continuation before that check.
+  const start = producer => service.conversations.start(p, 'browser:local', {
+    changeId: 'check-' + producer, text: 'Continue', continue: { producer, sessionId, copy: false,
+      where: 'test', title: 'Test', backend: 'acp:missing-adapter' },
+  });
+  await assert.rejects(start('claude-code'), /already continues/);
+  await assert.rejects(start('dsh'), /not added/);
+  const { code } = await service.browser.createPairing();
+  const paired = new BrowserClient({ url: service.url, ...await service.browser.pair(code) });
+  const snapshot = await paired.call('observation.snapshot', input);
+  for (const method of ['project.graph.read', 'console.list', 'agent.sessions.list']) {
+    assert.ok(!snapshot.catalog.operations.some(o => o.method === method && o.authorized));
+    await assert.rejects(paired.call(method, input), e => ['scope', 'unauthorized'].includes(e.error.kind));
+  }
+  assert.ok((await paired.call('graph.read', { ...input, mode: 'overview' })).counts);
+});

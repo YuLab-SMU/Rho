@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { terminalWork, terminalWorkLimits } from '../dist/terminal-work.js';
+import { turnAt } from '../dist/replay.js';
+import { commandEnd } from '../dist/conversation-presentation.js';
+import { consoleCommandWork, terminalWork, terminalWorkLimits } from '../dist/terminal-work.js';
 import { buildWorkGraph } from '../dist/work-graph.js';
 import { buildWorkLayers } from '../dist/work-layers.js';
 
@@ -57,4 +59,56 @@ test('in the Graph a terminal command is a run from its start to its end, and a 
   const steps = [...layers.nodes.values()].filter(n => n.level === 'step');
   assert.deepEqual(steps.map(s => s.said), ['In the terminal · typed by You', 'In the terminal · typed by You']);
   assert.deepEqual([...layers.nodes.values()].filter(n => n.level === 'line').map(l => l.title), ['Terminal']);
+});
+
+const consoleRecord = (state, exit = null, extra = {}) => ({
+  commandId: 'cmd', command: 'echo test', cwd: '.', by: 'operator', startedAt: at(3),
+  endedAt: ['continuing', 'running', 'unknown'].includes(state) ? null : at(4),
+  state, exit, stop: null, problem: null, ...extra,
+});
+test('Console retains the observed end separately from the command result and unobserved work', () => {
+  const stop = { by: 'operator', requestedAt: at(3) };
+  for (const [record, outcome, state, end] of [
+    [consoleRecord('running', null, { stop }), 'requested', 'running', null],
+    [consoleRecord('continuing', null, { problem: 'Later output unavailable' }), 'requested', 'running', null],
+    [consoleRecord('exited', { code: 0, signal: null }), 'returned', 'completed', 'Exit 0'],
+    [consoleRecord('exited', { code: 7, signal: null }), 'returned', 'failed', 'Exit 7'],
+    [consoleRecord('exited', { code: null, signal: 'SIGKILL' }), 'returned', 'failed', 'Signal SIGKILL'],
+    [consoleRecord('stopped', { code: null, signal: 'SIGTERM' }, { stop }), 'returned', 'stopped', 'Stopped · Signal SIGTERM'],
+    [consoleRecord('not-started', null, { problem: 'Spawn failed' }), 'rejected', 'failed', 'Not started'],
+    [consoleRecord('unknown', null, { problem: 'End not observed' }), 'unknown', 'unknown', 'Outcome unknown'],
+  ]) {
+    const [{ turn }] = consoleCommandWork([], [record], [], name, Date.parse(at(60)));
+    const [step] = turn.steps;
+    assert.equal(step.outcome, outcome, record.state);
+    assert.equal(turn.state, state, record.state);
+    assert.equal(turn.endedAt, record.endedAt);
+    assert.equal(step.exitCode, record.exit?.code ?? undefined);
+    assert.equal(commandEnd(step), end);
+    for (const key of ['commandId', 'state', 'exit', 'stop', 'problem', 'endedAt']) assert.deepEqual(step.console[key], record[key]);
+  }
+});
+
+test('Console preserves unfinished work in a group and leaves the enclosing conversation state alone', () => {
+  const run = (records, turns = [], owners = []) => consoleCommandWork(turns, records, owners, name, Date.parse(at(60)));
+  const done = consoleRecord('exited', { code: 0, signal: null }, { commandId: 'later', startedAt: at(5), endedAt: at(6) });
+  assert.equal(run([consoleRecord('continuing'), done])[0].turn.state, 'running');
+  const unknown = run([consoleRecord('unknown'), done])[0].turn;
+  assert.equal(unknown.state, 'unknown');
+  assert.equal(unknown.endedAt, null);
+  assert.equal(turnAt(unknown, Date.parse(at(10))).state, 'unknown');
+  const failure = run([consoleRecord('exited', { code: 7, signal: null }, { problem: 'Output truncated' })])[0].turn;
+  const [before] = turnAt(failure, Date.parse(at(3))).steps;
+  assert.equal(before.outcome, 'requested');
+  assert.equal(before.failed, undefined);
+  assert.equal(before.exitCode, undefined);
+  assert.equal(before.console.state, 'running');
+  assert.equal(before.console.exit, null);
+  assert.equal(before.console.problem, null);
+  assert.equal(before.console.endedAt, null);
+  const [owned] = run([consoleRecord('exited', { code: 7, signal: null }, { by: 'agent:c1' })],
+    [message('m1', 0, 60)], [{ principal: 'agent:c1', conversationId: 'c1' }]);
+  assert.equal(owned.turn.state, 'completed');
+  assert.equal(owned.turn.steps[0].outcome, 'returned');
+  assert.equal(owned.turn.steps[0].failed, true);
 });

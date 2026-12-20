@@ -14,7 +14,8 @@ export type ConversationRead = RhoOutput<'conversation.read'>;
 type WireTurn = ConversationRead['turns'][number];
 // A command typed in a project terminal (terminal-work.ts): who typed it, by name, and what the terminal kept.
 export interface TerminalStep { commandId: string; terminalId: string; cwd: string; by: string[]; enteredBy: string; stored: boolean; screens: number; problem: string | null }
-export type ConversationStep = WireTurn['steps'][number] & { failed?: boolean; outcomeAt?: string; terminal?: TerminalStep };
+type ConsoleStep = Pick<RhoOutput<'console.list'>['commands'][number], 'commandId' | 'cwd' | 'by' | 'state' | 'exit' | 'endedAt' | 'stop' | 'problem'>;
+export type ConversationStep = WireTurn['steps'][number] & { failed?: boolean; outcomeAt?: string; terminal?: TerminalStep; console?: ConsoleStep };
 export type ConversationTurn = Omit<WireTurn, 'steps'> & { steps: ConversationStep[] };
 export type SessionObservation = NonNullable<ConversationRead['observation']>;
 // A command that ran and exited with a failing code failed; the Agent may report it as refused.
@@ -150,7 +151,11 @@ function refusedBeforeRunning(step: ConversationStep) {
 export function commandEnd(step: ConversationStep): string | null {
   const outcome = step.outcome ?? 'requested';
   if (outcome === 'requested') return null;
-  if (step.exitCode !== undefined) return step.exitCode === 0 ? 'Exit 0' : 'Exit ' + step.exitCode;
+  if (step.console?.state === 'not-started') return 'Not started';
+  const signal = step.console?.exit?.signal;
+  const exit = signal ? 'Signal ' + signal : step.exitCode !== undefined ? 'Exit ' + step.exitCode : null;
+  if (step.console?.state === 'stopped') return exit ? 'Stopped · ' + exit : 'Stopped';
+  if (exit) return exit;
   if (step.failed) return 'Failed';
   return outcome === 'returned' ? 'Finished' : outcome === 'rejected' ? (step.output && !refusedBeforeRunning(step) ? 'Failed' : 'Refused') : 'Outcome unknown';
 }

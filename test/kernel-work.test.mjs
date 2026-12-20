@@ -88,9 +88,10 @@ test('includeExternal surfaces unclaimed operator and external Agent cells witho
 
   // Non-interactive console.run records also surface symmetrically when unclaimed.
   const withConsole = consoleCommandWork(turns, [
-    { commandId: 'cmd-1', command: 'Rscript analysis.R', cwd: root, by: 'operator', startedAt: at(20), endedAt: at(21), state: 'completed', exit: { code: 0, signal: null }, problem: null },
+    { commandId: 'cmd-1', command: 'Rscript analysis.R', cwd: root, by: 'operator', startedAt: at(20), endedAt: at(21), state: 'exited', exit: { code: 0, signal: null }, problem: null },
   ], [], p => p, Date.parse(at(30)));
   assert.equal(withConsole.length, 3);
   assert.equal(withConsole[2].agent, 'Operator');
+  assert.equal(withConsole[2].turn.steps[0].outcome, 'returned');
   assert.equal(withConsole[2].turn.steps[0].operation, 'console.run');
 });

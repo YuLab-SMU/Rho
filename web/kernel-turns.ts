@@ -4,7 +4,6 @@ import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { notebookWork } from '../src/kernel-work.js';
 import { notebookNames } from './explore.js';
 import { terminalName } from './terminal-turns.js';
-import type { EventMark } from '../src/timeline-events.js';
 import type { GraphTurn } from '../src/work-graph.js';
 
 type Cell = RhoOutput<'kernel.read'>['cells'][number];
@@ -45,11 +44,4 @@ export function useNotebookTurns(client: BrowserClient, snapshot: WorkspaceSnaps
     principalName,
   }), [state.cells, snapshot.compositions, turns, owners, snapshot.agents]);
   return { turns: [...turns, ...notebookTurns], loading: state.loading, problem: state.problem, omitted: state.omitted };
-}
-
-// Once a Notebook cell is represented as a Graph step, its plugin timeline mark is
-// the same fact and must not be drawn a second time below the graph.
-export function withoutGraphNotebookMarks(marks: readonly EventMark[], turns: readonly GraphTurn[]) {
-  const cells = new Set(turns.flatMap(t => t.kernelCells ?? []));
-  return marks.filter(mark => !(mark.source === 'kernel.events' && cells.has(mark.key.slice('kernel.events:'.length))));
 }

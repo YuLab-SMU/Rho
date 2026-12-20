@@ -1,3 +1,4 @@
+import type { GraphTurn } from './work-graph.js';
 import type { TimelineEvent } from '@rho-workspace/plugin-contracts';
 
 // What plugins say was done, placed on the timeline beside the conversations: each event in the
@@ -37,6 +38,19 @@ export function eventMarks(events: readonly SourcedEvent[], owners: readonly Lan
       laneTitle: who === 'person' ? 'You' : owner ? owner.title : e.by === operatorPrincipal ? 'rho command' : 'An Agent', who, ...(owner ? { agent: owner.agent } : {}),
       source: e.source, action: e.action, label: e.label, where: e.where, outcome: e.outcome, failed: e.outcome === 'failed' || e.outcome === 'unknown' }];
   }).sort((a, b) => a.at - b.at);
+}
+
+// Count the same owner record once. If the Graph lacks the corresponding
+// step (including a command that never started), keep the plugin's mark.
+export function withoutGraphMarks(marks: readonly EventMark[], turns: readonly GraphTurn[]) {
+  const drawn = new Set<string>();
+  for (const t of turns) {
+    for (const id of t.kernelCells ?? []) drawn.add('kernel.events:' + id);
+    for (const step of t.turn.steps) {
+      if (step.console && step.outcome !== 'rejected') drawn.add('console.events:' + step.console.commandId);
+    }
+  }
+  return marks.filter(mark => !drawn.has(mark.key));
 }
 
 // One conversation's share: what its own Agent did, and what the person did from when the

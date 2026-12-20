@@ -38,15 +38,22 @@ export function workSessions(owned: readonly Owned[], outside: readonly Summary[
 // it: the conversation in the Agent panel, the session the Agent keeps in its own files
 // (external-session), the same session seen while another window runs it (external-acp) and its
 // activity kept by the Host (native-transcript) are one conversation, joined by the Agent's own
-// session id. open names the conversation a card opens in the Agent panel, when there is one.
+// producer and session id. open names the conversation a card opens in the Agent panel, when there is one.
 // A conversation of the Agent panel has a card while it answers or waits for a choice; boarded,
 // the answer board already shows it answering, so only a waiting choice is repeated.
 type WorkRead = RhoOutput<'project.work.read'>['sessions'][number];
 export function workCards(sessions: readonly WorkRead[], boarded: boolean): Array<{ session: WorkRead; open?: string }> {
-  const ids = (source: string) => new Map(sessions.flatMap(s => s.source === source && s.sessionId ? [[s.sessionId, s] as const] : []));
-  const kept = ids('external-session'), seen = ids('external-acp'), here = new Set(sessions.flatMap(s => s.conversationId && s.sessionId ? [s.sessionId] : []));
+  // All rows come from one project.work.read. Its agent field is a producer
+  // code, except for generic ACP rows with no identified native producer.
+  const key = (s: WorkRead) => s.agent && s.agent !== 'acp' && s.sessionId ? JSON.stringify([s.agent, s.sessionId]) : null;
+  const ids = (source: string) => new Map(sessions.flatMap(s => {
+    const id = key(s);
+    return s.source === source && id ? [[id, s] as const] : [];
+  }));
+  const kept = ids('external-session'), seen = ids('external-acp');
+  const here = new Set(sessions.filter(s => s.conversationId).map(key));
   return sessions.flatMap(session => {
-    const native = session.sessionId ?? null;
+    const native = key(session);
     if (session.conversationId) return (session.pendingPermissions ?? 0) > 0 || (!boarded && session.state === 'running') ? [{ session, open: session.conversationId }] : [];
     if (native && here.has(native)) return [];
     if (session.source === 'external-session') return native && seen.has(native) ? [] : [{ session, open: session.id }];

@@ -24,6 +24,7 @@ import {
   type NativeSessionFileEntry,
   type NativeSessionSources,
 } from '@rho-workspace/plugin-agent/native-sessions';
+import { sessionProducer } from '../session-identity.js';
 import { externalWork, workAgent } from '../external-work.js';
 import { linksOf } from '../notes-meaning.js';
 import { notebookWork } from '../kernel-work.js';
@@ -83,21 +84,12 @@ export type GraphProjectRef = PathScope & {
 export interface LiveProjectPorts {
   // Optional live in-memory hooks from a running RhoService; when absent (cold CLI),
   // WorkLayersService reads persisted JSON/files on disk directly without starting any process.
-  readConversations?: () => Promise<Array<{
-    id: string;
-    title: string;
-    agent: string;
-    principal: string | null;
-    sessionId: string | null;
-    trashed: boolean;
-    turns: any[];
-    observation?: any;
-  }>>;
+  readConversations?: () => Promise<GraphConversation[]>;
   readNotesBuffer?: () => Promise<{ text: string; modifiedAt: number | null } | null>;
   readKernelCells?: () => Promise<any[] | null>;
   readTerminalCommands?: () => Promise<TerminalCommandRecord[] | null>;
   readConsoleCommands?: () => Promise<ConsoleCommandRecord[] | null>;
-  readExternalHarness?: (ownedSessionIds: ReadonlySet<string>) => Promise<GraphTurn[]>;
+  readExternalHarness?: (ownedSourceIds: ReadonlySet<string>) => Promise<GraphTurn[]>;
   readOpenNotes?: () => Promise<OpenAnnotationSummary[]>;
   readOpenNoteThread?: (annotationId: string) => Promise<ColdAnnotationThread | null>;
   readCapturedNotesText?: (resource: { id: string; version: string }) => Promise<string | null>;
@@ -121,12 +113,14 @@ export interface ProjectGraphProjection {
   truncatedDirs?: string[];
 }
 
-type ColdConvRecord = {
+type GraphConversation = {
   id: string;
   title: string;
   agent: string;
   principal: string | null;
   sessionId: string | null;
+  // Only a confirmed native session of this producer can shadow a transcript.
+  producer?: string | null;
   trashed: boolean;
   turns: any[];
   observation?: any;
@@ -144,7 +138,7 @@ interface ProjectCacheEntry {
   projection: ProjectGraphProjection | null;
   fingerprint: string;
   coldConvStatSig: string;
-  coldConvs: ColdConvRecord[];
+  coldConvs: GraphConversation[];
   lastNativeDiscoveryAt: number;
   knownNativeFiles: NativeSessionFileEntry[];
   evictTimer?: ReturnType<typeof setTimeout>;
@@ -453,7 +447,7 @@ async function statColdRhoConversations(projectRoot: string): Promise<{ names: s
   return { names, sig: parts.join('|') };
 }
 
-async function readColdRhoConversations(projectRoot: string, names?: string[]): Promise<ColdConvRecord[]> {
+async function readColdRhoConversations(projectRoot: string, names?: string[]): Promise<GraphConversation[]> {
   const convDir = path.join(projectRoot, '.rho', 'rho', 'conversations');
   let convNames = names;
   if (!convNames) {
@@ -463,17 +457,19 @@ async function readColdRhoConversations(projectRoot: string, names?: string[]): 
       return [];
     }
   }
-  const out: ColdConvRecord[] = [];
+  const out: GraphConversation[] = [];
   for (const name of convNames) {
     const c = await readJsonSafe<any>(path.join(convDir, name), null);
     if (!c || typeof c.id !== 'string' || !Array.isArray(c.turns)) continue;
+    const sessionId = c.acpSessionId ?? c.nativeSessionId ?? null;
     const obsTitle = typeof c.observation?.info?.title === 'string' ? c.observation.info.title.trim() : '';
     out.push({
       id: c.id,
       title: obsTitle || c.title || c.id,
       agent: workAgent(c.client ?? 'claude-code'),
       principal: c.principal ?? null,
-      sessionId: c.acpSessionId ?? c.nativeSessionId ?? null,
+      sessionId,
+      producer: sessionProducer({ client: c.client, sessionId, origin: c.origin }),
       trashed: !!c.trashedAt,
       turns: c.turns,
       observation: c.observation ?? null,
@@ -568,7 +564,7 @@ export class WorkLayersService {
     const store = entry.store;
 
     // 1. Read Rho-owned conversations (live in-memory or stat-cached cold JSON)
-    let ownedConvs: ColdConvRecord[];
+    let ownedConvs: GraphConversation[];
     if (ports.readConversations) {
       ownedConvs = await ports.readConversations();
     } else {
@@ -581,15 +577,17 @@ export class WorkLayersService {
         entry.coldConvs = ownedConvs;
       }
     }
-    const continuedSessionIds = new Set<string>();
-    const continuedBySessionId = new Map<string, string>();
-    const trashedSessionIds = new Set<string>();
+    // These indexes live for one project read. Use the Agent owner's
+    // producer-qualified ID for native files, Harness and parent references.
+    const continued = new Map<string, string>();
+    const trashed = new Set<string>();
     for (const c of ownedConvs) {
-      if (c.sessionId) {
-        if (c.trashed) trashedSessionIds.add(c.sessionId);
-        else { continuedSessionIds.add(c.sessionId); continuedBySessionId.set(c.sessionId, c.id); }
-      }
+      if (!c.producer || !c.sessionId) continue;
+      const id = externalSessionId(c.producer, c.sessionId);
+      if (c.trashed) trashed.add(id);
+      else continued.set(id, c.id);
     }
+    const ownedSourceIds = new Set([...continued.keys(), ...trashed]);
 
     // 2. Discover & incrementally tail-read native Claude Code / Codex / Antigravity transcripts into SQLite WAL.
     // Include spawned worker subagent rollouts so they stay collapsed inside their parent work line yet remain
@@ -611,11 +609,16 @@ export class WorkLayersService {
       nativeFiles = refreshed;
     }
     const activeSourceKeys = new Set<string>();
+    const parentBySource = new Map<string, string>();
 
     for (const nf of nativeFiles) {
-      if (continuedSessionIds.has(nf.sessionId) || trashedSessionIds.has(nf.sessionId)) continue;
-      if (nf.summary.parentSessionId && trashedSessionIds.has(nf.summary.parentSessionId)) continue;
       const sourceKey = nf.summary.id;
+      if (ownedSourceIds.has(sourceKey)) continue;
+      if (nf.summary.parentSessionId) {
+        const parent = externalSessionId(nf.producer, nf.summary.parentSessionId);
+        if (trashed.has(parent)) continue;
+        if (nf.summary.subagent) parentBySource.set(sourceKey, continued.get(parent) ?? parent);
+      }
       activeSourceKeys.add(sourceKey);
       const prevCursor = store.getCursor(sourceKey);
       const prevInode = prevCursor ? Number(prevCursor.inode) : null;
@@ -662,14 +665,7 @@ export class WorkLayersService {
         first: startOrdinal,
         turns: numberedTurns,
       };
-      const parentConversationId = nf.summary.subagent && nf.summary.parentSessionId
-        ? (continuedBySessionId.get(nf.summary.parentSessionId) ?? externalSessionId(nf.producer, nf.summary.parentSessionId))
-        : undefined;
-      const converted = externalWork(syntheticRead as any, project).map(gt =>
-        nf.summary.subagent
-          ? { ...gt, subagent: true, ...(parentConversationId ? { parentConversationId } : {}), ...(nf.summary.agentRole ? { agentRole: nf.summary.agentRole } : {}) }
-          : gt,
-      );
+      const converted = externalWork(syntheticRead as any, project);
       const turnRows: NormalizedTurnRow[] = converted.map((gt, idx) => {
         const ord = startOrdinal + idx;
         const turnPk = `${sourceKey}/${gt.turn.id}`;
@@ -739,9 +735,8 @@ export class WorkLayersService {
     const terminalCommands = (ports.readTerminalCommands ? await ports.readTerminalCommands() : null)
       ?? (await loadConsolePlugin().then(mod => mod ? mod.readTerminalCommandsCold(project.root) : []).catch(() => []) as unknown as TerminalCommandRecord[]);
     const consoleCommands = (ports.readConsoleCommands ? await ports.readConsoleCommands() : null)
-      ?? (await loadConsolePlugin().then(mod => mod ? mod.readConsoleCommandsCold(project.root) : []).catch(() => []) as unknown as ConsoleCommandRecord[]);
-    const ownedSessionIds = new Set<string>([...continuedSessionIds, ...trashedSessionIds]);
-    const harnessTurns = ports.readExternalHarness ? await ports.readExternalHarness(ownedSessionIds) : [];
+      ?? await loadConsolePlugin().then(mod => mod ? mod.readConsoleCommandsCold(project.root) : []).catch(() => []);
+    const harnessTurns = ports.readExternalHarness ? await ports.readExternalHarness(ownedSourceIds) : [];
     const agentLabels = ports.readAgentLabels ? await ports.readAgentLabels() : {};
     const nbNames = ports.notebookNames ? await ports.notebookNames() : {};
     const openNotes = ports.readOpenNotes
@@ -758,11 +753,16 @@ export class WorkLayersService {
       for (const item of items) hash.update(JSON.stringify(item)).update('\0');
       return hash.digest('hex');
     };
-    const ownedSig = contentSignature(ownedConvs.filter(c => !c.trashed));
+    const ownedSig = contentSignature([...ownedConvs.filter(c => !c.trashed), ...parentBySource]);
     const fileSig = walkedFiles.map(f => `${f.path}:${f.bytes}:${f.modifiedAt ?? ''}:${f.changeKey}`).join('|');
     const cellSig = rawCells.map((c: any) => `${c.cellId}:${c.state}:${c.endedAt ?? ''}`).join('|');
     const termSig = `${terminalCommands.length}:${terminalCommands.at(-1)?.commandId ?? ''}:${terminalCommands.at(-1)?.state ?? ''}`;
-    const consoleSig = `${consoleCommands.length}:${consoleCommands.at(-1)?.commandId ?? ''}:${consoleCommands.at(-1)?.state ?? ''}:${consoleCommands.at(-1)?.endedAt ?? ''}`;
+    // The retained list is bounded, but any command can finish last. Hash the
+    // facts used by the projection, independent of unseen output byte counts.
+    const consoleSig = contentSignature(consoleCommands.map(c => [
+      c.commandId, c.command, c.cwd, c.by, agentLabels[c.by], c.startedAt, c.endedAt,
+      c.state, c.exit, c.stop, c.problem,
+    ]));
     const harnessSig = contentSignature(harnessTurns);
     const pathSig = `${project.workspace ? 'ws' : 'dir'}:${(project.sources ?? []).map(s => `${s.id}=${s.root}`).join(',')}`;
     const personPerspective = ports.readPersonPerspective ? ports.readPersonPerspective() : null;
@@ -813,7 +813,11 @@ export class WorkLayersService {
     const nativeTurns: GraphTurn[] = [];
     for (const row of cachedNativeRows) {
       try {
-        nativeTurns.push(JSON.parse(row.turnJson) as GraphTurn);
+        // A parent can be continued or restored while the child's bytes
+        // stay unchanged. Rebind even rows written by older cache versions.
+        const turn = JSON.parse(row.turnJson) as GraphTurn;
+        if (turn.subagent) turn.parentConversationId = parentBySource.get(row.sourceKey);
+        nativeTurns.push(turn);
       } catch { /* skip malformed cached row */ }
     }
 

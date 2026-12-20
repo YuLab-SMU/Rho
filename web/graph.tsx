@@ -3,7 +3,8 @@ import { ShellContext } from './shell-services.js';
 import { Snapshot } from './snapshot.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { useTerminalTurns } from './terminal-turns.js';
-import { useNotebookTurns, withoutGraphNotebookMarks } from './kernel-turns.js';
+import { withoutGraphMarks } from '../src/timeline-events.js';
+import { useNotebookTurns } from './kernel-turns.js';
 import { personPrincipal } from '../src/terminal-work.js';
 import { buildWorkGraph, foldVersions, type FileKind, type GraphEvent, type GraphNode, type GraphTurn, type WorkGraph as Graph } from '../src/work-graph.js';
 import { ancestors, buildWorkLayers, flows, isNotes, lineFiles, shownAs, support, talksOf, type Claim, type Talk, type WorkLayers, type WorkNode } from '../src/work-layers.js';
@@ -178,7 +179,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   const loading = serverProj.supported ? serverProj.loading : fallbackLoading;
   const nbLoading = serverProj.supported ? false : notebook.loading;
   const { marks: allMarks } = useEventMarks(client, snapshot, turns);
-  const marks = useMemo(() => withoutGraphNotebookMarks(allMarks, turns), [allMarks, turns]);
+  const marks = useMemo(() => withoutGraphMarks(allMarks, turns), [allMarks, turns]);
   const graphProblem = serverProj.supported ? serverProj.problem : (problem || notebook.problem);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { if (!agentNow?.running) return; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [agentNow?.running]);
@@ -907,7 +908,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     return false;
   };
   const dim = (id: string) => !!((focus && !focus.has(id)) || (found && !found.shown.has(id)));
-  const counts = { lines: showQuiet ? lines.length : visibleLines.length, talks: new Set(lines.flatMap(l => l.conversations?.filter(c => !c.startsWith('terminal:') && !c.startsWith('notebook:')) ?? [])).size, asks: [...layers.nodes.values()].filter(n => n.level === 'ask' && !n.terminal && !n.person).length, steps: layers.nodes.get(layers.root)!.steps, claims: layers.claims.length, stale: staleClaims.length,
+  const counts = { lines: showQuiet ? lines.length : visibleLines.length, talks: new Set(lines.flatMap(l => l.conversations?.filter(c => !c.startsWith('terminal:') && !c.startsWith('console:') && !c.startsWith('notebook:')) ?? [])).size, asks: [...layers.nodes.values()].filter(n => n.level === 'ask' && !n.terminal && !n.person).length, steps: layers.nodes.get(layers.root)!.steps, claims: layers.claims.length, stale: staleClaims.length,
     typed: [...layers.nodes.values()].filter(n => n.level === 'step' && n.record?.terminal).length };
   const wireFlowing = (w: Wire) => {
     if (hovered && w.kind === 'flow' && (w.from === hovered || w.to === hovered)) return true;
@@ -1506,7 +1507,7 @@ function LineSaid({ node, layers, isOpen, onToggle, onSelect, onOpenAll, onAgent
     <div className="graph-actions">
       <button onClick={onToggle}><Icon name="layout" size={15} />{isOpen ? 'Collapse on canvas' : 'Expand on canvas'}</button>
       {node.steps > 0 && <button onClick={() => onOpenAll(node.id)}><Icon name="list" size={15} />Show every step</button>}
-      {node.conversations?.find(c => !c.startsWith('terminal:') && !c.startsWith('notebook:')) && <button onClick={() => onAgent(node.conversations!.find(c => !c.startsWith('terminal:') && !c.startsWith('notebook:')))}><Icon name="prompt" size={15} />Show the conversation</button>}
+      {node.conversations?.find(c => !c.startsWith('terminal:') && !c.startsWith('console:') && !c.startsWith('notebook:')) && <button onClick={() => onAgent(node.conversations!.find(c => !c.startsWith('terminal:') && !c.startsWith('console:') && !c.startsWith('notebook:')))}><Icon name="prompt" size={15} />Show the conversation</button>}
     </div>
     {!node.section && !node.quiet && <p className="muted">The notes have no section for this work, so nothing says what was concluded from it.</p>}
     {claims.length > 0 && <><h3 className="caption">Concluded in the notes</h3><ul className="graph-relations lg-claims">{claims.map(c => {
@@ -1518,7 +1519,7 @@ function LineSaid({ node, layers, isOpen, onToggle, onSelect, onOpenAll, onAgent
     {into.length > 0 && <><h3 className="caption">Builds on</h3><ul className="graph-relations">{into.map(f => link(f.from, 'workflow', lineName(layers.nodes.get(f.from)!), plural(f.paths.length, 'file')))}</ul></>}
     {out.length > 0 && <><h3 className="caption">Built on by</h3><ul className="graph-relations">{out.map(f => link(f.to, 'workflow', lineName(layers.nodes.get(f.to)!), plural(f.paths.length, 'file')))}</ul></>}
     {talks.length > 1 ? <><h3 className="caption">Conversations</h3><ol className="graph-relations">{talks.map(t => link(talkId(t.id), t.terminal ? 'monitor' : 'chat', t.title, dayOf(t.start) + ' · ' + plural(t.asks.length, t.terminal ? 'command' : 'message')))}</ol></>
-      : <><h3 className="caption">{node.terminal ? 'Typed in a terminal' : 'Messages'}</h3><ol className="graph-relations">{node.children.map(id => { const ask = layers.nodes.get(id)!; return link(id, 'question', ask.terminal ? clock(ask.start, true) + ' · ' + ask.title : ask.title, [plural(ask.steps, 'step'), askEnd(ask)].filter(Boolean).join(' · ')); })}</ol></>}
+      : <><h3 className="caption">{node.terminal ? 'Commands' : 'Messages'}</h3><ol className="graph-relations">{node.children.map(id => { const ask = layers.nodes.get(id)!; return link(id, 'question', ask.terminal ? clock(ask.start, true) + ' · ' + ask.title : ask.title, [plural(ask.steps, 'step'), askEnd(ask)].filter(Boolean).join(' · ')); })}</ol></>}
   </section>;
 }
 
@@ -1529,7 +1530,7 @@ function TalkSaid({ talk, layers, onAgent, link, fileLink }: { talk: Talk; layer
   return <section className="graph-said">
     <p className="graph-facts">{[talk.agent, daysOf(talk.start, talk.end), plural(talk.asks.length, talk.terminal ? 'command' : 'message'), plural(talk.steps, 'recorded step'), talk.failed ? talk.failed + ' refused, failed or unknown' : '', changed.size ? plural(changed.size, 'file') + ' changed' : '', talk.running ? 'working now' : ''].filter(Boolean).join(' · ')}</p>
     {!talk.terminal && <div className="graph-actions"><button onClick={() => onAgent(talk.id)}><Icon name="prompt" size={15} />Show the conversation</button></div>}
-    <h3 className="caption">{talk.terminal ? 'Typed in a terminal' : 'Messages'}</h3><ol className="graph-relations lg-asks">{talk.asks.map(ask => link(ask.id, 'question', ask.title, [clock(ask.start), plural(ask.steps, 'step'), askEnd(ask)].filter(Boolean).join(' · ')))}</ol>
+    <h3 className="caption">{talk.terminal ? 'Commands' : 'Messages'}</h3><ol className="graph-relations lg-asks">{talk.asks.map(ask => link(ask.id, 'question', ask.title, [clock(ask.start), plural(ask.steps, 'step'), askEnd(ask)].filter(Boolean).join(' · ')))}</ol>
     {changed.size > 0 && <><h3 className="caption">Files it changed</h3><ul className="graph-relations">{[...changed].map(([path, n]) => fileLink(path, n > 1 ? n + '×' : undefined))}</ul></>}
   </section>;
 }
@@ -1664,7 +1665,7 @@ export function WorkStrip({ client, snapshot, files, onOpen, onConversations }: 
   const turns = serverProj.supported ? serverProj.turns : notebook.turns;
   const loading = serverProj.supported ? serverProj.loading : (fallbackLoading || notebook.loading);
   const { marks: allMarks } = useEventMarks(client, snapshot, turns);
-  const marks = useMemo(() => withoutGraphNotebookMarks(allMarks, turns), [allMarks, turns]);
+  const marks = useMemo(() => withoutGraphMarks(allMarks, turns), [allMarks, turns]);
   const stripFiles = useMemo(() => (serverProj.supported && serverProj.files.length ? serverProj.files : files.files.map(f => ({ path: f.path, bytes: f.bytes, modifiedAt: f.modifiedAt, category: f.category }))), [serverProj.supported, serverProj.files, files.files]);
   const graph = useMemo(() => buildWorkGraph({
     turns,

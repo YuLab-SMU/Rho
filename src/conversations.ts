@@ -17,6 +17,7 @@ import { atomicJson, canonical, digest, Fault, now, readJson, requireThat } from
 import { acpEnvironment, installedAcpAgents, knownAcpAgent, locate, missingClient } from '@rho-workspace/plugin-agent/acp-command';
 import { ProjectWriteBarrier } from './project-write-barrier.js';
 import type { Project } from './state.js';
+import { sessionProducer } from './session-identity.js';
 
 const isTransientWinWriteError = (error: unknown) =>
   process.platform === 'win32' && ['EPERM', 'EBUSY', 'EACCES'].includes((error as NodeJS.ErrnoException)?.code ?? '');
@@ -970,7 +971,7 @@ export class Conversations {
       }
       requireThat(index.conversations.filter(x => !x.trashedAt).length < this.limits.maxConversations, 'limit', `This project keeps at most ${this.limits.maxConversations} conversations started in Rho. Move one to the trash to start another.`, { limit: 'maxConversations', maximum: this.limits.maxConversations });
       if (from && !from.copy && !isContextFork) {
-        const already = index.conversations.find(x => x.sessionId === from.sessionId);
+        const already = index.conversations.find(x => x.sessionId === from.sessionId && sessionProducer(x) === from.producer);
         requireThat(!already, 'conflict', already?.trashedAt ? 'This session is a conversation in the trash. Restore it to continue.' : 'This session already continues as a conversation here. Open it to send your message.');
         await this.notHeld(project, from.producer, from.sessionId, false);
       }
