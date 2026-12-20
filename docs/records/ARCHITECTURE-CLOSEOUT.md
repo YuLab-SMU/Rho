@@ -127,7 +127,8 @@ The runtime, WebUI, protocol and component selection remained unchanged
 from the eleven-round integration. The selected Core commit begins
 `19b7ed7` and the Plugins commit begins `b5c3eb3`. The contract check
 verified the published index with 185 operations. Pack preflight
-checked all 15 selected plugin packages including contracts.
+checked 15 package manifests including contracts. The application
+bundles 13 selected plugins and their contracts package.
 
 On installed 0.5.29 we repeated the [same-version package
 experiment](PACKAGE-DRIFT.md) using the bundled Core, three scoped
@@ -145,3 +146,31 @@ browser showed this limit. Differences in loaded code alone do not
 establish cause. Neither scan found any of the four seeded private
 patterns. These scans cover only the files and patterns tested.
 No further dependency tracking is part of this release.
+
+## 0.5.32 · Delivery
+
+Before the final build, the macOS source suite passed 642 checks
+with three Windows skips and no failures. We verified the digests
+of the four Core binaries from the preceding package against the
+selected Core release. Each local build from 0.5.26 through 0.5.31
+passed an empty-cache install, launcher shutdown, managed recovery
+and the ordinary R project on macOS arm64.
+
+Projects from installed versions 0.5.24 through 0.5.30 retained
+both request identities in 0.5.31. For 0.5.24 and 0.5.25 we also
+repeated the monthly review in Chromium. Both handoffs preserved
+the original tables, rejected the stale write and retained the
+draft through restart. Neither ran the analysis again.
+
+For the final check, repeat both upgrade paths from each of
+0.5.24 through 0.5.31. Compare the current and saved tables before
+accepting the edit. Confirm two computations, one follow-up and
+zero stale claims after reopening. Keep the upgrade evidence with
+the release, including the digest of the installed package.
+
+Only tag `v0.5.32` after the main candidate passes CI. The
+[release check](../../scripts/ci/release-check.mjs) matches the
+tag, source, build run, tarball and installation receipts on macOS
+arm64, Linux arm64 and x64, and Windows x64. Compare the published
+npm bytes with this exact candidate. Local builds have their own
+digests. This batch makes no signed desktop distribution claim.
