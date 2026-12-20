@@ -981,11 +981,13 @@ The [base-R episode](records/BASE-R-EPISODE.md) exercises this path with a real 
 Opening the service URL on this machine is the access: the tab starts as the local
 person, so there is no link to redeem, no session credential in tab storage and no
 first screen asking for one. A deliberately narrower link (`rho --pair`, one folder
-or an expiring tab) still arrives as a one-time code in the fragment; the page
-redeems it, keeps that credential only in this tab's session storage, and says when
-the link could not be used. A tab that falls back to this machine keeps its open
-projects, unsaved edits and running work: leaving a link forgets a credential, it
-does not close a view or submit anything.
+or an expiring tab) still arrives as a one-time code in the fragment. The tab
+[waits for the exchange](records/ARCHITECTURE-CLOSEOUT.md#pairing-during-startup)
+before listing projects or loading a workspace. It keeps an accepted credential
+only in this tab's session storage. If storage fails, the project stays closed.
+A rejected link displays a notice when the tab falls back to local access.
+Leaving a link forgets a credential and preserves open views, unsaved edits
+and running work.
 
 A request draft is scoped to the project and to the principal using the tab in
 session storage. It is local preparation, not a saved project document or Agent

@@ -142,7 +142,6 @@ function address(projectId?: string | null, conversationId?: string | null, conv
 // which no request or Referer carries.
 const linked = new URLSearchParams(location.hash.slice(1)), linkCode = linked.get('pair');
 if (linkCode !== null) { linked.delete('pair'); history.replaceState(null, '', location.pathname + location.search + (linked.size ? '#' + linked.toString() : '')); }
-let linkRedeemed = false;
 // The service records that person as `browser:local`; naming it here lets owners tell their own
 // changes and undo from another tab's.
 const localConnection: BrowserConnection = { url: location.origin, principalId: 'browser:local' };
@@ -167,15 +166,15 @@ function until(iso: string) {
 type Phase = 'connecting' | 'live' | 'offline';
 // Where the person was in a project: switching back from the projects list returns there.
 interface Place { screen: 'project' | 'plugins'; overview: boolean; section: Section; category: SourceRow; shownFile: { row: SourceRow; key: string } | null; compositionId: string; pluginId: string }
-function App() {
+function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | null; linkNotice?: string }) {
   // The narrowed link this tab uses, if any. Without one the tab is simply the local person.
-  const [link, setLink] = useState<BrowserConnection | null>(() => linkCode === null ? restoreSession() : null);
+  const [link, setLink] = useState(initialLink);
   const connection = link ?? localConnection;
   const client = useMemo(() => new BrowserClient(connection), [link]);
   // A link that could not be used is said once, without taking this machine's access away.
   // Project-scoped notices bind to the project that triggered them so switching projects never leaks errors.
   const [noticeEntry, setNoticeEntry] = useState<{ projectId: string | null; text: string; action?: { label: string; run: () => void } } | null>(() =>
-    linkCode === null ? null : { projectId: null, text: 'Using the link in this tab. If it is not accepted, this page falls back to this machine.' },
+    linkNotice ? { projectId: null, text: linkNotice } : null,
   );
   const setNotice = (next: string | ((prev: string) => string), scope: 'project' | 'global' | string = 'project', action?: { label: string; run: () => void }) => {
     setNoticeEntry(prev => {
@@ -292,15 +291,6 @@ function App() {
     if (updateAddress) address(next.id);
     if (matchMedia('(max-width: 767px)').matches) setNavigation(false);
   }
-  useEffect(() => {
-    if (linkCode === null || linkRedeemed) return;
-    linkRedeemed = true;
-    BrowserClient.pair(location.origin, linkCode).then(next => {
-      // No credential is written anywhere except this origin's tab session store.
-      sessionStorage.setItem(sessionKey, JSON.stringify(next));
-      setNotice(''); setLink(next);
-    }).catch(e => setNotice('That link could not be used. This tab uses this machine instead.' + (accessEnded(e) ? '' : ' ' + humanError(e)), 'global'));
-  }, []);
   function applyAddress(target: HashAddress, list: ProjectSummary[], initial: boolean) {
     fileNavigation.current++;
     setChrome(target.chrome);
@@ -1908,4 +1898,23 @@ function Overlay({ className, label, returnFocus, onClose, children }: { classNa
   return <dialog ref={ref} className={className} aria-label={label} onClose={onClose}
     onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>{children}</dialog>;
 }
-createRoot(document.getElementById('root')!).render(<MotionConfig reducedMotion="user"><App /></MotionConfig>);
+// Resolve the tab's identity before mounting any project readers. A temporary
+// local client could otherwise fetch a broader catalog while pairing is pending.
+const appRoot = createRoot(document.getElementById('root')!);
+function mount(initialLink: BrowserConnection | null, linkNotice?: string) {
+  appRoot.render(<MotionConfig reducedMotion="user"><App initialLink={initialLink} linkNotice={linkNotice} /></MotionConfig>);
+}
+if (linkCode === null) mount(restoreSession());
+else {
+  appRoot.render(<Loading text="Using the link in this tab…" />);
+  BrowserClient.pair(location.origin, linkCode).then(next => {
+    try { sessionStorage.setItem(sessionKey, JSON.stringify(next)); }
+    catch {
+      appRoot.render(<div className="empty-state compact" role="alert">
+        <p>This tab could not save the session. Enable tab storage and open a new link.</p>
+      </div>);
+      return;
+    }
+    mount(next);
+  }, e => mount(null, 'That link could not be used. This tab uses this machine instead.' + (accessEnded(e) ? '' : ' ' + humanError(e))));
+}

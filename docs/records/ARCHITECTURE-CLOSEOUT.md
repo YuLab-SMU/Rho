@@ -123,8 +123,8 @@ and source checks removed the overlap. The repeated build passed.
 
 ## 0.5.31 · Freeze and integrated checks
 
-The runtime, WebUI, protocol and component selection remained unchanged
-from the eleven-round integration. The selected Core commit begins
+Through 0.5.31 the runtime, WebUI, protocol and component selection
+remained unchanged from the eleven-round integration. The selected Core commit begins
 `19b7ed7` and the Plugins commit begins `b5c3eb3`. The contract check
 verified the published index with 185 operations. Pack preflight
 checked 15 package manifests including contracts. The application
@@ -167,6 +167,26 @@ For the final check, repeat both upgrade paths from each of
 accepting the edit. Confirm two computations, one follow-up and
 zero stale claims after reopening. Keep the upgrade evidence with
 the release, including the digest of the installed package.
+
+### Pairing during startup
+
+The original paired Graph probe passed at first. On a repeat with
+the first 0.5.32 source build, the tab requested the full graph,
+session list and terminal commands. The service denied these reads.
+Holding the pairing response for 800 ms exposed 15 earlier requests
+using this machine's access in a disposable project. The browser had
+already mounted the local workspace while it waited for the link.
+
+The [browser regression](../../test/graph-continuity.test.mjs) failed
+before the repair. The page now resolves the link before mounting
+any workspace reader. Under the same delay there were zero project
+requests before redemption. The first visit and reload used the
+narrowed session, with one redemption and no private graph calls.
+A rejected link still reports the fallback to local access. When
+the tab cannot store an accepted session, it stops before opening
+the project. Discard the earlier local build.
+
+### Publication
 
 Only tag `v0.5.32` after the main candidate passes CI. The
 [release check](../../scripts/ci/release-check.mjs) matches the

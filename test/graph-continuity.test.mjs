@@ -188,3 +188,53 @@ test('local Graph and session listing agree on Harness ownership while a paired 
   }
   assert.ok((await paired.call('graph.read', { ...input, mode: 'overview' })).counts);
 });
+
+test('a Graph link waits for pairing before the first project read and stays scoped on reload', { timeout: 60000 }, async t => {
+  const { launchCaptureBrowser } = await import('../dist/capture/browser.js');
+  let browser;
+  try { ({ browser } = await launchCaptureBrowser()); }
+  catch { return t.skip('No local Chromium/Chrome binary available'); }
+  t.after(() => browser.close());
+  const { project } = await fixture(t);
+  const root = path.dirname(project.root);
+  const service = await new RhoService({ root, stateDir: path.join(root, '.service'),
+    coreBinary: '/missing', rscript: '/missing', example: false }).start();
+  t.after(() => service.close());
+  const admin = new RhoClient({ url: service.url, token: service.adminToken });
+  const { id } = await admin.call('project.open', { path: 'project' });
+  const { code } = await service.browser.createPairing();
+  const page = await browser.newPage();
+  const reads = [];
+  let pairings = 0;
+  page.on('request', request => {
+    const method = new URL(request.url()).pathname.split('/api/v2/')[1];
+    if (method) reads.push({ method, scoped: !!request.headers().authorization });
+  });
+  // Hold the exchange across the first render. A concurrent local project.list
+  // can otherwise finish first and mount Graph with the wrong catalog.
+  const pending = Promise.withResolvers(), release = Promise.withResolvers();
+  await page.route('**/api/browser/pair', async route => {
+    pairings++;
+    pending.resolve();
+    await release.promise;
+    await route.continue();
+  });
+  try {
+    await page.goto(service.url + '/#project=' + id + '&page=graph&panel=none&pair=' + code);
+    await pending.promise;
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    assert.deepEqual(reads, []);
+    assert.ok(!new URLSearchParams(new URL(page.url()).hash.slice(1)).has('pair'));
+  } finally { release.resolve(); }
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    await page.locator('.graph-page').first().waitFor();
+    await page.locator('.graph-page .loading-state').first().waitFor({ state: 'hidden' });
+    assert.equal(pairings, 1);
+    assert.ok(reads.some(r => r.method === 'observation.snapshot'));
+    assert.deepEqual(reads.filter(r => !r.scoped || ['project.graph.read', 'agent.sessions.list',
+      'console.list', 'console.terminal.commands'].includes(r.method)), []);
+    reads.length = 0;
+  }
+  await page.close();
+});
