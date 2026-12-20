@@ -3,7 +3,7 @@ import type { RhoOutput } from './contracts/contract.generated.js';
 import type { StudioMessage } from './studio-chapters.js';
 import type { StudioFile, StudioVersion } from './studio-layout.js';
 import type { EventMark } from './timeline-events.js';
-import type { WorkGraph } from './work-graph.js';
+import type { GraphNode, WorkGraph } from './work-graph.js';
 
 type Cell = RhoOutput<'kernel.read'>['cells'][number];
 export interface ReplayUse {
@@ -77,9 +77,16 @@ export function replayParts(messages: StudioMessage[], graph: WorkGraph, files: 
   marks: EventMark[], cells: Cell[], at: number | null): ReplayPart[] {
   const parts: ReplayPart[] = [{ key: 'start', uses: [], files: [] }, ...messages.map(message =>
     ({ key: message.key, message, uses: [], files: [] }))];
-  const partAt = (time: number) => parts.findLast(part => !part.message || part.message.at <= time)!;
-  const byNode = new Map(graph.nodes.filter(n => n.path).map(n => [n.id, n.path!]));
-  for (const use of studioUses(graph, marks, cells, at)) partAt(use.at).uses.push(use);
+  const byNode = new Map(graph.nodes.map(n => [n.id, n]));
+  const partAt = (time: number, run?: GraphNode) => parts.findLast(({ message }) => {
+    if (!message || message.at < time) return true;
+    if (message.at > time) return false;
+    // A command and the words after it can share a millisecond. Only
+    // steps from the same turn have an order we can use to break the tie.
+    return !run?.turn || message.turn !== run.turn || message.stepIndex === undefined ||
+      run.stepIndex === undefined || message.stepIndex < run.stepIndex;
+  })!;
+  for (const use of studioUses(graph, marks, cells, at)) partAt(use.at, byNode.get(use.key)).uses.push(use);
   const visible = new Map(files.map(f => [f.path, f]));
   const visits = new Map<string, ReplayPart['files'][number]>();
   const visit = (path: string, time: number) => {
@@ -95,7 +102,7 @@ export function replayParts(messages: StudioMessage[], graph: WorkGraph, files: 
   };
   for (const file of files) visit(file.path, file.first);
   for (const event of graph.events) {
-    const path = byNode.get(event.node);
+    const path = byNode.get(event.node)?.path;
     if (path && event.action !== 'capture') visit(path, event.at);
   }
   let cell: ReplayUse | undefined, command: ReplayUse | undefined;

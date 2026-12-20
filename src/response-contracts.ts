@@ -91,18 +91,43 @@ const executionFacts = {
   report: { enum: ['matched', 'conflict', 'unknown'] },
   runtime: { anyOf: [obj({ name: { const: 'R' }, version: text, platform: text }), { type: 'null' }] },
 };
-export const runEvidenceSchema = obj({
+const dependencyIssue = { enum: ['invalid', 'limit'] };
+const packageVersion = obj({ name: text, version: text, sha256: digest }, ['name', 'version']);
+const dependencies = (file: object) => obj({
+  files: { type: 'array', maxItems: 32, items: file },
+  packages: { type: 'array', maxItems: 32, items: packageVersion },
+  settings: { type: 'array', maxItems: 32, items: obj({ name: text, sha256: digest }) },
+});
+const runFacts = {
   ...executionFacts, manifestDigest: digest, inputs: { type: 'array', items: obj(evidenceInput) },
   outputs: { type: 'array', maxItems: 128, items: obj({ path: text, bytes: integer, sha256: digest }) },
+};
+export const runEvidenceSchema = obj({
+  ...runFacts, dependencies: dependencies(obj({ path: text, sha256: digest })), dependencyIssue,
+}, Object.keys(runFacts));
+
+const matchFacts = {
+  ...executionFacts, operationId: text, requestId: digest, output: text,
+  script: { type: ['string', 'null'] }, currentScriptSha256: nullableDigest,
+  inputs: { type: 'array', items: obj({ ...evidenceInput, currentSha256: nullableDigest }) },
+};
+const endpoint = obj({ operationId: text, requestId: digest, acceptedAt: timestamp, outputSha256: digest });
+const observation = { anyOf: [obj({ version: { type: ['string', 'null'] }, sha256: nullableDigest }), { type: 'null' }] };
+const comparison = obj({
+  from: endpoint, to: endpoint, output: text, outputChanged: { type: 'boolean' },
+  coverage: { enum: ['reported', 'partial', 'unknown'] },
+  changes: { type: 'array', items: obj({
+    kind: { enum: ['file', 'package', 'setting', 'runtime', 'code', 'executor'] },
+    name: text, before: observation, after: observation,
+  }) },
 });
 export const executionSupportSchema = obj({
   path: text, sha256: nullableDigest, producer: { const: 'unconfirmed' }, truncated: { type: 'boolean' },
   matches: { type: 'array', items: obj({
-    ...executionFacts, operationId: text, requestId: digest, output: text,
-    script: { type: ['string', 'null'] }, currentScriptSha256: nullableDigest,
-    inputs: { type: 'array', items: obj({ ...evidenceInput, currentSha256: nullableDigest }) },
-  }) },
-});
+    ...matchFacts, dependencyIssue, dependencies: dependencies(obj({ path: text, sha256: digest, currentSha256: nullableDigest })),
+  }, Object.keys(matchFacts)) },
+  comparisons: { type: 'array', items: comparison },
+}, ['path', 'sha256', 'producer', 'truncated', 'matches']);
 
 export const integrityReportSchema = { ...obj({
   state: { enum: ['unchecked', 'declared', 'incomplete', 'verified', 'not-applicable'] },

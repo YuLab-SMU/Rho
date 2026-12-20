@@ -1,11 +1,12 @@
 import fs from 'node:fs/promises';
 import { canonical, confined, digest } from '@rho-workspace/plugin-contracts';
 import type { Operation } from './requests.js';
+import { dependencyReport, type DependencyReport } from './run-dependencies.js';
 
 export type CheckedFile = { path: string; bytes: number; sha256: string };
 type Runtime = { name: 'R'; version: string; platform: string };
 type Input = { argument: number; id: string; version: string; path: string | null; reportedSha256: string | null };
-export type RunEvidence = {
+export type RunEvidence = DependencyReport & {
   checkedAt: string; manifestDigest: string;
   scriptSha256: string; codeSha256: string; executorConfigSha256: string;
   inputs: Input[]; outputs: CheckedFile[];
@@ -38,8 +39,8 @@ const sha = (s: unknown) => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
 const marker = 'RHO_EVIDENCE_V1 ';
 
 // Only a complete, single producer report from the original request is eligible.
-// Never keep log text, environment variables, producer paths or arbitrary fields.
-function report(page: any, outputs: CheckedFile[], inputs: Input[]): Pick<RunEvidence, 'report' | 'runtime'> {
+// Keep only selected facts, never log text, raw settings or host paths.
+function report(page: any, outputs: CheckedFile[], inputs: Input[]): Pick<RunEvidence, 'report' | 'runtime'> & DependencyReport {
   const unknown = { report: 'unknown', runtime: null } as const;
   const conflict = { report: 'conflict', runtime: null } as const;
   if (page?.stream !== 'stdout' || page.offset !== 0 || page.run_terminal !== true ||
@@ -63,9 +64,10 @@ function report(page: any, outputs: CheckedFile[], inputs: Input[]): Pick<RunEvi
     reads.set(item.argument, item.sha256);
   }
   for (const input of inputs) input.reportedSha256 = reads.get(input.argument) ?? null;
+  const report = inputs.some(i => i.reportedSha256 && i.reportedSha256 !== i.version) ? 'conflict'
+    : inputs.every(i => i.reportedSha256) ? 'matched' : 'unknown';
   return {
-    report: inputs.some(i => i.reportedSha256 && i.reportedSha256 !== i.version) ? 'conflict'
-      : inputs.every(i => i.reportedSha256) ? 'matched' : 'unknown',
+    report, ...(report === 'matched' ? dependencyReport(data.dependencies) : {}),
     runtime: { name: 'R', version: runtime.version, platform: runtime.platform },
   };
 }

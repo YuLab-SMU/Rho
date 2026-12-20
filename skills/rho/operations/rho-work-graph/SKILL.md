@@ -55,3 +55,24 @@ script, while the code digest covers what Core received. An optional
 input read report when the checker has `action.output`. Report a conflict
 if those reads differ from the supplied versions. An argument alone leaves
 the read unknown. Never resubmit an analysis to fill in a missing record.
+
+## Compare runs with the same script and arguments
+
+Start from a checked output. Read `execution.comparisons` in acceptance order.
+Each pair names two requests and output versions at one output path. Check
+`outputChanged` independently of `changes`. Compare a reported file with
+the matching capture, a package version with its optional code digest and
+a nonsecret setting with its digest. A setting digest alone cannot tell you
+the value. A missing side means unreported. If the output changed without
+a recorded difference, say the change is unexplained.
+
+The optional `dependencies` section of the same producer line has three
+arrays. Report the project-relative `path` and `sha256` of file bytes used
+in `files`, loaded `name` and `version` with optional `sha256` in `packages`,
+and selected `name` and `sha256` in `settings`. Use empty arrays for unused
+categories. Keep the total within 32 entries. Never log secrets or dump
+the environment. Only matching input and output reports qualify.
+
+Treat `coverage` as the scope of the two reports. Even `reported` can miss
+dependencies. A version difference suggests what to investigate. Verify the
+method against its source before attributing a change to it.

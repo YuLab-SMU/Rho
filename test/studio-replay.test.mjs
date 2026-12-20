@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { studioMessages } from '../dist/studio-chapters.js';
+import { buildWorkGraph } from '../dist/work-graph.js';
 import { replayParts, visitSummary } from '../dist/studio-replay.js';
 import { conversationMarks } from '../dist/timeline-events.js';
 
@@ -83,4 +85,24 @@ test('a folded command names the wrapped invocation and keeps its recorded outco
   const { lines, totals } = visitSummary([{ kind: 'command', code, title: 'export TMPDIR…', status: 'Exit 1' }]);
   assert.match(lines[0].title, /^pandoc · README.md, book.html/);
   assert.equal(totals.failed, 1);
+});
+
+test('a command and its following narration can share a millisecond without moving Previous use', () => {
+  const stamp = ms => new Date(ms).toISOString();
+  const say = (at, text) => ({ kind: 'text', text, at: stamp(at) });
+  const command = (at, name) => ({ kind: 'tool', tool: 'Bash', id: name, detail: 'node ' + name + '.js',
+    startedAt: stamp(at), at: stamp(at), outcome: 'returned' });
+  const turn = { id: 't', text: 'Build', sentAt: stamp(1), startedAt: stamp(2), endedAt: stamp(50),
+    state: 'completed', steps: [say(3, 'Starting'), command(4, 'export'), say(12, 'Exported'), say(12, ' '),
+      command(20, 'report'), say(20, 'Reported'), command(30, 'panel'), say(40, 'Done')] };
+  const turns = [{ conversationId: 'c', agent: 'Agent', conversationTitle: 'Build', turn }];
+  const graph = buildWorkGraph({ project: { root: '/project' }, kindOf: () => null, turns, files: [], now: 50 });
+  const parts = replayParts(studioMessages(turns), graph, [], [], [], null);
+  const latest = parts.find(p => p.uses.some(u => u.title.includes('panel.js')));
+  assert.equal(latest.previousCommand.code, 'node report.js');
+  assert.equal(latest.uses.length, 1);
+  assert.equal(latest.uses[0].at, 30);
+  turn.steps[5].at = stamp(30);
+  const before = replayParts(studioMessages(turns), graph, [], [], [], null);
+  assert.equal(before.find(p => p.message?.text === 'Reported').uses[0].code, 'node panel.js');
 });

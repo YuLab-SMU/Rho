@@ -470,7 +470,7 @@
         "type": "object"
       },
       "operations": {
-        "$ref": "shared.json#/definitions/listOutput_9db0e8a9"
+        "$ref": "shared.json#/definitions/listOutput_318e19df"
       },
       "presentation": {
         "anyOf": [

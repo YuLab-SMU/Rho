@@ -36,6 +36,27 @@ export type RhoSharedRequirements = {
   source: 'cran' | 'bioconductor';
 }[];
 /**
+ * @maxItems 32
+ *
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedPackages".
+ */
+export type RhoSharedPackages = {
+  name: string;
+  sha256?: string;
+  version: string;
+}[];
+/**
+ * @maxItems 32
+ *
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedSettings".
+ */
+export type RhoSharedSettings = {
+  name: string;
+  sha256: string;
+}[];
+/**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedRuntime".
  */
@@ -1042,6 +1063,14 @@ export type RhoSharedAnchor2 =
     };
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedAfter2".
+ */
+export type RhoSharedAfter2 = {
+  sha256: string | null;
+  version: string | null;
+} | null;
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedSources".
  */
 export type RhoSharedSources = {
@@ -1501,6 +1530,18 @@ export interface RhoSharedDomain {
 export interface RhoSharedEvidence {
   checkedAt: string;
   codeSha256: string;
+  dependencies?: {
+    /**
+     * @maxItems 32
+     */
+    files: {
+      path: string;
+      sha256: string;
+    }[];
+    packages: RhoSharedPackages;
+    settings: RhoSharedSettings;
+  };
+  dependencyIssue?: 'invalid' | 'limit';
   executorConfigSha256: string;
   inputs: {
     argument: number;
@@ -3005,6 +3046,16 @@ export interface RhoSharedSelectionItem {
   plot?: number;
   selectionId: string;
   sha256?: string;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedFrom".
+ */
+export interface RhoSharedFrom {
+  acceptedAt: string;
+  operationId: string;
+  outputSha256: string;
+  requestId: string;
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -5514,10 +5565,36 @@ export interface GraphReadInput {
  */
 export interface GraphReadOutput {
   execution?: {
+    comparisons?: {
+      changes: {
+        after: RhoSharedAfter2;
+        before: RhoSharedAfter2;
+        kind: 'file' | 'package' | 'setting' | 'runtime' | 'code' | 'executor';
+        name: string;
+      }[];
+      coverage: 'reported' | 'partial' | 'unknown';
+      from: RhoSharedFrom;
+      output: string;
+      outputChanged: boolean;
+      to: RhoSharedFrom;
+    }[];
     matches: {
       checkedAt: string;
       codeSha256: string;
       currentScriptSha256: string | null;
+      dependencies?: {
+        /**
+         * @maxItems 32
+         */
+        files: {
+          currentSha256: string | null;
+          path: string;
+          sha256: string;
+        }[];
+        packages: RhoSharedPackages;
+        settings: RhoSharedSettings;
+      };
+      dependencyIssue?: 'invalid' | 'limit';
       executorConfigSha256: string;
       inputs: {
         argument: number;

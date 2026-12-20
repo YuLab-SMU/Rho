@@ -111,6 +111,8 @@ export interface GraphNode {
   // The receipt can arrive after the last activity update. Never use a
   // turn's end or an estimated duration as a command completion.
   finishedAt?: number;
+  // Original position within this turn, before filtering blank messages.
+  stepIndex?: number;
   // A command typed in a project terminal: who typed it and what the terminal kept of it.
   terminal?: ConversationStep['terminal'];
   // A native permission request for this step that waits for the person.
@@ -186,6 +188,7 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
     spans.push({ id: turn.id, conversationId, title: conversationTitle, agent, start: sent, end: Math.max(end, sent), running, ...(terminal ? { terminal: true } : {}), ...(person ? { person: true } : {}) });
 
     const blocks = conversationBlocks(turn, observation ?? null, input.project.root);
+    const stepIndices = new Map(turn.steps.map((step, i) => [step, i]));
     const activities = blocks.flatMap(block => block.kind === 'activity' ? block.activities : []);
     const changed = new Set<string>(), byStep = new Map<string, string>();
     const runs: Array<{ node: GraphNode; from: number; to: number }> = [];
@@ -205,6 +208,7 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
         const command = activity.step.detail ?? activity.target ?? 'a command', from = window.from, step = activity.step;
         const run: GraphNode = { id: 'r:' + turn.id + ':' + index, kind: 'run', title: shortCommand(displayCommand(command)), command: displayCommand(command), ran: command, ...(step.purpose ? { purpose: step.purpose } : {}), at: from, turn: turn.id, outcome: activity.outcome,
           end: commandEnd(step), durationMs: stepDuration(step), ...(step.output ? { output: { text: step.output.text, lines: step.output.lines, cut: step.output.cut } } : {}), ...(step.terminal ? { terminal: step.terminal } : {}), events: [] };
+        run.stepIndex = stepIndices.get(step);
         if (step.operation) run.operation = step.operation;
         const finish = time(step.outcomeAt) ?? time(step.at);
         if (activity.outcome !== 'requested' && finish != null && finish > from) run.finishedAt = finish;

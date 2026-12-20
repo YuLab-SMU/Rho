@@ -8,6 +8,7 @@ import { digest } from '@rho-workspace/plugin-contracts';
 import { RhoService } from '../dist/server.js';
 import { runtime } from '../dist/runtime.js';
 import { runEvidence } from '../dist/run-evidence.js';
+import { compareRuns } from '../dist/graph/run-comparison.js';
 import { executionLimits, executionSupport } from '../dist/graph/execution.js';
 import { CheckedClient } from './checked-client.mjs';
 
@@ -81,6 +82,47 @@ test('reported reads and outputs must agree at the declared position, path, size
   }
 });
 
+const dependencies = {
+  files: [{ path: 'helpers/估计.R', sha256: digest('body') }],
+  packages: [{ name: 'rhoEstimate', version: '1.0-1', sha256: digest('fn') }, { name: 'tools', version: '4.5.2' }],
+  settings: [{ name: 'RHO_DEMO_DIGITS', sha256: digest('6') }],
+};
+
+test('a matched script report keeps bounded dependency facts without log or setting values', () => {
+  const data = structuredClone(dependencies);
+  data.settings[0].value = 'private';
+  data.packages[0].library = '/private/lib';
+  data.files[0].text = 'private';
+  const receipt = parse(page(marker({ dependencies: data })));
+  assert.deepEqual(receipt.dependencies, dependencies);
+  assert.doesNotMatch(JSON.stringify(receipt), /private/);
+  assert.equal(parse(page()).dependencies, undefined);
+  for (const delta of [{ inputs: [] }, { outputs: [] }, { inputs: [{ argument: 2, sha256: digest('other') }] }])
+    assert.equal(parse(page(marker({ ...delta, dependencies }))).dependencies, undefined);
+  assert.equal(parse({ ...page(marker({ dependencies })), lossy: true }).dependencies, undefined);
+});
+
+test('unsafe, ambiguous or oversized dependencies leave independent input and output checks intact', () => {
+  const read = delta => parse(page(marker({ dependencies: { ...dependencies, ...delta } })));
+  for (const delta of [
+    ...['/lib/x.R', 'C:/x.R', '..\\x', '../x', 'a/../x', 'a//x', '.git/HEAD', '.Rho/x', './x', 'a\nx', 'x'.repeat(257)]
+      .map(path => ({ files: [{ path, sha256: digest('a') }] })),
+    { settings: [{ name: 'a=private', sha256: digest('a') }] }, { files: [null] },
+    { settings: [{ name: 'X', value: 'private' }] }, { files: {} },
+    { packages: [{ name: 'x', version: '/private' }] }, { packages: [{ name: 'pkg', version: '1.0', sha256: 'bad' }] },
+    ...Object.entries(dependencies).map(([key, items]) => ({ [key]: [...items, items[0]] })),
+  ]) {
+    const e = read(delta);
+    assert.equal(e.report, 'matched');
+    assert.deepEqual(e.outputs, [output]);
+    assert.equal(e.dependencyIssue, 'invalid');
+    assert.equal(e.dependencies, undefined);
+  }
+  const files = Array.from({ length: 32 }, (_, i) => ({ path: 'a' + i, sha256: digest('x') }));
+  assert.equal(read({ files, packages: [], settings: [] }).dependencies.files.length, 32);
+  assert.equal(read({ files }).dependencyIssue, 'limit');
+});
+
 // Real R and Core, no extra packages. A string argument before the input matters.
 const script = String.raw`a <- commandArgs(TRUE)
 filter <- "observed"
@@ -94,8 +136,7 @@ writeLines(sprintf('{"schemaVersion":1,"complete":true,"artifacts":[%s]}',item),
 cat(sprintf('RHO_EVIDENCE_V1 {"runtime":{"name":"R","version":"%s","platform":"%s"},"inputs":[{"argument":2,"sha256":"%s"}],"outputs":[%s]}\n',as.character(getRversion()),R.version$platform,unname(tools::sha256sum(a[3])),item))
 `;
 
-test('a cold handoff follows checked bytes across expression edits, retries, replacements and duplicate outputs',
-  { timeout: 90000 }, async t => {
+async function fixture(t) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'rho-ev-')));
   const stateDir = path.join(root, 'state'), config = { root, stateDir, example: false, ...await runtime() };
   let service = await new RhoService(config).start();
@@ -108,11 +149,11 @@ test('a cold handoff follows checked bytes across expression edits, retries, rep
   const original = 'value\n1\n2\n99\n';
   await save('data.csv', original);
   const { id, version } = await call('resource.capture', { path: 'data.csv', expectedDigest: digest(original) });
-  async function submit(operationId, code) {
+  async function submit(operationId, code, literal = 'literal') {
     await save('analysis.R', code);
     const intent = { operationId, action: 'r.execute', actionVersion: '0.2.0', input: {
       script: { kind: 'disk', path: 'analysis.R', digest: digest(code) }, requirements: [],
-      args: ['literal', { resource: { id, version } }], completion: 'inventory.json',
+      args: [literal, { resource: { id, version } }], completion: 'inventory.json',
       artifacts: [{ path: 'result.csv', kind: 'file', format: { mimeType: 'text/csv' } }],
     } };
     const submitted = await call('action.submit', intent);
@@ -133,6 +174,17 @@ test('a cold handoff follows checked bytes across expression edits, retries, rep
     assert.match(result.evidence.runtime.version, /^\d+\.\d+\.\d+$/);
     return result;
   }
+  async function restart() {
+    await service.close({ stopSessions: true });
+    service = await new RhoService({ ...config, coreBinary: '/missing' }).start();
+    return service;
+  }
+  return { project, call, save, read, submit, original, restart };
+}
+
+test('a cold handoff follows checked bytes across expression edits, retries, replacements and duplicate outputs',
+  { timeout: 90000 }, async t => {
+  const { project, call, save, read, submit, original, restart } = await fixture(t);
   const a = await submit('a', script);
   const trimmed = script.replace('mean(x)', 'mean(x,trim=0.34)');
   const b = await submit('b', trimmed);
@@ -176,8 +228,10 @@ test('a cold handoff follows checked bytes across expression edits, retries, rep
   // original receipt. Duplicate matches must remain separate.
   const second = (await call('graph.read', query)).execution;
   assert.equal(new Set(second.matches.map(m => m.requestId)).size, 2);
-  await service.close({ stopSessions: true });
-  service = await new RhoService({ ...config, coreBinary: '/missing' }).start();
+  assert.equal(second.comparisons.length, 1);
+  assert.equal(second.comparisons[0].coverage, 'unknown');
+  const service = await restart();
+  const root = path.dirname(project.root);
   const seat = async (role, methods) => {
     const file = path.join(root, role + '.json');
     await service.agentConnection(project.id, role, file, methods);
@@ -200,4 +254,81 @@ test('a cold handoff follows checked bytes across expression edits, retries, rep
   await save('result.csv', table + 'changed');
   assert.deepEqual((await review(query)).execution.matches, []);
   assert.equal(await read('count.txt'), 'xxx');
+});
+
+test('same request inputs connect a dynamic helper to the prior checked output after restart', { timeout: 90000 }, async t => {
+  const { project, save, submit, read, restart } = await fixture(t);
+  const code = script.replace('value <- mean(x)', [
+    'f0 <- paste0("cal", "c.R")', 'h <- unname(tools::sha256sum(f0))', 'source(f0)', 'value <- estimate(x)',
+  ].join('\n')).replace('"outputs":[%s]', '"outputs":[%s],"dependencies":{"files":[{"path":"calc.R","sha256":"%s"}],"packages":[],"settings":[]}')
+    .replace('a[3])),item))', 'a[3])),item,h))');
+  const old = 'estimate <- function(x) mean(x)\n', current = 'estimate <- function(x) median(x)\n';
+  await save('calc.R', old);
+  const a = await submit('old', code);
+  await submit('different-arguments', code, 'excluded-literal');
+  await save('calc.R', current);
+  const b = await submit('new', code);
+  assert.equal(a.evidence.scriptSha256, b.evidence.scriptSha256);
+  assert.notEqual(a.evidence.outputs[0].sha256, b.evidence.outputs[0].sha256);
+  await save('result.csv', await read(b.plan.output + '/result.csv'));
+  await save('calc.R', old);
+  const service = await restart();
+  const admin = new CheckedClient({ url: service.url, token: service.adminToken });
+  const query = { projectId: project.id, mode: 'support', path: 'result.csv' };
+  const graph = (await admin.call('graph.read', query)).execution;
+  assert.equal(graph.matches.length, 1);
+  assert.deepEqual(graph.matches[0].dependencies.files, [{ path: 'calc.R', sha256: digest(current), currentSha256: digest(old) }]);
+  assert.equal(graph.comparisons.length, 1);
+  const [pair] = graph.comparisons;
+  assert.equal(pair.from.requestId, a.core.requestId);
+  assert.equal(pair.to.requestId, b.core.requestId);
+  assert.equal(pair.outputChanged, true);
+  assert.deepEqual(pair.changes, [{ kind: 'file', name: 'calc.R',
+    before: { sha256: digest(old), version: null }, after: { sha256: digest(current), version: null } }]);
+  assert.doesNotMatch(JSON.stringify(graph), /excluded-literal|different-arguments/);
+  const partial = await executionSupport(project, query.path, new Set([query.path]), { ...executionLimits, comparisons: 0 });
+  assert.equal(partial.truncated, true);
+  assert.equal(partial.comparisons, undefined);
+  assert.equal(partial.matches[0].dependencies.files[0].currentSha256, null);
+  assert.equal(await read('count.txt'), 'xxx');
+});
+
+function comparison(change) {
+  const evidence = parse(page(marker({ dependencies })));
+  const a = { key: 'k', requestId: '1', operationId: 'a', acceptedAt: '2026-02-01', evidence };
+  const b = { ...a, requestId: '2', operationId: 'b', acceptedAt: '2026-02-02', evidence: structuredClone(evidence) };
+  change(b.evidence);
+  const result = { matches: [{ requestId: b.requestId, output: output.path }], sha256: b.evidence.outputs[0].sha256 };
+  compareRuns([b, a], result, 1);
+  return result.comparisons[0];
+}
+
+test('equal bytes retain simultaneous helper, package body, setting, runtime and executor changes', () => {
+  const pair = comparison(e => {
+    e.dependencies.files[0].sha256 = digest('new');
+    e.dependencies.packages[0].sha256 = digest('different function at same version');
+    e.dependencies.settings[0].sha256 = digest('1');
+    e.runtime.version = '4.5.3';
+    e.executorConfigSha256 = digest('another executor');
+    e.codeSha256 = digest('other library path');
+  });
+  assert.equal(pair.coverage, 'reported');
+  assert.equal(pair.outputChanged, false);
+  assert.deepEqual(pair.changes.map(c => c.kind).sort(), ['code', 'executor', 'file', 'package', 'runtime', 'setting']);
+  const pkg = pair.changes.find(c => c.kind === 'package');
+  assert.equal(pkg.before.version, pkg.after.version);
+  assert.notEqual(pkg.before.sha256, pkg.after.sha256);
+  const upgrade = comparison(e => { e.dependencies.packages[0].version = '1.1.0'; });
+  assert.equal(upgrade.changes[0].before.version, '1.0-1');
+  assert.equal(upgrade.changes[0].after.version, '1.1.0');
+});
+
+test('unreported or unchanged observations do not explain different output bytes', () => {
+  const gap = comparison(e => { e.dependencies.files = []; delete e.dependencies.packages[0].sha256; });
+  assert.equal(gap.coverage, 'partial');
+  assert.equal(gap.changes[0].after, null);
+  assert.equal(comparison(e => { delete e.dependencies; }).coverage, 'unknown');
+  const unexplained = comparison(e => { e.outputs[0].sha256 = digest('different'); e.dependencies.packages.reverse(); });
+  assert.equal(unexplained.outputChanged, true);
+  assert.deepEqual(unexplained.changes, []);
 });

@@ -428,6 +428,40 @@
       ],
       "type": "object"
     },
+    "after_e21825a2": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "sha256": {
+              "anyOf": [
+                {
+                  "pattern": "^[a-f0-9]{64}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "version": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "version",
+            "sha256"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "anchor_a1bd5a2e": {
       "oneOf": [
         {
@@ -4861,7 +4895,13 @@
       ],
       "type": "object"
     },
-    "evidence_2bfeb6fc": {
+    "evidence_a85dd6f6": {
+      "items": {
+        "$ref": "shared.json#/definitions/evidenceItem_fb90577f"
+      },
+      "type": "array"
+    },
+    "evidence_a97bf708": {
       "additionalProperties": false,
       "properties": {
         "checkedAt": {
@@ -4871,6 +4911,51 @@
         "codeSha256": {
           "pattern": "^[a-f0-9]{64}$",
           "type": "string"
+        },
+        "dependencies": {
+          "additionalProperties": false,
+          "properties": {
+            "files": {
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "path": {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "sha256": {
+                    "pattern": "^[a-f0-9]{64}$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "path",
+                  "sha256"
+                ],
+                "type": "object"
+              },
+              "maxItems": 32,
+              "type": "array"
+            },
+            "packages": {
+              "$ref": "shared.json#/definitions/packages_57830d2f"
+            },
+            "settings": {
+              "$ref": "shared.json#/definitions/settings_06867c95"
+            }
+          },
+          "required": [
+            "files",
+            "packages",
+            "settings"
+          ],
+          "type": "object"
+        },
+        "dependencyIssue": {
+          "enum": [
+            "invalid",
+            "limit"
+          ]
         },
         "executorConfigSha256": {
           "pattern": "^[a-f0-9]{64}$",
@@ -4979,12 +5064,6 @@
         "outputs"
       ],
       "type": "object"
-    },
-    "evidence_a85dd6f6": {
-      "items": {
-        "$ref": "shared.json#/definitions/evidenceItem_fb90577f"
-      },
-      "type": "array"
     },
     "evidence_d575f6bc": {
       "items": {
@@ -5396,6 +5475,34 @@
       },
       "required": [
         "mimeType"
+      ],
+      "type": "object"
+    },
+    "from_34582706": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptedAt": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "operationId": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "outputSha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "requestId": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "operationId",
+        "requestId",
+        "acceptedAt",
+        "outputSha256"
       ],
       "type": "object"
     },
@@ -5942,7 +6049,7 @@
       ],
       "type": "object"
     },
-    "listOutput_9db0e8a9": {
+    "listOutput_318e19df": {
       "items": {
         "$ref": "shared.json#/definitions/run"
       },
@@ -7246,6 +7353,32 @@
         "current"
       ],
       "type": "object"
+    },
+    "packages_57830d2f": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "version": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "version"
+        ],
+        "type": "object"
+      },
+      "maxItems": 32,
+      "type": "array"
     },
     "page_134d8b9c": {
       "enum": [
@@ -9571,7 +9704,7 @@
           "$ref": "shared.json#/definitions/domain_8e947ad0"
         },
         "evidence": {
-          "$ref": "shared.json#/definitions/evidence_2bfeb6fc"
+          "$ref": "shared.json#/definitions/evidence_a97bf708"
         },
         "execution": {
           "enum": [
@@ -10617,6 +10750,28 @@
         "copies"
       ],
       "type": "object"
+    },
+    "settings_06867c95": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "maxItems": 32,
+      "type": "array"
     },
     "skillItem_d2b552b2": {
       "additionalProperties": false,

@@ -4,11 +4,13 @@ import { canonical, confined, digest } from '@rho-workspace/plugin-contracts';
 import { ProjectPaths } from '@rho-workspace/plugin-files';
 import type { Operation } from '../requests.js';
 import { executionIdentity } from '../run-evidence.js';
+import { dependencyReport, type DependencyReport } from '../run-dependencies.js';
+import { compareRuns, type CheckedRun } from './run-comparison.js';
 import type { GraphProjectRef } from './service.js';
 
 export const executionLimits = {
   operations: 256, operationBytes: 32 * 1024 * 1024, sourceBytes: 8 * 1024 * 1024,
-  matches: 8, inputs: 8,
+  matches: 8, inputs: 8, comparisons: 8,
 };
 export type ExecutionSupport = NonNullable<import('../contracts/contract.generated.js').RhoOutput<'graph.read'>['execution']>;
 type Match = ExecutionSupport['matches'][number];
@@ -47,6 +49,13 @@ export async function executionSupport(project: GraphProjectRef, target: string,
       return hash;
     } catch { return null; }
   }
+  async function dependenciesWithVersions(report: DependencyReport): Promise<Match['dependencies']> {
+    const deps = report.dependencies;
+    if (!deps) return;
+    const files: NonNullable<Match['dependencies']>['files'] = [];
+    for (const file of deps.files) files.push({ ...file, currentSha256: await current(file.path) });
+    return { ...deps, files };
+  }
   result.sha256 = await current(target);
   if (!result.sha256) return result;
 
@@ -59,6 +68,7 @@ export async function executionSupport(project: GraphProjectRef, target: string,
     return result;
   }
   if (names.length > limits.operations) result.truncated = true;
+  const runs: CheckedRun[] = [];
   for (const name of names.slice(0, limits.operations)) {
     try {
       const bytes = await bounded(path.join(folder, name), 'operationBytes');
@@ -68,19 +78,29 @@ export async function executionSupport(project: GraphProjectRef, target: string,
           run.integrity.manifestDigest !== e.manifestDigest || run.core.requestId + '.json' !== name ||
           digest(canonical([run.principal, project.id, run.operationId])) !== run.core.requestId) continue;
       const outputs = e.outputs.filter(o => o.sha256 === result.sha256);
-      if (!outputs.length) continue;
+      if (!Array.isArray(run.request?.input?.args) || digest(canonical(run.request)) !== run.requestDigest ||
+          typeof run.acceptedAt !== 'string') { result.truncated = true; continue; }
       const identity = executionIdentity(run);
       if (!identity || identity.codeSha256 !== e.codeSha256 || identity.scriptSha256 !== e.scriptSha256 ||
           identity.executorConfigSha256 !== e.executorConfigSha256) { result.truncated = true; continue; }
       const script = typeof run.plan.source.path === 'string' ? run.plan.source.path : null;
+      // Include literal positions and resource identities in the comparison
+      // key. Never disclose literal arguments, even in differences.
+      const key = digest(canonical([run.actionVersion, script, e.scriptSha256, run.request.input.args]));
+      const deps = dependencyReport(e.report === 'matched' ? e.dependencies : undefined);
+      e.dependencies = deps.dependencies;
+      runs.push({ key, operationId: run.operationId, requestId: run.core.requestId, acceptedAt: run.acceptedAt, evidence: e });
       for (const output of outputs) {
-        if (result.matches.length >= limits.matches) { result.truncated = true; return result; }
+        if (result.matches.length >= limits.matches) { result.truncated = true; break; }
         if (e.inputs.length > limits.inputs) result.truncated = true;
         const inputs: Match['inputs'] = [];
         for (const { argument, id, version, path, reportedSha256 } of e.inputs.slice(0, limits.inputs)) {
           inputs.push({ argument, id, version, path, reportedSha256, currentSha256: await current(path) });
         }
+        const dependencies = await dependenciesWithVersions(deps);
+        const dependencyIssue = deps.dependencyIssue ?? e.dependencyIssue;
         result.matches.push({
+          ...(dependencies ? { dependencies } : {}), ...(dependencyIssue ? { dependencyIssue } : {}),
           operationId: run.operationId, requestId: run.core.requestId, checkedAt: e.checkedAt,
           output: output.path, script, ...identity, currentScriptSha256: await current(script), inputs,
           report: e.report, runtime: e.runtime && { name: e.runtime.name, version: e.runtime.version, platform: e.runtime.platform },
@@ -88,5 +108,6 @@ export async function executionSupport(project: GraphProjectRef, target: string,
       }
     } catch { result.truncated = true; }
   }
+  compareRuns(runs, result, limits.comparisons);
   return result;
 }

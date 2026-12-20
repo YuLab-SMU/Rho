@@ -63,6 +63,78 @@
       "execution": {
         "additionalProperties": false,
         "properties": {
+          "comparisons": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "changes": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "after": {
+                        "$ref": "shared.json#/definitions/after_e21825a2"
+                      },
+                      "before": {
+                        "$ref": "shared.json#/definitions/after_e21825a2"
+                      },
+                      "kind": {
+                        "enum": [
+                          "file",
+                          "package",
+                          "setting",
+                          "runtime",
+                          "code",
+                          "executor"
+                        ]
+                      },
+                      "name": {
+                        "minLength": 1,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "kind",
+                      "name",
+                      "before",
+                      "after"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "coverage": {
+                  "enum": [
+                    "reported",
+                    "partial",
+                    "unknown"
+                  ]
+                },
+                "from": {
+                  "$ref": "shared.json#/definitions/from_34582706"
+                },
+                "output": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "outputChanged": {
+                  "type": "boolean"
+                },
+                "to": {
+                  "$ref": "shared.json#/definitions/from_34582706"
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "output",
+                "outputChanged",
+                "coverage",
+                "changes"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
           "matches": {
             "items": {
               "additionalProperties": false,
@@ -84,6 +156,63 @@
                     {
                       "type": "null"
                     }
+                  ]
+                },
+                "dependencies": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "files": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "currentSha256": {
+                            "anyOf": [
+                              {
+                                "pattern": "^[a-f0-9]{64}$",
+                                "type": "string"
+                              },
+                              {
+                                "type": "null"
+                              }
+                            ]
+                          },
+                          "path": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "sha256": {
+                            "pattern": "^[a-f0-9]{64}$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "path",
+                          "sha256",
+                          "currentSha256"
+                        ],
+                        "type": "object"
+                      },
+                      "maxItems": 32,
+                      "type": "array"
+                    },
+                    "packages": {
+                      "$ref": "shared.json#/definitions/packages_57830d2f"
+                    },
+                    "settings": {
+                      "$ref": "shared.json#/definitions/settings_06867c95"
+                    }
+                  },
+                  "required": [
+                    "files",
+                    "packages",
+                    "settings"
+                  ],
+                  "type": "object"
+                },
+                "dependencyIssue": {
+                  "enum": [
+                    "invalid",
+                    "limit"
                   ]
                 },
                 "executorConfigSha256": {

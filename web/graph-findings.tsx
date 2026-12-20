@@ -102,6 +102,43 @@ const checkLabels = { match: 'Checked fields agree', conflict: 'Conflicting evid
 
 type Support = RhoOutput<'graph.read'>['execution'];
 
+type Comparison = NonNullable<NonNullable<Support>['comparisons']>[number];
+type Change = Comparison['changes'][number];
+
+function RunChanges({ comparisons, groups, open, path }: {
+  comparisons: Comparison[]; groups: Map<string, Entry[]>; open: Open; path: string;
+}) {
+  const value = ({ kind, name }: Change, fact: Change['before']) => {
+    if (!fact) return <span data-status="unknown">Unreported</span>;
+    const saved = kind === 'file' && groups.get(name)?.find(r => r.version === fact.sha256);
+    const label = [fact.version, fact.sha256?.slice(0, 8)].filter(Boolean).join(' · ');
+    return saved ? <button title={name + ' · ' + saved.version} onClick={() => open(saved)}>{label}</button>
+      : <span title={fact.sha256 ?? undefined}>{label}</span>;
+  };
+  const run = (r: Comparison['from']) => {
+    const table = groups.get(path)?.find(v => v.version === r.outputSha256);
+    return <><b title={r.acceptedAt + ' · ' + r.requestId}>{r.operationId}</b>
+      {table && <> <button title={'Open table · ' + table.version} onClick={() => open(table)}>{table.version.slice(0, 8)}</button></>}</>;
+  };
+  return <div className="finding-history">
+    <strong>Run comparisons · Same script and arguments</strong>
+    <p>In request order. Reported differences alone cannot prove the cause.</p>
+    {comparisons.map(pair => <div key={pair.from.requestId + pair.to.requestId + pair.output}>
+      {run(pair.from)} → {run(pair.to)} · <span title={pair.from.outputSha256 + ' → ' + pair.to.outputSha256}>
+        {pair.outputChanged ? 'Output changed' : 'Same output'}</span>
+      {pair.changes.map(c => <div key={c.kind + '/' + c.name}>
+        <span>{c.kind === 'file' ? 'File ' : c.kind === 'package' ? 'Package ' : c.kind === 'setting' ? 'Setting ' : ''}{c.name}</span>
+        {' · '}{value(c, c.before)} → {value(c, c.after)}
+      </div>)}
+      {pair.coverage !== 'reported' && <div data-status="unknown">
+        {pair.coverage === 'partial' ? 'Some versions were not reported.' : 'Dependency comparison unavailable.'}
+      </div>}
+      {!pair.changes.length && pair.coverage === 'reported' && (pair.outputChanged
+        ? <div data-status="unknown">The recorded facts do not explain the change.</div> : <div>No reported difference.</div>)}
+    </div>)}
+  </div>;
+}
+
 function Execution({ client, projectId, path, sha, groups, open, cursor }: {
   cursor: number; client: BrowserClient; projectId: string; path: string; sha: string; groups: Map<string, Entry[]>; open: Open;
 }) {
@@ -137,6 +174,14 @@ function Execution({ client, projectId, path, sha, groups, open, cursor }: {
               <strong data-status="conflict"> · Reported read differs</strong>}</div>)}
           <div>{run.runtime ? 'Script reports R ' + run.runtime.version + ' · ' + run.runtime.platform : 'Runtime unknown'}</div>
           {run.report === 'conflict' && <strong data-status="conflict">Script report conflicts with the run record.</strong>}
+          {run.dependencies ? <details><summary>Reported dependencies</summary>
+            {run.dependencies.files.map(f => <div key={f.path}>File · {version(f.path, f.sha256, f.currentSha256, 'Helper')}</div>)}
+            {run.dependencies.packages.map(p => <div key={'package/' + p.name}>Package · {p.name} {p.version}
+              {p.sha256 && <span title={p.sha256}> · {p.sha256.slice(0, 8)}</span>}</div>)}
+            {run.dependencies.settings.map(s => <div key={'setting/' + s.name} title={s.sha256}>Setting · {s.name} · {s.sha256.slice(0, 8)}</div>)}
+            <p>The script may use other dependencies.</p>
+          </details> : <div data-status="unknown">{run.dependencyIssue === 'limit' ? 'Dependency report exceeds the limit.'
+            : run.dependencyIssue === 'invalid' ? 'Invalid dependency report.' : 'Dependencies unknown.'}</div>}
           <details><summary>Run details</summary>
             <div>Request · {run.requestId}</div><div>Script · {run.scriptSha256}</div>
             <div>Submitted code · {run.codeSha256}</div>
@@ -146,6 +191,7 @@ function Execution({ client, projectId, path, sha, groups, open, cursor }: {
             <div>Output · {run.output} · {sha}</div><div>Checked · {run.checkedAt}</div>
           </details>
         </div>)}
+        {!!result.comparisons?.length && <RunChanges path={path} comparisons={result.comparisons} groups={groups} open={open} />}
         {result.truncated && <p data-status="unknown">Partial history. Some records or files could not be checked.</p>}
         {!!result.matches.length && <p>Matching bytes cannot identify who wrote this copy.</p>}
       </>}
