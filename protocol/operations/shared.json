@@ -4861,6 +4861,125 @@
       ],
       "type": "object"
     },
+    "evidence_2bfeb6fc": {
+      "additionalProperties": false,
+      "properties": {
+        "checkedAt": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "codeSha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "executorConfigSha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "inputs": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "argument": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "path": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reportedSha256": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-f0-9]{64}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "version": {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "argument",
+              "id",
+              "version",
+              "path",
+              "reportedSha256"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "manifestDigest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "outputs": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "bytes": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "path": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "sha256": {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "path",
+              "bytes",
+              "sha256"
+            ],
+            "type": "object"
+          },
+          "maxItems": 128,
+          "type": "array"
+        },
+        "report": {
+          "enum": [
+            "matched",
+            "conflict",
+            "unknown"
+          ]
+        },
+        "runtime": {
+          "$ref": "shared.json#/definitions/runtime_dde02f5d"
+        },
+        "scriptSha256": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "checkedAt",
+        "scriptSha256",
+        "codeSha256",
+        "executorConfigSha256",
+        "report",
+        "runtime",
+        "manifestDigest",
+        "inputs",
+        "outputs"
+      ],
+      "type": "object"
+    },
     "evidence_a85dd6f6": {
       "items": {
         "$ref": "shared.json#/definitions/evidenceItem_fb90577f"
@@ -5823,7 +5942,7 @@
       ],
       "type": "object"
     },
-    "listOutput_fa5fdd70": {
+    "listOutput_9db0e8a9": {
       "items": {
         "$ref": "shared.json#/definitions/run"
       },
@@ -9451,6 +9570,9 @@
         "domain": {
           "$ref": "shared.json#/definitions/domain_8e947ad0"
         },
+        "evidence": {
+          "$ref": "shared.json#/definitions/evidence_2bfeb6fc"
+        },
         "execution": {
           "enum": [
             "unobserved",
@@ -9532,6 +9654,35 @@
         "command"
       ],
       "type": "object"
+    },
+    "runtime_dde02f5d": {
+      "anyOf": [
+        {
+          "additionalProperties": false,
+          "properties": {
+            "name": {
+              "const": "R"
+            },
+            "platform": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "version": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "version",
+            "platform"
+          ],
+          "type": "object"
+        },
+        {
+          "type": "null"
+        }
+      ]
     },
     "schema_3e53d23d": {
       "additionalProperties": false,

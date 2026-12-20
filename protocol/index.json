@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 318569,
-    "sha256": "3680b5d45f0f7d697f4607f2098882e26624751a1767fef2f163c7761e76870c"
+    "bytes": 322172,
+    "sha256": "36ac44355dce4ac8ad03fad8bdcd80c1fbad46373f9a50741d10c2f07da670c5"
   },
   "operations": {
     "action.cancel": {
@@ -25,7 +25,7 @@
       "summary": "action.list",
       "path": "operations/action.list.json",
       "bytes": 219,
-      "sha256": "167cec4e9877bf4126bbceed498cd9f53e4184c390b0e2b53876c8198c6c2f9b"
+      "sha256": "977cbfb84b96291bacef565b643e7a76b162f5ac2c9749959f7e1bfa01b09002"
     },
     "action.lookup": {
       "summary": "Read the original accepted operation. Missing acknowledgement is not permission for a new identity.",
@@ -606,8 +606,8 @@
     "graph.read": {
       "summary": "Read the project's layered work graph across Rho conversations, external Claude Code/Codex/ACP sessions, Notebook cells, terminal commands, static script lineage and project-notes.md claims: overview (lines, flows, stale claims, open to-dos), node (drill-down with cursor pagination), support (backward multi-hop provenance and staleness attribution for a claimId or path), or search (Chinese/English/symbol BM25 + substring index). Starts no runtime.",
       "path": "operations/graph.read.json",
-      "bytes": 2885,
-      "sha256": "eb36544bbef8b566a5a8e39273ec6d309713b6654a91e783b0a51d19631455b2"
+      "bytes": 7868,
+      "sha256": "14543070686ab59c8309497cd221368ff6ffcb1057d0e7ff240a71c7b3820d36"
     },
     "interaction.selection.read": {
       "summary": "interaction.selection.read",
@@ -775,7 +775,7 @@
       "summary": "observation.snapshot",
       "path": "operations/observation.snapshot.json",
       "bytes": 18278,
-      "sha256": "be21b6dd1d4861b341b832f9fca5f458106c966751b0677ff40f94042334e0d7"
+      "sha256": "41912085ebcc07efcb6f49e8cd53ad011378fc147e6ce05f5785403ddc6d2bc8"
     },
     "project.create": {
       "summary": "project.create",

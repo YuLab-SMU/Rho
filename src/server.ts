@@ -80,7 +80,7 @@ export const serviceLimits = { maxRequestBytes: 1024 * 1024, maxEventBytes: 6553
 // again as they were, the oldest forgotten first (kept), and how many of the person's newest
 // commands are read to find the running ones (commandsRead).
 export const projectRemovalLimits = { stopWaitMs: 15000, kept: 64, commandsRead: 200 };
-export interface ServiceConfig extends Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
+export interface ServiceConfig extends Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; executionSupport?: Partial<typeof import('./graph/execution.js').executionLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
 const ajv = new Ajv({ allErrors: true, strict: false, allowUnionTypes: true });
 // The same timestamp check every published contract uses; an unknown format would be skipped silently.
 ajv.addFormat('date-time', { type: 'string', validate: isNativeTime });
@@ -1348,7 +1348,12 @@ export class RhoService {
       return read;
     }
     if (method === 'graph.read') {
-      const result = await this.workGraph.read(p, b, this.graphPorts(p));
+      const ports = this.graphPorts(p);
+      if (principal.id === localBrowserId || principal.id === 'operator' ||
+          (principal.methods.includes('action.lookup') && principal.methods.includes('resource.list'))) {
+        ports.execution = this.config.executionSupport ?? {};
+      }
+      const result = await this.workGraph.read(p, b, ports);
       if (principal.id.startsWith('agent:')) {
         const [openNotes, pendingOps] = await Promise.all([
           readOpenAnnotationSummaries(p.root).catch(() => []),

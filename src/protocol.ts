@@ -340,6 +340,7 @@ export const runSchema = { ...base.definitions.run, additionalProperties: false,
   plan: { ...retainedPlan, properties: { ...retainedPlan.properties, source: contract.planSourceSchema, completion: { type: ['string', 'null'] } } },
   lastCli: contract.cliSchema,
   checks: contract.checkSchema,
+  evidence: contract.runEvidenceSchema,
   cancellation: contract.cancellationSchema
 } };
 const selection = { ...base.definitions.selection, properties: { ...base.definitions.selection.properties, namespace: text } };
@@ -554,6 +555,7 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   'session.connect': response({ principal: text, label: text, methods: integer, granted: { type: 'boolean' }, added: addedTo }),
   'session.instructions': response({ request: text, prompt: text, command: array(text) }),
   'graph.read': response({
+    execution: contract.executionSupportSchema,
     mode: { enum: ['overview', 'node', 'support', 'search'] },
     revision: text,
     paths: response({

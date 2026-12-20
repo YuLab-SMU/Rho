@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { atomicBytes, atomicJson, confined, digest, now, requireThat } from '@rho-workspace/plugin-contracts';
 import type { Operation } from './requests.js';
+import { inventoryOf, scriptThatRan } from './run-evidence.js';
 import type { Project } from './state.js';
 
 // One run, exported: the script that ran, the files it declared and
@@ -26,23 +27,6 @@ export interface ExportOptions {
   submittedBy: string; exit: string | null; projectName: string;
 }
 
-// The script R ran is the plan's code after the one library-path line Rho put in front of it;
-// it is the script only when its digest is the one the run recorded.
-function scriptThatRan(plan: any): string | null {
-  const recorded = plan?.source?.sha256, code = plan?.code;
-  if (typeof code !== 'string' || typeof recorded !== 'string') return null;
-  const body = code.startsWith('.libPaths(') ? code.slice(code.indexOf('\n') + 1) : code;
-  return digest(body) === recorded ? body : digest(code) === recorded ? code : null;
-}
-async function inventoryOf(root: string, plan: any) {
-  if (typeof plan?.completion !== 'string') return null;
-  try {
-    const file = await confined(root, plan.completion, true), stat = await fs.lstat(file);
-    if (!stat.isFile() || stat.size > exportLimits.maxInventoryBytes) return null;
-    const manifest = JSON.parse(await fs.readFile(file, 'utf8'));
-    return Array.isArray(manifest?.artifacts) ? manifest.artifacts.filter((x: any) => typeof x?.path === 'string' && typeof x?.sha256 === 'string') as Array<{ path: string; sha256: string }> : null;
-  } catch { return null; }
-}
 const shown = (relative: string) => relative.split(path.sep).join('/');
 
 export async function exportRun(project: Project, run: Operation, options: ExportOptions) {
@@ -90,7 +74,9 @@ export async function exportRun(project: Project, run: Operation, options: Expor
   }
 
   // Each declared file, as the run left it, checked against the inventory it wrote.
-  const inventory = await inventoryOf(project.root, plan);
+  const current = await inventoryOf(project.root, plan, exportLimits.maxInventoryBytes);
+  const replaced = run.integrity?.state === 'verified' && run.integrity.manifestDigest && current?.manifestDigest !== run.integrity.manifestDigest;
+  const inventory = run.evidence?.outputs ?? current?.artifacts;
   const declared: Array<{ path: string }> = Array.isArray(source.artifacts) ? source.artifacts : [];
   for (const d of declared) {
     const relative = typeof plan.output === 'string' ? path.join(plan.output, d.path) : null;
@@ -99,10 +85,14 @@ export async function exportRun(project: Project, run: Operation, options: Expor
     if (!stat?.isFile()) { entries.push({ role: 'output', path: d.path, state: 'not-written', reason: 'The run declared this file but did not write it.' }); continue; }
     if (stat.size > options.maxFileBytes) { entries.push({ role: 'output', path: d.path, state: 'left-out', bytes: stat.size, reason: 'Larger than the file byte limit.' }); continue; }
     const data = await fs.readFile(file!), sha256 = digest(data), listed = inventory?.find(x => x.path === d.path);
+    if ((replaced && !run.evidence) || (run.evidence && !listed)) {
+      entries.push({ role: 'output', path: d.path, state: 'changed', sha256, reason: 'The checked inventory is unavailable or has changed.' });
+      continue;
+    }
     if (listed && listed.sha256 !== sha256) { entries.push({ role: 'output', path: d.path, state: 'changed', sha256, reason: 'It no longer matches the inventory the run wrote.' }); continue; }
     const registered = options.resources.find(r => r.provenance?.operationId === run.operationId && r.path === relative && r.version === sha256);
     entries.push({ role: 'output', path: d.path, state: 'exported', ...await put(path.join('outputs', d.path), data),
-      check: listed ? 'matches the inventory the run wrote' : inventory ? 'not listed in the inventory the run wrote; not checked' : 'the run wrote no inventory; not checked',
+      check: run.evidence ? 'matches the retained verified version' : listed ? 'matches the inventory the run wrote' : inventory ? 'not listed in the inventory the run wrote; not checked' : 'the run wrote no inventory; not checked',
       ...(registered ? { resource: { id: registered.id, version: registered.version } } : {}) });
   }
 
@@ -115,10 +105,10 @@ export async function exportRun(project: Project, run: Operation, options: Expor
     schemaVersion: 1, complete: true, exportedAt: now(), project: { id: project.id, name: options.projectName },
     run: { operationId: run.operationId, action: run.action, actionVersion: run.actionVersion, submittedBy: options.submittedBy, acceptedAt: run.acceptedAt, execution: run.execution, exit: options.exit, repairOf: (run as any).repairOf ?? null },
     script: scriptPath ? { path: scriptPath, sha256: source.sha256 ?? null } : null, args, inputs, partial,
-    files: entries,
+    files: entries, ...(run.evidence ? { evidence: run.evidence } : {}),
     checks: {
       bytes: 'Each exported file has its SHA-256 here, taken as it was written.',
-      inventory: inventory ? 'The run wrote an inventory; each output says whether it matches.' : 'The run wrote no inventory, so no output was checked against one.',
+      inventory: replaced ? 'The live inventory changed or is missing. Only retained checks apply.' : inventory ? 'The run wrote an inventory; each output says whether it matches.' : 'The run wrote no inventory, so no output was checked against one.',
       integrity: run.integrity?.state ?? 'unchecked', domain: run.domain?.state === 'checked' ? 'A domain check was recorded.' : 'No domain check was recorded.',
       scope: 'No run establishes that a statistical result is correct.'
     }

@@ -97,3 +97,8 @@
 .findings-page .finding-list [data-status=match] { color: var(--color-muted); }
 .finding-check :is([data-status=conflict],[data-status=unknown]), .finding-list [data-status=conflict] { color: var(--color-amber-text); }
 .finding-check tr[data-status=conflict] td:last-child { font-weight: 650; }
+.finding-runs { display: grid; gap: 5px; padding: 12px 0 6px; border-bottom: 1px solid var(--color-divider); }
+.finding-runs > div { line-height: 1.65; font-variant-numeric: tabular-nums; }
+.finding-runs :is(strong,b) { font-weight: 590; }
+.finding-runs details { color: var(--color-muted); font-size: 12px; overflow-wrap: anywhere; }
+.finding-runs summary { cursor: pointer; width: fit-content; color: var(--color-accent-strong); }

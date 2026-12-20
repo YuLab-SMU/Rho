@@ -37,6 +37,15 @@ export type RhoSharedRequirements = {
 }[];
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedRuntime".
+ */
+export type RhoSharedRuntime = {
+  name: 'R';
+  platform: string;
+  version: string;
+} | null;
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedNative".
  */
 export type RhoSharedNative = {
@@ -1215,14 +1224,14 @@ export type RhoSharedSuggestions = {
  * @maxItems 16
  *
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
- * via the `definition` "RhoSharedEvidence".
- */
-export type RhoSharedEvidence = RhoSharedEvidenceItem[];
-/**
- * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedEvidence2".
  */
 export type RhoSharedEvidence2 = RhoSharedEvidenceItem[];
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedEvidence3".
+ */
+export type RhoSharedEvidence3 = RhoSharedEvidenceItem[];
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedSkill".
@@ -1257,7 +1266,7 @@ export type RhoSharedRemoved = {
     before: string | null;
     by: string;
     changeId: string | null;
-    evidence: RhoSharedEvidence2;
+    evidence: RhoSharedEvidence3;
     id: string;
     kind: 'recorded' | 'removed' | 'undone' | 'outside' | 'reviewed';
     reason: string;
@@ -1487,6 +1496,34 @@ export interface RhoSharedDomain {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedEvidence".
+ */
+export interface RhoSharedEvidence {
+  checkedAt: string;
+  codeSha256: string;
+  executorConfigSha256: string;
+  inputs: {
+    argument: number;
+    id: string;
+    path: string | null;
+    reportedSha256: string | null;
+    version: string;
+  }[];
+  manifestDigest: string;
+  /**
+   * @maxItems 128
+   */
+  outputs: {
+    bytes: number;
+    path: string;
+    sha256: string;
+  }[];
+  report: 'matched' | 'conflict' | 'unknown';
+  runtime: RhoSharedRuntime;
+  scriptSha256: string;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedIntegrity".
  */
 export interface RhoSharedIntegrity {
@@ -1588,6 +1625,7 @@ export interface RhoSharedRun {
   core: RhoSharedCore;
   delivery: 'not-sent' | 'sending' | 'answered' | 'not-delivered' | 'unknown';
   domain: RhoSharedDomain;
+  evidence?: RhoSharedEvidence;
   execution: 'unobserved' | 'active' | 'completed' | 'failed' | 'unknown';
   integrity: RhoSharedIntegrity;
   interpretation: {
@@ -3457,7 +3495,7 @@ export interface RhoSharedChange2 {
   by: string;
   changeId: string | null;
   diff: RhoSharedDiff;
-  evidence: RhoSharedEvidence2;
+  evidence: RhoSharedEvidence3;
   id: string;
   kind: 'recorded' | 'removed' | 'undone' | 'outside' | 'reviewed';
   reason: string;
@@ -5475,6 +5513,33 @@ export interface GraphReadInput {
  * via the `definition` "GraphReadOutput".
  */
 export interface GraphReadOutput {
+  execution?: {
+    matches: {
+      checkedAt: string;
+      codeSha256: string;
+      currentScriptSha256: string | null;
+      executorConfigSha256: string;
+      inputs: {
+        argument: number;
+        currentSha256: string | null;
+        id: string;
+        path: string | null;
+        reportedSha256: string | null;
+        version: string;
+      }[];
+      operationId: string;
+      output: string;
+      report: 'matched' | 'conflict' | 'unknown';
+      requestId: string;
+      runtime: RhoSharedRuntime;
+      script: string | null;
+      scriptSha256: string;
+    }[];
+    path: string;
+    producer: 'unconfirmed';
+    sha256: string | null;
+    truncated: boolean;
+  };
   mode: 'overview' | 'node' | 'support' | 'search';
   nextCursor: string | null;
   paths?: {
@@ -7045,7 +7110,7 @@ export interface SkillsChangeInput {
   body?: string;
   changeId: string;
   description?: string;
-  evidence?: RhoSharedEvidence;
+  evidence?: RhoSharedEvidence2;
   expectedVersion: string | null;
   name: string;
   projectId: string;
@@ -7095,7 +7160,7 @@ export interface SkillsReadOutput {
  */
 export interface SkillsReviewInput {
   changeId: string;
-  evidence?: RhoSharedEvidence;
+  evidence?: RhoSharedEvidence2;
   expectedVersion: string;
   name: string;
   projectId: string;

@@ -85,6 +85,25 @@ export const planSourceSchema = { anyOf: [
   // kind stays open so historical runs remain observable, with bounded openness.
   obj({ kind: { type: 'string', minLength: 1, maxLength: 64 } }, ['kind'])
 ] };
+const evidenceInput = { argument: positive, id: text, version: digest, path: { type: ['string', 'null'] }, reportedSha256: nullableDigest };
+const executionFacts = {
+  checkedAt: timestamp, scriptSha256: digest, codeSha256: digest, executorConfigSha256: digest,
+  report: { enum: ['matched', 'conflict', 'unknown'] },
+  runtime: { anyOf: [obj({ name: { const: 'R' }, version: text, platform: text }), { type: 'null' }] },
+};
+export const runEvidenceSchema = obj({
+  ...executionFacts, manifestDigest: digest, inputs: { type: 'array', items: obj(evidenceInput) },
+  outputs: { type: 'array', maxItems: 128, items: obj({ path: text, bytes: integer, sha256: digest }) },
+});
+export const executionSupportSchema = obj({
+  path: text, sha256: nullableDigest, producer: { const: 'unconfirmed' }, truncated: { type: 'boolean' },
+  matches: { type: 'array', items: obj({
+    ...executionFacts, operationId: text, requestId: digest, output: text,
+    script: { type: ['string', 'null'] }, currentScriptSha256: nullableDigest,
+    inputs: { type: 'array', items: obj({ ...evidenceInput, currentSha256: nullableDigest }) },
+  }) },
+});
+
 export const integrityReportSchema = { ...obj({
   state: { enum: ['unchecked', 'declared', 'incomplete', 'verified', 'not-applicable'] },
   missing: { type: 'array', items: text, maxItems: 512 },

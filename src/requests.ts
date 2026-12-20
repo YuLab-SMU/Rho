@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
-import { atomicJson, canonical, digest, now, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
+import { inventoryOf, runEvidence, type RunEvidence } from './run-evidence.js';
+import { publicResource, atomicJson, canonical, digest, now, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
 import type { ActionPlan } from '@rho-workspace/plugin-contracts';
 import { Ajv } from 'ajv';
 import { isNativeTime } from './native-time.js';
@@ -11,6 +12,7 @@ const ajv = new Ajv({ allErrors: true, strict: false });
 // The same timestamp check every published contract uses; an unknown format would be skipped silently.
 ajv.addFormat('date-time', { type: 'string', validate: isNativeTime });
 export interface Operation {
+  evidence?: RunEvidence;
   operationId: string; principal: string; projectId: string; requestDigest: string; request: any; action: string; actionVersion: string; acceptedAt: string;
   core: { caller: string; requestId: string }; delivery: string; execution: string; native: any; integrity: any; domain: any; interpretation: any; plan: ActionPlan; lastCli?: CliResult; checks?: any; cancellation?: any; repairOf?: string;
 }
@@ -233,13 +235,42 @@ export class Requests {
   }
   async artifacts(principal: Principal, operationId: string) {
     const run = await this.lookup(principal, operationId, true);
+    // A listing must not register a replacement under the identity of checked bytes.
+    if (run.integrity.state === 'verified' && run.integrity.manifestDigest) {
+      const resources = (await this.owners.need('files').list()).filter(r =>
+        r.provenance.operationId === run.operationId && r.provenance.core?.requestId === run.core.requestId);
+      return { resources: resources.map(publicResource), integrity: run.integrity, domain: run.domain };
+    }
     const facts = await this.owners.assembly.need('files').collectArtifacts(this.project.root, this.project.id, run, this.owners.need('files'));
     if (run.integrity.state !== 'verified') run.integrity = facts.integrity; if (run.domain.state === 'unchecked') run.domain = facts.domain;
     await this.persist(run); return facts;
   }
   async check(principal: Principal, operationId: string) {
     const run = await this.lookup(principal, operationId, true);
-    const facts = await this.owners.assembly.need('files').verifyArtifacts(this.project.root, run, this.owners.need('files'));
-    run.integrity = facts.integrity; run.domain = facts.domain; await this.persist(run); return facts;
+    const files = this.owners.need('files');
+    const inventory = await inventoryOf(this.project.root, run.plan, files.limits.maxReadBytes);
+    const previous = run.integrity.state === 'verified' && run.integrity.manifestDigest;
+    requireThat(!previous || previous === inventory?.manifestDigest, 'condition', 'The inventory differs from the first verified check. Restore the original files or use a new operation.');
+    const facts = await this.owners.assembly.need('files').verifyArtifacts(this.project.root, run, files);
+    // The files owner checked this precise inventory. Do not pick up a later rewrite.
+    requireThat(inventory && inventory.manifestDigest === facts.integrity.manifestDigest &&
+      inventory.artifacts.every(item => facts.resources.some(r => r.path === path.posix.join(run.plan.output!, item.path)
+        && r.version === item.sha256 && r.bytes === item.bytes)),
+      'condition', 'The completion inventory or output changed during verification.');
+    run.integrity = facts.integrity;
+    run.domain = facts.domain;
+    if (run.execution === 'completed' && (!run.evidence || run.evidence.report === 'unknown')) {
+      let page;
+      if (principal.methods.includes('action.output') && run.native?.stdout?.retained_bytes > 0 &&
+          run.native.stdout.observed_bytes <= this.limits.maxLogPageBytes) {
+        const result = await this.bridge.call(this.project.root, 'read', run.core.caller, run.core.requestId,
+          ['--stream', 'stdout', '--offset', '0', '--max-bytes', String(this.limits.maxLogPageBytes)]).catch(() => null);
+        if (result?.exitCode === 0 && result.reply?.ok) page = result.reply.value;
+      }
+      const evidence = runEvidence(run, inventory.artifacts, page, await files.list());
+      if (evidence && (!run.evidence || evidence.report !== 'unknown')) run.evidence = evidence;
+    }
+    await this.persist(run);
+    return facts;
   }
 }

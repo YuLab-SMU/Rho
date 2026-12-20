@@ -366,6 +366,7 @@ export async function graphCli(args: string[]): Promise<number> {
     const coldPorts = createProjectGraphPorts(project, {
       readColdAgentLabels: () => readColdAgentLabels(stateDir, discovered?.id),
     });
+    if (discovered) coldPorts.execution = {};
     if (sub === 'digest') {
       const maxTokens = values['max-tokens'] ? Number.parseInt(values['max-tokens'], 10) : 350;
       if (!Number.isFinite(maxTokens) || maxTokens < 50 || maxTokens > 2000) {

@@ -1,0 +1,203 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout } from 'node:timers/promises';
+import { digest } from '@rho-workspace/plugin-contracts';
+import { RhoService } from '../dist/server.js';
+import { runtime } from '../dist/runtime.js';
+import { runEvidence } from '../dist/run-evidence.js';
+import { executionLimits, executionSupport } from '../dist/graph/execution.js';
+import { CheckedClient } from './checked-client.mjs';
+
+const output = { path: 'result.csv', bytes: 1, sha256: digest('1') };
+const ref = { id: digest('input'), version: digest('data') };
+const source = 'mean(x)', code = '.libPaths(c())\n' + source;
+function operation() {
+  const core = { caller: 'caller', requestId: 'one' }, args = ['out', 'label', 'data'];
+  return {
+    action: 'r.execute', core, execution: 'completed', integrity: { state: 'verified' },
+    plan: { code, args, source: { sha256: digest(source), inputs: [ref] } },
+    request: { input: { args: ['label', { resource: ref }] } },
+    native: { request_id: 'one', status: { Finished: { exit: { Code: 0 } } },
+      record: { key: { caller_id: core.caller, request_id: 'one' }, script: { sha256: digest(code) },
+        request: { executor: 'r', program: '/private/R', program_args: ['--vanilla'], code_sha256: digest(code), args } } },
+  };
+}
+const runtimeInfo = { name: 'R', version: '4.5.2', platform: 'x86_64-w64-mingw32' };
+const marker = (changes = {}) => 'RHO_EVIDENCE_V1 ' + JSON.stringify({
+  runtime: { ...runtimeInfo, env: 'private' }, inputs: [{ argument: 2, sha256: ref.version }], outputs: [output], ...changes,
+}) + '\r\n';
+const page = (text = marker()) => ({ stream: 'stdout', offset: 0, lossy: false, more_retained: false, run_terminal: true,
+  text, info: { retained_bytes: Buffer.byteLength(text), observed_bytes: Buffer.byteLength(text), eof: true, truncated: false } });
+const parse = (p, run = operation()) => runEvidence(run, [output], p, []);
+
+test('Core binds the original request, script body, executor and complete dispatched code', () => {
+  const receipt = parse(page('private\n' + marker()));
+  assert.equal(receipt.scriptSha256, digest(source));
+  assert.equal(receipt.codeSha256, digest(code));
+  assert.equal(receipt.inputs[0].argument, 2);
+  assert.equal(receipt.report, 'matched');
+  assert.deepEqual(receipt.runtime, runtimeInfo);
+  assert.doesNotMatch(JSON.stringify(receipt), /private/);
+  for (const mutate of [
+    r => r.execution = 'failed', r => r.integrity.state = 'declared',
+    r => r.native.record.key.caller_id = 'other',
+    r => r.native.record.key.request_id = 'other', r => r.native.status.Finished.exit.Code = 1,
+    r => r.plan.code += ' ', r => r.plan.source.sha256 = digest('different'),
+    r => r.native.record.script.sha256 = digest('other'), r => r.native.record.request.args = ['other'],
+    r => r.plan.source.inputs = [],
+  ]) {
+    const run = operation(); mutate(run);
+    assert.equal(parse(page(), run), undefined);
+  }
+});
+
+test('missing, ambiguous or partial stdout cannot establish runtime or a read', () => {
+  for (const p of [null, page('plain text'), page(marker() + marker()), page('RHO_EVIDENCE_V1 {'),
+    page(marker({ runtime: { ...runtimeInfo, version: '/data' } })), { ...page(), lossy: true },
+    { ...page(), more_retained: true }, { ...page(), run_terminal: false },
+    { ...page(), info: { ...page().info, truncated: true } }, { ...page(), offset: 1 }]) {
+    const e = parse(p);
+    assert.equal(e.report, 'unknown');
+    assert.equal(e.runtime, null);
+    assert.equal(e.inputs[0].reportedSha256, null);
+  }
+  const noRead = parse(page(marker({ inputs: [] })));
+  assert.equal(noRead.report, 'unknown');
+  assert.deepEqual(noRead.runtime, runtimeInfo);
+  assert.equal(noRead.inputs[0].reportedSha256, null);
+});
+
+test('reported reads and outputs must agree at the declared position, path, size and version', () => {
+  const item = { argument: 2, sha256: ref.version };
+  for (const inputs of [[item, item], [{ ...item, argument: 1 }], [{ ...item, sha256: digest('wrong') }]])
+    assert.equal(parse(page(marker({ inputs }))).report, 'conflict');
+  for (const change of [{ bytes: 0 }, { sha256: digest('wrong') }, { path: 'same.csv' }]) {
+    const e = parse(page(marker({ outputs: [{ ...output, ...change }] })));
+    assert.equal(e.report, 'conflict');
+    assert.equal(e.runtime, null);
+  }
+});
+
+// Real R and Core, no extra packages. A string argument before the input matters.
+const script = String.raw`a <- commandArgs(TRUE)
+filter <- "observed"
+x <- read.csv(a[3])$value
+value <- mean(x)
+cat("x",file="count.txt",append=TRUE)
+f <- file.path(a[1],"result.csv")
+write.csv(data.frame(id="row",value=value,filter=filter),f,row.names=FALSE)
+item <- sprintf('{"path":"result.csv","sha256":"%s","bytes":%d}', unname(tools::sha256sum(f)),as.integer(file.size(f)))
+writeLines(sprintf('{"schemaVersion":1,"complete":true,"artifacts":[%s]}',item),file.path(dirname(a[1]),"inventory.json"))
+cat(sprintf('RHO_EVIDENCE_V1 {"runtime":{"name":"R","version":"%s","platform":"%s"},"inputs":[{"argument":2,"sha256":"%s"}],"outputs":[%s]}\n',as.character(getRversion()),R.version$platform,unname(tools::sha256sum(a[3])),item))
+`;
+
+test('a cold handoff follows checked bytes across expression edits, retries, replacements and duplicate outputs',
+  { timeout: 90000 }, async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'rho-ev-')));
+  const stateDir = path.join(root, 'state'), config = { root, stateDir, example: false, ...await runtime() };
+  let service = await new RhoService(config).start();
+  t.after(async () => { await service.close({ stopSessions: true }); await fs.rm(root, { recursive: true, force: true }); });
+  const admin = new CheckedClient({ url: service.url, token: service.adminToken });
+  const project = await admin.call('project.create', { name: 'p' });
+  const call = (method, input = {}) => admin.call(method, { projectId: project.id, ...input });
+  const save = (file, data) => fs.writeFile(path.join(project.root, file), data);
+  const read = file => fs.readFile(path.join(project.root, file), 'utf8');
+  const original = 'value\n1\n2\n99\n';
+  await save('data.csv', original);
+  const { id, version } = await call('resource.capture', { path: 'data.csv', expectedDigest: digest(original) });
+  async function submit(operationId, code) {
+    await save('analysis.R', code);
+    const intent = { operationId, action: 'r.execute', actionVersion: '0.2.0', input: {
+      script: { kind: 'disk', path: 'analysis.R', digest: digest(code) }, requirements: [],
+      args: ['literal', { resource: { id, version } }], completion: 'inventory.json',
+      artifacts: [{ path: 'result.csv', kind: 'file', format: { mimeType: 'text/csv' } }],
+    } };
+    const submitted = await call('action.submit', intent);
+    let run;
+    for (let i = 0; i < 300; i++) {
+      run = await call('action.observe', { operationId });
+      if (['failed', 'completed'].includes(run.execution)) break;
+      await setTimeout(75);
+    }
+    assert.equal(run.execution, 'completed');
+    await call('artifact.check', { operationId });
+    const result = await call('action.submit', intent);
+    assert.equal(result.core.requestId, submitted.core.requestId);
+    assert.equal(result.evidence.report, 'matched');
+    assert.equal(result.evidence.scriptSha256, digest(code));
+    assert.equal(result.evidence.codeSha256, run.native.record.script.sha256);
+    assert.equal(result.evidence.inputs[0].reportedSha256, version);
+    assert.match(result.evidence.runtime.version, /^\d+\.\d+\.\d+$/);
+    return result;
+  }
+  const a = await submit('a', script);
+  const trimmed = script.replace('mean(x)', 'mean(x,trim=0.34)');
+  const b = await submit('b', trimmed);
+  assert.notEqual(a.evidence.outputs[0].sha256, b.evidence.outputs[0].sha256);
+  const file = b.plan.output + '/result.csv', table = await read(file), inventory = await read(b.plan.completion);
+  await save('result.csv', table);
+  await save('data.csv', 'value\n20\n');
+  await save('analysis.R', script);
+  const query = { mode: 'support', path: 'result.csv' };
+  const first = (await call('graph.read', query)).execution;
+  assert.equal(first.producer, 'unconfirmed');
+  assert.equal(first.sha256, digest(table));
+  assert.equal(first.matches.length, 1);
+  const [match] = first.matches;
+  assert.equal(match.scriptSha256, digest(trimmed));
+  assert.equal(match.currentScriptSha256, digest(script));
+  assert.equal(match.inputs[0].currentSha256, digest('value\n20\n'));
+  assert.equal(match.inputs[0].version, digest(original));
+  assert.equal(match.report, 'matched');
+  assert.equal(match.requestId, b.core.requestId);
+  assert.doesNotMatch(JSON.stringify(first), /literal|\.rho|RHO_EVIDENCE|mean\(/);
+
+  // Changing the file and replacing the inventory together used to pass and overwrite the check.
+  const op = { operationId: 'b' };
+  await save(file, await read(a.plan.output + '/result.csv'));
+  await assert.rejects(call('artifact.check', op), e => e.error.kind === 'condition');
+  await save(b.plan.completion, await read(a.plan.completion));
+  await assert.rejects(call('artifact.check', op), e => e.error.kind === 'condition');
+  assert.equal((await call('resource.list', op)).resources[0].version, digest(table));
+  assert.deepEqual((await call('action.lookup', op)).evidence, b.evidence);
+  const exported = await call('action.export', op);
+  assert.equal(exported.files.find(f => f.role === 'output').state, 'changed');
+  assert.equal(exported.partial, true);
+  await save(file, table);
+  await save(b.plan.completion, inventory);
+  assert.equal((await call('artifact.check', op)).integrity.state, 'verified');
+  assert.deepEqual((await call('action.lookup', op)).evidence, b.evidence);
+
+  await submit('c', trimmed);
+  // Explicitly declaring the same formula with the same report cannot replace the
+  // original receipt. Duplicate matches must remain separate.
+  const second = (await call('graph.read', query)).execution;
+  assert.equal(new Set(second.matches.map(m => m.requestId)).size, 2);
+  await service.close({ stopSessions: true });
+  service = await new RhoService({ ...config, coreBinary: '/missing' }).start();
+  const seat = async (role, methods) => {
+    const file = path.join(root, role + '.json');
+    await service.agentConnection(project.id, role, file, methods);
+    const client = await CheckedClient.fromFile(file);
+    return input => client.call('graph.read', { projectId: project.id, ...input });
+  };
+  const review = await seat('audit', ['graph.read', 'action.lookup', 'resource.list']);
+  const limited = await seat('notes', ['graph.read']);
+  const result = await review(query);
+  assert.deepEqual(result.execution.matches.map(m => m.operationId).sort(), ['b', 'c']);
+  assert.equal(result.execution.producer, 'unconfirmed');
+  assert.equal((await limited(query)).execution, undefined, 'no cross-grant cache leak');
+  assert.equal((await review({ ...query, before: b.acceptedAt })).execution, undefined);
+  assert.equal((await review({ ...query, path: b.plan.completion })).execution, undefined);
+  for (const limit of ['operations', 'sourceBytes', 'operationBytes', 'matches', 'inputs']) {
+    const partial = await executionSupport(project, query.path, new Set(['result.csv', 'data.csv', 'analysis.R']), { ...executionLimits, [limit]: 0 });
+    assert.equal(partial.truncated, true, limit);
+    if (limit !== 'inputs') assert.deepEqual(partial.matches, []);
+  }
+  await save('result.csv', table + 'changed');
+  assert.deepEqual((await review(query)).execution.matches, []);
+  assert.equal(await read('count.txt'), 'xxx');
+});

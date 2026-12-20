@@ -100,10 +100,64 @@ function RecordedFigure({ group, client, snapshot, open }: Project & { group: En
 
 const checkLabels = { match: 'Checked fields agree', conflict: 'Conflicting evidence', unknown: 'Check incomplete' };
 
-function FindingComparison({ claim, groups, open }: {
+type Support = RhoOutput<'graph.read'>['execution'];
+
+function Execution({ client, projectId, path, sha, groups, open, cursor }: {
+  cursor: number; client: BrowserClient; projectId: string; path: string; sha: string; groups: Map<string, Entry[]>; open: Open;
+}) {
+  const [result, setResult] = useState<Support | null>();
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void client.call('graph.read', { projectId, mode: 'support', path }).then(
+      r => { if (live) setResult(r.execution ?? null); },
+      () => { if (live) setResult(null); });
+    return () => { live = false; };
+  }, [client, projectId, path, sha, attempt, cursor]);
+  const version = (name: string | null, recorded: string, current: string | null, label: string) => {
+    const saved = name && groups.get(name)?.find(r => r.version === recorded);
+    const title = (name ? basename(name) : label) + ' · ' + recorded.slice(0, 8);
+    return <>{saved ? <button title={recorded} onClick={() => open(saved)}>{title}</button>
+      : <span title={recorded}>{title}</span>}
+      {!current ? ' · Current version unknown' : current !== recorded
+        ? <strong data-status="conflict" title={current}> · Current {current.slice(0, 8)}</strong> : ' · Unchanged'}</>;
+  };
+  return <div className="finding-runs">
+    <strong>Checked outputs</strong>
+    {result === undefined ? <p>Looking for matching bytes…</p> : !result || result.path !== path || result.sha256 !== sha
+      ? <p data-status="unknown">Run history unavailable for this table version. <button onClick={() => { setResult(undefined); setAttempt(a => a + 1); }}>Try again</button></p>
+      : <>
+        {result.matches.length === 0 && <p>No matching output in the checked records.</p>}
+        {result.matches.map(run => <div key={run.requestId + '/' + run.output}>
+          <b title={run.requestId}>{run.operationId}</b> · Same bytes as {sha.slice(0, 8)}
+          <div>Run script · {version(run.script, run.scriptSha256, run.currentScriptSha256, 'Source')}</div>
+          {run.inputs.map(i => <div key={i.argument}>
+            {i.reportedSha256 === i.version ? 'Script reports reading' : 'Supplied input'} · {version(i.path, i.version, i.currentSha256, 'Argument ' + i.argument)}
+            {!i.reportedSha256 ? ' · Read unknown' : i.reportedSha256 !== i.version &&
+              <strong data-status="conflict"> · Reported read differs</strong>}</div>)}
+          <div>{run.runtime ? 'Script reports R ' + run.runtime.version + ' · ' + run.runtime.platform : 'Runtime unknown'}</div>
+          {run.report === 'conflict' && <strong data-status="conflict">Script report conflicts with the run record.</strong>}
+          <details><summary>Run details</summary>
+            <div>Request · {run.requestId}</div><div>Script · {run.scriptSha256}</div>
+            <div>Submitted code · {run.codeSha256}</div>
+            {run.inputs.map(i => <div key={i.argument}>Argument {i.argument} · {i.version}
+              {i.reportedSha256 && i.reportedSha256 !== i.version && <div>Reported · {i.reportedSha256}</div>}</div>)}
+            <div>Executor configuration · {run.executorConfigSha256}</div>
+            <div>Output · {run.output} · {sha}</div><div>Checked · {run.checkedAt}</div>
+          </details>
+        </div>)}
+        {result.truncated && <p data-status="unknown">Partial history. Some records or files could not be checked.</p>}
+        {!!result.matches.length && <p>Matching bytes cannot identify who wrote this copy.</p>}
+      </>}
+  </div>;
+}
+
+function FindingComparison({ claim, groups, open, client, projectId, cursor }: {
+  client: BrowserClient; projectId: string; cursor: number;
   claim: Claim; groups: Map<string, Entry[]>; open: Open;
 }) {
   const check = claim.consistency!;
+  const tableSha = claim.trace?.files.find(f => f.path === check.table)?.currentSha256;
   function version(path: string, name: string, sha = claim.trace?.files.find(f => f.path === path)?.currentSha256) {
     if (!sha) return <span>{name} · no digest</span>;
     const item = groups.get(path)?.find(v => v.version === sha);
@@ -121,6 +175,8 @@ function FindingComparison({ claim, groups, open }: {
         <td>{{ match: 'Same', conflict: 'Differs', unknown: 'Unknown' }[f.status]}</td>
       </tr>)}</tbody>
     </table>}
+    {check.table && tableSha && <Execution key={projectId + '/' + check.table + '/' + tableSha}
+      client={client} projectId={projectId} cursor={cursor} path={check.table} sha={tableSha} groups={groups} open={open} />}
     {!!check.declarations.length && <div className="finding-declarations">
       <strong>Declared filter</strong>
       {check.declarations.map(d => {
@@ -160,7 +216,7 @@ function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim
       <button onClick={() => onTrace(claim.id)}>Trace on map <Icon name="graph" size={15} /></button>
     </div>
     <p className="related-finding">{clean(claim.text)}</p>
-    {check && <FindingComparison claim={claim} groups={groups} open={setSelected} />}
+    {check && <FindingComparison claim={claim} cursor={snapshot.cursor} client={client} projectId={snapshot.project.id} groups={groups} open={setSelected} />}
     {!check && <p className="finding-caption">{!paths.length ? 'This note names no files.' : traced
       ? 'Versions traced for ' + traced + ' of ' + files.length + ' paths. Open the file list to inspect them.'
       : matched ? 'Saved copies match the bytes recorded with this note for ' + matched + ' of ' + files.length + ' paths. This does not identify the producer.'

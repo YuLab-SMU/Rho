@@ -38,3 +38,20 @@ fields and declarations. Use `fileVersions` and `consistency.notesSha256`
 to locate exact captures through authorized resource reads. Keep ambiguous
 rows and missing evidence open. Script declarations alone cannot prove which
 code ran or establish that the conclusion is sound.
+
+## Trace a checked output
+
+Use `graph.read` with `{"mode":"support","path":"results/monthly_ozone.csv"}`
+or the finding ID. With `action.lookup` and `resource.list` grants, inspect
+`execution.matches` for managed outputs with the same full SHA-256. Follow
+the request ID and compare the run script and input versions with the current
+ones. Treat missing or truncated evidence as incomplete. Several runs and
+native copies can share the same bytes. Keep the working copy's writer open.
+
+For a completed managed R run, `artifact.check` records checked output versions.
+Read `action.lookup` for the retained `evidence`. The source digest covers the
+script, while the code digest covers what Core received. An optional
+`RHO_EVIDENCE_V1` line on stdout can supply the script's own runtime and
+input read report when the checker has `action.output`. Report a conflict
+if those reads differ from the supplied versions. An argument alone leaves
+the read unknown. Never resubmit an analysis to fill in a missing record.

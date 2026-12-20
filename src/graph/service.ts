@@ -83,6 +83,7 @@ export type GraphProjectRef = PathScope & {
 };
 
 export interface LiveProjectPorts {
+  execution?: Partial<typeof import('./execution.js').executionLimits>;
   // Optional live in-memory hooks from a running RhoService; when absent (cold CLI),
   // WorkLayersService reads persisted JSON/files on disk directly without starting any process.
   readConversations?: () => Promise<GraphConversation[]>;
@@ -1142,7 +1143,7 @@ export class WorkLayersService {
     input: GraphReadInput = {},
     ports: LiveProjectPorts = {},
   ): Promise<Record<string, unknown>> {
-    const { hot, store } = await this.syncProject(project, ports);
+    const { hot, store, projection } = await this.syncProject(project, ports);
     let coldNote: ColdAnnotationThread | null = null;
     if (input.nodeId) {
       const candidateNoteId = input.nodeId.startsWith('note:')
@@ -1154,7 +1155,18 @@ export class WorkLayersService {
           : await readAnnotationThreadCold(project.root, candidateNoteId);
       }
     }
-    return hot.read(input, (q, lim) => store.searchColdTurns(q, lim), coldNote);
+    const result = hot.read(input, (q, lim) => store.searchColdTurns(q, lim), coldNote);
+    // This caller-specific overlay must never enter the shared hot graph.
+    if (ports.execution && result.mode === 'support' && !input.before) {
+      const target = input.path?.replace(/^\.\//, '') ?? (result.claim as { consistency?: { table?: string } } | null)?.consistency?.table;
+      if (target && projection.files.some(f => f.path === target)) {
+        const { executionSupport, executionLimits } = await import('./execution.js');
+        const execution = await executionSupport(project, target, new Set(projection.files.map(f => f.path)),
+          { ...executionLimits, ...ports.execution });
+        return { ...result, execution };
+      }
+    }
+    return result;
   }
 
   async projection(
