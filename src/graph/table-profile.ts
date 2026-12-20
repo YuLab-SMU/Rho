@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs/promises';
 import * as zlib from 'node:zlib';
 
@@ -33,6 +34,9 @@ export interface TableProfile {
   distinctKeys?: number;
 }
 
+// Only full, already-budgeted reads can identify an exact on-disk copy.
+const completeHashes = new WeakMap<TableProfile, string>();
+export const tableDigest = (profile: TableProfile) => completeHashes.get(profile);
 // Only compare complete, unique, same-column key sets. Keep the actual values
 // out of JSON, graph projections, model prompts and persisted claim records.
 const completeKeys = new WeakMap<TableProfile, Set<string>>();
@@ -128,6 +132,7 @@ export async function profileTabularFile(absPath: string, relPath: string): Prom
         ? { keyColumn: headers[keyIdx]!.slice(0, 48), distinctKeys: keys.size }
         : {}),
     };
+    if (exact) completeHashes.set(profile, createHash('sha256').update(data).digest('hex'));
     if (profile.keyColumn && headers[keyIdx] === profile.keyColumn && keys.size === rowCount &&
         headers.filter(h => h === profile.keyColumn).length === 1) completeKeys.set(profile, keys);
     return profile;

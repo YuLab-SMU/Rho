@@ -1,0 +1,3 @@
+/* Notes and other standalone owners can mount before any Studio layout. */
+.shell-owner { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.shell-owner > * { flex: 1; min-height: 0; }

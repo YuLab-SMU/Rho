@@ -418,6 +418,8 @@ export function reconcileNotesLedger(options: {
         return {
           path,
           kept: bound,
+          boundSha256: isHexSha256(birthSha256) ? birthSha256 : null,
+          currentSha256: isHexSha256(currentSha256) ? currentSha256 : null,
           later,
           ...(changedByStep ? { changedByStep } : {}),
         };

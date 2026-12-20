@@ -169,7 +169,8 @@
 .overview-stale-item:first-child { padding-top: 0; border-top: 0; }
 .overview-stale-copy { flex: 1 1 260px; min-width: 0; }
 .overview-stale-copy p { margin: 0 0 3px; font-size: 13px; color: var(--color-ink); line-height: 1.45; }
-.overview-stale-copy small { color: var(--color-meta); font-size: 12px; }
+.overview-stale-copy small { display: block; overflow-wrap: anywhere; color: var(--color-meta); font-size: 12px; }
+.overview-stale-copy small + small { margin-top: 3px; }
 .overview-stale-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .overview-truncated-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 9px 12px; border: 1px solid var(--color-divider); border-radius: 10px; background: var(--color-well); color: var(--color-meta); font-size: 12.5px; line-height: 1.45; }
 .overview-truncated-note > span { flex: 1 1 320px; min-width: 0; }

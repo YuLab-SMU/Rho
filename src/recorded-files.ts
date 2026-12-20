@@ -20,6 +20,8 @@ export function observations(entries: Entry[]) {
   const byPath = new Map<string, Entry[]>();
   for (const item of entries) {
     if (!Number.isFinite(observed(item)) || item.availability !== 'available') continue;
+    // A lexical view of retained bytes is not another observation of the file.
+    if ((item.provenance as { observation?: { kind?: string } }).observation?.kind === 'resource') continue;
     const path = reviewPath(item);
     const group = byPath.get(path) ?? [];
     group.push(item);

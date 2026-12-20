@@ -129,6 +129,7 @@ export interface ShellServices {
     id: string;
     text: string;
     quote?: { exact?: string };
+    fileVersions?: readonly import('./notes-meaning.js').ClaimFileVersion[];
     staleFiles: ReadonlyArray<{ path: string; boundResourceUri?: string | null; latestResourceUri?: string | null }>;
   }): void;
   // Project files currently known to the browser shell (read-only snapshot for sibling table/script lookup).

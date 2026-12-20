@@ -19,7 +19,7 @@ import {
   type WorkLayers,
   type WorkNode,
 } from '../work-layers.js';
-import type { StaleChangeAttribution, TextQuoteSelector } from '../notes-meaning.js';
+import type { ClaimFileVersion, StaleChangeAttribution, TextQuoteSelector } from '../notes-meaning.js';
 import {
   externalProjectSources,
   formatCompactPathsLine,
@@ -28,7 +28,7 @@ import {
   type ProjectPathKind,
 } from '../project-paths.js';
 import { shortHash8 } from './hash.js';
-import { verifiedKeySubset, type TableProfile, type WorkbookProfile } from './table-profile.js';
+import { tableDigest, verifiedKeySubset, type TableProfile, type WorkbookProfile } from './table-profile.js';
 import {
   buildPerspectiveSummary,
   formatPerspectiveDigestLines,
@@ -117,6 +117,7 @@ export interface ClaimSummary {
   substantiveAt: string | null;
   stale: boolean;
   staleFiles: StaleFileReport[];
+  fileVersions: ClaimFileVersion[];
   quote?: TextQuoteSelector;
 }
 
@@ -304,7 +305,16 @@ export class HotWorkGraph {
 
   claimSummary(c: Claim): ClaimSummary {
     const staleFiles: StaleFileReport[] = [];
+    const fileVersions: ClaimSummary['fileVersions'] = [];
     for (const tf of c.trace?.files ?? []) {
+      // A content match does not establish who made the file. Keep it separate
+      // from the turn's resource and only offer copies with the same encoding.
+      const kind = /\.csv$/i.test(tf.path) ? 'csv' : /\.(tab|tsv)$/i.test(tf.path) ? 'tsv' : null;
+      const matchingCopy = tf.later && kind && tf.boundSha256 && tf.currentSha256
+        ? [...this.tableProfiles.values()].find(p => p.path !== tf.path && p.kind === kind && tableDigest(p) === tf.boundSha256)
+        : undefined;
+      fileVersions.push({ path: tf.path, boundSha256: tf.boundSha256 ?? null, currentSha256: tf.currentSha256 ?? null,
+        ...(matchingCopy ? { matchingCopy: matchingCopy.path } : {}) });
       if (tf.later) {
         const latestNode = this.latestArtifactNode(tf.path);
         staleFiles.push({
@@ -327,6 +337,7 @@ export class HotWorkGraph {
       substantiveAt: isoOrNull(c.substantiveAt ?? c.trace?.written?.at),
       stale: staleFiles.length > 0,
       staleFiles,
+      fileVersions,
       ...(c.quote ? { quote: c.quote } : {}),
     };
   }

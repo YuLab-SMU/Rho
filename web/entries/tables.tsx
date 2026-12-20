@@ -180,25 +180,17 @@ function Table(props: UiViewProps) {
   }, [props.client, props.projectId]);
 
   useEffect(() => {
-    if (!tablePath || !ref?.id || !ref?.version) return;
+    const id = ref?.id, version = ref?.version;
+    if (!tablePath || !id || !version) return;
     const applyPending = () => {
-      const intent = consumeTableCompare(props.projectId, tablePath);
+      const intent = consumeTableCompare(props.projectId, tablePath, id, version);
       if (!intent) return;
-      if (intent.leftRef && !(intent.leftRef.id === ref.id && intent.leftRef.version === ref.version)) {
-        setCompareTarget({ left: intent.leftRef, label: intent.leftLabel ?? `${tablePath.split('/').at(-1)} (previous)` });
-        return;
-      }
-      if (intent.leftPath && intent.leftPath !== tablePath) {
-        void startCompareOption({ label: intent.leftLabel ?? intent.leftPath.split('/').at(-1) ?? intent.leftPath, path: intent.leftPath });
-        return;
-      }
-      if (compareOptions.length > 0) {
-        void startCompareOption(compareOptions[0]!);
-      }
+      setCompareError('');
+      setCompareTarget({ left: intent.leftRef, label: intent.leftLabel });
     };
     applyPending();
     return subscribeTableCompare(applyPending);
-  }, [props.projectId, tablePath, ref?.id, ref?.version, compareOptions, startCompareOption]);
+  }, [props.projectId, tablePath, ref?.id, ref?.version]);
 
   const onTableData = useCallback((info: { columns: string[]; entityKey: string | null; total: number; rows: Record<string, unknown>[] }) => {
     setTableData(info);
@@ -465,7 +457,7 @@ function Table(props: UiViewProps) {
             left={compareTarget.left}
             right={{ id: ref.id, version: ref.version }}
             leftLabel={compareTarget.label}
-            rightLabel={tablePath?.split('/').at(-1) ?? String(props.view.props.title ?? 'Current')}
+            rightLabel={(tablePath?.split('/').at(-1) ?? String(props.view.props.title ?? 'Current')) + ' · ' + ref.version.slice(0, 8)}
             autoRun
             onClose={() => setCompareTarget(null)}
           />

@@ -1,0 +1,10 @@
+{
+  "method": "project.tableSnapshot",
+  "inputSchema": {
+    "$ref": "shared.json#/definitions/describeInput_bfa93716"
+  },
+  "outputSchema": {
+    "$ref": "shared.json#/definitions/resource"
+  },
+  "description": "Person at this machine only. Open an exact saved CSV or TSV file as a separate lexical table snapshot. The original file, declaration and producer evidence are unchanged."
+}

@@ -23,6 +23,7 @@ import { NotebookWorkSection, useNotebookWork } from '@rho-workspace/plugin-kern
 import { SkillsWorkSection, useSkillList } from './skills-work.js';
 import { AnswerBoard } from './answer-board.js';
 import { readPreview, type Preview } from './previews.js';
+import { staleTable } from './table-compare-link.js';
 import type { ServerClaimSummary } from './use-graph-projection.js';
 import { ActionButton, easings, RollingNumber, staggerDelay } from './ui/index.js';
 import './overview.css';
@@ -305,6 +306,41 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
     )}
     {section === 'overview' && opening && <p role="status">Opening {opening}…</p>}
     {section === 'overview' && fileError && <p role="alert">{fileError}</p>}
+    {section === 'overview' && staleClaims.length > 0 && (
+      <section className="overview-stale-card" aria-label="Outdated notes">
+        <div className="overview-stale-head">
+          <strong>Notes out of sync with updated results</strong>
+          <span className="overview-stale-count">{staleClaims.length} outdated {staleClaims.length === 1 ? 'finding' : 'findings'}</span>
+        </div>
+        <ul className="overview-stale-list">
+          {staleClaims.slice(0, 3).map(claim => {
+            const changedNames = [...new Set(claim.staleFiles.map(f => f.path.split('/').at(-1) || f.path))];
+            const table = staleTable(claim, snapshot);
+            return (
+              <li key={claim.id} className="overview-stale-item">
+                <div className="overview-stale-copy">
+                  <p>{claim.text}</p>
+                  <small>Changed since written: {changedNames.join(', ')}</small>
+                  {table?.problem && <small>{table.problem}</small>}
+                </div>
+                <div className="overview-stale-actions">
+                  {onCompareStaleClaim && !table?.problem && (
+                    <button type="button" className="primary" onClick={() => onCompareStaleClaim(claim)}>
+                      {table ? 'Compare changes' : 'Open changed file'}
+                    </button>
+                  )}
+                  {onOpenNotes && (
+                    <button type="button" onClick={onOpenNotes}>
+                      Open notes
+                    </button>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    )}
     {emptyProject && browseLeads && files && files.files.length > 0 && sources ? <ProjectGuide files={files} sources={sources} text={notesText}
       onPair={openPair} onOpen={path => onPath ? onPath(path) : void open({ path })}
       preview={item => <Thumb client={client} snapshot={snapshot} item={item} modifiedAt={modified.get(item.path)} />}
@@ -321,40 +357,6 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
         onPair={openPair} onOpen={path => onPath ? onPath(path) : void open({ path })}
         preview={item => <Thumb client={client} snapshot={snapshot} item={item} modifiedAt={modified.get(item.path)} />} />}
       {files && boarded && <AnswerBoard onInspect={(conversationId, path) => setInspection({ conversationId, path })} client={client} snapshot={snapshot} files={files} notesText={notesText} onConversation={id => onAgent(id)} onPath={path => onPath?.(path)} onExplore={onExplore} onConsole={turn => onConsole ? onConsole(turn) : onSection('console')} onGraph={() => onSection('graph')} />}
-      {!boarded && staleClaims.length > 0 && (
-        <section className="overview-stale-card" aria-label="Outdated notes">
-          <div className="overview-stale-head">
-            <strong>Notes out of sync with updated results</strong>
-            <span className="overview-stale-count">{staleClaims.length} outdated {staleClaims.length === 1 ? 'finding' : 'findings'}</span>
-          </div>
-          <ul className="overview-stale-list">
-            {staleClaims.slice(0, 3).map(claim => {
-              const changedNames = [...new Set(claim.staleFiles.map(f => f.path.split('/').at(-1) || f.path))];
-              const hasCsv = claim.staleFiles.some(f => /\.(csv|tsv)$/i.test(f.path));
-              return (
-                <li key={claim.id} className="overview-stale-item">
-                  <div className="overview-stale-copy">
-                    <p>{claim.text}</p>
-                    <small>Changed since written: {changedNames.join(', ')}</small>
-                  </div>
-                  <div className="overview-stale-actions">
-                    {onCompareStaleClaim && (
-                      <button type="button" className="primary" onClick={() => onCompareStaleClaim(claim)}>
-                        {hasCsv ? 'Compare changes' : 'Open changed file'}
-                      </button>
-                    )}
-                    {onOpenNotes && (
-                      <button type="button" onClick={onOpenNotes}>
-                        Open notes
-                      </button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
       <div className={'project-columns' + (side ? '' : ' single')}>
         <div className="project-primary">
           {/* What was done over time: the Agents' conversations and the person's cells and commands. */}

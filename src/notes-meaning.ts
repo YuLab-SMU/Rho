@@ -518,6 +518,13 @@ export interface StaleChangeAttribution {
   verb: string;
   basis: string;
 }
+export interface ClaimFileVersion {
+  path: string;
+  boundSha256: string | null;
+  currentSha256: string | null;
+  matchingCopy?: string;
+}
+
 export interface Trace {
   written: { at: number; turn: string; conversationId: string; version: number; of: number } | null;
   // Substantive birth/update time from dual-hash ledger (immutable across typo/formatting edits).
@@ -525,6 +532,8 @@ export interface Trace {
   files: Array<{
     path: string;
     kept: KeptVersion | null;
+    boundSha256?: string | null;
+    currentSha256?: string | null;
     later: false | 'kept' | 'written' | 'unverified';
     changedByStep?: StaleChangeAttribution | null;
   }>;

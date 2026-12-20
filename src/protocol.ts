@@ -86,6 +86,7 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
   'project.runs': obj({ ...project, limit: { type: 'integer', minimum: 1, maximum: 50 } }, ['projectId']),
   'project.work.read': obj({ ...project, limit: { type: 'integer', minimum: 1, maximum: 8 } }, ['projectId']),
   'project.graph.read': obj(project),
+  'project.tableSnapshot': obj({ ...project, resource: ref }),
   'graph.read': obj({
     ...project,
     mode: { type: 'string', enum: ['overview', 'node', 'support', 'search'] },
@@ -557,6 +558,7 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
     replies: array(response({ annotationId: text, version: positive, messageId: text }, ['annotationId', 'version'])),
     continuity: response({ openStickyNotes: integer, pendingManagedOps: integer, sessionNotesRecorded: { type: 'boolean' } }, ['openStickyNotes', 'pendingManagedOps', 'sessionNotesRecorded']),
   }, ['path', 'sessionId', 'action', 'version', 'lines', 'savedToDisk', 'bufferDirty']),
+  'project.tableSnapshot': resourceSchema,
   'project.graph.read': response({
     revision: text,
     turns: array(record),
@@ -783,6 +785,7 @@ export const descriptions = {
   'session.instructions': 'Person at this machine or operator only: read a prompt for the person\'s own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.',
   'conversation.read': 'Read a conversation started in Rho: the person\'s messages, the Agent\'s visible text and tool steps, and how each message ended. Reading starts and resumes nothing.',
   'project.work.read': 'Person at this machine only: read linked Agent sessions, retained native activity identities, current referenced files and the shared notes document. Source cursors and resource versions remain independent. Does not start an Agent, collector or Host.',
+  'project.tableSnapshot': 'Person at this machine only. Open an exact saved CSV or TSV file as a separate lexical table snapshot. The original file, declaration and producer evidence are unchanged.',
   'project.graph.read': 'Person at this machine only: read the unified server-computed work graph projection across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.',
   'graph.read': 'Read the project\'s layered work graph across Rho conversations, external Claude Code/Codex/ACP sessions, Notebook cells, terminal commands, static script lineage and project-notes.md claims: overview (lines, flows, stale claims, open to-dos), node (drill-down with cursor pagination), support (backward multi-hop provenance and staleness attribution for a claimId or path), or search (Chinese/English/symbol BM25 + substring index). Starts no runtime.',
   'graph.digest': 'Read the bounded cold `<rho_work_state_digest>` orientation summary for this project (active work lines, open sticky notes, unconfirmed managed operations, derived-table cohort subset warnings, and multi-workbook manifests). Starts no runtime.',

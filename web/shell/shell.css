@@ -76,7 +76,7 @@
 .shell-header-slot .rho-chart-meta,
 .shell-header-slot .ov-bar-lead { order: -10; margin-right: auto; }
 .shell-header-slot.shell-header-narrow { justify-content: flex-end; margin-left: 0; padding: 4px 10px; }
-.shell-panel, .shell-view, .shell-owner { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
+.shell-panel, .shell-view { display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
 /* A dragged tab: where it would go is drawn before it is dropped. */
 .shell-body { position: relative; display: flex; flex-direction: column; flex: 1; min-height: 0; min-width: 0; }
 .shell-tab[data-dragging], .shell-group[data-dragging] > :is(.shell-tabbar, .shell-body) { opacity: 0.45; }
@@ -126,8 +126,6 @@
 .floating-menu.add-into { width: 360px; }
 @media (prefers-reduced-motion: reduce) { .shell-drop-preview { transition: none; } }
 .shell-panel { overflow: hidden; }
-.shell-owner { position: relative; }
-.shell-owner > * { flex: 1; min-height: 0; }
 .shell-source button, .shell-interruption button, .shell-digest button, .agent-column button { min-height: 28px; padding: 4px 8px; font-size: 12px; }
 .shell-quiet, .shell-link { border: 0; background: transparent; color: var(--color-muted); padding: 3px 6px; }
 .shell-link { color: var(--color-accent); }

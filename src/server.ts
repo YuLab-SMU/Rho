@@ -1636,6 +1636,20 @@ export class RhoService {
     if (method === 'capture.export') {
       return handleCaptureExport(this.url, p, principal, b);
     }
+    if (method === 'project.tableSnapshot') {
+      requireThat(principal.id === localBrowserId, 'scope', 'Only the local browser can open a saved file as a table.');
+      const files = owners.need('files');
+      owners.need('tables');
+      const { r, data } = await files.bytes(b.resource);
+      const relative = r.provenance.originalPath;
+      requireThat(r.kind === 'file' && r.availability === 'available' && r.provenance.source === 'captured-observation'
+        && typeof relative === 'string' && /\.(csv|tsv|tab)$/i.test(relative), 'invalid', 'Select an available CSV or TSV file capture.');
+      const maximum = Math.min(files.limits.maxFileBytes, files.limits.maxCsvSnapshotBytes);
+      const declaration = this.plugins.need('tables').lexicalCsvDeclaration(data, relative, maximum);
+      const result = await files.captureBytes(data, declaration, { kind: 'resource', resource: b.resource }, r.version);
+      await this.emit(p, 'resource.changed', result.id);
+      return result;
+    }
     if (method === 'resource.capture') {
       const files = owners.need('files');
       let result;

@@ -105,7 +105,8 @@ function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim
   const files = paths.map(path => {
     const trace = claim.trace?.files.find(file => file.path === path);
     const versions = groups.get(path) ?? [];
-    return { path, trace, versions };
+    const match = versions.find(item => item.version === trace?.boundSha256);
+    return { path, trace, versions, match };
   });
   const pairs = files.filter(f => f.versions.length > 1 && observed(f.versions[0]) > observed(f.versions[1]));
   const json = pairs.filter(f => /\.json$/i.test(f.path))
@@ -116,6 +117,7 @@ function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim
   const assignment = literalAssignment(clean(claim.text));
   const delimited = files.filter(f => f.versions.length && /\.(csv|tsv)$/i.test(f.path));
   const traced = files.filter(f => f.trace?.kept).length;
+  const matched = files.filter(f => f.match).length;
   return <div className="finding-evidence" tabIndex={-1} role="region" aria-label="File history">
     <div className="findings-heading"><h2>File history</h2>
       <button onClick={() => onTrace(claim.id)}>Trace on map <Icon name="graph" size={15} /></button>
@@ -123,6 +125,7 @@ function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim
     <p className="related-finding">{clean(claim.text)}</p>
     <p className="finding-caption">{!paths.length ? 'This note names no files.' : traced
       ? 'Versions traced for ' + traced + ' of ' + files.length + ' paths. Open the file list to inspect them.'
+      : matched ? 'Saved copies match the bytes recorded with this note for ' + matched + ' of ' + files.length + ' paths. This does not identify the producer.'
       : 'No exact version traced to this note. Captures are grouped by file path.'}</p>
     {assignment && !!delimited.length && <ColumnCheck client={client} projectId={snapshot.project.id}
       field={assignment.field} value={assignment.value} entries={delimited.map(f => f.versions)} open={setSelected} />}
@@ -131,14 +134,15 @@ function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim
     {figure && <RecordedFigure key={figure.path} group={figure.versions.length > 1 && observed(figure.versions[0]) === observed(figure.versions[1]) ? figure.versions.slice(0, 1) : figure.versions} client={client} snapshot={snapshot} open={setSelected} />}
     {files.length > 0 && <details className="finding-files" open={!chosen && !figure}>
       <summary>{files.length === 1 ? 'File named in the notes' : files.length + ' files named in the notes'}</summary>
-      {files.map(({ path, trace, versions }) => {
+      {files.map(({ path, trace, versions, match }) => {
         const ref = trace?.kept?.resource;
         const tracedItem = ref && snapshot.resources.find(item => item.id === ref.id && item.version === ref.version);
         return <div key={path}>
           <strong>{path}</strong>
           {trace?.later && <span>{trace.later === 'unverified' ? 'Unverified' : 'Changed later'}</span>}
           {tracedItem && <button onClick={() => setSelected(tracedItem)}>Open traced version · {tracedItem.version.slice(0, 8)}</button>}
-          {versions.slice(0, 2).filter(item => item.id !== tracedItem?.id || item.version !== tracedItem.version)
+          {match && match.version !== tracedItem?.version && <button onClick={() => setSelected(match)}>Open matching version · {match.version.slice(0, 8)}</button>}
+          {versions.slice(0, 2).filter(item => item.version !== tracedItem?.version && item.version !== match?.version)
             .map(item => <button key={item.version} onClick={() => setSelected(item)} className="open-capture">
               Open saved version <span>{date(item)} · {item.version.slice(0, 8)}</span>
             </button>)}

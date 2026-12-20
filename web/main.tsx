@@ -35,7 +35,7 @@ import { pluginPresentation } from '../src/plugin-presentation.js';
 import { ProjectList, ProjectSwitcher, listedProjects, useProjectStates } from './project-list.js';
 import { isDocumentImeCancelBlocked, isImeComposing, shortcut, useImeGuard } from './platform.js';
 import { ShellContext, shellServices } from './shell-services.js';
-import { parseResourceUri, requestTableCompare } from './table-compare-link.js';
+import { comparisonSource, staleTable, requestTableCompare } from './table-compare-link.js';
 import type { FigureAsk, FigureTableDataset } from '@rho-workspace/plugin-figures/ui';
 import { ActionButton, AnchoredPopover, easings, HoldButton, RollingNumber, springs } from './ui/index.js';
 import { initTheme, themeModes, themePresets, useTheme } from './theme.js';
@@ -575,6 +575,7 @@ function App() {
       } else if (request === fileNavigation.current && current.current?.id === snapshot.project.id) {
         setNotice('');
         layout(placed.compositionId, placed);
+        return placed;
       }
     },
       error => {
@@ -1181,44 +1182,43 @@ function App() {
     }, error => setNotice(dataset.label + ' · ' + (error instanceof Error ? error.message : 'The linked table could not be opened.')));
   };
   const compareStaleClaimRef = useRef<NonNullable<Parameters<typeof shellServices>[6]>>(() => undefined);
-  compareStaleClaimRef.current = claim => {
-    const activeSnapshot = shellNow.current.snapshot;
-    if (!activeSnapshot) return;
-    const csvFile = claim.staleFiles.find(f => tablePath(f.path)) ?? claim.staleFiles[0];
-    if (!csvFile) return;
-    if (!tablePath(csvFile.path)) {
-      linked.current(csvFile.path);
+  compareStaleClaimRef.current = async claim => {
+    const active = shellNow.current.snapshot;
+    if (!active) return;
+    const pair = staleTable(claim, active);
+    if (!pair) {
+      const first = claim.staleFiles[0];
+      if (first) linked.current(first.path);
       return;
     }
-    const boundRef = parseResourceUri(csvFile.boundResourceUri);
-    const latestRef = parseResourceUri(csvFile.latestResourceUri);
-    const sameRef = boundRef && latestRef && boundRef.id === latestRef.id && boundRef.version === latestRef.version;
-    const origOf = (r: any) => (r.provenance as { originalPath?: string } | undefined)?.originalPath ?? r.path;
-    const samePathTables = activeSnapshot.resources.filter(r => r.kind === 'table' && origOf(r) === csvFile.path);
-    const newestSamePath = samePathTables.at(-1);
-    const earlierRes = !sameRef && boundRef && (!newestSamePath || boundRef.version !== newestSamePath.version)
-      ? boundRef
-      : samePathTables.length > 1
-        ? samePathTables.find(r => r.version !== (latestRef?.version ?? newestSamePath?.version))
-        : undefined;
-    const folder = csvFile.path.includes('/') ? csvFile.path.slice(0, csvFile.path.lastIndexOf('/')) : '';
-    const siblingCsv = !earlierRes
-      ? shellNow.current.files
-          .filter(f => tablePath(f.path) && f.path !== csvFile.path)
-          .sort((a, b) => {
-            const aSame = folder && a.path.startsWith(folder + '/') ? 0 : 1;
-            const bSame = folder && b.path.startsWith(folder + '/') ? 0 : 1;
-            return aSame - bSame || a.path.localeCompare(b.path);
-          })[0]
-      : undefined;
-    requestTableCompare({
-      projectId: activeSnapshot.project.id,
-      targetPath: csvFile.path,
-      ...(earlierRes ? { leftRef: { id: earlierRes.id, version: earlierRes.version }, leftLabel: `${csvFile.path.split('/').at(-1)} (earlier)` } : {}),
-      ...(!earlierRes && siblingCsv ? { leftPath: siblingCsv.path, leftLabel: siblingCsv.path.split('/').at(-1) ?? siblingCsv.path } : {}),
-    });
-    if (typeof window !== 'undefined' && window.innerWidth < 1320) showNotes(false);
-    linked.current(csvFile.path);
+    const projectId = active.project.id;
+    if (!pair.source) { setNotice(pair.problem, projectId); return; }
+    const { path, before, after, source } = pair;
+    const here = studioOpen ? composition?.compositionId ?? compositionId : '';
+    const workspace = here && !processConversation(here) ? here : sharedWorkspace();
+    const navigation = ++fileNavigation.current;
+    try {
+      // Recheck disk bytes at capture, even if the project already has a view
+      // of this path. A stale card must not open a different pair of versions.
+      const right = await client.call('agent.activity.capture', { projectId, path, expectedDigest: after });
+      const left = await comparisonSource(client, projectId, source, before);
+      if (navigation !== fileNavigation.current || current.current?.id !== projectId) return;
+      if (left.version !== before || right.version !== after || left.kind !== 'table' || right.kind !== 'table') {
+        setNotice('The table versions changed. Refresh the notes and try again.', projectId);
+        return;
+      }
+      if (window.innerWidth < 1320) showNotes(false);
+      const placed = await openIn(workspace, { id: right.id, version: right.version, kind: right.kind, path });
+      if (placed) requestTableCompare({
+        projectId, targetPath: path, rightRef: { id: right.id, version: right.version },
+        leftRef: { id: left.id, version: left.version },
+        leftLabel: (typeof source === 'string' ? source : path).split('/').at(-1) + ' · ' + before.slice(0, 8),
+      });
+    } catch (error) {
+      if (navigation === fileNavigation.current && current.current?.id === projectId) {
+        setNotice('Comparison unavailable. ' + (error instanceof Error ? error.message : 'Check the saved versions and try again.'), projectId);
+      }
+    }
   };
   const shell = useMemo(() => shellServices(client, () => shellNow.current, path => linked.current(path), (id, anchor) => reviewNavigation.current(id, anchor), ask => askFigure.current(ask), dataset => openFigureTable.current(dataset), claim => compareStaleClaimRef.current(claim),
     link ? undefined : (id, message) => draftAgent.current(id, message)), [client, link]);
@@ -1436,7 +1436,7 @@ function App() {
   }, [studioOpen, composition, snapshot, openView]);
   const studioTools: StudioTools = {
     files, remote, openRemote: remote.enabled ? showRemoteFiles : undefined,
-    openServerFile: remote.enabled && connection.principalId === 'browser:local' ? target => openIn(sharedWorkspace(), target) : undefined,
+    openServerFile: remote.enabled && connection.principalId === 'browser:local' ? async target => { await openIn(sharedWorkspace(), target); } : undefined,
     manageServers: arrangeable && sessions ? () => sessionViewOnPage(sharedWorkspace(), 'servers') : undefined,
     sources, filesFilter, setFilesFilter, openText: request => project && setTableText({ ...request, projectId: project.id }), open: target => openIn(sharedWorkspace(), target), conversation: openConversation, consoleTurn, activePath: activeStudioPath };
   // The tasks are on screen beside the panel: the sidebar is, and it shows this project.

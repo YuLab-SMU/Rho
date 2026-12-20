@@ -1,13 +1,50 @@
+import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
+import type { ShellServices } from '../src/ui-contract.js';
+import { fileRef, reviewPath, type Entry, type Ref } from '../src/recorded-files.js';
+import { tablePath } from './sources.js';
+
 export interface TableCompareIntent {
   projectId: string;
   targetPath: string;
-  leftRef?: { id: string; version: string };
-  leftPath?: string;
-  leftLabel?: string;
+  rightRef: Ref;
+  leftRef: Ref;
+  leftLabel: string;
   seq: number;
 }
 
-const COMPARE_CHANNEL_NAME = 'rho.table-compare.v1';
+type StaleClaim = Parameters<NonNullable<ShellServices['compareStaleClaim']>>[0];
+
+export function staleTable(claim: StaleClaim, snapshot: WorkspaceSnapshot) {
+  const file = claim.staleFiles.find(f => tablePath(f.path));
+  if (!file) return null;
+  const path = file.path;
+  const versions = claim.fileVersions?.find(f => f.path === path);
+  const before = versions?.boundSha256, after = versions?.currentSha256;
+  if (!after) return { path, problem: 'The current table could not be verified. Check the file and try again.' };
+  if (!before || before === after) return { path, problem: 'No distinct earlier table could be verified.' };
+
+  // Prefer the recorded declaration. A matching capture proves content only.
+  const bound = parseResourceUri(file.boundResourceUri);
+  const matches = snapshot.resources.filter(r => {
+    if (r.availability !== 'available' || reviewPath(r) !== path || r.version !== before) return false;
+    const origin = (r.provenance as { source?: string }).source;
+    // A live registration would recheck the already overwritten source.
+    return (r.kind === 'table' && r.path !== path) || (r.kind === 'file' && origin === 'captured-observation');
+  });
+  const saved = matches.find(r => r.id === bound?.id && r.version === bound.version)
+    ?? matches.find(r => r.kind === 'table') ?? matches[0];
+  const source = saved ?? versions?.matchingCopy;
+  if (!source) return { path, problem: 'No matching earlier table is available. Open Graph to inspect the file history.' };
+  return { path, before, after, source };
+}
+
+export async function comparisonSource(client: BrowserClient, projectId: string, source: Entry | string, expectedDigest: string) {
+  if (typeof source === 'string') return client.call('agent.activity.capture', { projectId, path: source, expectedDigest });
+  if (source.kind === 'table') return source;
+  return client.call('project.tableSnapshot', { projectId, resource: fileRef(source) });
+}
+
+const COMPARE_CHANNEL_NAME = 'rho.table-compare.v2';
 const windowToken = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
   ? crypto.randomUUID()
   : Math.random().toString(36).slice(2);
@@ -52,9 +89,10 @@ export function peekTableCompare(projectId: string, targetPath: string): TableCo
   return pending;
 }
 
-export function consumeTableCompare(projectId: string, targetPath: string): TableCompareIntent | null {
+export function consumeTableCompare(projectId: string, targetPath: string, id: string, version: string): TableCompareIntent | null {
   const match = peekTableCompare(projectId, targetPath);
-  if (match) pending = null;
+  if (!match?.leftRef || match.rightRef?.id !== id || match.rightRef.version !== version || match.leftRef.version === version) return null;
+  pending = null;
   return match;
 }
 

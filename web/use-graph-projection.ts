@@ -20,6 +20,7 @@ export interface ServerClaimSummary {
   writtenStepId: string | null;
   substantiveAt: string | null;
   stale: boolean;
+  fileVersions?: import('../src/notes-meaning.js').ClaimFileVersion[];
   staleFiles: Array<{
     path: string;
     reason: 'kept' | 'written' | 'unverified';

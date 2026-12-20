@@ -7,6 +7,7 @@ import { resourceIcon } from '../project.js';
 import { registry } from '../registry.js';
 import { ShellContext } from '../shell-services.js';
 import { selectionScope } from '../../src/shell-layout.js';
+import './owner.css';
 
 export interface OwnerParams {
   view: ViewDescription; snapshot: WorkspaceSnapshot; client: BrowserClient; principalId?: string;

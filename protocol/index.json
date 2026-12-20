@@ -849,6 +849,12 @@
       "bytes": 1393,
       "sha256": "b87eaccf8c2124185a15d27dad9c879b4547dd57ba9edae54c80738bf0c5bf19"
     },
+    "project.tableSnapshot": {
+      "summary": "Person at this machine only. Open an exact saved CSV or TSV file as a separate lexical table snapshot. The original file, declaration and producer evidence are unchanged.",
+      "path": "operations/project.tableSnapshot.json",
+      "bytes": 390,
+      "sha256": "47c5fb3f670c5dae5e29773b2322a55b352cfcc7bf451de810b203ef1c3dd9b7"
+    },
     "project.work.read": {
       "summary": "Person at this machine only: read linked Agent sessions, retained native activity identities, current referenced files and the shared notes document. Source cursors and resource versions remain independent. Does not start an Agent, collector or Host.",
       "path": "operations/project.work.read.json",

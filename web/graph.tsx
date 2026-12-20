@@ -247,6 +247,9 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
         // Reset stale flags to server ledger truth, then apply exact staleFiles & changedByStep
         for (const tf of c.trace.files) {
           tf.later = false;
+          const versions = srv.fileVersions?.find(f => f.path === tf.path);
+          tf.boundSha256 = versions?.boundSha256 ?? null;
+          tf.currentSha256 = versions?.currentSha256 ?? null;
           delete tf.changedByStep;
         }
         for (const sf of srv.staleFiles ?? []) {
