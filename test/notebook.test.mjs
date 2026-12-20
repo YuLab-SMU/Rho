@@ -315,3 +315,73 @@ test('starting and choosing sessions opens their own notebook and language witho
   assert.equal(read.sessions.find(s => s.notebook === notebook).cells, 0);
   assert.equal((await call('composition.read', { compositionId: 'workspace' })).views.filter(v => v.component === 'rho.notebook').length, 2);
 });
+
+test('Sessions opens the original notebook even when another view owns the suggested ID', async t => {
+  const { launchCaptureBrowser } = await import('../dist/capture/browser.js');
+  let browser;
+  try { ({ browser } = await launchCaptureBrowser()); }
+  catch { return t.skip('No local Chromium/Chrome binary available'); }
+  t.after(() => browser.close());
+  for (const [label, book, local] of [
+    ['existing tab', 'study:a', true],
+    ['other workspace', 'study:a', false],
+    ['project notebook', null, false],
+    ['occupied group', 'group', false],
+    ['long name', 'n'.repeat(64), false],
+  ]) await t.test(label, async t => {
+    const { service, admin, p, call } = await setup(t);
+    const first = book ? 'study.a' : 'project', firstId = 'notebook-' + first;
+    const title = book ? 'Batch B' : 'Project notebook';
+    const view = (id, notebook, name) => ({ id, kind: 'view', component: 'rho.notebook', version: '1',
+      props: { title: name, ...(notebook ? { notebook } : {}), form: 'notebook' }, bindings: {} });
+    const sessions = { id: 'sessions', kind: 'view', component: 'rho.sessions', version: '1', props: { title: 'Sessions' }, bindings: {} };
+    const rootId = book === 'group' ? 'notebook-group' : 'group';
+    const add = (compositionId, views) => admin.call('composition.apply', { projectId: p.id, compositionId, expectedVersion: 0,
+      changeId: 'seed-' + compositionId, operations: [{ op: 'replace', rootId,
+        nodes: [{ id: rootId, kind: 'group', children: views.map(v => v.id) }, ...views] }] });
+    const second = view('second', book, title);
+    await add('workspace', [view(firstId, first, 'Batch A'), ...(local ? [second] : []), sessions]);
+    if (!local && book) await add('elsewhere', [second]);
+    const start = (notebook, label) => call('kernel.run', { ...(notebook ? { notebook } : {}), language: 'python',
+      code: 'session_label = "Batch ' + label + '"', changeId: 'start-' + label, waitMs: 15000 });
+    const a = await start(first, 'A'), b = await start(book, 'B');
+    assert.notEqual(a.session.sessionId, b.session.sessionId);
+    const page = await browser.newPage({ viewport: { width: 1120, height: 760 }, reducedMotion: 'reduce' });
+    t.after(() => page.close());
+    page.setDefaultTimeout(9000);
+    const tab = name => page.getByRole('tab', { name, exact: true });
+    const input = page.getByRole('textbox', { name: /New Python cell/ });
+    const choose = async name => {
+      await tab('Sessions').click();
+      await page.getByRole('region', { name: 'Python session of ' + name, exact: true })
+        .getByRole('button', { name: 'Open notebook', exact: true }).click();
+      await page.getByRole('tab', { name, exact: true, selected: true }).waitFor();
+      await input.waitFor();
+    };
+    await page.goto(service.url + '/#project=' + p.id + '&page=studio&workspace=workspace&panel=none');
+    await tab('Batch A').click();
+    await input.fill('# 留给 A');
+    await choose(title);
+    await input.fill('print(session_label)');
+    await choose('Batch A');
+    assert.match(await input.textContent(), /留给 A/);
+    await choose(title);
+    assert.equal((await input.textContent()).trim(), 'print(session_label)');
+    assert.equal((await call('kernel.read')).cells.length, 2, 'choosing a session runs no code');
+    await page.locator('.nb-composer:visible').getByRole('button', { name: 'Run', exact: true }).click();
+    await page.locator('.nb-out.stdout:visible').filter({ hasText: 'Batch B' }).waitFor();
+    const { cells } = await call('kernel.read');
+    assert.equal(cells.length, 3);
+    const last = cells.at(-1);
+    assert.equal(last.notebook ?? null, book);
+    assert.equal(last.sessionId, b.session.sessionId);
+    assert.equal(last.outputs[0].text.trim(), 'Batch B');
+    const { views } = await call('composition.read', { compositionId: 'workspace' });
+    const books = views.filter(v => v.component === 'rho.notebook');
+    assert.equal(books.length, 2);
+    assert.equal(books.find(v => v.id === firstId).props.notebook, first);
+    const target = books.find(v => v.id !== firstId);
+    assert.equal(target.props.notebook ?? null, book);
+    if (local) assert.equal(target.id, second.id);
+  });
+});

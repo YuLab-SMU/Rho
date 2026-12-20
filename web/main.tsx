@@ -531,7 +531,7 @@ function App() {
     const put = notebook === null ? addProjectNotebook(client!, snapshot.project.id, page)
       : addNewNotebook(client!, snapshot.project.id, page, undefined, { notebook, title: notebookNames(snapshot.compositions)[notebook] });
     put.then(id => {
-      const destination = language ? { compositionId: page, viewId: id, existing: true, sessionLanguage: language } : id;
+      const destination = { compositionId: page, viewId: id, existing: true, sessionNotebook: notebook, sessionLanguage: language };
       layout(page, destination);
     }, error => setNotice('The Notebook could not be opened. ' + (error instanceof Error ? error.message : '')));
   }

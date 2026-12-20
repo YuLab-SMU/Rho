@@ -52,7 +52,7 @@ export const workspaceLimits = { minSplitPx: 640, readingColumnPx: 260 };
 // The workspace shell: the owner's composition tree drawn as
 // splits and tab groups, owner views mounted within the rendering budget, and a slot for
 // what Rho adds above the work. It decides nothing about attention; useLive does.
-export function Workspace({ composition: recorded, snapshot, client, onAbout, contextTarget, principalId, onShowContext, feedbackContextActive, openView, onCommands, agentTarget, onShowAgent, presence, presences, onPersonMoved, onConversation, onExplore, onObject, empty, prepared: given, onPrepare, following = false, arrange = true, addView, windowMode = 'primary', windowId: givenWindowId = null, initialWindowViews = null, onDockAllComplete, onWindowCoordinator, onRoutedAction, onWindowLayoutChanged }: { addView?: (into: string) => ReactNode; onConversation?: (id: string) => void; onExplore?: (path: string, language: Language) => void; onObject?: (language: Language, name: string, notebook?: string) => void; empty?: ReactNode; prepared?: Prepared | null; onPrepare?: (prepared: Prepared | null) => void; following?: boolean; arrange?: boolean; presence?: { viewId: string; label: string; verb: string; live: boolean; markName?: string; agentName?: string; warn?: boolean } | null; presences?: readonly ViewAgentPresence[]; onPersonMoved?: () => void; onCommands?: (group: CommandGroup | null) => void; composition: CompositionSummary; snapshot: WorkspaceSnapshot; client: BrowserClient; onAbout: (pluginId: string) => void; contextTarget: HTMLElement | null; principalId?: string; onShowContext: () => void; feedbackContextActive: boolean; mapChipTarget?: HTMLElement | null; openView?: string | (FilePlacement & { sessionLanguage?: Language }); agentTarget?: HTMLElement | null; onShowAgent?: () => void; windowMode?: WindowRole; windowId?: string | null; initialWindowViews?: readonly string[] | null; onDockAllComplete?: () => void; onWindowCoordinator?: (coordinator: WindowCoordinator | null) => void; onRoutedAction?: (action: RoutedAction) => void; onWindowLayoutChanged?: (key: string) => void }) {
+export function Workspace({ composition: recorded, snapshot, client, onAbout, contextTarget, principalId, onShowContext, feedbackContextActive, openView, onCommands, agentTarget, onShowAgent, presence, presences, onPersonMoved, onConversation, onExplore, onObject, empty, prepared: given, onPrepare, following = false, arrange = true, addView, windowMode = 'primary', windowId: givenWindowId = null, initialWindowViews = null, onDockAllComplete, onWindowCoordinator, onRoutedAction, onWindowLayoutChanged }: { addView?: (into: string) => ReactNode; onConversation?: (id: string) => void; onExplore?: (path: string, language: Language) => void; onObject?: (language: Language, name: string, notebook?: string) => void; empty?: ReactNode; prepared?: Prepared | null; onPrepare?: (prepared: Prepared | null) => void; following?: boolean; arrange?: boolean; presence?: { viewId: string; label: string; verb: string; live: boolean; markName?: string; agentName?: string; warn?: boolean } | null; presences?: readonly ViewAgentPresence[]; onPersonMoved?: () => void; onCommands?: (group: CommandGroup | null) => void; composition: CompositionSummary; snapshot: WorkspaceSnapshot; client: BrowserClient; onAbout: (pluginId: string) => void; contextTarget: HTMLElement | null; principalId?: string; onShowContext: () => void; feedbackContextActive: boolean; mapChipTarget?: HTMLElement | null; openView?: string | (FilePlacement & { sessionNotebook?: string | null; sessionLanguage?: Language }); agentTarget?: HTMLElement | null; onShowAgent?: () => void; windowMode?: WindowRole; windowId?: string | null; initialWindowViews?: readonly string[] | null; onDockAllComplete?: () => void; onWindowCoordinator?: (coordinator: WindowCoordinator | null) => void; onRoutedAction?: (action: RoutedAction) => void; onWindowLayoutChanged?: (key: string) => void }) {
   // A conversation's Studio: its files' views show their versions, and a replay arranges nothing.
   const process = useProcess();
   const live = useLive(snapshot, recorded, client, principalId, !!process), layout = process?.flow ? recorded : live.layout;
@@ -196,10 +196,17 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     bring(live.active);
   }, [live.active, root]);
   const [sessionTarget, setSessionTarget] = useState<WorkspaceViews['sessionTarget']>(null);
-  function selectSession(id: string, language: Language) {
-    const request = { viewId: id, language, taken: () => setSessionTarget(value => value === request ? null : value) };
+  function selectSession(id: string, notebook: string | null, language?: Language) {
+    const view = byId.get(id);
+    if (view?.component !== notebookComponent || notebookOf(view) !== notebook) {
+      setLayoutProblem('This view changed. Open the notebook again from Sessions.');
+      return false;
+    }
+    if (!language) return true;
+    const request = { viewId: id, notebook, language, taken: () => setSessionTarget(value => value === request ? null : value) };
     setSessionTarget(request);
     setLastNotebook(id);
+    return true;
   }
   const brought = useRef<string | FilePlacement>('');
   // Following the Agent only changes what is shown; a view the person opens is also held, so a
@@ -211,7 +218,10 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     if (!byId.has(id)) return;
     if (typeof openView !== 'string') {
       if (openView.compositionId !== layout.compositionId || !peersVersion) return;
-      if (openView.sessionLanguage) selectSession(id, openView.sessionLanguage);
+      if (openView.sessionNotebook !== undefined && !selectSession(id, openView.sessionNotebook, openView.sessionLanguage)) {
+        brought.current = openView;
+        return;
+      }
       // Each click is a distinct request, including a repeat after switching tabs. Only the
       // window that actually placed a new file should acquire an exclusive companion lease.
       if (!order.includes(id)) {
@@ -332,8 +342,21 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   // A value of a live session opens as a view of its own on the person's page, beside the
   // Notebook; from a conversation's Studio it opens on the person's workspace, through onObject.
   // A new view is shown once the page's layout has it.
-  const [opening, setOpening] = useState<string | null>(null);
-  useEffect(() => { if (opening && byId.has(opening)) { setOpening(null); show(opening); } }, [opening, byId]);
+  const [opening, setOpening] = useState<string | { id: string; notebook: string | null; language?: Language } | null>(null);
+  useLayoutEffect(() => {
+    if (!opening) return;
+    const id = typeof opening === 'string' ? opening : opening.id;
+    if (!byId.has(id)) return;
+    setOpening(null);
+    if (typeof opening !== 'string') {
+      if (!selectSession(id, opening.notebook, opening.language)) return;
+      if (opening.language) {
+        if (windowMode === 'companion' && !order.includes(id)) setOwnedViews(prev => [...new Set([...prev, id])]);
+        if (leasedElsewhere.has(id)) setSharedViews(prev => [...new Set([...prev, id])]);
+      }
+    }
+    show(id);
+  }, [opening, byId]);
   function openObject(language: Language, name: string, notebook?: string) {
     if (process) { onObject?.(language, name, notebook); return; }
     if (windowMode === 'companion' && coordinatorRef.current?.routeActionToPrimary({ type: 'open-object', language, name, notebook })) return;
@@ -372,13 +395,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     const view = matches.find(v => v.id === focused) ?? matches.find(v => order.includes(v.id)) ?? matches[0];
     function reveal(id: string) {
       onPersonMoved?.();
-      if (language) {
-        selectSession(id, language);
-        if (windowMode === 'companion' && !order.includes(id)) setOwnedViews(prev => [...new Set([...prev, id])]);
-        if (leasedElsewhere.has(id)) setSharedViews(prev => [...new Set([...prev, id])]);
-      }
-      if (byId.has(id)) show(id);
-      else setOpening(id);
+      setOpening({ id, notebook, language });
     }
     if (view) { reveal(view.id); return; }
     setLayoutProblem('');

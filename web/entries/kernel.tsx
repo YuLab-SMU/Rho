@@ -27,7 +27,8 @@ function Notebook({ viewId, view, client, snapshot, headerTarget, shell }: UiVie
   // On the person's own page the Notebook leaves plots and the sessions to their views.
   const linked: Linked | undefined = page?.showPlot && page.showSessions ? {
     plot: page.showPlot, sessions: page.showSessions, openSession: page.openNotebook,
-    selection: page.sessionTarget?.viewId === viewId ? page.sessionTarget : undefined,
+    selection: page.sessionTarget?.viewId === viewId && page.sessionTarget.notebook === (notebookProp(view.props.notebook) ?? null)
+      ? page.sessionTarget : undefined,
   } : undefined;
   // The session the next cell runs in is said once, in the view's own bar beside the form.
   const toolbar = headerTarget && linked ? (controls: ReactNode) => createPortal(controls, headerTarget, 'kernel-' + viewId) : undefined;

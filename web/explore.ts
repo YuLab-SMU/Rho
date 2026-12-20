@@ -128,30 +128,29 @@ export function addNotebook(client: BrowserClient, projectId: string, compositio
     return into ? intoGroup(view, into)(tree) : withNotebook(tree, beside, view);
   }, 'notebook');
 }
-// The project's own sessions as a Notebook on the page, for a cell run there (an Agent's, or one
-// from before notebooks had sessions of their own): the page's view of them, or one added beside
-// its notebooks.
-export function addProjectNotebook(client: BrowserClient, projectId: string, compositionId: string): Promise<string> {
-  return addToPage(client, projectId, compositionId, nodes => notebookNodes(nodes).find(n => !notebookOf(n as { props?: Record<string, unknown> }))?.id ?? null, tree => {
-    const view = notebookView('notebook-project', undefined, undefined, 'Project notebook'), last = notebookNodes(tree?.nodes).at(-1);
-    if (!tree) return intoGroup(view, '')(tree);
-    const holder = last && tree.nodes.find(n => n.kind === 'group' && n.children?.includes(last.id) && (n.presentation as { mode?: string } | undefined)?.mode !== 'split');
-    return holder ? addInto(tree, view as never, holder.id, newId) : addBeside(tree, view as never, null, 'right', newId);
-  }, 'notebook');
+// A view ID is only a layout address. Reuse a Notebook by its original session
+// identity, including null for the project. Recompute free IDs on a stale retry.
+function placeNotebook(client: BrowserClient, projectId: string, compositionId: string, notebook: string | null,
+  preferred: string, title?: string, into?: string): Promise<string> {
+  return addToPage(client, projectId, compositionId,
+    nodes => notebookNodes(nodes).find(n => notebookOf(n) === notebook)?.id ?? null,
+    tree => {
+      const used = new Set(tree?.nodes.map(n => n.id));
+      let id = preferred;
+      while (used.has(id)) id = newId('notebook');
+      const view = notebookView(id, undefined, notebook ?? undefined, title ?? nextNotebookTitle(tree?.nodes));
+      if (into || !tree) return intoGroup(view, into ?? '')(tree);
+      const last = notebookNodes(tree.nodes).at(-1);
+      const holder = last && tree.nodes.find(n => n.kind === 'group' && n.children?.includes(last.id) && (n.presentation as { mode?: string } | undefined)?.mode !== 'split');
+      return holder ? addInto(tree, view as never, holder.id, newId) : addBeside(tree, view as never, null, 'right', newId);
+    }, 'notebook');
 }
-// Another notebook on the page, with R and Python sessions of its own: a tab beside the page's
-// notebooks, or in the group the person chose. Its name counts on from the notebooks already
-// there. Given an existing notebook (one whose view is on another page or was closed), the view
-// shows that one under the name it has, so its cells and sessions are found again.
+export function addProjectNotebook(client: BrowserClient, projectId: string, compositionId: string): Promise<string> {
+  return placeNotebook(client, projectId, compositionId, null, 'notebook-project', 'Project notebook');
+}
 export function addNewNotebook(client: BrowserClient, projectId: string, compositionId: string, into?: string, existing?: { notebook: string; title?: string }): Promise<string> {
-  const key = existing ? existing.notebook.replace(/[^A-Za-z0-9_-]/g, '.') : crypto.randomUUID().slice(0, 8), id = 'notebook-' + key;
-  return addToPage(client, projectId, compositionId, nodes => (nodes as NotebookNode[] | undefined)?.find(n => n.id === id || (existing && n.component === notebookComponent && n.props?.notebook === existing.notebook))?.id ?? null, tree => {
-    const view = { ...notebookView(id), props: { title: existing?.title ?? nextNotebookTitle(tree?.nodes), notebook: existing?.notebook ?? 'nb-' + key } };
-    const there = notebookNodes(tree?.nodes);
-    if (into || !tree) return intoGroup(view, into ?? '')(tree);
-    const last = there.at(-1), holder = last && tree.nodes.find(n => n.kind === 'group' && n.children?.includes(last.id) && (n.presentation as { mode?: string } | undefined)?.mode !== 'split');
-    return holder ? addInto(tree, view as never, holder.id, newId) : addBeside(tree, view as never, null, 'right', newId);
-  }, 'notebook');
+  const key = existing ? existing.notebook.replace(/[^A-Za-z0-9_-]/g, '.') : crypto.randomUUID().slice(0, 8);
+  return placeNotebook(client, projectId, compositionId, existing?.notebook ?? 'nb-' + key, 'notebook-' + key, existing?.title, into);
 }
 
 // The sessions' processes, variables, plots and data flow, and the servers they can run on, as

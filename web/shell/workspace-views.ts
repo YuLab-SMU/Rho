@@ -22,7 +22,7 @@ export interface WorkspaceViews {
   // page has none: a plot in Plots, a cell in the Notebook that lists it, the processes in Sessions.
   showPlot?(cellId: string, plot: number): void;
   openNotebook?(notebook: string | null, language?: 'r' | 'python'): void;
-  sessionTarget?: { viewId: string; language: 'r' | 'python'; taken(): void } | null;
+  sessionTarget?: { viewId: string; notebook: string | null; language: 'r' | 'python'; taken(): void } | null;
   showCell?(cellId: string, notebook: string | null): void;
   showSessions?(): void;
 }
