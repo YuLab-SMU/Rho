@@ -80,7 +80,7 @@ a dependency was removed. A changed caller version within one run makes
 its descendants ambiguous. Inspect captured files to read their contents.
 The separate script report stays `unknown`.
 
-The [R component](https://github.com/YuLab-SMU/Rho-plugins/blob/4b639237937bb49a1484ff6c30d3acb758fa6e38/plugins/r/README.md#following-a-child-script)
+The [R component](https://github.com/YuLab-SMU/Rho-plugins/blob/01dc9d2ac550f139213b191280549cdd7fb47dbd/plugins/r/README.md#following-a-child-script)
 uses in-process tracing and a temporary child startup profile for selected
 synchronous `Rscript --vanilla` calls. Startup flags, call stacks and timing
 can change. Three levels and eight child launches bound internal observation.
@@ -110,6 +110,14 @@ out of the public selection, including values with a small range.
 - Browser checks covered captured programs and results, a failed read and
   retry, a changed table, and widths from 390 to 1440 pixels. A repeated
   warning is now shown once when all pairs have incomplete coverage.
+
+The [first platform checks](https://github.com/YuLab-SMU/Rho/actions/runs/50623014528)
+passed on Linux. Windows returned partial coverage for a two-level call.
+R can join temporary paths with a backslash on Windows. The observer now
+constructs both names with the same separator as the canonical directory
+and still rejects redirected receipts. On macOS a terminal test checked
+the exit state too early. Delaying shell exit also exposed a race with
+the disk record. The test now waits for both exit and a flushed log.
 
 A next experiment could reinstall different implementations under one
 package version and leave every script fixed. Compare two library locations
