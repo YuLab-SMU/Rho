@@ -4,7 +4,7 @@
     "$ref": "shared.json#/definitions/listInput_5e97e688"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/listOutput_b1a0f0d4"
+    "$ref": "shared.json#/definitions/listOutput_784c50bf"
   },
   "description": null
 }

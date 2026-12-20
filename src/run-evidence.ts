@@ -32,8 +32,14 @@ function observedBody(plan: Operation['plan']) {
 export function observationOptions(run: Operation) {
   const options = run.request?.input?.observeDependencies;
   if (!options || observedBody(run.plan) === null) return;
-  const traced = withoutLibrary(run.plan.code).startsWith('# rho-observer-v1\n# rho-children-v1\n');
-  if (traced !== (options.followRscript === true)) return;
+  const prelude = withoutLibrary(run.plan.code);
+  const children = '# rho-observer-v1\n# rho-children-v1\n';
+  if (prelude.startsWith(children) !== (options.followRscript === true)) return;
+  const marker = children + '# rho-packages-v1 ';
+  if (options.packages !== undefined) {
+    if (!Array.isArray(options.packages) || options.packages.length > 4 ||
+        !prelude.startsWith(marker + digest(canonical(options.packages)) + '\n')) return;
+  } else if (prelude.startsWith(marker)) return;
   return options;
 }
 export function scriptThatRan(plan: any): string | null {

@@ -107,7 +107,8 @@ type Change = Comparison['changes'][number];
 
 function dependencyLabel(kind: Change['kind']) {
   return kind === 'file' ? 'File ' : kind === 'child' ? 'Rscript child ' :
-    kind === 'package' ? 'Package ' : kind === 'setting' ? 'Setting ' : '';
+    kind === 'function' ? 'Called function ' : kind === 'library' ? 'Library for ' :
+    kind === 'native' ? 'Loaded binary for ' : kind === 'package' ? 'Package ' : kind === 'setting' ? 'Setting ' : '';
 }
 
 function RunChanges({ comparisons, groups, open, path }: {
@@ -129,6 +130,8 @@ function RunChanges({ comparisons, groups, open, path }: {
   return <div className="finding-history">
     <strong>Run comparisons · Same script and arguments</strong>
     <p>In request order. Differences alone cannot prove the cause.</p>
+    {comparisons.some(pair => pair.changes.some(c => c.kind === 'native')) &&
+      <p>A loaded binary does not identify the native routine that ran.</p>}
     {allPartial && <div data-status="unknown">Partial comparisons. Some versions are missing in every pair.</div>}
     {comparisons.map(pair => <div key={pair.from.requestId + pair.to.requestId + pair.output}>
       {run(pair.from)} → {run(pair.to)} · <span title={pair.from.outputSha256 + ' → ' + pair.to.outputSha256}>
@@ -196,6 +199,8 @@ function Execution({ client, projectId, path, sha, groups, open, cursor }: {
                 {item.via && <div>Via {item.via.join(' → ')}</div>}</div>;
             })}
             {run.observation.partial && <strong data-status="unknown">Some observations are missing.</strong>}
+            {run.observation.items.some(item => item.kind === 'function') &&
+              <p>Function hashes cover the arguments as defined and the body. Values in the enclosing environment are not included.</p>}
             <p>Selected R calls, newly loaded namespaces and public settings only. Child activity and other reads may be missing.</p>
           </details>}
           {run.runtime ? <div>Script reports R {run.runtime.version} · {run.runtime.platform}</div>

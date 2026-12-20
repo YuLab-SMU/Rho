@@ -87,6 +87,20 @@ the chain, kind and name together. A missing path, an unloaded package
 without a version or a different chain cannot establish a removal. Treat
 missing evidence as unknown, even if the output changed.
 
+For a trusted project package at a fixed version you can also select
+public top-level library directories and exported functions on a new run.
+
+```json
+{"observeDependencies":{"publicSettings":[],"followRscript":true,"packages":[{"name":"projectStats","libraries":["primary","backup"],"functions":["adjust"]}]}}
+```
+
+Check the caller chain. `function` fingerprints the selected R function
+on entry. `library` records the selected directory name in `version`.
+`native` identifies the same-named loaded binary sampled at load and
+first selected entry. Neither the called native routine nor captured
+values are established. Tracing can change execution. Check an ordinary
+run and keep changes distinct from causes.
+
 ## Compare runs with the same script and arguments
 
 Start from a checked output. Read `execution.comparisons` in acceptance order.

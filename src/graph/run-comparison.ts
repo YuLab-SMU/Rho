@@ -49,7 +49,7 @@ function compare(a: CheckedRun, b: CheckedRun, output: string): Comparison {
     if (coverage !== 'unknown' && (!before || !after || !!before.sha256 !== !!after.sha256)) coverage = 'partial';
     // The other caller may not have been visible. Its absence alone
     // cannot establish an addition, deletion or move between processes.
-    if (via && (!before || !after)) continue;
+    if ((via || kind === 'function' || kind === 'library' || kind === 'native') && (!before || !after)) continue;
     changes.push({ kind, name, before, after, ...(observed ? { observed } : {}), ...(via ? { via } : {}) });
   }
   return { from, to, output, outputChanged: from.outputSha256 !== to.outputSha256, coverage, changes };

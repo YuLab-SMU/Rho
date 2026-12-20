@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout } from 'node:timers/promises';
-import { digest } from '@rho-workspace/plugin-contracts';
+import { canonical, digest } from '@rho-workspace/plugin-contracts';
 import { RhoService } from '../dist/server.js';
 import { runtime } from '../dist/runtime.js';
 import { readObservation } from '../dist/run-observation.js';
@@ -495,4 +496,99 @@ test('checked outputs retain callers and qualified input reads across a cold res
   assert.deepEqual(pair.changes, [{ observed: true, via: ['child.R','nested.R'], kind: 'file', name: 'leaf.R',
     before: { sha256: digest('n <- 1\n'), version: null }, after: { sha256: digest('n <- 2\n'), version: null } }]);
   assert.equal(await read('count.txt'), 'xx');
+});
+
+const selection = { name: 'rhoTrack', libraries: ['left','right'], functions: ['adjust'] };
+const watchedPackage = { ...tree, packages: [selection] };
+const group = (lib = 'left', fn = ref.version, dll = digest('lib')) => [
+  'package@a.R','rhoTrack','1.0.0', 'library@a.R','rhoTrack',lib,
+  'function@a.R','rhoTrack::adjust',fn, 'native@a.R','rhoTrack',dll,
+];
+test('only selected packages, declared project libraries and matching call paths can supply package facts', () => {
+  const read = (facts, opts = watchedPackage) => readObservation([wire('child','a.R',ref.version,...facts)],opts,[]);
+  assert.equal(read(group())?.items.length,5);
+  assert.equal(read(group(),tree),undefined);
+  for (const invalid of [
+    group('../left'),group('elsewhere'),group('left','source()'),group('left',ref.version,'secret'),
+    group().slice(3),group().slice(0,6),group().filter((_,i)=>i<3||i>5),
+    group().map(x=>x==='rhoTrack::adjust'?'rhoTrack::unused':x),
+    group().map(x=>x==='package@a.R'?'package':x),
+    group().map(x=>x==='native@a.R'?'native':x),
+    [...group(),...group().slice(-3)],
+  ]) assert.equal(read(invalid),undefined);
+  for (const bad of ['../private','lib/private','.env','token\n']) {
+    assert.equal(read(group(bad),{...tree,packages:[{...selection,libraries:[bad]}]}),undefined);
+  }
+  const payload=wire('child','a.R',ref.version,...group());
+  const run=operation();
+  run.request.input.observeDependencies=watchedPackage;
+  const submit=header=>{
+    run.plan.code='# rho-observer-v1\n# rho-children-v1\n'+header+'init()\n# rho-script-v1\n'+source+'\n# rho-finish-v1\nfinish()';
+    run.native.record.request.code_sha256=run.native.record.script.sha256=digest(run.plan.code);
+    return parse(page(payload),run).observation;
+  };
+  assert.equal(submit(''),undefined);
+  const marker='# rho-packages-v1 '+digest(canonical(watchedPackage.packages))+'\n';
+  assert.ok(submit(marker));
+  run.request.input.observeDependencies={ ...tree, packages:[{ ...selection, libraries:['left'] }] };
+  assert.equal(submit(marker),undefined);
+});
+
+test('an observed function, loaded native binary and selected library differ independently at one version', () => {
+  const event = (...args) => readObservation([wire('child','a.R',ref.version,...group(...args))],watchedPackage,[]);
+  const a = { key: 'k', requestId: '1', operationId: 'a', acceptedAt: '2026-01-01', evidence: parse(page('')) };
+  a.evidence.observation=event();
+  const pair = observation => {
+    const b = { ...a, requestId: '2', operationId: 'b', acceptedAt: '2026-01-02', evidence:{...a.evidence, observation} };
+    const result = { matches: [{ requestId: '2', output: output.path }] };
+    compareRuns([a,b],result,8);
+    return result.comparisons[0];
+  };
+  for (const [next,kind] of [[event('right'),'library'],[event('left',digest('changed')),'function'],[event('left',ref.version,digest('new')),'native']]) {
+    const diff=pair(next);
+    assert.equal(diff.outputChanged,false);
+    assert.deepEqual(diff.changes.map(v=>[v.kind,v.via,v.observed]),[[kind,['a.R'],true]]);
+  }
+  const direct = x=>({...x,items:x.items.map(({via,...entry})=>entry)});
+  a.evidence.observation=direct(event());
+  const partial=pair({ ...direct(event()), items:direct(event()).items.filter(x=>x.kind!=='native') });
+  assert.equal(partial.coverage,'partial');
+  assert.deepEqual(partial.changes,[]);
+});
+
+
+test('a checked package call retains the selected location and exact function change across restart', { timeout: 90000 }, async t => {
+  const { project, save, read, submit, restart } = await fixture(t);
+  for (const folder of ['left','right','src-pkg/R']) await fs.mkdir(path.join(project.root, folder), { recursive:true });
+  await save('src-pkg/DESCRIPTION', 'Package: rhoTrack\nVersion: 1.0.0\nTitle: Calibration\nDescription: Controlled test case.\nAuthor: Test\nMaintainer: Test <test@example.invalid>\nLicense: GPL-3\n');
+  await save('src-pkg/NAMESPACE', 'export(adjust)\n');
+  const install = async k => {
+    await save('src-pkg/R/adjust.R', 'adjust <- function(x) x + ' + k + '\n');
+    execFileSync('R', ['CMD', 'INSTALL', '--library=left', '--no-byte-compile', '--no-test-load', 'src-pkg'],
+      { cwd: project.root, stdio: 'pipe', timeout: 30000 });
+  };
+  const code = script.split("cat(sprintf('RHO_EVIDENCE_V1")[0].replace('value <- mean(x)', [
+    '.libPaths(c(normalizePath("left"),normalizePath("right"),.libPaths()))',
+    'value <- rhoTrack::adjust(mean(x))',
+  ].join('\n'));
+  await install(0);
+  const a = await submit('base', code, 'literal', watchedPackage);
+  await install(1);
+  const b = await submit('edited', code, 'literal', watchedPackage);
+  await fs.rename(path.join(project.root, 'left/rhoTrack'), path.join(project.root, 'right/rhoTrack'));
+  const c = await submit('moved', code, 'literal', watchedPackage);
+  assert.equal(a.evidence.codeSha256,c.evidence.codeSha256);
+  const hash = run => run.evidence.observation.items.find(x=>x.kind==='function').sha256;
+  assert.notEqual(hash(a),hash(b));
+  assert.equal(hash(b),hash(c));
+  await save('result.csv',await read(c.plan.output+'/result.csv'));
+  const service = await restart();
+  const client = new CheckedClient({url:service.url,token:service.adminToken});
+  const result = (await client.call('graph.read',{projectId:project.id, mode:'support',path:'result.csv'})).execution;
+  assert.equal(result.matches.length,2);
+  assert.deepEqual(result.comparisons.map(x=>[x.outputChanged,x.changes.map(c=>[c.kind,c.name])]),
+    [[true,[['function','rhoTrack::adjust']]],[false,[['library','rhoTrack']]]]);
+  assert.deepEqual(result.comparisons[1].changes.map(v=>[v.before.version,v.after.version]),[['left','right']]);
+  assert.equal(JSON.stringify(result).includes(project.root),false);
+  assert.equal(await read('count.txt'),'xxx');
 });

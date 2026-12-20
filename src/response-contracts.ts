@@ -103,7 +103,7 @@ const runtimeObservation = obj({
   runtime: obj({ version: text, platform: text }), partial: { type: 'boolean' },
   inputs: { type: 'array', maxItems: 32, items: obj({ argument: positive, sha256: digest }) },
   items: { type: 'array', maxItems: 32, items: obj({
-    kind: { enum: ['file', 'child', 'package', 'setting'] }, name: text, sha256: nullableDigest,
+    kind: { enum: ['file', 'child', 'package', 'setting', 'function', 'library', 'native'] }, name: text, sha256: nullableDigest,
     version: { type: ['string', 'null'] }, via: callerChain,
   }, ['kind', 'name', 'sha256', 'version']) },
 });
@@ -126,7 +126,7 @@ const comparison = obj({
   from: endpoint, to: endpoint, output: text, outputChanged: { type: 'boolean' },
   coverage: { enum: ['reported', 'observed', 'partial', 'unknown'] },
   changes: { type: 'array', items: obj({
-    kind: { enum: ['file', 'package', 'setting', 'runtime', 'code', 'executor', 'child'] },
+    kind: { enum: ['file', 'package', 'setting', 'runtime', 'code', 'executor', 'child', 'function', 'library', 'native'] },
     name: text, before: observation, after: observation, observed: { const: true }, via: callerChain,
   }, ['kind', 'name', 'before', 'after']) },
 });

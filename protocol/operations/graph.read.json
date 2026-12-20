@@ -85,7 +85,10 @@
                           "runtime",
                           "code",
                           "executor",
-                          "child"
+                          "child",
+                          "function",
+                          "library",
+                          "native"
                         ]
                       },
                       "name": {
@@ -291,7 +294,7 @@
                   "type": "array"
                 },
                 "observation": {
-                  "$ref": "shared.json#/definitions/observation_9239bca8"
+                  "$ref": "shared.json#/definitions/observation_32967477"
                 },
                 "operationId": {
                   "minLength": 1,

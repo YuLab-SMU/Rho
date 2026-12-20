@@ -4895,7 +4895,7 @@
       ],
       "type": "object"
     },
-    "evidence_6fbd1aec": {
+    "evidence_58e15715": {
       "additionalProperties": false,
       "properties": {
         "checkedAt": {
@@ -5005,7 +5005,7 @@
           "type": "string"
         },
         "observation": {
-          "$ref": "shared.json#/definitions/observation_9239bca8"
+          "$ref": "shared.json#/definitions/observation_32967477"
         },
         "outputs": {
           "items": {
@@ -5113,7 +5113,7 @@
           ]
         },
         "observeDependencies": {
-          "$ref": "shared.json#/definitions/observeDependencies_2dff7702"
+          "$ref": "shared.json#/definitions/observeDependencies_d01a2f21"
         },
         "requirements": {
           "$ref": "shared.json#/definitions/requirements"
@@ -6055,7 +6055,7 @@
       ],
       "type": "object"
     },
-    "listOutput_b1a0f0d4": {
+    "listOutput_784c50bf": {
       "items": {
         "$ref": "shared.json#/definitions/run"
       },
@@ -6796,6 +6796,118 @@
       "maxItems": 256,
       "type": "array"
     },
+    "observation_32967477": {
+      "additionalProperties": false,
+      "properties": {
+        "inputs": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "argument": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "sha256": {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "argument",
+              "sha256"
+            ],
+            "type": "object"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
+        "items": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "enum": [
+                  "file",
+                  "child",
+                  "package",
+                  "setting",
+                  "function",
+                  "library",
+                  "native"
+                ]
+              },
+              "name": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "sha256": {
+                "anyOf": [
+                  {
+                    "pattern": "^[a-f0-9]{64}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "via": {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "maxItems": 3,
+                "minItems": 1,
+                "type": "array"
+              }
+            },
+            "required": [
+              "kind",
+              "name",
+              "sha256",
+              "version"
+            ],
+            "type": "object"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
+        "partial": {
+          "type": "boolean"
+        },
+        "runtime": {
+          "additionalProperties": false,
+          "properties": {
+            "platform": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "version": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          "required": [
+            "version",
+            "platform"
+          ],
+          "type": "object"
+        }
+      },
+      "required": [
+        "runtime",
+        "partial",
+        "inputs",
+        "items"
+      ],
+      "type": "object"
+    },
     "observation_8efedd56": {
       "anyOf": [
         {
@@ -7193,120 +7305,52 @@
         }
       ]
     },
-    "observation_9239bca8": {
-      "additionalProperties": false,
-      "properties": {
-        "inputs": {
-          "items": {
-            "additionalProperties": false,
-            "properties": {
-              "argument": {
-                "minimum": 1,
-                "type": "integer"
-              },
-              "sha256": {
-                "pattern": "^[a-f0-9]{64}$",
-                "type": "string"
-              }
-            },
-            "required": [
-              "argument",
-              "sha256"
-            ],
-            "type": "object"
-          },
-          "maxItems": 32,
-          "type": "array"
-        },
-        "items": {
-          "items": {
-            "additionalProperties": false,
-            "properties": {
-              "kind": {
-                "enum": [
-                  "file",
-                  "child",
-                  "package",
-                  "setting"
-                ]
-              },
-              "name": {
-                "minLength": 1,
-                "type": "string"
-              },
-              "sha256": {
-                "anyOf": [
-                  {
-                    "pattern": "^[a-f0-9]{64}$",
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "version": {
-                "type": [
-                  "string",
-                  "null"
-                ]
-              },
-              "via": {
-                "items": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "maxItems": 3,
-                "minItems": 1,
-                "type": "array"
-              }
-            },
-            "required": [
-              "kind",
-              "name",
-              "sha256",
-              "version"
-            ],
-            "type": "object"
-          },
-          "maxItems": 32,
-          "type": "array"
-        },
-        "partial": {
-          "type": "boolean"
-        },
-        "runtime": {
-          "additionalProperties": false,
-          "properties": {
-            "platform": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "version": {
-              "minLength": 1,
-              "type": "string"
-            }
-          },
-          "required": [
-            "version",
-            "platform"
-          ],
-          "type": "object"
-        }
-      },
-      "required": [
-        "runtime",
-        "partial",
-        "inputs",
-        "items"
-      ],
-      "type": "object"
-    },
-    "observeDependencies_2dff7702": {
+    "observeDependencies_d01a2f21": {
       "additionalProperties": false,
       "properties": {
         "followRscript": {
           "type": "boolean"
+        },
+        "packages": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "functions": {
+                "items": {
+                  "pattern": "^[A-Za-z][A-Za-z0-9._]{0,63}$",
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "libraries": {
+                "items": {
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$",
+                  "type": "string"
+                },
+                "maxItems": 4,
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "name": {
+                "pattern": "^[A-Za-z][A-Za-z0-9.]{0,63}$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name",
+              "libraries",
+              "functions"
+            ],
+            "type": "object"
+          },
+          "maxItems": 4,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
         },
         "publicSettings": {
           "items": {
@@ -9840,7 +9884,7 @@
           "$ref": "shared.json#/definitions/domain_8e947ad0"
         },
         "evidence": {
-          "$ref": "shared.json#/definitions/evidence_6fbd1aec"
+          "$ref": "shared.json#/definitions/evidence_58e15715"
         },
         "execution": {
           "enum": [

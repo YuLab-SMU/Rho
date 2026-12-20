@@ -1539,7 +1539,7 @@ export interface RhoSharedObservation {
    * @maxItems 32
    */
   items: {
-    kind: 'file' | 'child' | 'package' | 'setting';
+    kind: 'file' | 'child' | 'package' | 'setting' | 'function' | 'library' | 'native';
     name: string;
     sha256: string | null;
     version: string | null;
@@ -1776,6 +1776,23 @@ export interface RhoSharedSchema2 {
  */
 export interface RhoSharedObserveDependencies {
   followRscript?: boolean;
+  /**
+   * @minItems 1
+   * @maxItems 4
+   */
+  packages?: {
+    /**
+     * @minItems 1
+     * @maxItems 4
+     */
+    functions: string[];
+    /**
+     * @minItems 1
+     * @maxItems 4
+     */
+    libraries: string[];
+    name: string;
+  }[];
   /**
    * @maxItems 8
    */
@@ -5614,7 +5631,17 @@ export interface GraphReadOutput {
       changes: {
         after: RhoSharedAfter2;
         before: RhoSharedAfter2;
-        kind: 'file' | 'package' | 'setting' | 'runtime' | 'code' | 'executor' | 'child';
+        kind:
+          | 'file'
+          | 'package'
+          | 'setting'
+          | 'runtime'
+          | 'code'
+          | 'executor'
+          | 'child'
+          | 'function'
+          | 'library'
+          | 'native';
         name: string;
         observed?: true;
         /**
