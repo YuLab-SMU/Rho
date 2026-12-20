@@ -5,6 +5,28 @@ copies with an isolated service and runtime. We followed the report, lesson
 and tree before changing the workspace. We compared browser captures and
 repeated actions in the application. No human participants were observed.
 
+## Saving before a Slurm time limit
+
+On 2026-12-19 a running R session showed elapsed time from a single sample.
+Its previous allocation had expired with no new checkpoint. We scheduled
+one save through the existing kernel for the current job, two minutes before
+its limit. After the process ended, the record still listed all four values
+and automatic restore. We left the cluster queue untouched.
+
+With a simulated scheduler and real R and Python runners, the new host timer
+saved idle sessions without an open view. A busy cell finished before saving.
+A blocked directory left the prior checkpoint available for explicit recovery.
+After repair, another completed cell saved fresh values. In a 410 px browser,
+Sessions showed the countdown and the four saved R values. After the test
+runner exited, the next cell restored those values and returned 110 for the
+sum of rides. A connection loss through expiry or a cell that never returns
+to idle can still leave later work unsaved.
+
+In Console, the server chooser opened upward into a clipped window header.
+Only its shadow or the last line remained visible. The shell now places the
+chooser over the workspace. At 390 px in Studio and 1050 px in By time, both
+locations accepted pointer input and Escape returned focus to the trigger.
+
 ## Selecting points in Console
 
 On 2026-12-19 a retained R plot showed a PNG without its recorded diagnostic in

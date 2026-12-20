@@ -42,7 +42,8 @@ esac
     nodeState: 'MIXED', nodeCpuAlloc: '12', nodeCpuTotal: '64', nodeMemAlloc: '16384', nodeMemTotal: '131072', ...details }));
   await sample({ slurm: 'job', jobId: '423', jobState: 'RUNNING', partition: 'compute', nodes: 'compute-[01,02]', requested: 'cpu=2,mem=8G', allocated: 'cpu=4,mem=8G,gres/gpu=1',
     elapsed: '00:20:12', timeLimit: '02:00:00', steps: '423.0 · avg CPU 00:02 · max RSS 301M' });
-  const nodes = [{ id: 'group', kind: 'group', children: ['sessions', 'servers'] },
+  const nodes = [{ id: 'group', kind: 'group', children: ['sessions', 'servers', 'console'] },
+    { id: 'console', kind: 'view', component: 'rho.notebook', version: '1', props: { title: 'Notebook', form: 'console' }, bindings: {} },
     { id: 'sessions', kind: 'view', component: 'rho.sessions', version: '1', props: { title: 'Sessions' }, bindings: {} },
     { id: 'servers', kind: 'view', component: 'rho.servers', version: '1', props: { title: 'Servers' }, bindings: {} }];
   await admin.call('composition.apply', { projectId, compositionId: 'workspace', expectedVersion: 0, changeId: 'open', operations: [{ op: 'replace', rootId: 'group', nodes }] });
@@ -50,11 +51,16 @@ esac
   const page = await browser.newPage({ viewport: { width: 390, height: 940 }, reducedMotion: 'reduce' });
   page.setDefaultTimeout(10000);
   await page.goto(service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=none');
+  await page.getByRole('tab', { name: 'Sessions' }).click();
   const panel = page.getByRole('region', { name: 'Remote resources' });
   await panel.getByText('Job 423').waitFor();
   const text = await panel.innerText();
   for (const fact of ['110%', '300.0 MiB', 'compute-[01,02]', 'cpu=2,mem=8G', 'cpu=4,mem=8G,gres/gpu=1', 'max RSS 301M', 'MIXED', '12 / 64']) assert.ok(text.includes(fact), fact);
   assert.ok(await panel.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  const clock = panel.locator('dt:has-text("Remaining") + dd strong');
+  const remaining = await clock.innerText();
+  assert.match(remaining, /^01:39:\d{2}$/);
+  await page.waitForFunction(([el, initial]) => el.textContent < initial, [await clock.elementHandle(), remaining]);
   const refresh = panel.getByRole('button', { name: 'Refresh remote resources' });
   await fs.rm(probe);
   await refresh.click();
@@ -86,6 +92,26 @@ esac
   await page.getByText(/New cells blocked/).waitFor();
   await assert.rejects(agent.call('kernel.run', { projectId, language: 'python', code: 'print(v)', changeId: 'unsafe' }), /login host/);
   assert.equal((await call('kernel.read')).cells.length, 1);
+  // A Console toolbar lives in a clipped header in both Studio arrangements.
+  await page.getByRole('tab', { name: 'Notebook' }).click();
+  for (const width of [390, 1050]) {
+    if (width === 1050) {
+      await page.setViewportSize({ width, height: 720 });
+      await page.getByRole('button', { name: 'By time', exact: true }).click();
+    }
+    const trigger = page.locator('.nbc-bar-lead .sv-chip > button:visible');
+    await trigger.click();
+    const menu = page.getByRole('dialog', { name: 'Where Python runs' });
+    const local = menu.getByRole('button', { name: 'This machine' });
+    await local.waitFor();
+    await local.click({ trial: true });
+    await menu.getByRole('button', { name: 'Research', exact: true }).click({ trial: true });
+    const rect = await menu.boundingBox();
+    assert.ok(rect.x >= 0 && rect.x + rect.width <= width && rect.y >= 0 && rect.y + rect.height <= page.viewportSize().height);
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+    assert.ok(await trigger.evaluate(el => document.activeElement === el));
+  }
   await call('kernel.stop', { sessionId: session.sessionId, save: false });
   await assert.rejects(call('kernel.session.resources', { sessionId: session.sessionId }), /no live remote process/);
 });

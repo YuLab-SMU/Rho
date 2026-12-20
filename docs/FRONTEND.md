@@ -338,6 +338,15 @@ inspect what happened. The application gives those actions direct places:
   tests the login host. **Start** requests a worker. If a direct session is
   still open, new cells are blocked. **Stop** can save eligible values from
   an idle session. **Restart on Slurm** starts clean after confirmation.
+  **Remaining** counts down locally. **Auto-save** shows when Rho will try
+  to save, then the result. Keep Rho connected. The default window starts
+  two minutes before expiry, or halfway through a shorter job if later.
+  Running cells continue. Rho saves once the session is idle and updates the
+  checkpoint if more cells finish in time. The next cell in the same notebook
+  and language at the same place restores the active checkpoint. **Restore**
+  starts with those values and **Start clean** skips them.
+  The Notebook server chooser opens over the workspace in both layouts.
+  Press Escape to close it without changing the next session's location.
   For a remote session, **Run host** names the machine reported by the runner.
   **Sessions** samples once on display and again on **Refresh**. Direct process
   metrics include memory, CPU time, threads and CPU with one core at 100%.

@@ -1313,6 +1313,15 @@ up to 30 seconds within the remote startup timeout. Failed starts leave
 queued cells unrun. The session reports `jobId`, `loginHost` and the worker's
 `host` and `pid`.
 
+After allocation, `session.slurmTime` records the expected `endAt`, planned
+`saveAt`, source (`scheduler` or a `request` estimate) and save status. A
+verified resource refresh can correct the deadline. A connected kernel host
+schedules the save with `slurmCheckpointLeadMs` (120,000 ms by default,
+capped at half the allocation). No open view is needed. A busy session waits
+until idle and can miss the deadline. The automatic checkpoint limits above
+apply. Inspect `skipped` and `autoRestore` before relying on a saved value.
+The timer never launches another job.
+
 The local browser or operator can call `kernel.session.resources` with
 `projectId` and a live remote `sessionId` from `kernel.read`. Scheduled
 sessions expose job and step accounting where available. The sample omits

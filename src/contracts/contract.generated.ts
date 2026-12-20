@@ -3194,6 +3194,12 @@ export interface RhoSharedSessionItem2 {
     skippedCount: number;
   } | null;
   sessionId: string;
+  slurmTime?: {
+    endAt: string;
+    saveAt: string;
+    source: 'scheduler' | 'request';
+    status: 'scheduled' | 'waiting' | 'saving' | 'saved' | 'empty' | 'failed' | 'missed';
+  };
   startedAt: string;
   startedBy: string;
   state: 'starting' | 'idle' | 'busy' | 'ended';

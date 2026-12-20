@@ -4,6 +4,8 @@ Updated: 2026-12-19.
 
 ## Current focus
 
+- **Slurm continuity** (2026-12-19, source). [The session replay](records/VISUAL-REVIEW.md#saving-before-a-slurm-time-limit) confirmed that a checkpoint listed four saved values after the job ended. Sessions shows time remaining and automatic save status. A connected host saves eligible R and Python values near expiry for the next matching start. The server chooser stays visible outside the pane. The preceding Console update passed [CI](https://github.com/YuLab-SMU/Rho/actions/runs/50566793735).
+
 - **Console plots** (2026-12-19, source). [The inline plot replay](records/VISUAL-REVIEW.md#selecting-points-in-console) covered a six-point figure in a running Slurm session. Console keeps selectable figures inline. Missing R dependencies have an install action in the live session. Static history stays unchanged. The repeat-drawing fix applies to newly started R runners.
 
 - **Rho 0.5.24** selects Core `19b7ed7` and Plugins `2baa7e0`. It includes remote editing in Files, Slurm session placement and resource reporting, Agent help for failed cells, and [sticky note delivery](records/VISUAL-REVIEW.md#sending-a-sticky-note). [CI for the note fix](https://github.com/YuLab-SMU/Rho/actions/runs/50560502266) passed on Linux and Windows. The release workflow verifies the packed application separately.

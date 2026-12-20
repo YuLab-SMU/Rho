@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { FlowPane, FormSwitch, ObjectView, PlotsPane, ServersPane, SessionPane, SessionsPane, VariablesPane, kernelEntries, type Linked, type NotebookForm } from '@rho-workspace/plugin-kernel/ui';
+import { AnchoredPopover } from '../ui/popover.js';
+import { PlacePopoverProvider, FlowPane, FormSwitch, ObjectView, PlotsPane, ServersPane, SessionPane, SessionsPane, VariablesPane, kernelEntries, type Linked, type NotebookForm } from '@rho-workspace/plugin-kernel/ui';
 import type { UiContribution, UiViewProps } from '../../src/ui-contract.js';
 import { StudioToolsContext } from '../studio-tools-context.js';
 import { WorkspaceViewsContext } from '../shell/workspace-views.js';
@@ -27,13 +28,13 @@ function Notebook({ viewId, view, client, snapshot, headerTarget, shell }: UiVie
   const linked: Linked | undefined = page?.showPlot && page.showSessions ? { plot: page.showPlot, sessions: page.showSessions } : undefined;
   // The session the next cell runs in is said once, in the view's own bar beside the form.
   const toolbar = headerTarget && linked ? (controls: ReactNode) => createPortal(controls, headerTarget, 'kernel-' + viewId) : undefined;
-  return <>
+  return <PlacePopoverProvider value={AnchoredPopover}>
     {headerTarget && createPortal(<FormSwitch form={form} onForm={choose} />, headerTarget, 'form-' + viewId)}
     <SessionPane client={client} snapshot={snapshot} form={form} shell={shell} scope={page?.scope} toolbar={toolbar}
       notebook={notebookProp(view.props.notebook)} notebooks={page?.notebookNames}
       beside={{ variables: !!page?.has('rho.variables'), plots: !!page?.has('rho.plots') }} linked={linked}
       prepared={!page || page.notebookTarget == null || page.notebookTarget === viewId ? page?.prepared : null} onTaken={page?.taken} onConversation={page?.openConversation} onObject={page?.openValue} />
-  </>;
+  </PlacePopoverProvider>;
 }
 function Variables({ viewId, view, client, snapshot, headerTarget }: UiViewProps) {
   const page = useContext(WorkspaceViewsContext);
@@ -46,7 +47,7 @@ function Plots({ view, client, snapshot, shell }: UiViewProps) {
 }
 function Sessions({ client, snapshot }: UiViewProps) {
   const page = useContext(WorkspaceViewsContext);
-  return <SessionsPane canSample={snapshot.catalog.operations.some(o => o.method === 'kernel.session.resources' && o.authorized && o.state === 'available')} onFork={page?.openNotebook} client={client} snapshot={snapshot} notebooks={page?.notebookNames} onCell={page?.showCell && ((cellId, notebook) => page.showCell!(cellId, notebook ?? null))} />;
+  return <PlacePopoverProvider value={AnchoredPopover}><SessionsPane canSample={snapshot.catalog.operations.some(o => o.method === 'kernel.session.resources' && o.authorized && o.state === 'available')} onFork={page?.openNotebook} client={client} snapshot={snapshot} notebooks={page?.notebookNames} onCell={page?.showCell && ((cellId, notebook) => page.showCell!(cellId, notebook ?? null))} /></PlacePopoverProvider>;
 }
 function Flow({ view, client, snapshot, shell }: UiViewProps) {
   const page = useContext(WorkspaceViewsContext);

@@ -9865,7 +9865,7 @@
       ],
       "type": "object"
     },
-    "sessionItem_b9367a27": {
+    "sessionItem_d37a273c": {
       "additionalProperties": false,
       "properties": {
         "cells": {
@@ -10037,6 +10037,43 @@
         "sessionId": {
           "pattern": "^s-[a-f0-9]{16}$",
           "type": "string"
+        },
+        "slurmTime": {
+          "additionalProperties": false,
+          "properties": {
+            "endAt": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "saveAt": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "source": {
+              "enum": [
+                "scheduler",
+                "request"
+              ]
+            },
+            "status": {
+              "enum": [
+                "scheduled",
+                "waiting",
+                "saving",
+                "saved",
+                "empty",
+                "failed",
+                "missed"
+              ]
+            }
+          },
+          "required": [
+            "endAt",
+            "saveAt",
+            "source",
+            "status"
+          ],
+          "type": "object"
         },
         "startedAt": {
           "minLength": 1,
@@ -10594,11 +10631,11 @@
       },
       "type": "array"
     },
-    "startOutput_3e00c26f": {
+    "startOutput_01f8b8cd": {
       "additionalProperties": false,
       "properties": {
         "session": {
-          "$ref": "shared.json#/definitions/sessionItem_b9367a27"
+          "$ref": "shared.json#/definitions/sessionItem_d37a273c"
         }
       },
       "required": [
