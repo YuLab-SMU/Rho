@@ -82,3 +82,18 @@
 @container finding (max-width: 780px) {
   .related-finding { display: block; margin: 12px 0; font-size: 14px; line-height: 1.55; padding: 10px 14px; background: var(--color-selected); border-left: 3px solid var(--color-accent); }
 }
+
+.finding-check { margin: 10px 0 18px; font-size: 13px; line-height: 1.5; }
+.finding-check h3 { font-size: 14px; font-weight: 610; margin-bottom: 9px; }
+.finding-check table { table-layout: fixed; width: 100%; border-collapse: collapse; text-align: left; font-variant-numeric: tabular-nums; }
+.finding-check :is(th,td) { padding: 7px 6px; border-bottom: 1px solid var(--color-divider); font-weight: 460; }
+.finding-check thead { color: var(--color-muted); font-size: 12px; background: var(--color-well); }
+.finding-check tr > :last-child { width: 19%; }
+.finding-check button { padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--color-accent-strong); font: inherit; text-align: left; }
+.finding-declarations { display: grid; gap: 4px; margin: 12px 0 6px; }
+.finding-declarations button { margin-right: 4px; }
+.finding-declarations :is(strong,b) { font-weight: 570; }
+.finding-check p { margin: 5px 0; font-size: 12px; color: var(--color-muted); }
+.findings-page .finding-list [data-status=match] { color: var(--color-muted); }
+.finding-check :is([data-status=conflict],[data-status=unknown]), .finding-list [data-status=conflict] { color: var(--color-amber-text); }
+.finding-check tr[data-status=conflict] td:last-child { font-weight: 650; }

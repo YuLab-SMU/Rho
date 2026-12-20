@@ -72,6 +72,7 @@ export interface Artifact { path: string; title: string; category: FileKind; exi
 // but none a recorded step made, or it names none.
 export type Ground = 'made' | 'named' | 'none';
 export interface Claim {
+  consistency?: import('./graph/finding-check.js').FindingCheck;
   id: string;
   line: string;
   kind: 'finding' | 'choice';

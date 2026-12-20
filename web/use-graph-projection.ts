@@ -20,6 +20,7 @@ export interface ServerClaimSummary {
   writtenStepId: string | null;
   substantiveAt: string | null;
   stale: boolean;
+  consistency?: import('../src/work-layers.js').Claim['consistency'];
   fileVersions?: import('../src/notes-meaning.js').ClaimFileVersion[];
   staleFiles: Array<{
     path: string;

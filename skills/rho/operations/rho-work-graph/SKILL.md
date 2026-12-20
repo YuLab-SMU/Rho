@@ -13,3 +13,28 @@ Before exploring a project with broad `grep` or `ls` commands, or re-running an 
 4. **Targeted search (`mode: "search"`)**: Pass `query` (English/Chinese keywords, file names, sticky notes or code symbols) to locate specific claims, notes, files or steps across all sessions.
 
 Keep recorded bases distinct: `reported` (tool call record), `observed` (runtime I/O hook or file snapshot), `named` (command line or static AST constant propagation) and `declared` (written in `project-notes.md`). Reading the graph never starts a Host, kernel or Agent session; do not scrape `.rho/` or `~/.claude/projects/` internal files directly.
+
+## Check a reported result
+
+A finding can include one explicit row check in `project-notes.md`. Put the
+exact row key first, followed by the reported values using the table's column
+names. Link one project CSV or TSV. For example, a Key results item can read
+
+```md
+- Finding: May [check month_key=month-05, n=26, mean_ozone=23.615385, unit=ppb] [table](results/monthly_ozone.csv).
+```
+
+To compare the filtering rule too, include `filter=observed` in the check,
+link one Markdown method and one R script on that line, and use the same
+field name in the table. The method needs a single line such as
+`filter = "observed"` and the script needs a single top-level literal such as
+`filter <- "observed"` and a declared write to the table. Use the project's
+actual rule and values.
+
+Look for `counts.conflictingClaims` and `counts.uncheckedClaims` in overview.
+Read the finding's `consistency` in support. Inspect `fields`, `declarations`
+and `problems` even if `stale` is false. A match covers only the specified
+fields and declarations. Use `fileVersions` and `consistency.notesSha256`
+to locate exact captures through authorized resource reads. Keep ambiguous
+rows and missing evidence open. Script declarations alone cannot prove which
+code ran or establish that the conclusion is sound.

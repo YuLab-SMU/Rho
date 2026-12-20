@@ -98,10 +98,47 @@ function RecordedFigure({ group, client, snapshot, open }: Project & { group: En
   </div>;
 }
 
+const checkLabels = { match: 'Checked fields agree', conflict: 'Conflicting evidence', unknown: 'Check incomplete' };
+
+function FindingComparison({ claim, groups, open }: {
+  claim: Claim; groups: Map<string, Entry[]>; open: Open;
+}) {
+  const check = claim.consistency!;
+  function version(path: string, name: string, sha = claim.trace?.files.find(f => f.path === path)?.currentSha256) {
+    if (!sha) return <span>{name} · no digest</span>;
+    const item = groups.get(path)?.find(v => v.version === sha);
+    const title = name + ' · ' + sha.slice(0, 8);
+    return item ? <button title={path + ' · ' + sha} onClick={() => open(item)}>{title}</button>
+      : <span title={path + ' · ' + sha}>{title}</span>;
+  }
+  return <section className="finding-check" aria-label="Finding check">
+    <h3 data-status={check.status}>{checkLabels[check.status]}</h3>
+    {!!check.fields.length && <table>
+      <thead><tr><th>Field</th><th>{version('project-notes.md', 'Notes', check.notesSha256)}</th>
+        <th>{version(check.table!, 'Table')}</th><th>Comparison</th></tr></thead>
+      <tbody>{check.fields.map(f => <tr key={f.field} data-status={f.status}>
+        <th scope="row">{f.field}</th><td>{f.reported}</td><td>{f.actual ?? '—'}</td>
+        <td>{{ match: 'Same', conflict: 'Differs', unknown: 'Unknown' }[f.status]}</td>
+      </tr>)}</tbody>
+    </table>}
+    {!!check.declarations.length && <div className="finding-declarations">
+      <strong>Declared filter</strong>
+      {check.declarations.map(d => {
+        const differs = [d.report === 'conflict' && 'notes', d.table === 'conflict' && 'table'].filter(Boolean);
+        return <span key={d.path}>{version(d.path, basename(d.path)!)} <b>{d.actual ?? 'Unknown'}</b>
+          {!!differs.length && <span data-status="conflict"> · Differs from {differs.join(' and ')}</span>}</span>;
+      })}
+    </div>}
+    {check.problems.map(message => <p data-status="unknown" key={message}>{message}</p>)}
+    <p>Compared with saved files.{!!check.declarations.length && ' Script declarations do not confirm a run.'}</p>
+  </section>;
+}
+
 function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim; onTrace: (id: string) => void }) {
   const [selected, setSelected] = useState<Entry>();
   const groups = useMemo(() => observations(snapshot.resources), [snapshot.resources]);
-  const paths = [...new Set(claim.paths)];
+  const check = claim.consistency;
+  const paths = [...new Set([...claim.paths, ...(check?.inputs ?? [])])];
   const files = paths.map(path => {
     const trace = claim.trace?.files.find(file => file.path === path);
     const versions = groups.get(path) ?? [];
@@ -114,34 +151,36 @@ function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim
   const figure = files.find(f => f.versions.length && /\.(png|jpe?g|svg)$/i.test(f.path));
   const [picked, setPicked] = useState('');
   const chosen = pairs.find(f => f.path === picked && /\.json$/i.test(f.path)) ?? json;
-  const assignment = literalAssignment(clean(claim.text));
+  const assignment = !check && literalAssignment(clean(claim.text));
   const delimited = files.filter(f => f.versions.length && /\.(csv|tsv)$/i.test(f.path));
   const traced = files.filter(f => f.trace?.kept).length;
   const matched = files.filter(f => f.match).length;
   return <div className="finding-evidence" tabIndex={-1} role="region" aria-label="File history">
-    <div className="findings-heading"><h2>File history</h2>
+    <div className="findings-heading"><h2>{check ? 'Finding check' : 'File history'}</h2>
       <button onClick={() => onTrace(claim.id)}>Trace on map <Icon name="graph" size={15} /></button>
     </div>
     <p className="related-finding">{clean(claim.text)}</p>
-    <p className="finding-caption">{!paths.length ? 'This note names no files.' : traced
+    {check && <FindingComparison claim={claim} groups={groups} open={setSelected} />}
+    {!check && <p className="finding-caption">{!paths.length ? 'This note names no files.' : traced
       ? 'Versions traced for ' + traced + ' of ' + files.length + ' paths. Open the file list to inspect them.'
       : matched ? 'Saved copies match the bytes recorded with this note for ' + matched + ' of ' + files.length + ' paths. This does not identify the producer.'
-      : 'No exact version traced to this note. Captures are grouped by file path.'}</p>
+      : 'No exact version traced to this note. Captures are grouped by file path.'}</p>}
     {assignment && !!delimited.length && <ColumnCheck client={client} projectId={snapshot.project.id}
       field={assignment.field} value={assignment.value} entries={delimited.map(f => f.versions)} open={setSelected} />}
     {chosen && <FileChanges key={chosen.versions[0].id + chosen.versions[1].id}
       client={client} snapshot={snapshot} pair={[chosen.versions[0], chosen.versions[1]]} open={setSelected} text={claim.text} />}
     {figure && <RecordedFigure key={figure.path} group={figure.versions.length > 1 && observed(figure.versions[0]) === observed(figure.versions[1]) ? figure.versions.slice(0, 1) : figure.versions} client={client} snapshot={snapshot} open={setSelected} />}
     {files.length > 0 && <details className="finding-files" open={!chosen && !figure}>
-      <summary>{files.length === 1 ? 'File named in the notes' : files.length + ' files named in the notes'}</summary>
+      <summary>{check ? 'File history · ' + files.length : files.length === 1 ? 'File named in the notes' : files.length + ' files named in the notes'}</summary>
       {files.map(({ path, trace, versions, match }) => {
         const ref = trace?.kept?.resource;
         const tracedItem = ref && snapshot.resources.find(item => item.id === ref.id && item.version === ref.version);
         return <div key={path}>
-          <strong>{path}</strong>
+          <strong>{path}{check?.inputs.includes(path) && ' · declared input'}</strong>
+          {check && <span>Recorded {trace?.boundSha256?.slice(0, 8) ?? 'unknown'} · Current {trace?.currentSha256?.slice(0, 8) ?? 'unknown'}</span>}
           {trace?.later && <span>{trace.later === 'unverified' ? 'Unverified' : 'Changed later'}</span>}
           {tracedItem && <button onClick={() => setSelected(tracedItem)}>Open traced version · {tracedItem.version.slice(0, 8)}</button>}
-          {match && match.version !== tracedItem?.version && <button onClick={() => setSelected(match)}>Open matching version · {match.version.slice(0, 8)}</button>}
+          {match && match.version !== tracedItem?.version && <button onClick={() => setSelected(match)}>{check ? 'Open recorded version' : 'Open matching version'} · {match.version.slice(0, 8)}</button>}
           {versions.slice(0, 2).filter(item => item.version !== tracedItem?.version && item.version !== match?.version)
             .map(item => <button key={item.version} onClick={() => setSelected(item)} className="open-capture">
               Open saved version <span>{date(item)} · {item.version.slice(0, 8)}</span>
@@ -184,7 +223,9 @@ export function Findings({ modes, client, snapshot, layers, lines, lineId, claim
             panel?.scrollIntoView({ block: 'start' });
           });
         }}>
-        <span>{clean(item.text)}{caution(item) && <small>{caution(item)}</small>}</span>
+        <span>{clean(item.text)}
+          {item.consistency && <small data-status={item.consistency.status}>{checkLabels[item.consistency.status]}</small>}
+          {caution(item) && <small>{caution(item)}</small>}</span>
         <Icon name="chevron" size={15} />
       </button>)}
       {!all && items.length > 5 && <button className="finding-more" onClick={() => setAll(true)}>Show all {items.length}</button>}

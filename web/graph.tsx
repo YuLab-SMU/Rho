@@ -227,11 +227,12 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
         if (!srv) continue;
         c.id = srv.id;
         c.ground = srv.ground;
+        c.consistency = srv.consistency;
         if (Array.isArray(srv.paths) && srv.paths.length > 0) c.paths = [...srv.paths];
         if (srv.writtenStepId && !c.written) c.written = srv.writtenStepId;
         const subMs = srv.substantiveAt ? Date.parse(srv.substantiveAt) : NaN;
         if (Number.isFinite(subMs)) c.substantiveAt = subMs;
-        const knownPaths = c.paths;
+        const knownPaths = [...c.paths, ...(srv.consistency?.inputs ?? [])];
         if (!c.trace) {
           c.trace = {
             written: null,

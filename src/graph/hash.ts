@@ -1,6 +1,8 @@
 // Isomorphic hashing, W3C TextQuoteSelector extraction, and similarity helpers shared by
 // browser-safe graph projection modules and the Node SQLite/AST graph service.
 
+import { decimal } from '../note-update.js';
+
 export interface TextQuoteSelector {
   type: 'TextQuoteSelector';
   exact: string;
@@ -163,6 +165,12 @@ export function computeSubstantiveSig(kind: string, text: string, paths: readonl
     paths: sortedPaths,
     numbers,
     negations,
+    // A changed key, unit or filter can change a finding with unchanged numbers.
+    ...(/\[check\s/.test(text) ? { checks: [...text.matchAll(/\[check\s+([^\[\]]+)\]/g)]
+      .map(m => m[1]!.replace(/\s+/g, '').split(',').map((item, i) => {
+        const [field, value] = item.split('=');
+        return i && value && field !== 'filter' ? [field, decimal(value) ?? value] : item;
+      })) } : {}),
   }));
 }
 

@@ -645,6 +645,34 @@ export async function parseScriptAstLineage(
   return { contentSha256, language, staticReads, staticWrites };
 }
 
+// A single top-level literal is a declaration only. Reject nested assignments,
+// overrides, dynamic expressions and incomplete syntax instead of guessing a value.
+export async function declaredRFilter(code: string): Promise<string | null> {
+  const syntax = await grammar('r');
+  const parser = new Parser();
+  try {
+    parser.setLanguage(syntax);
+    const tree = parser.parse(code);
+    if (!tree) return null;
+    try {
+      if (tree.rootNode.hasError) return null;
+      let value: string | null = null;
+      for (const node of tree.rootNode.descendantsOfType('binary_operator')) {
+        const op = node.children.find(c => !c.isNamed)?.text ?? '';
+        if (!['<-', '<<-', '=', '->', '->>'].includes(op)) continue;
+        const name = node.childForFieldName(op.startsWith('-') ? 'rhs' : 'lhs');
+        if (name?.text !== 'filter') continue;
+        if (value || node.parent?.type !== 'program' || !['<-', '='].includes(op)) return null;
+        const rhs = node.childForFieldName('rhs');
+        if (rhs?.type !== 'string') return null;
+        value = /^(['"])([\w.-]{1,64})\1$/.exec(rhs.text)?.[2] ?? null;
+        if (!value) return null;
+      }
+      return value;
+    } finally { tree.delete(); }
+  } finally { parser.delete(); }
+}
+
 export async function parseProjectScriptFile(
   absPath: string,
   relPath: string,

@@ -27,6 +27,7 @@ import {
   type CompactProjectSource,
   type ProjectPathKind,
 } from '../project-paths.js';
+import { checkSummary, type FindingCheck } from './finding-check.js';
 import { shortHash8 } from './hash.js';
 import { tableDigest, verifiedKeySubset, type TableProfile, type WorkbookProfile } from './table-profile.js';
 import {
@@ -107,6 +108,7 @@ export interface StaleFileReport {
 }
 
 export interface ClaimSummary {
+  consistency?: FindingCheck;
   id: string;
   lineId: string;
   kind: 'finding' | 'choice';
@@ -335,6 +337,7 @@ export class HotWorkGraph {
       paths: c.paths,
       writtenStepId: c.written,
       substantiveAt: isoOrNull(c.substantiveAt ?? c.trace?.written?.at),
+      ...(c.consistency ? { consistency: checkSummary(c.consistency) } : {}),
       stale: staleFiles.length > 0,
       staleFiles,
       fileVersions,
@@ -589,6 +592,8 @@ export class HotWorkGraph {
       .filter(c => cutoff === Infinity || (c.substantiveAt ?? c.trace?.written?.at ?? 0) <= cutoff)
       .map(c => this.claimSummary(c));
     const staleClaimsAll = claimSummaries.filter(c => c.stale);
+    const conflicts = claimSummaries.filter(c => c.consistency?.status === 'conflict');
+    const unknown = claimSummaries.filter(c => c.consistency?.status === 'unknown');
 
     const openTodosAll: Array<{ lineId: string; text: string }> = [];
     for (const l of allLines) {
@@ -645,6 +650,8 @@ export class HotWorkGraph {
       files: this.layers.artifacts.size,
       claims: claimSummaries.length,
       staleClaims: staleClaimsAll.length,
+      ...(conflicts.length ? { conflictingClaims: conflicts.length } : {}),
+      ...(unknown.length ? { uncheckedClaims: unknown.length } : {}),
       ...(rankedOpenNotes.length ? { openNotes: rankedOpenNotes.length } : {}),
       ...(this.pendingOperations.length ? { pendingOperations: this.pendingOperations.length } : {}),
     };
@@ -749,6 +756,9 @@ export class HotWorkGraph {
       const recentClaims = includeMadeInTopo && staleClaimsAll.length === 0 && claimSummaries.length > 0
         ? claimSummaries.slice(0, 3).map(cs => ({ id: cs.id, kind: cs.kind, preview: clipText(cs.text, 80) }))
         : undefined;
+      for (const c of [...conflicts, ...unknown].slice(0, 2)) {
+        topoLines.push('Finding ' + c.consistency!.status + ' · ' + clipText(c.id, 100));
+      }
       for (const sc of staleItems.slice(0, maxStale)) {
         topoLines.push(`⚠ ${sc.id}: "${clipText(sc.preview, 64)}" <= ${sc.stalePaths.join(', ')}`);
       }
@@ -1202,7 +1212,8 @@ export class HotWorkGraph {
     });
 
     const relatedClaims = targetPath
-      ? this.layers.claims.filter(c => c.paths.includes(targetPath.replace(/^\.\//, ''))).map(c => this.claimSummary(c))
+      ? this.layers.claims.filter(c => c.paths.includes(targetPath.replace(/^\.\//, '')) ||
+        c.consistency?.inputs.includes(targetPath.replace(/^\.\//, ''))).map(c => this.claimSummary(c))
       : claim
         ? [this.claimSummary(claim)]
         : [];
@@ -1254,6 +1265,12 @@ export class HotWorkGraph {
       for (const sf of claimReport.staleFiles) {
         topo.push(`  ⚠ stale file ${sf.path}: ${sf.reason}${sf.changedByStep ? ` by ${sf.changedByStep.stepId} ("${sf.changedByStep.title}")` : ''}`);
       }
+    }
+    for (const c of relatedClaims.filter(c => c.consistency).slice(0, 6)) {
+      const check = c.consistency!;
+      const fields = check.fields.filter(f => f.status === 'conflict').map(f => f.field);
+      if (check.declarations.some(d => d.report === 'conflict' || d.table === 'conflict')) fields.push('filter declaration');
+      topo.push('  Finding ' + check.status + ' · ' + clipText(c.id, 100) + (fields.length ? ' · ' + fields.join(', ') : ''));
     }
     for (const sl of staticLineage.slice(0, 6)) {
       topo.push(`  ◇ static script ${sl.script} (declared AST, unobserved): [${sl.reads.join(', ')}] -> [${sl.writes.join(', ')}]`);
@@ -1425,6 +1442,9 @@ export class HotWorkGraph {
     const staleClaims = claimSummaries.filter(c => c.stale);
 
     const paths = this.compactPaths(6);
+    const conflicts = claimSummaries.filter(c => c.consistency?.status === 'conflict').length;
+    const unknown = claimSummaries.filter(c => c.consistency?.status === 'unknown').length;
+    const checks = conflicts || unknown ? ', ' + conflicts + ' conflicts, ' + unknown + ' unchecked' : '';
     const rootAttr = paths ? ` root="${redactSecrets(paths.root)}"` : '';
     const kindAttr = paths?.kind === 'managed-workspace' ? ' kind="managed-workspace"' : '';
     const openTag = `<rho_work_state_digest project="${redactSecrets(this.projectName)}"${rootAttr}${kindAttr} revision="${this.revision}">`;
@@ -1434,7 +1454,7 @@ export class HotWorkGraph {
       : 'Tools: `rho_graph_read` (overview/node/support/search) before rerunning; `rho_call({ operation: "notes.append", ... })` for zero-read notes.';
     const notesPart = openNotes.length > 0 ? `, ${openNotes.length} open notes` : '';
     const opsPart = this.pendingOperations.length > 0 ? `, ${this.pendingOperations.length} pending ops` : '';
-    const summaryHeader = `Summary: ${activeLines.length} work lines (${root.steps} steps, ${this.layers.artifacts.size}${this.filesTruncated ? '+' : ''} files, ${claimSummaries.length} claims, ${staleClaims.length} stale${notesPart}${opsPart}).`;
+    const summaryHeader = `Summary: ${activeLines.length} work lines (${root.steps} steps, ${this.layers.artifacts.size}${this.filesTruncated ? '+' : ''} files, ${claimSummaries.length} claims, ${staleClaims.length} stale${checks}${notesPart}${opsPart}).`;
 
     const selectedLines: string[] = [openTag, summaryHeader];
     const tryAppend = (line: string): boolean => {

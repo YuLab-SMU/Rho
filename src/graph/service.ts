@@ -43,6 +43,7 @@ import { buildWorkLayers } from '../work-layers.js';
 import { projectNotesPath } from '../project-notes.js';
 import type { KeptVersion, NotesVersion } from '../notes-meaning.js';
 import { detectScriptLanguage, parseProjectScriptFile } from './ast-lineage.js';
+import { findingChecks, findingLimits } from './finding-check.js';
 import { ClaimsLedgerStore } from './claims-ledger.js';
 import { DEFAULT_DIGEST_TOKENS, HotWorkGraph, type GraphReadInput, type PendingManagedOperation } from './hot-graph.js';
 import { reconcileNotesLedger, type MakerTouchCandidate } from './notes-ledger.js';
@@ -482,7 +483,7 @@ export class WorkLayersService {
   private entries = new Map<string, ProjectCacheEntry>();
   private nativeSources: NativeSessionSources;
 
-  constructor(private options: { nativeSources?: NativeSessionSources } & GraphWatchOptions = {}) {
+  constructor(private options: { nativeSources?: NativeSessionSources; findingLimits?: Partial<typeof findingLimits> } & GraphWatchOptions = {}) {
     this.nativeSources = options.nativeSources ?? {};
   }
 
@@ -783,11 +784,15 @@ export class WorkLayersService {
 
     // 4. Parse supported script declarations (cached by content SHA-256 in SQLite)
     const scriptAst = new Map<string, ScriptAstSummary>();
+    const checkedScripts = new Map<string, ScriptAstSummary & { contentSha256: string }>();
+    const limits = { ...findingLimits, ...this.options.findingLimits };
+    const checkedLinks = /\[check\s/.test(notesText) ? new Set(linksOf(notesText)) : null;
     for (const wf of walkedFiles) {
       if (detectScriptLanguage(wf.path)) {
         const parsed = await parseProjectScriptFile(wf.absPath, wf.path, project, store);
         if (parsed && (parsed.staticReads.length || parsed.staticWrites.length)) {
           scriptAst.set(wf.path, { staticReads: parsed.staticReads, staticWrites: parsed.staticWrites });
+          if (checkedLinks?.has(wf.path)) checkedScripts.set(wf.path, parsed);
         }
       }
     }
@@ -977,6 +982,15 @@ export class WorkLayersService {
       }
     }
 
+    // Only hash declared inputs of explicitly checked outputs, within a separate
+    // byte allowance. Do not treat a static read as a recorded execution.
+    let inputBytes = limits.totalBytes;
+    const declaredInputs = new Set<string>();
+    for (const script of checkedScripts.values()) {
+      if (script.staticWrites.some(p => checkedLinks?.has(p))) {
+        for (const p of script.staticReads.slice(0, limits.inputs)) declaredInputs.add(p);
+      }
+    }
     const diskModifiedMap = new Map<string, number>();
     const diskSigMap = new Map<string, string>();
     const contentHashMap = new Map<string, string>();
@@ -1019,8 +1033,10 @@ export class WorkLayersService {
       // Compute bounded content SHA-256 on demand for files mentioned in project-notes.md,
       // referenced in durable digest baselines, or anchored by STANCE=protect notes.
       const baseName = path.basename(wf.path);
+      const input = declaredInputs.has(wf.path) && wf.bytes <= inputBytes;
+      if (input) inputBytes -= wf.bytes;
       const shouldHash = wf.path !== projectNotesPath && wf.bytes <= MAX_CLAIM_HASH_BYTES && (
-        baselineTrackedPaths.has(wf.path)
+        input || baselineTrackedPaths.has(wf.path)
         || (Boolean(notesText) && (notesText.includes(wf.path) || notesText.includes(baseName)))
       );
       if (shouldHash) {
@@ -1038,7 +1054,10 @@ export class WorkLayersService {
       }
     }
 
+    const checks = checkedLinks ? findingChecks(project, notesText, checkedScripts, contentHashMap, limits) : null;
     const reconciled = reconcileNotesLedger({
+      declaredInputs: checks?.inputs,
+      inputLimit: limits.inputs,
       notesText,
       notesModifiedAt,
       versions: notesVersions,
@@ -1065,17 +1084,19 @@ export class WorkLayersService {
       now: nowMs,
     });
 
+    await checks?.apply(finalLayers.claims);
     const postFingerprint = buildFingerprint(ledgerSigOf());
     const claimsRevisionSig = finalLayers.claims
       .map(c => `${c.id}:${c.substantiveAt ?? ''}:${(c.trace?.files ?? []).map(f => `${f.path}=${f.later || 'ok'}`).join(',')}`)
       .join('|');
     const projectName = project.name ?? path.basename(project.root);
     const notesTotalLines = notesText ? notesText.replace(/\r\n/g, '\n').split('\n').length : 0;
+    const checkSig = checks ? contentSignature(finalLayers.claims.map(c => c.consistency ?? null)) : '';
     const hot = new HotWorkGraph(
       project.id,
       projectName,
       finalLayers,
-      `${postFingerprint}\0${claimsRevisionSig}`,
+      `${postFingerprint}\0${claimsRevisionSig}${checkSig}`,
       {
         root: project.root,
         workspace: project.workspace,
@@ -1104,7 +1125,7 @@ export class WorkLayersService {
       scriptAst: Object.fromEntries(scriptAst.entries()),
       notesText,
       notesModifiedAt,
-      claims: finalLayers.claims.map(c => hot.claimSummary(c)),
+      claims: finalLayers.claims.map(c => ({ ...hot.claimSummary(c), ...(c.consistency ? { consistency: c.consistency } : {}) })),
       perspective: hot.perspective,
       agentDigest: hot.formatDigest(DEFAULT_DIGEST_TOKENS, openNotes),
       ...(walk.filesTruncated ? { filesTruncated: true, truncatedDirs: walk.truncatedDirs } : {}),

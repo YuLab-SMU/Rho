@@ -119,6 +119,8 @@ export function reconcileNotesLedger(options: {
   diskSigOf?: (path: string) => string | null;
   contentHashOf?: (path: string) => string | null;
   knownFiles?: ReadonlySet<string>;
+  declaredInputs?: (stmt: Statement) => string[];
+  inputLimit?: number;
   makersByPath: ReadonlyMap<string, readonly MakerTouchCandidate[]>;
   latestNotesStep?: { stepId: string | null; turn: string | null; at: number } | null;
   store?: ClaimLedgerBackend | null;
@@ -284,7 +286,10 @@ export function reconcileNotesLedger(options: {
       let substantiveStep: string | null;
       let boundMap: Record<string, BoundResourceEntry> = {};
 
-      if (existing && existing.substantiveSig === stmt.substantiveSig) {
+      // An upgrade that adds check literals to the signature must not
+      // rebind an unchanged line to whatever bytes happen to exist today.
+      const sameCheck = /\[check\s/.test(stmt.source) && existing?.exactQuote === (stmt.quote?.exact ?? stmt.source);
+      if (existing && (existing.substantiveSig === stmt.substantiveSig || sameCheck)) {
         // Typo / formatting / line-shift edit only: DO NOT advance substantiveAt!
         firstSeenAt = snapHit ? Math.min(existing.firstSeenAt, snapHit.at) : existing.firstSeenAt;
         firstSeenTurn = existing.firstSeenTurn ?? snapHit?.turn ?? null;
@@ -316,7 +321,9 @@ export function reconcileNotesLedger(options: {
       // at `substantiveAt`, and check for post-`substantiveAt` changes + exact `changedByStep` attribution.
       const isHexSha256 = (v: string | null | undefined): v is string => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);
       const nextBound: Record<string, BoundResourceEntry> = {};
-      const traceFiles: Trace['files'] = allPaths.map(path => {
+      // Keep script inputs distinct from links actually named by the author.
+      const tracked = new Set([...allPaths, ...(options.declaredInputs?.(stmt) ?? [])]);
+      const traceFiles: Trace['files'] = [...tracked].map(path => {
         const kept = [...options.keptOf(path)].sort((a, b) => a.at - b.at);
         const priorEntry = boundMap[path];
         const priorBound = priorEntry?.kept ?? null;
@@ -424,6 +431,14 @@ export function reconcileNotesLedger(options: {
           ...(changedByStep ? { changedByStep } : {}),
         };
       });
+
+      // Retain a bounded set of inactive input pins across partial script
+      // saves. They are not evidence of reads by the current script.
+      if (options.inputLimit && /\[check\s/.test(stmt.source)) {
+        for (const p of Object.keys(boundMap).filter(p => !tracked.has(p)).slice(0, options.inputLimit)) {
+          nextBound[p] = boundMap[p]!;
+        }
+      }
 
       const writtenMeta = snapHit
         ?? (substantiveTurn

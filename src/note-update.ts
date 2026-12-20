@@ -5,7 +5,7 @@ import type { DataPageOutput as Page } from './contracts/contract.generated.js';
 export const noteUpdateRows = 500;
 
 type Cell = Page['rows'][number][string];
-function decimal(value: Cell) {
+export function decimal(value: Cell) {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
   if (typeof value === 'number' && Math.abs(value) > Number.MAX_SAFE_INTEGER) return null;
   const text = String(value);
