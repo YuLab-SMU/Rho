@@ -214,6 +214,7 @@ export class Capabilities {
 
   private authorized(principal: Principal, method: string) {
     const owner = this.plugins.operationOwner(method);
+    if (method.startsWith('notes.') && method !== 'notes.append' && principal.pluginFilter && !principal.pluginFilter.includes('documents')) return false;
     return principal.methods.includes(method) && (!owner || !principal.pluginFilter || principal.pluginFilter.includes(owner));
   }
 
@@ -227,7 +228,9 @@ export class Capabilities {
       const provider = owner && this.plugins.isKnown(owner)
         ? this.pluginStatus(owner as PluginId, state)
         : { projectEnabled: true, dependenciesSatisfied: true, packagePresent: true };
-      const dependenciesSatisfied = provider.dependenciesSatisfied && [...(operation?.requires ?? []), ...(['workspace.observe', 'workspace.enhance'].includes(method) ? ['agent', 'tables', 'files'] : []), ...(['evidence.preview','evidence.export'].includes(method) ? ['agent','files','annotations'] : [])].every(id => {
+      const dependenciesSatisfied = provider.dependenciesSatisfied && [...(operation?.requires ?? []),
+        ...(['notes.branches', 'notes.propose', 'notes.merge'].includes(method) ? ['documents'] : []),
+        ...(['workspace.observe', 'workspace.enhance'].includes(method) ? ['agent', 'tables', 'files'] : []), ...(['evidence.preview','evidence.export'].includes(method) ? ['agent','files','annotations'] : [])].every(id => {
         if (!this.plugins.isKnown(id)) return false;
         const dep = this.pluginStatus(id, state);
         return dep.projectEnabled && dep.dependenciesSatisfied && dep.packagePresent;

@@ -21,6 +21,7 @@ import { Workspace, workspaceLimits } from './workspace.js';
 import { listRestoreJournals, type RestoreJournalRecord } from './restore-guard.js';
 import { ProjectWriteBarrier } from './project-write-barrier.js';
 import { handleProjectDoctor, handleProjectEntries, handleProjectOpenFile } from './routes/project-inspection.js';
+import { handleNoteBranches, noteBranchLimits } from './routes/note-branches.js';
 import { handleNotesAppend } from './routes/notes-append.js';
 import { handleWorkspaceRestore } from './routes/workspace-restore.js';
 import { handleCaptureExport } from './routes/capture-export.js';
@@ -79,7 +80,7 @@ export const serviceLimits = { maxRequestBytes: 1024 * 1024, maxEventBytes: 6553
 // again as they were, the oldest forgotten first (kept), and how many of the person's newest
 // commands are read to find the running ones (commandsRead).
 export const projectRemovalLimits = { stopWaitMs: 15000, kept: 64, commandsRead: 200 };
-export interface ServiceConfig extends Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
+export interface ServiceConfig extends Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
 const ajv = new Ajv({ allErrors: true, strict: false, allowUnionTypes: true });
 // The same timestamp check every published contract uses; an unknown format would be skipped silently.
 ajv.addFormat('date-time', { type: 'string', validate: isNativeTime });
@@ -680,7 +681,7 @@ export class RhoService {
     }
   }
   private availableAgentMethods() {
-    return Object.keys(operations).filter(m => !extensionManagement.includes(m) && !m.startsWith('agent.activity.') && !m.startsWith('agent.sessions.') && !m.startsWith('agent.skills.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !m.startsWith('requirements.prepare') && !m.startsWith('workspace.restore') && !['task.routing.put', 'binding.activity.append', 'feedback.submit', 'view.observe', 'view.observations.read', 'task.map.respond', 'annotation.decide', 'skills.review', 'evidence.export', 'evidence.preview', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop', 'kernel.place.connection', 'kernel.session.resources'].includes(m) && !personTerminal.includes(m));
+    return Object.keys(operations).filter(m => !extensionManagement.includes(m) && !m.startsWith('agent.activity.') && !m.startsWith('agent.sessions.') && !m.startsWith('agent.skills.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !m.startsWith('requirements.prepare') && !m.startsWith('workspace.restore') && !['task.routing.put', 'binding.activity.append', 'feedback.submit', 'view.observe', 'view.observations.read', 'task.map.respond', 'notes.merge', 'annotation.decide', 'skills.review', 'evidence.export', 'evidence.preview', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop', 'kernel.place.connection', 'kernel.session.resources'].includes(m) && !personTerminal.includes(m));
   }
   private async defaultLayeredBusinessMethods(project: Project) {
     const capabilities = new Capabilities(this.plugins, project);
@@ -1547,6 +1548,12 @@ export class RhoService {
     // provider is disabled. Requests verifies the complete original payload.
     const retainedSubmit = ['action.submit', 'requirements.prepare'].includes(method) && await requests.lookup(principal, b.operationId).then(() => true, e => { if (e.code === 'ENOENT') return false; throw e; });
     if (!retainedSubmit) await capabilities.assertAvailable(method, principal);
+    if (method === 'notes.branches' || method === 'notes.propose' || method === 'notes.merge') {
+      if (method === 'notes.propose' && b.sources?.length) await capabilities.assertAvailable('resource.read', principal);
+      const result = await handleNoteBranches(p, principal, owners, method, b, this.config.noteBranches);
+      if (method !== 'notes.branches') await this.emit(p, 'notes.changed', b.changeId);
+      return result;
+    }
     if (method === 'requirements.check') return this.plugins.need('requirements').checkRequirements(p.root, b.requirements, this.bridge.rscript);
     if (method === 'requirements.prepare') return publicOperation(await requests.submit(principal, b, true));
     if (method === 'action.submit') return publicOperation(await requests.submit(principal, b));

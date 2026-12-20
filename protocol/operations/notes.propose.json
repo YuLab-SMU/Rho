@@ -1,0 +1,119 @@
+{
+  "method": "notes.propose",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "baseDigest": {
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "changeId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "changes": {
+        "items": {
+          "$ref": "shared.json#/definitions/changeItem_22881dcb"
+        },
+        "maxItems": 16,
+        "minItems": 1,
+        "type": "array"
+      },
+      "expectedRevision": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "expectedVersion": {
+        "minimum": 1,
+        "type": "integer"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "sources": {
+        "items": {
+          "$ref": "shared.json#/definitions/resource_1056da89"
+        },
+        "maxItems": 8,
+        "type": "array",
+        "uniqueItems": true
+      }
+    },
+    "required": [
+      "projectId",
+      "changeId",
+      "expectedVersion",
+      "expectedRevision",
+      "baseDigest",
+      "changes"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "at": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "author": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "changeId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "changes": {
+        "$ref": "shared.json#/definitions/changes_cfc92c35"
+      },
+      "decisionId": {
+        "anyOf": [
+          {
+            "minLength": 1,
+            "type": "string"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "effect": {
+        "const": "proposal-only"
+      },
+      "label": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "requestDigest": {
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "sources": {
+        "$ref": "shared.json#/definitions/sources_673fd44a"
+      },
+      "status": {
+        "enum": [
+          "pending",
+          "decided",
+          "unknown"
+        ]
+      }
+    },
+    "required": [
+      "changeId",
+      "author",
+      "label",
+      "at",
+      "requestDigest",
+      "sources",
+      "changes",
+      "effect",
+      "status",
+      "decisionId"
+    ],
+    "type": "object"
+  },
+  "description": "Submit a branch of saved project-notes.md without editing it. Use version, revision and diskDigest (baseDigest) from document.open, one-based nonblank line replacements and optional captured sources. Use the same changeId only for the identical proposal."
+}

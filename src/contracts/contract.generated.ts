@@ -5,7 +5,7 @@
 // value an accepted response carries. The service, the Node client and the browser
 // client are all written against these types; runtime validation stays with Ajv.
 //
-// Contract identity: apiVersion 2.0, schemaVersion 2, 181 operations.
+// Contract identity: apiVersion 2.0, schemaVersion 2, 184 operations.
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedKind".
@@ -1084,6 +1084,34 @@ export type RhoSharedFiles = {
   path: string;
 }[];
 /**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedChanges".
+ */
+export type RhoSharedChanges = {
+  before: string;
+  from: number;
+  line: number;
+  text: string;
+}[];
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedSources2".
+ */
+export type RhoSharedSources2 = RhoSharedResource[];
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedBranches".
+ */
+export type RhoSharedBranches = {
+  at: string;
+  author: string;
+  changeId: string;
+  changes: RhoSharedChanges;
+  label: string;
+  requestDigest: string;
+  sources: RhoSharedSources2;
+}[];
+/**
  * @maxItems 128
  *
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -1094,9 +1122,9 @@ export type RhoSharedInteractions = RhoSharedReadOutput2[];
  * @maxItems 32
  *
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
- * via the `definition` "RhoSharedSources2".
+ * via the `definition` "RhoSharedSources3".
  */
-export type RhoSharedSources2 = {
+export type RhoSharedSources3 = {
   id: string;
   name: string;
   root: string;
@@ -3240,6 +3268,40 @@ export interface RhoSharedDescribeInput {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedDecision".
+ */
+export interface RhoSharedDecision {
+  afterDigest: string;
+  at: string;
+  author: string;
+  beforeDigest: string;
+  beforeVersion: number;
+  changeId: string;
+  editId: string | null;
+  label: string;
+  preview: string;
+  reason: string;
+  requestDigest: string;
+  results: {
+    branchIds: string[];
+    current: string;
+    line: number;
+    source: 'automatic' | 'current' | 'branch' | 'custom';
+    text: string;
+  }[];
+  status: 'saved' | 'applied' | 'unchanged' | 'dismissed' | 'unknown';
+  version: number;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedChangeItem".
+ */
+export interface RhoSharedChangeItem {
+  line: number;
+  text: string;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedAdded".
  */
 export interface RhoSharedAdded {
@@ -3336,7 +3398,7 @@ export interface RhoSharedCreateOutput2 {
   nativeSelected?: boolean;
   openedAt: string;
   root: string;
-  sources?: RhoSharedSources2;
+  sources?: RhoSharedSources3;
   workspace?: boolean;
 }
 /**
@@ -5966,6 +6028,99 @@ export interface NotesAppendOutput {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "NotesBranchesOutput".
+ */
+export interface NotesBranchesOutput {
+  history: {
+    baseDigest: string;
+    baseRevision: number;
+    baseVersion: number;
+    branches: RhoSharedBranches;
+    decision: RhoSharedDecision;
+    documentId: string;
+  }[];
+  review: {
+    baseDigest: string;
+    baseRevision: number;
+    baseVersion: number;
+    blocked: string;
+    branches: RhoSharedBranches;
+    dirty: boolean;
+    documentId: string;
+    lines: {
+      before: string;
+      conflict: boolean;
+      current: string;
+      line: number;
+    }[];
+    preview: string;
+    revision: number;
+    version: number;
+  } | null;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "NotesMergeInput".
+ */
+export interface NotesMergeInput {
+  changeId: string;
+  /**
+   * @maxItems 256
+   */
+  choices?: (
+    | {
+        branchId: string;
+        line: number;
+      }
+    | {
+        current: true;
+        line: number;
+      }
+    | RhoSharedChangeItem
+  )[];
+  dismiss?: true;
+  preview: string;
+  projectId: string;
+  reason: string;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "NotesProposeInput".
+ */
+export interface NotesProposeInput {
+  baseDigest: string;
+  changeId: string;
+  /**
+   * @minItems 1
+   * @maxItems 16
+   */
+  changes: RhoSharedChangeItem[];
+  expectedRevision: number;
+  expectedVersion: number;
+  projectId: string;
+  /**
+   * @maxItems 8
+   */
+  sources?: RhoSharedResource[];
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "NotesProposeOutput".
+ */
+export interface NotesProposeOutput {
+  at: string;
+  author: string;
+  changeId: string;
+  changes: RhoSharedChanges;
+  decisionId: string | null;
+  effect: 'proposal-only';
+  label: string;
+  requestDigest: string;
+  sources: RhoSharedSources2;
+  status: 'pending' | 'decided' | 'unknown';
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "ObjectReadOutput".
  */
 export interface ObjectReadOutput {
@@ -6103,7 +6258,7 @@ export interface ObservationSnapshotOutput {
     nativeSelected?: boolean;
     openedAt: string;
     root: string;
-    sources?: RhoSharedSources2;
+    sources?: RhoSharedSources3;
     visibilityRoot?: string;
     workspace?: boolean;
   };
@@ -6251,7 +6406,7 @@ export interface ProjectOpenOutput {
   nativeSelected?: boolean;
   openedAt: string;
   root: string;
-  sources?: RhoSharedSources2;
+  sources?: RhoSharedSources3;
   visibilityRoot?: string;
   workspace?: boolean;
 }
@@ -6808,6 +6963,9 @@ export interface SessionGrantInput {
     | 'kernel.stop'
     | 'media.describe'
     | 'notes.append'
+    | 'notes.branches'
+    | 'notes.merge'
+    | 'notes.propose'
     | 'object.read'
     | 'observation.snapshot'
     | 'project.entries'
@@ -7613,6 +7771,8 @@ export type KernelServersInput = RhoSharedListInput;
 export type KernelStartOutput = RhoSharedStartOutput;
 export type KernelStopOutput = RhoSharedStartOutput;
 export type MediaDescribeInput = RhoSharedDescribeInput;
+export type NotesBranchesInput = RhoSharedListInput;
+export type NotesMergeOutput = RhoSharedDecision;
 export type ObjectReadInput = RhoSharedDescribeInput;
 export type ObservationSnapshotInput = RhoSharedListInput;
 export type ProjectCreateOutput = RhoSharedCreateOutput2;
@@ -7772,6 +7932,9 @@ export interface RhoOperations {
   "kernel.stop": { input: KernelStopInput; output: KernelStopOutput };
   "media.describe": { input: MediaDescribeInput; output: MediaDescribeOutput };
   "notes.append": { input: NotesAppendInput; output: NotesAppendOutput };
+  "notes.branches": { input: NotesBranchesInput; output: NotesBranchesOutput };
+  "notes.merge": { input: NotesMergeInput; output: NotesMergeOutput };
+  "notes.propose": { input: NotesProposeInput; output: NotesProposeOutput };
   "object.read": { input: ObjectReadInput; output: ObjectReadOutput };
   "observation.snapshot": { input: ObservationSnapshotInput; output: ObservationSnapshotOutput };
   "project.create": { input: ProjectCreateInput; output: ProjectCreateOutput };
@@ -7837,5 +8000,5 @@ export type RhoInput<M extends RhoMethod> = RhoOperations[M]['input'];
 export type RhoOutput<M extends RhoMethod> = RhoOperations[M]['output'];
 
 /** The names a caller may pass to protocol.describe / protocol.validate. */
-export const rhoMethods = ["action.cancel","action.export","action.list","action.lookup","action.observe","action.output","action.retry","action.submit","agent.activity.capture","agent.activity.outputs","agent.activity.read","agent.sessions.list","agent.sessions.read","agent.skills.list","agent.skills.read","annotation.create","annotation.decide","annotation.delete","annotation.list","annotation.read","annotation.reply","annotation.update","artifact.check","binding.activity","binding.activity.append","binding.close","binding.list","binding.open","capability.configure","capability.index","capability.list","capability.resolve","capture.export","composition.apply","composition.delete","composition.put","composition.read","composition.undo","console.events","console.list","console.output","console.run","console.stop","console.terminal.close","console.terminal.commands","console.terminal.list","console.terminal.open","console.terminal.output","console.terminal.read","console.terminal.resize","console.terminal.screen","console.terminal.write","context.create","context.read","conversation.agents.add","conversation.agents.remove","conversation.configure","conversation.decide","conversation.delete","conversation.list","conversation.permission","conversation.read","conversation.restore","conversation.send","conversation.settings.check","conversation.settings.read","conversation.settings.update","conversation.start","conversation.stop","conversation.trash","data.compare","data.page","data.plot","document.abandonSave","document.change.read","document.edit","document.history","document.open","document.read","document.revert","document.save","document.undo","document.undoOwn","evidence.export","evidence.preview","extension.call","extension.content","extension.describe","extension.install","extension.list","extension.manage","extension.market.change","extension.read","feedback.read","feedback.status","feedback.submit","figure.read","figure.select","graph.digest","graph.read","interaction.selection.read","interaction.selection.set","kernel.checkpoint","kernel.complete","kernel.events","kernel.inspect","kernel.interrupt","kernel.place.check","kernel.place.connection","kernel.place.copy","kernel.place.list","kernel.place.set","kernel.places","kernel.plot","kernel.read","kernel.run","kernel.server.skill","kernel.servers","kernel.session.resources","kernel.start","kernel.stop","media.describe","notes.append","object.read","observation.snapshot","project.create","project.createWorkspace","project.doctor","project.entries","project.graph.read","project.list","project.open","project.openFile","project.paths","project.pick","project.remove","project.restore","project.runs","project.source.add","project.source.pick","project.tableSnapshot","project.work.read","protocol.describe","protocol.validate","requirements.check","requirements.prepare","resource.capture","resource.list","resource.read","resource.register","selection.set","session.browser.pair","session.browser.revoke","session.connect","session.grant","session.instructions","skill.list","skill.read","skills.change","skills.list","skills.read","skills.review","skills.undo","task.map.declare","task.map.present","task.map.read","task.map.respond","task.routing.put","view.close","view.observations.read","view.observe","view.protection.set","visual.read","visual.session.sync","workspace.enhance","workspace.export","workspace.observe","workspace.preview.clear","workspace.preview.set","workspace.restore","workspace.save"] as const satisfies readonly RhoMethod[];
+export const rhoMethods = ["action.cancel","action.export","action.list","action.lookup","action.observe","action.output","action.retry","action.submit","agent.activity.capture","agent.activity.outputs","agent.activity.read","agent.sessions.list","agent.sessions.read","agent.skills.list","agent.skills.read","annotation.create","annotation.decide","annotation.delete","annotation.list","annotation.read","annotation.reply","annotation.update","artifact.check","binding.activity","binding.activity.append","binding.close","binding.list","binding.open","capability.configure","capability.index","capability.list","capability.resolve","capture.export","composition.apply","composition.delete","composition.put","composition.read","composition.undo","console.events","console.list","console.output","console.run","console.stop","console.terminal.close","console.terminal.commands","console.terminal.list","console.terminal.open","console.terminal.output","console.terminal.read","console.terminal.resize","console.terminal.screen","console.terminal.write","context.create","context.read","conversation.agents.add","conversation.agents.remove","conversation.configure","conversation.decide","conversation.delete","conversation.list","conversation.permission","conversation.read","conversation.restore","conversation.send","conversation.settings.check","conversation.settings.read","conversation.settings.update","conversation.start","conversation.stop","conversation.trash","data.compare","data.page","data.plot","document.abandonSave","document.change.read","document.edit","document.history","document.open","document.read","document.revert","document.save","document.undo","document.undoOwn","evidence.export","evidence.preview","extension.call","extension.content","extension.describe","extension.install","extension.list","extension.manage","extension.market.change","extension.read","feedback.read","feedback.status","feedback.submit","figure.read","figure.select","graph.digest","graph.read","interaction.selection.read","interaction.selection.set","kernel.checkpoint","kernel.complete","kernel.events","kernel.inspect","kernel.interrupt","kernel.place.check","kernel.place.connection","kernel.place.copy","kernel.place.list","kernel.place.set","kernel.places","kernel.plot","kernel.read","kernel.run","kernel.server.skill","kernel.servers","kernel.session.resources","kernel.start","kernel.stop","media.describe","notes.append","notes.branches","notes.merge","notes.propose","object.read","observation.snapshot","project.create","project.createWorkspace","project.doctor","project.entries","project.graph.read","project.list","project.open","project.openFile","project.paths","project.pick","project.remove","project.restore","project.runs","project.source.add","project.source.pick","project.tableSnapshot","project.work.read","protocol.describe","protocol.validate","requirements.check","requirements.prepare","resource.capture","resource.list","resource.read","resource.register","selection.set","session.browser.pair","session.browser.revoke","session.connect","session.grant","session.instructions","skill.list","skill.read","skills.change","skills.list","skills.read","skills.review","skills.undo","task.map.declare","task.map.present","task.map.read","task.map.respond","task.routing.put","view.close","view.observations.read","view.observe","view.protection.set","visual.read","visual.session.sync","workspace.enhance","workspace.export","workspace.observe","workspace.preview.clear","workspace.preview.set","workspace.restore","workspace.save"] as const satisfies readonly RhoMethod[];
 export type RhoInputFor<M extends RhoMethod> = RhoOperations[M]['input'];

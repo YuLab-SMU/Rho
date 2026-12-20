@@ -1,0 +1,85 @@
+{
+  "method": "notes.merge",
+  "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "changeId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "choices": {
+        "items": {
+          "oneOf": [
+            {
+              "additionalProperties": false,
+              "properties": {
+                "branchId": {
+                  "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                  "type": "string"
+                },
+                "line": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "line",
+                "branchId"
+              ],
+              "type": "object"
+            },
+            {
+              "additionalProperties": false,
+              "properties": {
+                "current": {
+                  "const": true
+                },
+                "line": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "line",
+                "current"
+              ],
+              "type": "object"
+            },
+            {
+              "$ref": "shared.json#/definitions/changeItem_22881dcb"
+            }
+          ]
+        },
+        "maxItems": 256,
+        "type": "array"
+      },
+      "dismiss": {
+        "const": true
+      },
+      "preview": {
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "reason": {
+        "maxLength": 1024,
+        "minLength": 1,
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId",
+      "changeId",
+      "preview",
+      "reason"
+    ],
+    "type": "object"
+  },
+  "outputSchema": {
+    "$ref": "shared.json#/definitions/decision_36adf5ff"
+  },
+  "description": "Decide the current notes review with preview, changeId and reason. Independent lines combine automatically. For each conflict send a choice with line and branchId, current: true or a custom replacement in text. To leave the notes unchanged and close the review use dismiss: true. Check the returned save status."
+}

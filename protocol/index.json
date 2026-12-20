@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 313442,
-    "sha256": "929d793c38bcf415fe5fafa6bbf8a15d4db3a259d220e102cb73c3da2753fdec"
+    "bytes": 318569,
+    "sha256": "3680b5d45f0f7d697f4607f2098882e26624751a1767fef2f163c7761e76870c"
   },
   "operations": {
     "action.cancel": {
@@ -747,6 +747,24 @@
       "bytes": 5034,
       "sha256": "7a311643ade811bf2630872b237916a85600747b160b473012d5f02ee4bed1e2"
     },
+    "notes.branches": {
+      "summary": "Read pending Project notes branches, conflicts and past decisions. Use the preview digest for notes.merge. A blocked review can be dismissed with a reason.",
+      "path": "operations/notes.branches.json",
+      "bytes": 4032,
+      "sha256": "d14b0979c6e5985094e1ddf88d3eddcf3d1f9fcc3e10976de65bc13209dd7944"
+    },
+    "notes.merge": {
+      "summary": "Decide the current notes review with preview, changeId and reason. Independent lines combine automatically. For each conflict send a choice with line and branchId, current: true or a custom replacement in text. To leave the notes unchanged and close the review use dismiss: true. Check the returned save status.",
+      "path": "operations/notes.merge.json",
+      "bytes": 2270,
+      "sha256": "d837415b549f49027ce2368eca29ecefb42b0516f814e7d1cace83e0753918e0"
+    },
+    "notes.propose": {
+      "summary": "Submit a branch of saved project-notes.md without editing it. Use version, revision and diskDigest (baseDigest) from document.open, one-based nonblank line replacements and optional captured sources. Use the same changeId only for the identical proposal.",
+      "path": "operations/notes.propose.json",
+      "bytes": 2688,
+      "sha256": "14beb9684a769a4058a7e07921ecd9e7dd7f8391e71d123abc1f42566220d0f7"
+    },
     "object.read": {
       "summary": "Read a bounded exported JSON object snapshot, not live R memory.",
       "path": "operations/object.read.json",
@@ -936,8 +954,8 @@
     "session.grant": {
       "summary": "session.grant",
       "path": "operations/session.grant.json",
-      "bytes": 6079,
-      "sha256": "75184ce8e3f33767d0d238acf37f82105efcdca5038a697b3bac8f937c5044d6"
+      "bytes": 6165,
+      "sha256": "1450d030cce1bf617b5d55254c78af8dac574fd17bdf88930b588bb6c61a9e35"
     },
     "session.instructions": {
       "summary": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.",

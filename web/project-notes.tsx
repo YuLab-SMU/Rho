@@ -3,6 +3,7 @@ import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { OwnerView } from './shell/owner.js';
 import { Icon } from './icons.js';
 import type { ProjectNotes } from './use-project-notes.js';
+import { NoteBranches } from './note-branches.js';
 import './notes.css';
 
 export { notesTiming, useProjectNotes, type NotesSave, type ProjectNotes } from './use-project-notes.js';
@@ -77,6 +78,7 @@ export function NotesPanel({ notes, snapshot, client, principalId, section, onCl
       <span ref={setHeader} className="notes-modes" />
       <button className="icon-button" aria-label="Hide notes" title="Hide notes" onClick={onClose}><Icon name="close" size={15} /></button>
     </header>
+    <NoteBranches key={snapshot.project.id} snapshot={snapshot} client={client} />
     <div ref={body} className="notes-body">
       {notes.problem ? <p className="notes-note" role="alert">{notes.problem}</p>
         : !view ? <p className="notes-note">Opening the notes…</p>

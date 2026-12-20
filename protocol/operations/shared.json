@@ -1294,6 +1294,50 @@
       },
       "type": "object"
     },
+    "branches_f4d29400": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "author": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "changeId": {
+            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+            "type": "string"
+          },
+          "changes": {
+            "$ref": "shared.json#/definitions/changes_cfc92c35"
+          },
+          "label": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "requestDigest": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "sources": {
+            "$ref": "shared.json#/definitions/sources_673fd44a"
+          }
+        },
+        "required": [
+          "changeId",
+          "author",
+          "label",
+          "at",
+          "requestDigest",
+          "sources",
+          "changes"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
     "callOutput_0d00ce1c": {
       "additionalProperties": false,
       "properties": {
@@ -1697,6 +1741,25 @@
       ],
       "type": "object"
     },
+    "changeItem_22881dcb": {
+      "additionalProperties": false,
+      "properties": {
+        "line": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "text": {
+          "maxLength": 4096,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "line",
+        "text"
+      ],
+      "type": "object"
+    },
     "changeOutput_14d0ca41": {
       "additionalProperties": false,
       "properties": {
@@ -1920,6 +1983,37 @@
         "diff"
       ],
       "type": "object"
+    },
+    "changes_cfc92c35": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "before": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "from": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "line": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "text": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "from",
+          "before",
+          "text"
+        ],
+        "type": "object"
+      },
+      "type": "array"
     },
     "checkOutput_241c6b96": {
       "additionalProperties": true,
@@ -3646,6 +3740,133 @@
       "required": [
         "conversation",
         "turn"
+      ],
+      "type": "object"
+    },
+    "decision_36adf5ff": {
+      "additionalProperties": false,
+      "properties": {
+        "afterDigest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "at": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "author": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "beforeDigest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "beforeVersion": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "changeId": {
+          "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+          "type": "string"
+        },
+        "editId": {
+          "anyOf": [
+            {
+              "minLength": 1,
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "label": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "preview": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "reason": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "requestDigest": {
+          "pattern": "^[a-f0-9]{64}$",
+          "type": "string"
+        },
+        "results": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "branchIds": {
+                "items": {
+                  "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "current": {
+                "type": "string"
+              },
+              "line": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "source": {
+                "enum": [
+                  "automatic",
+                  "current",
+                  "branch",
+                  "custom"
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "line",
+              "current",
+              "text",
+              "source",
+              "branchIds"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "status": {
+          "enum": [
+            "saved",
+            "applied",
+            "unchanged",
+            "dismissed",
+            "unknown"
+          ]
+        },
+        "version": {
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "changeId",
+        "author",
+        "label",
+        "at",
+        "requestDigest",
+        "reason",
+        "preview",
+        "beforeDigest",
+        "afterDigest",
+        "beforeVersion",
+        "version",
+        "editId",
+        "status",
+        "results"
       ],
       "type": "object"
     },
@@ -10600,6 +10821,12 @@
       "maxItems": 32,
       "type": "array"
     },
+    "sources_673fd44a": {
+      "items": {
+        "$ref": "shared.json#/definitions/resource_1056da89"
+      },
+      "type": "array"
+    },
     "sources_7ce3c19e": {
       "items": {
         "additionalProperties": true,
@@ -12657,6 +12884,7 @@
     "binding.changed",
     "project.sources.changed",
     "project.files.changed",
+    "notes.changed",
     "capability.changed",
     "view.closed",
     "interaction.selection.changed",

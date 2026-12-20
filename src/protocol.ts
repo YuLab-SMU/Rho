@@ -102,6 +102,20 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
     ...project,
     maxTokens: { type: 'integer', minimum: 80, maximum: 1200 },
   }, ['projectId']),
+  'notes.propose': obj({
+    ...project, changeId, expectedVersion: positive, expectedRevision: integer, baseDigest: digest,
+    changes: { ...array(obj({ line: positive, text: { type: 'string', minLength: 1, maxLength: 4096 } })), minItems: 1, maxItems: 16 },
+    sources: { ...array(ref), maxItems: 8, uniqueItems: true },
+  }, ['projectId', 'changeId', 'expectedVersion', 'expectedRevision', 'baseDigest', 'changes']),
+  'notes.branches': obj(project),
+  'notes.merge': obj({
+    ...project, changeId, preview: digest, reason: { type: 'string', minLength: 1, maxLength: 1024 },
+    dismiss: { const: true },
+    choices: { ...array({ oneOf: [
+      obj({ line: positive, branchId: changeId }), obj({ line: positive, current: { const: true } }),
+      obj({ line: positive, text: { type: 'string', minLength: 1, maxLength: 4096 } }),
+    ] }), maxItems: 256 },
+  }, ['projectId', 'changeId', 'preview', 'reason']),
   'notes.append': obj({
     ...project,
     changeId,
@@ -447,6 +461,19 @@ const structuredComposition = contract.structuredCompositionSchema;
 const composition = { anyOf: [contract.legacyCompositionSchema, structuredComposition] };
 const taskMap = { ...contract.taskMapStateSchema, properties: { ...contract.taskMapStateSchema.properties, receipt: obj({ changeId: identity, requestDigest: digest, kind: { enum: ['declare', 'present', 'respond'] }, author: text, version: positive, at: { type: 'string', format: 'date-time' }, outcome: contract.taskMapReceiptField }, ['changeId', 'kind', 'author', 'version', 'at']) } };
 
+const noteAuthor = { changeId, author: text, label: text, at: text, requestDigest: digest };
+const noteBranch = obj({ ...noteAuthor, sources: array(ref),
+  changes: array(obj({ line: positive, from: integer, before: text, text })) });
+const noteDecision = obj({ ...noteAuthor, reason: text, preview: digest, beforeDigest: digest, afterDigest: digest,
+  beforeVersion: positive, version: positive, editId: { anyOf: [text, { type: 'null' }] },
+  status: { enum: ['saved', 'applied', 'unchanged', 'dismissed', 'unknown'] },
+  results: array(obj({ line: positive, current: { type: 'string' }, text: { type: 'string' },
+    source: { enum: ['automatic', 'current', 'branch', 'custom'] }, branchIds: array(changeId) })) });
+const noteBase = { documentId: digest, baseVersion: positive, baseRevision: integer, baseDigest: digest, branches: array(noteBranch) };
+const noteReview = obj({ ...noteBase, preview: digest, version: positive, revision: integer, dirty: { type: 'boolean' },
+  lines: array(obj({ line: positive, before: text, current: { type: 'string' }, conflict: { type: 'boolean' } })),
+  blocked: { type: 'string' } });
+
 export const responses: Record<string, any> = { ...base.responses, ...ownerResponses, ...extensionResponses,
   'project.work.read': projectWorkSchema(sessionObservation),
   'project.open': { ...contract.projectRecordSchema, properties: { ...contract.projectRecordSchema.properties, host: contract.cliSchema }, required: [...contract.projectRecordSchema.required, 'host'] },
@@ -547,6 +574,10 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
     pendingManagedOps: integer,
     notesTotalLines: integer,
   }, ['hasPriorWork', 'digest', 'revision', 'tokens']),
+  'notes.propose': obj({ ...noteBranch.properties, effect: { const: 'proposal-only' },
+    status: { enum: ['pending', 'decided', 'unknown'] }, decisionId: { anyOf: [text, { type: 'null' }] } }),
+  'notes.branches': obj({ review: { anyOf: [noteReview, { type: 'null' }] }, history: array(obj({ ...noteBase, decision: noteDecision })) }),
+  'notes.merge': noteDecision,
   'notes.append': response({
     path: text,
     sessionId: text,
@@ -790,6 +821,9 @@ export const descriptions = {
   'project.graph.read': 'Person at this machine only: read the unified server-computed work graph projection across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.',
   'graph.read': 'Read the project\'s layered work graph across Rho conversations, external Claude Code/Codex/ACP sessions, Notebook cells, terminal commands, static script lineage and project-notes.md claims: overview (lines, flows, stale claims, open to-dos), node (drill-down with cursor pagination), support (backward multi-hop provenance and staleness attribution for a claimId or path), or search (Chinese/English/symbol BM25 + substring index). Starts no runtime.',
   'graph.digest': 'Read the bounded cold `<rho_work_state_digest>` orientation summary for this project (active work lines, open sticky notes, unconfirmed managed operations, derived-table cohort subset warnings, and multi-workbook manifests). Starts no runtime.',
+  'notes.propose': 'Submit a branch of saved project-notes.md without editing it. Use version, revision and diskDigest (baseDigest) from document.open, one-based nonblank line replacements and optional captured sources. Use the same changeId only for the identical proposal.',
+  'notes.branches': 'Read pending Project notes branches, conflicts and past decisions. Use the preview digest for notes.merge. A blocked review can be dismissed with a reason.',
+  'notes.merge': 'Decide the current notes review with preview, changeId and reason. Independent lines combine automatically. For each conflict send a choice with line and branchId, current: true or a custom replacement in text. To leave the notes unchanged and close the review use dismiss: true. Check the returned save status.',
   'notes.append': 'Update your own session in project-notes.md without a full read. Omit sessionId. By default replace your generated section, preserving later notes. Use mode="extend" with a new title and body to add a subsection without restating earlier work. Use a fresh changeId per update and reuse it only for an exact retry. Optional replies are preflighted and partial completion is reported.',
   'resource.register': 'Declare scoped existing bytes and their type/schema at the supplied digest. This read and registration starts no runtime.',
   'project.remove': 'Person at this machine or operator only: take a project off Rho\'s list. Its folder, its files and the records Rho keeps in it are not touched, and opening the folder again lists it as it was. Rho leaves nothing of its own running in a folder it no longer lists: while an Agent answers there, or a live session, terminal or command of the person runs there, the request is refused with their counts, and with stop: true each is stopped by its owner\'s own stop, as the person\'s, before the project is removed; an Agent\'s idle connection to the project ends with it. No file of the project is read, so one whose folder is gone from disk is removed too. Managed runs belong to Core and are not stopped.',
@@ -823,4 +857,4 @@ export const errorKinds = base.errorKinds;
 export const errorSchema = base.definitions.error;
 export const errorEnvelope = obj({ apiVersion: { const: '2.0' }, ok: { const: false }, error: errorSchema });
 export const responseEnvelope = (method: string) => obj({ apiVersion: { const: '2.0' }, ok: { const: true }, value: responses[method] });
-export const protocol = { ...base, apiVersion: '2.0', schemaVersion: 2, transport: 'HTTP JSON POST /api/v2/{operation}; GET /api/v2/events', eventTypes: [...new Set([...base.eventTypes, 'project.sources.changed', 'project.files.changed', 'capability.changed', 'view.closed', 'interaction.selection.changed', 'annotation.changed', 'preview.changed', 'context.changed', 'workspace.restored', 'task.routing.changed', 'binding.native.changed', 'feedback.changed', 'task.map.changed', 'feedback.changed', 'activity.changed', 'resource.changed', 'conversation.changed', 'console.changed', 'kernel.changed', 'figure.changed', 'skills.changed'])], operations, responses, descriptions: orderedDescriptions, definitions, errorEnvelope, status: 'One versioned contract. Retained operations stay observable through the current API; requests this contract does not accept receive a typed refusal rather than a second dialect.' };
+export const protocol = { ...base, apiVersion: '2.0', schemaVersion: 2, transport: 'HTTP JSON POST /api/v2/{operation}; GET /api/v2/events', eventTypes: [...new Set([...base.eventTypes, 'project.sources.changed', 'project.files.changed', 'notes.changed', 'capability.changed', 'view.closed', 'interaction.selection.changed', 'annotation.changed', 'preview.changed', 'context.changed', 'workspace.restored', 'task.routing.changed', 'binding.native.changed', 'feedback.changed', 'task.map.changed', 'feedback.changed', 'activity.changed', 'resource.changed', 'conversation.changed', 'console.changed', 'kernel.changed', 'figure.changed', 'skills.changed'])], operations, responses, descriptions: orderedDescriptions, definitions, errorEnvelope, status: 'One versioned contract. Retained operations stay observable through the current API; requests this contract does not accept receive a typed refusal rather than a second dialect.' };

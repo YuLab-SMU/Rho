@@ -1,0 +1,148 @@
+{
+  "method": "notes.branches",
+  "inputSchema": {
+    "$ref": "shared.json#/definitions/listInput_5e97e688"
+  },
+  "outputSchema": {
+    "additionalProperties": false,
+    "properties": {
+      "history": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "baseDigest": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            },
+            "baseRevision": {
+              "minimum": 0,
+              "type": "integer"
+            },
+            "baseVersion": {
+              "minimum": 1,
+              "type": "integer"
+            },
+            "branches": {
+              "$ref": "shared.json#/definitions/branches_f4d29400"
+            },
+            "decision": {
+              "$ref": "shared.json#/definitions/decision_36adf5ff"
+            },
+            "documentId": {
+              "pattern": "^[a-f0-9]{64}$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "documentId",
+            "baseVersion",
+            "baseRevision",
+            "baseDigest",
+            "branches",
+            "decision"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "review": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "baseDigest": {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              "baseRevision": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "baseVersion": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "blocked": {
+                "type": "string"
+              },
+              "branches": {
+                "$ref": "shared.json#/definitions/branches_f4d29400"
+              },
+              "dirty": {
+                "type": "boolean"
+              },
+              "documentId": {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              "lines": {
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "before": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "conflict": {
+                      "type": "boolean"
+                    },
+                    "current": {
+                      "type": "string"
+                    },
+                    "line": {
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "line",
+                    "before",
+                    "current",
+                    "conflict"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "preview": {
+                "pattern": "^[a-f0-9]{64}$",
+                "type": "string"
+              },
+              "revision": {
+                "minimum": 0,
+                "type": "integer"
+              },
+              "version": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "documentId",
+              "baseVersion",
+              "baseRevision",
+              "baseDigest",
+              "branches",
+              "preview",
+              "version",
+              "revision",
+              "dirty",
+              "lines",
+              "blocked"
+            ],
+            "type": "object"
+          },
+          {
+            "type": "null"
+          }
+        ]
+      }
+    },
+    "required": [
+      "review",
+      "history"
+    ],
+    "type": "object"
+  },
+  "description": "Read pending Project notes branches, conflicts and past decisions. Use the preview digest for notes.merge. A blocked review can be dismissed with a reason."
+}
