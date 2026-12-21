@@ -200,3 +200,104 @@ change the method set and shared definitions independently and exercise
 missing, stale and surplus files. The index still has 184 operations.
 All 144 selected macOS checks passed after the corrections, including
 unsaved notes, eviction, the 203-cell restart, restore and MCP reads.
+
+## D · Saving retained output
+
+[Batch C CI](https://github.com/YuLab-SMU/Rho/actions/runs/50735550718)
+passed at `f98d45b`. We held Core at `19b7ed7` and compared Plugins
+`185ade0` with `86bd0ae` on macOS arm64 and Node 22.22.3. The
+[cost probe](https://github.com/YuLab-SMU/Rho-plugins/blob/86bd0aec03633d7e1697c99d47a078e7b09fe783/scripts/kernel-state-cost.mjs)
+takes the number of cells and bytes per cell. It warms one Python session
+and counts the files replaced during requests, including new output pages.
+It then detaches, opens a new host and retries the last identity.
+
+### Where the time went
+
+At 120 cells with 8 KiB each, coalescing alone still needed 360 writes
+and 212.26 MB. The queue, dispatch intent and reply each require evidence.
+Saving each output separately added a sync and produced responses over
+230 ms. We kept the three boundaries, coalesced callers covered by the
+same snapshot and grouped large closed outputs. Local receipts share the
+retained session until eviction. Remote and legacy summaries stay intact.
+
+| Cells | Bytes before | Bytes after | Replacements before / after | Last ten median, ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 60 | 53,926,529 | 28,881,561 | 180 / 181 | 45.8 → 36.5 |
+| 120 | 212,259,842 | 69,391,072 | 360 / 363 | 46.6 → 35.4 |
+| 501 | 3,655,177,797 | 614,093,699 | 1,503 / 1,518 | 54.8 → 67.8 |
+
+These single runs repeat the original payload. The median per-cell
+replacement in the last ten of 501 fell from 14.40 to 2.06 MB.
+The following five-pair runs alternate order. Bytes are median per run
+in decimal MB. Times are pooled nearest-rank percentiles in milliseconds
+from submission to durable reply. Each side has the indicated sample size.
+
+| Output and cells per run | Samples | MB before → after | p50 | p95 | p99 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 8 KiB distinct × 220 | 1,100 | 709.07 → 167.35 | 44.12 → 36.60 | 70.87 → 54.87 | 89.19 → 105.69 |
+| 32 bytes × 220 | 1,100 | 110.69 → 79.25 | 40.22 → 38.64 | 49.69 → 45.47 | 62.45 → 66.65 |
+| 8 KiB repeated × 501 | 2,505 | 3,654.80 → 614.09 | 51.95 → 46.14 | 79.33 → 62.11 | 132.74 → 74.31 |
+
+An initial 5 × 60 small-output control gave p95 of 53.59 → 59.36 ms
+(+10.8%). It missed the proposed 10% guard, with individual baseline
+rounds ranging from 36.00 to 77.76 ms. We separated the longer small
+and repeated-output runs from builds and installation. We kept the change
+because repeated output cut bytes by 83.2% and both longer controls
+cleared the p95 guard.
+Distinct output cut bytes by 76.4%. Its p99 rose and the slowest
+requests took 1.01 and 1.25 seconds. Device traffic and UI paint time
+were outside this measurement.
+
+For distinct outputs the median run spent 4.10 → 1.36 ms per cell
+serializing the index, 1.23 → 0.64 writing, 41.29 → 40.59 syncing and
+1.03 → 0.95 renaming. The overlapping queue, dispatch through interpreter
+completion and final reply intervals were 16.29 → 14.60, 17.98 → 15.83
+and 17.09 → 15.10 ms. Peak save depth was three. Peak process RSS was
+138,528 → 120,656 KiB. Reopening and retrying took 39.94 → 30.44 ms.
+
+### Capacity and concurrent requests
+
+After 4,098 small cells the index held 500 cells and 4,096 full receipts.
+The oldest request resolved to its retired ID. The run replaced 15.69 GB,
+down from 26.53 GB with pages alone. Peak RSS was 169,936 KiB. The
+remaining index still grows with retained metadata. Two notebooks then
+interrupted 1,000 distinct requests twice each with eight concurrent
+retries per identity. Both interpreters retained their variable.
+The running acknowledgement took 46.49 / 81.88 / 135.99 ms at p50 / p95 /
+p99. Interrupt through the last retry took 50.62 / 87.26 / 129.90 ms.
+Peak RSS was 124,016 KiB.
+
+The Graph probe supplied 500 terminal records with 300 output bytes each.
+With two files the first read including module load took 470.6 ms. Median
+hot read, command digest, older command exit and forced rebuild took 1.96,
+1.12, 23.90 and 45.88 ms. With 50,002 files in the warmed process the
+first read took 97.54 ms and reported a partial file list. The same four
+measurements were 41.73, 1.02, 57.50 and 80.77 ms. Both series hit on
+20 of 20 idle reads. The ledger was replaced once across both series.
+
+### Reading, retiring and backing up pages
+
+The default `outputBatchCells` is 32. Completed outputs of at least
+4 KiB stay inline until the count or 4 MiB is reached. Each sealed page
+holds at most 4 MiB and identifies each cell. Larger single entries stay
+inline. Pages reach disk before the index. A cold read checks the size,
+digest and membership. A lost or damaged page blocks recovery. Collection
+runs after commits and retries on failure. A shared page retains retired
+bytes until the last reference leaves the index.
+
+[Process exits](../../test/kernel-recovery.test.mjs) after writing a page
+and after publishing the index exposed the old and new generations
+respectively. Eight retries preserved one write, the original cell and
+the full Graph output in both cases. Under load, Python import completion
+timed out while scanning unrelated packages. Filtering before directory
+inspection fixed the replay. Local checks passed 117 owner tests with
+two platform skips and 70 application tests.
+
+Stop writers before copying the whole project, including the hidden
+`.rho` directory and the matching state directory. Keep the original
+intact. Older clients cannot read the paged index. Never share a project
+between different writer versions. For an offline rollback, verify a
+separate copy with `exportInlineKernelState(projectRoot)` from the selected
+Kernel package. Write the complete returned object to the **copy's**
+`.rho/plugins/kernel/state.json` and verify the identities and output with
+the older reader before switching. Preserve the newer backup on failure.

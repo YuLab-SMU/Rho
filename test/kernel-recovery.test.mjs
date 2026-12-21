@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import { readKernelHistory } from '@rho-workspace/plugin-kernel';
 import { RhoService } from '../dist/server.js';
 import { BrowserClient } from '../dist/browser.js';
 import { RhoClient } from '../dist/client.js';
@@ -131,3 +132,38 @@ test('simultaneous first retries after restart share the project writer lease', 
     assert.equal((await fs.readFile(path.join(root, 'case/hits.txt'), 'utf8')).trim(), 'hit');
   } finally { await next.close(); }
 });
+
+for (const phase of ['page-staged', 'page-published']) {
+  test('large Python result across service exit at ' + phase, { timeout: 60000 }, async t => {
+    const root = await project(t);
+    const request = { ...input, code: code + '\nprint("x" * 8192)' };
+    const child = fork(new URL('./fixtures/kernel-exit.mjs', import.meta.url), [root, phase, request.code], { timeout: 40000 });
+    const [exit] = await once(child, 'exit');
+    // Opening the service can intentionally reattach a retained supervisor.
+    // Observe the disk generation before that recovery starts.
+    const cold = await readKernelHistory(path.join(root, 'case'));
+    const { service, call } = await open(root, { kernel: { outputBatchCells: 1 } });
+    try {
+      assert.equal(exit, 42, 'service reached the selected write');
+      const original = cold.cells.find(c => c.changeId === 'once');
+      assert.equal((await call('kernel.read')).cells.find(c => c.changeId === 'once').cellId, original.cellId);
+      assert.ok(original);
+      if (phase === 'page-published') {
+        assert.equal(original.state, 'done');
+        assert.equal(original.outputs.map(o => o.text).join(''), 'kept\n' + 'x'.repeat(8192) + '\n');
+      } else assert.notEqual(original.state, 'done');
+      const retries = await Promise.all(Array.from({ length: 8 }, () => call('kernel.run', request)));
+      for (const { cell } of retries) {
+        assert.equal(cell.cellId, original.cellId);
+        assert.equal(cell.state, 'done');
+        assert.equal(cell.outputs.map(o => o.text).join(''), 'kept\n' + 'x'.repeat(8192) + '\n');
+      }
+      const graph = await call('project.graph.read');
+      const step = graph.turns.flatMap(t => t.turn.steps).find(s => s.id === original.cellId);
+      assert.equal(step.output.text, 'kept\n' + 'x'.repeat(8192) + '\n');
+      assert.equal(await fs.readFile(path.join(root, 'case/counter.txt'), 'utf8'), 'x');
+      const pages = await fs.readdir(path.join(root, 'case/.rho/plugins/kernel/outputs'));
+      assert.equal(pages.length, 1);
+    } finally { await service.close({ stopSessions: true }); }
+  });
+}

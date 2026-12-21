@@ -9,6 +9,7 @@ import { RhoClient } from '../../dist/client.js';
 
 const [root, phase, code] = process.argv.slice(2);
 const service = await new RhoService({ root, stateDir: path.join(root, '.service'), example: false,
+  ...(phase.startsWith('page-') ? { kernel: { outputBatchCells: 1 } } : {}),
   keepSessions: true, ephemeralState: false, python: process.env.RHO_PYTHON }).start();
 const admin = new RhoClient({ url: service.url, token: service.adminToken });
 const person = new BrowserClient({ url: service.url });
@@ -20,10 +21,18 @@ await person.call('kernel.checkpoint', { projectId: p.id, language: 'python', ch
 const file = path.join(p.root, '.rho/plugins/kernel/state.json');
 const rename = fs.rename;
 fs.rename = async (from, to) => {
+  if (phase === 'page-staged' && path.dirname(to) === path.join(path.dirname(file), 'outputs')) {
+    await rename(from, to);
+    process.exit(42);
+  }
   if (to === file) {
     const state = JSON.parse(await fs.readFile(from, 'utf8')).receipts.find(r => r.changeId === 'once')?.state;
     if (phase === 'before-dispatch' && state === 'running') process.exit(42);
     if (phase === 'dispatch-intent' && state === 'running') { await rename(from, to); process.exit(42); }
+    if (phase === 'page-published' && state === 'done') {
+      const index = JSON.parse(await fs.readFile(from, 'utf8'));
+      if (index.cells.format === 2) { await rename(from, to); process.exit(42); }
+    }
     if (phase === 'before-result' && state === 'done') process.exit(42);
     if (phase === 'after-reply') await pause(150);
   }
