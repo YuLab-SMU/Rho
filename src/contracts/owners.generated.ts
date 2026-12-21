@@ -5242,7 +5242,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "files": {
       "package": "@rho-workspace/plugin-files",
-      "packageVersion": "0.5.2",
+      "packageVersion": "0.5.3",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-files/dist/operations.js",
       "entrySha256": "a8283ffedcc69b2f7892bd22b7f46abe5af7542ec0f3918e0a8c4fe47210074b",
@@ -5394,7 +5394,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "entry-files": {
       "package": "@rho-workspace/plugin-files",
-      "packageVersion": "0.5.2",
+      "packageVersion": "0.5.3",
       "entry": "./contract",
       "entryPath": "@rho-workspace/plugin-files/dist/contract.js",
       "entrySha256": "7be9bc400d57f7a7e67df1f1a086c477599bcea3fab39b95aa7ba535fc751063",

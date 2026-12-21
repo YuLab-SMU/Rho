@@ -1,3 +1,4 @@
+import { syncBuiltinESMExports } from 'node:module';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -591,4 +592,45 @@ test('a checked package call retains the selected location and exact function ch
   assert.deepEqual(result.comparisons[1].changes.map(v=>[v.before.version,v.after.version]),[['left','right']]);
   assert.equal(JSON.stringify(result).includes(project.root),false);
   assert.equal(await read('count.txt'),'xxx');
+});
+
+test('a same-length replacement between checks cannot inherit an earlier verification', { timeout: 90000 }, async t => {
+  const { project, call, read, save, submit, restart } = await fixture(t);
+  const op = { operationId: 'swap' }, a = await submit(op.operationId, script);
+  const name = path.join(a.plan.output, 'result.csv'), file = path.join(project.root, name);
+  const before = await read(name), replacement = before.replace('row', 'new');
+  assert.notEqual(before, replacement);
+  assert.equal(replacement.length, before.length);
+  const open = fs.open;
+  let swapped = false;
+  fs.open = async (target, ...args) => {
+    const handle = await open(target, ...args);
+    if (target === file && !swapped) {
+      const close = handle.close.bind(handle);
+      handle.close = async () => {
+        await close();
+        if (!swapped) { swapped = true; await fs.writeFile(file, replacement); }
+      };
+    }
+    return handle;
+  };
+  syncBuiltinESMExports();
+  try { await assert.rejects(call('artifact.check', op), e => ['condition', 'stale'].includes(e.error?.kind)); }
+  finally { fs.open = open; syncBuiltinESMExports(); }
+  assert.ok(swapped);
+  const listed = await call('resource.list', op), all = await call('resource.list'), lookup = await call('action.lookup', op);
+  const output = all.resources.find(r => r.provenance?.core?.requestId === a.core.requestId);
+  assert.equal(lookup.binding, undefined);
+  assert.equal(lookup.evidence.outputs[0].sha256, digest(before));
+  assert.equal(listed.resources[0].version, digest(before));
+  assert.equal(output.version, digest(before));
+  assert.equal(output.storage, undefined);
+  await assert.rejects(call('resource.read', { resource: { id: output.id, version: output.version }, offset: 0 }), e => e.error?.kind === 'stale');
+  await save('result.csv', replacement);
+  assert.deepEqual((await call('graph.read', { mode: 'support', path: 'result.csv' })).execution.matches, []);
+  assert.equal((await call('action.export', op)).partial, true);
+  const service = await restart();
+  const client = new CheckedClient({ url: service.url, token: service.adminToken });
+  const cold = await client.call('resource.list', { projectId: project.id, ...op });
+  assert.deepEqual(cold, listed);
 });

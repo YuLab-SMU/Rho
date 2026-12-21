@@ -3,6 +3,7 @@ import path from 'node:path';
 import { canonical, confined, digest } from '@rho-workspace/plugin-contracts';
 import { ProjectPaths } from '@rho-workspace/plugin-files';
 import type { Operation } from '../requests.js';
+import { committedOutputs } from '../artifact-bindings.js';
 import { executionIdentity, observationOptions } from '../run-evidence.js';
 import { dependencyReport, type DependencyReport } from '../run-dependencies.js';
 import { checkedObservation } from '../run-observation.js';
@@ -78,6 +79,7 @@ export async function executionSupport(project: GraphProjectRef, target: string,
       if (!e || run.projectId !== project.id || run.integrity?.state !== 'verified' ||
           run.integrity.manifestDigest !== e.manifestDigest || run.core.requestId + '.json' !== name ||
           digest(canonical([run.principal, project.id, run.operationId])) !== run.core.requestId) continue;
+      if (run.binding && canonical(committedOutputs(run) ?? null) !== canonical(e.outputs)) { result.truncated = true; continue; }
       const outputs = e.outputs.filter(o => o.sha256 === result.sha256);
       if (!Array.isArray(run.request?.input?.args) || digest(canonical(run.request)) !== run.requestDigest ||
           typeof run.acceptedAt !== 'string') { result.truncated = true; continue; }

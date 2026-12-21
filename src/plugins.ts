@@ -1,3 +1,4 @@
+import { projectCatalog } from './artifact-bindings.js';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,7 +37,7 @@ const entries = {
   skills: () => import('@rho-workspace/plugin-skills')
 };
 export type PluginId = keyof typeof entries;
-export const selectedPluginVersions: Record<keyof typeof entries, string> = { documents: '0.4.7', files: '0.5.1', r: '0.4.1', requirements: '0.4.0', tables: '0.5.4', media: '0.4.0', charts: '0.4.1', annotations: '0.5.5', agent: '0.4.34', console: '0.3.0', kernel: '0.5.1', figures: '0.5.2', skills: '0.1.0' };
+export const selectedPluginVersions: Record<keyof typeof entries, string> = { documents: '0.4.7', files: '0.5.2', r: '0.4.1', requirements: '0.4.0', tables: '0.5.4', media: '0.4.0', charts: '0.4.1', annotations: '0.5.5', agent: '0.4.34', console: '0.3.0', kernel: '0.5.1', figures: '0.5.2', skills: '0.1.0' };
 export const pluginIds = Object.keys(entries) as PluginId[];
 type Modules = { [K in PluginId]: Awaited<ReturnType<typeof entries[K]>> };
 export interface PluginConfig {
@@ -209,7 +210,7 @@ export class ProjectPlugins {
     if (documents) this.documents = new documents.Documents(root, { maxBufferBytes: 4 * 1024 * 1024, ...c.documents }, paths);
     if (files) {
       const validators: DeclarationValidator[] = [tables?.declarationValidator, media?.declarationValidator, r?.declarationValidator].filter((v): v is DeclarationValidator => !!v);
-      this.files = new files.Files(root, projectId, only(files.fileLimits, c.resources), validators, paths);
+      this.files = new files.Files(root, projectId, only(files.fileLimits, c.resources), validators, paths, rows => projectCatalog(root, projectId, rows, c));
     }
     if (tables && this.files) this.tables = new tables.Tables(this.files, only(tables.tableLimits, c.resources));
     if (charts && this.tables) this.charts = new charts.Charts(this.tables, only(charts.chartLimits, c.resources));
@@ -258,10 +259,10 @@ export class ProjectPlugins {
     const maximum = this.assembly.config.maxRetainedMetadataBytes ?? 32 * 1024 * 1024;
     const file = await confined(this.root, '.rho/plugins/resources.json', true);
     try { requireThat((await fs.stat(file)).size <= maximum, 'limit', 'Retained resource metadata is too large.', { limit: 'maxRetainedMetadataBytes', maximum }); }
-    catch (e: any) { if (e.code === 'ENOENT') return []; throw e; }
+    catch (e: any) { if (e.code === 'ENOENT') return projectCatalog(this.root, this.projectId, [], this.assembly.config); throw e; }
     const resources = await readJson<Resource[]>(file);
     const maximumResources = this.assembly.config.resources?.maxResources ?? 1024;
     requireThat(resources.length <= maximumResources, 'limit', 'Retained resource metadata exceeds the observation count limit.', { limit: 'maxResources', maximum: maximumResources });
-    return resources;
+    return projectCatalog(this.root, this.projectId, resources, this.assembly.config);
   }
 }

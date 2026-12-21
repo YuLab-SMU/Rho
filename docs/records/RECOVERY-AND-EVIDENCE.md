@@ -38,3 +38,52 @@ retrying the last identity returned the original cell and output.
 These are single-run baselines, not device write counts or latency
 guarantees. Compare [the earlier measurements](REQUEST-RECOVERY.md#cost-and-limits)
 only with the same acknowledgement boundary.
+
+## A · Verified output identity
+
+The second check of the same R output now refuses the same-length replacement
+from F1. The original receipt and both listings retain A. Reading the live
+reference detects drift. Export omits B and Graph finds no matching execution
+for B. The service was reopened with Core unavailable. Its resource listing
+was unchanged. See the [R and Core replay](../../test/run-evidence.test.mjs).
+
+Files checks the declarations, completion digest and exact bytes of every
+output, including any existing snapshot. The pending manifest only names
+newly staged versions. One project writer serializes changes to the catalog.
+A writer recovering an interrupted prepare checks ordinary and committed
+references before removing unreferenced staged content. The application
+publishes all versions, the original check time and inventory digest in one
+replacement of the original operation. The optional R report is independent.
+A later change to a live path cannot change the committed set.
+
+The [process exit tests](../../test/artifact-commit.test.mjs) stopped after
+each of two snapshot renames, before and after the operation rename, and
+before notification. Cold reads returned zero or two checked entries at the
+expected boundary, including with Files disabled. The first concurrent retry
+test rejected a second successful check as a conflict. After requiring the
+same request, plan, manifest and output versions, eight retries converged
+at each boundary. A simulated full disk preserved a partial listing.
+A lost rename reply was reconciled against the saved record. The directory
+flush must succeed before the caller receives success.
+
+### Checking an older project
+
+On a disposable copy, run `node dist/artifact-audit.js PROJECT_DIRECTORY PROJECT_ID`
+from the built application. This read-only inventory groups original request
+IDs by consistency, conflict or missing proof. It reads retained snapshots
+and the original evidence or matching inventory. With the project closed,
+append `--repair` to take the project lease and bind only complete proven
+sets. Repeat the read-only check. Never mix older and newer writers.
+Retain the original copy for rollback. Unknown entries need their original
+evidence and bytes. Neither retry nor audit runs the producer.
+
+A legacy catalog pointed to B while A was still present in snapshot storage.
+The whole association was withheld. Removing the manifest left it unknown.
+After restoring the manifest, one repair recovered A, left the raw B record
+and bytes intact, and made no change on repetition. A second caller's
+same-named run kept its own versions. A missing snapshot stayed unknown.
+The 15 Files checks and 67 combined checks passed locally on macOS arm64.
+
+The [baseline CI run](https://github.com/YuLab-SMU/Rho/actions/runs/50729392499)
+passed Linux x64 and documentation. Windows x64 timed out on a Notebook
+completion in the shared-session test. That failure remains open for B.

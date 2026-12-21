@@ -1,6 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
-import { inventoryOf, runEvidence, type RunEvidence } from './run-evidence.js';
+import { bindArtifacts, checkedOutputs, committedOutputs, type ArtifactBinding } from './artifact-bindings.js';
+import { runEvidence, type RunEvidence } from './run-evidence.js';
 import { publicResource, atomicJson, canonical, digest, now, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
 import type { ActionPlan } from '@rho-workspace/plugin-contracts';
 import { Ajv } from 'ajv';
@@ -13,10 +14,11 @@ const ajv = new Ajv({ allErrors: true, strict: false });
 ajv.addFormat('date-time', { type: 'string', validate: isNativeTime });
 export interface Operation {
   evidence?: RunEvidence;
+  binding?: ArtifactBinding;
   operationId: string; principal: string; projectId: string; requestDigest: string; request: any; action: string; actionVersion: string; acceptedAt: string;
   core: { caller: string; requestId: string }; delivery: string; execution: string; native: any; integrity: any; domain: any; interpretation: any; plan: ActionPlan; lastCli?: CliResult; checks?: any; cancellation?: any; repairOf?: string;
 }
-export const publicOperation = (run: Operation) => ({ ...run, request: run.request, plan: { ...run.plan, code: undefined, codeDigest: digest(run.plan.code) } });
+export const publicOperation = ({ binding, ...run }: Operation) => ({ ...run, request: run.request, plan: { ...run.plan, code: undefined, codeDigest: digest(run.plan.code) } });
 export const requestLimits = { maxConcurrentActions: 2, maxOperations: 256, maxLogPageBytes: 65536, maxCodeBytes: 1024 * 1024, maxReconciled: 8 };
 export class Requests {
   limits: typeof requestLimits;
@@ -236,10 +238,17 @@ export class Requests {
   async artifacts(principal: Principal, operationId: string) {
     const run = await this.lookup(principal, operationId, true);
     // A listing must not register a replacement under the identity of checked bytes.
-    if (run.integrity.state === 'verified' && run.integrity.manifestDigest) {
-      const resources = (await this.owners.need('files').list()).filter(r =>
+    if (run.integrity.state === 'verified' && Array.isArray(run.plan.source.artifacts)) {
+      const files = this.owners.need('files');
+      const checked = await checkedOutputs(this.project.root, run, files.limits.maxReadBytes);
+      const resources = (await files.list()).filter(r => !r.provenance.restoredFrom &&
         r.provenance.operationId === run.operationId && r.provenance.core?.requestId === run.core.requestId);
-      return { resources: resources.map(publicResource), integrity: run.integrity, domain: run.domain };
+      const missing = run.plan.source.artifacts.filter((d: { path: string }) =>
+        !resources.some(r => r.path === path.posix.join(run.plan.output!, d.path))).map((d: { path: string }) => d.path);
+      const integrity = !checked || missing.length
+        ? { ...run.integrity, state: 'incomplete', historicalState: 'verified', binding: checked ? 'conflict' : 'unknown', missing }
+        : run.integrity;
+      return { resources: resources.map(publicResource), integrity, domain: run.domain };
     }
     const facts = await this.owners.assembly.need('files').collectArtifacts(this.project.root, this.project.id, run, this.owners.need('files'));
     if (run.integrity.state !== 'verified') run.integrity = facts.integrity; if (run.domain.state === 'unchecked') run.domain = facts.domain;
@@ -248,32 +257,56 @@ export class Requests {
   async check(principal: Principal, operationId: string) {
     const run = await this.lookup(principal, operationId, true);
     const files = this.owners.need('files');
-    const inventory = await inventoryOf(this.project.root, run.plan, files.limits.maxReadBytes);
-    const previous = run.integrity.state === 'verified' && run.integrity.manifestDigest;
-    requireThat(!previous || previous === inventory?.manifestDigest, 'condition', 'The inventory differs from the first verified check. Restore the original files or use a new operation.');
-    const facts = await this.owners.assembly.need('files').verifyArtifacts(this.project.root, run, files);
-    // The files owner checked this precise inventory. Do not pick up a later rewrite.
-    requireThat(inventory && inventory.manifestDigest === facts.integrity.manifestDigest &&
-      inventory.artifacts.every(item => facts.resources.some(r => r.path === path.posix.join(run.plan.output!, item.path)
-        && r.version === item.sha256 && r.bytes === item.bytes)),
-      'condition', 'The completion inventory or output changed during verification.');
-    run.integrity = facts.integrity;
-    run.domain = facts.domain;
-    if (run.execution === 'completed' && (!run.evidence || run.evidence.report === 'unknown')) {
-      let page;
-      if (principal.methods.includes('action.output') && run.native?.stdout?.retained_bytes > 0 &&
-          run.native.stdout.observed_bytes <= this.limits.maxLogPageBytes) {
-        const result = await this.bridge.call(this.project.root, 'read', run.core.caller, run.core.requestId,
-          ['--stream', 'stdout', '--offset', '0', '--max-bytes', String(this.limits.maxLogPageBytes)]).catch(() => null);
-        if (result?.exitCode === 0 && result.reply?.ok) page = result.reply.value;
-      }
-      const evidence = runEvidence(run, inventory.artifacts, page, await files.list());
-      // A check without stdout access cannot erase an earlier observation.
-      if (evidence && (!run.evidence || evidence.report !== 'unknown' || evidence.observation)) {
-        run.evidence = evidence;
-      }
+    const observe = run.execution === 'completed' && (!run.evidence || run.evidence.report === 'unknown');
+    let page: unknown;
+    if (observe && principal.methods.includes('action.output') && run.native?.stdout?.retained_bytes > 0 &&
+        run.native.stdout.observed_bytes <= this.limits.maxLogPageBytes) {
+      const result = await this.bridge.call(this.project.root, 'read', run.core.caller, run.core.requestId,
+        ['--stream', 'stdout', '--offset', '0', '--max-bytes', String(this.limits.maxLogPageBytes)]).catch(() => null);
+      if (result?.exitCode === 0 && result.reply?.ok) page = result.reply.value;
     }
-    await this.persist(run);
-    return facts;
+    const inputs = observe ? await files.list() : [];
+    const file = await this.file({ id: run.principal } as Principal, run.operationId);
+    // The service holds its project writer and restore barrier throughout this check.
+    // Files serializes catalog changes until this single operation replacement returns.
+    let committed = run;
+    await this.owners.assembly.need('files').verifyArtifacts(this.project.root, run, files, async batch => {
+      const latest = await readJson<Operation>(file);
+      const before = JSON.stringify(latest);
+      const concurrentCheck = !run.binding && latest.binding && latest.integrity?.state === 'verified' &&
+        latest.integrity.manifestDigest === batch.manifestDigest && committedOutputs(latest);
+      requireThat(latest.projectId === this.project.id && latest.principal === run.principal &&
+        latest.operationId === run.operationId && latest.requestDigest === run.requestDigest &&
+        canonical(latest.core) === canonical(run.core) && canonical(latest.plan) === canonical(run.plan) &&
+        (concurrentCheck || (latest.binding?.digest === run.binding?.digest && canonical(latest.integrity) === canonical(run.integrity))),
+        'condition', 'The retained operation changed during verification.');
+      const previous = committedOutputs(latest);
+      requireThat((!latest.binding || previous) && (!previous || canonical(previous) === canonical(batch.outputs)),
+        'condition', 'The inventory differs from the original output binding.');
+      if (latest.integrity.state !== 'verified') latest.integrity = batch.integrity;
+      latest.binding ??= bindArtifacts(latest, batch);
+      if (latest.domain.state === 'unchecked') latest.domain = batch.domain;
+      if (observe && (!latest.evidence || latest.evidence.report === 'unknown')) {
+        const evidence = runEvidence(latest, batch.outputs, page, inputs);
+        if (evidence && (!latest.evidence || evidence.report !== 'unknown' || evidence.observation)) latest.evidence = evidence;
+      }
+      if (JSON.stringify(latest) !== before) {
+        try { await this.persist(latest); }
+        catch (error) {
+          // A directory flush or reply can fail after rename. Check the exact record
+          // under the same identity and retry the flush before acknowledging it.
+          const saved = await readJson<Operation | null>(file, null);
+          if (JSON.stringify(saved) !== JSON.stringify(latest)) throw error;
+          if (process.platform !== 'win32') {
+            const dir = await fs.open(path.dirname(file), 'r');
+            try { await dir.sync(); } finally { await dir.close(); }
+          }
+        }
+      }
+      committed = latest;
+    });
+    const binding = committed.binding!;
+    return { resources: binding.entries.map(entry => publicResource({ ...entry, provenance: binding.provenance })),
+      integrity: committed.integrity, domain: committed.domain };
   }
 }

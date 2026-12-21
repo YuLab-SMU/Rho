@@ -2,6 +2,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { atomicBytes, atomicJson, confined, digest, now, requireThat } from '@rho-workspace/plugin-contracts';
 import type { Operation } from './requests.js';
+import { committedOutputs } from './artifact-bindings.js';
 import { inventoryOf, scriptThatRan } from './run-evidence.js';
 import type { Project } from './state.js';
 
@@ -18,7 +19,7 @@ export interface ExportEntry {
   file?: string; bytes?: number; sha256?: string; check?: string; reason?: string; resource?: { id: string; version: string };
 }
 interface Documents { summaries(): Promise<Array<{ id: string; path: string; version: number; dirty: boolean }>>; read(id: string): Promise<{ content: string; version: number }> }
-interface Resource { id: string; version: string; path: string; provenance?: { operationId?: string } }
+interface Resource { id: string; version: string; path: string; bytes?: number; provenance?: { operationId?: string; core?: { requestId?: string } } }
 export interface ExportOptions {
   destination?: string; unsaved?: Unsaved; documents?: Documents; resources: Resource[]; maxFileBytes: number;
   // Where a project path is on disk, source folders included.
@@ -76,7 +77,9 @@ export async function exportRun(project: Project, run: Operation, options: Expor
   // Each declared file, as the run left it, checked against the inventory it wrote.
   const current = await inventoryOf(project.root, plan, exportLimits.maxInventoryBytes);
   const replaced = run.integrity?.state === 'verified' && run.integrity.manifestDigest && current?.manifestDigest !== run.integrity.manifestDigest;
-  const inventory = run.evidence?.outputs ?? current?.artifacts;
+  const verified = run.integrity?.state === 'verified';
+  const retained = committedOutputs(run);
+  const inventory = verified ? retained ?? (!run.binding && !replaced && run.integrity.manifestDigest ? current?.artifacts : undefined) : current?.artifacts;
   const declared: Array<{ path: string }> = Array.isArray(source.artifacts) ? source.artifacts : [];
   for (const d of declared) {
     const relative = typeof plan.output === 'string' ? path.join(plan.output, d.path) : null;
@@ -85,14 +88,19 @@ export async function exportRun(project: Project, run: Operation, options: Expor
     if (!stat?.isFile()) { entries.push({ role: 'output', path: d.path, state: 'not-written', reason: 'The run declared this file but did not write it.' }); continue; }
     if (stat.size > options.maxFileBytes) { entries.push({ role: 'output', path: d.path, state: 'left-out', bytes: stat.size, reason: 'Larger than the file byte limit.' }); continue; }
     const data = await fs.readFile(file!), sha256 = digest(data), listed = inventory?.find(x => x.path === d.path);
-    if ((replaced && !run.evidence) || (run.evidence && !listed)) {
+    if (verified && !listed) {
       entries.push({ role: 'output', path: d.path, state: 'changed', sha256, reason: 'The checked inventory is unavailable or has changed.' });
       continue;
     }
-    if (listed && listed.sha256 !== sha256) { entries.push({ role: 'output', path: d.path, state: 'changed', sha256, reason: 'It no longer matches the inventory the run wrote.' }); continue; }
-    const registered = options.resources.find(r => r.provenance?.operationId === run.operationId && r.path === relative && r.version === sha256);
+    if (listed && (listed.sha256 !== sha256 || listed.bytes !== data.length)) { entries.push({ role: 'output', path: d.path, state: 'changed', sha256, reason: 'It no longer matches the inventory the run wrote.' }); continue; }
+    const registered = options.resources.find(r => r.provenance?.operationId === run.operationId &&
+      r.provenance.core?.requestId === run.core?.requestId && r.path === shown(relative!) && r.version === sha256 && r.bytes === data.length);
+    if (verified && !registered) {
+      entries.push({ role: 'output', path: d.path, state: 'changed', sha256, reason: 'The verified catalog has no matching resource for this request.' });
+      continue;
+    }
     entries.push({ role: 'output', path: d.path, state: 'exported', ...await put(path.join('outputs', d.path), data),
-      check: run.evidence ? 'matches the retained verified version' : listed ? 'matches the inventory the run wrote' : inventory ? 'not listed in the inventory the run wrote; not checked' : 'the run wrote no inventory; not checked',
+      check: retained ? 'matches the retained verified version' : listed ? 'matches the inventory the run wrote' : inventory ? 'not listed in the inventory the run wrote; not checked' : 'the run wrote no inventory; not checked',
       ...(registered ? { resource: { id: registered.id, version: registered.version } } : {}) });
   }
 
