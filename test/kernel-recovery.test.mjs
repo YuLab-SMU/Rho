@@ -167,3 +167,38 @@ for (const phase of ['page-staged', 'page-published']) {
     } finally { await service.close({ stopSessions: true }); }
   });
 }
+
+test('an interrupted early-reply Notebook stays observable without accepting missing identities', async t => {
+  const root = await project(t);
+  const first = await open(root, { keepSessions: false });
+  let warm;
+  try {
+    warm = (await first.call('kernel.run', { ...input, changeId: 'warm', code: 'v = 1' })).cell;
+  } finally { await first.service.close({ stopSessions: true }); }
+
+  // Only older writers could send code before recording the queued request.
+  // Simulate an interrupted replacement with no usable identity in the index.
+  const dir = path.join(root, 'case/.rho/plugins/kernel');
+  const file = path.join(dir, 'state.json'), saved = JSON.parse(await fs.readFile(file, 'utf8'));
+  delete saved.checkpointReceipts;
+  delete saved.dispatchPhases;
+  const old = JSON.stringify(saved);
+  await fs.writeFile(file, old);
+  const temp = path.join(dir, 'state.json.11111111-2222-3333-4444-555555555555.tmp');
+  await fs.writeFile(temp, '{"cells":[');
+  await fs.writeFile(path.join(root, 'case/counter.txt'), 'x');
+
+  const { call, service } = await open(root);
+  try {
+    const refused = err => err.error?.kind === 'unavailable' && /older Notebook/.test(err.message);
+    await Promise.all(Array.from({ length: 8 }, () => assert.rejects(call('kernel.run', input), refused)));
+    const snapshot = await call('kernel.read');
+    assert.deepEqual(snapshot.cells.map(c => c.cellId), [warm.cellId]);
+    assert.match(snapshot.sessions[0].problem, /older Notebook/);
+    const graph = await call('project.graph.read');
+    assert.ok(graph.turns.some(t => t.turn.steps.some(s => s.id === warm.cellId)));
+  } finally { await service.close({ stopSessions: true }); }
+  assert.equal(await fs.readFile(file, 'utf8'), old);
+  assert.equal(await fs.readFile(temp, 'utf8'), '{"cells":[');
+  assert.equal(await fs.readFile(path.join(root, 'case/counter.txt'), 'utf8'), 'x');
+});

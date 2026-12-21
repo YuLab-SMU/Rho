@@ -326,3 +326,132 @@ The [history test](https://github.com/YuLab-SMU/Rho-plugins/blob/8a6a3c56f5a30cb
 failed before the correction. All 42 focused component and 122 application
 checks then passed locally, including the original interleavings, chunk
 boundaries, expiry, export and Graph ingestion.
+
+## E · Installed handoff and upgrade
+
+[The corrected D workflow](https://github.com/YuLab-SMU/Rho/actions/runs/50741349928)
+passed at `4eab94c` on Windows, macOS and Linux. The 0.5.33 candidate
+selects Plugins `549e7ac` with Core still at `19b7ed7`. The source changes
+leading to this combination are recorded below.
+
+| Case | Rho | Plugins | Evidence |
+| --- | --- | --- | --- |
+| Baseline | `126e6fa` | `b5c3eb3` | Six reproductions against `c13956c` |
+| F1 | `155c7cd` | `3844ede` | Five exits, two outputs, eight concurrent retries |
+| K1 and K2 | `cde3e3c` | `185ade0` | Local recovery, shim, SSH and scheduler |
+| G1, G2 and C1 | `f98d45b` | `185ade0` | Terminal order, competing processes and 184 operations |
+| Persistence and corrections | `eac007b`, `4eab94c` | `86bd0ae`, `8a6a3c5` | Sealed output, old history and file identity |
+
+### Original installations
+
+The previous tarballs matched npm's SHA-512 integrity metadata. We
+installed the archives offline with scripts disabled and an empty cache.
+These SHA-256 values identify the actual test inputs.
+
+| Version | Archive source | SHA-256 |
+| --- | --- | --- |
+| 0.5.24 | npm | `6af32e0e3d42a4cc9cb5d41273778fefee1044ee20c15129e8168b6e551ea4a9` |
+| 0.5.25 | npm | `f6425cf54f14eb5bd189e54f9167d09cd026fd1b8b1a6c72a36d0f721b1a6623` |
+| 0.5.32 | retained npm archive | `1a614ba1ad18714c18661770f6251002788f37adc84e8e2a786e243ecc489a83` |
+
+Original local archives for 0.5.26–31 were unavailable. Their recorded
+source revisions and 0.5.32 share the same `src`, `protocol` and
+`components.json` objects. Installation of those six archives remains
+unverified in this replay.
+
+### Orderly shutdown and rollback
+
+Run [upgrade-replay](../../scripts/ci/upgrade-replay.mjs) and
+[upgrade-evidence](../../scripts/ci/upgrade-evidence.mjs) with the previous
+and new installed package directories as arguments. The second script uses
+R, Python and the vendored Core. The initial long temporary path exceeded
+the Unix socket limit on macOS. The test now uses a short temporary root.
+
+All three upgrades preserved project, request, cell, session and Console
+identities. Changed requests were rejected. The first read matched the
+original output and checkpoint without changing the index. In 0.5.24 and
+0.5.25 the operation recorded successful verification while the listing
+only reported `declared`. Their Graph also omitted file hashes. We checked
+the original operation, the stored CSV digest and the ledger using the new
+read-only CLI. One audit repair bound the proven set. A second changed
+nothing. An input change marked the original claim stale.
+
+Each older reader rejected the paged state. We retained the complete
+project and service state, then converted a separate copy back to inline
+history at the original project path. All three older readers reopened
+both generations of output under their existing IDs. The Unicode draft,
+undo and checkpoint survived. Each file still contained exactly one byte.
+
+### Interrupted upgrades
+
+The [exit fixture](../../test/fixtures/kernel-exit.mjs) killed only the
+disposable writer. The first two boundaries refer to the first running
+index replacement. Older releases could already have sent the code.
+
+| Exit | Upgrade from 0.5.32 | Upgrade from 0.5.24 and 0.5.25 |
+| --- | --- | --- |
+| Before the first replacement | Not run, no write | The file changed without a committed request |
+| After the first replacement | Unknown, no write | A running receipt survived |
+| Before the result replacement | Original output, one write | The last committed state was running |
+| After the client reply | Original output, one write | Holding the first replacement left no committed request |
+
+Eight simultaneous retries from 0.5.32 preserved the original identity at
+each exit. The next cell ran on the original PID. With the older writers
+a pre-fix probe sent the missing request again. An exclusive file create
+caught the second attempt. We stopped candidate preparation and retained
+the failed projects. An uncommitted file cannot establish a result.
+
+[Kernel 0.5.28](https://github.com/YuLab-SMU/Rho-plugins/blob/549e7acd65642388bb0f8e0b8a733510c54fb604/plugins/kernel/README.md)
+checks for an unfinished writer predating durable queue receipts before
+connecting. For both older releases all eight interrupted projects stayed
+readable. Eight retries and a fresh submission per case returned
+`unavailable`, with identical index bytes and a single output byte.
+[Application checks](../../test/kernel-recovery.test.mjs) also cover
+a partial replacement left alongside a closed session.
+
+**Before switching versions**, finish and close sessions in the original
+service if it is healthy. Back up the entire project and service state.
+If an older writer has already failed, preserve its project, client
+replies, pending files and produced output. Compare them offline against
+a known backup. Keep ambiguous history read-only. Never resubmit a missing
+cell to reconstruct its outcome. Bytes that survived only in a client
+reply cannot be recovered from the index.
+
+### Four interfaces and two remote environments
+
+[installed-handoff](../../scripts/ci/installed-handoff.mjs) takes the
+installed package and a new screenshot directory. Chrome showed a stale
+finding and refused a comparison after another program replaced the CSV.
+Refreshing displayed both changed rows. From the browser we saved a
+Unicode request for an independent check. A scoped MCP client read both
+snapshots, verified the hashes and found that the May count went from
+24 to 27. Repeating the same append created one note. A separate read-only
+CLI agreed on the original binding. The reopened browser displayed both
+messages and retained the warning. We inspected all five screenshots.
+This was a scripted handoff. Independent user observation remains open.
+
+The installed Kernel ran K1 and K2 separately through an isolated Ubuntu
+OpenSSH server and an authorized external SSH connection with Slurm.
+The scheduler placed one CPU and 1 GiB on a compute node separate from
+the login host. A host exit left the unsent request unknown, its target
+file absent and the next output present once. The same session, process
+and allocation survived two reattachments. A checkpoint succeeded.
+Two interrupt requests sent one signal after the matching start notice.
+The next result was 43. Both pre-commit external runs ended with scheduler status
+`COMPLETED` and exit code zero. These tests cover Python on a single CPU
+allocation. They do not establish GPU behavior, multi-node execution,
+time-limit termination or remote R recovery.
+
+### Scope of the local candidate
+
+The local macOS arm64 build used the explicit application source override
+before the final documentation edit. Its SHA-256 was
+`a62430e557f62ca5843ee2920c72b2a130ca02f52c7710e201ab35e326b550c3`.
+The offline installation selected its own Core and passed seven recovery
+and seven ordinary R checks. The owner suite passed 136 with two platform
+skips. The local application run passed 662 tests with three platform
+skips. Contract generation, verification and pack preflight passed.
+The release candidate requires a clean build from
+the committed sources, the same artifact digest in every platform report
+and an independent installation check. No tag or npm promotion is part
+of this exercise.

@@ -26,6 +26,19 @@ You do not need Claude Code, Codex, or any AI Agent to start using Rho on your o
    - `Rscript -e "if (!requireNamespace('jsonlite', quietly = TRUE)) install.packages('jsonlite', repos = 'https://cloud.r-project.org')"`
 5. **Work in the browser page that opens** — edit R/Python scripts, inspect CSV tables, plots, and PDFs, compare table changes, and record findings in `project-notes.md`. Connect an external Agent later whenever you want (`rho --grant`).
 
+## Upgrading an existing Notebook
+
+Before upgrading to 0.5.33, finish work and close sessions in the
+original service. Back up the whole project, including `.rho`, and the
+matching service state. Older versions cannot open a paged Notebook
+index. [Roll back on a separate copy](docs/records/RECOVERY-AND-EVIDENCE.md#reading-retiring-and-backing-up-pages).
+
+If an earlier service crashed, preserve the original files and any client
+replies. A cell may have run without leaving a receipt. Keep an
+[interrupted older Notebook](docs/records/RECOVERY-AND-EVIDENCE.md#interrupted-upgrades)
+read-only and check its outputs before continuing. Do not retry a missing
+cell to find out whether it ran.
+
 ## Architecture
 
 | Repository | Responsibility |

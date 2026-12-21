@@ -3,14 +3,17 @@ import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { setTimeout as pause } from 'node:timers/promises';
 import path from 'node:path';
-import { RhoService } from '../../dist/server.js';
-import { BrowserClient } from '../../dist/browser.js';
-import { RhoClient } from '../../dist/client.js';
+import { pathToFileURL } from 'node:url';
 
-const [root, phase, code] = process.argv.slice(2);
+const [root, phase, code, installation, writer] = process.argv.slice(2);
+const load = name => import(installation ? pathToFileURL(path.resolve(installation, 'dist', name + '.js'))
+  : new URL('../../dist/' + name + '.js', import.meta.url));
+const { RhoService } = await load('server');
+const { BrowserClient } = await load('browser');
+const { RhoClient } = await load('client');
 const service = await new RhoService({ root, stateDir: path.join(root, '.service'), example: false,
   ...(phase.startsWith('page-') ? { kernel: { outputBatchCells: 1 } } : {}),
-  keepSessions: true, ephemeralState: false, python: process.env.RHO_PYTHON }).start();
+  keepSessions: true, ephemeralState: false, port: 0, python: process.env.RHO_PYTHON }).start();
 const admin = new RhoClient({ url: service.url, token: service.adminToken });
 const person = new BrowserClient({ url: service.url });
 const p = await admin.call('project.open', { path: 'case' });
@@ -34,6 +37,9 @@ fs.rename = async (from, to) => {
       if (index.cells.format === 2) { await rename(from, to); process.exit(42); }
     }
     if (phase === 'before-result' && state === 'done') process.exit(42);
+    // An older writer can reply before *any* index replacement. Keep the
+    // first one pending to make that specific exit reproducible.
+    if (phase === 'after-reply' && writer === 'early-reply') await new Promise(() => {});
     if (phase === 'after-reply') await pause(150);
   }
   return rename(from, to);
