@@ -293,7 +293,7 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
     </header>
     {section === 'sources' && files && onFile && <SourceList category={category ?? 'data'} files={files} items={sources?.[category ?? 'data'] ?? null} artifacts={artifacts} onFile={onFile} />}
     {section === 'overview' && issues.length > 0 && <div className="overview-truncated-note" role="status">
-      <strong>Partial work history. </strong>{issues[0]}
+      <span><strong>Partial work history. </strong>{issues[0]}</span>
       {issues.length > 1 && <details><summary>Other observation limits</summary>
         {issues.slice(1).map(issue => <p key={issue}>{issue}</p>)}</details>}
     </div>}

@@ -48,6 +48,9 @@ export function readPreview(client: BrowserClient, snapshot: WorkspaceSnapshot, 
       const page = await client.call('data.page', { projectId, resource: ref, offset: 0, limit: previewLimits.rows } as never) as { columns: Array<{ name: string }>; rows: Array<Record<string, unknown>>; total: number };
       return { kind: 'table', columns: page.columns.slice(0, previewLimits.columns).map(c => c.name), rows: page.rows, total: page.total, width: page.columns.length };
     }
+    // File registrations (including managed CSV outputs) do not acquire
+    // table semantics or an image MIME type by appearing on a result card.
+    if (!/\.(?:png|jpe?g|svg)$/i.test(node.path)) return { kind: 'none', note: 'File preview unavailable' };
     if ((node.bytes ?? 0) > previewLimits.figureBytes) return { kind: 'none', note: size(node.bytes ?? 0) + ' · select it to see it' };
     const bytes = await readBytes(client, projectId, ref, previewLimits.figureBytes);
     const type = /\.svg$/i.test(node.path) ? 'image/svg+xml' : /\.png$/i.test(node.path) ? 'image/png' : 'image/jpeg';

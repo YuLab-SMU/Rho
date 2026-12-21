@@ -180,11 +180,27 @@ try {
     assert.equal((await fs.readFile(path.join(project, notes), 'utf8')).split(item).length, 2);
   }
   await shot('return');
+  // A registered CSV can be an ordinary file. Reading it as an image loses
+  // the distinction between a file and a declared table.
+  const raw = 'values.csv';
+  await write(raw, old);
+  const admin = new RhoClient({ url: service.url, token: service.adminToken });
+  await admin.call('resource.register', {
+    projectId,
+    declaration: { path: raw, kind: 'file', format: { mimeType: 'text/csv' } },
+    expectedDigest: hash(old),
+  });
+  await page.goto(url);
+  const card = page.locator('.figure-card').filter({ hasText: raw });
+  await card.locator('.figure-thumb:not(.loading)').waitFor();
+  assert.equal(await card.locator('img').count(), 0);
+  await shot('file-preview');
   console.log(
     JSON.stringify({
       version: pkg.version,
       refusedChangedFile: true,
       afterReload: true,
+      ordinaryCsvFile: true,
       scopedMcp: true,
       cliMatches: true,
       notesCopies: 1,
