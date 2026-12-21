@@ -25,6 +25,7 @@ export function Snapshot({
       const first = await client.call('resource.read', {
         projectId,
         resource,
+        snapshotCursor: 'start',
         offset: 0
       });
       const metadata = first.resource;
@@ -44,7 +45,8 @@ export function Snapshot({
         page = await client.call('resource.read', {
           projectId,
           resource,
-          offset: page.nextOffset
+          offset: page.nextOffset,
+          snapshotCursor: page.nextSnapshotCursor
         });
         data += atob(page.data);
       }

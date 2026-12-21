@@ -181,6 +181,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   const { marks: allMarks } = useEventMarks(client, snapshot, turns);
   const marks = useMemo(() => withoutGraphMarks(allMarks, turns), [allMarks, turns]);
   const graphProblem = serverProj.supported ? serverProj.problem : (problem || notebook.problem);
+  const issues = serverProj.observationIssues;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { if (!agentNow?.running) return; const timer = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(timer); }, [agentNow?.running]);
   const graphFiles = useMemo(() => (serverProj.supported && serverProj.files.length ? serverProj.files : files.files.map(f => ({ path: f.path, bytes: f.bytes, modifiedAt: f.modifiedAt, category: f.category }))), [serverProj.supported, serverProj.files, files.files]);
@@ -955,14 +956,14 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   };
 
   const partialFolders = serverProj.supported && serverProj.partialFolders;
-  const coverage = partialFolders && <div className="graph-coverage">
+  const coverage = <><ObservationWarning issues={issues} />{partialFolders && <div className="graph-coverage">
     {partialFolders.length > 1 ? <details>
       <summary>Graph may omit files. See folders to check.</summary>
       {partialFolders.map(dir => <div key={dir}>{dir === '.' ? 'Project folder' : dir}</div>)}
     </details> : <>Graph may omit files. Check <strong>{partialFolders[0] && partialFolders[0] !== '.' ? partialFolders[0] : 'the project folder'}</strong> directly.</>}
-  </div>;
-  if (!loading && !nbLoading && !scene.items.length && !marks.length) return <section className="graph-page"><GraphHead counts={null} />{coverage}<div className="studio-empty"><span className="empty-symbol"><Icon name="graph" size={26} stroke={1.5} /></span><h2>{graphProblem ? 'Work could not be read' : 'Nothing to draw yet'}</h2>
-    <p>{graphProblem ? 'Earlier records are kept. This page will retry.' : 'Work recorded in this project appears here, including sessions observed from your Agent’s own window.'}</p>
+  </div>}</>;
+  if (!loading && !nbLoading && !scene.items.length && !marks.length) return <section className="graph-page"><GraphHead counts={null} />{coverage}<div className="studio-empty"><span className="empty-symbol"><Icon name="graph" size={26} stroke={1.5} /></span><h2>{graphProblem ? 'Work could not be read' : issues.length ? 'Some history could not be read' : 'Nothing to draw yet'}</h2>
+    <p>{graphProblem ? 'Earlier records are kept. This page will retry.' : issues.length ? 'Check the original records before repeating any work.' : 'Work recorded in this project appears here, including sessions observed from your Agent’s own window.'}</p>
     {graphProblem && <p className="inline-error" role="alert">{graphProblem}</p>}
     <div className="empty-actions"><button className="primary" onClick={() => onAgent()}><Icon name="prompt" size={17} stroke={1.6} /><span>Ask Agent</span></button></div></div></section>;
   const modes = hasFindings && <div className="graph-modes" role="group" aria-label="Graph view">
@@ -1679,7 +1680,8 @@ export function WorkStrip({ client, snapshot, files, onOpen, onConversations }: 
     ...(serverProj.supported ? { cells: serverProj.cells, scriptAst: serverProj.scriptAst } : {}),
     now: Date.now(),
   }), [turns, stripFiles, snapshot.project, serverProj.supported, serverProj.revision]);
-  if (loading || (!graph.events.length && !marks.length)) return null;
+  if (loading) return null;
+  if (!graph.events.length && !marks.length) return null;
   const files_ = graph.nodes.filter(n => n.kind === 'file' && n.events.some(e => e.action === 'edit' || e.action === 'write' || e.action === 'changed')).length;
   const last = Math.max(graph.events.at(-1)?.at ?? 0, marks.at(-1)?.at ?? 0), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(last).setHours(0, 0, 0, 0)) / 864e5);
   const lastWords = (days === 0 ? 'today' : days === 1 ? 'yesterday' : new Date(last).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(new Date(last).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })) + ' at ' + clock(last);
@@ -1693,4 +1695,14 @@ export function WorkStrip({ client, snapshot, files, onOpen, onConversations }: 
       {graph.events.length > 0 && <button className="text-button" onClick={onOpen}>Open the Graph <Icon name="chevron" size={12} /></button>}</div>
     <Timeline graph={graph} marks={marks} cursor={null} playing={false} running={false} speed={1} onSpeed={() => undefined} onCursor={() => undefined} onPlay={() => undefined} compact />
   </section>;
+}
+
+function ObservationWarning({ issues }: { issues: string[] }) {
+  if (!issues.length) return null;
+  const messages = [...new Set(issues)];
+  return <div className="graph-coverage" role="status">
+    <strong>Partial work history. </strong>{messages[0]}
+    {messages.length > 1 && <details><summary>Other observation limits</summary>
+      {messages.slice(1).map(text => <div key={text}>{text}</div>)}</details>}
+  </div>;
 }

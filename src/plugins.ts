@@ -59,6 +59,7 @@ const only = (defaults: object, values: object = {}) => Object.fromEntries(Objec
 export class Plugins {
   installedUi: InstalledUiEntry[] = [];
   private modules: Partial<Modules> = {};
+  pageVerifier?: import('@rho-workspace/plugin-files').PageVerifier;
   private availability: any[] = [];
   constructor(public config: PluginConfig) {}
   installUi(entries: InstalledUiEntry[], methods: string[]) {
@@ -210,7 +211,8 @@ export class ProjectPlugins {
     if (documents) this.documents = new documents.Documents(root, { maxBufferBytes: 4 * 1024 * 1024, ...c.documents }, paths);
     if (files) {
       const validators: DeclarationValidator[] = [tables?.declarationValidator, media?.declarationValidator, r?.declarationValidator].filter((v): v is DeclarationValidator => !!v);
-      this.files = new files.Files(root, projectId, only(files.fileLimits, c.resources), validators, paths, rows => projectCatalog(root, projectId, rows, c));
+      this.files = new files.Files(root, projectId, only(files.fileLimits, c.resources), validators, paths,
+        (rows, issues) => projectCatalog(root, projectId, rows, c, issues), assembly.pageVerifier ??= new files.PageVerifier());
     }
     if (tables && this.files) this.tables = new tables.Tables(this.files, only(tables.tableLimits, c.resources));
     if (charts && this.tables) this.charts = new charts.Charts(this.tables, only(charts.chartLimits, c.resources));
@@ -254,15 +256,22 @@ export class ProjectPlugins {
     catch (e: any) { if (e.code === 'ENOENT') return []; throw e; }
     return (await readJson<any[]>(file)).map(thread => ({ ...thread, sourceStatus: { state: 'owner-unavailable', snapshot: 'retained' } }));
   }
-  async retainedResources(): Promise<Resource[]> {
+  async retainedResources(issues?: string[]): Promise<Resource[]> {
+    if (this.files && issues) {
+      // Snapshot refreshes report presence. Explicit resource.list and
+      // resource.read also verify contents within the Files byte budget.
+      const view = await this.files.observeCatalog(undefined, 'presence');
+      issues.push(...(view.observationIssues ?? []));
+      return view.resources;
+    }
     if (this.files) return this.files.list();
     const maximum = this.assembly.config.maxRetainedMetadataBytes ?? 32 * 1024 * 1024;
     const file = await confined(this.root, '.rho/plugins/resources.json', true);
     try { requireThat((await fs.stat(file)).size <= maximum, 'limit', 'Retained resource metadata is too large.', { limit: 'maxRetainedMetadataBytes', maximum }); }
-    catch (e: any) { if (e.code === 'ENOENT') return projectCatalog(this.root, this.projectId, [], this.assembly.config); throw e; }
+    catch (e: any) { if (e.code === 'ENOENT') return projectCatalog(this.root, this.projectId, [], this.assembly.config, issues); throw e; }
     const resources = await readJson<Resource[]>(file);
     const maximumResources = this.assembly.config.resources?.maxResources ?? 1024;
     requireThat(resources.length <= maximumResources, 'limit', 'Retained resource metadata exceeds the observation count limit.', { limit: 'maxResources', maximum: maximumResources });
-    return projectCatalog(this.root, this.projectId, resources, this.assembly.config);
+    return projectCatalog(this.root, this.projectId, resources, this.assembly.config, issues);
   }
 }

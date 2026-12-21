@@ -62,7 +62,10 @@ export async function checkedOutputs(root: string, run: Operation, maxReadBytes:
 }
 
 export type CatalogLimits = { maxRetainedMetadataBytes?: number; maxOperations?: number; resources?: { maxResources?: number; maxReadBytes?: number } };
-export async function* verifiedOperations(root: string, projectId: string, limits: CatalogLimits) {
+// A diagnostic sink selects a partial observation. Audit, repair, allocation
+// and snapshot reclamation omit the sink and must see the complete catalog.
+export async function* verifiedOperations(root: string, projectId: string, limits: CatalogLimits,
+    damaged?: (requestId: string) => void) {
   const folder = await confined(root, '.rho/rho/operations', true);
   const names = (await fs.readdir(folder).catch(e => {
     if (e.code === 'ENOENT') return [] as string[];
@@ -72,31 +75,61 @@ export async function* verifiedOperations(root: string, projectId: string, limit
   const maxMetadata = limits.maxRetainedMetadataBytes ?? 32 * 1024 * 1024;
   requireThat(names.length <= maxOperations, 'limit', 'Too many operation records to reconstruct the verified catalog.', { limit: 'maxOperations', maximum: maxOperations });
   for (const name of names) {
-    const file = await confined(folder, name);
-    requireThat((await fs.stat(file)).size <= maxMetadata, 'limit', 'Operation metadata exceeds the catalog read limit.', { limit: 'maxRetainedMetadataBytes', maximum: maxMetadata });
-    const run = await readJson<Operation>(file);
-    if (run.integrity?.state !== 'verified' || run.projectId !== projectId || !Array.isArray(run.plan?.source?.artifacts)) continue;
-    requireThat(name === run.core?.requestId + '.json' && run.core.requestId === digest(canonical([run.principal, projectId, run.operationId])),
-      'condition', 'The retained verification belongs to a different operation.');
+    let file: string, run: Operation;
+    try {
+      file = await confined(folder, name);
+      const stat = await fs.stat(file);
+      requireThat(stat.isFile() && stat.size <= maxMetadata, 'limit', 'Operation metadata exceeds the catalog read limit.', { limit: 'maxRetainedMetadataBytes', maximum: maxMetadata });
+      run = await readJson<Operation>(file);
+      requireThat(run?.projectId === projectId && typeof run.operationId === 'string',
+        'condition', 'Damaged operation record.');
+      if (run.integrity?.state !== 'verified') continue;
+      if (!run.binding && !Array.isArray(run.plan?.source?.artifacts)) continue;
+      requireThat(name === run.core?.requestId + '.json' &&
+        run.core.requestId === digest(canonical([run.principal, projectId, run.operationId])),
+        'condition', 'The retained verification belongs to a different operation.');
+      requireThat(Array.isArray(run.plan?.source?.artifacts), 'condition', 'The verified operation lacks its declarations.');
+    } catch (error) {
+      if (!damaged) throw error;
+      damaged(name.slice(0, -5));
+      continue;
+    }
     yield { run, file };
   }
 }
 
-export async function projectCatalog(root: string, projectId: string, ordinary: Resource[], limits: CatalogLimits) {
+export async function projectCatalog(root: string, projectId: string, ordinary: Resource[], limits: CatalogLimits, issues?: string[]) {
   const rows = new Map(ordinary.map(r => [r.id, r]));
   const maxResources = limits.resources?.maxResources ?? 1024;
-  for await (const { run } of verifiedOperations(root, projectId, limits)) {
-    const prior = ordinary.filter(r => r.provenance.core?.requestId === run.core.requestId && !r.provenance.restoredFrom);
+  const hide = (id: string) => {
+    const prior = ordinary.filter(r => r.provenance.core?.requestId === id && !r.provenance.restoredFrom);
     for (const r of prior) rows.delete(r.id);
-    const outputs = await checkedOutputs(root, run, limits.resources?.maxReadBytes ?? 65536);
-    if (!outputs) continue;
-    if (run.binding) {
-      for (const entry of run.binding.entries) rows.set(entry.id, { ...entry, provenance: run.binding.provenance });
-    } else {
-      const valid = prior.filter(r => outputs.some(o => matches(run, r, o)));
-      if (valid.length === outputs.length && outputs.length === run.plan.source.artifacts.length) {
-        for (const r of valid) rows.set(r.id, { ...r, coverage: { ...r.coverage, verifiedManifest: run.integrity.manifestDigest } });
+    return prior;
+  };
+  const damaged = (id: string) => {
+    hide(id);
+    // Do not disclose unrelated caller or request identities.
+    issues!.push('Some managed output records are unavailable. Unconfirmed bindings were withheld.');
+  };
+  for await (const { run } of verifiedOperations(root, projectId, limits, issues ? damaged : undefined)) {
+    const prior = hide(run.core.requestId);
+    try {
+      const outputs = await checkedOutputs(root, run, limits.resources?.maxReadBytes ?? 65536);
+      if (!outputs) {
+        issues?.push('The original inventory could not be confirmed.');
+        continue;
       }
+      if (run.binding) {
+        for (const entry of run.binding.entries) rows.set(entry.id, { ...entry, provenance: run.binding.provenance });
+      } else {
+        const valid = prior.filter(r => outputs.some(o => matches(run, r, o)));
+        if (valid.length === outputs.length && outputs.length === run.plan.source.artifacts.length) {
+          for (const r of valid) rows.set(r.id, { ...r, coverage: { ...r.coverage, verifiedManifest: run.integrity.manifestDigest } });
+        } else issues?.push('A retained output set does not match its original inventory.');
+      }
+    } catch (error) {
+      if (!issues) throw error;
+      damaged(run.core.requestId);
     }
   }
   requireThat(rows.size <= maxResources, 'limit', 'The retained resource catalog exceeds its observation limit.', { limit: 'maxResources', maximum: maxResources });

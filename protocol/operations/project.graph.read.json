@@ -37,6 +37,13 @@
       "notesText": {
         "type": "string"
       },
+      "observationIssues": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
+      },
       "revision": {
         "minLength": 1,
         "type": "string"

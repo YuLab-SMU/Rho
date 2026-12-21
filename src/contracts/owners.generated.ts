@@ -2621,7 +2621,12 @@ export const ownerContracts: OwnerContractSnapshot = {
             "properties": {
               "maxBytes": { "minimum": 1, "type": "integer" },
               "offset": { "minimum": 0, "type": "integer" },
-              "resource": _s_1056da899c
+              "resource": _s_1056da899c,
+              "snapshotCursor": {
+                "description": "Optional. Use start at offset zero and pass nextSnapshotCursor when assembling the same snapshot. Check the final page before accepting the whole file.",
+                "pattern": "^(start|[a-f0-9-]{36})$",
+                "type": "string"
+              }
             },
             "required": ["resource", "offset"],
             "type": "object"
@@ -2633,6 +2638,7 @@ export const ownerContracts: OwnerContractSnapshot = {
               "encoding": { "const": "base64" },
               "more": { "type": "boolean" },
               "nextOffset": { "minimum": 0, "type": "integer" },
+              "nextSnapshotCursor": { "pattern": "^[a-f0-9-]{36}$", "type": "string" },
               "offset": { "minimum": 0, "type": "integer" },
               "resource": _s_49e2d0706b
             },
@@ -5242,12 +5248,12 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "files": {
       "package": "@rho-workspace/plugin-files",
-      "packageVersion": "0.5.4",
+      "packageVersion": "0.5.5",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-files/dist/operations.js",
-      "entrySha256": "a8283ffedcc69b2f7892bd22b7f46abe5af7542ec0f3918e0a8c4fe47210074b",
+      "entrySha256": "0fd40a9383cfe1956b285e971870b447de06377ff531b55e2545cff7fe07d792",
       "exports": {
-        "operationContracts": "bc2afeaa8617f1d78448e8e0251dd8f92042b1524778ee0c88c8fa7f19a78294"
+        "operationContracts": "0f6bfa952e0d1c7c503f0340df5879c252fbfa1d873e816ca9466771a2cc92e1"
       }
     },
     "r": {
@@ -5354,7 +5360,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "console": {
       "package": "@rho-workspace/plugin-console",
-      "packageVersion": "0.3.8",
+      "packageVersion": "0.3.9",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-console/dist/operations.js",
       "entrySha256": "a74dbb5005a0160a0e474fa4009ba2d061759dead8adc0fa8be3a482161a2abc",
@@ -5364,7 +5370,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "kernel": {
       "package": "@rho-workspace/plugin-kernel",
-      "packageVersion": "0.5.28",
+      "packageVersion": "0.5.29",
       "entry": "./operations",
       "entryPath": "@rho-workspace/plugin-kernel/dist/operations.js",
       "entrySha256": "24a2773533ed3aae39cdae69c75db409c039f5331524df2793332f3f84a068b7",
@@ -5394,7 +5400,7 @@ export const ownerContracts: OwnerContractSnapshot = {
     },
     "entry-files": {
       "package": "@rho-workspace/plugin-files",
-      "packageVersion": "0.5.4",
+      "packageVersion": "0.5.5",
       "entry": "./contract",
       "entryPath": "@rho-workspace/plugin-files/dist/contract.js",
       "entrySha256": "7be9bc400d57f7a7e67df1f1a086c477599bcea3fab39b95aa7ba535fc751063",

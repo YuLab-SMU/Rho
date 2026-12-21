@@ -389,7 +389,7 @@ export async function graphCli(args: string[]): Promise<number> {
           : '';
         const sessionAttr = rawConvId ? ` session="${rawConvId}"` : '';
         let emitEmptyRhoGuard = false;
-        if (!res.hasPriorWork && !hasPathContext) {
+        if (!res.hasPriorWork && !hasPathContext && !res.observationIssues?.length) {
           const hasRhoStateDir = await fs.stat(path.join(project.root, '.rho')).then(s => s.isDirectory(), () => false);
           if (hasRhoStateDir) {
             const entries = await fs.readdir(project.root, { withFileTypes: true }).catch(() => []);
@@ -397,7 +397,7 @@ export async function graphCli(args: string[]): Promise<number> {
           }
         }
         let contextText = '';
-        if (res.hasPriorWork || hasPathContext) {
+        if (res.hasPriorWork || hasPathContext || res.observationIssues?.length) {
           contextText = sessionAttr
             ? res.digest.replace(/^<rho_work_state_digest\b/, `<rho_work_state_digest${sessionAttr}`)
             : res.digest;

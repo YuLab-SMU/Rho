@@ -1,3 +1,4 @@
+import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { canCapture } from './canvas.js';
 import { size } from './project.js';
@@ -87,9 +88,10 @@ export function readText(client: BrowserClient, snapshot: WorkspaceSnapshot, fil
 }
 // A resource's bytes, read page by page and stopped once past maxBytes.
 export async function readBytes(client: BrowserClient, projectId: string, resource: { id: string; version: string }, maxBytes: number) {
-  let offset = 0, data = '';
+  let offset = 0, data = '', snapshotCursor: string | undefined = 'start';
   for (;;) {
-    const page = await client.call('resource.read', { projectId, resource, offset }) as { data: string; more: boolean; nextOffset: number };
+    const page: RhoOutput<'resource.read'> = await client.call('resource.read', { projectId, resource, offset, snapshotCursor });
+    snapshotCursor = page.nextSnapshotCursor;
     data += atob(page.data);
     if (!page.more || data.length > maxBytes) break;
     offset = page.nextOffset;

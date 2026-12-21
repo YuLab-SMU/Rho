@@ -1,3 +1,4 @@
+import { Shutdown } from './shutdown.js';
 import { Extensions, extensionLimits } from './extensions.js';
 import { extensionManagement } from './extension-contract.js';
 import { EvidenceExporter, evidenceExportLimits } from './evidence-export.js';
@@ -566,7 +567,7 @@ export class RhoService {
       workDigest: async (project, preseededContracts) => {
         const res = await this.workGraph.digest(project, undefined, this.graphPorts(project), preseededContracts);
         const hasPathContext = Boolean(project.workspace) || (project.sources ?? []).some(s => s.root !== project.root);
-        return (res.hasPriorWork || hasPathContext) ? res.digest : '';
+        return (res.hasPriorWork || hasPathContext || res.observationIssues?.length) ? res.digest : '';
       },
       changed: async (project, conversationId) => { void this.serial(project.id, () => this.emit(project, 'conversation.changed', conversationId, localBrowserId)).catch(() => {}); },
       turnSettled: async (project) => { await this.workGraph.syncProject(project, this.graphPorts(project)).catch(() => {}); },
@@ -1533,6 +1534,12 @@ export class RhoService {
     }
     // Source ports see the same effective project selection as direct methods.
     // Thus a composition/context cannot use a disabled provider indirectly.
+    // A byte page uses only Files. The same contract, caller and project
+    // checks apply on every page without constructing six unrelated views.
+    if (method === 'resource.read') {
+      await capabilities.assertAvailable(method, principal);
+      return owners.need('files').read(b.resource, b.offset, b.maxBytes, b.snapshotCursor, principal.id);
+    }
     const selection = await capabilities.state();
     for (const [port, method] of Object.entries({ documents: 'document.read', files: 'resource.read', tables: 'data.page', charts: 'data.plot', media: 'media.describe', objects: 'object.read', annotations: 'annotation.read' })) {
       if (!await capabilities.isAvailable(method, selection)) (owners as any)[port] = undefined;
@@ -1581,8 +1588,9 @@ export class RhoService {
         await this.emit(p, 'resource.changed', b.operationId);
         return result;
       }
-      const resources = (await owners.need('files').list()).map(publicResource);
-      return { resources, integrity: { state: 'not-applicable' }, domain: { state: 'unchecked' } };
+      const { resources, observationIssues } = await owners.need('files').observeCatalog();
+      return { resources: resources.map(publicResource), integrity: { state: 'not-applicable' }, domain: { state: 'unchecked' },
+        ...(observationIssues ? { observationIssues } : {}) };
     }
     if (method === 'artifact.check') { const result = await requests.check(principal, b.operationId); await this.emit(p, 'resource.changed', b.operationId); return result; }
     if (method === 'action.export') {
@@ -1631,7 +1639,7 @@ export class RhoService {
         if (isScan) {
           const [openNotes, synced] = await Promise.all([
             readOpenAnnotationSummaries(p.root).catch(() => []),
-            this.workGraph.syncProject(p, this.graphPorts(p)).catch(() => null),
+            this.workGraph.syncProject(p, this.graphPorts(p, principal)).catch(() => null),
           ]);
           scanContext = {
             openNotes,
@@ -1685,7 +1693,6 @@ export class RhoService {
     }
     if (method === 'object.read') return owners.need('objects').read(b.resource);
     if (method === 'media.describe') return owners.need('media').describe(b.resource);
-    if (method === 'resource.read') return owners.need('files').read(b.resource, b.offset, b.maxBytes);
     if (method === 'data.page') {
       const page = await owners.need('tables').page(b.resource, b.offset, b.limit, b.sort, b.filter);
       if (principal.id.startsWith('agent:')) {
@@ -1888,7 +1895,13 @@ export class RhoService {
       }
       const result = await owners.need('agent').readContext(b.contextId, principal.id); await this.emit(p, 'context.changed', result.contextId, principal.id); if (result.principal !== principal.id) await this.emit(p, 'context.changed', result.contextId, result.principal); return result;
     }
-    if (method === 'observation.snapshot') return { project: p, catalog: await capabilities.catalog(principal), documents: await owners.documentSummaries(), operations: (await requests.list(principal)).map(publicOperation), resources: (await owners.retainedResources()).map(publicResource), compositions: await workspace.compositions(), feedback: await routing.feedbackConfiguration().then(async configuration => { const route = await routing.read(); return configuration ? { taskId: route.taskId, compositionId: route.compositionId, taskVersion: route.version, targetBindingId: route.feedbackOwnerBindingId, draftDocumentId: configuration.draftDocumentId, relatedDocumentId: configuration.relatedDocumentId } : null; }), presentation: await routing.read().then(async route => route ? { taskId: route.taskId, pending: (await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).state()).pending ?? null, witnesses: await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).witnesses() } : null), interactions: await interactions.list(principal.id), taskMap: await new TaskMap(p, this.config.taskMap).read(), annotations: await owners.retainedAnnotations(), previews: await owners.agent?.activePreviews() ?? [], contexts: await owners.agent?.contextStates(principal.id) ?? [], activity: await this.projectActivity(p), agents: await this.agentSummaries(p), conversations: principal.id === localBrowserId ? await this.conversations.list(p) : [], selection: await readJson(path.join(await this.dataDir(p), 'selection.json'), null), bindings: (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).filter(x => x.principal === principal.id), cursor: (await this.events(p)).cursor, host: await this.bridge.capability(p.root), limits: { ...serviceLimits, ...requestLimits, conversations:this.conversations.limits,evidence:{...evidenceExportLimits,...this.config.evidence}, documents: owners.documents?.limits ?? {}, r: this.plugins.optional('r') ? { ...this.plugins.need('r').executionLimits, ...this.config.r } : {}, resources: { ...owners.files?.limits, ...owners.tables?.limits, ...owners.charts?.limits }, ...Object.fromEntries(Object.entries(this.config).filter(([, v]) => typeof v === 'number')) } };
+    if (method === 'observation.snapshot') {
+      const issues: string[] = [];
+      const operations = (await requests.list(principal, issues)).map(publicOperation);
+      const resources = (await owners.retainedResources(issues)).map(publicResource);
+      return { project: p, catalog: await capabilities.catalog(principal), documents: await owners.documentSummaries(),
+        operations, resources, ...(issues.length ? { observationIssues: [...new Set(issues)] } : {}), compositions: await workspace.compositions(), feedback: await routing.feedbackConfiguration().then(async configuration => { const route = await routing.read(); return configuration ? { taskId: route.taskId, compositionId: route.compositionId, taskVersion: route.version, targetBindingId: route.feedbackOwnerBindingId, draftDocumentId: configuration.draftDocumentId, relatedDocumentId: configuration.relatedDocumentId } : null; }), presentation: await routing.read().then(async route => route ? { taskId: route.taskId, pending: (await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).state()).pending ?? null, witnesses: await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).witnesses() } : null), interactions: await interactions.list(principal.id), taskMap: await new TaskMap(p, this.config.taskMap).read(), annotations: await owners.retainedAnnotations(), previews: await owners.agent?.activePreviews() ?? [], contexts: await owners.agent?.contextStates(principal.id) ?? [], activity: await this.projectActivity(p), agents: await this.agentSummaries(p), conversations: principal.id === localBrowserId ? await this.conversations.list(p) : [], selection: await readJson(path.join(await this.dataDir(p), 'selection.json'), null), bindings: (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).filter(x => x.principal === principal.id), cursor: (await this.events(p)).cursor, host: await this.bridge.capability(p.root), limits: { ...serviceLimits, ...requestLimits, conversations:this.conversations.limits,evidence:{...evidenceExportLimits,...this.config.evidence}, documents: owners.documents?.limits ?? {}, r: this.plugins.optional('r') ? { ...this.plugins.need('r').executionLimits, ...this.config.r } : {}, resources: { ...owners.files?.limits, ...owners.tables?.limits, ...owners.charts?.limits }, ...Object.fromEntries(Object.entries(this.config).filter(([, v]) => typeof v === 'number')) } };
+    }
     throw new Fault('unavailable', 'This catalog operation has not been installed.', { operation: method });
   }
   private async openAnnotationHints(
@@ -2003,17 +2016,22 @@ export class RhoService {
     await closed; clearInterval(idle);
     // A message being answered is stopped and recorded as stopped; the conversation continues
     // after the next start, and nothing is sent again on its behalf.
-    await this.conversations.close();
+    const cleanup = new Shutdown();
+    await cleanup.attempt(() => this.conversations.close());
     // Commands the person started keep running; the next start records how each is found.
     // With keepSessions, local supervised sessions keep running across a service restart unless
     // stopSessions asks to save idle checkpoints and end them (for example on uninstall).
     const stopSessions = options.stopSessions ?? !this.config.keepSessions;
-    await this.hosts.closeAll(this.state.projects, stopSessions);
-    await this.visualLens.close();
-    this.workGraph.close();
+    await cleanup.attempt(() => this.hosts.closeAll(this.state.projects, stopSessions));
+    await cleanup.attempt(() => this.visualLens.close());
+    await cleanup.attempt(() => this.workGraph.close());
     // What the projects' queues already hold is written before their state is released.
-    await this.barrier.drainAll();
+    await cleanup.attempt(() => this.barrier.drainAll());
     this.closed = true;
-    const shutdown = await this.bridge.close(); await this.state.close(); return shutdown;
+    let reports: Awaited<ReturnType<CoreBridge['close']>> = [];
+    await cleanup.attempt(async () => { reports = await this.bridge.close(); });
+    await cleanup.attempt(() => this.state.close());
+    cleanup.check();
+    return reports;
   }
 }

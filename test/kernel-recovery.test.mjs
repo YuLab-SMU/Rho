@@ -180,6 +180,8 @@ test('an interrupted early-reply Notebook stays observable without accepting mis
   // Simulate an interrupted replacement with no usable identity in the index.
   const dir = path.join(root, 'case/.rho/plugins/kernel');
   const file = path.join(dir, 'state.json'), saved = JSON.parse(await fs.readFile(file, 'utf8'));
+  await fs.unlink(path.join(dir, 'history.json'));
+  delete saved.notebookGeneration;
   delete saved.checkpointReceipts;
   delete saved.dispatchPhases;
   const old = JSON.stringify(saved);
@@ -201,4 +203,58 @@ test('an interrupted early-reply Notebook stays observable without accepting mis
   assert.equal(await fs.readFile(file, 'utf8'), old);
   assert.equal(await fs.readFile(temp, 'utf8'), '{"cells":[');
   assert.equal(await fs.readFile(path.join(root, 'case/counter.txt'), 'utf8'), 'x');
+});
+
+test('32 sealed cells without the index cannot run, lose pages or look empty to a returning Agent', { timeout: 60000 }, async t => {
+  const root = await project(t), projectDir = path.join(root, 'case');
+  const first = await open(root);
+  const request = { ...input, code: code + '\nprint("x" * 8192)' };
+  let id;
+  try {
+    id = (await first.call('kernel.run', request)).cell.cellId;
+    for (let i = 1; i < 32; ++i)
+      assert.equal((await first.call('kernel.run', { ...input, changeId: 'fill-' + i, code: 'print("x"*8192)' })).cell.state, 'done');
+  } finally { await first.service.close({ stopSessions: true }); }
+  const dir = path.join(projectDir, '.rho/plugins/kernel'), index = path.join(dir, 'state.json');
+  const saved = await fs.readFile(index);
+  const [name] = await fs.readdir(path.join(dir, 'outputs'));
+  const file = path.join(dir, 'outputs', name), bytes = await fs.readFile(file);
+  await fs.unlink(index);
+  const again = await open(root);
+  try {
+    await assert.rejects(again.call('kernel.read'), /without a saved index/);
+    await Promise.all(Array.from({ length: 8 }, () => assert.rejects(again.call('kernel.run', request), /without a saved index/)));
+    assert.deepEqual(await fs.readFile(file), bytes);
+    await fs.writeFile(index, saved);
+    await fs.unlink(file);
+    await assert.rejects(again.call('kernel.run', request), /missing or damaged/);
+    const graph = await again.call('project.graph.read');
+    assert.match(graph.agentDigest, /Kernel history unavailable/);
+    const admin = new RhoClient({ url: again.service.url, token: again.service.adminToken });
+    const digest = await admin.call('graph.digest', { projectId: again.projectId });
+    assert.match(digest.digest, /Incomplete observation/);
+    const { execFileSync } = await import('node:child_process');
+    const hook = JSON.parse(execFileSync(process.execPath, [path.resolve('dist/cli.js'), 'graph', 'digest',
+      projectDir, '--state-dir', path.join(root, '.service'), '--hook-json'], { encoding: 'utf8' }));
+    assert.match(hook.hookSpecificOutput.additionalContext, /Kernel history unavailable/);
+    assert.doesNotMatch(hook.hookSpecificOutput.additionalContext, /No prior work/);
+    await fs.writeFile(file, bytes);
+    assert.equal((await again.call('kernel.read')).cells.length, 32);
+    assert.equal((await again.call('kernel.run', request)).cell.cellId, id);
+    assert.equal(await fs.readFile(path.join(projectDir, 'counter.txt'), 'utf8'), 'x');
+    assert.equal((await again.call('project.graph.read')).observationIssues, undefined);
+  } finally { await again.service.close({ stopSessions: true }); }
+});
+
+test('a closing owner cannot prevent other owners or the service lease from being released', async t => {
+  const root = await project(t);
+  const { service } = await open(root);
+  const closed = [];
+  service.hosts.kernels.set('failed', { close: async () => { throw Error('failed host'); } });
+  service.hosts.kernels.set('next', { close: async () => { closed.push('next'); } });
+  service.hosts.skillHosts.set('skill', { close: async () => { closed.push('skill'); } });
+  await assert.rejects(service.close({ stopSessions: true }), AggregateError);
+  assert.deepEqual(closed, ['next', 'skill']);
+  const reopened = await open(root);
+  await reopened.service.close({ stopSessions: true });
 });

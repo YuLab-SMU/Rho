@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -54,6 +55,20 @@ test('two real PTYs finish in reverse order across hot, rebuilt, cold CLI and re
     .map(s => [s.terminal.commandId, s.outcome, s.exitCode, !!s.failed]);
   assert.equal(steps(await graph())[0][1], 'requested');
   await graph();
+  // A cold CLI can only see persisted terminal commands. Force a slow
+  // final replace so the hot read cannot win the race by scheduler luck.
+  const rename = fs.rename;
+  let delayed = false;
+  fs.rename = async (from, to) => {
+    if (!delayed && to === path.join(project.root, '.rho/plugins/console/terminal-commands.json') &&
+        JSON.parse(await fs.readFile(from, 'utf8')).some(c => c.exit === 7)) {
+      delayed = true;
+      await pause(450);
+    }
+    return rename(from, to);
+  };
+  syncBuiltinESMExports();
+  t.after(() => { fs.rename = rename; syncBuiltinESMExports(); });
   await fs.writeFile(path.join(root, 'go'), '');
   const final = await wait(slow, 'exited');
   assert.equal(final.exit, 7);
@@ -63,10 +78,20 @@ test('two real PTYs finish in reverse order across hot, rebuilt, cold CLI and re
   assert.deepEqual(steps(await graph()), steps(hot));
   const cold = JSON.parse(execFileSync(process.execPath, [path.resolve(import.meta.dirname, '../dist/cli.js'),
     'graph', 'read', project.root, '--state-dir', stateDir, '--json'], { encoding: 'utf8' }));
+  assert.ok(delayed);
   assert.equal(cold.counts.steps, 2);
-  assert.equal(cold.revision, hot.revision);
+  assert.equal(cold.revision, hot.revision, JSON.stringify({ cold: cold.observationIssues, hot: hot.observationIssues }));
+  assert.equal(hot.turns.find(t => t.turn.steps.some(s => s.exitCode === 7)).turn.state, 'completed');
   await service.close();
   service = await start();
   browser = new BrowserClient({ url: service.url });
   assert.deepEqual(steps(await graph()), steps(hot));
+  const unseen = await launch('sleep 5');
+  const started = await wait(unseen, 'running');
+  await call('console.terminal.close', { terminalId: unseen });
+  await wait(unseen, 'unknown');
+  const group = (await graph()).turns.find(t => t.turn.steps.some(s => s.terminal?.commandId === started.commandId));
+  assert.equal(group.turn.state, 'unknown');
+  assert.equal(group.turn.endedAt, null);
+  assert.equal(group.turn.steps.find(s => s.terminal?.commandId === started.commandId).outcome, 'unknown');
 });

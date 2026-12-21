@@ -215,6 +215,13 @@ try {
     pathToFileURL(path.resolve(to, 'node_modules/@rho-workspace/plugin-contracts/dist/index.js'))
   );
   await atomicJson(index, full);
+  // Only the separate, hydrated downgrade copy can use a legacy writer.
+  // Keep the generation, journal and pages together in the stopped backup.
+  assert.equal(full.notebookGeneration, undefined);
+  for (const name of ['history.json', 'history.pending.json']) {
+    await fs.rm(path.join(path.dirname(index), name), { force: true });
+  }
+  await fs.access(path.join(backup, '.rho/plugins/kernel/history.json'));
   assert.deepEqual(await fs.readFile(path.join(backup, '.rho/plugins/kernel/state.json')), saved);
   await visit(old, async (call) => {
     const read = await check(call, legacyProjection);

@@ -2049,7 +2049,7 @@
       },
       "type": "array"
     },
-    "checkOutput_241c6b96": {
+    "checkOutput_2af4373d": {
       "additionalProperties": true,
       "properties": {
         "domain": {
@@ -2057,6 +2057,13 @@
         },
         "integrity": {
           "$ref": "shared.json#/definitions/integrity_2030bcae"
+        },
+        "observationIssues": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
         },
         "resources": {
           "$ref": "shared.json#/definitions/resources_7e6ac3cc"

@@ -17,6 +17,11 @@
       },
       "resource": {
         "$ref": "shared.json#/definitions/resource_1056da89"
+      },
+      "snapshotCursor": {
+        "description": "Optional. Use start at offset zero and pass nextSnapshotCursor when assembling the same snapshot. Check the final page before accepting the whole file.",
+        "pattern": "^(start|[a-f0-9-]{36})$",
+        "type": "string"
       }
     },
     "required": [
@@ -45,6 +50,10 @@
       "nextOffset": {
         "minimum": 0,
         "type": "integer"
+      },
+      "nextSnapshotCursor": {
+        "pattern": "^[a-f0-9-]{36}$",
+        "type": "string"
       },
       "offset": {
         "minimum": 0,

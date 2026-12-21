@@ -397,6 +397,13 @@
           }
         ]
       },
+      "observationIssues": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
+      },
       "paths": {
         "additionalProperties": true,
         "properties": {

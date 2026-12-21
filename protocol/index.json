@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 330397,
-    "sha256": "3893d342239344e44a61500e4a386626a6b7a3b6a54056503830841c7a428751"
+    "bytes": 330556,
+    "sha256": "1df623caca88426cd8a83db9a9e61ca879ff8a65e2125f6415d0e51d1a618bed"
   },
   "operations": {
     "action.cancel": {
@@ -145,7 +145,7 @@
       "summary": "Verify the selected completion inventory and file bytes only; domain check reports remain project resources.",
       "path": "operations/artifact.check.json",
       "bytes": 331,
-      "sha256": "4127cde4daf8f87d19e50ada9d06993a7f9daecafd88323b2b313da5559a8872"
+      "sha256": "e081ee4063438d696d57b74b057ded5e6fda17ea2235b1b63a4f78bb30e138cd"
     },
     "binding.activity": {
       "summary": "binding.activity",
@@ -600,14 +600,14 @@
     "graph.digest": {
       "summary": "Read the bounded cold `<rho_work_state_digest>` orientation summary for this project (active work lines, open sticky notes, unconfirmed managed operations, derived-table cohort subset warnings, and multi-workbook manifests). Starts no runtime.",
       "path": "operations/graph.digest.json",
-      "bytes": 1371,
-      "sha256": "84978c4aa4ef1287956cf69f45b925f0e54b6268dabae6eb09ecc405a17408f0"
+      "bytes": 1516,
+      "sha256": "39ed99440fc43e98b8d0187ae44c345159bdee75c40cd72dbc933da9fcb75d40"
     },
     "graph.read": {
       "summary": "Read the project's layered work graph across Rho conversations, external Claude Code/Codex/ACP sessions, Notebook cells, terminal commands, static script lineage and project-notes.md claims: overview (lines, flows, stale claims, open to-dos), node (drill-down with cursor pagination), support (backward multi-hop provenance and staleness attribution for a claimId or path), or search (Chinese/English/symbol BM25 + substring index). Starts no runtime.",
       "path": "operations/graph.read.json",
-      "bytes": 12877,
-      "sha256": "0126287f94e19d3fad9deac8b39b341eca6bac5ed8428929edb7c6c62cfff0d9"
+      "bytes": 13022,
+      "sha256": "9a8a013503d9766b4d419c118c34a511c9f9acdc536b135b52c24d0e01fd6521"
     },
     "interaction.selection.read": {
       "summary": "interaction.selection.read",
@@ -774,8 +774,8 @@
     "observation.snapshot": {
       "summary": "observation.snapshot",
       "path": "operations/observation.snapshot.json",
-      "bytes": 18278,
-      "sha256": "97a1ba5497c35ad8e4180021b991c64fdc6e969cf1b30ddaed87c9515ee42384"
+      "bytes": 18423,
+      "sha256": "f38300fcb8b4259bd71f085c7ff81b0deaffbf7ce68c0bb0749dd74ab5d53037"
     },
     "project.create": {
       "summary": "project.create",
@@ -804,8 +804,8 @@
     "project.graph.read": {
       "summary": "Person at this machine only: read the unified server-computed work graph projection across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.",
       "path": "operations/project.graph.read.json",
-      "bytes": 1495,
-      "sha256": "cb9c61dcc4e6c69704f76fa79192b25e0ec46731a5c9a181a7e2562fc6b3f226"
+      "bytes": 1640,
+      "sha256": "e32b888258609341c9aaf90809fdcaec6a85e1d9da4d1f68f3ce4f2b963982fe"
     },
     "project.list": {
       "summary": "project.list",
@@ -913,13 +913,13 @@
       "summary": "resource.list",
       "path": "operations/resource.list.json",
       "bytes": 497,
-      "sha256": "8a866d82849ba72135d1bddd9deb8740184f05392138b5e8b49b56f89c4f98e9"
+      "sha256": "87b4f3d7fa423f683b472fea30d6707d7b29747d23bf4d1233c02214414bd6c7"
     },
     "resource.read": {
       "summary": "resource.read",
       "path": "operations/resource.read.json",
-      "bytes": 1285,
-      "sha256": "8011341885e68c140649e49802b3bd61f743e48903d59bbca1af362867444c47"
+      "bytes": 1671,
+      "sha256": "342268356bfb0e5811dde85f6675647deed99f7559e472f15d55545bee46f02e"
     },
     "resource.register": {
       "summary": "Declare scoped existing bytes and their type/schema at the supplied digest. This read and registration starts no runtime.",

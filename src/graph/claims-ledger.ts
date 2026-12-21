@@ -94,6 +94,7 @@ export class ClaimsLedgerStore {
       if (!object(data) || !Number.isInteger(data.schemaVersion)) return unknown('corrupt');
       if (data.schemaVersion !== CLAIMS_LEDGER_SCHEMA_VERSION) return unknown('unsupported version');
       const rows = data.entries;
+      if (Array.isArray(rows) && rows.length > this.maxEntries) return unknown('entry limit');
       if (!Array.isArray(rows) || !Number.isFinite(data.updatedAt) || !rows.every(validRow) ||
           new Set(rows.map(r => r.anchorHash)).size !== rows.length) return unknown('corrupt');
       if (performance.now() >= end) return unknown('read deadline');

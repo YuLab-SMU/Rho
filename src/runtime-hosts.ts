@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { Shutdown } from './shutdown.js';
 import type { ConsoleRunner, TerminalHost } from '@rho-workspace/plugin-console';
 import type { Figures } from '@rho-workspace/plugin-figures';
 import type { KernelHost } from '@rho-workspace/plugin-kernel';
@@ -215,18 +216,20 @@ export class RuntimeHosts {
   }
 
   async closeAll(projects: readonly Project[], stopSessions: boolean): Promise<void> {
-    for (const runner of this.consoles.values()) await runner.close();
-    for (const host of this.terminals.values()) await host.shutdown();
+    const cleanup = new Shutdown();
+    for (const runner of this.consoles.values()) await cleanup.attempt(() => runner.close());
+    for (const host of this.terminals.values()) await cleanup.attempt(() => host.shutdown());
     if (stopSessions && this.config.keepSessions && this.plugins.optional('kernel')) {
       for (const p of projects) {
-        if (!this.kernels.has(p.id) && await this.hasLiveKernelLease(p)) {
-          await this.kernelFor(p).reattach().catch(() => {});
-        }
+        await cleanup.attempt(async () => {
+          if (!this.kernels.has(p.id) && await this.hasLiveKernelLease(p)) await this.kernelFor(p).reattach();
+        });
       }
     }
     for (const host of this.kernels.values()) {
-      await host.close({ detach: !stopSessions, save: stopSessions && !!this.config.keepSessions });
+      await cleanup.attempt(() => host.close({ detach: !stopSessions, save: stopSessions && !!this.config.keepSessions }));
     }
-    for (const host of this.skillHosts.values()) await host.close();
+    for (const host of this.skillHosts.values()) await cleanup.attempt(() => host.close());
+    cleanup.check();
   }
 }

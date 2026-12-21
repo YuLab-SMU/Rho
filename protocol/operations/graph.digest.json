@@ -31,6 +31,13 @@
         "minimum": 0,
         "type": "integer"
       },
+      "observationIssues": {
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
+      },
       "openStickyNotes": {
         "minimum": 0,
         "type": "integer"

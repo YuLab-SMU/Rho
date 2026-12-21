@@ -345,7 +345,7 @@ export const runSchema = { ...base.definitions.run, additionalProperties: false,
 } };
 const selection = { ...base.definitions.selection, properties: { ...base.definitions.selection.properties, namespace: text } };
 const definitions = { ...base.definitions, document: documentSchema, run: runSchema, resource: resourceSchema, selection, declaration: ownerSchema('entry-files', 'declarationSchema'), executionInput: ownerSchema('execution', 'input'), requirements: ownerSchema('entry-requirements', 'requirementsSchema') };
-const artifactFacts = response({ integrity: contract.integrityReportSchema, domain: contract.domainReportSchema, resources: array(resourceSchema) }, ['integrity', 'domain']);
+const artifactFacts = response({ observationIssues: array(text), integrity: contract.integrityReportSchema, domain: contract.domainReportSchema, resources: array(resourceSchema) }, ['integrity', 'domain']);
 
 // Layer one: every operation an owner declares takes that owner's response schema.
 // Layer two: the application adds the facts Rho itself puts in the reply. Writing it
@@ -412,6 +412,7 @@ const conversationTurn = response({ id: text, by: text, text: { type: 'string' }
   // before carried over as the record Rho kept, not as a resent request.
   continued: { anyOf: [response({ at: text, earlier: text }, ['at', 'earlier']), { type: 'null' }] }, continuationOf: text }, ['id', 'by', 'text', 'sentAt', 'state', 'steps', 'omitted', 'problem']);
 const observationSnapshot = response({
+  observationIssues: array(text),
   project: contract.projectRecordSchema,
   catalog,
   documents: array(documentSummarySchema),
@@ -445,7 +446,7 @@ const observationSnapshot = response({
   limits: contract.limitReportSchema
 });
 // Retained snapshots from before the Agents/previews summaries are read through this same contract.
-observationSnapshot.required = observationSnapshot.required.filter(key => key !== 'agents' && key !== 'conversations' && key !== 'previews');
+observationSnapshot.required = observationSnapshot.required.filter(key => key !== 'observationIssues' && key !== 'agents' && key !== 'conversations' && key !== 'previews');
 
 const openAnnotationHint = response({
   annotationId: text,
@@ -555,6 +556,7 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   'session.connect': response({ principal: text, label: text, methods: integer, granted: { type: 'boolean' }, added: addedTo }),
   'session.instructions': response({ request: text, prompt: text, command: array(text) }),
   'graph.read': response({
+    observationIssues: array(text),
     execution: contract.executionSupportSchema,
     mode: { enum: ['overview', 'node', 'support', 'search'] },
     revision: text,
@@ -568,6 +570,7 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
     topology: text,
   }, ['mode', 'revision', 'truncated', 'nextCursor', 'topology']),
   'graph.digest': response({
+    observationIssues: array(text),
     hasPriorWork: { type: 'boolean' },
     digest: { type: 'string' },
     revision: text,
@@ -594,6 +597,7 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   }, ['path', 'sessionId', 'action', 'version', 'lines', 'savedToDisk', 'bufferDirty']),
   'project.tableSnapshot': resourceSchema,
   'project.graph.read': response({
+    observationIssues: array(text),
     revision: text,
     turns: array(record),
     files: array(record),
@@ -602,7 +606,7 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
     notesText: { type: 'string' },
     notesModifiedAt: { anyOf: [{ type: 'number' }, { type: 'null' }] },
     claims: array(record),
-  }),
+  }, ['revision', 'turns', 'files', 'cells', 'scriptAst', 'notesText', 'notesModifiedAt', 'claims']),
   'protocol.describe': response({ apiVersion: { const: '2.0' }, schemaVersion: { const: 2 }, revision: digest, entries: array(response({ method: text, summary: text })), next: { type: ['string', 'null'] }, complete: { type: 'boolean' }, contract: response({ method: text, inputSchema: { type: 'object' }, outputSchema: { type: 'object' }, definitions: { type: 'object' }, description: text }) }, ['apiVersion', 'schemaVersion', 'revision', 'entries', 'next', 'complete']),
   'capability.list': { ...catalog, properties: { ...catalog.properties, host: contract.cliSchema }, required: [...(catalog.required ?? []), 'host'] },
   'capability.configure': response({ version: positive, enabled: array(text), receipt: response({ changeId: text, author: text, version: positive, enabled: array(text), at: text }) }),

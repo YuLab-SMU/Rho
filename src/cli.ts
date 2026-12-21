@@ -197,6 +197,8 @@ if (values.stop) {
   const asked = () => fs.access(stopRequest(directory)).then(() => true, () => false);
   const connection = await fs.readFile(path.join(directory, 'connection.json'), 'utf8').then(text => JSON.parse(text) as { pid?: unknown }).catch(() => null);
   if (!connection || !await running()) { process.stderr.write(`Rho is not running for ${directory}.\n`); process.exit(1); }
+  const failureFile = path.join(directory, 'shutdown-failure.json');
+  await fs.rm(failureFile, { force: true });
   await fs.writeFile(stopRequest(directory), values['stop-sessions'] ? 'rho --stop --stop-sessions\n' : '');
   // The launcher takes the request within a second and then stops as on Ctrl+C: its output ends
   // with the {"shutdown":…} line, and the lock is free once its state is written.
@@ -216,6 +218,11 @@ if (values.stop) {
   for (let i = 0; pid && alive(); i++) {
     if (i === 40) { process.stderr.write(`Rho for ${directory} has closed its state, but its process ${pid} has not ended after 10 s.\n`); process.exit(1); }
     await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  const failure = await fs.readFile(failureFile, 'utf8').then(data => JSON.parse(data), () => null);
+  if (failure && failure.pid === pid) {
+    process.stderr.write('Rho ended with unconfirmed shutdown steps. Check the service log.\n');
+    process.exit(1);
   }
   process.stdout.write(JSON.stringify({ stopped: { state: directory } }) + '\n');
   process.exit(0);
@@ -392,7 +399,22 @@ if (values.acp) {
   let closing = false, asked: NodeJS.Timeout | undefined;
   // The last line says what stopped Rho and when, so a log read later tells a stop in order from
   // one ended from outside, which writes nothing.
-  const stop = async (by: string, stopSessions = false) => { if (closing) return; closing = true; clearInterval(asked); await withdraw(service.state.directory).catch(() => {}); await unregisterFoundationProcess(foundation, process.pid).catch(() => {}); const reports = await service.close({ stopSessions }); process.stdout.write(JSON.stringify({ shutdown: reports, by, at: new Date().toISOString() }) + '\n'); };
+  const stop = async (by: string, stopSessions = false) => {
+    if (closing) return;
+    closing = true;
+    clearInterval(asked);
+    await withdraw(service.state.directory).catch(() => {});
+    await unregisterFoundationProcess(foundation, process.pid).catch(() => {});
+    try {
+      const reports = await service.close({ stopSessions });
+      process.stdout.write(JSON.stringify({ shutdown: reports, by, at: new Date().toISOString() }) + '\n');
+    } catch {
+      process.exitCode = 1;
+      await fs.writeFile(path.join(service.state.directory, 'shutdown-failure.json'),
+        JSON.stringify({ pid: process.pid, at: Date.now() }), { mode: 0o600, flag: 'wx' }).catch(() => {});
+      process.stderr.write('Rho could not confirm every shutdown step. Inspect the original sessions before continuing.\n');
+    }
+  };
   // Windows has no SIGTERM another process can send, and a console may pass on Ctrl+C turned off;
   // there Ctrl+Break on Rho's console (SIGBREAK) stops it in order too.
   for (const signal of ['SIGTERM', 'SIGINT', ...(process.platform === 'win32' ? ['SIGBREAK'] as const : [])] as const) process.on(signal, () => stop(signal));

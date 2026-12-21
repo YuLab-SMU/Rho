@@ -4,7 +4,7 @@
     "$ref": "shared.json#/definitions/cancelInput_32e222de"
   },
   "outputSchema": {
-    "$ref": "shared.json#/definitions/checkOutput_241c6b96"
+    "$ref": "shared.json#/definitions/checkOutput_2af4373d"
   },
   "description": "Verify the selected completion inventory and file bytes only; domain check reports remain project resources."
 }

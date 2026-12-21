@@ -1432,6 +1432,7 @@ export class HotWorkGraph {
     maxTokens = DEFAULT_DIGEST_TOKENS,
     openNotes: ReadonlyArray<OpenAnnotationSummary> = this.openNotes,
     preseededRefs?: Readonly<Record<string, string>>,
+    issues: readonly string[] = [],
   ): string {
     this.lastAccessedAt = Date.now();
     const budget = Math.max(80, Math.min(1200, maxTokens));
@@ -1454,7 +1455,11 @@ export class HotWorkGraph {
       : 'Tools: `rho_graph_read` (overview/node/support/search) before rerunning; `rho_call({ operation: "notes.append", ... })` for zero-read notes.';
     const notesPart = openNotes.length > 0 ? `, ${openNotes.length} open notes` : '';
     const opsPart = this.pendingOperations.length > 0 ? `, ${this.pendingOperations.length} pending ops` : '';
-    const summaryHeader = `Summary: ${activeLines.length} work lines (${root.steps} steps, ${this.layers.artifacts.size}${this.filesTruncated ? '+' : ''} files, ${claimSummaries.length} claims, ${staleClaims.length} stale${checks}${notesPart}${opsPart}).`;
+    const warnings = [...new Set(issues)];
+    const partial = warnings.length ? 'Incomplete observation. ' +
+      warnings.slice(0, 3).join(' ').slice(0, 320) + (warnings.length > 3 ? ' More sources unavailable.' : '') +
+      ' Check the original records before rerunning work.\n' : '';
+    const summaryHeader = partial + `Summary: ${activeLines.length} work lines (${root.steps} steps, ${this.layers.artifacts.size}${this.filesTruncated ? '+' : ''} files, ${claimSummaries.length} claims, ${staleClaims.length} stale${checks}${notesPart}${opsPart}).`;
 
     const selectedLines: string[] = [openTag, summaryHeader];
     const tryAppend = (line: string): boolean => {
@@ -1621,6 +1626,10 @@ export class HotWorkGraph {
     // Hard safety cap if header alone approached tiny custom budget
     if (estimateTokens(out) > budget) {
       out = [openTag, summaryHeader, pointer, closeTag].join('\n');
+      if (partial && estimateTokens(out) > budget) {
+        const first = warnings[0]!.slice(0, 96);
+        out = [openTag, 'Incomplete observation. ' + first + ' Verify before rerunning.', closeTag].join('\n');
+      }
     }
     return out;
   }

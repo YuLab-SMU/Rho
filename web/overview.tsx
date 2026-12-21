@@ -144,19 +144,22 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
   const notebook = useNotebookWork(client, project.id, snapshot.cursor, section === 'overview' && readsKernel);
   const graphSupported = snapshot.catalog.operations.some(o => o.method === 'project.graph.read' && o.state === 'available' && o.authorized);
   const [staleClaims, setStaleClaims] = useState<ServerClaimSummary[]>([]);
+  const [graphIssues, setGraphIssues] = useState<string[]>([]);
+  const issues = [...new Set([...(snapshot.observationIssues ?? []), ...graphIssues])];
   const [graphTruncatedDirs, setGraphTruncatedDirs] = useState<string[] | null>(null);
   useEffect(() => {
-    if (section !== 'overview' || !graphSupported) { setStaleClaims([]); setGraphTruncatedDirs(null); return; }
+    if (section !== 'overview' || !graphSupported) { setGraphIssues([]); setStaleClaims([]); setGraphTruncatedDirs(null); return; }
     let live = true;
     client.call('project.graph.read', { projectId: project.id }).then(
       res => {
         if (!live) return;
         const proj = res as unknown as { claims?: ServerClaimSummary[]; filesTruncated?: boolean; truncatedDirs?: string[] };
         const list = Array.isArray(proj?.claims) ? proj.claims.filter(c => c.stale) : [];
+        setGraphIssues(res.observationIssues ?? []);
         setStaleClaims(list);
         setGraphTruncatedDirs(proj?.filesTruncated ? (Array.isArray(proj.truncatedDirs) ? proj.truncatedDirs : []) : null);
       },
-      () => { if (live) { setStaleClaims([]); setGraphTruncatedDirs(null); } },
+      () => { if (live) { setGraphIssues(['Work graph unavailable.']); setStaleClaims([]); setGraphTruncatedDirs(null); } },
     );
     return () => { live = false; };
   }, [client, project.id, snapshot.cursor, notesText, section, graphSupported]);
@@ -289,6 +292,11 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
       {section === 'sources' && files && <ActionButton loading={files.reading} loadingLabel="Refreshing sources…" onClick={files.refresh}><Icon name="refresh" size={15} />Refresh</ActionButton>}
     </header>
     {section === 'sources' && files && onFile && <SourceList category={category ?? 'data'} files={files} items={sources?.[category ?? 'data'] ?? null} artifacts={artifacts} onFile={onFile} />}
+    {section === 'overview' && issues.length > 0 && <div className="overview-truncated-note" role="status">
+      <strong>Partial work history. </strong>{issues[0]}
+      {issues.length > 1 && <details><summary>Other observation limits</summary>
+        {issues.slice(1).map(issue => <p key={issue}>{issue}</p>)}</details>}
+    </div>}
     {section === 'overview' && workAllowed && <WorkSessions state={work} boarded={boarded} openConversation={onAgent} openActivity={() => onSection('agent')} />}
     {section === 'overview' && (files?.truncated || graphTruncatedDirs !== null) && (
       <div className="overview-truncated-note" role="status">

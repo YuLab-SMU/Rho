@@ -82,7 +82,7 @@ test('observe-only and hooks leave a plain folder alone. Offline CLI baselines s
   await write('first');
   const dir = path.join(root, '.rho');
   assert.match(cold('read', '--read-only').observationIssues.join(' '), /not persisted/);
-  cold('digest', '--hook-json');
+  assert.match(cold('digest', '--hook-json').hookSpecificOutput.additionalContext, /not persisted/);
   assert.equal(await exists(dir), false);
   assert.equal(cold().observationIssues, undefined);
   assert.deepEqual(await fs.readdir(dir), ['rho']);
@@ -195,4 +195,30 @@ test('a disposable schema upgrade preserves uncommitted SQLite history through a
   } finally { await release(); }
   assert.equal(cold().counts.staleClaims, 1);
   assert.equal((await rows())[0].boundResourcesJson, initial[0].boundResourcesJson);
+});
+
+test('a visual scan by an observation-only client leaves the baseline to the author', async t => {
+  const { dir, stateDir, file, write } = await fixture(t);
+  const service = await new RhoService({ root: dir, stateDir, example: false, port: 0 }).start();
+  try {
+    const admin = new RhoClient({ url: service.url, token: service.adminToken });
+    const { id: projectId } = await admin.call('project.open', { path: 'project' });
+    const scoped = new RhoClient(await service.agentConnection(projectId, 'observer', path.join(dir, 'grant.json'),
+      ['visual.read', 'graph.read']));
+    await write('first');
+    // Stop after constructing the scan input. No browser or image is needed.
+    let observed = false;
+    service.visualLens.read = async (_url, _project, _body, context) => {
+      observed = !!context?.perspective;
+      return {};
+    };
+    await scoped.call('visual.read', { projectId, mode: 'scan', preset: 'integrity' });
+    assert.ok(observed);
+    await assert.rejects(fs.stat(file), { code: 'ENOENT' });
+    const read = await scoped.call('graph.read', { projectId });
+    assert.match(read.observationIssues.join(' '), /not persisted/);
+    await assert.rejects(fs.stat(file), { code: 'ENOENT' });
+    await admin.call('project.graph.read', { projectId });
+    assert.ok((await fs.stat(file)).isFile());
+  } finally { await service.close({ stopSessions: true }); }
 });

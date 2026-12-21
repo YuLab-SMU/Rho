@@ -162,19 +162,24 @@ async function readJsonSafe<T>(filePath: string, fallback: T): Promise<T> {
 
 // Pure cold disk inspection of `.rho/rho/operations/*.json` without waking or contacting any Core Host.
 // Surfaces unconfirmed or `unknown` managed operations in `<rho_work_state_digest>` and `overview`.
-export async function readColdManagedOperations(projectRoot: string): Promise<PendingManagedOperation[]> {
-  const opsDir = path.join(projectRoot, '.rho', 'rho', 'operations');
-  let names: string[];
+export async function readColdManagedOperations(projectRoot: string, issues?: string[]): Promise<PendingManagedOperation[]> {
+  const warn = () => {
+    const message = 'Some operation records could not be read.';
+    if (issues && !issues.includes(message)) issues.push(message);
+  };
+  let opsDir: string, names: string[];
   try {
+    opsDir = await confined(projectRoot, '.rho/rho/operations', true);
     names = (await fs.readdir(opsDir)).filter(n => /^[a-f0-9]{64}\.json$/.test(n)).sort();
-  } catch {
+  } catch (error: any) {
+    if (error.code !== 'ENOENT') warn();
     return [];
   }
   if (!names.length) return [];
   const pending: PendingManagedOperation[] = [];
   for (const name of names) {
-    const op = await readJsonSafe<any>(path.join(opsDir, name), null);
-    if (!op || typeof op.operationId !== 'string') continue;
+    const op = await confined(opsDir, name).then(file => readJsonSafe<any>(file, null), () => null);
+    if (!op || typeof op.operationId !== 'string') { warn(); continue; }
     const confirmedTerminal = ['completed', 'failed'].includes(op.execution)
       || Boolean(op.native?.terminal)
       || Boolean(op.native?.status?.Finished);
@@ -763,7 +768,7 @@ export class WorkLayersService {
     const openNotes = ports.readOpenNotes
       ? await ports.readOpenNotes()
       : await readOpenAnnotationSummaries(project.root);
-    const pendingOperations = await readColdManagedOperations(project.root);
+    const pendingOperations = await readColdManagedOperations(project.root, observationIssues);
 
     // Check fast L2 fingerprint before rebuilding graphology + MiniSearch!
     const cursorSig = store.listCursors().map(c => `${c.sourceKey}:${c.inode}:${c.byteOffset}`).sort().join('|');
@@ -1167,7 +1172,7 @@ export class WorkLayersService {
       notesModifiedAt,
       claims: finalLayers.claims.map(c => ({ ...hot.claimSummary(c), ...(c.consistency ? { consistency: c.consistency } : {}) })),
       perspective: hot.perspective,
-      agentDigest: hot.formatDigest(DEFAULT_DIGEST_TOKENS, openNotes),
+      agentDigest: hot.formatDigest(DEFAULT_DIGEST_TOKENS, openNotes, undefined, observationIssues),
       ...(walk.filesTruncated ? { filesTruncated: true, truncatedDirs: walk.truncatedDirs } : {}),
     };
 
@@ -1252,7 +1257,7 @@ export class WorkLayersService {
       || hot.workbookProfiles.size >= 2
       || [...hot.workbookProfiles.values()].some(wb => wb.sheetCount >= 2),
     );
-    const text = hot.formatDigest(maxTokens, openNotes, preseededRefs);
+    const text = hot.formatDigest(maxTokens, openNotes, preseededRefs, projection.observationIssues);
     const { estimateTokens } = await import('./hot-graph.js');
     return {
       ...(projection.observationIssues ? { observationIssues: projection.observationIssues } : {}),

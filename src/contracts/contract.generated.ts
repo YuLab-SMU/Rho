@@ -2070,6 +2070,7 @@ export interface RhoSharedResource2 {
 export interface RhoSharedCheckOutput {
   domain: RhoSharedDomain;
   integrity: RhoSharedIntegrity;
+  observationIssues?: string[];
   resources?: RhoSharedResources2;
 }
 /**
@@ -5601,6 +5602,7 @@ export interface GraphDigestOutput {
   digest: string;
   hasPriorWork: boolean;
   notesTotalLines?: number;
+  observationIssues?: string[];
   openStickyNotes?: number;
   pendingManagedOps?: number;
   revision: string;
@@ -5698,6 +5700,7 @@ export interface GraphReadOutput {
   };
   mode: 'overview' | 'node' | 'support' | 'search';
   nextCursor: string | null;
+  observationIssues?: string[];
   paths?: {
     kind: 'folder' | 'managed-workspace';
     root: string;
@@ -6452,6 +6455,7 @@ export interface ObservationSnapshotOutput {
           [k: string]: number;
         };
   };
+  observationIssues?: string[];
   operations: RhoSharedListOutput;
   presentation: {
     pending?: {
@@ -6599,6 +6603,7 @@ export interface ProjectGraphReadOutput {
   files: {}[];
   notesModifiedAt: number | null;
   notesText: string;
+  observationIssues?: string[];
   revision: string;
   scriptAst: {};
   turns: {}[];
@@ -6984,6 +6989,10 @@ export interface ResourceReadInput {
   offset: number;
   projectId: string;
   resource: RhoSharedResource;
+  /**
+   * Optional. Use start at offset zero and pass nextSnapshotCursor when assembling the same snapshot. Check the final page before accepting the whole file.
+   */
+  snapshotCursor?: string;
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -6995,6 +7004,7 @@ export interface ResourceReadOutput {
   maxReadBytes?: number;
   more: boolean;
   nextOffset: number;
+  nextSnapshotCursor?: string;
   offset: number;
   resource: RhoSharedResource2;
 }

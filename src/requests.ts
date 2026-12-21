@@ -2,7 +2,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { bindArtifacts, checkedOutputs, committedOutputs, type ArtifactBinding } from './artifact-bindings.js';
 import { runEvidence, type RunEvidence } from './run-evidence.js';
-import { publicResource, atomicJson, canonical, digest, now, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
+import { publicResource, atomicJson, canonical, confined, digest, now, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
 import type { ActionPlan } from '@rho-workspace/plugin-contracts';
 import { Ajv } from 'ajv';
 import { isNativeTime } from './native-time.js';
@@ -33,9 +33,22 @@ export class Requests {
   private needsReconciliation(run: Operation) {
     return !this.isTerminal(run) && ['answered', 'sending', 'unknown'].includes(run.delivery);
   }
-  async list(principal: Principal) {
+  async list(principal: Principal, issues?: string[]) {
     const d = await this.directory();
-    const runs = await Promise.all((await fs.readdir(d)).filter(f => /^[a-f0-9]{64}\.json$/.test(f)).map(f => readJson<Operation>(path.join(d, f))));
+    const runs: Operation[] = [];
+    for (const name of (await fs.readdir(d)).filter(f => /^[a-f0-9]{64}\.json$/.test(f))) {
+      try {
+        const run = await readJson<Operation>(await confined(d, name));
+        requireThat(run?.projectId === this.project.id && name === digest(canonical([run.principal, this.project.id, run.operationId])) + '.json' &&
+          typeof run.core?.requestId === 'string' && typeof run.operationId === 'string' &&
+          typeof run.principal === 'string' && typeof run.plan?.code === 'string' &&
+          typeof run.acceptedAt === 'string', 'condition', 'Damaged operation record.');
+        runs.push(run);
+      } catch (error) {
+        if (!issues) throw error;
+        issues.push('Some operation records could not be read.');
+      }
+    }
     const mine = runs.filter(r => r.principal === principal.id).sort((a, b) => b.acceptedAt.localeCompare(a.acceptedAt));
     // Only the runs that can still change are re-read, newest first and bounded, so a
     // long history never turns one observation into many Host round trips.
@@ -241,14 +254,15 @@ export class Requests {
     if (run.integrity.state === 'verified' && Array.isArray(run.plan.source.artifacts)) {
       const files = this.owners.need('files');
       const checked = await checkedOutputs(this.project.root, run, files.limits.maxReadBytes);
-      const resources = (await files.list()).filter(r => !r.provenance.restoredFrom &&
+      const { resources, observationIssues } = await files.observeCatalog(r => !r.provenance.restoredFrom &&
         r.provenance.operationId === run.operationId && r.provenance.core?.requestId === run.core.requestId);
       const missing = run.plan.source.artifacts.filter((d: { path: string }) =>
         !resources.some(r => r.path === path.posix.join(run.plan.output!, d.path))).map((d: { path: string }) => d.path);
       const integrity = !checked || missing.length
         ? { ...run.integrity, state: 'incomplete', historicalState: 'verified', binding: checked ? 'conflict' : 'unknown', missing }
         : run.integrity;
-      return { resources: resources.map(publicResource), integrity, domain: run.domain };
+      return { resources: resources.map(publicResource), integrity, domain: run.domain,
+        ...(observationIssues ? { observationIssues } : {}) };
     }
     const facts = await this.owners.assembly.need('files').collectArtifacts(this.project.root, this.project.id, run, this.owners.need('files'));
     if (run.integrity.state !== 'verified') run.integrity = facts.integrity; if (run.domain.state === 'unchecked') run.domain = facts.domain;

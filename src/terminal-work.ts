@@ -129,7 +129,8 @@ export function commandWork(turns: readonly GraphTurn[], commands: readonly Comm
     const first = group[0]!, { by: who, agent, commandId, startedAt } = first;
     const steps = group.map(c => c.step), terminal = first.kind === 'terminal';
     const state = steps.some(s => s.outcome === 'requested') ? 'running'
-      : terminal ? 'completed' : steps.some(s => s.outcome === 'unknown') ? 'unknown'
+      : steps.some(s => s.outcome === 'unknown') ? 'unknown'
+      : terminal ? 'completed'
       : steps.some(s => s.failed || s.outcome === 'rejected') ? 'failed'
       : group.some(c => c.stopped) ? 'stopped' : 'completed';
     const last = group.reduce((latest, c) => (c.endedAt ?? c.startedAt) > latest ? c.endedAt ?? c.startedAt : latest, startedAt);
