@@ -87,3 +87,54 @@ The 15 Files checks and 67 combined checks passed locally on macOS arm64.
 The [baseline CI run](https://github.com/YuLab-SMU/Rho/actions/runs/50729392499)
 passed Linux x64 and documentation. Windows x64 timed out on a Notebook
 completion in the shared-session test. That failure remains open for B.
+
+## B · Kernel recovery and interruption
+
+The [A workflow](https://github.com/YuLab-SMU/Rho/actions/runs/50731390852)
+passed on all three test systems. The Windows completion failure from the
+baseline did not recur. A separate local test delayed the Python interactive
+completer import and reproduced the same timeout. Resolving plain names
+from existing Python names returned `shared` at position 4 without loading
+that module. The original Windows cause remains unconfirmed.
+
+Local reattachment, remote reconnection and remote restart now share a
+decision based on interpreter identity, dispatch history and the supervisor's
+available frame range. A previous host's queued cells become `not-run`.
+An unconfirmed dispatch stays unknown if the same supervisor last received
+a different, already finished cell. An old supervisor missing this field
+cannot establish non-delivery. The current request then waits for evidence.
+An unexpected identity or missing replay range blocks new dispatch and
+reports the reason. Cold reads leave the session detached.
+
+The new receipt retains Python start capability and the matching cell's
+phase. An interrupt intent waits for that cell's start notice. Its delivery
+attempt is recorded before signalling. A later cell waits for both the
+signal path and the original outcome. The client distinguishes bytes received,
+effects applied and a saved cursor. An incomplete frame, pending answer or
+failed flush cannot advance an acknowledgement. The shim also checks the
+connection, session and cell before signalling.
+
+### Replaying K1 and K2
+
+A controlled SSH substitute ran the POSIX shim with a real Python process.
+We stopped the host after saving dispatch intent and before sending code.
+The same request remained unknown without a file write. A fresh cell used
+the same PID and session, wrote once, returned 42 and allowed a checkpoint.
+Holding the next dispatch and requesting two interrupts produced zero early
+signals and one after the notice. The following cell retained the variable.
+The fresh and retained cases passed locally and over the shim.
+
+The first owner run timed out when cancellation waited for the dispatch
+write that it had to prevent. The new cancellation flag permits the pending
+write to finish without sending code. Wider tests exposed a gap while
+switching between two R snapshots and a lost Notebook error action after
+Python exited with status 1. Inspection now follows the pending transition.
+A reported abnormal exit keeps its diagnostic. Unobserved exits remain
+uncertain. All three failures passed on replay.
+
+On macOS arm64, 108 owner checks passed. Two tests required Windows or
+Linux. The 42 application and reproduction checks included [four service
+exit points](../../test/kernel-recovery.test.mjs), interrupted writes,
+shared sessions and [Notebook interaction](../../test/notebook.test.mjs).
+The local shim and scheduler controls do not establish external SSH or
+Slurm behavior. Those results require separate runs.

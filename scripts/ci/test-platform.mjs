@@ -18,6 +18,7 @@ const baseline = new Set([
   'agent-connect.test.mjs',
   'agent-observation.test.mjs',
   'agent-settings.test.mjs',
+  'artifact-commit.test.mjs',
   'cancel-authority.test.mjs',
   'continuity.test.mjs',
   'dev.test.mjs',
