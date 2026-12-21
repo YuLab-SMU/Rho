@@ -301,3 +301,28 @@ separate copy with `exportInlineKernelState(projectRoot)` from the selected
 Kernel package. Write the complete returned object to the **copy's**
 `.rho/plugins/kernel/state.json` and verify the identities and output with
 the older reader before switching. Preserve the newer backup on failure.
+
+### Two failures in platform testing
+
+[The first D run](https://github.com/YuLab-SMU/Rho/actions/runs/50739574015)
+failed at `eac007b`. All three systems lost two external Notebook steps in
+[the Graph replay](../../test/work-graph-v2.test.mjs). The local suite
+also showed zero steps, with 660 passes, one failure and three platform
+skips. The new reader required a session list even when observing an older
+inline array of cells. Plugins `8a6a3c5` accepts that array for observation
+only. Recovery, backup export and paged indexes still require sessions.
+
+Windows also accepted a same-length overwrite during re-registration.
+Holding all file metadata constant reproduced the failure locally. The
+cache returned the previous digest. We removed that cache and copy the
+requested range from the same stream used to compute its digest. Even
+damage outside the page now invalidates the read. This trades repeated
+scans of the live file and snapshot for integrity. Each file is bounded
+by `maxFileBytes` (64 MiB by default) and each `resource.read` response
+by `maxReadBytes` (64 KiB of source bytes by default).
+
+The [history test](https://github.com/YuLab-SMU/Rho-plugins/blob/8a6a3c56f5a30cb13f6a0d7e4edb1d9179a51fcd/test/kernel-output-store.test.mjs) and
+[byte test](https://github.com/YuLab-SMU/Rho-plugins/blob/8a6a3c56f5a30cb13f6a0d7e4edb1d9179a51fcd/test/verified-artifacts.test.mjs)
+failed before the correction. All 42 focused component and 122 application
+checks then passed locally, including the original interleavings, chunk
+boundaries, expiry, export and Graph ingestion.
