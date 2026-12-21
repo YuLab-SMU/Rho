@@ -1,8 +1,10 @@
 # Rho status
 
-Updated: 2026-12-20.
+Updated: 2026-12-21.
 
 ## Current focus
+
+- **[Recovery and evidence after 0.5.32](records/RECOVERY-AND-EVIDENCE.md)** (2026-12-21, baseline). Six new probes reproduced a verified output mismatch, a stuck remote queue, missed Python interrupts after reattachment, stale terminal history, a lost claim binding and a contract count error. Twelve earlier controls passed. A 501-cell run replaced 3.65 GB of kernel state. Start with the verified output and preserve the failing interleavings for comparison.
 
 - **[Rho 0.5.32 · Architecture closeout](records/ARCHITECTURE-CLOSEOUT.md)** (2026-12-20). The original P0, six P1 and one P2 cases passed at integration. A later [paired Graph replay](records/ARCHITECTURE-CLOSEOUT.md#pairing-during-startup) exposed local reads before pairing completed. Waiting for the link reduced pending requests from 15 to zero. Reload retained the narrower session. The pre-fix macOS suite passed 642 checks and skipped three Windows cases. Local builds 0.5.26–0.5.31 passed offline installation. Only 0.5.32 is selected for npm. Core `19b7ed7` and Plugins `b5c3eb3` remain fixed. The [previous CI](https://github.com/YuLab-SMU/Rho/actions/runs/50627836402) passed after retrying a Windows Console check whose first failure remains unexplained. Handoff reviews were simulated. Further dependency research is deferred.
 
