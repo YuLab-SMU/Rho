@@ -39,6 +39,8 @@ export function protocolArtifacts(protocol) {
 
   const { operations, responses, descriptions, ...rawShared } = protocol;
   const methods = Object.keys(operations).sort();
+  if (methods.includes('shared')) throw new Error('The shared definition path is reserved.');
+  if (JSON.stringify(methods) !== JSON.stringify(Object.keys(responses).sort())) throw new Error('Operation and response methods differ.');
   const baseDefinitions = sortKeys(rawShared.definitions ?? {});
   const errorEnvelope = sortKeys(rawShared.errorEnvelope);
   const opPayloads = Object.fromEntries(methods.map(method => [
@@ -218,4 +220,15 @@ export function protocolArtifacts(protocol) {
   }
   files.set('index.json', JSON.stringify(index, null, 2) + '\n');
   return files;
+}
+
+// Auxiliary definitions and the index have their own integrity checks.
+export function publishedMethods(files) {
+  const index = JSON.parse(files.get('index.json'));
+  const methods = Object.keys(index.operations);
+  for (const method of methods) {
+    const entry = index.operations[method];
+    if (entry.path !== 'operations/' + method + '.json' || !files.has(entry.path)) throw new Error('Missing definition for ' + method);
+  }
+  return methods;
 }

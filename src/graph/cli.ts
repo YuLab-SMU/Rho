@@ -100,9 +100,10 @@ async function readColdAgentLabels(stateDir?: string, projectId?: string): Promi
 }
 
 export const graphCliUsage = `Inspect a project's layered work graph, emit a bounded SessionStart digest, or run a one-shot Stop handoff check without starting any runtime:
-  rho graph digest [PROJECT_FOLDER] [--project FOLDER] [--state-dir DIR] [--max-tokens 350] [--json] [--hook-json]
+  rho graph digest [PROJECT_FOLDER] [--project FOLDER] [--state-dir DIR] [--max-tokens 350] [--json] [--hook-json] [--read-only]
   rho graph stop-check [PROJECT_FOLDER] [--project FOLDER] [--hook-json]
-  rho graph read [PROJECT_FOLDER] [--project FOLDER] [--state-dir DIR] [--mode overview|node|support|search] [--node ID] [--claim ID] [--path FILE] [--query TEXT] [--before ISO] [--limit 50] [--cursor TOKEN]
+  rho graph read [PROJECT_FOLDER] [--project FOLDER] [--state-dir DIR] [--mode overview|node|support|search] [--node ID] [--claim ID] [--path FILE] [--query TEXT] [--before ISO] [--limit 50] [--cursor TOKEN] [--json] [--read-only]
+  --read-only observes claim history without recording a baseline. Hooks always use this mode.
 `;
 
 async function readStdinJsonBounded(maxBytes = 65536, timeoutMs = 250): Promise<Record<string, unknown>> {
@@ -317,6 +318,7 @@ export async function graphCli(args: string[]): Promise<number> {
         cursor: { type: 'string' },
         json: { type: 'boolean' },
         'hook-json': { type: 'boolean' },
+        'read-only': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
       },
     });
@@ -366,6 +368,7 @@ export async function graphCli(args: string[]): Promise<number> {
     const coldPorts = createProjectGraphPorts(project, {
       readColdAgentLabels: () => readColdAgentLabels(stateDir, discovered?.id),
     });
+    coldPorts.observeOnly = values['hook-json'] || values['read-only'];
     if (discovered) coldPorts.execution = {};
     if (sub === 'digest') {
       const maxTokens = values['max-tokens'] ? Number.parseInt(values['max-tokens'], 10) : 350;
@@ -419,6 +422,7 @@ export async function graphCli(args: string[]): Promise<number> {
       } else if (values.json) {
         process.stdout.write(JSON.stringify(res) + '\n');
       } else {
+        for (const issue of res.observationIssues ?? []) process.stderr.write(issue + '\n');
         process.stdout.write(res.digest + '\n');
       }
       return 0;

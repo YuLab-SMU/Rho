@@ -238,3 +238,82 @@ test('a Graph link waits for pairing before the first project read and stays sco
   }
   await page.close();
 });
+
+test('Graph fingerprints all retained terminal steps and their displayed inputs', async t => {
+  const { project, open } = await fixture(t), graph = open();
+  let label = 'Name';
+  const slow = { commandId: 'tc-one', terminalId: 'a', command: 'first', by: ['agent:a'], enteredBy: 'agent:a',
+    cwd: '.', startedAt: at(0), endedAt: null, state: 'running', exit: null,
+    stored: false, screens: 0, output: 'old', outputBytes: 3, problem: null };
+  const fast = { ...slow, commandId: 'tc-two', terminalId: 'b', command: 'second', startedAt: at(1), endedAt: at(2), state: 'exited', exit: 0 };
+  const ports = { readTerminalCommands: async () => [slow, fast], readAgentLabels: async () => ({ 'agent:a': label }) };
+  const read = () => graph.syncProject(project, ports);
+  let previous = await read();
+  assert.equal((await read()).l2Hit, true);
+  for (const change of [{ state: 'exited', endedAt: at(3), exit: 7 }, { output: 'new' }, { outputBytes: 12 },
+    { endedAt: at(4) }, { stored: true }, { screens: 1 }, { problem: 'shortened' }, { command: 'first edited' },
+    { cwd: 'folder' }, { by: ['agent:a', 'operator'] }, { terminalId: 'third' }, { enteredBy: 'operator' }, null]) {
+    if (change) Object.assign(slow, change);
+    else label = 'Other';
+    const next = await read();
+    assert.equal(next.l2Hit, false, JSON.stringify(change));
+    assert.notEqual(next.projection.revision, previous.projection.revision);
+    assert.equal((await read()).l2Hit, true);
+    previous = next;
+  }
+  const cold = await open().syncProject(project, ports);
+  assert.deepEqual(cold.projection.turns, previous.projection.turns);
+  assert.equal(cold.projection.revision, previous.projection.revision);
+});
+
+test('a running cell output, notebook title, agent label or managed action can change alone', async t => {
+  const { project, open } = await fixture(t), graph = open();
+  const cell = { cellId: 'c1', sessionId: 's', state: 'running', notebook: 'abc', number: 1, language: 'python',
+    code: '1', by: 'agent:a', files: [], startedAt: at(0), queuedAt: at(0), outputs: [{ kind: 'stdout', text: 'old' }] };
+  const operation = { operationId: 'action', action: 'managed', execution: 'unknown', delivery: 'unknown', acceptedAt: at(0) };
+  const dir = path.join(project.root, '.rho/rho/operations');
+  await fs.mkdir(dir, { recursive: true });
+  const save = () => fs.writeFile(path.join(dir, '0'.repeat(64) + '.json'), JSON.stringify(operation));
+  await save();
+  const labels = { 'agent:a': 'One' }, names = { abc: 'Notebook' };
+  const read = () => graph.syncProject(project, { readKernelCells: async () => [cell], readAgentLabels: async () => labels, notebookNames: async () => names });
+  let last = await read();
+  for (const change of [() => cell.outputs[0].text = 'new', () => names.abc = 'New', () => labels['agent:a'] = 'Two',
+    () => cell.files.push({ how: 'wrote', path: 'out.txt' }), () => operation.action = 'other', () => operation.acceptedAt = at(1)]) {
+    change();
+    await save();
+    const next = await read();
+    assert.notEqual(next.projection.revision, last.projection.revision, change.toString());
+    assert.equal((await read()).l2Hit, true);
+    last = next;
+  }
+});
+
+test('unavailable and truncated command sources never become cached empty history', async t => {
+  const { project, open } = await fixture(t), graph = open();
+  const ports = { readTerminalCommands: async () => [], readConsoleCommands: async () => [] };
+  const read = () => graph.syncProject(project, ports);
+  await read();
+  assert.equal((await read()).l2Hit, true);
+  for (const name of ['readTerminalCommands', 'readConsoleCommands', 'readKernelCells']) {
+    ports[name] = async () => { throw Error('read failed'); };
+    assert.match((await read()).projection.observationIssues.join(' '), /unavailable/);
+    assert.equal((await read()).l2Hit, false);
+    ports[name] = async () => [];
+  }
+  const record = { command: 'echo ready', terminalId: 't', by: ['operator'], enteredBy: 'operator',
+    startedAt: at(1), endedAt: at(2), state: 'exited', exit: 0, output: '猫猫猫', outputBytes: 9 };
+  ports.commandLimits = { terminal: 1, output: 4 };
+  ports.readTerminalCommands = async () => [{ ...record, commandId: 'tc-old' }, { ...record, commandId: 'tc-new' }];
+  const truncated = await read();
+  assert.equal(truncated.projection.observationIssues.length, 2);
+  assert.equal((await read()).l2Hit, false);
+  const steps = truncated.projection.turns.flatMap(t => t.turn.steps);
+  assert.equal(steps.length, 1);
+  assert.equal(steps[0].terminal.commandId, 'tc-new');
+  assert.equal(steps[0].output.text, '猫');
+  assert.equal(steps[0].output.cut, true);
+  ports.readTerminalCommands = async () => [];
+  assert.equal((await read()).projection.turns.length, 0);
+  assert.equal((await read()).l2Hit, true);
+});

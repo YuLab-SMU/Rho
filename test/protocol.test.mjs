@@ -4,12 +4,13 @@ import * as fs from 'node:fs/promises';
 import { Ajv } from 'ajv';
 import { protocol, operations, responses, errorEnvelope, responseEnvelope } from '../dist/protocol.js';
 import { baseProtocol } from '../dist/protocol-base.js';
-import { protocolArtifacts } from '../scripts/build/protocol-artifact.mjs';
+import { publishedMethods, protocolArtifacts } from '../scripts/build/protocol-artifact.mjs';
 test('the published artifact is exactly the one served contract, regenerated from source', async () => {
   // The artifact is derived, so the on-disk bytes are checked against its generator
   // instead of being kept as a second hand-maintained copy.
   for (const [name, content] of protocolArtifacts(protocol)) assert.equal(await fs.readFile(new URL('../protocol/' + name, import.meta.url), 'utf8'), content, name);
   const published = JSON.parse(await fs.readFile(new URL('../protocol/index.json', import.meta.url), 'utf8'));
+  assert.deepEqual(publishedMethods(protocolArtifacts(protocol)), Object.keys(operations).sort());
   assert.equal(published.format, 'rho.protocol-index/1');
   assert.equal(published.apiVersion, protocol.apiVersion);
   assert.deepEqual(Object.keys(operations).sort(), Object.keys(responses).sort());
@@ -77,4 +78,44 @@ test('inert response states conform to the served contract and retain real failu
   assert.equal(retained.coverage.observedRows, 16139);
   assert.equal(retained.availability, 'partial');
   assert.equal(fixtures.cases.find(c => c.state === 'unknown').envelope.value.domain.state, 'unchecked');
+});
+
+test('the index counts only methods, while verification catches missing, stale and leftover files', async t => {
+  const { spawnSync } = await import('node:child_process');
+  const { tmpdir } = await import('node:os');
+  const { pathToFileURL } = await import('node:url');
+  const path = await import('node:path');
+  const root = pathToFileURL(await fs.mkdtemp(path.join(tmpdir(), 'rho-contract-')) + path.sep);
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  for (const dir of ['scripts/build/', 'dist/']) await fs.mkdir(new URL(dir, root), { recursive: true });
+  for (const name of ['protocol.mjs', 'protocol-artifact.mjs']) {
+    await fs.copyFile(new URL('../scripts/build/' + name, import.meta.url), new URL('scripts/build/' + name, root));
+  }
+  const set = (names, marker = 1) => {
+    const ops = Object.fromEntries(names.map(id => [id, { type: 'object' }]));
+    const fixture = { operations: ops, responses: ops, descriptions: {}, definitions: {}, errorEnvelope: {}, marker };
+    return fs.writeFile(new URL('dist/protocol.js', root), 'export const protocol = ' + JSON.stringify(fixture));
+  };
+  const run = (...args) => {
+    const result = spawnSync(process.execPath, ['scripts/build/protocol.mjs', ...args], { cwd: root, encoding: 'utf8' });
+    return { status: result.status, output: result.stdout + result.stderr };
+  };
+  for (const methods of [['a', 'b'], ['a', 'b', 'c'], ['a']]) {
+    await set(methods);
+    const built = run(), checked = run('--check');
+    for (const result of [built, checked]) {
+      assert.equal(result.status, 0, result.output);
+      assert.match(result.output, new RegExp(methods.length + ' operations'));
+    }
+  }
+  await set(['a'], 2);
+  const shared = run('--check');
+  assert.equal(shared.status, 1);
+  assert.match(shared.output, /shared.json is out of date/);
+  assert.equal(run().status, 0);
+  await fs.rename(new URL('protocol/operations/a.json', root), new URL('protocol/operations/leftover.json', root));
+  const invalid = run('--check');
+  assert.equal(invalid.status, 1);
+  assert.match(invalid.output, /a.json is missing/);
+  assert.match(invalid.output, /leftover.json is not part/);
 });

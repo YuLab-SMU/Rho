@@ -12,8 +12,8 @@ import { isIgnoredProjectEntry } from '../project-ignore.js';
 import { loadProjectIgnoreMatcher, type ProjectIgnoreMatcher } from '../project-ignore-fs.js';
 import { peekDocument } from '@rho-workspace/plugin-documents';
 
-let consolePluginPromise: Promise<typeof import('@rho-workspace/plugin-console') | null> | null = null;
-const loadConsolePlugin = () => (consolePluginPromise ??= import('@rho-workspace/plugin-console').catch(() => null));
+import { commandHistory } from './command-history.js';
+import { confined } from '@rho-workspace/plugin-contracts';
 import { ProjectPaths, readCapturedText } from '@rho-workspace/plugin-files';
 import { readKernelHistory } from '@rho-workspace/plugin-kernel';
 import { externalSessionId } from '@rho-workspace/plugin-agent/external-session';
@@ -28,7 +28,7 @@ import { sessionProducer } from '../session-identity.js';
 import { externalWork, workAgent } from '../external-work.js';
 import { linksOf } from '../notes-meaning.js';
 import { notebookWork } from '../kernel-work.js';
-import { consoleCommandWork, terminalWork, type ConsoleCommandRecord, type TerminalCommandRecord, type TerminalOwner } from '../terminal-work.js';
+import { commandWork, type ConsoleCommandRecord, type TerminalCommandRecord, type TerminalOwner } from '../terminal-work.js';
 import {
   buildWorkGraph,
   foldVersions,
@@ -44,9 +44,9 @@ import { projectNotesPath } from '../project-notes.js';
 import type { KeptVersion, NotesVersion } from '../notes-meaning.js';
 import { detectScriptLanguage, parseProjectScriptFile } from './ast-lineage.js';
 import { findingChecks, findingLimits } from './finding-check.js';
-import { ClaimsLedgerStore } from './claims-ledger.js';
+import { ClaimsLedgerStore, type LedgerLimits } from './claims-ledger.js';
 import { DEFAULT_DIGEST_TOKENS, HotWorkGraph, type GraphReadInput, type PendingManagedOperation } from './hot-graph.js';
-import { reconcileNotesLedger, type MakerTouchCandidate } from './notes-ledger.js';
+import { deriveNotesLedger, type MakerTouchCandidate } from './notes-ledger.js';
 import { WorkGraphSqliteStore, type NormalizedTurnRow } from './sqlite-store.js';
 import { profileTabularFile, profileXlsxFile, type TableProfile, type WorkbookProfile } from './table-profile.js';
 import type { PersonPerspectiveInput, PerspectiveSummary, RecordedDigestBaseline } from '../perspective.js';
@@ -83,12 +83,16 @@ export type GraphProjectRef = PathScope & {
 };
 
 export interface LiveProjectPorts {
+  currentEpoch?: () => boolean;
+  ownsProject?: () => boolean;
+  observeOnly?: boolean;
   execution?: Partial<typeof import('./execution.js').executionLimits>;
   // Optional live in-memory hooks from a running RhoService; when absent (cold CLI),
   // WorkLayersService reads persisted JSON/files on disk directly without starting any process.
   readConversations?: () => Promise<GraphConversation[]>;
-  readNotesBuffer?: () => Promise<{ text: string; modifiedAt: number | null } | null>;
+  readNotesBuffer?: () => Promise<{ text: string; modifiedAt: number | null; source?: string; dirty?: boolean; version?: string | number } | null>;
   readKernelCells?: () => Promise<any[] | null>;
+  commandLimits?: { terminal?: number; output?: number; console?: number };
   readTerminalCommands?: () => Promise<TerminalCommandRecord[] | null>;
   readConsoleCommands?: () => Promise<ConsoleCommandRecord[] | null>;
   readExternalHarness?: (ownedSourceIds: ReadonlySet<string>) => Promise<GraphTurn[]>;
@@ -101,6 +105,7 @@ export interface LiveProjectPorts {
 }
 
 export interface ProjectGraphProjection {
+  observationIssues?: string[];
   revision: string;
   turns: GraphTurn[];
   files: GraphFile[];
@@ -481,19 +486,24 @@ async function readColdRhoConversations(projectRoot: string, names?: string[]): 
 }
 
 export class WorkLayersService {
+  private pending = new Map<string, Promise<void>>();
   private entries = new Map<string, ProjectCacheEntry>();
   private nativeSources: NativeSessionSources;
 
-  constructor(private options: { nativeSources?: NativeSessionSources; findingLimits?: Partial<typeof findingLimits> } & GraphWatchOptions = {}) {
+  constructor(private options: { ledgerLimits?: LedgerLimits; nativeSources?: NativeSessionSources; findingLimits?: Partial<typeof findingLimits> } & GraphWatchOptions = {}) {
     this.nativeSources = options.nativeSources ?? {};
   }
 
   private getEntry(projectId: string, projectRoot: string): ProjectCacheEntry {
     let entry = this.entries.get(projectId);
+    if (entry && entry.ledger.filePath !== path.join(projectRoot, '.rho', 'rho', 'claims-ledger.json')) {
+      this.closeProject(projectId);
+      entry = undefined;
+    }
     if (!entry) {
       entry = {
         store: new WorkGraphSqliteStore(projectRoot),
-        ledger: new ClaimsLedgerStore(projectRoot),
+        ledger: new ClaimsLedgerStore(projectRoot, this.options.ledgerLimits),
         listings: new Map(),
         watch: new ProjectWatch(projectId, this.options),
         fileHashCache: new Map(),
@@ -557,9 +567,21 @@ export class WorkLayersService {
     this.entries.clear();
   }
 
-  async syncProject(
+  async syncProject(project: GraphProjectRef, ports: LiveProjectPorts = {}) {
+    // Background digests and turn-settled callbacks also enter here, outside HTTP dispatch.
+    const previous = this.pending.get(project.id) ?? Promise.resolve();
+    const read = previous.then(() => this.syncOnce(project, ports, 1, true));
+    const tail = read.then(() => {}, () => {});
+    this.pending.set(project.id, tail);
+    try { return await read; }
+    finally { if (this.pending.get(project.id) === tail) this.pending.delete(project.id); }
+  }
+
+  private async syncOnce(
     project: GraphProjectRef,
-    ports: LiveProjectPorts = {},
+    ports: LiveProjectPorts,
+    retries: number,
+    canPublish: boolean,
   ): Promise<{ hot: HotWorkGraph; projection: ProjectGraphProjection; store: WorkGraphSqliteStore; l2Hit: boolean }> {
     const nowMs = Date.now();
     const entry = this.getEntry(project.id, project.root);
@@ -710,36 +732,33 @@ export class WorkLayersService {
     store.pruneMissingSources(activeSourceKeys);
 
     // 3. Read project files, notes buffer/file, kernel cells, and terminal commands
-    // Migrate any pre-v2.1 claim_birth_ledger rows from SQLite into durable `.rho/rho/claims-ledger.json`.
-    entry.ledger.migrateLegacyRows(store.listClaimLedger());
+    const current = () => this.entries.get(project.id) === entry && (ports.currentEpoch?.() ?? true);
+    const snapshot = () => entry.ledger.snapshot(limit => store.legacyClaims(limit));
+    const ledger = snapshot();
+    const sameLedger = () => current() && snapshot().token === ledger.token;
+    const paths = project.sources?.length ? new ProjectPaths(project.root, project.sources.map(s => ({ id: s.id, root: s.root, name: s.id }))) : undefined;
+    const observeNotes = () => ports.readNotesBuffer ? ports.readNotesBuffer() : peekDocument(project.root, projectNotesPath, { paths });
+    const notes = await observeNotes().catch(() => undefined);
+    const notesText = notes?.text ?? '';
+    const notesModifiedAt = notes?.modifiedAt ?? null;
 
-    let notesText = '';
-    let notesModifiedAt: number | null = null;
-    if (ports.readNotesBuffer) {
-      const notesFromBuffer = await ports.readNotesBuffer();
-      if (notesFromBuffer) {
-        notesText = notesFromBuffer.text;
-        notesModifiedAt = notesFromBuffer.modifiedAt;
-      }
-    } else {
-      const paths = project.sources?.length ? new ProjectPaths(project.root, project.sources.map(s => ({ id: s.id, root: s.root, name: s.id }))) : undefined;
-      const peeked = await peekDocument(project.root, projectNotesPath, { paths }).catch(() => null);
-      if (peeked) {
-        notesText = peeked.text;
-        notesModifiedAt = peeked.modifiedAt;
-      }
+    const references = new Set(linksOf(notesText));
+    for (const row of ledger.rows) {
+      for (const ref of Object.keys(JSON.parse(row.boundResourcesJson))) references.add(ref);
     }
-
-    const walk = await entry.watch.read(project, entry.listings, linksOf(notesText));
+    const walk = await entry.watch.read(project, entry.listings, [...references]);
     const walkedFiles = walk.files;
-    const rawCells = (ports.readKernelCells ? await ports.readKernelCells() : null)
-      ?? (await readKernelHistory(project.root).catch(() => ({ cells: [] }))).cells;
-    const terminalCommands = (ports.readTerminalCommands ? await ports.readTerminalCommands() : null)
-      ?? (await loadConsolePlugin().then(mod => mod ? mod.readTerminalCommandsCold(project.root) : []).catch(() => []) as unknown as TerminalCommandRecord[]);
-    const consoleCommands = (ports.readConsoleCommands ? await ports.readConsoleCommands() : null)
-      ?? await loadConsolePlugin().then(mod => mod ? mod.readConsoleCommandsCold(project.root) : []).catch(() => []);
+    const cellsRead = await (async () => await ports.readKernelCells?.() ?? (await readKernelHistory(project.root)).cells)()
+      .catch(() => null);
+    const rawCells = cellsRead ?? [];
     const harnessTurns = ports.readExternalHarness ? await ports.readExternalHarness(ownedSourceIds) : [];
     const agentLabels = ports.readAgentLabels ? await ports.readAgentLabels() : {};
+    const principalName = (p: string) => p === 'browser:local' ? 'You' : p === 'operator' ? 'Operator' : (agentLabels[p] ?? p.replace(/^agent:/, 'Agent '));
+    const history = await commandHistory(project.root, ports, principalName);
+    const observationIssues = history.issues;
+    if (!cellsRead) observationIssues.push('Kernel history unavailable.');
+    if (!current()) observationIssues.push('Workspace changed during observation.');
+    if (notes === undefined) observationIssues.push('Project notes unavailable.');
     const nbNames = ports.notebookNames ? await ports.notebookNames() : {};
     const openNotes = ports.readOpenNotes
       ? await ports.readOpenNotes()
@@ -756,29 +775,20 @@ export class WorkLayersService {
       return hash.digest('hex');
     };
     const ownedSig = contentSignature([...ownedConvs.filter(c => !c.trashed), ...parentBySource]);
-    const fileSig = walkedFiles.map(f => `${f.path}:${f.bytes}:${f.modifiedAt ?? ''}:${f.changeKey}`).join('|');
-    const cellSig = rawCells.map((c: any) => `${c.cellId}:${c.state}:${c.endedAt ?? ''}`).join('|');
-    const termSig = `${terminalCommands.length}:${terminalCommands.at(-1)?.commandId ?? ''}:${terminalCommands.at(-1)?.state ?? ''}`;
-    // The retained list is bounded, but any command can finish last. Hash the
-    // facts used by the projection, independent of unseen output byte counts.
-    const consoleSig = contentSignature(consoleCommands.map(c => [
-      c.commandId, c.command, c.cwd, c.by, agentLabels[c.by], c.startedAt, c.endedAt,
-      c.state, c.exit, c.stop, c.problem,
-    ]));
+    const fileSig = contentSignature(walkedFiles);
+    const cellSig = contentSignature([nbNames, agentLabels, ...rawCells]);
+    const termSig = contentSignature(history.terminal);
+    const consoleSig = contentSignature(history.commands);
     const harnessSig = contentSignature(harnessTurns);
-    const pathSig = `${project.workspace ? 'ws' : 'dir'}:${(project.sources ?? []).map(s => `${s.id}=${s.root}`).join(',')}`;
+    const pathSig = contentSignature([!!project.workspace, ...(project.sources ?? [])]);
     const personPerspective = ports.readPersonPerspective ? ports.readPersonPerspective() : null;
     const notesSig = contentSignature(openNotes);
-    const personSig = personPerspective
-      ? `${personPerspective.connected ? 1 : 0}:${personPerspective.page ?? ''}:${personPerspective.workspace ?? ''}:${personPerspective.activeViewId ?? ''}:${personPerspective.panes.map(p => `${p.id}=${p.path ?? p.title ?? ''}`).join(',')}`
-      : 'none';
-    const opsSig = pendingOperations.map(op => `${op.operationId}:${op.execution}:${op.delivery}`).join('|');
-    const ledgerSigOf = () => entry.ledger.listClaimLedger().map(r => `${r.anchorHash}:${r.substantiveSig}:${r.substantiveAt}:${r.boundResourcesJson}`).sort().join('|');
-    const coverageSig = JSON.stringify([walk.filesTruncated, walk.truncatedDirs]);
-    const buildFingerprint = (ledgerSig: string) => [coverageSig, cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, pathSig, notesSig, personSig, opsSig, ledgerSig, String(notesText.length), notesText].join('\0');
-    const fingerprint = buildFingerprint(ledgerSigOf());
+    const personSig = contentSignature([personPerspective]);
+    const opsSig = contentSignature(pendingOperations);
+    const fingerprint = contentSignature([project.root, project.name ?? path.basename(project.root), notes ?? null, walk.filesTruncated, walk.truncatedDirs,
+      cursorSig, ownedSig, fileSig, cellSig, termSig, consoleSig, harnessSig, pathSig, notesSig, personSig, opsSig, ledger.token]);
 
-    if (entry.hot && entry.projection && entry.fingerprint === fingerprint && !store.rebuiltOnOpen) {
+    if (!observationIssues.length && entry.hot && entry.projection && entry.fingerprint === fingerprint && !store.rebuiltOnOpen) {
       return { hot: entry.hot, projection: entry.projection, store, l2Hit: true };
     }
     store.rebuiltOnOpen = false;
@@ -828,25 +838,15 @@ export class WorkLayersService {
     }
 
     const baseTurns = [...ownedTurns, ...nativeTurns, ...harnessTurns];
-    const principalName = (p: string) => p === 'browser:local' ? 'You' : p === 'operator' ? 'Operator' : (agentLabels[p] ?? p.replace(/^agent:/, 'Agent '));
     const notebookTurns = notebookWork(rawCells as any, nbNames, {
       includeExternal: true,
       existingTurns: baseTurns,
       owners: termOwners,
       principalName,
     });
-    const mergedWithTerminal = consoleCommandWork(
-      terminalWork(
-        [...baseTurns, ...notebookTurns],
-        terminalCommands,
-        termOwners,
-        principalName,
-        nowMs,
-      ),
-      consoleCommands,
-      termOwners,
-      principalName,
-      nowMs,
+    const mergedWithTerminal = commandWork(
+      commandWork([...baseTurns, ...notebookTurns], history.terminal, termOwners, nowMs),
+      history.commands, termOwners, nowMs,
     );
 
     const covered = new Set(walkedFiles.map(w => w.path));
@@ -943,7 +943,7 @@ export class WorkLayersService {
     const recordedBaselines: RecordedDigestBaseline[] = [];
     const baselineTrackedPaths = new Set<string>();
     const isSha256 = (s: unknown): s is string => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
-    for (const row of entry.ledger.listClaimLedger()) {
+    for (const row of ledger.rows) {
       try {
         const parsed = JSON.parse(row.boundResourcesJson);
         if (!parsed || typeof parsed !== 'object') continue;
@@ -1056,7 +1056,7 @@ export class WorkLayersService {
     }
 
     const checks = checkedLinks ? findingChecks(project, notesText, checkedScripts, contentHashMap, limits) : null;
-    const reconciled = reconcileNotesLedger({
+    const reconciled = deriveNotesLedger({
       declaredInputs: checks?.inputs,
       inputLimit: limits.inputs,
       notesText,
@@ -1069,10 +1069,14 @@ export class WorkLayersService {
       knownFiles,
       makersByPath,
       latestNotesStep,
-      store: entry.ledger,
       now: nowMs,
-    });
+    }, ledger.rows);
 
+    if (ledger.issue) {
+      for (const trace of reconciled.traces.values()) for (const file of trace.files) {
+        if (!file.later) { file.later = 'unverified'; file.boundSha256 = null; }
+      }
+    }
     const finalLayers = buildWorkLayers({
       turns: mergedWithTerminal,
       graph: rawGraph,
@@ -1086,7 +1090,41 @@ export class WorkLayersService {
     });
 
     await checks?.apply(finalLayers.claims);
-    const postFingerprint = buildFingerprint(ledgerSigOf());
+    const proposal = entry.ledger.propose(ledger, reconciled.upserts);
+    if (proposal.issue) observationIssues.push(proposal.issue);
+    const unchanged = async () => {
+      const bound = new Set(reconciled.upserts.flatMap(row => Object.keys(JSON.parse(row.boundResourcesJson))));
+      const relevant = walkedFiles.filter(f => bound.has(f.path) || checkedScripts.has(f.path));
+      const stable = await mapBounded(relevant, WALK_STAT_CONCURRENCY, async f => {
+        const stat = await fs.lstat(f.absPath).catch(() => null);
+        return stat?.isFile() && stat.size === f.bytes && stat.mtime.toISOString() === f.modifiedAt &&
+          [stat.dev, stat.ino, stat.ctimeMs].join(':') === f.changeKey;
+      });
+      if (!stable.every(Boolean)) return false;
+      const unseen = [...bound].filter(p => !knownFiles.has(p));
+      const absent = await mapBounded(unseen, WALK_STAT_CONCURRENCY, async p => {
+        try {
+          const file = paths ? (await paths.resolve(p, true)).file : await confined(project.root, p, true);
+          return !(await fs.lstat(file)).isFile();
+        } catch (e) { return (e as NodeJS.ErrnoException).code === 'ENOENT'; }
+      });
+      return absent.every(Boolean) && JSON.stringify(await observeNotes()) === JSON.stringify(notes);
+    };
+    let result: string | undefined;
+    if (proposal.bytes && canPublish && notes !== undefined && current()) {
+      result = await entry.ledger.publish(proposal.bytes, ports, unchanged, sameLedger);
+    } else if (proposal.bytes || !ledger.issue && !sameLedger()) result = 'conflict';
+    if (result === 'published' || result === 'conflict') {
+      // Recorded baselines were derived from the old snapshot. Never relabel
+      // that result with the new digest, even after our own successful commit.
+      if (current() && (result === 'published' || retries > 0)) {
+        if (result === 'conflict') this.invalidate(project.id);
+        return this.syncOnce(project, ports, retries - Number(result === 'conflict'), result === 'conflict');
+      }
+      observationIssues.push('Claim history unconfirmed. Inputs changed during observation.');
+    } else if (result) observationIssues.push(result);
+    if (!current() && !observationIssues.length) observationIssues.push('Workspace changed during observation.');
+    const postFingerprint = observationIssues.length ? contentSignature([fingerprint, observationIssues]) : fingerprint;
     const claimsRevisionSig = finalLayers.claims
       .map(c => `${c.id}:${c.substantiveAt ?? ''}:${(c.trace?.files ?? []).map(f => `${f.path}=${f.later || 'ok'}`).join(',')}`)
       .join('|');
@@ -1119,6 +1157,7 @@ export class WorkLayersService {
       },
     );
     const projection: ProjectGraphProjection = {
+      ...(observationIssues.length ? { observationIssues } : {}),
       revision: hot.revision,
       turns: mergedWithTerminal,
       files: graphFiles,
@@ -1132,9 +1171,11 @@ export class WorkLayersService {
       ...(walk.filesTruncated ? { filesTruncated: true, truncatedDirs: walk.truncatedDirs } : {}),
     };
 
-    entry.hot = hot;
-    entry.projection = projection;
-    entry.fingerprint = postFingerprint;
+    if (!observationIssues.length) {
+      entry.hot = hot;
+      entry.projection = projection;
+      entry.fingerprint = postFingerprint;
+    }
     return { hot, projection, store, l2Hit: false };
   }
 
@@ -1155,7 +1196,8 @@ export class WorkLayersService {
           : await readAnnotationThreadCold(project.root, candidateNoteId);
       }
     }
-    const result = hot.read(input, (q, lim) => store.searchColdTurns(q, lim), coldNote);
+    const result: Record<string, unknown> = { ...hot.read(input, (q, lim) => store.searchColdTurns(q, lim), coldNote),
+      ...(projection.observationIssues ? { observationIssues: projection.observationIssues } : {}) };
     // This caller-specific overlay must never enter the shared hot graph.
     if (ports.execution && result.mode === 'support' && !input.before) {
       const target = input.path?.replace(/^\.\//, '') ?? (result.claim as { consistency?: { table?: string } } | null)?.consistency?.table;
@@ -1190,8 +1232,9 @@ export class WorkLayersService {
     openStickyNotes: number;
     pendingManagedOps: number;
     notesTotalLines: number;
+    observationIssues?: string[];
   }> {
-    const { hot } = await this.syncProject(project, ports);
+    const { hot, projection } = await this.syncProject(project, ports);
     const openNotes = hot.openNotes;
     const rootNode = hot.layers.nodes.get(hot.layers.root);
     const hasCompletedOrClaimedLine = (rootNode?.children ?? []).some(id => {
@@ -1212,6 +1255,7 @@ export class WorkLayersService {
     const text = hot.formatDigest(maxTokens, openNotes, preseededRefs);
     const { estimateTokens } = await import('./hot-graph.js');
     return {
+      ...(projection.observationIssues ? { observationIssues: projection.observationIssues } : {}),
       digest: text,
       revision: hot.revision,
       tokens: estimateTokens(text),

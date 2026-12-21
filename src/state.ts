@@ -38,13 +38,13 @@ and \`.claude/skills\` formats are different and do not register a Rho plugin.
 The generated Rho package includes a task-map and Agent-session status example.
 `;
 
-export async function lease(directory: string) {
+export async function lease(directory: string, { recover = true } = {}) {
   // The service owns a small metadata lock file directly. This removes the long-lived Python
   // helper that used to hold an advisory lock without a Rho identity. A dead process leaves a
   // recoverable record which the next owner can quarantine after checking its PID.
   const file = path.join(directory, 'service.lock');
   await fs.mkdir(directory, { recursive: true, mode: 0o700 });
-  const identity = { pid: process.pid, startedAt: new Date().toISOString(), process: process.execPath, directory };
+  const identity = { nonce: randomUUID(), pid: process.pid, startedAt: new Date().toISOString(), process: process.execPath, directory };
   const holder = async () => {
     const current = await fs.readFile(file, 'utf8').then(text => JSON.parse(text) as { pid?: number; startedAt?: string }).catch(() => null);
     if (current?.pid && alive(current.pid)) return current;
@@ -62,18 +62,27 @@ export async function lease(directory: string) {
   try {
     handle = await fs.open(file, 'wx', 0o600);
   } catch (error) {
+    if (!recover || (error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     const owner = await holder();
     if (owner) return held();
     const stale = file + '.stale-' + Date.now();
     await fs.rename(file, stale).catch(() => held());
     handle = await fs.open(file, 'wx', 0o600).catch(async () => held());
   }
-  await handle.writeFile(JSON.stringify(identity) + '\n', 'utf8');
-  return async () => {
-    await handle.close().catch(() => {});
-    const current = await fs.readFile(file, 'utf8').then(text => JSON.parse(text) as { pid?: number; startedAt?: string }).catch(() => null);
-    if (current?.pid === identity.pid && current.startedAt === identity.startedAt) await fs.rm(file, { force: true });
+  const owns = () => {
+    try { return JSON.parse(readFileSync(file, 'utf8')).nonce === identity.nonce; }
+    catch { return false; }
   };
+  try { await handle.writeFile(JSON.stringify(identity) + '\n', 'utf8'); }
+  catch (error) {
+    await handle.close().catch(() => {});
+    if (owns()) await fs.rm(file, { force: true });
+    throw error;
+  }
+  return Object.assign(async () => {
+    await handle.close().catch(() => {});
+    if (owns()) await fs.rm(file, { force: true });
+  }, { owns });
 }
 
 const alive = (pid: number) => {
@@ -434,6 +443,8 @@ export class State {
   }
   // Kernel calls can run outside the project queue. Share the first lease attempt
   // within this service, keeping the filesystem lock exclusive across services.
+  private projectLeases = new Map<string, () => boolean>();
+  hasProjectLease(id: string) { return this.projectLeases.get(id)?.() === true; }
   private acquired = new Map<string, Promise<void>>();
   private acquire(project: Project) {
     const existing = this.acquired.get(project.id);
@@ -447,7 +458,9 @@ export class State {
   }
   private async acquireProject(project: Project) {
     const directory = await stateDirectory(project.root, '.rho');
-    this.releases.push(await lease(directory));
+    const release = await lease(directory);
+    this.projectLeases.set(project.id, release.owns);
+    this.releases.push(release);
     // Agents outside Rho look in .rho first and read its state files to find out how to work
     // here (every observed run did, one for two minutes). This note sends them to the commands.
     const note = path.join(project.root, '.rho', 'README.md');
@@ -485,6 +498,7 @@ export class State {
   async close() {
     await Promise.allSettled(this.acquired.values());
     for (const release of this.releases.splice(0).reverse()) await release();
+    this.projectLeases.clear();
     this.acquired.clear();
   }
 }

@@ -110,7 +110,7 @@ function extractBareKnownPaths(source: string, knownFiles?: ReadonlySet<string>)
   return found;
 }
 
-export function reconcileNotesLedger(options: {
+interface NotesLedgerInput {
   notesText: string;
   notesModifiedAt: number | null;
   versions: NotesVersion[];
@@ -123,10 +123,18 @@ export function reconcileNotesLedger(options: {
   inputLimit?: number;
   makersByPath: ReadonlyMap<string, readonly MakerTouchCandidate[]>;
   latestNotesStep?: { stepId: string | null; turn: string | null; at: number } | null;
-  store?: ClaimLedgerBackend | null;
   now: number;
   settleMs?: number;
-}): ReconciledNotesResult {
+}
+
+// Compatibility adapter for callers populating the old SQLite ledger.
+export function reconcileNotesLedger(options: NotesLedgerInput & { store?: ClaimLedgerBackend | null }): ReconciledNotesResult {
+  const result = deriveNotesLedger(options, options.store?.listClaimLedger() ?? []);
+  if (result.upserts.length) options.store?.upsertClaimLedger(result.upserts, new Set(result.upserts.map(u => u.anchorHash)));
+  return result;
+}
+
+export function deriveNotesLedger(options: NotesLedgerInput, existingRows: readonly ClaimLedgerRow[]): ReconciledNotesResult & { upserts: ClaimLedgerRow[] } {
   const settleMs = options.settleMs ?? 2500;
   const meanings = notesMeaning(options.notesText);
   const resolveKnownPath = buildBasenameResolver(options.knownFiles);
@@ -163,7 +171,6 @@ export function reconcileNotesLedger(options: {
   const traces = new Map<Statement, Trace>();
   const claimIds = new Map<Statement, string>();
 
-  const existingRows = options.store ? options.store.listClaimLedger() : [];
   const byAnchor = new Map<string, ClaimLedgerRow>(existingRows.map(r => [r.anchorHash, r]));
   const byLineKey = new Map<string, ClaimLedgerRow[]>();
   for (const row of existingRows) {
@@ -474,10 +481,5 @@ export function reconcileNotesLedger(options: {
     }
   }
 
-  if (options.store && upserts.length > 0) {
-    const activeAnchors = new Set(upserts.map(u => u.anchorHash));
-    options.store.upsertClaimLedger(upserts, activeAnchors);
-  }
-
-  return { meanings, traces, claimIds };
+  return { meanings, traces, claimIds, upserts };
 }

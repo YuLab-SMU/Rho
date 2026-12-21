@@ -126,7 +126,9 @@ and source checks removed the overlap. The repeated build passed.
 Through 0.5.31 the runtime, WebUI, protocol and component selection
 remained unchanged from the eleven-round integration. The selected Core commit begins
 `19b7ed7` and the Plugins commit begins `b5c3eb3`. The contract check
-verified the published index with 185 operations. Pack preflight
+reported 185 operations. **Correction on 2026-12-21.** The index contained
+184 operations. The historical check counted `shared.json` as one more
+operation. Generation and checking now count the same index keys. Pack preflight
 checked 15 package manifests including contracts. The application
 bundles 13 selected plugins and their contracts package.
 

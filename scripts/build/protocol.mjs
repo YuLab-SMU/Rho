@@ -1,8 +1,9 @@
 import { writeFile, mkdir, readdir, rm, readFile } from 'node:fs/promises';
 import { protocol } from '../../dist/protocol.js';
-import { protocolArtifacts } from './protocol-artifact.mjs';
+import { protocolArtifacts, publishedMethods } from './protocol-artifact.mjs';
 const root = new URL('../../protocol/', import.meta.url);
 const files = protocolArtifacts(protocol);
+const operationCount = publishedMethods(files).length;
 // `--check` compares what the contract would publish with what is on disk and writes
 // nothing: a stale artifact, an operation missing from disk or an operation left over
 // from an earlier contract all fail the check.
@@ -18,12 +19,12 @@ if (process.argv.includes('--check')) {
   if (problems.length) {
     console.error('The published contract artifact does not match its source:\n' + problems.join('\n') + '\nRun: npm run build:protocol-artifact');
     process.exitCode = 1;
-  } else console.log('Published contract artifact is current (' + (files.size - 1) + ' operations, one index).');
+  } else console.log('Published contract artifact is current (' + operationCount + ' operations, one index).');
 } else {
   await mkdir(new URL('operations/', root), { recursive: true });
   // Drop operations this contract no longer publishes, so the folder always
   // describes exactly one contract instead of accumulating earlier revisions.
   for (const name of await readdir(new URL('operations/', root))) if (name.endsWith('.json') && !files.has('operations/' + name)) await rm(new URL('operations/' + name, root));
   for (const [name, body] of files) await writeFile(new URL(name, root), body);
-  console.log('Published contract artifact: ' + (files.size - 2) + ' operations, one index.');
+  console.log('Published contract artifact: ' + operationCount + ' operations, one index.');
 }

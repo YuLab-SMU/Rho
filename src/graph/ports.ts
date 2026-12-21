@@ -3,8 +3,6 @@ import { peekDocument } from '@rho-workspace/plugin-documents';
 import { ProjectPaths, readCapturedText } from '@rho-workspace/plugin-files';
 import { readKernelHistory } from '@rho-workspace/plugin-kernel';
 
-let consolePluginPromise: Promise<typeof import('@rho-workspace/plugin-console') | null> | null = null;
-const loadConsolePlugin = () => (consolePluginPromise ??= import('@rho-workspace/plugin-console').catch(() => null));
 let agentPluginPromise: Promise<typeof import('@rho-workspace/plugin-agent') | null> | null = null;
 const loadAgentPlugin = () => (agentPluginPromise ??= import('@rho-workspace/plugin-agent').catch(() => null));
 import type { Conversations } from '../conversations.js';
@@ -80,13 +78,11 @@ export function createProjectGraphPorts(
       if (plugins) {
         const owners = plugins.project(project.root, project.id);
         if (owners.documents) {
-          const peeked = await owners.documents.peek(projectNotesPath).catch(() => null);
-          return peeked ? { text: peeked.text, modifiedAt: peeked.modifiedAt } : null;
+          return owners.documents.peek(projectNotesPath);
         }
       }
       const paths = project.sources?.length ? new ProjectPaths(project.root, project.sources.map(s => ({ id: s.id, root: s.root, name: s.id }))) : undefined;
-      const peeked = await peekDocument(project.root, projectNotesPath, { paths }).catch(() => null);
-      return peeked ? { text: peeked.text, modifiedAt: peeked.modifiedAt } : null;
+      return peekDocument(project.root, projectNotesPath, { paths });
     },
 
     readKernelCells: async () => {
@@ -94,30 +90,15 @@ export function createProjectGraphPorts(
       // 200-cell display window), or fall back to Kernel's cold read-only history export.
       const existing = hosts?.existingKernel(project.id);
       if (existing) {
-        return (await existing.retainedCells().catch(() => ({ cells: [] }))).cells;
+        return (await existing.retainedCells()).cells;
       }
-      return (await readKernelHistory(project.root).catch(() => ({ cells: [] }))).cells;
+      return (await readKernelHistory(project.root)).cells;
     },
 
-    readTerminalCommands: async () => {
-      // Query all retained terminal commands in chronological order (up to maxCommands: 500)
-      // without truncating to display paging or instantiating a TerminalHost.
-      const existing = hosts?.existingTerminal(project.id);
-      if (existing) {
-        return existing.retainedCommands().catch(() => []);
-      }
-      const mod = await loadConsolePlugin();
-      return mod ? mod.readTerminalCommandsCold(project.root).catch(() => []) : [];
-    },
-
-    readConsoleCommands: async () => {
-      const existing = hosts?.existingConsole(project.id);
-      if (existing) {
-        return existing.retainedCommands().catch(() => []);
-      }
-      const mod = await loadConsolePlugin();
-      return mod ? mod.readConsoleCommandsCold(project.root).catch(() => []) : [];
-    },
+    commandLimits: { terminal: plugins?.config.terminal?.maxCommands,
+      output: plugins?.config.terminal?.commandOutputBytes, console: plugins?.config.console?.maxRecords },
+    readTerminalCommands: async () => hosts?.existingTerminal(project.id)?.retainedCommands() ?? null,
+    readConsoleCommands: async () => hosts?.existingConsole(project.id)?.retainedCommands() ?? null,
 
     readExternalHarness: async ownedSourceIds => {
       if (plugins && !plugins.optional('agent')) return [];

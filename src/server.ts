@@ -1066,14 +1066,20 @@ export class RhoService {
   private runningIn(p: Project, commandsRead = projectRemovalLimits.commandsRead) {
     return this.hosts.runningIn(p, this.conversations.answering(p.id), commandsRead);
   }
-  private graphPorts(p: Project) {
-    return createProjectGraphPorts(p, {
+  private graphPorts(p: Project, principal?: Principal) {
+    const epoch = this.barrier.epoch(p.id);
+    const ports = createProjectGraphPorts(p, {
       plugins: this.plugins,
       hosts: this.hosts,
       conversations: this.conversations,
       principals: this.state.principals,
       visualLens: this.visualLens,
     });
+    ports.currentEpoch = () => !this.barrier.isRestoring(p.id) && this.barrier.epoch(p.id) === epoch;
+    ports.ownsProject = () => ports.currentEpoch!() && this.state.hasProjectLease(p.id);
+    ports.observeOnly = !!principal && principal.id !== 'operator' && principal.id !== localBrowserId &&
+      !principal.methods.some(method => ['notes.append', 'document.edit'].includes(method));
+    return ports;
   }
   // The discriminated union is what gives every branch below a typed body: after the
   // `method` comparison TypeScript narrows `request`, so `b` is that operation's own
@@ -1348,7 +1354,7 @@ export class RhoService {
       return read;
     }
     if (method === 'graph.read') {
-      const ports = this.graphPorts(p);
+      const ports = this.graphPorts(p, principal);
       if (principal.id === localBrowserId || principal.id === 'operator' ||
           (principal.methods.includes('action.lookup') && principal.methods.includes('resource.list'))) {
         ports.execution = this.config.executionSupport ?? {};
@@ -1366,7 +1372,7 @@ export class RhoService {
       return result;
     }
     if (method === 'graph.digest') {
-      return this.workGraph.digest(p, b.maxTokens, this.graphPorts(p));
+      return this.workGraph.digest(p, b.maxTokens, this.graphPorts(p, principal));
     }
     if (method === 'notes.append') {
       return handleNotesAppend({

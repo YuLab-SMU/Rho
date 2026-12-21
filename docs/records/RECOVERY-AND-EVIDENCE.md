@@ -138,3 +138,65 @@ exit points](../../test/kernel-recovery.test.mjs), interrupted writes,
 shared sessions and [Notebook interaction](../../test/notebook.test.mjs).
 The local shim and scheduler controls do not establish external SSH or
 Slurm behavior. Those results require separate runs.
+
+## Graph observations and single-writer history
+
+[Batch B CI](https://github.com/YuLab-SMU/Rho/actions/runs/50733236304)
+passed at `cde3e3c` with Plugins `185ade0`. A separate OpenSSH run
+from macOS to an isolated Ubuntu 24.04 arm64 container kept the Python PID,
+left the original write absent, executed the new write once and allowed
+a checkpoint. Two interrupt requests sent one signal after start and
+the next result was 43. This exercised a real SSH transport on one
+machine. An external host and scheduler need separate evidence.
+
+### What changed in the graph
+
+We held the first of [two Bash commands](../../test/graph-terminal-order.test.mjs)
+outside the project until the second exited successfully. After release,
+the first exited 7. The hot graph, forced rebuild, CLI revision and restarted
+service agreed on the two steps with one failure. The graph hashes the same
+bounded facts it displays. The default selection includes 500 terminal
+commands with up to 16 KiB of visible output each and 200 Console commands.
+Truncation or an unavailable source produces `observationIssues` and prevents
+a cache hit. No log or screen recording is fetched to decide a hit.
+
+[Single-field probes](../../test/graph-continuity.test.mjs) also exposed
+stale output, names and managed action details. Wider checks caught a
+second problem when a script's declared input changed ahead of its file
+watch event. The reader now checks paths in the durable bindings too.
+Another replay found distinct revisions for a default project name in
+HTTP and CLI. Both now use the effective name.
+
+### How a claim gains a durable baseline
+
+The graph derives changes from a snapshot. Service reads share a project
+queue and check the service lease and restore epoch. An offline CLI can
+acquire the same lease without recovery or project setup. Hooks, restricted
+readers and `rho graph read --read-only` only observe. An occupied lease or
+a volume outside the local filesystem policy leaves new observations
+uncommitted. Cross-machine writers are unsupported.
+
+The writer rechecks the ledger digest, effective notes including draft
+source, and referenced file versions. It retries one conflict and derives
+the projection afresh after a replacement. [Two-process tests](../../test/graph-ledger.test.mjs)
+held a CLI after derivation while the service or a second CLI committed.
+The later binding and first observation survived. An older cache upgrade
+had dropped the SQLite claim table before migration. Keeping that table
+preserved the stale finding through an occupied lease and a later retry.
+
+The default `ledgerLimits` protect the project file and the reader with
+2,048 entries, 16 MiB and a 250 ms elapsed read budget checked between
+chunks and after parsing. This cannot preempt a blocked system call.
+Inactive rows retire first. Active overflow preserves existing bindings
+and reports uncommitted lines. Unsupported, damaged, unreadable and
+over-budget ledgers retain the original and report unknown history.
+A damaged disposable database is set aside with its side files. Unresolved
+legacy history prevents a new baseline from silently replacing it.
+
+### Contract counts and verification
+
+The generator and verifier now count index methods. The [contract tests](../../test/protocol.test.mjs)
+change the method set and shared definitions independently and exercise
+missing, stale and surplus files. The index still has 184 operations.
+All 144 selected macOS checks passed after the corrections, including
+unsaved notes, eviction, the 203-cell restart, restore and MCP reads.

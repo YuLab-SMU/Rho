@@ -228,9 +228,12 @@ export class WorkGraphSqliteStore {
   }
 
   private openOrRecover(SqliteCtor: BetterSqliteCtor): { db: Database.Database; version: string } {
-    const removeFiles = () => {
+    // Cache version changes must never discard an unmigrated claim ledger.
+    // Keep one damaged generation for recovery. Contention is not corruption.
+    const preserveDamagedCache = () => {
+      if (fs.existsSync(this.dbPath + '.invalid')) throw Error('A previous damaged graph cache still needs recovery.');
       for (const suffix of ['', '-wal', '-shm']) {
-        try { fs.rmSync(this.dbPath + suffix, { force: true }); } catch { /* ignore */ }
+        if (fs.existsSync(this.dbPath + suffix)) fs.renameSync(this.dbPath + suffix, this.dbPath + '.invalid' + suffix);
       }
     };
     const checkMagicHeader = (): boolean => {
@@ -252,7 +255,7 @@ export class WorkGraphSqliteStore {
     };
     if (!checkMagicHeader()) {
       this.rebuiltOnOpen = true;
-      removeFiles();
+      preserveDamagedCache();
     }
     const initDb = (allowRetry: boolean): { db: Database.Database; version: string } => {
       let db: Database.Database | null = null;
@@ -278,7 +281,6 @@ export class WorkGraphSqliteStore {
             DROP TABLE IF EXISTS normalized_turns;
             DROP TABLE IF EXISTS session_cursors;
             DROP TABLE IF EXISTS script_ast_lineage;
-            DROP TABLE IF EXISTS claim_birth_ledger;
           `);
           db.exec(DDL);
           db.pragma(`user_version = ${WORK_GRAPH_SCHEMA_VERSION}`);
@@ -290,9 +292,9 @@ export class WorkGraphSqliteStore {
         return { db, version: vRow.v };
       } catch (err) {
         try { db?.close(); } catch { /* ignore */ }
-        if (!allowRetry || (err instanceof Error && err.message.includes('below minimum required 3.54.0'))) throw err;
+        if (!allowRetry || !['SQLITE_CORRUPT', 'SQLITE_NOTADB'].includes((err as NodeJS.ErrnoException).code ?? '')) throw err;
         this.rebuiltOnOpen = true;
-        removeFiles();
+        preserveDamagedCache();
         return initDb(false);
       }
     };
@@ -488,7 +490,14 @@ export class WorkGraphSqliteStore {
     `).run(row.contentSha256, row.language, JSON.stringify(row.staticReads), JSON.stringify(row.staticWrites), row.parsedAt);
   }
 
-  listClaimLedger(): ClaimLedgerRow[] {
+  legacyClaims(limit: number): ClaimLedgerRow[] {
+    if (fs.existsSync(this.dbPath + '.invalid') || this.degradedInMemory && fs.existsSync(this.dbPath)) {
+      throw Error('Cannot rule out unmigrated claim history.');
+    }
+    return this.listClaimLedger(limit);
+  }
+
+  listClaimLedger(limit = -1): ClaimLedgerRow[] {
     const db = this.ensureHealthy();
     if (!db) return [...this.memClaims.values()];
     return db.prepare(`
@@ -499,8 +508,8 @@ export class WorkGraphSqliteStore {
              substantive_at AS substantiveAt, substantive_turn AS substantiveTurn,
              substantive_step AS substantiveStep, bound_resources_json AS boundResourcesJson,
              last_line AS lastLine, updated_at AS updatedAt
-      FROM claim_birth_ledger
-    `).all() as ClaimLedgerRow[];
+      FROM claim_birth_ledger ORDER BY anchor_hash LIMIT ?
+    `).all(limit) as ClaimLedgerRow[];
   }
 
   upsertClaimLedger(rows: readonly ClaimLedgerRow[]): void {
