@@ -455,3 +455,273 @@ The release candidate requires a clean build from
 the committed sources, the same artifact digest in every platform report
 and an independent installation check. No tag or npm promotion is part
 of this exercise.
+
+## Windows desktop recovery
+
+On 2026-12-22 we repeated [the Windows checks](https://github.com/YuLab-SMU/Rho/issues/120)
+in a standard Windows 11 x64 desktop session with disposable projects. The original
+WinPE archive was unavailable. The baseline was a clean local build of 0.5.33
+from `f6912b8`, Plugins `549e7ac` and Core `19b7ed7`. The offline installation
+passed seven recovery and seven ordinary R checks. Three additional probes found
+failures outside those checks.
+
+- We set a Python variable to 41. A second cell printed a marker and slept.
+  Detaching immediately saved the frame position but left the cell waiting for
+  the start notice it had already consumed. Two interrupts sent no signal.
+  Waiting 1.1 seconds before detaching allowed the periodic save to finish.
+  The kernel now saves both fields together before releasing the session.
+  Both timings on a local repair build produced one native Ctrl+C, the same
+  Python process and a next result of 43.
+- Removing a retained output page blocked execution as expected. Shutdown
+  repeated the failed load. The kernel now discards the rejected load before
+  it owns any session. Shutdown left the index unchanged and restoring the
+  page recovered all 8,193 bytes.
+- Stopping the supervised runner or shutting down the service left a Python
+  subprocess alive. The parent exited before the Windows console helper attached.
+  The supervisor now invokes system `taskkill /T /F` while the parent is alive.
+  Both probes ended the runner and subprocess. A missing or timed-out system tool
+  can still leave descendants after a direct stop.
+
+Plugins [357208e](https://github.com/YuLab-SMU/Rho-plugins/commit/357208e4b4e3da19f879fe5304c8b7d62157098f)
+passed six session and 17 storage and frame tests. The terminal suite passed
+19 with three Unix-only skips. Both Windows PowerShell 5.1 and PowerShell 7
+ran. The tests now wait for a child PID or a cell start, use the utilities
+shipped with Git for Windows and allow trailing console spaces after a prompt.
+The application selected kernel package 0.5.29 and entry 0.5.6. All ten
+[recovery tests](../../test/kernel-recovery.test.mjs), both [launcher tests](../../test/launcher-stop.test.mjs)
+and the [development server test](../../test/dev.test.mjs) passed. The issue
+records the package digests, environment and separate installation results.
+
+An additional [protocol check](../../test/protocol.test.mjs) inherited CommonJS
+from a parent of the Windows temporary directory. A disposable CommonJS parent
+reproduced the import failure. Declaring the test package as an ES module
+matched the application's module type and the same check passed.
+
+## Windows session and terminal checks
+
+For [#116](https://github.com/YuLab-SMU/Rho/issues/116) we used disposable
+projects on Windows 11 x64 build 26200.9550 with Chrome 159, Node 22.23.4,
+R 4.5.1 and Python 3.13.9. The application selected Plugins
+[35a1c15](https://github.com/YuLab-SMU/Rho-plugins/commit/35a1c159b547ebb1cfb768c7a04b5e47e5914919)
+with kernel 0.5.31 and kept Core `19b7ed7`.
+
+### Terminal and history
+
+Studio already used the Windows ConPTY host and a PowerShell bridge. Resizing
+the browser changed the size reported by `mode con` from 144 × 30 to 112 × 24.
+The terminal echoed Chinese text, Ctrl+C interrupted a foreground loopback
+ping, and an Agent wrote and read back `Agent116`. The shell exited with code 3.
+In two further runs, closing a live terminal and shutting down its host each
+ended the shell, a child and a grandchild. Recording stays off in `cmd.exe`
+because its prompt cannot reliably report the last exit code.
+
+![Chinese input, Ctrl+C and the Agent's echo in Studio](../assets/windows/conpty.png)
+
+Windows PowerShell 5.1 and PowerShell 7.7 each recorded three commands from
+the browser and four from the test Agent named `terminal`. Multiline input
+stayed together and successive failures kept exit codes 1, 1 and 7. The test
+marker appeared only in project history. The component tests also exercised
+Git Bash 5.2.37, mixed input, typeahead and forged marks.
+
+![PowerShell history with both authors and repeated failures](../assets/windows/powershell-history.png)
+
+### Reading during a cell
+
+Windows R has no live memory fork. Cell 2 changed the table and then slept.
+An ordinary `kernel.inspect` returned `busy` without a value. An explicit
+`snapshot: true` request for a previously read page returned 41 and 42 with
+`afterCell: 1` and `runningCell: 2`. Opening a different page in Studio showed
+only the summary from cell 1. After cell 2 finished the table showed 51 and 52.
+
+![Variables and Object label the earlier data while cell 2 runs](../assets/windows/r-previous-cell.png)
+
+### Connections and live Agents
+
+The [ownership check](../../test/session-continuity.test.mjs) still accepted
+a child PID after the child exited. Rho now shares only concurrent Windows
+process queries, checks that the same adapter is still active and queries
+again on a later request. The regression failed before the change and passed
+afterwards. It tests exit directly. We did not force Windows to reuse a PID.
+A [connection test](../../test/agent-connect.test.mjs) also found local
+state outside its temporary home. The test now isolates Windows application
+data and Rho's state and configuration directories.
+
+Codex CLI 0.179.0 answered in the same session after we closed and reopened
+the panel. It remembered 41 and added two.
+
+![The reopened Codex conversation returns 43](../assets/windows/codex-resume.png)
+
+In a separate live run Codex used Rho tools to run R and Python cells and
+write and read back `TERM116`. The command record showed exit 0. The local
+browser ran `console.run` and received `Browser116`. That method is reserved
+for the local browser.
+
+![Codex reports both cells and the terminal readback](../assets/windows/codex-tools.png)
+
+Claude Code 2.1.355 initially received HTTP 403 on the first message. After
+a provider change the panel timed out and separate CLI checks saw HTTP 502.
+Once network access was restored, the first reply was `READY`. An early
+test clicked while the panel still showed Stop and left the follow-up in
+the input box. We repeated the run in a fresh project, waiting for the
+completed reply and the Send button before continuing.
+
+After we closed and reopened the panel, Claude Code added two to the 41
+from the first message and returned 43. The Rho conversation ID and the
+Agent session ID stayed the same through all three turns.
+
+![Claude Code remembers 41 and answers 43 after the panel reopens](../assets/windows/claude-resume.png)
+
+The local browser ran `echo Browser116` through `console.run` and received
+`Browser116`. In the third turn Claude Code used `kernel.run` for R and
+Python. The two completed Notebook cells credited the Agent and recorded
+`[1] 41` and `42`. Rho observed `console.terminal.write` and
+`console.terminal.screen`. The terminal recorded a single Agent command,
+`echo TERM116`, with output `TERM116` and exit code 0. The screenshots
+mask the model and cost.
+
+![Claude Code reports both cell results and the terminal output](../assets/windows/claude-tools.png)
+
+### Windows test coverage
+
+Direct SSH failed the Unix control socket permission check before the client
+could start. Windows now opens a connection per request with batch mode and
+timeouts intact. All seven [remote tests](https://github.com/YuLab-SMU/Rho-plugins/blob/35a1c159b547ebb1cfb768c7a04b5e47e5914919/test/kernel-places.test.mjs)
+passed with local SSH, serverctl and Hoploom stand-ins and real R and Python.
+Git Bash's POSIX login locale initially corrupted the multiplication sign in
+a table size. The test relay lets native R use the Windows locale. This run
+did not contact a live SSH server.
+
+The [first Windows CI run](https://github.com/YuLab-SMU/Rho/actions/runs/51016291615/job/157505014526)
+passed the application tests but timed out in both R interrupt tests. The
+runner selected `bin/Rscript.exe`. The desktop had found `bin/x64/Rscript.exe`
+first. With the launcher's directory first on PATH both timeouts reproduced.
+The launcher and R had different PIDs. Matching the signal to R's reported
+PID delivered the interrupt, but the next cell had lost its variables.
+
+Both direct and supervised local sessions also lost their identity after
+an interrupt through this launcher. Kernel 0.5.31 starts the x64 interpreter
+from the same installation for that layout. Both sessions then kept their
+PID, session ID and value. A cell following the interrupt returned 42 from
+`kept + 1`. The seven remote cases passed with either directory first on PATH.
+
+In Chrome we clicked Interrupt while cell 2 slept after changing the table.
+Rho recorded the interruption. Cell 3 ran in the same R process and read
+51 and 52. Interrupting the cell preserved changes R had already made.
+
+![Cell 3 sees the table after interrupting cell 2](../assets/windows/r-interrupted.png)
+
+The [first Linux run](https://github.com/YuLab-SMU/Rho/actions/runs/51016291615/job/157505014700)
+also missed a work graph cache hit. The same check passed on the Windows
+runner, on this desktop and on the [next Linux run](https://github.com/YuLab-SMU/Rho/actions/runs/51020353417/job/157518736511).
+The cause of the first miss remains unknown.
+
+The selected plugin tests passed 42 cases with five skips for Unix shells
+and forks. The Windows equivalents ran. All 40 focused application tests
+passed across eleven files. On [Rho 070e722](https://github.com/YuLab-SMU/Rho/commit/070e7224cd6e7e9fd5ad0b389c1a328c8326cfa3)
+the [Windows test job](https://github.com/YuLab-SMU/Rho/actions/runs/51020353417/job/157518736504)
+reported 261 passes, no failures and 16 skips across four suites. All three
+Rscript tests and all seven remote tests ran and passed. The conversation
+suite ran too. The [Windows figure job](https://github.com/YuLab-SMU/Rho/actions/runs/51020353417/job/157518736416)
+passed. Both macOS jobs were cancelled, leaving the [workflow](https://github.com/YuLab-SMU/Rho/actions/runs/51020353417)
+with a failure result.
+
+### Tool status when a reply stops
+
+A [later Windows run](https://github.com/YuLab-SMU/Rho/actions/runs/51027590118/job/157543289693)
+read a stopped reply with a tool still marked `requested`. The same test
+passed alone on this desktop. To reproduce the timing, the
+[regression test](../../test/conversations.test.mjs) holds a file capture
+open after stopping the test client. The first read of the stopped reply
+then showed `requested` locally too.
+
+Rho used to wait for file comparisons and snapshots before marking
+unanswered tool calls `unknown`. It now does that as the Agent driver
+finishes, preserving the outcomes it already received. The held capture
+test passed, as did the original test. The five conversation, continuity,
+presentation and evidence suites passed all 33 tests on Windows.
+
+## First Windows install
+
+On 2026-12-22 we checked [#114](https://github.com/YuLab-SMU/Rho/issues/114)
+on Windows 11 x64 build 26200.9550 with Node 22.23.4 and npm 10.9.9. The
+public Markdown already specified `codex-acp` and `--agent codex`. Its
+Windows steps used the earlier projects and state directories. The hosted
+Skill mentioned npm and PATH but lacked a PowerShell check. The equivalent
+HTML setup URL returned 404.
+
+The local npm cache initially reported 0.5.9. A fresh cache and the npm
+registry agreed on 0.5.32. We checked the registry tarball against its
+published integrity value and installed it offline in a disposable global
+prefix containing spaces and Chinese characters. These tests used isolated
+profiles on this machine. We did not change the desktop user's PATH, home,
+client settings or existing services.
+
+### Check each stage
+
+- In PowerShell 5.1 and 7.7 the [preflight](../../SETUP.md#before-installing)
+  stopped with Node alone. Both shells distinguished an absent PATH entry,
+  a working PATH and an older launcher ahead of the intended one. With no
+  prefix on PATH the package and launcher existed and the absolute path
+  printed 0.5.32. We kept that installation.
+- With an invalid `CODEX_HOME`, `codex --version` succeeded and
+  `codex mcp list` failed. Restoring the test home fixed the listing.
+  We used a file in place of a directory to cause the failure. We did not
+  reproduce the reporter's exact home resolution error.
+- Without R, the background service answered HTTP 200 from a new shell.
+  Chrome 159 opened the example with Codex selected. We followed the
+  printed URL instead of asking the launcher to open the default browser.
+- Both clients' default Skill installations matched the two generated
+  files. The CLI returned the install reference. A separate full copy
+  matched all 18 shipped files.
+- Codex Desktop's bundled CLI 0.179.0 loaded the test profile's registration
+  in a new ephemeral read-only app-server thread. It discovered seven Rho
+  tools. `rho_index` returned 14 groups and the project ID seen in Chrome.
+  Checking the running service kept its PID. After an orderly stop and a
+  restart with both original folders, another fresh thread got the same
+  scope without a new grant. This exercised the Desktop binary through
+  its protocol. We did not change the running Desktop window's profile.
+
+![The installed example opens with Codex selected](../assets/windows/codex-install.png)
+
+A separate plain profile started the Claude Code backend with the default
+state folder. Both shells located the private connection file through
+`status.state`. Claude Code listed the local MCP entry as connected.
+We supplied only that registration to a fresh signed-in Claude Code
+2.1.355 session. The first call did not confirm the scope. A fresh check
+observed exactly one `rho_index` call with empty arguments, a successful
+result and the matching project ID. Both trial services were stopped.
+
+### Publishing the guide
+
+The Windows home build could not spawn the npm command shim. Using npm's
+CLI under Node exposed a second failure when the module loader read a
+drive letter as a URL scheme. File URLs fixed the imports. The home build
+now renders the same guide as the raw Markdown without requiring the
+full documentation site. The full build also exercises the demo and
+documentation. The seven focused test files passed 27 cases and skipped
+one Unix socket test on Windows.
+
+## Extension checks and worker shutdown
+
+On 2026-12-22 we tried three local extensions on Windows 11 x64 with Node
+22.23.4. A Skill without a host installed and opened, but `rho plugin check`
+rejected its missing entry path. A second package called `graph.read` without
+declaring it. The check passed, then the service rejected the call. The third
+package declared all three reads. It recovered a retained table after a change
+and reported the original bytes unavailable in a project without a capture.
+
+The [plugin checks](../THIRD-PARTY-PLUGINS.md) now skip the host step for
+content alone and check each sampled delegation against its operation.
+In a live `rho plugin dev` session we installed the Skill, added the invalid
+operation and saw the old digest stay selected. Declaring the method allowed
+the watcher to install the next revision.
+
+In 20 read-only calls, trying to remove the worker's empty working directory
+immediately after the reply failed with `EBUSY`. Waiting for process exit
+released it every time. Rho now keeps the first outcome until the worker
+closes. Immediate removal passed all 20 repeats. Closing the extension manager
+during an unanswered call left its original receipt `unknown`.
+
+The three new reproductions failed before the fix and passed afterward.
+Seven focused suites passed 42 tests and skipped one Unix socket case.
+The platform CI list now includes the extension suite.

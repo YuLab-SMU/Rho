@@ -672,8 +672,8 @@ export class Conversations {
   private flushes = new Map<string, ReturnType<typeof setTimeout>>();
   private closing = false;
   private drivers = new Map<string, { driver: AgentConversation; project: Project; conversation: Conversation; timer?: ReturnType<typeof setTimeout> }>();
-  // Windows: the holding processes found to be each kept connection's own (owns()).
-  private ownedHolders = new WeakMap<object, Set<number>>();
+  // Share only concurrent Windows lookups. A later request could see a reused PID.
+  private holderLookups = new Map<number, Promise<number[]>>();
   private permissions = new Map<string, { permission: Permission; resolve(choice: string | null): void }>();
   private checks = new Map<Backend, Promise<void>>();
   // Agents being added, by command: a second request for the same command waits for the first.
@@ -1010,20 +1010,21 @@ export class Conversations {
    * thread at a time; while this conversation's own connection is open, that writer is Rho's.
    * On Windows the holder's parents are read with their start times from Win32_Process in one
    * call of at most 5 s (Windows soon gives a process id to another process: a parent that started
-   * after its child is not its parent, and ends the walk). A holder found to be the adapter's is
-   * remembered for as long as that adapter's connection is kept. */
+   * after its child is not its parent, and ends the walk). */
   async owns(project: Project, conversationId: string, pid: number | undefined, producer?: string) {
     const driver = this.drivers.get(project.id + '/' + conversationId)?.driver as { pid?: number | null; connected?: boolean } | undefined, adapter = driver?.pid;
     if (!adapter) return false;
     if (!pid && producer === 'codex') return !!driver.connected;
     if (!pid) return false;
     if (process.platform === 'win32') {
-      const known = this.ownedHolders.get(driver);
-      if (known?.has(pid)) return true;
-      const ancestors = await windowsAncestors(pid);
-      if (!ancestors.includes(adapter)) return false;
-      this.ownedHolders.set(driver, (known ?? new Set()).add(pid));
-      return true;
+      let pending = this.holderLookups.get(pid);
+      if (!pending) {
+        pending = windowsAncestors(pid).finally(() => this.holderLookups.delete(pid));
+        this.holderLookups.set(pid, pending);
+      }
+      const ancestors = await pending;
+      return ancestors.includes(adapter) && driver.pid === adapter &&
+        this.drivers.get(project.id + '/' + conversationId)?.driver === driver;
     }
     const { execFile } = await import('node:child_process');
     let current = pid;
@@ -1395,7 +1396,6 @@ export class Conversations {
           }
         }
         await Promise.all(live.captures ?? []);
-        for (const step of turn.steps) if (step.kind === 'tool' && step.outcome === 'requested') step.outcome = 'unknown';
         this.cancelPermissions(project, c);
         const pending = this.flushes.get(project.id + '/' + c.id); if (pending) { clearTimeout(pending); this.flushes.delete(project.id + '/' + c.id); }
         if (c.acpSessionId && (c.client === 'claude-code' || c.client === 'codex') && this.ports.nativeSession) {
@@ -1660,7 +1660,11 @@ export class Conversations {
         completion = await again();
       }
       Object.assign(turn, completion); turn.retry = null; turn.endedAt = now();
-    } finally { clearTimeout(wall); clearInterval(ticking); }
+    } finally {
+      clearTimeout(wall); clearInterval(ticking);
+      // Readers can see the driver's final state while file snapshots are still pending.
+      for (const step of turn.steps) if (step.kind === 'tool' && step.outcome === 'requested') step.outcome = 'unknown';
+    }
   }
   // While a message runs, what each file it writes holds: facts as soon as the file rests, then
   // the model's sentence. Checked again when the message ends; a sentence still being written

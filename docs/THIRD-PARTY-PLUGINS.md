@@ -139,16 +139,21 @@ status example reads `task.map.read` and `agent.sessions.list`, then keeps loadi
 empty and error states visible in the page. Replace those declared operations with
 the owner capability your project needs.
 
-`check` validates the manifest and then imports the host in a child process. It runs
-each declared operation once with a bounded sample input (preferring schema `default`
-and `examples[0]` when declared) and `context.check === true`. Delegated calls
-receive a synthetic reply, and hosts that wrap external CLIs or remote services
-should validate their input and return a dry-run object when `context.check` is
-true instead of spawning real side effects. So this check proves host control flow
-and declared operation shape; the installed view still needs a real project to verify
-its data and permissions.
-The output is JSON with `valid`, `runtime.host` and one state per operation. A broken
-host or operation exits nonzero with the failing operation beside its error.
+`check` validates the manifest and the files it names. A Skill or view package
+with no operations can omit `host`. In that case the JSON result includes
+`"valid": true`, `"host": "skipped"` under `runtime` and an empty operations list.
+
+For a package with a host, `check` imports it in a child process and runs each
+operation once with a bounded sample input (preferring schema `default` and
+`examples[0]` when declared) and `context.check === true`. Each `context.call`
+must name a method declared by that operation. Declared calls receive synthetic
+replies. An undeclared call fails the check even if the host catches the error.
+The command exits nonzero for a broken host or operation. Inspect `runtime.host`
+and `runtime.operations` in the JSON result.
+
+Use `context.check` to validate inputs and skip external side effects. The sample
+only exercises the branches it reaches. Verify actual data and permissions in a
+real project.
 
 `dev` runs the same runtime check before each install. It watches source changes,
 ignores `.git` and `node_modules`, and keeps the previous selected snapshot when a
@@ -191,7 +196,9 @@ A read operation cannot delegate a mutating method. It must also keep its own
 native work read-only; native host code is trusted, not OS-confined.
 
 The host runs in a disposable child process for each call, without the service
-token or arbitrary environment secrets. Standard OS path/config/locale variables
+token or arbitrary environment secrets. Rho keeps the reply and waits for the
+worker to close before returning it. Delegated tasks can continue independently.
+Standard OS path/config/locale variables
 (`PATH`, `HOME`, `XDG_*`, `TMPDIR`, Windows `USERPROFILE`/`APPDATA`/`LOCALAPPDATA`),
 HTTP/HTTPS proxy variables (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, `NO_PROXY`)
 and TLS CA bundle paths are forwarded so external CLIs work across platforms and

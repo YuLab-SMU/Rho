@@ -12,6 +12,14 @@
 
 ## Install
 
+On Windows follow the [PowerShell checks](https://yulab-smu.top/Rho/doc/setup.html#on-windows)
+first. Locate `node.exe`, `npm.cmd`, `rho.cmd` and optional `Rscript.exe` with
+`Get-Command`. Check `npm.cmd prefix -g`, `npm.cmd root -g` and
+`npm.cmd ls -g @rho-workspace/rho`. If npm is missing, stop. Keep installations
+out of the Agent app's own runtime. Run `codex mcp list` or `claude mcp list`
+before editing client settings. Resolve a configuration error in the same home the
+desktop app uses. A successful version check alone cannot confirm that access.
+
 ```sh
 npm install -g @rho-workspace/rho
 npm ls -g @rho-workspace/rho     # the installed version
@@ -90,8 +98,14 @@ are unavailable and everything else works.
 Do not write a script to start Rho, and do not change a shell's execution policy. On Windows,
 `--background` runs Rho under `cmd.exe` with a console no window shows, and the commands are
 `npm.cmd` and `rho.cmd`: plain `npm` and `rho` are PowerShell scripts that the default execution
-policy refuses. The [setup page](https://yulab-smu.top/Rho/doc/setup.md#on-windows) has every
-Windows step.
+policy can block. If PATH is stale, run `& (Join-Path (npm.cmd prefix -g) 'rho.cmd') --version`
+and use that launcher for the remaining steps. The
+[setup page](https://yulab-smu.top/Rho/doc/setup.md#on-windows) gives separate
+start and grant commands for Codex and Claude Code. Keep a running service that
+answers 200. After a stop, use its original root, state directory and backend.
+Check the Skill files listed by `--install-skill`. The default two-file stub
+uses `rho skills get rho --reference install`. A full copy requires `--full`.
+Check [the connection](connect.md#then-start-a-new-session) from a fresh session.
 
 A version whose `rho --help` does not list `--background` is started with
 `nohup rho … > ~/Rho/rho.log 2>&1 &` on macOS and Linux, and the log is polled for the ready line.

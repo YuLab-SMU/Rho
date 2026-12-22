@@ -193,6 +193,32 @@ test('messages freeze the sending tab location and carry it to an existing Agent
 });
 
 const stand = {};
+test('a stopped message has no pending tool outcome while its last file is still being captured', async t => {
+  const root = await fs.mkdtemp(path.join(tmpdir(), 'rho-stopped-tool-'));
+  const f = await fixture(root), release = Promise.withResolvers();
+  try {
+    const { person, p, service } = f, projectId = p.id;
+    const { ports } = service.conversations, capture = ports.capture;
+    t.mock.method(ports, 'capture', async (...args) => {
+      await release.promise;
+      return capture(...args);
+    });
+    const first = await person.call('conversation.start', { projectId, changeId: 'first', text: 'slow' });
+    const conversationId = first.conversation.conversationId;
+    const running = await f.running(conversationId, 1);
+    assert.equal(running.turns[0].steps[0].outcome, 'requested');
+    await fs.writeFile(path.join(p.root, 'result.txt'), 'partial result');
+    await person.call('conversation.stop', { projectId, conversationId, turnId: first.turn.id });
+    const [turn] = (await f.settled(conversationId, 1)).turns;
+    assert.equal(turn.state, 'stopped');
+    assert.equal(turn.steps[0].outcome, 'unknown');
+  } finally {
+    release.resolve();
+    await f.service.close();
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});
+
 test('a conversation started in Rho keeps one identity per message and resumes its own session', stand, async () => {
   const root = await fs.mkdtemp(path.join(tmpdir(), 'rho-conversation-'));
   let f = await fixture(root);
