@@ -496,3 +496,81 @@ An additional [protocol check](../../test/protocol.test.mjs) inherited CommonJS
 from a parent of the Windows temporary directory. A disposable CommonJS parent
 reproduced the import failure. Declaring the test package as an ES module
 matched the application's module type and the same check passed.
+
+## Windows session and terminal checks
+
+For [#116](https://github.com/YuLab-SMU/Rho/issues/116) we used disposable
+projects on Windows 11 x64 build 26200.9550 with Chrome 159, Node 22.23.4,
+R 4.5.1 and Python 3.13.9. The application selected Plugins
+[d374674](https://github.com/YuLab-SMU/Rho-plugins/commit/d374674d608990f758e07a2c7d94ff51f71cebe7)
+with kernel 0.5.30 and kept Core `19b7ed7`.
+
+### Terminal and history
+
+Studio already used the Windows ConPTY host and a PowerShell bridge. Resizing
+the browser changed the size reported by `mode con` from 144 × 30 to 112 × 24.
+The terminal echoed Chinese text, Ctrl+C interrupted a foreground loopback
+ping, and an Agent wrote and read back `Agent116`. The shell exited with code 3.
+In two further runs, closing a live terminal and shutting down its host each
+ended the shell, a child and a grandchild. Recording stays off in `cmd.exe`
+because its prompt cannot reliably report the last exit code.
+
+![Chinese input, Ctrl+C and the Agent's echo in Studio](../assets/windows/conpty.png)
+
+Windows PowerShell 5.1 and PowerShell 7.7 each recorded three commands from
+the browser and four from the test Agent named `terminal`. Multiline input
+stayed together and successive failures kept exit codes 1, 1 and 7. The test
+marker appeared only in project history. The component tests also exercised
+Git Bash 5.2.37, mixed input, typeahead and forged marks.
+
+![PowerShell history with both authors and repeated failures](../assets/windows/powershell-history.png)
+
+### Reading during a cell
+
+Windows R has no live memory fork. Cell 2 changed the table and then slept.
+An ordinary `kernel.inspect` returned `busy` without a value. An explicit
+`snapshot: true` request for a previously read page returned 41 and 42 with
+`afterCell: 1` and `runningCell: 2`. Opening a different page in Studio showed
+only the summary from cell 1. After cell 2 finished the table showed 51 and 52.
+
+![Variables and Object label the earlier data while cell 2 runs](../assets/windows/r-previous-cell.png)
+
+### Connections and live Agents
+
+The [ownership check](../../test/session-continuity.test.mjs) still accepted
+a child PID after the child exited. Rho now shares only concurrent Windows
+process queries, checks that the same adapter is still active and queries
+again on a later request. The regression failed before the change and passed
+afterwards. It tests exit directly. We did not force Windows to reuse a PID.
+A [connection test](../../test/agent-connect.test.mjs) also found local
+state outside its temporary home. The test now isolates Windows application
+data and Rho's state and configuration directories.
+
+Codex CLI 0.179.0 answered in the same session after we closed and reopened
+the panel. It remembered 41 and added two.
+
+![The reopened Codex conversation returns 43](../assets/windows/codex-resume.png)
+
+In a separate live run Codex used Rho tools to run R and Python cells and
+write and read back `TERM116`. The command record showed exit 0. The local
+browser ran `console.run` and received `Browser116`. That method is reserved
+for the local browser. Claude Code 2.1.355 started a session but the provider
+returned HTTP 403 on the first message. A successful reply, continuation and
+tool use through Claude Code remain unverified.
+
+![Codex reports both cells and the terminal readback](../assets/windows/codex-tools.png)
+
+### Windows test coverage
+
+Direct SSH failed the Unix control socket permission check before the client
+could start. Windows now opens a connection per request with batch mode and
+timeouts intact. All seven [remote tests](https://github.com/YuLab-SMU/Rho-plugins/blob/d374674d608990f758e07a2c7d94ff51f71cebe7/test/kernel-places.test.mjs)
+passed with local SSH, serverctl and Hoploom stand-ins and real R and Python.
+Git Bash's POSIX login locale initially corrupted the multiplication sign in
+a table size. The test relay lets native R use the Windows locale. This run
+did not contact a live SSH server.
+
+The selected plugin tests passed 37 cases with five skips for Unix shells
+and forks. The Windows equivalents ran. All 40 focused application tests
+passed across eleven files. Windows CI now includes the remote tests and
+the previously omitted conversations suite.

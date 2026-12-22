@@ -205,10 +205,14 @@ test('rho connect finds the running Rho that holds the folder, so the prompt nee
     const info = await s.call('session.instructions');
     assert.ok(!info.command.includes('--state-dir') && !info.prompt.includes('--state-dir'));
     assert.ok(!info.prompt.includes('connection.json'));
-    // The person's own ~/Rho/state is never asked: the Agent's home here is an empty folder.
+    // Keep discovery off the user's default service and profiles. Windows resolves
+    // them through Local/Roaming AppData independently of HOME and USERPROFILE.
+    const env = { ...process.env, RHO_RUNNING_DIR: runningDir, HOME: home, USERPROFILE: home,
+      RHO_HOME: home, RHO_STATE_DIR: path.join(home, 'state'), RHO_CONFIG_DIR: path.join(home, 'config'),
+      LOCALAPPDATA: path.join(home, 'AppData', 'Local'), APPDATA: path.join(home, 'AppData', 'Roaming') };
     const { execFile } = await import('node:child_process');
     const run = (...extra) => new Promise(resolve => execFile(info.command[0], [...info.command.slice(1), ...extra],
-      { env: { ...process.env, RHO_RUNNING_DIR: runningDir, HOME: home, USERPROFILE: home }, timeout: 30000 }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr })));
+      { env, timeout: 30000 }, (error, stdout, stderr) => resolve({ code: error?.code ?? 0, stdout, stderr })));
     // The same state folder named through a link (as /tmp is /private/tmp on macOS) is one Rho.
     const link = path.join(scratch, 'link');
     await fs.symlink(s.root, link, 'junction');

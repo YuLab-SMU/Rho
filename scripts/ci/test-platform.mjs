@@ -53,6 +53,10 @@ const baseline = new Set([
   'workspace.test.mjs',
 ]);
 
+// conversations also exercises the Windows CLI launcher and interrupted replies.
+// Its one browser case checks for a local Chrome installation separately.
+if (process.platform === 'win32') baseline.add('conversations.test.mjs');
+
 // Headless-Chrome and pure contract/UI suites that run on Linux CI only, even if they
 // mention platform strings in fixtures.
 const linuxOnly = new Set([

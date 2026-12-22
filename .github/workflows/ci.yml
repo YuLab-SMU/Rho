@@ -329,6 +329,9 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             export TEMP="$RUNNER_TEMP"
             export TMP="$RUNNER_TEMP"
+            # The simulated server checks for jsonlite in the native R installation.
+            Rscript -e 'if (!requireNamespace("jsonlite", quietly = TRUE)) install.packages("jsonlite", repos = "https://cloud.r-project.org", type = "binary"); stopifnot(requireNamespace("jsonlite", quietly = TRUE))'
+            node --test --test-timeout=300000 test/kernel-places.test.mjs
           fi
           node --test --test-timeout=300000 test/console.test.mjs test/agent-describe.test.mjs test/request-durability.test.mjs test/verified-artifacts.test.mjs test/kernel-frames.test.mjs test/kernel-output-store.test.mjs test/remote-reattach.test.mjs
       # Reuses the built Plugins and Rho checkout to verify npm pack/install/upgrade/uninstall and

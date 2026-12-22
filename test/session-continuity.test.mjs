@@ -156,6 +156,25 @@ test('the next message continues the same session; a held session is refused unl
   await fs.rm(lock);
 });
 
+test('Windows rechecks the holder after the adapter child exits', { skip: process.platform !== 'win32' }, async t => {
+  const { Conversations } = await import('../dist/conversations.js');
+  const { spawn } = await import('node:child_process');
+  const { once } = await import('node:events');
+  const service = new Conversations({});
+  const project = { id: 'p' };
+  service.drivers.set('p/test', { driver: { pid: process.pid, connected: true } });
+  const child = spawn(process.execPath, ['-e', 'process.stdin.resume()'], { stdio: ['pipe', 'ignore', 'ignore'], windowsHide: true });
+  t.after(() => child.stdin.end());
+  await once(child, 'spawn');
+  const owned = () => service.owns(project, 'test', child.pid, 'claude-code');
+  assert.equal(await owned(), true);
+  const exit = once(child, 'exit');
+  child.stdin.end();
+  await exit;
+  // A kept adapter is no evidence about the next process to have this PID.
+  assert.equal(await owned(), false);
+});
+
 // Claude Code started by Rho's adapter keeps a live session file of its own, as any Claude Code
 // does. Its process descends from the adapter's: the session is Rho's, not another window's, and
 // the next message goes on. On Windows every message after the first was refused.
