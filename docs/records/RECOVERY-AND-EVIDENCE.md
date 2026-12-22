@@ -554,11 +554,32 @@ the panel. It remembered 41 and added two.
 In a separate live run Codex used Rho tools to run R and Python cells and
 write and read back `TERM116`. The command record showed exit 0. The local
 browser ran `console.run` and received `Browser116`. That method is reserved
-for the local browser. Claude Code 2.1.355 started a session but the provider
-returned HTTP 403 on the first message. A successful reply, continuation and
-tool use through Claude Code remain unverified.
+for the local browser.
 
 ![Codex reports both cells and the terminal readback](../assets/windows/codex-tools.png)
+
+Claude Code 2.1.355 initially received HTTP 403 on the first message. After
+a provider change the panel timed out and separate CLI checks saw HTTP 502.
+Once network access was restored, the first reply was `READY`. An early
+test clicked while the panel still showed Stop and left the follow-up in
+the input box. We repeated the run in a fresh project, waiting for the
+completed reply and the Send button before continuing.
+
+After we closed and reopened the panel, Claude Code added two to the 41
+from the first message and returned 43. The Rho conversation ID and the
+Agent session ID stayed the same through all three turns.
+
+![Claude Code remembers 41 and answers 43 after the panel reopens](../assets/windows/claude-resume.png)
+
+The local browser ran `echo Browser116` through `console.run` and received
+`Browser116`. In the third turn Claude Code used `kernel.run` for R and
+Python. The two completed Notebook cells credited the Agent and recorded
+`[1] 41` and `42`. Rho observed `console.terminal.write` and
+`console.terminal.screen`. The terminal recorded a single Agent command,
+`echo TERM116`, with output `TERM116` and exit code 0. The screenshots
+mask the model and cost.
+
+![Claude Code reports both cell results and the terminal output](../assets/windows/claude-tools.png)
 
 ### Windows test coverage
 
@@ -589,11 +610,17 @@ Rho recorded the interruption. Cell 3 ran in the same R process and read
 
 ![Cell 3 sees the table after interrupting cell 2](../assets/windows/r-interrupted.png)
 
-The [Linux run](https://github.com/YuLab-SMU/Rho/actions/runs/51016291615/job/157505014700)
+The [first Linux run](https://github.com/YuLab-SMU/Rho/actions/runs/51016291615/job/157505014700)
 also missed a work graph cache hit. The same check passed on the Windows
-runner and on this desktop. Its cause remains unknown.
+runner, on this desktop and on the [next Linux run](https://github.com/YuLab-SMU/Rho/actions/runs/51020353417/job/157518736511).
+The cause of the first miss remains unknown.
 
 The selected plugin tests passed 42 cases with five skips for Unix shells
 and forks. The Windows equivalents ran. All 40 focused application tests
-passed across eleven files. Windows CI now includes the launcher checks,
-remote tests and the previously omitted conversations suite.
+passed across eleven files. On [Rho 070e722](https://github.com/YuLab-SMU/Rho/commit/070e7224cd6e7e9fd5ad0b389c1a328c8326cfa3)
+the [Windows test job](https://github.com/YuLab-SMU/Rho/actions/runs/51020353417/job/157518736504)
+reported 261 passes, no failures and 16 skips across four suites. All three
+Rscript tests and all seven remote tests ran and passed. The conversation
+suite ran too. The [Windows figure job](https://github.com/YuLab-SMU/Rho/actions/runs/51020353417/job/157518736416)
+passed. Both macOS jobs were cancelled, leaving the [workflow](https://github.com/YuLab-SMU/Rho/actions/runs/51020353417)
+with a failure result.
