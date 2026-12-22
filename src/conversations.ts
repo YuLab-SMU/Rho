@@ -1396,7 +1396,6 @@ export class Conversations {
           }
         }
         await Promise.all(live.captures ?? []);
-        for (const step of turn.steps) if (step.kind === 'tool' && step.outcome === 'requested') step.outcome = 'unknown';
         this.cancelPermissions(project, c);
         const pending = this.flushes.get(project.id + '/' + c.id); if (pending) { clearTimeout(pending); this.flushes.delete(project.id + '/' + c.id); }
         if (c.acpSessionId && (c.client === 'claude-code' || c.client === 'codex') && this.ports.nativeSession) {
@@ -1661,7 +1660,11 @@ export class Conversations {
         completion = await again();
       }
       Object.assign(turn, completion); turn.retry = null; turn.endedAt = now();
-    } finally { clearTimeout(wall); clearInterval(ticking); }
+    } finally {
+      clearTimeout(wall); clearInterval(ticking);
+      // Readers can see the driver's final state while file snapshots are still pending.
+      for (const step of turn.steps) if (step.kind === 'tool' && step.outcome === 'requested') step.outcome = 'unknown';
+    }
   }
   // While a message runs, what each file it writes holds: facts as soon as the file rests, then
   // the model's sentence. Checked again when the message ends; a sentence still being written

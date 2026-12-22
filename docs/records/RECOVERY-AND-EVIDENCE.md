@@ -624,3 +624,18 @@ Rscript tests and all seven remote tests ran and passed. The conversation
 suite ran too. The [Windows figure job](https://github.com/YuLab-SMU/Rho/actions/runs/51020353417/job/157518736416)
 passed. Both macOS jobs were cancelled, leaving the [workflow](https://github.com/YuLab-SMU/Rho/actions/runs/51020353417)
 with a failure result.
+
+### Tool status when a reply stops
+
+A [later Windows run](https://github.com/YuLab-SMU/Rho/actions/runs/51027590118/job/157543289693)
+read a stopped reply with a tool still marked `requested`. The same test
+passed alone on this desktop. To reproduce the timing, the
+[regression test](../../test/conversations.test.mjs) holds a file capture
+open after stopping the test client. The first read of the stopped reply
+then showed `requested` locally too.
+
+Rho used to wait for file comparisons and snapshots before marking
+unanswered tool calls `unknown`. It now does that as the Agent driver
+finishes, preserving the outcomes it already received. The held capture
+test passed, as did the original test. The five conversation, continuity,
+presentation and evidence suites passed all 33 tests on Windows.
