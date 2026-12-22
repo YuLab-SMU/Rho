@@ -42,6 +42,7 @@ Organized directly from the `Rho`, `Rho-core` and `Rho-plugins` source tree for 
 | Document | Purpose |
 | --- | --- |
 | [Layered Work Graph v2 reports](reports/layered-work-graph/README.md) | Six-part architecture, protocol, clustering/provenance model and systematic rebuild report |
+| [Foundation upgrade plan](reports/foundation-upgrade/README.md) | Measured problems in notifications, operation rules, scheduling and storage, with staged steps and the SQLite design (in Chinese; not implemented) |
 
 Scientific evaluation plans, literature evaluation packages, benchmark orchestrators and parallel trial harnesses live in the dedicated sibling repository `../Rho-research` (paired with manuscripts in [Rho-paper](https://github.com/YuLab-SMU/Rho-paper)).
 

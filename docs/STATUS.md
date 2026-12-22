@@ -4,6 +4,8 @@ Updated: 2026-12-22.
 
 ## Current focus
 
+- **[Foundation upgrade plan](reports/foundation-upgrade/README.md)** (2026-12-22, plan only, no source change). With one page open, 60 Agent reads caused 565 page requests and 50.4 MB of transfer. A 1.8 KB answer in a 2.4 MB conversation wrote about 105 MB, and one cold Graph read held other reads of the same project for 1.7–2.2 seconds. The plan fixes notifications first, then operation definitions, the project runtime and storage. The user chose SQLite on local disks through Node's own `node:sqlite`. Linux, Windows and power loss are untested.
+
 - **[Extension checks and worker shutdown](records/RECOVERY-AND-EVIDENCE.md#extension-checks-and-worker-shutdown)** (2026-12-22). `rho plugin check` and `dev` accept Skill-only packages and flag undeclared methods called by the sample. All 20 Windows worker directories were removable on return. Focused tests passed 42 with one Unix socket skip. [Previous CI](https://github.com/YuLab-SMU/Rho/actions/runs/51035886482) passed on Windows and Linux.
 
 - **[First Windows install](records/RECOVERY-AND-EVIDENCE.md#first-windows-install)** (2026-12-22). For [#114](https://github.com/YuLab-SMU/Rho/issues/114) we installed Rho 0.5.32 from npm under a disposable prefix without R. Fresh Codex Desktop app-server threads read the example through MCP before and after restart. Claude Code checked the same operation in a separate profile. The [setup guide](../SETUP.md#on-windows) now checks the shell and client before installation and builds as both Markdown and HTML. Installation checks passed 27 with one Unix socket skip. [Previous CI](https://github.com/YuLab-SMU/Rho/actions/runs/51031490023) passed on Windows and Linux.
