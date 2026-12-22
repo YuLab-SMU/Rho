@@ -1,8 +1,10 @@
 # Rho status
 
-Updated: 2026-12-21.
+Updated: 2026-12-22.
 
 ## Current focus
+
+- **[Windows desktop recovery](records/RECOVERY-AND-EVIDENCE.md#windows-desktop-recovery)** (2026-12-22, 0.5.33 candidate). Kernel 0.5.29 in Plugins `357208e` keeps the Python cell interruptible after immediate detach, leaves the index intact when an output page is missing and stops the supervised Windows process tree. Core stays at `19b7ed7`. All 13 application checks passed. The plugin checks passed 42 cases with three Unix-only skips. See [#120](https://github.com/YuLab-SMU/Rho/issues/120) for the desktop runs. [Previous candidate CI](https://github.com/YuLab-SMU/Rho/actions/runs/50743527540) passed.
 
 - **[Recovery and evidence after 0.5.32](records/RECOVERY-AND-EVIDENCE.md)** (2026-12-21, 0.5.33 candidate). Plugins `549e7ac` and Core `19b7ed7` passed local installation, browser, MCP, CLI, SSH and Slurm checks. All six original cases have reproductions and regression coverage. Orderly upgrades and rollback on a copy worked with 0.5.24, 0.5.25 and 0.5.32. [Interrupted earlier Notebooks](records/RECOVERY-AND-EVIDENCE.md#interrupted-upgrades) with no reliable dispatch history stay read-only. Original 0.5.26–31 packages were unavailable. [D follow-up CI](https://github.com/YuLab-SMU/Rho/actions/runs/50741349928) passed. Cross-platform installation uses the candidate workflow. The candidate is untagged.
 

@@ -88,6 +88,8 @@ test('the index counts only methods, while verification catches missing, stale a
   const root = pathToFileURL(await fs.mkdtemp(path.join(tmpdir(), 'rho-contract-')) + path.sep);
   t.after(() => fs.rm(root, { recursive: true, force: true }));
   for (const dir of ['scripts/build/', 'dist/']) await fs.mkdir(new URL(dir, root), { recursive: true });
+  // The temporary dist/protocol.js is ESM even if an ancestor of TEMP declares CommonJS.
+  await fs.writeFile(new URL('package.json', root), JSON.stringify({ type: 'module' }));
   for (const name of ['protocol.mjs', 'protocol-artifact.mjs']) {
     await fs.copyFile(new URL('../scripts/build/' + name, import.meta.url), new URL('scripts/build/' + name, root));
   }

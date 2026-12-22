@@ -455,3 +455,44 @@ The release candidate requires a clean build from
 the committed sources, the same artifact digest in every platform report
 and an independent installation check. No tag or npm promotion is part
 of this exercise.
+
+## Windows desktop recovery
+
+On 2026-12-22 we repeated [the Windows checks](https://github.com/YuLab-SMU/Rho/issues/120)
+in a standard Windows 11 x64 desktop session with disposable projects. The original
+WinPE archive was unavailable. The baseline was a clean local build of 0.5.33
+from `f6912b8`, Plugins `549e7ac` and Core `19b7ed7`. The offline installation
+passed seven recovery and seven ordinary R checks. Three additional probes found
+failures outside those checks.
+
+- We set a Python variable to 41. A second cell printed a marker and slept.
+  Detaching immediately saved the frame position but left the cell waiting for
+  the start notice it had already consumed. Two interrupts sent no signal.
+  Waiting 1.1 seconds before detaching allowed the periodic save to finish.
+  The kernel now saves both fields together before releasing the session.
+  Both timings on a local repair build produced one native Ctrl+C, the same
+  Python process and a next result of 43.
+- Removing a retained output page blocked execution as expected. Shutdown
+  repeated the failed load. The kernel now discards the rejected load before
+  it owns any session. Shutdown left the index unchanged and restoring the
+  page recovered all 8,193 bytes.
+- Stopping the supervised runner or shutting down the service left a Python
+  subprocess alive. The parent exited before the Windows console helper attached.
+  The supervisor now invokes system `taskkill /T /F` while the parent is alive.
+  Both probes ended the runner and subprocess. A missing or timed-out system tool
+  can still leave descendants after a direct stop.
+
+Plugins [357208e](https://github.com/YuLab-SMU/Rho-plugins/commit/357208e4b4e3da19f879fe5304c8b7d62157098f)
+passed six session and 17 storage and frame tests. The terminal suite passed
+19 with three Unix-only skips. Both Windows PowerShell 5.1 and PowerShell 7
+ran. The tests now wait for a child PID or a cell start, use the utilities
+shipped with Git for Windows and allow trailing console spaces after a prompt.
+The application selected kernel package 0.5.29 and entry 0.5.6. All ten
+[recovery tests](../../test/kernel-recovery.test.mjs), both [launcher tests](../../test/launcher-stop.test.mjs)
+and the [development server test](../../test/dev.test.mjs) passed. The issue
+records the package digests, environment and separate installation results.
+
+An additional [protocol check](../../test/protocol.test.mjs) inherited CommonJS
+from a parent of the Windows temporary directory. A disposable CommonJS parent
+reproduced the import failure. Declaring the test package as an ES module
+matched the application's module type and the same check passed.
