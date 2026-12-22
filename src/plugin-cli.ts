@@ -33,6 +33,14 @@ dev watches source and installs checked snapshots; an invalid edit keeps the pre
 Remove preserves project files, live sessions, receipts and retained package revisions.
 `;
 
+async function checkPlugin(manager: Extensions, root: string) {
+  const checked = await manager.check(root);
+  const runtime = await manager.checkRuntime(root, checked);
+  const valid = runtime.host === 'skipped' ||
+    (runtime.host === 'passed' && runtime.operations.every(operation => operation.state === 'passed'));
+  return { valid, ...checked, runtime };
+}
+
 async function serviceClient(connection?: string) {
   // Management commands can change the service. Never redirect an explicit target.
   const stateDir = process.env.RHO_STATE_DIR;
@@ -149,12 +157,9 @@ To put this view in Studio, read \`composition.read\`, then conditionally apply 
   }
   if (command === 'check') {
     if (!target) throw new Error('Name a plugin directory.');
-    const manager = new Extensions('');
-    const checked = await manager.check(path.resolve(target));
-    const runtime = await manager.checkRuntime(path.resolve(target), checked);
-    const valid = runtime.host === 'passed' && runtime.operations.every(operation => operation.state === 'passed');
-    process.stdout.write(JSON.stringify({ valid, ...checked, runtime }, null, 2) + '\n');
-    if (!valid) process.exitCode = 1;
+    const result = await checkPlugin(new Extensions(''), path.resolve(target));
+    process.stdout.write(JSON.stringify(result, null, 2) + '\n');
+    if (!result.valid) process.exitCode = 1;
     return;
   }
   const client = await serviceClient(values.connection);
@@ -198,9 +203,8 @@ To put this view in Studio, read \`composition.read\`, then conditionally apply 
     const update = async () => {
       if (busy) { pending = true; return; } busy = true;
       try {
-        const checked = await manager.check(root);
-        const runtime = await manager.checkRuntime(root, checked);
-        if (runtime.host !== 'passed' || runtime.operations.some(operation => operation.state !== 'passed')) throw new Error('Plugin runtime check failed: ' + JSON.stringify(runtime));
+        const checked = await checkPlugin(manager, root);
+        if (!checked.valid) throw new Error('Plugin runtime check failed: ' + JSON.stringify(checked.runtime));
         const p = (await list()).find(p => p.id === checked.manifest.id);
         const installed = await install({ source: root, ...(p ? { replace: p.id, expectedDigest: p.digest } : {}) });
         process.stdout.write(`Installed ${installed.id} ${installed.version} ${installed.digest}. Reopen its view to load this snapshot.\n`);

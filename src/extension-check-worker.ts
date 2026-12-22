@@ -1,10 +1,5 @@
 import { pathToFileURL } from 'node:url';
-
-type Operation = { id: string; inputSchema: Record<string, any> };
-type RuntimeResult = {
-  host: 'passed' | 'failed';
-  operations: { id: string; state: 'passed' | 'failed'; error?: string }[];
-};
+import type { ExtensionManifest, ExtensionRuntimeCheck } from './extensions.js';
 
 function sample(schema: Record<string, any>): any {
   if (schema.default !== undefined) return structuredClone(schema.default);
@@ -47,25 +42,34 @@ const [entry, rawOperations, projectRoot] = process.argv.slice(2);
 if (!entry || !rawOperations || !projectRoot) throw new Error('The plugin check worker needs an entry, operations and project root.');
 
 try {
-  const operations = JSON.parse(rawOperations) as Operation[];
+  const operations = JSON.parse(rawOperations) as ExtensionManifest['operations'];
   const module = await import(pathToFileURL(entry).href + '?rhoCheck=' + Date.now());
   if (typeof module.run !== 'function') throw new Error('The plugin host must export run(operation, input, context).');
-  const results: RuntimeResult['operations'] = [];
+  const results: ExtensionRuntimeCheck['operations'] = [];
   for (const operation of operations) {
+    let undeclared: string | undefined;
     try {
       await module.run(operation.id, sample(operation.inputSchema), {
         projectRoot,
         invocationId: 'rho-plugin-check:' + operation.id,
         check: true,
         changeId: (label: string) => 'rho-plugin-check:' + String(label).slice(0, 40),
-        call: async (method: string, body: unknown) => ({ checked: true, method, body })
+        call: async (method: string, body: unknown) => {
+          if (!operation.methods.includes(method)) {
+            undeclared = 'Plugin did not declare this Rho method: ' + method;
+            throw new Error(undeclared);
+          }
+          return { checked: true, method, body };
+        }
       });
+      // A host may recover from a missing reply. Its manifest still needs the method.
+      if (undeclared) throw new Error(undeclared);
       results.push({ id: operation.id, state: 'passed' });
     } catch (error) {
       results.push({ id: operation.id, state: 'failed', error: error instanceof Error ? error.message : String(error) });
     }
   }
-  process.stdout.write(JSON.stringify({ host: 'passed', operations: results } satisfies RuntimeResult));
+  process.stdout.write(JSON.stringify({ host: 'passed', operations: results } satisfies ExtensionRuntimeCheck));
 } catch (error) {
   process.stderr.write(error instanceof Error ? error.message : String(error));
   process.exitCode = 1;

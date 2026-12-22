@@ -700,3 +700,28 @@ now renders the same guide as the raw Markdown without requiring the
 full documentation site. The full build also exercises the demo and
 documentation. The seven focused test files passed 27 cases and skipped
 one Unix socket test on Windows.
+
+## Extension checks and worker shutdown
+
+On 2026-12-22 we tried three local extensions on Windows 11 x64 with Node
+22.23.4. A Skill without a host installed and opened, but `rho plugin check`
+rejected its missing entry path. A second package called `graph.read` without
+declaring it. The check passed, then the service rejected the call. The third
+package declared all three reads. It recovered a retained table after a change
+and reported the original bytes unavailable in a project without a capture.
+
+The [plugin checks](../THIRD-PARTY-PLUGINS.md) now skip the host step for
+content alone and check each sampled delegation against its operation.
+In a live `rho plugin dev` session we installed the Skill, added the invalid
+operation and saw the old digest stay selected. Declaring the method allowed
+the watcher to install the next revision.
+
+In 20 read-only calls, trying to remove the worker's empty working directory
+immediately after the reply failed with `EBUSY`. Waiting for process exit
+released it every time. Rho now keeps the first outcome until the worker
+closes. Immediate removal passed all 20 repeats. Closing the extension manager
+during an unanswered call left its original receipt `unknown`.
+
+The three new reproductions failed before the fix and passed afterward.
+Seven focused suites passed 42 tests and skipped one Unix socket case.
+The platform CI list now includes the extension suite.

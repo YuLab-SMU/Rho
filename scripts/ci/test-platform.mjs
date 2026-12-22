@@ -23,6 +23,7 @@ const baseline = new Set([
   'continuity.test.mjs',
   'dev.test.mjs',
   'doctor.test.mjs',
+  'extensions.test.mjs',
   'feedback-delivery.test.mjs',
   'figures.test.mjs',
   'file-describer.test.mjs',

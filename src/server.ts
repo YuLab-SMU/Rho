@@ -1992,8 +1992,8 @@ export class RhoService {
     return this.state.principals.some(p => p.id === id && p.tokenHash === tokenHash && p.methods.includes('observation.snapshot') && (!p.expiresAt || Date.parse(p.expiresAt) > Date.now()));
   }
   async close(options: { stopSessions?: boolean } = {}) {
-    this.extensions.close();
     this.closing = true;
+    const workersClosed = this.extensions.close();
     this.folderPicker.close();
     for (const s of this.subscribers) s.response.end();
     // A tab's keep-alive connection whose request was in flight would hold close() open until
@@ -2001,6 +2001,7 @@ export class RhoService {
     const closed = new Promise<void>(resolve => this.server.close(() => resolve()));
     const idle = setInterval(() => this.server.closeIdleConnections(), 25);
     await closed; clearInterval(idle);
+    await workersClosed;
     // A message being answered is stopped and recorded as stopped; the conversation continues
     // after the next start, and nothing is sent again on its behalf.
     await this.conversations.close();

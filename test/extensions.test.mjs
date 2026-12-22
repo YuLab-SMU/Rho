@@ -1,9 +1,11 @@
 import { query } from './support/presentation.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { Extensions, extensionWorkerEnv } from '../dist/extensions.js';
 import { RhoService, layeredGrantLimits } from '../dist/server.js';
 import { RhoClient } from '../dist/client.js';
@@ -29,10 +31,73 @@ export async function run(op, input, ctx) {
 }`);
   const manager = new Extensions(path.join(root, 'state'), { timeoutMs: 5000, ...limits }); await manager.init();
   const cleanup = [];
-  t.after(async () => { for (const close of cleanup) await close(); manager.close(); await fs.rm(root, { recursive: true, force: true }); });
+  t.after(async () => { for (const close of cleanup) await close(); await manager.close(); await fs.rm(root, { recursive: true, force: true }); });
   return { root, source, manager, manifest, manifestFile: file, cleanup };
 }
 const request = p => ({ pluginId: p.id, expectedDigest: p.digest, projectId: 'project', operation: 'write', input: {}, changeId: 'original' });
+
+test('plugin check accepts a Skill without a host but still checks its files and requires hosts for operations', async t => {
+  const { source, manager, manifest, manifestFile } = await fixture(t);
+  delete manifest.host;
+  await fs.writeFile(manifestFile, JSON.stringify(manifest));
+  await assert.rejects(manager.check(source), /host entry/);
+  manifest.operations = [];
+  manifest.views = [];
+  await fs.writeFile(manifestFile, JSON.stringify(manifest));
+  const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+  const result = JSON.parse(execFileSync(process.execPath, [cli, 'plugin', 'check', source], { encoding: 'utf8' }));
+  assert.equal(result.valid, true);
+  assert.deepEqual(result.runtime, { host: 'skipped', operations: [] });
+  manifest.skills[0].file = '../outside.md';
+  await fs.writeFile(manifestFile, JSON.stringify(manifest));
+  await assert.rejects(manager.check(source), /relative file/);
+});
+
+test('dry runs check method declarations per operation even when the host catches a failed delegation', async t => {
+  const { source, manager, manifest, manifestFile } = await fixture(t);
+  const [first, second] = manifest.operations;
+  second.methods = ['graph.read'];
+  manifest.operations = [first, second];
+  await fs.writeFile(manifestFile, JSON.stringify(manifest));
+  await fs.writeFile(path.join(source, 'host.mjs'), `export async function run(op, input, ctx) {
+    const result = await ctx.call('graph.read', {}).catch(() => null);
+    if (op === 'read-status' && !result?.checked) throw new Error('Missing synthetic reply');
+  }`);
+  const runtime = await manager.checkRuntime(source, await manager.check(source));
+  assert.deepEqual(runtime.operations.map(op => [op.id, op.state]), [['greet', 'failed'], ['read-status', 'passed']]);
+  assert.match(runtime.operations[0].error, /graph\.read/);
+});
+
+test('a completed read releases the worker directory before returning', async t => {
+  const { root, source, manager } = await fixture(t);
+  const plugin = await manager.install(source);
+  const cwd = await fs.mkdtemp(path.join(root, 'empty-'));
+  const receipt = await manager.call({ ...request(plugin), operation: 'greet', input: { name: 'Rho' } }, 'person', cwd, () => assert.fail());
+  assert.equal(receipt.state, 'completed');
+  assert.equal(receipt.value.greeting, 'Hello, Rho!');
+  await fs.rmdir(cwd);
+});
+
+test('shutdown releases an active worker and retains its unanswered invocation as unknown', async t => {
+  const { root, source, manager } = await fixture(t);
+  await fs.writeFile(path.join(source, 'host.mjs'), `export async function run(op, input, ctx) {
+    await ctx.call('kernel.run', input);
+    await new Promise(() => {});
+  }`);
+  const plugin = await manager.install(source);
+  const cwd = await fs.mkdtemp(path.join(root, 'active-'));
+  const started = Promise.withResolvers();
+  const call = manager.call({ ...request(plugin), operation: 'delegate' }, 'person', cwd, async () => {
+    started.resolve('delegated');
+    return { cellId: 'original' };
+  });
+  assert.equal(await Promise.race([started.promise, call]), 'delegated');
+  await manager.close();
+  await fs.rmdir(cwd);
+  const receipt = await call;
+  assert.equal(receipt.state, 'unknown');
+  assert.equal((await manager.read(receipt.invocationId, 'person', 'project')).state, 'unknown');
+});
 
 test('runtime check imports the host and runs generated operation samples', async t => {
   const root = await fs.mkdtemp(path.join(tmpdir(), 'rho-check-')), source = path.join(root, 'source');
@@ -212,7 +277,7 @@ test('runtime check passes context.check=true with schema defaults/examples and 
     if (prevProxy === undefined) delete process.env.HTTPS_PROXY; else process.env.HTTPS_PROXY = prevProxy;
     if (prevXdg === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = prevXdg;
     if (prevSecret === undefined) delete process.env.RHO_SECRET_TEST_TOKEN; else process.env.RHO_SECRET_TEST_TOKEN = prevSecret;
-    manager.close();
+    await manager.close();
     await fs.rm(root, { recursive: true, force: true });
   });
   const checked = await manager.check(source);

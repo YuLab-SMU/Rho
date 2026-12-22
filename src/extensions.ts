@@ -33,7 +33,7 @@ export interface ExtensionManifest {
 }
 export interface InstalledExtension { id: string; name: string; version: string; title: string; description: string; digest: string; source: string; sourceCommit?: string; market?: { id: string; title: string; url: string; digest: string; keywords?: string[] }; enabled: boolean; installedAt: string; manifest: ExtensionManifest }
 export interface ExtensionRuntimeCheck {
-  host: 'passed' | 'failed';
+  host: 'passed' | 'failed' | 'skipped';
   operations: { id: string; state: 'passed' | 'failed'; error?: string }[];
 }
 interface Receipt { invocationId: string; caller: string; projectId: string; pluginId: string; packageDigest: string; operation: string; requestDigest: string; state: 'pending' | 'completed' | 'unknown'; startedAt: string; endedAt?: string; value?: unknown; error?: string; delegations?: { method: string; request: unknown; state: 'pending' | 'completed' | 'unknown'; value?: unknown; error?: string }[] }
@@ -77,7 +77,10 @@ export class Extensions {
       if (receipt.state === 'pending') await atomicJson(path.join(this.directory, 'receipts', file), { ...receipt, state: 'unknown', endedAt: new Date().toISOString(), error: 'The service ended before the plugin result was retained. Observe the original native operation; do not repeat it under a new identity.' });
     }
   }
-  close() { for (const child of this.workers) child.kill(); }
+  async close() {
+    for (const child of this.workers) child.kill();
+    await Promise.allSettled(this.running.values());
+  }
   private serial<T>(fn: () => Promise<T>): Promise<T> { const next = this.mutation.then(fn, fn); this.mutation = next.catch(() => {}); return next; }
   list() { return { directory: extensionDirectory, markets: this.markets.list(), plugins: this.installed.map(({ manifest, ...info }) => info), limits: this.limits }; }
   changeMarket(input: MarketChange) { return this.serial(async () => ({ markets: await this.markets.change(input) })); }
@@ -132,9 +135,12 @@ export class Extensions {
     return { name: pkg.name as string, version: pkg.version as string, manifest: m };
   }
   async checkRuntime(root: string, checked: { manifest: ExtensionManifest }): Promise<ExtensionRuntimeCheck> {
-    const entry = await this.file(root, checked.manifest.host!);
+    const { host, operations } = checked.manifest;
+    if (host === undefined && !operations.length) return { host: 'skipped', operations: [] };
+    requireThat(host, 'invalid', 'Operations need a host entry.');
+    const entry = await this.file(root, host);
     const worker = fileURLToPath(new URL('./extension-check-worker.js', import.meta.url));
-    const child = spawn(process.execPath, [worker, entry, JSON.stringify(checked.manifest.operations), root], {
+    const child = spawn(process.execPath, [worker, entry, JSON.stringify(operations), root], {
       cwd: root,
       env: extensionWorkerEnv(),
       stdio: ['ignore', 'pipe', 'pipe']
@@ -150,7 +156,7 @@ export class Extensions {
     const exitCode = await new Promise<number | null>(resolve => {
       const timer = setTimeout(() => { timedOut = true; child.kill(); }, this.limits.timeoutMs);
       child.once('error', () => { clearTimeout(timer); resolve(null); });
-      child.once('exit', (code: number | null) => { clearTimeout(timer); resolve(code); });
+      child.once('close', (code: number | null) => { clearTimeout(timer); resolve(code); });
     });
     if (timedOut) return { host: 'failed', operations: [{ id: '__host__', state: 'failed', error: `Host check exceeded extensions.timeoutMs (${this.limits.timeoutMs} ms).` }] };
     if (exitCode !== 0) return { host: 'failed', operations: [{ id: '__host__', state: 'failed', error: errorOutput.trim() || output.trim() || `Host check exited with ${exitCode ?? 'no code'}.` }] };
@@ -281,12 +287,30 @@ export class Extensions {
     const entry = await this.file(this.root(p), p.manifest.host!);
     return new Promise<unknown>((resolve, reject) => {
       const child = fork(new URL('./extension-worker.js', import.meta.url), [], { cwd: projectRoot, env: extensionWorkerEnv(), stdio: ['ignore', 'ignore', 'ignore', 'ipc'], execArgv: [] });
-      this.workers.add(child); let ended = false, calls = 0;
-      const finish = (error?: Error, value?: unknown) => { if (ended) return; ended = true; clearTimeout(timer); this.workers.delete(child); child.kill(); error ? reject(error) : resolve(value); };
-      const timer = setTimeout(() => finish(new Error('Plugin exceeded extensions.timeoutMs. Its native operations may still be running; observe their original identities.')), this.limits.timeoutMs);
-      child.on('error', error => finish(error)); child.on('exit', () => finish(new Error('Plugin exited before its result was received. The native outcome is unknown.')));
+      this.workers.add(child);
+      let calls = 0;
+      let outcome: { error?: Error; value?: unknown } | undefined;
+      // The reply can arrive while Windows still holds the worker's current directory.
+      // Preserve that reply and release the invocation slot only after the worker closes.
+      const finish = (error?: Error, value?: unknown) => {
+        if (outcome) return;
+        outcome = { error, value };
+        child.kill();
+      };
+      const timer = setTimeout(() => {
+        outcome ??= { error: new Error('Plugin exceeded extensions.timeoutMs. Its native operations may still be running; observe their original identities.') };
+        child.kill('SIGKILL');
+      }, this.limits.timeoutMs);
+      child.on('error', error => finish(error));
+      child.once('close', () => {
+        clearTimeout(timer);
+        this.workers.delete(child);
+        if (!outcome) reject(new Error('Plugin exited before its result was received. The native outcome is unknown.'));
+        else if (outcome.error) reject(outcome.error);
+        else resolve(outcome.value);
+      });
       child.on('message', async (message: any) => {
-        if (ended) return;
+        if (outcome) return;
         if (Buffer.byteLength(JSON.stringify(message)) > this.limits.maxResultBytes) return finish(new Error('Plugin exceeded extensions.maxResultBytes. Native output remains with its owner; the plugin result is unknown.'));
         if (message.type === 'result') return finish(undefined, message.value);
         if (message.type === 'error') return finish(new Error(String(message.error)));
@@ -295,8 +319,8 @@ export class Extensions {
             requireThat(++calls <= this.limits.maxDelegations, 'limit', 'Plugin reached extensions.maxDelegations; no further Rho call was submitted.');
             requireThat(operation.methods.includes(message.method), 'scope', 'Plugin did not declare this Rho method.');
             const value = await dispatch(message.method, message.body);
-            if (!ended && child.connected) child.send({ type: 'reply', id: message.id, value });
-          } catch (error) { if (!ended && child.connected) child.send({ type: 'reply', id: message.id, error: error instanceof Error ? error.message : String(error) }); }
+            if (!outcome && child.connected) child.send({ type: 'reply', id: message.id, value });
+          } catch (error) { if (!outcome && child.connected) child.send({ type: 'reply', id: message.id, error: error instanceof Error ? error.message : String(error) }); }
         }
       });
       child.send({ type: 'start', entry, operation: operation.id, input, projectRoot, invocationId });
