@@ -295,10 +295,12 @@ export class Capabilities {
     requireThat(this.authorized(principal, method), 'unauthorized', 'Session does not authorize this operation.', { method });
   }
 
+  async availableMethods(state?: CapabilityState) {
+    const statuses = await this.operationStatus({ id: 'availability', tokenHash: '', methods: [] }, state ?? await this.state());
+    return new Set(statuses.filter(op => op.state === 'available').map(op => op.method));
+  }
+
   async isAvailable(method: string, state?: CapabilityState) {
-    const effectiveState = state ?? await this.state();
-    const owner = this.plugins.operationOwner(method);
-    const status = (await this.operationStatus({ methods: [] } as unknown as Principal, effectiveState)).find(operation => operation.method === method);
-    return status?.state === 'available';
+    return (await this.availableMethods(state)).has(method);
   }
 }

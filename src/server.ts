@@ -26,7 +26,8 @@ import { handleNoteBranches, noteBranchLimits } from './routes/note-branches.js'
 import { handleNotesAppend } from './routes/notes-append.js';
 import { handleWorkspaceRestore } from './routes/workspace-restore.js';
 import { handleCaptureExport } from './routes/capture-export.js';
-import { handleRuntimeDispatch, personTerminal } from './routes/runtime-dispatch.js';
+import { agentAccess, isLegacyDefault } from './agent-access.js';
+import { handleRuntimeDispatch } from './routes/runtime-dispatch.js';
 import { Interactions, interactionLimits } from './interactions.js';
 import { TaskMap, taskMapLimits } from './task-map.js';
 import { analysisRunSkillDeclaration, Capabilities, workGraphSkill } from './capabilities.js';
@@ -681,17 +682,8 @@ export class RhoService {
       } catch { /* left as it was */ }
     }
   }
-  private availableAgentMethods() {
-    return Object.keys(operations).filter(m => !extensionManagement.includes(m) && !m.startsWith('agent.activity.') && !m.startsWith('agent.sessions.') && !m.startsWith('agent.skills.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !m.startsWith('requirements.prepare') && !m.startsWith('workspace.restore') && !['task.routing.put', 'binding.activity.append', 'feedback.submit', 'view.observe', 'view.observations.read', 'task.map.respond', 'notes.merge', 'annotation.decide', 'skills.review', 'evidence.export', 'evidence.preview', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop', 'kernel.place.connection', 'kernel.session.resources'].includes(m) && !personTerminal.includes(m));
-  }
-  private async defaultLayeredBusinessMethods(project: Project) {
-    const capabilities = new Capabilities(this.plugins, project);
-    const state = await capabilities.state();
-    // Immutable read-only operation Skills (`skill.list`/`skill.read`) guide discovery without
-    // granting authority and power SEP-2640 `skills/list` & `rho tool skills` from one source of truth.
-    const profileMethods = this.availableAgentMethods().filter(m => !['workspace.observe', 'workspace.enhance', 'protocol.describe'].includes(m));
-    const selected = (await Promise.all(profileMethods.map(async method => [method, await capabilities.isAvailable(method, state)] as const))).filter(([, enabled]) => enabled).map(([method]) => method);
-    return [...new Set(['capability.index', 'capability.resolve', ...selected])];
+  private defaultLayeredBusinessMethods(available: ReadonlySet<string>) {
+    return [...available].filter(m => agentAccess(m) === 'default');
   }
   // Existing default layered-business grants created by an earlier Rho version inherit newly
   // added default operations on upgrade without rotating tokens or widening narrow grants.
@@ -707,11 +699,12 @@ export class RhoService {
         const principal = this.state.principals.find(p => p.tokenHash === hash && p.projectId === connection.projectId && p.profile === 'layered-business' && !p.pluginFilter && !(p.expiresAt && Date.parse(p.expiresAt) <= Date.now()));
         if (!principal) continue;
         // Identify default grants explicitly marked or pre-0.5.14 full grants (narrow custom grants stay untouched).
-        const isDefault = principal.defaultGrant === true || (principal.methods.length >= 40 && principal.methods.includes('observation.snapshot') && principal.methods.includes('project.entries'));
+        const isDefault = principal.defaultGrant === true || (principal.defaultGrant === undefined && isLegacyDefault(principal.methods)
+          && Array.isArray(connection.methods) && canonical([...principal.methods].sort()) === canonical([...connection.methods].sort()));
         if (!isDefault) continue;
         const project = this.state.projects.find(p => p.id === principal.projectId);
         if (!project || !await fs.stat(project.root).then(s => s.isDirectory(), () => false)) continue;
-        const desired = await this.defaultLayeredBusinessMethods(project);
+        const desired = this.defaultLayeredBusinessMethods(await new Capabilities(this.plugins, project).availableMethods());
         const samePrincipal = canonical([...principal.methods].sort()) === canonical([...desired].sort()) && principal.defaultGrant === true;
         const sameFile = Array.isArray(connection.methods) && canonical([...connection.methods].sort()) === canonical([...desired].sort());
         if (!samePrincipal) await this.state.updatePrincipal(principal.id, { methods: desired, defaultGrant: true });
@@ -723,15 +716,12 @@ export class RhoService {
     requireThat(profile === undefined || ['layered-business', 'layered-presentation'].includes(profile), 'invalid', 'Choose an explicitly supported layered profile.');
     const project = await this.state.project(projectId, this.state.principals.find(p => p.id === 'operator')!);
     this.plugins.need('agent');
-    const capabilities = new Capabilities(this.plugins, project);
-    const state = await capabilities.state();
-    // The shared project listing remains available alongside an Agent's native tools.
-    const available = this.availableAgentMethods();
-    const profileMethods = profile === 'layered-presentation' ? ['binding.open', 'capability.index', 'capability.resolve', 'workspace.observe', 'workspace.enhance'] : available.filter(m => !['workspace.observe', 'workspace.enhance', ...(profile ? ['protocol.describe'] : [])].includes(m));
-    const selected = methods ?? (profile === 'layered-presentation' ? profileMethods : (await Promise.all(profileMethods.map(async method => [method, await capabilities.isAvailable(method, state)] as const))).filter(([, enabled]) => enabled).map(([method]) => method));
-    requireThat(profile !== 'layered-presentation' || selected.every(m => profileMethods.includes(m)), 'scope', 'The selected role cannot receive broader methods.');
-    requireThat(selected.every(m => !extensionManagement.includes(m) && !!operations[m] && !m.startsWith('agent.sessions.') && !m.startsWith('agent.skills.') && !m.startsWith('session.') && !m.startsWith('conversation.') && (!m.startsWith('project.') || m === 'project.entries' || m === 'project.paths') && !['task.routing.put', 'skills.review', 'capture.export', 'visual.session.sync', 'console.run', 'console.stop', 'kernel.start', 'kernel.stop', 'kernel.place.connection', 'kernel.session.resources'].includes(m) && !personTerminal.includes(m)), 'invalid', 'Unknown or operator-only Agent capability.');
-    requireThat(await Promise.all(selected.map(method => capabilities.isAvailable(method, state))).then(values => values.every(Boolean)), 'unavailable', 'A requested Agent operation has no selected provider.');
+    const available = await new Capabilities(this.plugins, project).availableMethods();
+    const presentation = ['binding.open', 'capability.index', 'capability.resolve', 'workspace.observe', 'workspace.enhance'];
+    const selected = methods ?? (profile === 'layered-presentation' ? presentation : this.defaultLayeredBusinessMethods(available));
+    requireThat(profile !== 'layered-presentation' || selected.every(m => presentation.includes(m)), 'scope', 'The selected role cannot receive broader methods.');
+    requireThat(selected.every(m => isRhoMethod(m) && agentAccess(m) !== 'never'), 'invalid', 'Unknown or operator-only Agent capability.');
+    requireThat(selected.every(method => available.has(method)), 'unavailable', 'A requested Agent operation has no selected provider.');
     requireThat(!profile || new Set(['capability.index', 'capability.resolve', ...selected]).size <= layeredGrantLimits.maxMethods, 'limit', `Layered connection methods exceed the ${layeredGrantLimits.maxMethods}-method profile; choose an explicit narrower grant.`, { limit: 'maxMethods', maximum: layeredGrantLimits.maxMethods });
     const id = 'agent:' + digest(projectId + ':' + externalSessionId).slice(0, 32);
     const isDefaultGrant = methods === undefined && profile === 'layered-business' && !pluginFilter;
@@ -747,7 +737,10 @@ export class RhoService {
       && kept?.projectId === projectId && kept.externalSessionId === externalSessionId
       && typeof kept.token === 'string' && digest(kept.token) === existing.tokenHash
       && kept.profile === profile && canonical(existing.pluginFilter ?? []) === canonical(pluginFilter ?? []);
-    if (sameIdentity && kept.url === this.url && canonical([...existing.methods].sort()) === canonical([...grantedMethods].sort())) return kept;
+    if (sameIdentity && kept.url === this.url && canonical([...existing.methods].sort()) === canonical([...grantedMethods].sort())) {
+      if (existing.defaultGrant !== isDefaultGrant) await this.state.updatePrincipal(id, { defaultGrant: isDefaultGrant });
+      return kept;
+    }
     if (sameIdentity && isDefaultGrant) {
       const upgraded = { ...kept, url: this.url, methods: connectionMethods };
       await this.state.updatePrincipal(id, { methods: grantedMethods, defaultGrant: true });
@@ -757,7 +750,7 @@ export class RhoService {
     const token = randomBytes(32).toString('hex');
     this.state.principals = this.state.principals.filter(p => p.id !== id);
     requireThat(!pluginFilter || pluginFilter.every(id => this.plugins.isKnown(id)), 'invalid', 'Unknown MCP plugin filter.');
-    await this.state.addPrincipal({ id, tokenHash: digest(token), projectId, label: who.label ?? externalSessionId, ...(who.conversationId ? { conversationId: who.conversationId } : {}), methods: grantedMethods, ...(profile ? { profile } : {}), ...(isDefaultGrant ? { defaultGrant: true } : {}), ...(pluginFilter ? { pluginFilter } : {}) });
+    await this.state.addPrincipal({ id, tokenHash: digest(token), projectId, label: who.label ?? externalSessionId, ...(who.conversationId ? { conversationId: who.conversationId } : {}), methods: grantedMethods, ...(profile ? { profile } : {}), defaultGrant: isDefaultGrant, ...(pluginFilter ? { pluginFilter } : {}) });
     const connection = { url: this.url, token, projectId, externalSessionId, methods: connectionMethods, ...(profile ? { profile } : {}), ...(pluginFilter ? { pluginFilter } : {}), apiVersion: '2.0' as const };
     await atomicJson(file, connection); return connection;
   }
