@@ -502,8 +502,8 @@ matched the application's module type and the same check passed.
 For [#116](https://github.com/YuLab-SMU/Rho/issues/116) we used disposable
 projects on Windows 11 x64 build 26200.9550 with Chrome 159, Node 22.23.4,
 R 4.5.1 and Python 3.13.9. The application selected Plugins
-[d374674](https://github.com/YuLab-SMU/Rho-plugins/commit/d374674d608990f758e07a2c7d94ff51f71cebe7)
-with kernel 0.5.30 and kept Core `19b7ed7`.
+[35a1c15](https://github.com/YuLab-SMU/Rho-plugins/commit/35a1c159b547ebb1cfb768c7a04b5e47e5914919)
+with kernel 0.5.31 and kept Core `19b7ed7`.
 
 ### Terminal and history
 
@@ -564,13 +564,36 @@ tool use through Claude Code remain unverified.
 
 Direct SSH failed the Unix control socket permission check before the client
 could start. Windows now opens a connection per request with batch mode and
-timeouts intact. All seven [remote tests](https://github.com/YuLab-SMU/Rho-plugins/blob/d374674d608990f758e07a2c7d94ff51f71cebe7/test/kernel-places.test.mjs)
+timeouts intact. All seven [remote tests](https://github.com/YuLab-SMU/Rho-plugins/blob/35a1c159b547ebb1cfb768c7a04b5e47e5914919/test/kernel-places.test.mjs)
 passed with local SSH, serverctl and Hoploom stand-ins and real R and Python.
 Git Bash's POSIX login locale initially corrupted the multiplication sign in
 a table size. The test relay lets native R use the Windows locale. This run
 did not contact a live SSH server.
 
-The selected plugin tests passed 37 cases with five skips for Unix shells
+The [first Windows CI run](https://github.com/YuLab-SMU/Rho/actions/runs/51016291615/job/157505014526)
+passed the application tests but timed out in both R interrupt tests. The
+runner selected `bin/Rscript.exe`. The desktop had found `bin/x64/Rscript.exe`
+first. With the launcher's directory first on PATH both timeouts reproduced.
+The launcher and R had different PIDs. Matching the signal to R's reported
+PID delivered the interrupt, but the next cell had lost its variables.
+
+Both direct and supervised local sessions also lost their identity after
+an interrupt through this launcher. Kernel 0.5.31 starts the x64 interpreter
+from the same installation for that layout. Both sessions then kept their
+PID, session ID and value. A cell following the interrupt returned 42 from
+`kept + 1`. The seven remote cases passed with either directory first on PATH.
+
+In Chrome we clicked Interrupt while cell 2 slept after changing the table.
+Rho recorded the interruption. Cell 3 ran in the same R process and read
+51 and 52. Interrupting the cell preserved changes R had already made.
+
+![Cell 3 sees the table after interrupting cell 2](../assets/windows/r-interrupted.png)
+
+The [Linux run](https://github.com/YuLab-SMU/Rho/actions/runs/51016291615/job/157505014700)
+also missed a work graph cache hit. The same check passed on the Windows
+runner and on this desktop. Its cause remains unknown.
+
+The selected plugin tests passed 42 cases with five skips for Unix shells
 and forks. The Windows equivalents ran. All 40 focused application tests
-passed across eleven files. Windows CI now includes the remote tests and
-the previously omitted conversations suite.
+passed across eleven files. Windows CI now includes the launcher checks,
+remote tests and the previously omitted conversations suite.
