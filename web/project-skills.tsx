@@ -35,7 +35,7 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
   onRhoSkills?: () => void; onAskAgent?: () => void; onUseSkill?: (skillName: string) => void;
 }) {
   const projectId = snapshot.project.id;
-  const { list, problem, again } = useSkillList(client, projectId, snapshot.cursor);
+  const { list, problem, again } = useSkillList(client, projectId, snapshot.externalCursor ?? snapshot.cursor);
   const local = useLocalAgentSkills(client, snapshot, true);
   const author = useAuthor(snapshot);
   // A project skill chosen on another page opens directly on Project Skills.
@@ -408,7 +408,7 @@ function SkillDetail({ client, snapshot, name, summary, author, onBack, onPath, 
   const [reviewing, setReviewing] = useState(false);
   const [reviewProblem, setReviewProblem] = useState('');
   const again = () => client.call('skills.read', { projectId, name, limit: skillsPageLimits.changes }).then(value => { setRead(value); setProblem(''); }, error => setProblem(failure(error)));
-  useEffect(() => { setReviewProblem(''); void again(); }, [client, projectId, name, snapshot.cursor]);
+  useEffect(() => { setReviewProblem(''); void again(); }, [client, projectId, name, snapshot.externalCursor ?? snapshot.cursor]);
   const [newest, ...earlier] = read?.changes ?? [];
   // Only the newest file-changing entry Rho recorded is undone here, while the file is as it left it.
   const undoable = !!newest && newest.kind !== 'outside' && newest.kind !== 'reviewed' && !newest.undoneBy && !read?.outside;

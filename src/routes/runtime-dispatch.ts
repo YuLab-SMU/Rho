@@ -127,7 +127,9 @@ export async function handleRuntimeDispatch(
     if (method === 'figure.select') {
       const result = await figures.select({ ...ref, marks: b.marks, note: b.note, changeId: b.changeId }, principal.id);
       const kept = result.selection;
-      await emit(p, 'figure.changed', kept.sha256 ? 'file:' + kept.sha256 : kept.cellId + ':' + kept.plot, principal.id);
+      const subject = kept.sha256 ? 'file:' + kept.sha256 : kept.cellId + ':' + kept.plot;
+      await emit(p, 'figure.changed', subject, principal.id);
+      if (principal.id.startsWith('agent:')) await emit(p, 'figure.changed', subject, localBrowserId);
       return { handled: true, value: result };
     }
   }

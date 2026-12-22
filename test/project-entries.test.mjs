@@ -5,6 +5,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { RhoService } from '../dist/server.js';
 import { CheckedClient as RhoClient } from './checked-client.mjs';
+import { walkLimits, walkProjectFiles } from '../dist/project-walk.js';
 import { BrowserClient } from '../dist/browser.js';
 
 // A person opens a project folder and reads their own files in it. The tab lists one
@@ -232,4 +233,51 @@ test('source folders appear only at project root, never inside subfolders or as 
     const ordinarySub = await local.call('project.entries', { projectId: f.p.id, path: 'nested' });
     assert.deepEqual(ordinarySub.entries.map(e => e.path), ['nested/deeper.txt']);
   } finally { await f.cleanup(); }
+});
+
+test('the browser can collect visible files in one bounded response with the same folder scope', async () => {
+  const f = await fixture();
+  try {
+    const projectId = f.p.id;
+    const input = { projectId, overview: true };
+    for (const name of ['node_modules', '.hidden']) {
+      await fs.mkdir(path.join(f.p.root, name));
+      await fs.writeFile(path.join(f.p.root, name, 'excluded.txt'), 'excluded');
+    }
+    const first = await f.browser.call('project.entries', input);
+    assert.deepEqual(first.entries.map(e => e.path), ['data.csv', 'notes.R', 'notes.R.duplicate', 'nested/deeper.txt']);
+    assert.equal(first.total, 4);
+    assert.equal(first.truncated, false);
+    await fs.writeFile(path.join(f.p.root, 'nested', 'external.txt'), 'new');
+    const next = await f.browser.call('project.entries', input);
+    assert.equal(next.entries.find(e => e.path === 'nested/external.txt').bytes, 3);
+    await assert.rejects(f.browser.call('project.entries', { ...input, path: '../outside' }), e => e.error.kind === 'invalid');
+    const agent = new RhoClient(await f.service.agentConnection(projectId, 'reader', path.join(f.root, 'reader.json'), ['project.entries']));
+    await assert.rejects(agent.call('project.entries', input), e => e.error.kind === 'scope');
+    assert.ok((await agent.call('project.entries', { projectId, path: 'nested' })).entries.some(e => e.name === 'external.txt'));
+  } finally { await f.cleanup(); }
+});
+
+test('folder, depth, file and per-directory limits mark the retained file list partial', async () => {
+  const folder = name => ({ name, path: name, kind: 'folder' });
+  let calls = 0;
+  const many = await walkProjectFiles(async path => {
+    calls++;
+    return { entries: path ? [] : Array.from({ length: walkLimits.maxFolders }, (_, i) => folder('folder' + i)) };
+  });
+  assert.equal(calls, walkLimits.maxFolders);
+  assert.ok(many.truncated);
+  calls = 0;
+  const deep = await walkProjectFiles(async path => {
+    calls++;
+    return { entries: [folder(path + '/next')] };
+  });
+  assert.equal(calls, walkLimits.maxDepth + 1);
+  assert.ok(deep.truncated);
+  const large = await walkProjectFiles(async () => ({
+    entries: Array.from({ length: walkLimits.maxFiles + 1 }, (_, i) => ({ path: 'file' + i, kind: 'file' })),
+  }));
+  assert.equal(large.entries.length, walkLimits.maxFiles);
+  assert.ok(large.truncated);
+  assert.ok((await walkProjectFiles(async () => ({ entries: [], truncated: true }))).truncated);
 });

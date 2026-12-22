@@ -1,9 +1,10 @@
+import type { WorkspaceSnapshot } from './browser.js';
 import type { RhoOutput } from './contracts/contract.generated.js';
 import type { ConversationStep, ConversationTurn } from './conversation-presentation.js';
 import { projectPath, type GraphTurn, type PathScope } from './work-graph.js';
 
 type Summary = RhoOutput<'agent.sessions.list'>['sessions'][number];
-type Owned = NonNullable<RhoOutput<'observation.snapshot'>['conversations']>[number];
+type Owned = NonNullable<WorkspaceSnapshot['conversations']>[number];
 type Read = RhoOutput<'agent.sessions.read'>;
 export interface WorkSession {
   id: string; title: string; agent: string; state: string; lastAt: string; version: string;

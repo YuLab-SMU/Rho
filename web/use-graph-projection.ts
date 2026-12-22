@@ -93,6 +93,7 @@ export function useGraphProjection(
   snapshot: WorkspaceSnapshot,
   agentRunning: boolean,
 ): BrowserGraphProjectionState {
+  const cursor = snapshot.externalCursor ?? snapshot.cursor;
   const supported = snapshot.catalog.operations.some(
     o => o.method === 'project.graph.read' && o.authorized && o.state === 'available',
   );
@@ -159,7 +160,7 @@ export function useGraphProjection(
     };
 
     requestRefreshRef.current = scheduleRefresh;
-    lastCursorRef.current = snapshot.cursor;
+    lastCursorRef.current = cursor;
     void load();
 
     return () => {
@@ -172,10 +173,10 @@ export function useGraphProjection(
   // Cursor invalidation trigger: pokes the active project loop without tearing down in-flight loads.
   useEffect(() => {
     if (!supported) return;
-    if (lastCursorRef.current === snapshot.cursor) return;
-    lastCursorRef.current = snapshot.cursor;
+    if (lastCursorRef.current === cursor) return;
+    lastCursorRef.current = cursor;
     requestRefreshRef.current?.();
-  }, [supported, snapshot.cursor]);
+  }, [supported, cursor]);
 
   // Periodic refresh while an Agent is actively running.
   useEffect(() => {

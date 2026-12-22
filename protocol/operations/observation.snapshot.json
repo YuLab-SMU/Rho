@@ -1,726 +1,344 @@
 {
   "method": "observation.snapshot",
   "inputSchema": {
-    "$ref": "shared.json#/definitions/listInput_5e97e688"
+    "additionalProperties": false,
+    "properties": {
+      "activityAfter": {
+        "minimum": 0,
+        "type": "integer"
+      },
+      "includeHost": {
+        "type": "boolean"
+      },
+      "knownCatalogDigest": {
+        "pattern": "^[a-f0-9]{64}$",
+        "type": "string"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      }
+    },
+    "required": [
+      "projectId"
+    ],
+    "type": "object"
   },
   "outputSchema": {
-    "additionalProperties": true,
-    "properties": {
-      "activity": {
-        "additionalProperties": false,
+    "anyOf": [
+      {
+        "additionalProperties": true,
         "properties": {
+          "activity": {
+            "$ref": "shared.json#/definitions/activity_1124c9b2"
+          },
+          "agents": {
+            "$ref": "shared.json#/definitions/agents_96a29edf"
+          },
+          "annotations": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 128,
+            "type": "array"
+          },
+          "bindings": {
+            "$ref": "shared.json#/definitions/bindings_37a910e7"
+          },
+          "catalog": {
+            "additionalProperties": true,
+            "properties": {
+              "actions": {
+                "$ref": "shared.json#/definitions/actions_9958a7b5"
+              },
+              "agent": {
+                "type": "object"
+              },
+              "capabilities": {
+                "items": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "components": {
+                "$ref": "shared.json#/definitions/components_5988c4db"
+              },
+              "configuration": {
+                "$ref": "shared.json#/definitions/configuration_17b7657e"
+              },
+              "operations": {
+                "$ref": "shared.json#/definitions/operations_79a4e0db"
+              },
+              "plugins": {
+                "$ref": "shared.json#/definitions/plugins_0c3f8d68"
+              },
+              "skills": {
+                "$ref": "shared.json#/definitions/skills_42521d6c"
+              },
+              "unavailableActions": {
+                "$ref": "shared.json#/definitions/unavailableActions_f1bc9e09"
+              },
+              "version": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "version",
+              "configuration",
+              "plugins",
+              "operations",
+              "actions",
+              "components"
+            ],
+            "type": "object"
+          },
+          "catalogDigest": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "compositions": {
+            "$ref": "shared.json#/definitions/compositions_40b584a2"
+          },
+          "contexts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 128,
+            "type": "array"
+          },
+          "conversations": {
+            "$ref": "shared.json#/definitions/conversations_0ab5b226"
+          },
           "cursor": {
             "minimum": 0,
             "type": "integer"
           },
-          "entries": {
-            "items": {
-              "$ref": "shared.json#/definitions/entrieItem_062c07a1"
-            },
-            "maxItems": 256,
-            "type": "array"
+          "documents": {
+            "$ref": "shared.json#/definitions/documents_84c51f64"
           },
-          "retainedFrom": {
-            "minimum": 1,
-            "type": "integer"
-          }
-        },
-        "required": [
-          "cursor",
-          "retainedFrom",
-          "entries"
-        ],
-        "type": "object"
-      },
-      "agents": {
-        "items": {
-          "additionalProperties": true,
-          "properties": {
-            "added": {
-              "anyOf": [
-                {
-                  "$ref": "shared.json#/definitions/added_e90bc8b5"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "client": {
-              "anyOf": [
-                {
-                  "type": "null"
-                },
-                {
-                  "$ref": "shared.json#/definitions/schema_ecb4a428"
-                }
-              ]
-            },
-            "conversationId": {
-              "anyOf": [
-                {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "ended": {
-              "type": "boolean"
-            },
-            "expiresAt": {
-              "anyOf": [
-                {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "label": {
-              "anyOf": [
-                {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "last": {
-              "anyOf": [
-                {
-                  "type": "null"
-                },
-                {
-                  "additionalProperties": true,
-                  "properties": {
-                    "at": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "method": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "operationId": {
-                      "minLength": 1,
-                      "type": "string"
-                    },
-                    "outcome": {
-                      "enum": [
-                        "returned",
-                        "rejected"
-                      ]
-                    }
-                  },
-                  "required": [
-                    "at",
-                    "method",
-                    "outcome"
-                  ],
-                  "type": "object"
-                }
-              ]
-            },
-            "methods": {
-              "items": {
-                "minLength": 1,
-                "type": "string"
-              },
-              "type": "array"
-            },
-            "principal": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "profile": {
-              "anyOf": [
-                {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            }
+          "feedback": {
+            "$ref": "shared.json#/definitions/feedback_cfd2c546"
           },
-          "required": [
-            "principal",
-            "label",
-            "profile",
-            "methods",
-            "expiresAt",
-            "ended",
-            "last"
-          ],
-          "type": "object"
-        },
-        "maxItems": 64,
-        "type": "array"
-      },
-      "annotations": {
-        "items": {
-          "additionalProperties": true,
-          "type": "object"
-        },
-        "maxItems": 128,
-        "type": "array"
-      },
-      "bindings": {
-        "items": {
-          "additionalProperties": true,
-          "properties": {
-            "adapter": {
-              "const": "claude-code-mcp"
-            },
-            "at": {
-              "format": "date-time",
-              "type": "string"
-            },
-            "attachment": {
-              "additionalProperties": false,
-              "properties": {
-                "adapterRegistrationId": {
-                  "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-                  "type": "string"
-                },
-                "role": {
-                  "enum": [
-                    "business",
-                    "presentation"
-                  ]
-                },
-                "taskId": {
-                  "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-                  "type": "string"
-                },
-                "transportCapabilities": {
-                  "type": "object"
-                }
-              },
-              "required": [
-                "adapterRegistrationId",
-                "taskId",
-                "role",
-                "transportCapabilities"
-              ],
-              "type": "object"
-            },
-            "externalSessionId": {
-              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-              "type": "string"
-            },
-            "id": {
-              "pattern": "^[a-f0-9]{64}$",
-              "type": "string"
-            },
-            "principal": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "projectId": {
-              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-              "type": "string"
-            },
-            "status": {
-              "enum": [
-                "connected",
-                "disconnected"
-              ]
-            }
+          "host": {
+            "$ref": "shared.json#/definitions/cli_4c4cd571"
           },
-          "required": [
-            "id",
-            "projectId",
-            "principal",
-            "externalSessionId",
-            "adapter",
-            "status",
-            "at"
-          ],
-          "type": "object"
-        },
-        "type": "array"
-      },
-      "catalog": {
-        "additionalProperties": true,
-        "properties": {
-          "actions": {
-            "$ref": "shared.json#/definitions/actions_9958a7b5"
-          },
-          "agent": {
-            "type": "object"
-          },
-          "capabilities": {
-            "items": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "type": "array"
-          },
-          "components": {
-            "$ref": "shared.json#/definitions/components_5988c4db"
-          },
-          "configuration": {
-            "$ref": "shared.json#/definitions/configuration_17b7657e"
-          },
-          "operations": {
-            "$ref": "shared.json#/definitions/operations_79a4e0db"
-          },
-          "plugins": {
-            "$ref": "shared.json#/definitions/plugins_0c3f8d68"
-          },
-          "skills": {
-            "$ref": "shared.json#/definitions/skills_42521d6c"
-          },
-          "unavailableActions": {
-            "$ref": "shared.json#/definitions/unavailableActions_f1bc9e09"
-          },
-          "version": {
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "version",
-          "configuration",
-          "plugins",
-          "operations",
-          "actions",
-          "components"
-        ],
-        "type": "object"
-      },
-      "compositions": {
-        "items": {
-          "$ref": "shared.json#/definitions/readOutput_2b0f5102"
-        },
-        "type": "array"
-      },
-      "contexts": {
-        "items": {
-          "additionalProperties": true,
-          "type": "object"
-        },
-        "maxItems": 128,
-        "type": "array"
-      },
-      "conversations": {
-        "$ref": "shared.json#/definitions/conversations_0ab5b226"
-      },
-      "cursor": {
-        "minimum": 0,
-        "type": "integer"
-      },
-      "documents": {
-        "items": {
-          "additionalProperties": true,
-          "properties": {
-            "acknowledgedAt": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "author": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "bytes": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "dirty": {
-              "type": "boolean"
-            },
-            "diskDigest": {
-              "anyOf": [
-                {
-                  "pattern": "^[a-f0-9]{64}$",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ]
-            },
-            "id": {
-              "pattern": "^[a-f0-9]{64}$",
-              "type": "string"
-            },
-            "path": {
-              "minLength": 1,
-              "type": "string"
-            },
-            "revision": {
-              "minimum": 0,
-              "type": "integer"
-            },
-            "version": {
-              "minimum": 1,
-              "type": "integer"
-            }
-          },
-          "required": [
-            "id",
-            "path",
-            "version",
-            "diskDigest",
-            "dirty",
-            "author",
-            "acknowledgedAt"
-          ],
-          "type": "object"
-        },
-        "type": "array"
-      },
-      "feedback": {
-        "anyOf": [
-          {
-            "additionalProperties": false,
-            "properties": {
-              "compositionId": {
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-                "type": "string"
-              },
-              "draftDocumentId": {
-                "anyOf": [
-                  {
-                    "pattern": "^[a-f0-9]{64}$",
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "relatedDocumentId": {
-                "anyOf": [
-                  {
-                    "pattern": "^[a-f0-9]{64}$",
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "targetBindingId": {
-                "anyOf": [
-                  {
-                    "pattern": "^[a-f0-9]{64}$",
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "taskId": {
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-                "type": "string"
-              },
-              "taskVersion": {
-                "minimum": 1,
-                "type": "integer"
-              }
-            },
-            "required": [
-              "taskId",
-              "compositionId",
-              "taskVersion",
-              "targetBindingId",
-              "draftDocumentId",
-              "relatedDocumentId"
-            ],
-            "type": "object"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "host": {
-        "$ref": "shared.json#/definitions/cli_4c4cd571"
-      },
-      "interactions": {
-        "$ref": "shared.json#/definitions/interactions_70479a06"
-      },
-      "limits": {
-        "additionalProperties": {
-          "anyOf": [
-            {
-              "type": "number"
-            },
-            {
-              "additionalProperties": {
-                "type": "number"
-              },
-              "maxProperties": 32,
-              "type": "object"
-            }
-          ]
-        },
-        "maxProperties": 64,
-        "type": "object"
-      },
-      "observationIssues": {
-        "items": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "type": "array"
-      },
-      "operations": {
-        "$ref": "shared.json#/definitions/listOutput_784c50bf"
-      },
-      "presentation": {
-        "anyOf": [
-          {
-            "additionalProperties": false,
-            "properties": {
-              "pending": {
-                "anyOf": [
-                  {
-                    "additionalProperties": false,
-                    "properties": {
-                      "at": {
-                        "format": "date-time",
-                        "type": "string"
-                      },
-                      "reason": {
-                        "minLength": 1,
-                        "type": "string"
-                      },
-                      "resource": {
-                        "$ref": "shared.json#/definitions/resource_1056da89"
-                      },
-                      "sourceEventId": {
-                        "minLength": 1,
-                        "type": "string"
-                      }
-                    },
-                    "required": [
-                      "resource",
-                      "sourceEventId",
-                      "reason",
-                      "at"
-                    ],
-                    "type": "object"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              },
-              "taskId": {
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-                "type": "string"
-              },
-              "witnesses": {
-                "items": {
-                  "$ref": "shared.json#/definitions/witnesseItem_29a0ee39"
-                },
-                "maxItems": 32,
-                "type": "array"
-              }
-            },
-            "required": [
-              "taskId",
-              "witnesses"
-            ],
-            "type": "object"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "previews": {
-        "items": {
-          "additionalProperties": true,
-          "type": "object"
-        },
-        "maxItems": 32,
-        "type": "array"
-      },
-      "project": {
-        "additionalProperties": true,
-        "properties": {
-          "creation": {
-            "$ref": "shared.json#/definitions/creation_d95d0824"
-          },
-          "id": {
-            "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-            "type": "string"
-          },
-          "name": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "nativeSelected": {
-            "type": "boolean"
-          },
-          "openedAt": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "root": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "sources": {
-            "$ref": "shared.json#/definitions/sources_4e05e3ff"
-          },
-          "visibilityRoot": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "workspace": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "id",
-          "root",
-          "openedAt"
-        ],
-        "type": "object"
-      },
-      "resources": {
-        "$ref": "shared.json#/definitions/resources_7e6ac3cc"
-      },
-      "selection": {
-        "anyOf": [
-          {
-            "$ref": "shared.json#/definitions/selection"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "taskMap": {
-        "additionalProperties": true,
-        "properties": {
-          "compositionId": {
-            "anyOf": [
-              {
-                "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "focus": {
-            "$ref": "shared.json#/definitions/focus_22be092e"
-          },
-          "format": {
-            "const": "rho.task-map/1"
-          },
-          "items": {
-            "$ref": "shared.json#/definitions/items_71171dc2"
-          },
-          "lastAgentFormAt": {
-            "anyOf": [
-              {
-                "format": "date-time",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "interactions": {
+            "$ref": "shared.json#/definitions/interactions_70479a06"
           },
           "limits": {
-            "$ref": "shared.json#/definitions/limits_27a262cf"
+            "$ref": "shared.json#/definitions/limits_97313c4a"
           },
-          "next": {
+          "observationIssues": {
             "items": {
-              "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+              "minLength": 1,
               "type": "string"
             },
-            "maxItems": 256,
             "type": "array"
           },
+          "operations": {
+            "$ref": "shared.json#/definitions/listOutput_784c50bf"
+          },
           "presentation": {
-            "$ref": "shared.json#/definitions/presentation_a086e07e"
+            "$ref": "shared.json#/definitions/presentation_d9855fc3"
           },
-          "question": {
-            "anyOf": [
-              {
-                "maxLength": 240,
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "previews": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 32,
+            "type": "array"
           },
-          "receipts": {
-            "$ref": "shared.json#/definitions/receipts_3a4626c6"
+          "project": {
+            "$ref": "shared.json#/definitions/project_0d08bfe7"
           },
-          "retainedFromVersion": {
-            "minimum": 1,
-            "type": "integer"
+          "resources": {
+            "$ref": "shared.json#/definitions/resources_7e6ac3cc"
           },
-          "suggestions": {
-            "$ref": "shared.json#/definitions/suggestions_09cde351"
+          "selection": {
+            "$ref": "shared.json#/definitions/selection_a02acf91"
           },
-          "version": {
+          "taskMap": {
+            "$ref": "shared.json#/definitions/taskMap_5d45c8ca"
+          }
+        },
+        "required": [
+          "project",
+          "catalog",
+          "documents",
+          "operations",
+          "resources",
+          "compositions",
+          "feedback",
+          "presentation",
+          "interactions",
+          "taskMap",
+          "annotations",
+          "contexts",
+          "activity",
+          "selection",
+          "bindings",
+          "cursor",
+          "host",
+          "limits"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": true,
+        "properties": {
+          "activity": {
+            "$ref": "shared.json#/definitions/activity_1124c9b2"
+          },
+          "agents": {
+            "$ref": "shared.json#/definitions/agents_96a29edf"
+          },
+          "annotations": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 128,
+            "type": "array"
+          },
+          "bindings": {
+            "$ref": "shared.json#/definitions/bindings_37a910e7"
+          },
+          "catalogDigest": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "compositions": {
+            "$ref": "shared.json#/definitions/compositions_40b584a2"
+          },
+          "contexts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 128,
+            "type": "array"
+          },
+          "conversations": {
+            "$ref": "shared.json#/definitions/conversations_0ab5b226"
+          },
+          "cursor": {
             "minimum": 0,
             "type": "integer"
           },
-          "vocabulary": {
-            "$ref": "shared.json#/definitions/vocabulary_f6cd973c"
+          "documents": {
+            "$ref": "shared.json#/definitions/documents_84c51f64"
+          },
+          "feedback": {
+            "$ref": "shared.json#/definitions/feedback_cfd2c546"
+          },
+          "host": {
+            "$ref": "shared.json#/definitions/cli_4c4cd571"
+          },
+          "interactions": {
+            "$ref": "shared.json#/definitions/interactions_70479a06"
+          },
+          "limits": {
+            "$ref": "shared.json#/definitions/limits_97313c4a"
+          },
+          "observationIssues": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "operations": {
+            "$ref": "shared.json#/definitions/listOutput_784c50bf"
+          },
+          "presentation": {
+            "$ref": "shared.json#/definitions/presentation_d9855fc3"
+          },
+          "previews": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 32,
+            "type": "array"
+          },
+          "project": {
+            "$ref": "shared.json#/definitions/project_0d08bfe7"
+          },
+          "refresh": {
+            "const": "workspace"
+          },
+          "resources": {
+            "$ref": "shared.json#/definitions/resources_7e6ac3cc"
+          },
+          "selection": {
+            "$ref": "shared.json#/definitions/selection_a02acf91"
+          },
+          "taskMap": {
+            "$ref": "shared.json#/definitions/taskMap_5d45c8ca"
           }
         },
         "required": [
-          "format",
-          "version",
-          "vocabulary",
-          "items",
-          "next",
+          "project",
+          "documents",
+          "operations",
+          "resources",
+          "compositions",
+          "feedback",
           "presentation",
-          "suggestions",
-          "receipts",
-          "retainedFromVersion",
-          "lastAgentFormAt",
-          "focus",
-          "question",
-          "compositionId"
+          "interactions",
+          "taskMap",
+          "annotations",
+          "contexts",
+          "activity",
+          "selection",
+          "bindings",
+          "cursor",
+          "host",
+          "limits",
+          "catalogDigest",
+          "refresh"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "activity": {
+            "$ref": "shared.json#/definitions/activity_1124c9b2"
+          },
+          "agents": {
+            "$ref": "shared.json#/definitions/agents_96a29edf"
+          },
+          "catalogDigest": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "cursor": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "host": {
+            "$ref": "shared.json#/definitions/cli_4c4cd571"
+          },
+          "refresh": {
+            "const": "activity"
+          }
+        },
+        "required": [
+          "refresh",
+          "catalogDigest",
+          "cursor",
+          "activity",
+          "agents"
         ],
         "type": "object"
       }
-    },
-    "required": [
-      "project",
-      "catalog",
-      "documents",
-      "operations",
-      "resources",
-      "compositions",
-      "feedback",
-      "presentation",
-      "interactions",
-      "taskMap",
-      "annotations",
-      "contexts",
-      "activity",
-      "selection",
-      "bindings",
-      "cursor",
-      "host",
-      "limits"
-    ],
-    "type": "object"
+    ]
   },
-  "description": null
+  "description": "Read the full project. With knownCatalogDigest, a matching catalog can be reused (refresh=workspace). Also supply activityAfter to accept an activity-only update when the retained interval contains only document reads. Set includeHost to check the Host on such an update. Omit both after a gap."
 }

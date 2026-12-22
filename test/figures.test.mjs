@@ -92,6 +92,9 @@ ggplot(res, aes(log2FoldChange, -log10(padj))) + geom_point()` });
   const top = rows.rows.sort((a, b) => a.values.padj - b.values.padj).slice(0, 3).map(r => r.mark);
   const pointed = await agent.call('figure.select', { projectId: p.id, cellId, plot: 1, marks: top, note: 'The three smallest padj', changeId: 'top-3' });
   assert.match(pointed.selection.by, /^agent:/);
+  const notifications = JSON.parse(await fs.readFile(path.join(p.root, '.rho/rho/events.json'), 'utf8')).events;
+  assert.deepEqual(notifications.filter(e => e.type === 'figure.changed').slice(-2).map(e => e.principal),
+    [pointed.selection.by, 'browser:local']);
   const listed = await call('figure.read', { cellId, plot: 1, form: 'selections' });
   assert.deepEqual(listed.selections.map(s => s.note), ['The three smallest padj', ''], 'the person sees the Agent\'s marks, newest first');
   await assert.rejects(agent.call('figure.select', { projectId: p.id, cellId, plot: 1, marks: top.slice(1), note: 'The three smallest padj', changeId: 'top-3' }), e => e.error?.kind === 'conflict');

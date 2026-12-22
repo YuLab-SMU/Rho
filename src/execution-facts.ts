@@ -1,3 +1,4 @@
+import type { WorkspaceSnapshot } from './browser.js';
 import type { RhoOutput } from './contracts/contract.generated.js';
 
 // Rho's own reading of what a project actually executed and produced. Nothing here
@@ -11,7 +12,7 @@ import type { RhoOutput } from './contracts/contract.generated.js';
 //   - the integrity of those bytes against the producer's completion inventory;
 //   - whether a domain check was ever run, which no execution establishes.
 export type RunFacts = RhoOutput<'project.runs'>['runs'][number];
-export type ResourceFacts = RhoOutput<'observation.snapshot'>['resources'][number];
+export type ResourceFacts = WorkspaceSnapshot['resources'][number];
 export type IntegrityState = RunFacts['integrity'];
 export type ExecutionState = RunFacts['execution'];
 

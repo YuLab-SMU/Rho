@@ -3,6 +3,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { canonical, requireThat } from '@rho-workspace/plugin-contracts';
 import type { RhoInput, RhoMethod, RhoOutput } from './contracts/contract.generated.js';
+import type { FullSnapshot, FullSnapshotInput } from './observation.js';
 import type { RhoOperationError } from './contracts/contract.generated.js';
 
 // The envelope is the wire form of the contract: an accepted value of the method's
@@ -29,6 +30,8 @@ export class RhoClient {
     });
     return await response.json() as Envelope<M>;
   }
+  call(method: 'observation.snapshot', input: FullSnapshotInput): Promise<FullSnapshot>;
+  call<M extends RhoMethod>(method: M, ...args: CallArguments<M>): Promise<RhoOutput<M>>;
   async call<M extends RhoMethod>(method: M, ...args: CallArguments<M>): Promise<RhoOutput<M>> {
     const result = await this.envelope(method, ...args);
     if (!result.ok) throw new ApiError(result.error);

@@ -162,11 +162,11 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
       () => { if (live) { setGraphIssues(['Work graph unavailable.']); setStaleClaims([]); setGraphTruncatedDirs(null); } },
     );
     return () => { live = false; };
-  }, [client, project.id, snapshot.cursor, notesText, section, graphSupported]);
+  }, [client, project.id, snapshot.externalCursor ?? snapshot.cursor, notesText, section, graphSupported]);
   const names = notebookNames(snapshot.compositions);
   const notebookRead = !readsKernel || notebook.read !== null || !!notebook.problem;
   const readsSkills = snapshot.catalog.operations.some(o => o.method === 'skills.list' && o.state === 'available' && o.authorized);
-  const skills = useSkillList(client, project.id, snapshot.cursor, section === 'overview' && readsSkills);
+  const skills = useSkillList(client, project.id, snapshot.externalCursor ?? snapshot.cursor, section === 'overview' && readsSkills);
   const skillsChanged = !!skills.problem || [...(skills.list?.skills ?? []), ...(skills.list?.removed ?? [])].some(s => s.last);
   const readSequence = useRef(0), runDialog = useRef<HTMLDialogElement>(null);
   const isFiles = section === 'files' || section === 'documents';

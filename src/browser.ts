@@ -1,4 +1,4 @@
-import { ObservationClient, httpObservation, type observationLimits } from './observation.js';
+import { ObservationClient, httpObservation, type observationLimits, type FullSnapshot, type FullSnapshotInput, type WorkspaceSnapshot } from './observation.js';
 
 // This entry deliberately imports neither Node, the DOM nor optional owners.
 // A tab opened on this machine needs no credential: the service authorizes the same-origin
@@ -25,9 +25,9 @@ export type CapabilityAction = Catalog['actions'][number];
 export type ComponentDescriptor = Catalog['components'][number];
 // `observation.snapshot.catalog` and `capability.list` carry the same catalog; only
 // the direct operation adds the Core host report. The shell reads the snapshot form.
-export type CapabilityCatalog = RhoOutput<'observation.snapshot'>['catalog'];
+export type CapabilityCatalog = WorkspaceSnapshot['catalog'];
 export type CapabilityList = Catalog;
-export type DocumentSummary = RhoOutput<'observation.snapshot'>['documents'][number];
+export type DocumentSummary = WorkspaceSnapshot['documents'][number];
 export type DocumentChange = { changeId: string; expectedRevision: number };
 export type DocumentBuffer = RhoOutput<'document.read'>;
 export type DocumentReceipt = NonNullable<DocumentBuffer['receipt']>;
@@ -51,7 +51,7 @@ export type CompositionSummary = {
   nodes?: Extract<RhoOutput<'composition.apply'>['nodes'][number], { kind: 'group' | 'view' }>[];
 };
 export type StoredComposition = RhoOutput<'composition.read'>;
-export type WorkspaceSnapshot = RhoOutput<'observation.snapshot'>;
+export type { WorkspaceSnapshot };
 export type TablePage = RhoOutput<'data.page'>;
 export type SelectionChannel = RhoOutput<'interaction.selection.read'>;
 export type SelectionScope = RhoInput<'interaction.selection.read'>['scope'];
@@ -182,6 +182,8 @@ export class BrowserClient {
     if (!result.ok) throw new BrowserApiError(result.error);
     return { url: new URL(url).origin, ...result.value };
   }
+  call(method: 'observation.snapshot', input: FullSnapshotInput, signal?: AbortSignal): Promise<FullSnapshot>;
+  call<M extends RhoMethod>(method: M, input: RhoInput<M>, signal?: AbortSignal): Promise<RhoOutput<M>>;
   async call<M extends RhoMethod>(method: M, input: RhoInput<M>, signal?: AbortSignal): Promise<RhoOutput<M>> {
     // Native browser fetch must not receive this client as its receiver.
     const fetcher = this.fetcher;

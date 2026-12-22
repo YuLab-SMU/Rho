@@ -126,3 +126,19 @@ test('operating and rejected states automatically decay after their windows elap
   assert.equal(summary.badgeAgents[0].recentFiles[0].live, false);
   assert.equal(summary.nextDecayAt, null);
 });
+
+test('a refusal with no target cannot borrow an older successful read of the same method', () => {
+  const principal = 'agent:reader', method = 'document.read', at = ago(2);
+  const activity = [
+    { cursor: 1, principal, method, at, outcome: 'returned', documentId: 'doc-1' },
+    { cursor: 2, principal, method, at, outcome: 'rejected', errorKind: 'invalid' },
+  ];
+  const summary = buildConnectSummary({ now: baseNow, documents: [{ id: 'doc-1', path: 'README.md' }], activity,
+    agents: [{ principal, methods: [method], label: 'reader', last: { method, at, outcome: 'rejected' } }],
+  });
+  const reader = summary.badgeAgents[0];
+  assert.equal(reader.state, 'rejected');
+  assert.equal(reader.lastTarget, null);
+  assert.equal(reader.detail, 'Refused · Read document');
+  assert.deepEqual(reader.recentFiles.map(f => f.path), ['README.md']);
+});

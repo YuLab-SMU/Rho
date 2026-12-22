@@ -34,7 +34,7 @@ export function NotesPanel({ notes, snapshot, client, principalId, section, onCl
       () => { if (live) setStaleClaims([]); },
     );
     return () => { live = false; };
-  }, [client, snapshot.project.id, snapshot.cursor, notes.text, graphSupported]);
+  }, [client, snapshot.project.id, snapshot.externalCursor ?? snapshot.cursor, notes.text, graphSupported]);
   const reader = snapshot.catalog.components.find(c => c.id === 'markdown.reader') ?? snapshot.catalog.components.find(c => c.id === 'rho.editor');
   const view = useMemo(
     () => notes.documentId && reader

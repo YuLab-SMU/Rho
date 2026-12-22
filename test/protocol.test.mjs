@@ -121,3 +121,15 @@ test('the index counts only methods, while verification catches missing, stale a
   assert.match(invalid.output, /a.json is missing/);
   assert.match(invalid.output, /leftover.json is not part/);
 });
+
+test('the journal publishes every literal event name used by its producers', async () => {
+  const routeFiles = (await fs.readdir(new URL('../src/routes/', import.meta.url))).filter(f => f.endsWith('.ts')).map(f => 'routes/' + f);
+  const emitted = new Set();
+  for (const file of ['server.ts', 'runtime-hosts.ts', 'requests.ts', ...routeFiles]) {
+    const source = await fs.readFile(new URL('../src/' + file, import.meta.url), 'utf8');
+    // Requests already has the project in scope. The routes pass it first.
+    for (const match of source.matchAll(/\bemit\(\s*(?:\w+,\s*)?['"]([\w.-]+)['"]/g)) emitted.add(match[1]);
+  }
+  assert.ok(emitted.has('operation.observed') && emitted.has('figure.changed') && emitted.has('document.changed'));
+  assert.deepEqual([...emitted].filter(type => !protocol.eventTypes.includes(type)), []);
+});

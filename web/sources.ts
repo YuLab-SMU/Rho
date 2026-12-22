@@ -1,3 +1,5 @@
+import { walkLimits } from '../src/project-walk.js';
+export { walkLimits };
 import { useEffect, useRef, useState } from 'react';
 import type { BrowserClient } from '../src/browser.js';
 import type { Entry } from './project.js';
@@ -27,47 +29,14 @@ export const capturable = (path: string) => tablePath(path) || /\.(png|jpe?g|svg
 export interface ProjectFile extends Entry { category: SourceKind | null }
 export interface ProjectFiles { files: ProjectFile[]; truncated: boolean; reading: boolean; problem: string; readAt: number; refresh(): void }
 
-// Folders that hold installed tools or caches rather than the work itself.
-const skipped = new Set(['node_modules', 'renv', 'packrat', '__pycache__', 'venv', '.venv', 'site-library', '.ipynb_checkpoints', '.Rproj.user', '.snakemake', '.nextflow']);
-// The protected resource is the local service: a walk reads at most this many folders,
-// this deep, and keeps this many files. Past a limit the counts say they are partial.
-export const walkLimits = { maxFolders: 48, maxDepth: 5, maxFiles: 4000 };
-
 async function walk(client: BrowserClient, projectId: string, signal: AbortSignal) {
-  const files: ProjectFile[] = [];
-  const queue: Array<{ path: string; depth: number }> = [{ path: '', depth: 0 }];
-  const visitedFolders = new Set<string>(['']);
-  const seenFiles = new Set<string>();
-  let folders = 0, truncated = false;
-  while (queue.length) {
-    if (signal.aborted) throw new DOMException('aborted', 'AbortError');
-    if (folders >= walkLimits.maxFolders) { truncated = true; break; }
-    const next = queue.shift()!;
-    folders++;
-    const listing = await client.call('project.entries', { projectId, ...(next.path ? { path: next.path } : {}) }, signal);
-    if (listing.truncated) truncated = true;
-    for (const entry of listing.entries) {
-      if (entry.hidden) continue;
-      if (entry.kind === 'folder') {
-        if (skipped.has(entry.name)) continue;
-        if (visitedFolders.has(entry.path)) continue;
-        if (next.depth + 1 > walkLimits.maxDepth) { truncated = true; continue; }
-        visitedFolders.add(entry.path);
-        queue.push({ path: entry.path, depth: next.depth + 1 });
-      } else {
-        if (seenFiles.has(entry.path)) continue;
-        if (files.length >= walkLimits.maxFiles) { truncated = true; break; }
-        seenFiles.add(entry.path);
-        files.push({ ...entry, category: kindOf(entry.path) });
-      }
-    }
-  }
-  return { files, truncated };
+  const listing = await client.call('project.entries', { projectId, overview: true }, signal);
+  return { files: listing.entries.map(entry => ({ ...entry, category: kindOf(entry.path) })), truncated: listing.truncated };
 }
 
 // One bounded walk when the project opens, and again after its records change, no more
 // often than every few seconds. A failed walk keeps the last result and says so.
-export function useProjectFiles(client: BrowserClient, projectId: string | undefined, cursor: number | undefined, liveStudio = false): ProjectFiles {
+export function useProjectFiles(client: BrowserClient, projectId: string | undefined, cursor: number | undefined, liveStudio = false, activityCursor?: number): ProjectFiles {
   const [state, setState] = useState<Omit<ProjectFiles, 'refresh'>>({ files: [], truncated: false, reading: false, problem: '', readAt: 0 });
   const [request, setRequest] = useState(0);
   const last = useRef(0), timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -112,7 +81,7 @@ export function useProjectFiles(client: BrowserClient, projectId: string | undef
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setDue(d => d + 1), wait);
     return () => clearTimeout(timer.current);
-  }, [projectId, cursor, request]);
+  }, [projectId, cursor, activityCursor, request]);
   useEffect(() => {
     if (!projectId || !due) return;
     const abort = new AbortController();

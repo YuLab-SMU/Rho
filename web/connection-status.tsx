@@ -321,6 +321,7 @@ export function ExternalAgentsSection({
             else if (agent.sessionTitle) subParts.push(agent.sessionTitle);
             if (agent.windowCount > 1) subParts.push(`${agent.windowCount} windows`);
             const detailLine = subParts.join(' · ') || 'Connected';
+            const targetPath = agent.lastTarget?.path;
             return <li key={agent.key} className={'connect-agent-row state-' + agent.state}>
               <span className={'connect-row-icon state-' + agent.state}>
                 <ProviderMark name={agent.markName} size={18} />
@@ -342,8 +343,8 @@ export function ExternalAgentsSection({
                 {agent.lastAt && <time className="connect-row-time" dateTime={agent.lastAt}>{relativeTime(agent.lastAt, currentNow)}</time>}
                 {agent.sessionId ? (
                   <button type="button" className="text-button connect-row-link" onClick={() => onOpenSession(agent.sessionId!)}>Open</button>
-                ) : onOpenFile && agent.recentFiles[0] ? (
-                  <button type="button" className="text-button connect-row-link" title={`Open ${agent.recentFiles[0].path} in Studio`} onClick={() => onOpenFile(agent.recentFiles[0]!.path)}>File</button>
+                ) : onOpenFile && targetPath ? (
+                  <button type="button" className="text-button connect-row-link" title={`Open ${targetPath} in Studio`} onClick={() => onOpenFile(targetPath)}>File</button>
                 ) : null}
               </div>
             </li>;

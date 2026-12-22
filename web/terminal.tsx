@@ -157,7 +157,7 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
 
   useEffect(() => {
     let alive = true;
-    client.call('console.terminal.list' as never, { projectId } as never).then((read: { terminals: TerminalFacts[] }) => { if (alive) setListed(read.terminals); }, () => {});
+    client.call('console.terminal.list', { projectId }).then(read => { if (alive) setListed(read.terminals); }, () => {});
     return () => { alive = false; };
   }, [client, projectId, cursor, current]);
   const here = listed.find(t => t.terminalId === current);

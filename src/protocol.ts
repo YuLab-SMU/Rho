@@ -63,6 +63,7 @@ for (const owner of ['documents', 'files', 'r', 'requirements', 'tables', 'media
 }
 
 export const operations: Record<string, any> = { ...base.operations, ...extensionOperations,
+  'observation.snapshot': obj({ ...project, knownCatalogDigest: digest, activityAfter: integer, includeHost: { type: 'boolean' } }, ['projectId']),
   'protocol.describe': obj({ ...project, method: text, cursor: { type: ['string', 'null'], maxLength: 128 }, limit: { type: 'integer', minimum: 1, maximum: 100 }, maxBytes: { type: 'integer', minimum: 1024, maximum: 65536 } }, []),
   'project.pick': obj({}),
   'project.source.pick': obj({ purpose: { enum: ['project', 'source'] } }, []),
@@ -80,7 +81,7 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
   }, ['name']),
   // The person's own view of their selected folders: bounded one-level entries,
   // canonical project path map, and opening one text file as a document in front of them.
-  'project.entries': obj({ ...project, path: { type: 'string', minLength: 1, maxLength: 1024 } }, ['projectId']),
+  'project.entries': obj({ ...project, overview: { type: 'boolean' }, path: { type: 'string', minLength: 1, maxLength: 1024 } }, ['projectId']),
   'project.paths': obj(project),
   'project.openFile': obj({ ...project, path: { type: 'string', minLength: 1, maxLength: 1024 }, compositionId: text, expectedVersion: integer, changeId: text }),
   // What this project is running: a bounded summary a person may read.
@@ -413,6 +414,7 @@ const conversationTurn = response({ id: text, by: text, text: { type: 'string' }
   // before carried over as the record Rho kept, not as a resent request.
   continued: { anyOf: [response({ at: text, earlier: text }, ['at', 'earlier']), { type: 'null' }] }, continuationOf: text }, ['id', 'by', 'text', 'sentAt', 'state', 'steps', 'omitted', 'problem']);
 const observationSnapshot = response({
+  catalogDigest: digest,
   observationIssues: array(text),
   project: contract.projectRecordSchema,
   catalog,
@@ -447,7 +449,17 @@ const observationSnapshot = response({
   limits: contract.limitReportSchema
 });
 // Retained snapshots from before the Agents/previews summaries are read through this same contract.
-observationSnapshot.required = observationSnapshot.required.filter(key => key !== 'observationIssues' && key !== 'agents' && key !== 'conversations' && key !== 'previews');
+observationSnapshot.required = observationSnapshot.required.filter(key => key !== 'catalogDigest' && key !== 'observationIssues' && key !== 'agents' && key !== 'conversations' && key !== 'previews');
+
+// The default response stays complete. The smaller forms are available only
+// to a reader that supplied the digest of its previous complete catalog.
+const { catalog: _catalog, ...workspaceFields } = observationSnapshot.properties;
+const workspaceRefresh = response({ ...workspaceFields, refresh: { const: 'workspace' } },
+  [...observationSnapshot.required.filter(key => key !== 'catalog'), 'catalogDigest', 'refresh']);
+const activityRefresh = obj({
+  refresh: { const: 'activity' }, catalogDigest: digest, cursor: integer,
+  activity: workspaceFields.activity, agents: workspaceFields.agents, host: workspaceFields.host,
+}, ['refresh', 'catalogDigest', 'cursor', 'activity', 'agents']);
 
 const openAnnotationHint = response({
   annotationId: text,
@@ -639,7 +651,7 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   'media.describe': response({ resource: resourceSchema, original: ref, mimeType: { enum: ['image/png', 'image/jpeg', 'image/svg+xml', 'application/pdf'] }, pages: positive, width: { type: 'number' }, height: { type: 'number' }, rendering: { const: 'unobserved' } }, ['resource', 'original', 'mimeType', 'rendering']),
   'workspace.save': contract.workspaceSaveSchema,
   'workspace.restore': contract.workspaceRestoreSchema,
-  'observation.snapshot': observationSnapshot,
+  'observation.snapshot': { anyOf: [observationSnapshot, workspaceRefresh, activityRefresh] },
   'composition.apply': structuredComposition, 'composition.undo': structuredComposition, 'composition.delete': structuredComposition, 'view.protection.set': structuredComposition,
   'composition.read': composition, 'view.close': composition,
   'project.openFile': response({ document: ownerResponses['document.open'], viewId: text, composition: structuredComposition }),
@@ -825,6 +837,7 @@ export const descriptions = {
   'conversation.read': 'Read a conversation started in Rho: the person\'s messages, the Agent\'s visible text and tool steps, and how each message ended. Reading starts and resumes nothing.',
   'project.work.read': 'Person at this machine only: read linked Agent sessions, retained native activity identities, current referenced files and the shared notes document. Source cursors and resource versions remain independent. Does not start an Agent, collector or Host.',
   'project.tableSnapshot': 'Person at this machine only. Open an exact saved CSV or TSV file as a separate lexical table snapshot. The original file, declaration and producer evidence are unchanged.',
+  'observation.snapshot': 'Read the full project. With knownCatalogDigest, a matching catalog can be reused (refresh=workspace). Also supply activityAfter to accept an activity-only update when the retained interval contains only document reads. Set includeHost to check the Host on such an update. Omit both after a gap.',
   'project.graph.read': 'Person at this machine only: read the unified server-computed work graph projection across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.',
   'graph.read': 'Read the project\'s layered work graph across Rho conversations, external Claude Code/Codex/ACP sessions, Notebook cells, terminal commands, static script lineage and project-notes.md claims: overview (lines, flows, stale claims, open to-dos), node (drill-down with cursor pagination), support (backward multi-hop provenance and staleness attribution for a claimId or path), or search (Chinese/English/symbol BM25 + substring index). Starts no runtime.',
   'graph.digest': 'Read the bounded cold `<rho_work_state_digest>` orientation summary for this project (active work lines, open sticky notes, unconfirmed managed operations, derived-table cohort subset warnings, and multi-workbook manifests). Starts no runtime.',
@@ -838,7 +851,7 @@ export const descriptions = {
   'project.runs': 'Report what this project has run and what it is running: one bounded summary per operation with its execution state, accepted time, author kind, the artifact paths its plan declared, whether each of those files is on disk now, whether the producer wrote a completion inventory, and the recorded integrity and domain states. A declaration, a file on disk and a verified artifact are separate facts. It carries no request body, no code and no output text, and starts nothing.',
   'protocol.validate': 'Check one operation body against its versioned schema without executing it: the same checks the server applies, reported with the edit each problem needs. Use it before a write whose shape is uncertain; it changes nothing and starts nothing.',
   'project.doctor': 'Report whether this project can actually do work right now: Core binary, Rscript, write access to the project and state folders, plugin selection, Host socket and unfinished runs. Each check carries the next action when it does not pass. It starts no Host and changes nothing.',
-  'project.entries': 'List one level of a folder in this project: ordinary files and folders, bounded and confined to that folder, excluding owner state. At the project root, attached external source folders appear as @<sourceId> entries alongside projectRoot and sources metadata, and descend like any other folder. Listing reads no file contents and starts no runtime.',
+  'project.entries': 'Browsers can request overview=true without a path to list visible files across up to 48 folders and 5 levels, stopping at 4000 files. The total then counts returned files and truncated marks partial results. Otherwise list one level of a folder in this project: ordinary files and folders, bounded and confined to that folder, excluding owner state. At the project root, attached external source folders appear as @<sourceId> entries alongside projectRoot and sources metadata, and descend like any other folder. Listing reads no file contents and starts no runtime.',
   'project.paths': 'Read the canonical path map for this project without starting any runtime: working root directory (where generated scripts, results, Notebook sessions and project-notes.md belong), project kind (folder vs managed-workspace), attached external source folders (@<sourceId> aliases, real disk roots and availability status), configured remote compute places, and addressing conventions.',
   'project.openFile': 'Open one text file from the selected project as a document and place it in the person\'s own layout in one conditional step, so a person can see and edit their own source files without an Agent. Accepts a project-relative path or the @<sourceId>/<path> reference the listing returns; it executes nothing.',
   'requirements.check': 'Probe only the explicitly declared R packages with bounded base R; no Core Host or project script starts.',
@@ -864,4 +877,4 @@ export const errorKinds = base.errorKinds;
 export const errorSchema = base.definitions.error;
 export const errorEnvelope = obj({ apiVersion: { const: '2.0' }, ok: { const: false }, error: errorSchema });
 export const responseEnvelope = (method: string) => obj({ apiVersion: { const: '2.0' }, ok: { const: true }, value: responses[method] });
-export const protocol = { ...base, apiVersion: '2.0', schemaVersion: 2, transport: 'HTTP JSON POST /api/v2/{operation}; GET /api/v2/events', eventTypes: [...new Set([...base.eventTypes, 'project.sources.changed', 'project.files.changed', 'notes.changed', 'capability.changed', 'view.closed', 'interaction.selection.changed', 'annotation.changed', 'preview.changed', 'context.changed', 'workspace.restored', 'task.routing.changed', 'binding.native.changed', 'feedback.changed', 'task.map.changed', 'feedback.changed', 'activity.changed', 'resource.changed', 'conversation.changed', 'console.changed', 'kernel.changed', 'figure.changed', 'skills.changed'])], operations, responses, descriptions: orderedDescriptions, definitions, errorEnvelope, status: 'One versioned contract. Retained operations stay observable through the current API; requests this contract does not accept receive a typed refusal rather than a second dialect.' };
+export const protocol = { ...base, apiVersion: '2.0', schemaVersion: 2, transport: 'HTTP JSON POST /api/v2/{operation}; GET /api/v2/events', eventTypes: [...new Set([...base.eventTypes, 'project.sources.changed', 'project.files.changed', 'notes.changed', 'capability.changed', 'view.closed', 'interaction.selection.changed', 'annotation.changed', 'preview.changed', 'context.changed', 'workspace.restored', 'task.routing.changed', 'binding.native.changed', 'feedback.changed', 'task.map.changed', 'operation.observed', 'activity.changed', 'resource.changed', 'conversation.changed', 'console.changed', 'kernel.changed', 'figure.changed', 'skills.changed'])], operations, responses, descriptions: orderedDescriptions, definitions, errorEnvelope, status: 'One versioned contract. Retained operations stay observable through the current API; requests this contract does not accept receive a typed refusal rather than a second dialect.' };

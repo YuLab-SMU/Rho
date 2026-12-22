@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 330556,
-    "sha256": "1df623caca88426cd8a83db9a9e61ca879ff8a65e2125f6415d0e51d1a618bed"
+    "bytes": 344734,
+    "sha256": "15e398adf8124d744febd6c2b56773e7535f3f80406a67c2e00b0497de35fc8d"
   },
   "operations": {
     "action.cancel": {
@@ -772,10 +772,10 @@
       "sha256": "e71d8f30ca6bdba1cf8fa3fd815c7d0b82ff662a595dea5927f72089a426a9f6"
     },
     "observation.snapshot": {
-      "summary": "observation.snapshot",
+      "summary": "Read the full project. With knownCatalogDigest, a matching catalog can be reused (refresh=workspace). Also supply activityAfter to accept an activity-only update when the retained interval contains only document reads. Set includeHost to check the Host on such an update. Omit both after a gap.",
       "path": "operations/observation.snapshot.json",
-      "bytes": 18423,
-      "sha256": "f38300fcb8b4259bd71f085c7ff81b0deaffbf7ce68c0bb0749dd74ab5d53037"
+      "bytes": 9778,
+      "sha256": "cc7cdc687224ac4df428b8b57235e6b8b23777eeacdaf5b5b965cbbaaaa8f6eb"
     },
     "project.create": {
       "summary": "project.create",
@@ -796,10 +796,10 @@
       "sha256": "00708916cc42b03becbc7eae32892b8bddc939589e7488ac6362eb1ba7bfed91"
     },
     "project.entries": {
-      "summary": "List one level of a folder in this project: ordinary files and folders, bounded and confined to that folder, excluding owner state. At the project root, attached external source folders appear as @<sourceId> entries alongside projectRoot and sources metadata, and descend like any other folder. Listing reads no file contents and starts no runtime.",
+      "summary": "Browsers can request overview=true without a path to list visible files across up to 48 folders and 5 levels, stopping at 4000 files. The total then counts returned files and truncated marks partial results. Otherwise list one level of a folder in this project: ordinary files and folders, bounded and confined to that folder, excluding owner state. At the project root, attached external source folders appear as @<sourceId> entries alongside projectRoot and sources metadata, and descend like any other folder. Listing reads no file contents and starts no runtime.",
       "path": "operations/project.entries.json",
-      "bytes": 2403,
-      "sha256": "f8d965f930a6160cf4d157243e7b55199a7d541645d9581bbc9e297e0f6b5815"
+      "bytes": 2676,
+      "sha256": "07d73db2b0f829ad2528b18f767e9f9e00a926983f72f93349148cbaa25f9e26"
     },
     "project.graph.read": {
       "summary": "Person at this machine only: read the unified server-computed work graph projection across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.",

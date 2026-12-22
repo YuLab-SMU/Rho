@@ -1,3 +1,5 @@
+import { walkProjectFiles } from './project-walk.js';
+import { catalogDigest, onlyReadActivity } from './snapshot-refresh.js';
 import { recoverableProjects } from './project-format.js';
 import { Shutdown } from './shutdown.js';
 import { Extensions, extensionLimits } from './extensions.js';
@@ -941,7 +943,16 @@ export class RhoService {
       }
       let value;
       try {
-        if (projectId && method === 'visual.session.sync') {
+        if (request.method === 'project.entries' && request.body.overview && principal.kind === 'browser') {
+          requireThat(!request.body.path, 'invalid', 'The file overview starts at the project root.');
+          // One HTTP response, still one confined observation per folder. Let
+          // edits interleave, recheck access each time and stop on disconnect.
+          value = await walkProjectFiles(folder => this.serial(projectId, async () => {
+            requireThat(!res.destroyed, 'unavailable', 'The browser stopped reading the file list.');
+            return await this.dispatch({ method: 'project.entries', body: { projectId, ...(folder ? { path: folder } : {}) } },
+              principal, contractRef) as Awaited<ReturnType<typeof handleProjectEntries>>;
+          }));
+        } else if (projectId && method === 'visual.session.sync') {
           // High-frequency local browser viewport heartbeat: bypass project lock and avoid activity noise.
           value = await this.dispatch(request, principal, contractRef);
         } else if (projectId && (method.startsWith('kernel.') || method.startsWith('console.terminal.') || method === 'extension.call' || method === 'capture.export' || method === 'visual.read')) {
@@ -1050,8 +1061,7 @@ export class RhoService {
   }
   // The Agent sessions with access to this project, as a person needs them: which session,
   // what it may call, its latest recorded call, and whether its access has ended.
-  private async agentSummaries(p: Project) {
-    const activity = await this.projectActivity(p);
+  private agentSummaries(p: Project, activity: Awaited<ReturnType<RhoService['projectActivity']>>) {
     return this.state.principals.filter(x => x.projectId === p.id && x.kind !== 'browser' && x.id !== 'operator').map(x => {
       const last = activity.entries.filter((e: any) => e.principal === x.id).at(-1);
       return { principal: x.id, label: x.label ?? null, profile: x.profile ?? null, methods: x.methods, expiresAt: x.expiresAt ?? null, ended: !!x.expiresAt && Date.parse(x.expiresAt) <= Date.now(), conversationId: x.conversationId ?? null, client: x.client ?? null, added: x.added ?? null,
@@ -1282,6 +1292,7 @@ export class RhoService {
       }, b);
     }
     if (method === 'project.entries') {
+      requireThat(!b.overview, 'scope', 'The file overview is a browser observation.');
       return handleProjectEntries(p, b, this.config.nativeFolders?.maxEntries ?? 500);
     }
     if (method === 'project.paths') {
@@ -1697,7 +1708,11 @@ export class RhoService {
       return page;
     }
     if (method === 'data.plot') return owners.need('charts').plot(b.resource, b.x, b.y, b.maxPoints, b.keyColumn);
-    if (method === 'data.compare') return owners.need('tables').compare(b.left, b.right, b.options);
+    if (method === 'data.compare') {
+      const compared = await owners.need('tables').compare(b.left, b.right, b.options);
+      await this.emit(p, 'resource.changed', compared.id);
+      return compared;
+    }
     if (['composition.apply', 'composition.undo', 'composition.delete', 'view.protection.set'].includes(method)) {
       if (method === 'composition.delete' && (await routing.read())?.compositionId === b.compositionId) {
         const retained = await workspace.read(b.compositionId);
@@ -1802,7 +1817,7 @@ export class RhoService {
         } : undefined;
       if (method === 'document.open') {
         result = await d.open(b.path, principal.id, b.server, serverIO);
-        if (b.server) await this.emit(p, 'document.changed', result.id);
+        if (b.server || principal.id.startsWith('agent:')) await this.emit(p, 'document.changed', result.id);
       }
       if (method === 'document.read') {
         result = await d.read(b.documentId);
@@ -1891,11 +1906,22 @@ export class RhoService {
       const result = await owners.need('agent').readContext(b.contextId, principal.id); await this.emit(p, 'context.changed', result.contextId, principal.id); if (result.principal !== principal.id) await this.emit(p, 'context.changed', result.contextId, result.principal); return result;
     }
     if (method === 'observation.snapshot') {
+      // Pin the resume point before gathering facts. Concurrent changes stay
+      // eligible for replay even when this request observes only part of them.
+      const log = await this.events(p);
+      const catalog = await capabilities.catalog(principal);
+      const fingerprint = catalogDigest(catalog);
+      const reuse = b.knownCatalogDigest === fingerprint;
+      const activity = await this.projectActivity(p);
+      const common = { cursor: log.cursor, catalogDigest: fingerprint, activity, agents: this.agentSummaries(p, activity) };
+      if (reuse && b.activityAfter !== undefined && onlyReadActivity(log, b.activityAfter)) {
+        return { ...common, refresh: 'activity', ...(b.includeHost ? { host: await this.bridge.capability(p.root) } : {}) };
+      }
       const issues: string[] = [];
       const operations = (await requests.list(principal, issues)).map(publicOperation);
       const resources = (await owners.retainedResources(issues)).map(publicResource);
-      return { project: p, catalog: await capabilities.catalog(principal), documents: await owners.documentSummaries(),
-        operations, resources, ...(issues.length ? { observationIssues: [...new Set(issues)] } : {}), compositions: await workspace.compositions(), feedback: await routing.feedbackConfiguration().then(async configuration => { const route = await routing.read(); return configuration ? { taskId: route.taskId, compositionId: route.compositionId, taskVersion: route.version, targetBindingId: route.feedbackOwnerBindingId, draftDocumentId: configuration.draftDocumentId, relatedDocumentId: configuration.relatedDocumentId } : null; }), presentation: await routing.read().then(async route => route ? { taskId: route.taskId, pending: (await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).state()).pending ?? null, witnesses: await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).witnesses() } : null), interactions: await interactions.list(principal.id), taskMap: await new TaskMap(p, this.config.taskMap).read(), annotations: await owners.retainedAnnotations(), previews: await owners.agent?.activePreviews() ?? [], contexts: await owners.agent?.contextStates(principal.id) ?? [], activity: await this.projectActivity(p), agents: await this.agentSummaries(p), conversations: principal.id === localBrowserId ? await this.conversations.list(p) : [], selection: await readJson(path.join(await this.dataDir(p), 'selection.json'), null), bindings: (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).filter(x => x.principal === principal.id), cursor: (await this.events(p)).cursor, host: await this.bridge.capability(p.root), limits: { ...serviceLimits, ...requestLimits, conversations:this.conversations.limits,evidence:{...evidenceExportLimits,...this.config.evidence}, documents: owners.documents?.limits ?? {}, r: this.plugins.optional('r') ? { ...this.plugins.need('r').executionLimits, ...this.config.r } : {}, resources: { ...owners.files?.limits, ...owners.tables?.limits, ...owners.charts?.limits }, ...Object.fromEntries(Object.entries(this.config).filter(([, v]) => typeof v === 'number')) } };
+      return { ...common, project: p, ...(reuse ? { refresh: 'workspace' } : { catalog }), documents: await owners.documentSummaries(),
+        operations, resources, ...(issues.length ? { observationIssues: [...new Set(issues)] } : {}), compositions: await workspace.compositions(), feedback: await routing.feedbackConfiguration().then(async configuration => { const route = await routing.read(); return configuration ? { taskId: route.taskId, compositionId: route.compositionId, taskVersion: route.version, targetBindingId: route.feedbackOwnerBindingId, draftDocumentId: configuration.draftDocumentId, relatedDocumentId: configuration.relatedDocumentId } : null; }), presentation: await routing.read().then(async route => route ? { taskId: route.taskId, pending: (await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).state()).pending ?? null, witnesses: await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).witnesses() } : null), interactions: await interactions.list(principal.id), taskMap: await new TaskMap(p, this.config.taskMap).read(), annotations: await owners.retainedAnnotations(), previews: await owners.agent?.activePreviews() ?? [], contexts: await owners.agent?.contextStates(principal.id) ?? [], conversations: principal.id === localBrowserId ? await this.conversations.list(p) : [], selection: await readJson(path.join(await this.dataDir(p), 'selection.json'), null), bindings: (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).filter(x => x.principal === principal.id), host: await this.bridge.capability(p.root), limits: { ...serviceLimits, ...requestLimits, conversations:this.conversations.limits,evidence:{...evidenceExportLimits,...this.config.evidence}, documents: owners.documents?.limits ?? {}, r: this.plugins.optional('r') ? { ...this.plugins.need('r').executionLimits, ...this.config.r } : {}, resources: { ...owners.files?.limits, ...owners.tables?.limits, ...owners.charts?.limits }, ...Object.fromEntries(Object.entries(this.config).filter(([, v]) => typeof v === 'number')) } };
     }
     throw new Fault('unavailable', 'This catalog operation has not been installed.', { operation: method });
   }

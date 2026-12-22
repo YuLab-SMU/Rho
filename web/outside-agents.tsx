@@ -23,7 +23,7 @@ export function OutsideAgents({ client, snapshot, onOpened }: { client: BrowserC
     let live = true;
     client.call('project.work.read', { projectId: project.id }).then(work => { if (live) setExternal(work.sessions.filter(s => s.source === 'external-acp')); }, () => { if (live) setExternal([]); });
     return () => { live = false; };
-  }, [client, project.id, snapshot.cursor]);
+  }, [client, project.id, snapshot.externalCursor ?? snapshot.cursor]);
   async function copy() {
     if (!instructions) return;
     try { await navigator.clipboard.writeText(instructions.prompt); setCopied(true); setProblem(''); }

@@ -1150,12 +1150,103 @@ export type RhoSharedBranches = {
   sources: RhoSharedSources2;
 }[];
 /**
+ * @maxItems 64
+ *
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedAgents".
+ */
+export type RhoSharedAgents = {
+  added?: RhoSharedAdded | null;
+  client?: null | RhoSharedSchema5;
+  conversationId?: string | null;
+  ended: boolean;
+  expiresAt: string | null;
+  label: string | null;
+  last: null | {
+    at: string;
+    method: string;
+    operationId?: string;
+    outcome: 'returned' | 'rejected';
+  };
+  methods: string[];
+  principal: string;
+  profile: string | null;
+}[];
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedBindings3".
+ */
+export type RhoSharedBindings3 = {
+  adapter: 'claude-code-mcp';
+  at: string;
+  attachment?: {
+    adapterRegistrationId: string;
+    role: 'business' | 'presentation';
+    taskId: string;
+    transportCapabilities: {};
+  };
+  externalSessionId: string;
+  id: string;
+  principal: string;
+  projectId: string;
+  status: 'connected' | 'disconnected';
+}[];
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedCompositions".
+ */
+export type RhoSharedCompositions = RhoSharedReadOutput[];
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedDocuments".
+ */
+export type RhoSharedDocuments = {
+  acknowledgedAt: string;
+  author: string;
+  bytes?: number;
+  dirty: boolean;
+  diskDigest: string | null;
+  id: string;
+  path: string;
+  revision?: number;
+  version: number;
+}[];
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedFeedback".
+ */
+export type RhoSharedFeedback = {
+  compositionId: string;
+  draftDocumentId: string | null;
+  relatedDocumentId: string | null;
+  targetBindingId: string | null;
+  taskId: string;
+  taskVersion: number;
+} | null;
+/**
  * @maxItems 128
  *
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedInteractions".
  */
 export type RhoSharedInteractions = RhoSharedReadOutput2[];
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedPresentation3".
+ */
+export type RhoSharedPresentation3 = {
+  pending?: {
+    at: string;
+    reason: string;
+    resource: RhoSharedResource;
+    sourceEventId: string;
+  } | null;
+  taskId: string;
+  /**
+   * @maxItems 32
+   */
+  witnesses: RhoSharedWitnesseItem[];
+} | null;
 /**
  * @maxItems 32
  *
@@ -1167,6 +1258,11 @@ export type RhoSharedSources3 = {
   name: string;
   root: string;
 }[];
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedSelection".
+ */
+export type RhoSharedSelection = RhoSharedSelection2 | null;
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedFocus".
@@ -1428,6 +1524,110 @@ export type ExtensionMarketChangeInput =
       action: 'refresh' | 'remove';
       expectedRevision: number;
       id: string;
+    };
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "ObservationSnapshotOutput".
+ */
+export type ObservationSnapshotOutput =
+  | {
+      activity: RhoSharedActivity;
+      agents?: RhoSharedAgents;
+      /**
+       * @maxItems 128
+       */
+      annotations: {
+        [k: string]: unknown;
+      }[];
+      bindings: RhoSharedBindings3;
+      catalog: {
+        actions: RhoSharedActions;
+        agent?: {};
+        capabilities?: string[];
+        components: RhoSharedComponents;
+        configuration: RhoSharedConfiguration;
+        operations: RhoSharedOperations;
+        plugins: RhoSharedPlugins;
+        skills?: RhoSharedSkills;
+        unavailableActions?: RhoSharedUnavailableActions;
+        version: string;
+      };
+      catalogDigest?: string;
+      compositions: RhoSharedCompositions;
+      /**
+       * @maxItems 128
+       */
+      contexts: {
+        [k: string]: unknown;
+      }[];
+      conversations?: RhoSharedConversations;
+      cursor: number;
+      documents: RhoSharedDocuments;
+      feedback: RhoSharedFeedback;
+      host: RhoSharedCli;
+      interactions: RhoSharedInteractions;
+      limits: RhoSharedLimits;
+      observationIssues?: string[];
+      operations: RhoSharedListOutput;
+      presentation: RhoSharedPresentation3;
+      /**
+       * @maxItems 32
+       */
+      previews?: {
+        [k: string]: unknown;
+      }[];
+      project: RhoSharedProject;
+      resources: RhoSharedResources2;
+      selection: RhoSharedSelection;
+      taskMap: RhoSharedTaskMap;
+    }
+  | {
+      activity: RhoSharedActivity;
+      agents?: RhoSharedAgents;
+      /**
+       * @maxItems 128
+       */
+      annotations: {
+        [k: string]: unknown;
+      }[];
+      bindings: RhoSharedBindings3;
+      catalogDigest: string;
+      compositions: RhoSharedCompositions;
+      /**
+       * @maxItems 128
+       */
+      contexts: {
+        [k: string]: unknown;
+      }[];
+      conversations?: RhoSharedConversations;
+      cursor: number;
+      documents: RhoSharedDocuments;
+      feedback: RhoSharedFeedback;
+      host: RhoSharedCli;
+      interactions: RhoSharedInteractions;
+      limits: RhoSharedLimits;
+      observationIssues?: string[];
+      operations: RhoSharedListOutput;
+      presentation: RhoSharedPresentation3;
+      /**
+       * @maxItems 32
+       */
+      previews?: {
+        [k: string]: unknown;
+      }[];
+      project: RhoSharedProject;
+      refresh: 'workspace';
+      resources: RhoSharedResources2;
+      selection: RhoSharedSelection;
+      taskMap: RhoSharedTaskMap;
+    }
+  | {
+      activity: RhoSharedActivity;
+      agents: RhoSharedAgents;
+      catalogDigest: string;
+      cursor: number;
+      host?: RhoSharedCli;
+      refresh: 'activity';
     };
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -3454,6 +3654,18 @@ export interface RhoSharedChangeItem {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedActivity".
+ */
+export interface RhoSharedActivity {
+  cursor: number;
+  /**
+   * @maxItems 256
+   */
+  entries: RhoSharedEntrieItem[];
+  retainedFrom: number;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedAdded".
  */
 export interface RhoSharedAdded {
@@ -3461,6 +3673,17 @@ export interface RhoSharedAdded {
   at: string;
   name: string;
   scope: 'folder' | 'user';
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedLimits".
+ */
+export interface RhoSharedLimits {
+  [k: string]:
+    | number
+    | {
+        [k: string]: number;
+      };
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -3473,9 +3696,24 @@ export interface RhoSharedCreation {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
- * via the `definition` "RhoSharedSelection".
+ * via the `definition` "RhoSharedProject".
  */
-export interface RhoSharedSelection {
+export interface RhoSharedProject {
+  creation?: RhoSharedCreation;
+  id: string;
+  name?: string;
+  nativeSelected?: boolean;
+  openedAt: string;
+  root: string;
+  sources?: RhoSharedSources3;
+  visibilityRoot?: string;
+  workspace?: boolean;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedSelection2".
+ */
+export interface RhoSharedSelection2 {
   at: string;
   entities: string[];
   namespace?: string;
@@ -3483,16 +3721,16 @@ export interface RhoSharedSelection {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
- * via the `definition` "RhoSharedLimits".
+ * via the `definition` "RhoSharedLimits2".
  */
-export interface RhoSharedLimits {
+export interface RhoSharedLimits2 {
   agentFormIntervalMs: number;
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
- * via the `definition` "RhoSharedPresentation3".
+ * via the `definition` "RhoSharedPresentation4".
  */
-export interface RhoSharedPresentation3 {
+export interface RhoSharedPresentation4 {
   [k: string]: {
     at: string;
     author: string;
@@ -3538,6 +3776,29 @@ export interface RhoSharedKinds {
 export interface RhoSharedVocabulary {
   kinds: RhoSharedKinds;
   states: RhoSharedKinds;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedTaskMap".
+ */
+export interface RhoSharedTaskMap {
+  compositionId: string | null;
+  focus: RhoSharedFocus;
+  format: 'rho.task-map/1';
+  items: RhoSharedItems;
+  lastAgentFormAt: string | null;
+  limits?: RhoSharedLimits2;
+  /**
+   * @maxItems 256
+   */
+  next: string[];
+  presentation: RhoSharedPresentation4;
+  question: string | null;
+  receipts: RhoSharedReceipts2;
+  retainedFromVersion: number;
+  suggestions: RhoSharedSuggestions;
+  version: number;
+  vocabulary: RhoSharedVocabulary;
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -3667,12 +3928,12 @@ export interface RhoSharedDeclareOutput {
   format: 'rho.task-map/1';
   items: RhoSharedItems;
   lastAgentFormAt: string | null;
-  limits?: RhoSharedLimits;
+  limits?: RhoSharedLimits2;
   /**
    * @maxItems 256
    */
   next: string[];
-  presentation: RhoSharedPresentation3;
+  presentation: RhoSharedPresentation4;
   question: string | null;
   receipt?: {
     at: string;
@@ -6354,160 +6615,13 @@ export interface ObjectReadOutput {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
- * via the `definition` "ObservationSnapshotOutput".
+ * via the `definition` "ObservationSnapshotInput".
  */
-export interface ObservationSnapshotOutput {
-  activity: {
-    cursor: number;
-    /**
-     * @maxItems 256
-     */
-    entries: RhoSharedEntrieItem[];
-    retainedFrom: number;
-  };
-  /**
-   * @maxItems 64
-   */
-  agents?: {
-    added?: RhoSharedAdded | null;
-    client?: null | RhoSharedSchema5;
-    conversationId?: string | null;
-    ended: boolean;
-    expiresAt: string | null;
-    label: string | null;
-    last: null | {
-      at: string;
-      method: string;
-      operationId?: string;
-      outcome: 'returned' | 'rejected';
-    };
-    methods: string[];
-    principal: string;
-    profile: string | null;
-  }[];
-  /**
-   * @maxItems 128
-   */
-  annotations: {
-    [k: string]: unknown;
-  }[];
-  bindings: {
-    adapter: 'claude-code-mcp';
-    at: string;
-    attachment?: {
-      adapterRegistrationId: string;
-      role: 'business' | 'presentation';
-      taskId: string;
-      transportCapabilities: {};
-    };
-    externalSessionId: string;
-    id: string;
-    principal: string;
-    projectId: string;
-    status: 'connected' | 'disconnected';
-  }[];
-  catalog: {
-    actions: RhoSharedActions;
-    agent?: {};
-    capabilities?: string[];
-    components: RhoSharedComponents;
-    configuration: RhoSharedConfiguration;
-    operations: RhoSharedOperations;
-    plugins: RhoSharedPlugins;
-    skills?: RhoSharedSkills;
-    unavailableActions?: RhoSharedUnavailableActions;
-    version: string;
-  };
-  compositions: RhoSharedReadOutput[];
-  /**
-   * @maxItems 128
-   */
-  contexts: {
-    [k: string]: unknown;
-  }[];
-  conversations?: RhoSharedConversations;
-  cursor: number;
-  documents: {
-    acknowledgedAt: string;
-    author: string;
-    bytes?: number;
-    dirty: boolean;
-    diskDigest: string | null;
-    id: string;
-    path: string;
-    revision?: number;
-    version: number;
-  }[];
-  feedback: {
-    compositionId: string;
-    draftDocumentId: string | null;
-    relatedDocumentId: string | null;
-    targetBindingId: string | null;
-    taskId: string;
-    taskVersion: number;
-  } | null;
-  host: RhoSharedCli;
-  interactions: RhoSharedInteractions;
-  limits: {
-    [k: string]:
-      | number
-      | {
-          [k: string]: number;
-        };
-  };
-  observationIssues?: string[];
-  operations: RhoSharedListOutput;
-  presentation: {
-    pending?: {
-      at: string;
-      reason: string;
-      resource: RhoSharedResource;
-      sourceEventId: string;
-    } | null;
-    taskId: string;
-    /**
-     * @maxItems 32
-     */
-    witnesses: RhoSharedWitnesseItem[];
-  } | null;
-  /**
-   * @maxItems 32
-   */
-  previews?: {
-    [k: string]: unknown;
-  }[];
-  project: {
-    creation?: RhoSharedCreation;
-    id: string;
-    name?: string;
-    nativeSelected?: boolean;
-    openedAt: string;
-    root: string;
-    sources?: RhoSharedSources3;
-    visibilityRoot?: string;
-    workspace?: boolean;
-  };
-  resources: RhoSharedResources2;
-  selection: RhoSharedSelection | null;
-  taskMap: {
-    compositionId: string | null;
-    focus: RhoSharedFocus;
-    format: 'rho.task-map/1';
-    items: RhoSharedItems;
-    lastAgentFormAt: string | null;
-    limits?: RhoSharedLimits;
-    /**
-     * @maxItems 256
-     */
-    next: string[];
-    presentation: RhoSharedPresentation3;
-    question: string | null;
-    receipts: RhoSharedReceipts2;
-    retainedFromVersion: number;
-    suggestions: RhoSharedSuggestions;
-    version: number;
-    vocabulary: RhoSharedVocabulary;
-  };
+export interface ObservationSnapshotInput {
+  activityAfter?: number;
+  includeHost?: boolean;
+  knownCatalogDigest?: string;
+  projectId: string;
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -6570,6 +6684,7 @@ export interface ProjectDoctorOutput {
  * via the `definition` "ProjectEntriesInput".
  */
 export interface ProjectEntriesInput {
+  overview?: boolean;
   path?: string;
   projectId: string;
 }
@@ -7988,7 +8103,6 @@ export type MediaDescribeInput = RhoSharedDescribeInput;
 export type NotesBranchesInput = RhoSharedListInput;
 export type NotesMergeOutput = RhoSharedDecision;
 export type ObjectReadInput = RhoSharedDescribeInput;
-export type ObservationSnapshotInput = RhoSharedListInput;
 export type ProjectCreateOutput = RhoSharedCreateOutput2;
 export type ProjectCreateWorkspaceOutput = RhoSharedCreateOutput2;
 export type ProjectGraphReadInput = RhoSharedListInput;
@@ -8003,7 +8117,7 @@ export type ProjectTableSnapshotOutput = RhoSharedResource2;
 export type RequirementsPrepareOutput = RhoSharedRun;
 export type ResourceListOutput = RhoSharedCheckOutput;
 export type ResourceRegisterOutput = RhoSharedResource2;
-export type SelectionSetOutput = RhoSharedSelection;
+export type SelectionSetOutput = RhoSharedSelection2;
 export type SessionInstructionsInput = RhoSharedListInput;
 export type SkillListInput = RhoSharedListInput;
 export type SkillReadOutput = RhoSharedListOutputItem;

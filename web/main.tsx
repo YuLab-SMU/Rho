@@ -374,7 +374,17 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
           observed = true;
           setProjectLoadError('');
           // Each Agent with access carries the name the page shows for it, so every view names it alike.
-          setSnapshot(value.agents ? { ...value, agents: value.agents.map(a => ({ ...a, name: agentDisplayName(a.label ?? 'Agent') })) } : value); setProject(value.project); setProjects(list => list.map(p => p.id === value.project.id ? value.project : p)); live();
+          const agents = value.agents?.map(a => ({ ...a, name: agentDisplayName(a.label ?? 'Agent') }));
+          // Only the activity feed and, at a slower cadence, external
+          // observations advance during a burst of document reads.
+          if (value.workspaceCursor !== undefined) {
+            setSnapshot({ ...value, agents, cursor: value.workspaceCursor });
+          } else {
+            setSnapshot({ ...value, agents });
+            setProject(value.project);
+            setProjects(list => list.map(p => p.id === value.project.id ? value.project : p));
+          }
+          live();
         }
       } catch (e) {
         if (abort.signal.aborted) return;
@@ -828,7 +838,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     setReplay(r => ({ ...r, at: null, playing: false }));
   }, [shownProcess]);
   const files = useProjectFiles(client, project && screen !== 'home' ? project.id : undefined, snapshot?.cursor,
-    !!shownProcess && !!snapshot?.conversations?.some(c => c.conversationId === shownProcess && c.state === 'running'));
+    !!shownProcess && !!snapshot?.conversations?.some(c => c.conversationId === shownProcess && c.state === 'running'), snapshot?.activity.cursor);
   // The live sessions' values have a place in Sources wherever this tab may read the sessions.
   const readsValues = !!snapshot?.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
   const values = useLiveValues(client, project && screen !== 'home' ? project.id : undefined, snapshot?.cursor, readsValues);

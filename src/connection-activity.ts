@@ -403,6 +403,8 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
   const externalGrants = (options.agents ?? []).filter(a => !a.conversationId);
   const externalSessions = (options.externalSessions ?? []).filter(s => !s.conversationId);
   const activityEntries = options.activity ?? [];
+  const lastByPrincipal = new Map(activityEntries.map(entry => [entry.principal, entry]));
+  const latestCall = new Map<string, SnapshotActivityEntry>();
 
   const docsById = new Map<string, string>();
   for (const doc of options.documents ?? []) {
@@ -522,6 +524,11 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
       acc.lastAtMs = lastMs;
       acc.lastAt = grant.last.at;
       acc.lastMethod = grant.last.method;
+      const latest = lastByPrincipal.get(grant.principal);
+      latestCall.delete(acc.key);
+      if (latest && latest.at === grant.last.at && latest.method === grant.last.method && latest.outcome === grant.last.outcome) {
+        latestCall.set(acc.key, latest);
+      }
       acc.detail = grant.last.outcome === 'rejected'
         ? `Refused · ${describeRhoMethod(grant.last.method)}`
         : describeRhoMethod(grant.last.method);
@@ -581,12 +588,11 @@ export function buildConnectSummary(options: ConnectSummaryOptions): ConnectSumm
     }
     const acc = groups.get(meta.key);
     if (acc) {
-      // Enrich the Agent's latest detail/target from the matching activity entry.
-      if (!acc.lastTarget && target && (!acc.lastMethod || acc.lastMethod === entry.method)) {
+      // A failed call may have no recorded target. Never substitute an
+      // earlier call to the same method, even within the same millisecond.
+      if (latestCall.get(meta.key) === entry && target) {
         acc.lastTarget = target;
-        if (acc.lastMethod === entry.method) {
-          acc.detail = entry.outcome === 'rejected' ? `Refused · ${label}` : label;
-        }
+        acc.detail = entry.outcome === 'rejected' ? `Refused · ${label}` : label;
       }
       if (target?.path) {
         let seen = seenFilesByAgent.get(meta.key);

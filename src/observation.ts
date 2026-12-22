@@ -1,7 +1,17 @@
 // Transport-only reconciliation: no Node filesystem, connection file or DOM.
+import type { RhoInput, RhoOutput } from './contracts/contract.generated.js';
+
+// Only an explicit catalog digest opts a caller into partial responses.
+export type FullSnapshotInput = RhoInput<'observation.snapshot'> & { knownCatalogDigest?: never };
+export type FullSnapshot = Extract<RhoOutput<'observation.snapshot'>, { catalog: unknown }>;
+// Local refresh hints are independent of the observation resume point and
+// must never be sent as resource versions.
+export type WorkspaceSnapshot = FullSnapshot & { workspaceCursor?: number; externalCursor?: number };
+
+type ObservationEvent = { cursor?: number; type: string; subject?: string };
 export interface ObservationTransport<T extends { cursor: number }> {
-  snapshot(signal?: AbortSignal): Promise<T>;
-  events(after: number, signal?: AbortSignal): AsyncIterable<{ cursor?: number; type: string }>;
+  snapshot(signal?: AbortSignal, previous?: T, event?: ObservationEvent): Promise<T>;
+  events(after: number, signal?: AbortSignal): AsyncIterable<ObservationEvent>;
 }
 export const observationLimits = { maxReconnects: 8, reconnectDelayMs: 250, maxBufferedEventBytes: 65536 };
 export class ObservationClient<T extends { cursor: number }> {
@@ -19,7 +29,7 @@ export class ObservationClient<T extends { cursor: number }> {
           if (signal?.aborted) return;
           if (event.type === 'gap') break;
           if (event.cursor !== undefined && event.cursor <= snapshot.cursor) continue;
-          snapshot = await this.transport.snapshot(signal); yield snapshot;
+          snapshot = await this.transport.snapshot(signal, snapshot, event); yield snapshot;
         }
       } catch (error: any) {
         if (signal?.aborted) return;
@@ -30,16 +40,57 @@ export class ObservationClient<T extends { cursor: number }> {
     }
   }
 }
-export function httpObservation(url: string, token: string | undefined, projectId: string, maxBufferedEventBytes = observationLimits.maxBufferedEventBytes, fetcher: typeof fetch = fetch): ObservationTransport<any> {
+// Read bursts share a trailing observation. Cancellation releases the timer
+// when the view closes, including while the service is unreachable.
+function waitForRead(ms: number, signal?: AbortSignal) {
+  return new Promise<void>(resolve => {
+    function done() { clearTimeout(timer); signal?.removeEventListener('abort', done); resolve(); }
+    const timer = setTimeout(done, ms);
+    signal?.addEventListener('abort', done, { once: true });
+  });
+}
+
+export function httpObservation(url: string, token: string | undefined, projectId: string, maxBufferedEventBytes = observationLimits.maxBufferedEventBytes, fetcher: typeof fetch = fetch): ObservationTransport<WorkspaceSnapshot> {
   // A tab opened on this machine is authorized by the same-origin request itself; only an
   // explicitly narrowed link carries a credential.
   const headers: Record<string, string> = token ? { authorization: 'Bearer ' + token } : {};
+  let nextRead = 0, nextExternal = 0;
   return {
-    async snapshot(signal) {
-      const response = await fetcher(new URL('/api/v2/observation.snapshot', url), { method: 'POST', credentials: 'omit', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ projectId }), signal });
+    async snapshot(signal, previous, event) {
+      const knownCatalogDigest = previous?.catalogDigest;
+      let activityAfter: number | undefined, includeHost: true | undefined;
+      if (knownCatalogDigest && event?.type === 'activity.changed' && event.subject === 'document.read') {
+        const wait = nextRead - performance.now();
+        if (wait > 0) await waitForRead(wait, signal);
+        signal?.throwIfAborted();
+        const now = performance.now();
+        nextRead = now + 1000;
+        // Keep observing external files and native state during long bursts.
+        activityAfter = previous.cursor;
+        if (now >= nextExternal) includeHost = true;
+      }
+      const response = await fetcher(new URL('/api/v2/observation.snapshot', url), { method: 'POST', credentials: 'omit', headers: { ...headers, 'content-type': 'application/json' }, body: JSON.stringify({ projectId, knownCatalogDigest, activityAfter, includeHost }), signal });
       const envelope: any = await response.json();
       if (!envelope.ok) throw Object.assign(new Error(envelope.error.message), { kind: envelope.error.kind, fatal: ['unauthorized', 'scope', 'origin'].includes(envelope.error.kind) });
-      return envelope.value;
+      const value: RhoOutput<'observation.snapshot'> = envelope.value;
+      if ('refresh' in value) {
+        if (!previous || !knownCatalogDigest || value.catalogDigest !== knownCatalogDigest) throw new Error('Observation catalog changed. Resnapshot required.');
+        if (value.refresh === 'activity') {
+          if (activityAfter === undefined || value.cursor <= activityAfter) throw new Error('Invalid activity interval. Resnapshot required.');
+          if (value.host) nextExternal = performance.now() + 5000;
+          return {
+            ...previous, cursor: value.cursor, agents: value.agents, activity: value.activity,
+            workspaceCursor: previous.workspaceCursor ?? previous.cursor,
+            externalCursor: value.host ? value.cursor : previous.externalCursor ?? previous.cursor,
+            host: value.host ?? previous.host,
+          };
+        }
+        const { refresh, ...workspace } = value;
+        nextExternal = performance.now() + 5000;
+        return { ...workspace, catalog: previous.catalog };
+      }
+      nextExternal = performance.now() + 5000;
+      return value;
     },
     async *events(after, signal) {
       const response = await fetcher(new URL('/api/v2/events?' + new URLSearchParams({ projectId, after: String(after) }), url), { headers, credentials: 'omit', signal });

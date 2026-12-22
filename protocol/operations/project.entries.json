@@ -3,6 +3,9 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
+      "overview": {
+        "type": "boolean"
+      },
       "path": {
         "maxLength": 1024,
         "minLength": 1,
@@ -97,5 +100,5 @@
     ],
     "type": "object"
   },
-  "description": "List one level of a folder in this project: ordinary files and folders, bounded and confined to that folder, excluding owner state. At the project root, attached external source folders appear as @<sourceId> entries alongside projectRoot and sources metadata, and descend like any other folder. Listing reads no file contents and starts no runtime."
+  "description": "Browsers can request overview=true without a path to list visible files across up to 48 folders and 5 levels, stopping at 4000 files. The total then counts returned files and truncated marks partial results. Otherwise list one level of a folder in this project: ordinary files and folders, bounded and confined to that folder, excluding owner state. At the project root, attached external source folders appear as @<sourceId> entries alongside projectRoot and sources metadata, and descend like any other folder. Listing reads no file contents and starts no runtime."
 }
