@@ -639,3 +639,64 @@ unanswered tool calls `unknown`. It now does that as the Agent driver
 finishes, preserving the outcomes it already received. The held capture
 test passed, as did the original test. The five conversation, continuity,
 presentation and evidence suites passed all 33 tests on Windows.
+
+## First Windows install
+
+On 2026-12-22 we checked [#114](https://github.com/YuLab-SMU/Rho/issues/114)
+on Windows 11 x64 build 26200.9550 with Node 22.23.4 and npm 10.9.9. The
+public Markdown already specified `codex-acp` and `--agent codex`. Its
+Windows steps used the earlier projects and state directories. The hosted
+Skill mentioned npm and PATH but lacked a PowerShell check. The equivalent
+HTML setup URL returned 404.
+
+The local npm cache initially reported 0.5.9. A fresh cache and the npm
+registry agreed on 0.5.32. We checked the registry tarball against its
+published integrity value and installed it offline in a disposable global
+prefix containing spaces and Chinese characters. These tests used isolated
+profiles on this machine. We did not change the desktop user's PATH, home,
+client settings or existing services.
+
+### Check each stage
+
+- In PowerShell 5.1 and 7.7 the [preflight](../../SETUP.md#before-installing)
+  stopped with Node alone. Both shells distinguished an absent PATH entry,
+  a working PATH and an older launcher ahead of the intended one. With no
+  prefix on PATH the package and launcher existed and the absolute path
+  printed 0.5.32. We kept that installation.
+- With an invalid `CODEX_HOME`, `codex --version` succeeded and
+  `codex mcp list` failed. Restoring the test home fixed the listing.
+  We used a file in place of a directory to cause the failure. We did not
+  reproduce the reporter's exact home resolution error.
+- Without R, the background service answered HTTP 200 from a new shell.
+  Chrome 159 opened the example with Codex selected. We followed the
+  printed URL instead of asking the launcher to open the default browser.
+- Both clients' default Skill installations matched the two generated
+  files. The CLI returned the install reference. A separate full copy
+  matched all 18 shipped files.
+- Codex Desktop's bundled CLI 0.179.0 loaded the test profile's registration
+  in a new ephemeral read-only app-server thread. It discovered seven Rho
+  tools. `rho_index` returned 14 groups and the project ID seen in Chrome.
+  Checking the running service kept its PID. After an orderly stop and a
+  restart with both original folders, another fresh thread got the same
+  scope without a new grant. This exercised the Desktop binary through
+  its protocol. We did not change the running Desktop window's profile.
+
+![The installed example opens with Codex selected](../assets/windows/codex-install.png)
+
+A separate plain profile started the Claude Code backend with the default
+state folder. Both shells located the private connection file through
+`status.state`. Claude Code listed the local MCP entry as connected.
+We supplied only that registration to a fresh signed-in Claude Code
+2.1.355 session. The first call did not confirm the scope. A fresh check
+observed exactly one `rho_index` call with empty arguments, a successful
+result and the matching project ID. Both trial services were stopped.
+
+### Publishing the guide
+
+The Windows home build could not spawn the npm command shim. Using npm's
+CLI under Node exposed a second failure when the module loader read a
+drive letter as a URL scheme. File URLs fixed the imports. The home build
+now renders the same guide as the raw Markdown without requiring the
+full documentation site. The full build also exercises the demo and
+documentation. The seven focused test files passed 27 cases and skipped
+one Unix socket test on Windows.
