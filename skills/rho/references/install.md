@@ -12,6 +12,14 @@
 
 ## Install
 
+On Windows follow the [PowerShell checks](https://yulab-smu.top/Rho/doc/setup.html#on-windows)
+first. Locate `node.exe`, `npm.cmd`, `rho.cmd` and optional `Rscript.exe` with
+`Get-Command`. Check `npm.cmd prefix -g`, `npm.cmd root -g` and
+`npm.cmd ls -g @rho-workspace/rho`. If npm is missing, stop. Keep installations
+out of the Agent app's own runtime. Run `codex mcp list` or `claude mcp list`
+before editing client settings. Resolve a configuration error in the same home the
+desktop app uses. A successful version check alone cannot confirm that access.
+
 ```sh
 npm install -g @rho-workspace/rho
 npm ls -g @rho-workspace/rho     # the installed version
@@ -34,7 +42,7 @@ app. Do not install again.
 ## Start
 
 **To open a folder (0.5.8 and later):** `rho open [FOLDER]` finds the running Rho or starts one in
-the background on `~/Rho/state` and `~/Rho/projects`, makes the folder a project where it is,
+the background with `~/.rho` as its default project root, makes the folder a project where it is,
 and opens its page in the browser. `--state-dir`, `--root` and start flags such as
 `--agent-backend codex-acp` apply when it has to start Rho; `--no-browser` and `--json` change
 what it does at the end. The rest of this section is for starting Rho without opening a folder,
@@ -49,15 +57,14 @@ SKILL.md). If one is, give the person its address instead of starting another.
 rho                       # or: npx @rho-workspace/rho
 ```
 
-This uses `~/Rho/projects` and `~/Rho/state`, creates both, and prints the address to open,
+This uses `~/.rho` as the project root, silently adopts existing `~/Rho/projects` entries, and prints the address to open,
 the two folders, and whether the Agent client and R were found. In 0.5.3 and earlier, a start
 with no flags prints the usage and exits 2, so use the flagged form there.
 
 **With flags (every version), in a terminal the person keeps open:**
 
 ```sh
-mkdir -p ~/Rho/projects ~/Rho/state
-rho --root ~/Rho/projects --state-dir ~/Rho/state --open
+rho --root ~/.rho --open
 ```
 
 These are the folders a start without flags uses after 0.5.3, so an upgrade finds the same
@@ -71,7 +78,7 @@ foreground of your shell tool dies with that tool call. Add `--background` to th
 every system (`rho.cmd` on Windows):
 
 ```sh
-rho --root ~/Rho/projects --state-dir ~/Rho/state --background
+rho --root ~/.rho --background
 ```
 
 It returns once Rho is ready, within a minute, and prints the ready line first, one JSON object:
@@ -82,7 +89,7 @@ It returns once Rho is ready, within a minute, and prints the ready line first, 
 
 Then the process and the log: `<state>/rho.log`, with the previous start's in
 `<state>/rho.previous.log`. A start that fails prints Rho's own output and exits 1. In a separate
-command, `rho --status --state-dir ~/Rho/state` should say `"running":true` and `"answers":200`;
+command, `rho --status` should say `"running":true` and `"answers":200`;
 if not, your client ended what your command started, and the person runs the start without
 `--background` in a terminal they keep open. Tell the person the `url`. `startup.rscript` shows
 which R it found, and `startup.core` the binary for managed runs. Without a Core, managed runs
@@ -91,8 +98,14 @@ are unavailable and everything else works.
 Do not write a script to start Rho, and do not change a shell's execution policy. On Windows,
 `--background` runs Rho under `cmd.exe` with a console no window shows, and the commands are
 `npm.cmd` and `rho.cmd`: plain `npm` and `rho` are PowerShell scripts that the default execution
-policy refuses. The [setup page](https://yulab-smu.top/Rho/doc/setup.md#on-windows) has every
-Windows step.
+policy can block. If PATH is stale, run `& (Join-Path (npm.cmd prefix -g) 'rho.cmd') --version`
+and use that launcher for the remaining steps. The
+[setup page](https://yulab-smu.top/Rho/doc/setup.md#on-windows) gives separate
+start and grant commands for Codex and Claude Code. Keep a running service that
+answers 200. After a stop, use its original root, state directory and backend.
+Check the Skill files listed by `--install-skill`. The default two-file stub
+uses `rho skills get rho --reference install`. A full copy requires `--full`.
+Check [the connection](connect.md#then-start-a-new-session) from a fresh session.
 
 A version whose `rho --help` does not list `--background` is started with
 `nohup rho … > ~/Rho/rho.log 2>&1 &` on macOS and Linux, and the log is polled for the ready line.
@@ -119,15 +132,17 @@ must be limited to one folder.
 
 ## Stop
 
-Stop only a service you started, or one the person asks you to stop. Stopping ends the live R
-and Python sessions; their in-memory values are lost.
+Stop only a service you started, or one the person asks you to stop. A normal `rho --stop` (or
+restart) keeps local supervised R and Python sessions alive (`keepSessions`); pass `--stop-sessions`
+to checkpoint idle sessions and stop them (values outside checkpoints or scripts are lost).
 
-- From anywhere, when `rho --help` lists `--stop`: `rho --stop --state-dir "$HOME/Rho/state"` (no
-  `--state-dir` means `~/Rho/state`; `rho.cmd` on Windows). It stops the service in order, as
-  Ctrl+C does, and prints `{"stopped":…}` once it has ended. It says so when nothing runs there.
-  The log's last line is then `{"shutdown":…,"by":"rho --stop","at":…}`; `rho --status` reads it.
-  A log that ends without that line belongs to a Rho that crashed (its error is in the log) or
-  was ended from outside, which no process can record.
+- From anywhere, when `rho --help` lists `--stop`: `rho --stop` (or `rho --stop --stop-sessions`;
+  without `--state-dir` it targets the platform state directory shown by `rho paths`; `rho.cmd` on
+  Windows). It stops the service in order, as Ctrl+C does, and prints `{"stopped":…}` once it has
+  ended. It says so when nothing runs there. The log's last line is then
+  `{"shutdown":…,"by":"rho --stop","at":…}`; `rho --status` reads it. A log that ends without that
+  line belongs to a Rho that crashed (its error is in the log) or was ended from outside, which no
+  process can record.
 - In its own terminal: Ctrl+C (Ctrl+Break on Windows).
 - Started in the background by a version without `--stop`, on Windows: `Stop-Process -Id <pid>`
   ends it at once, without the `{"shutdown":…}` line; a managed Host it started keeps running.
@@ -150,22 +165,39 @@ and Python sessions; their in-memory values are lost.
 
 ## Upgrade
 
+Rho updates frequently. Check first (offline-safe, 6-hour cache, changes nothing):
+
 ```sh
-npm install -g @rho-workspace/rho@latest
+rho upgrade --check                    # installed vs latest, install mode, stale services & stale skills
 ```
 
-Then stop and start the service with the same `--root` and `--state-dir`, after the person
-agrees (see Stop). Projects, conversations, notes and kept versions stay in their folders. On
-0.5.3 and earlier, a restart can change the port, so connected Agents need a new grant (see
-[connect](connect.md#after-a-restart)).
+Then run a complete upgrade (ask the person before restarting a running Rho service they own):
+
+```sh
+rho upgrade --apply --restart          # upgrades @rho-workspace/rho@latest, refreshes Agent skills, restarts stale services
+```
+
+What `rho upgrade --apply --restart` does in one flow:
+1. Installs `@rho-workspace/rho@latest` into the active global or local `--prefix` npm installation (never uses `sudo`; on `EACCES`, offer the user-prefix options in [Install](#install)).
+2. Runs the newly installed binary's `rho doctor --refresh-skills` so copied Agent-local Rho Skills (`~/.claude/skills/rho`, `~/.codex/skills/rho`, `~/.agents/skills/rho`, `~/.gemini/antigravity/skills/rho`, `~/.cursor/skills/rho`) stay aligned with the new CLI and tools without touching host registrations.
+3. Restarts only stale running services via `rho restart --if-stale` (keeping local supervised R/Python sessions alive, reconciling default `layered-business` Agent grants in place without rotating tokens, and preserving all projects, conversations, notes and kept versions).
+
+Manual / fallback equivalents:
+- Global npm (or versions before `rho upgrade --check`): `npm install -g @rho-workspace/rho@latest && rho doctor --refresh-skills && rho restart --if-stale`
+- User-folder prefix install (`~/.rho-app`): `npm install --prefix ~/.rho-app @rho-workspace/rho@latest` then refresh skills and restart stale services.
+- Source checkout: `git pull && npm run build && rho doctor --refresh-skills && rho restart --if-stale`.
+
+After upgrading, verify `rho --version` and `rho --status` (`staleBuild: false`, `answers: 200`), and remind the person to reload their open Rho browser tab. On 0.5.3 and earlier, a restart can change the port, so connected Agents need a new grant (see [connect](connect.md#after-a-restart)).
 
 ## Where things live
 
+Run `rho paths` for the exact active platform locations (macOS uses `~/Library/Application Support/Rho`, Linux uses XDG `~/.local/state/rho`, Windows uses `%LOCALAPPDATA%\Rho`; legacy installs used `~/Rho/state`).
+
 | Path | Holds |
 | --- | --- |
-| `<root>/<project>/` | The project: ordinary files the person and Agents edit |
+| `<root>/<project>/` | The project: ordinary files the person and Agents edit (default root `~/.rho`) |
 | `<root>/<project>/project-notes.md` | Shared notes, one section per session Rho started |
 | `<root>/<project>/.claude/skills/<name>/SKILL.md` | The project's own skills (how work is done here) |
-| `<root>/<project>/.rho/` | Plugin state for the project, such as Notebook cells and plots in `.rho/plugins/kernel/`. Do not edit it by hand |
+| `<root>/<project>/.rho/` | Plugin state for the project, such as Notebook cells and plots in `.rho/plugins/kernel/` and disposable work-graph cache in `.rho/cache/work-graph.sqlite`. Do not edit it by hand |
 | `<state>/` | Service state and credentials (`connection.json`, `agent-*.json`). Never inside a project |
-| `<state>/rho.log`, `<state>/rho.previous.log` | The output of a `--background` start and of the one before it |
+| `<logs>/rho.log`, `<logs>/rho.previous.log` | The output of a `--background` start and of the one before it (`<state>/rho.log` for an explicit `--state-dir`) |

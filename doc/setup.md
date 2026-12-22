@@ -2,7 +2,15 @@
 
 This page is for an Agent. A person asked you to read it and install and configure Rho for
 them. If you are reading a summary of this page, get the whole file first:
-`curl -fsSL https://yulab-smu.top/Rho/doc/setup.md` (`curl.exe` in Windows PowerShell).
+`curl -fsSL https://yulab-smu.top/Rho/doc/setup.md`.
+
+If a reader rejects `text/markdown`, open the [HTML guide](https://yulab-smu.top/Rho/doc/setup.html)
+or read the full Markdown in PowerShell with
+`curl.exe -fsSL https://yulab-smu.top/Rho/doc/setup.md`.
+A format error calls for another reader. If the host blocks network access,
+use an allowed connection. For a timeout check connectivity. For an HTTP
+error check the URL and status. For a local access error check the target
+directory and permissions before retrying.
 
 Rho is a local workspace with a browser interface. The person and their Agent work on the same
 R and Python projects there: a live Notebook, files, figures and notes. Rho runs on this machine
@@ -35,7 +43,7 @@ first.
 | --- | --- | --- |
 | System | `uname -s` | `Darwin` (macOS) or `Linux`. Anything else is Windows, such as `MINGW64_NT-…` in Git Bash, and so is a shell with no `uname`: follow [On Windows](#on-windows) |
 | Node | `node -v` | Rho is tested on 22.22 or later, below 27. A Node 22 below 22.22 has not been tested: say so in your report and go on (npm prints one `EBADENGINE` warning). Below 22, or 27 and later: tell the person to install Node 22, 24 or 26 (from nodejs.org or a version manager), and stop |
-| npm | `npm -v` and `npm prefix -g` | A version, and the folder npm installs into; `node -p process.execPath` says where this Node is. No npm means this Node came with another program, such as your own app's runtime: tell the person Rho needs a Node with npm, from nodejs.org or a version manager, and stop. Do not fetch npm into that program's folder. If `npm prefix -g` is inside your own app's runtime (such as `.cache/codex-runtimes`), ask the person before installing there: an update of the app can remove what is installed in it |
+| npm | `npm -v` and `npm prefix -g` | A version, and the folder npm installs into; `node -p process.execPath` says where this Node is. If npm is unavailable, stop and use an installation with npm. Node might belong to another program. Do not fetch npm into that program's folder. If `npm prefix -g` is inside your own app's runtime (such as `.cache/codex-runtimes`), ask the person before installing there: an update of the app can remove what is installed in it |
 | Python 3 | `python3 -c "import fcntl"` | It prints nothing. Rho's file lock needs it on macOS and Linux. On a Mac where it fails, the person installs the Command Line Tools with `xcode-select --install`; wait for that |
 | R | `Rscript --version` | Optional: only R work needs R |
 | Your client | `claude --version` or `codex --version` | Which Agent you are. Another client works too; steps 5 and 6 say how |
@@ -46,25 +54,29 @@ first.
 npm ls -g @rho-workspace/rho
 rho --status
 rho --status --state-dir "$HOME/.rho-service"
+rho --status --state-dir "$HOME/Rho/state"
 ```
 
 The first command shows the installed version, if there is one. `rho --status` looks at the
-state folder `~/Rho/state`, and the last command at `~/.rho-service`, which earlier instructions
-used. Each prints one JSON line: `status.running`, its `url`, `answers` (`200` when the address
-answers), a `note` saying how it stands or how it last ended, and `others`, the other Rho
-services running on this machine.
+platform state folder (`rho paths` names it). The last two look at the state folders earlier
+instructions used, `~/.rho-service` and `~/Rho/state`. Each prints one JSON line:
+`status.running`, its `url`, `answers` (`200` when the address answers), a `note` saying how it
+stands or how it last ended, and `others`, the other Rho services running on this machine.
 
-- **Nothing installed, or no state folder has run Rho:** go on with step 3.
-- **A state folder is running and answers `200`:** Rho is already set up. Use that state folder
-  and address from here on, skip to step 5, and do not start another service.
-- **A state folder has run Rho but is not running:** ask the person whether to start their
-  existing Rho again or set up a new one. For `~/.rho-service`, the projects folder is the one
-  they chose earlier (`~/rho-projects` by default); ask them if it is not there.
+- **No package installed.** Continue at step 3.
+- **Package installed, no service yet.** Verify the launcher and continue at step 4.
+- **A service is running and answers `200`.** Keep its `status.state`, `status.url` and
+  `status.log` (when present). Use that service and skip to step 5.
+- **A service has run here but is stopped.** Ask whether to restart it or set up a new one.
+  To restart it, keep its `status.state` and original projects folder and go to step 4.
 - **`rho --status` is refused as an unknown option:** that Rho is older. Read a state folder's
-  address with `node -p "require('$HOME/Rho/state/connection.json').url"`, and check it with
+  address with `node -p "require('<state folder>/connection.json').url"`, and check it with
   `curl -s -o /dev/null -w '%{http_code}' <url>` (`200` running, `000` nothing answering).
 
-The services in `others` belong to other work, so leave them alone.
+For an existing service, find the original projects folder in `ready.startup.projects` in its
+startup output or log. Earlier setups often paired `~/Rho/state` with `~/Rho/projects` and
+`~/.rho-service` with `~/rho-projects`. If the folder is unclear, check with the person before
+restarting. Leave the services in `others` alone.
 
 ## 3. Install
 
@@ -92,30 +104,40 @@ Check: `npm ls -g @rho-workspace/rho` shows the version, and `rho --version` pri
 
 ## 4. Start Rho
 
-```sh
-mkdir -p "$HOME/Rho/projects"
-rho --root "$HOME/Rho/projects" --state-dir "$HOME/Rho/state" --open --background
-```
-
-If you are Codex, Rho's Agent panel should use Codex too:
+For a new setup, run
 
 ```sh
-rho --root "$HOME/Rho/projects" --state-dir "$HOME/Rho/state" --agent-backend codex-acp --open --background
+rho --open --background
 ```
 
-The command returns once Rho is ready, within a minute. Its first line is one JSON object that
-starts `{"ready":{"url":"http://127.0.0.1:…`, and the lines after it name the process and the
-log, `~/Rho/state/rho.log` (the previous start's is `rho.previous.log` beside it). `--open` opens
-the address in the person's browser; where it cannot, such as on a machine with no display, the
-log says so.
+If you are Codex, use `rho --agent-backend codex-acp --open --background` for a new setup.
+
+**To restart an existing service**, reuse both folders from step 2 and any original start
+options. For example, if the previous service used these two folders, run
+
+```sh
+rho --root "$HOME/Rho/projects" --state-dir "$HOME/Rho/state" \
+  --open --background
+```
+
+Quick start can move projects from `~/Rho/projects` into `~/.rho` and select a different
+state folder when both flags are omitted.
+
+The command returns once Rho is ready, within a minute. The first JSON line gives the address
+in `ready.url`, the private file path in `ready.connectionFile`, and the two folders in
+`ready.startup.projects` and `ready.startup.state`. The next lines name the process, the log
+and the commands to check and stop this service. The previous log is `rho.previous.log` beside
+the current one. If `--open` cannot open a browser, the log says why.
 
 - **It printed an error instead:** show the person what it printed and stop.
-- **Check again in a separate command,** after the start command has returned:
-  `rho --status --state-dir "$HOME/Rho/state"` should say `"running":true` and `"answers":200`. If
-  it does not, your client ended the processes your command started. Give the person the start
-  command without `--background`, to run in a terminal they keep open. Go on when it answers.
+- **Check again in a separate command.** Run the check printed at startup. For the default
+  state use `rho --status`. For the example restart use `rho --status --state-dir "$HOME/Rho/state"`.
+  Expect `"running":true` and `"answers":200`. Otherwise check `status.note` and the log.
+  If your client ended the background process, give the person the same start command without
+  `--background` to run in a terminal they keep open. Go on when it answers.
 
-The first start copies an example project, `City bike-share demand`, into `~/Rho/projects`.
+A fresh default setup puts the example project, `City bike-share demand`, in `~/.rho`. Quick
+start records any migration from `~/Rho/projects` in the platform state folder.
 
 Rho keeps running until it is stopped, the person logs out or the machine restarts, or the
 container or sandbox it runs in ends; it does not start again by itself. On a remote machine or
@@ -142,8 +164,11 @@ Codex: `rho --install-skill "${CODEX_HOME:-$HOME/.codex}/skills/rho"`.
   `npx -y @rho-workspace/rho@latest --install-skill "<folder>"`, which installs the skill of the
   latest version without changing the installed Rho.
 
-Check: the command prints one JSON line with `"name":"rho"` and the files it wrote. New sessions
-load the skill.
+Check: the command prints one JSON line with `"kind":"agent-local"`, `"owner":"agent"`,
+`"name":"rho"`, its mode and the files it wrote. In `stub` mode check
+`SKILL.md` and `references/README.md`, then run `rho skills get rho --reference install`.
+The remaining topics come from the installed CLI. Use `--full` for a static offline copy
+and check every listed file. A new session loads the Skill through the client's own loader.
 
 ## 6. Connect yourself to the example project
 
@@ -154,10 +179,12 @@ your shell does not see the configuration folder the person's app uses. Do not s
 `CODEX_HOME` for the whole system to work around it: give the person the command below to run
 in their own terminal, and go on with step 7.
 
-Claude Code and Codex add Rho to their own configuration with one command:
+For Claude Code and Codex, replace `<connectionFile>` with `ready.connectionFile` from step 4.
+If you skipped step 4, use `connection.json` inside the `status.state` folder from step 2.
 
 ```sh
-rho --grant "$HOME/Rho/state/connection.json" --project "City bike-share demand" --agent claude-code
+rho --grant "<connectionFile>" --project "City bike-share demand" \
+  --agent claude-code
 ```
 
 (or `--agent codex`). Its reply is one JSON line, and `added` names the entry it made.
@@ -165,8 +192,11 @@ rho --grant "$HOME/Rho/state/connection.json" --project "City bike-share demand"
 Another client gives itself a stable session name and asks Rho how to connect:
 
 ```sh
-rho connect "$HOME/Rho/projects/City bike-share demand" --as YOUR_AGENT_NAME
+rho connect "$HOME/.rho/City bike-share demand" --as YOUR_AGENT_NAME
 ```
+
+For an existing service, use the example's actual folder under the original projects folder
+and add `--state-dir "<state folder>"` to `rho connect`.
 
 The reply names the MCP server to add, its `command` and `args`, ready entries for the clients
 Rho has been used with, and how to check the connection. Add it with your own client's mechanism
@@ -206,72 +236,186 @@ Keep it brief, in their language:
 1. **Rho is a page in their web browser,** not this chat or a terminal: the address
    `http://127.0.0.1:…`. Opening it in a browser on this machine is all the access needed: no
    account, link or code.
-2. **Where things are:** projects in `~/Rho/projects`, service state in `~/Rho/state`, the log
-   at `~/Rho/state/rho.log`, and the version installed.
+2. **Where things are.** Give the actual projects folder, state folder, log path and installed
+   version. If you skipped step 4, use the folders from step 2 and `status.log` when available.
 3. **What is done and what is missing,** step by step, and what works without what is missing.
 4. **How to start working**, in either place:
    - in the browser: open `City bike-share demand` and ask in Rho's Agent panel;
-   - in a new session of this client started in `~/Rho/projects/City bike-share demand`, where
+   - in a new session of this client started in the example's folder under the projects folder, where
      Rho's tools and the skill are available.
 
    Read the example's `README.md` and suggest three questions they could ask about it.
 5. **How to open their own folders:** `rho open <folder>`, or asking an Agent to open the folder
    with Rho. The folder stays where it is and opens as a project in their browser.
-6. **How to check, stop and start Rho:** `rho --status` says whether it runs and how it last
-   ended. `rho --stop --state-dir "$HOME/Rho/state"` stops it in order and prints
-   `{"stopped":…}` once it has ended. Start it again with the command from step 4.
+6. **How to check, stop and restart Rho.** Give the check and stop commands for this service.
+   The defaults are `rho --status` and `rho --stop`. For another state folder, add
+   `--state-dir "<state folder>"` to both. The restart command in step 4 must keep both
+   `--root` and `--state-dir` for an existing custom or legacy setup.
 
 ## On Windows
 
-The steps above apply, typed as below, in PowerShell or in Git Bash. They need no script file,
-no change to the execution policy and no hidden window: run each command as it is. Earlier
-versions of this page had Agents write PowerShell files that bypassed the execution policy,
-downloaded the skill and started Rho hidden, and security software such as Huorong flagged them
-as a downloader.
+Use PowerShell 5.1 or 7. Run commands directly, without saving a script or changing
+execution policy. Use the `.cmd` launchers to avoid blocked PowerShell wrappers. In
+Git Bash also use `npm.cmd` and `rho.cmd`, with paths like `"$HOME/.rho"`. Use
+PowerShell for the checks below. Python and R are optional for setup.
 
-- Call `npm.cmd`, `npx.cmd` and `rho.cmd` rather than `npm`, `npx` and `rho`. In PowerShell
-  those are scripts, which Windows' default execution policy refuses to run. In Git Bash, `npm`
-  fails when `C:\Windows\System32` comes first in `PATH`, because the `bash` there is WSL's.
-- Write paths as `"$HOME\Rho\state"` in PowerShell and `"$HOME/Rho/state"` in Git Bash. In
-  Windows PowerShell 5.1, `curl` is another command: use `curl.exe`.
-- Python is not needed.
+### Before installing
 
-1. **Check the machine** as in step 1, with `npm.cmd -v` and `npm.cmd prefix -g`. Commands go
-   in the `npm prefix -g` folder itself.
-2. **Look for a Rho that is already here** with `npm.cmd ls -g @rho-workspace/rho`,
-   `rho.cmd --status` and `rho.cmd --status --state-dir "$HOME\.rho-service"`, and go on as
-   step 2 says.
-3. **Install** with `npm.cmd install -g @rho-workspace/rho`, and check with
-   `rho.cmd --version`. A `PATH` the person changed reaches your shells only after your app
-   restarts; until then use the full path, `<npm prefix -g>\rho.cmd`.
-4. **Start Rho:**
+**1. Check this shell.** Run the following together. These checks need no Rho
+installation. Keep the output local because it can identify the account.
 
-   ```powershell
-   New-Item -ItemType Directory -Force "$HOME\Rho\projects" | Out-Null
-   rho.cmd --root "$HOME\Rho\projects" --state-dir "$HOME\Rho\state" --open --background
-   ```
+```powershell
+$commands = 'node.exe', 'npm.cmd', 'rho.cmd', 'Rscript.exe'
+$found = Get-Command $commands -CommandType Application -ErrorAction Ignore
+$found | Format-List Name, Source
+if ('node.exe' -notin $found.Name) { throw 'Install Node with npm first.' }
+node.exe -p "process.version + ' ' + process.execPath"
+if ('npm.cmd' -notin $found.Name) {
+  throw 'This shell has no npm.cmd. Use a Node installation with npm.'
+}
+npm.cmd --version
+if ($LASTEXITCODE) { throw 'Check the npm installation.' }
+$prefix = npm.cmd prefix -g
+if ($LASTEXITCODE -or -not $prefix) { throw 'Check the npm prefix.' }
+$rho = Join-Path $prefix 'rho.cmd'
+[pscustomobject]@{
+  Prefix = $prefix
+  OnPath = ($env:Path -split ';').TrimEnd('\') -contains $prefix.TrimEnd('\')
+  Launcher = Test-Path -LiteralPath $rho -PathType Leaf
+} | Format-List
+npm.cmd root -g
+```
 
-   If you are Codex:
-   `rho.cmd --root "$HOME\Rho\projects" --state-dir "$HOME\Rho\state" --agent-backend codex-acp --open --background`.
-   In Git Bash, make the folder with `mkdir -p "$HOME/Rho/projects"`. Then check with
-   `rho.cmd --status --state-dir "$HOME\Rho\state"` in a separate command, as step 4 says.
-5. **Install the skill** with `rho.cmd --install-skill "$HOME\.claude\skills\rho"`. Codex:
-   `"$env:USERPROFILE\.codex\skills\rho"` in PowerShell, or `$env:CODEX_HOME\skills\rho` when
-   `CODEX_HOME` is set.
-6. **Connect yourself** as in step 6, with
-   `rho.cmd --grant "$HOME\Rho\state\connection.json" --project "City bike-share demand" --agent codex`
-   (or `--agent claude-code`), or `rho.cmd connect "$HOME\Rho\projects\City bike-share demand" --as YOUR_AGENT_NAME`.
+Apply the Node version check in step 1. If Node or npm is missing, stop before
+installing. Check both command sources and the prefix. An editor or Codex Desktop
+may supply Node under `.cache\codex-runtimes`. Use a separate Node installation
+with npm. Never bootstrap npm inside the host application. If the prefix belongs
+to that application, stop and choose a user-managed installation with the person.
+
+Check the client you are setting up. For Codex run `codex --version` and
+`codex mcp list`. For Claude Code run `claude --version` and `claude mcp list`.
+An empty list with exit code 0 is fine. If listing fails, keep the error local
+and pause the Skill and MCP steps. Compare the CLI's configuration directory
+with the desktop app's. For Codex check `CODEX_HOME`, `HOME` and `USERPROFILE`.
+A version can print even when the CLI cannot read its configuration. Never set
+a system-wide home or create a second configuration to work around this.
+
+**2. Find an existing installation.** Run `npm.cmd ls -g @rho-workspace/rho`.
+Compare the package version, the launcher at `$rho` and the `rho.cmd` found
+on PATH. If they disagree, identify the intended installation before proceeding.
+When the prefix has the right launcher, use `& $rho --version` and substitute
+`& $rho` for `rho.cmd` below. In a fresh shell set
+`$rho = Join-Path (npm.cmd prefix -g) 'rho.cmd'` again after checking the prefix.
+If the desktop app started before PATH changed, restart it to inherit the new PATH.
+A missing PATH entry alone needs no reinstall.
+
+If Rho is installed, check `rho.cmd --status`, `rho.cmd --status --state-dir "$HOME\.rho-service"`
+and `rho.cmd --status --state-dir "$HOME\Rho\state"`. Include any known custom state.
+Follow step 2 for running or stopped services. If only the package is installed,
+continue at step 4.
+
+**3. Install only if missing.** Once you have confirmed the target, test whether
+you can create a file in the prefix or its nearest existing parent. This creates
+an empty file that Windows removes on close. Stop on a permissions error.
+
+```powershell
+$probeDir = $prefix
+while ($probeDir -and -not (Test-Path -LiteralPath $probeDir)) {
+  $probeDir = Split-Path -Parent $probeDir
+}
+if (-not $probeDir) { throw 'Check the npm prefix.' }
+$probe = Join-Path $probeDir ([IO.Path]::GetRandomFileName())
+$stream = [IO.FileStream]::new(
+  $probe, 'CreateNew', 'Write', 'None', 1, 'DeleteOnClose'
+)
+$stream.Dispose()
+```
+
+Run `npm.cmd install -g @rho-workspace/rho`. Repeat step 2 and confirm that
+`& $rho --version` matches the installed package. If the package is listed but
+the launcher is missing, check the prefix and npm's link settings before retrying.
+
+### Start and connect
+
+**4. Start once.** For a new installation choose one command.
+
+```powershell
+# Codex
+rho.cmd --root "$HOME\.rho" --agent-backend codex-acp --open --background
+```
+
+```powershell
+# Claude Code
+rho.cmd --root "$HOME\.rho" --agent-backend claude-acp --open --background
+```
+
+When restarting, use the original `--root`, `--state-dir` and backend from step 4.
+Run the printed status command in a separate shell. Look for `running: true`
+and `answers: 200`, then open **City bike-share demand** at the reported address.
+For an existing service, use the same state option as the status command above.
+Get the private path without reading the file.
+
+```powershell
+# Include --state-dir after --status for a custom state directory.
+$status = (rho.cmd --status | ConvertFrom-Json).status
+if (-not $status.running -or $status.answers -ne 200) {
+  throw 'Check the service log.'
+}
+$connectionFile = Join-Path $status.state 'connection.json'
+```
+
+Confirm it matches `ready.connectionFile` if you just started the service.
+
+**5. Install the Skill** only after confirming the client's configuration folder.
+Use the matching block. Keep an existing verified copy of the same version.
+
+```powershell
+# Codex
+$codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { "$HOME\.codex" }
+rho.cmd --install-skill "$codexHome\skills\rho"
+```
+
+```powershell
+# Claude Code
+$claudeHome = $env:CLAUDE_CONFIG_DIR
+if (-not $claudeHome) { $claudeHome = "$HOME\.claude" }
+rho.cmd --install-skill "$claudeHome\skills\rho"
+```
+
+**6. Connect to the example.** If the client already lists this project,
+verify it first. Otherwise use one command with the connection file from step 4.
+
+```powershell
+# Codex
+rho.cmd --grant "$connectionFile" --project "City bike-share demand" --agent codex
+```
+
+```powershell
+# Claude Code
+rho.cmd --grant "$connectionFile" --project "City bike-share demand" --agent claude-code
+```
+
+For another client use `rho.cmd connect "$HOME\.rho\City bike-share demand" --as YOUR_AGENT_NAME`
+with the actual project folder and state. Check the client's MCP list again
+from the project folder. Claude Code uses a local entry and Codex uses a user entry.
+In a new session in the project, discover the tools and call `rho_index` with
+`{}`. Check its project scope. If interrupted, report the last verified step
+and resume at the first missing one. Keep “configured” and “verified in a new
+session” separate.
+
+### Finish
+
 7. **Check R** as in step 7. Windows PowerShell 5.1 drops the double quotes inside an argument it
    passes to a program, so these use single quotes in R:
 
    ```powershell
    Rscript -e "cat(requireNamespace('jsonlite', quietly = TRUE), '\n')"
-   Rscript -e "p <- c('ggplot2', 'dplyr', 'tidyr', 'patchwork', 'scales', 'car', 'DESeq2'); cat('missing:', p[!vapply(p, requireNamespace, logical(1), quietly = TRUE)], '\n')"
+   Rscript -e "p <- c('ggplot2', 'dplyr', 'tidyr', 'patchwork', 'scales'); cat('missing:', p[!vapply(p, requireNamespace, logical(1), quietly = TRUE)], '\n')"
    ```
 
    Install `jsonlite` with `Rscript -e "install.packages('jsonlite', repos = 'https://cloud.r-project.org')"`.
    A first line `Setting LC_CTYPE=C.UTF-8 failed` is R reading Git Bash's locale; the checks
    still hold, and Rho keeps that locale from its own R.
-8. **Tell the person** as in step 8; the log is `~\Rho\state\rho.log`. Stop Rho with
-   `rho.cmd --stop --state-dir "$HOME\Rho\state"`: it stops in order and prints `{"stopped":…}`
-   once Rho has ended, and a managed Host it started stops with it.
+8. **Tell the person** as in step 8. Use `rho.cmd --stop` for the default state. For another
+   state folder, include the same `--state-dir` in both the status and stop commands. A clean
+   stop prints `{"stopped":…}` and stops any managed Host this service started.
