@@ -1,3 +1,4 @@
+import { checkProjectFormat, upgradeProjectReader } from '../project-format.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -344,13 +345,26 @@ export async function graphCli(args: string[]): Promise<number> {
     }
     return fail(1, `Project folder does not exist: ${rawFolder}`);
   }
+  const discovered = await discoverProjectRecord(folder, values['state-dir']).catch(() => null);
+  try {
+    await checkProjectFormat(discovered?.root ?? folder);
+    if (discovered && discovered.root !== folder && sub === 'stop-check') await checkProjectFormat(folder);
+  } catch (error) {
+    const message = error instanceof Error && error.message === upgradeProjectReader
+      ? upgradeProjectReader : 'Rho could not safely check the project records. Work history is unknown.';
+    if (!values['hook-json']) return fail(1, message);
+    const warning = sub === 'digest'
+      ? { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: message } }
+      : { systemMessage: message };
+    process.stdout.write(JSON.stringify(warning) + '\n');
+    return 0;
+  }
   if (sub === 'stop-check') {
     const stdinPayload = values['hook-json'] ? await readStdinJsonBounded() : {};
     const decision = await evaluateStopCheck(folder, stdinPayload);
     process.stdout.write(JSON.stringify(decision) + '\n');
     return 0;
   }
-  const discovered = await discoverProjectRecord(folder, values['state-dir']).catch(() => null);
   if (!values['hook-json'] && discovered) await warnIfStaleService(discovered.stateDir).catch(() => {});
 
   const service = new WorkLayersService();

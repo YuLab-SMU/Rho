@@ -1,3 +1,4 @@
+import { checkProjectFormat } from './project-format.js';
 import * as fs from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -457,6 +458,7 @@ export class State {
     return pending;
   }
   private async acquireProject(project: Project) {
+    await checkProjectFormat(project.root);
     const directory = await stateDirectory(project.root, '.rho');
     const release = await lease(directory);
     this.projectLeases.set(project.id, release.owns);

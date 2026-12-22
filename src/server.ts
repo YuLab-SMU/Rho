@@ -1,3 +1,4 @@
+import { recoverableProjects } from './project-format.js';
 import { Shutdown } from './shutdown.js';
 import { Extensions, extensionLimits } from './extensions.js';
 import { extensionManagement } from './extension-contract.js';
@@ -658,9 +659,10 @@ export class RhoService {
     // with the grant it already has. Default layered-business grants also inherit newly added
     // capabilities (such as graph.read and read-only skill.list/skill.read) without rotating tokens.
     if (earlierUrl && earlierUrl !== this.url) await this.followAddress(earlierUrl);
-    await this.reconcileAgentGrants();
-    await this.conversations.reconcileAfterProcessLoss(this.state.projects);
-    await this.hosts.reattachSupervisedProjects(this.state.projects);
+    const compatible = await recoverableProjects(this.state.projects);
+    await this.reconcileAgentGrants(compatible);
+    await this.conversations.reconcileAfterProcessLoss(compatible);
+    await this.hosts.reattachSupervisedProjects(compatible);
     for (const journal of await listRestoreJournals(this.state.directory).catch(() => [] as RestoreJournalRecord[])) {
       this.tornRestores.set(journal.projectId, journal);
     }
@@ -687,7 +689,7 @@ export class RhoService {
   }
   // Existing default layered-business grants created by an earlier Rho version inherit newly
   // added default operations on upgrade without rotating tokens or widening narrow grants.
-  private async reconcileAgentGrants() {
+  private async reconcileAgentGrants(projects: Project[]) {
     if (!this.plugins.optional('agent')) return;
     const names = await fs.readdir(this.state.directory).catch(() => [] as string[]);
     for (const name of names.filter(n => /^agent-[0-9a-f]+\.json$/.test(n))) {
@@ -702,7 +704,7 @@ export class RhoService {
         const isDefault = principal.defaultGrant === true || (principal.defaultGrant === undefined && isLegacyDefault(principal.methods)
           && Array.isArray(connection.methods) && canonical([...principal.methods].sort()) === canonical([...connection.methods].sort()));
         if (!isDefault) continue;
-        const project = this.state.projects.find(p => p.id === principal.projectId);
+        const project = projects.find(p => p.id === principal.projectId);
         if (!project || !await fs.stat(project.root).then(s => s.isDirectory(), () => false)) continue;
         const desired = this.defaultLayeredBusinessMethods(await new Capabilities(this.plugins, project).availableMethods());
         const samePrincipal = canonical([...principal.methods].sort()) === canonical([...desired].sort()) && principal.defaultGrant === true;
@@ -2016,7 +2018,8 @@ export class RhoService {
     // With keepSessions, local supervised sessions keep running across a service restart unless
     // stopSessions asks to save idle checkpoints and end them (for example on uninstall).
     const stopSessions = options.stopSessions ?? !this.config.keepSessions;
-    await cleanup.attempt(() => this.hosts.closeAll(this.state.projects, stopSessions));
+    const candidates = stopSessions && this.config.keepSessions ? await recoverableProjects(this.state.projects) : this.state.projects;
+    await cleanup.attempt(() => this.hosts.closeAll(candidates, stopSessions));
     await cleanup.attempt(() => this.visualLens.close());
     await cleanup.attempt(() => this.workGraph.close());
     // What the projects' queues already hold is written before their state is released.
