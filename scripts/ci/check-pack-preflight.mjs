@@ -6,6 +6,7 @@
 //   3. If ../Rho-plugins is present, statically verifies every plugin's `package.json` `files`
 //      against `Rho-plugins/scripts/pack.mjs`'s runner allowlist and leak guard — catching issues
 //      like a new runner script missing from `runners[id]` in < 100 ms locally or in Linux CI.
+import { checkPackBudgets } from './pack-budgets.mjs';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,31 +38,8 @@ for (const owner of ['core', 'plugins']) {
   }
 }
 
-// 2. Verify built Rho outputs and size budgets (mirrors scripts/ci/check-pack.mjs)
-await fs.access(path.join(root, 'dist/cli.js'));
-const ownersDistBytes = (await fs.stat(path.join(root, 'dist/contracts/owners.generated.js'))).size;
-if (ownersDistBytes > 600 * 1024) {
-  throw new Error(`dist/contracts/owners.generated.js exceeds 600 KiB budget (${ownersDistBytes} bytes).`);
-}
-const opsDir = path.join(root, 'protocol/operations');
-let opsBytes = 0;
-for (const name of await fs.readdir(opsDir)) {
-  if (name.endsWith('.json')) opsBytes += (await fs.stat(path.join(opsDir, name))).size;
-}
-if (opsBytes > 1200 * 1024) {
-  throw new Error(`protocol/operations/*.json exceeds 1200 KiB budget (${opsBytes} bytes).`);
-}
-const contractTypesBytes = (await fs.stat(path.join(root, 'src/contracts/contract.generated.ts'))).size;
-if (contractTypesBytes > 400 * 1024) {
-  throw new Error(`src/contracts/contract.generated.ts exceeds 400 KiB budget (${contractTypesBytes} bytes).`);
-}
-const webManifest = JSON.parse(await fs.readFile(path.join(root, 'dist/web/.vite/manifest.json'), 'utf8'));
-const entryAsset = webManifest['index.html']?.file;
-if (!entryAsset) throw new Error('dist/web/.vite/manifest.json is missing index.html entry.');
-const entryBytes = (await fs.stat(path.join(root, 'dist/web', entryAsset))).size;
-if (entryBytes > 450 * 1024) {
-  throw new Error(`dist/web/${entryAsset} exceeds 450 KiB raw entry budget (${entryBytes} bytes).`);
-}
+// 2. Apply the same build and size checks as prepack.
+const sizes = await checkPackBudgets(root);
 
 // 3. Static Rho-plugins pack.mjs allowlist & leak check (when sibling checkout is present)
 const pluginsRepo = path.resolve(root, '..', 'Rho-plugins');
@@ -114,9 +92,6 @@ if (await exists(pluginsPackScript)) {
 }
 
 console.log(
-  `check:pack OK — entry=${(entryBytes / 1024).toFixed(1)} KiB (<450), ` +
-  `owners=${(ownersDistBytes / 1024).toFixed(1)} KiB (<600), ` +
-  `ops=${(opsBytes / 1024).toFixed(1)} KiB (<1200), ` +
-  `types=${(contractTypesBytes / 1024).toFixed(1)} KiB (<400)` +
+  `check:pack OK — ${sizes}` +
   (checkedPlugins ? `, plugins=${checkedPlugins} verified against pack.mjs` : ''),
 );

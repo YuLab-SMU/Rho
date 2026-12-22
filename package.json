@@ -98,6 +98,7 @@
     "test:native": "node --test test/native-artifacts.test.mjs",
     "test:feedback": "node --test test/feedback-delivery.test.mjs",
     "test:presenter": "node --test test/presenter.test.mjs",
+    "check:costs": "node scripts/ci/foundation-costs.mjs",
     "verify": "node scripts/ci/verification.mjs",
     "build:contracts": "node scripts/build/contract-owners.mjs && npm run build:protocol-artifact && node scripts/build/contract-types.mjs",
     "build:protocol-artifact": "tsc -p tsconfig.protocol.json --noCheck && node scripts/build/protocol.mjs",

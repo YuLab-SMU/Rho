@@ -13,8 +13,8 @@
 # it again (release.yml).
 name: CI
 
-# Documentation alone does not run CI, except the pages the package ships and the Status and
-# ledger a test reads. The setup page and the Agent Skill are documentation too. A tag never runs this directly; release.yml calls it when needed.
+# Documentation alone triggers CI for Status and the packaged references.
+# A tag runs this workflow through release.yml when needed.
 on:
   push:
     branches: [main]
@@ -23,7 +23,6 @@ on:
       - '.github/**'
       - '!docs/**'
       - 'docs/STATUS.md'
-      - 'test/verification-ledger.json'
       - 'docs/HEADLESS.md'
       - 'docs/COLLABORATION.md'
       - 'docs/FRONTEND.md'
@@ -41,7 +40,6 @@ on:
       - '.github/**'
       - '!docs/**'
       - 'docs/STATUS.md'
-      - 'test/verification-ledger.json'
       - 'docs/HEADLESS.md'
       - 'docs/COLLABORATION.md'
       - 'docs/FRONTEND.md'
@@ -315,25 +313,31 @@ jobs:
           if [ "$RUNNER_OS" = Linux ]; then
             npm run check:contracts
             npm run check:pack
-            node --test test/*.test.mjs
+            npm run verify -- --ci
           else
             npm run test:platform
           fi
-      # The selected Plugins' terminals and the Agent clients they start, on each system: the
-      # pseudo-terminal and its shells (on Windows the console host, PowerShell and Git Bash), and
-      # npm's batch-file shims.
+      - name: Measure project activity, conversation history, Notebook and cold Graph
+        if: runner.os == 'Linux'
+        working-directory: Rho
+        run: npm run check:costs
+      - name: Upload verification evidence
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verification-${{ github.sha }}
+          path: Rho/work/verification/${{ github.sha }}/*.json
+          if-no-files-found: warn
       - name: Test plugin request recovery, terminals and Agent starts
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && runner.os == 'Windows' }}
         working-directory: Rho-plugins
         run: |
-          if [ "$RUNNER_OS" = Windows ]; then
-            export TEMP="$RUNNER_TEMP"
-            export TMP="$RUNNER_TEMP"
-            # The simulated server checks for jsonlite in the native R installation.
-            Rscript -e 'if (!requireNamespace("jsonlite", quietly = TRUE)) install.packages("jsonlite", repos = "https://cloud.r-project.org", type = "binary"); stopifnot(requireNamespace("jsonlite", quietly = TRUE))'
-            node --test --test-timeout=300000 --test-name-pattern="Windows Rscript" test/kernel.test.mjs
-            node --test --test-timeout=300000 test/kernel-places.test.mjs
-          fi
+          export TEMP="$RUNNER_TEMP"
+          export TMP="$RUNNER_TEMP"
+          # The simulated server checks for jsonlite in the native R installation.
+          Rscript -e 'if (!requireNamespace("jsonlite", quietly = TRUE)) install.packages("jsonlite", repos = "https://cloud.r-project.org", type = "binary"); stopifnot(requireNamespace("jsonlite", quietly = TRUE))'
+          node --test --test-timeout=300000 --test-name-pattern="Windows Rscript" test/kernel.test.mjs
+          node --test --test-timeout=300000 test/kernel-places.test.mjs
           node --test --test-timeout=300000 test/console.test.mjs test/agent-describe.test.mjs test/request-durability.test.mjs test/verified-artifacts.test.mjs test/kernel-frames.test.mjs test/kernel-output-store.test.mjs test/remote-reattach.test.mjs
       # Reuses the built Plugins and Rho checkout to verify npm pack/install/upgrade/uninstall and
       # native user service registration (systemd --user, schtasks) without spinning up duplicate VMs.

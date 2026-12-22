@@ -1,41 +1,64 @@
-// Records what this checkout actually verified, so Status can cite numbers instead of
-// restating them. Each entry names the command, the result and the commit it ran on.
-import { execFileSync } from 'node:child_process';
-import * as fs from 'node:fs/promises';
+// Keep test evidence with the builds that produced it. Local verification runs
+// both complete suites. CI labels the selected plugin subset separately.
+import { execFileSync, spawn } from 'node:child_process';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const root = path.resolve(fileURLToPath(new URL('../..', import.meta.url)));
-const out = path.join(root, 'test/verification-ledger.json');
+const root = fileURLToPath(new URL('../../', import.meta.url));
+const plugins = path.resolve(root, '../Rho-plugins');
 
-// Each check declares how its count is read out of the tool's own summary lines.
-const checks = [
-  { id: 'rho-tests', command: 'node --test test/*.test.mjs', cwd: root, env: { RHO_CORE_BINARY: process.env.RHO_CORE_BINARY ?? '' }, pattern: /^# tests (\d+)$/m, passing: /^# pass (\d+)$/m },
-  { id: 'plugin-tests', command: 'node --test test/*.test.mjs', cwd: path.join(root, '..', 'Rho-plugins'), pattern: /^# tests (\d+)$/m, passing: /^# pass (\d+)$/m }
-];
-
-
-
-const results = {};
-for (const check of checks) {
-  const [bin, ...args] = check.command.split(' ');
-  let output = '', code = 0;
-  try {
-    output = execFileSync(bin, args, { cwd: check.cwd, encoding: 'utf8', env: { ...process.env, ...check.env }, maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
-  } catch (error) {
-    output = String(error.stdout ?? '') + String(error.stderr ?? '');
-    code = error.status ?? 1;
-  }
-  const total = Number(output.match(check.pattern)?.[1] ?? NaN);
-  const passing = Number(output.match(check.passing)?.[1] ?? NaN);
-  results[check.id] = { command: check.command, checkedAt: new Date().toISOString(), exitCode: code, tests: total, passing, passed: code === 0 && total === passing };
-  process.stdout.write(`${check.id}: ${passing}/${total} exit ${code}\n`);
+export function summarize(tap, exitCode) {
+  const count = key => {
+    const match = tap.match(new RegExp('^# ' + key + ' ([0-9]+)$', 'm'));
+    return match ? Number(match[1]) : null;
+  };
+  const tests = count('tests'), passing = count('pass'), failed = count('fail');
+  const skipped = count('skipped'), cancelled = count('cancelled'), todo = count('todo');
+  const complete = [tests, passing, failed, skipped, cancelled, todo].every(Number.isSafeInteger)
+    && tests > 0 && passing + failed + skipped + cancelled + todo === tests;
+  const passed = exitCode === 0 && complete && passing > 0 && !failed && !cancelled && !todo;
+  return { exitCode, tests, passing, failed, skipped, cancelled, todo, passed };
 }
 
-// No commit field: a ledger committed alongside the work would name its own parent and
-// be stale by construction. History says which commit carried which numbers.
-const ledger = { schemaVersion: 1, checks: results };
-await fs.writeFile(out + '.tmp', JSON.stringify(ledger, null, 2) + '\n');
-await fs.rename(out + '.tmp', out);
-process.stdout.write(`wrote ${path.relative(root, out)}\n`);
-if (!Object.values(results).every(result => result.passed)) process.exit(1);
+function source(cwd) {
+  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  return { commit: git('rev-parse', 'HEAD'), dirty: !!git('status', '--porcelain') };
+}
+
+async function check(cwd, args) {
+  const child = spawn(process.execPath, ['--test', '--test-reporter=tap', ...args], { cwd, stdio: ['ignore', 'pipe', 'inherit'] });
+  let tail = '';
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', chunk => { process.stdout.write(chunk); tail = (tail + chunk).slice(-8192); });
+  const code = await new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', resolve);
+  });
+  return { command: 'node --test --test-reporter=tap ' + args.join(' '), checkedAt: new Date().toISOString(), ...summarize(tail, code) };
+}
+
+async function verify() {
+  const ci = process.argv.includes('--ci');
+  const ledger = {
+    schemaVersion: 2, rho: source(root), plugins: source(plugins), node: process.version,
+    platform: process.platform, arch: process.arch, checks: {},
+  };
+  const file = path.join(root, 'work', 'verification', ledger.rho.commit, 'verification-ledger.json');
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  const subset = ['console', 'agent-describe', 'request-durability', 'verified-artifacts', 'kernel-frames', 'kernel-output-store', 'remote-reattach'];
+  for (const [id, cwd, args] of [
+    ['rho-tests', root, ['test/*.test.mjs']],
+    ci ? ['plugin-subset', plugins, ['--test-timeout=300000', ...subset.map(name => 'test/' + name + '.test.mjs')]]
+       : ['plugin-tests', plugins, ['test/*.test.mjs']],
+  ]) {
+    const result = await check(cwd, args);
+    ledger.checks[id] = result;
+    await fs.writeFile(file + '.tmp', JSON.stringify(ledger, null, 2) + '\n');
+    await fs.rename(file + '.tmp', file);
+    if (!result.passed) process.exitCode = 1;
+  }
+  console.log('Wrote ' + path.relative(root, file));
+}
+
+if (path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await verify();
