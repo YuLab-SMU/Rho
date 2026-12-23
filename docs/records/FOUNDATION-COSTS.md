@@ -618,3 +618,25 @@ rejected a missing package, a changed version and a damaged executable.
 The upload check rejected a Linux arm64 archive renamed to x64 even
 when its checksum file matched. The public application release still
 requires all four embedded binaries for offline installation.
+
+On December 23 the public registry served the exact 0.5.35 application
+archive from CI. Its signature and provenance verified against `v0.5.35`.
+A fresh installation with an empty cache passed startup, stop, recovery
+and the ordinary R project. Replaying a 0.5.34 session retained cell and
+command identities and wrote each file once. A 0.5.33 project exercised
+migration, export and rollback. The installed Chrome test covered project
+notes, table changes, the graph and file previews.
+
+The [first Core publication](https://github.com/YuLab-SMU/Rho/actions/runs/51352104810)
+used the four binaries in that same archive. All four registry signatures,
+provenance records and tarball digests verified. With a symlinked temporary
+directory, npm wrote lockfile keys relative to a different path than the
+installer used. Resolving the directory before passing it to npm restored
+the expected keys. Both local and public registry checks now assert the
+selected URL and integrity. Public downloads matched the table above.
+
+On December 23 at about 14:17 UTC, `npm trust list` confirmed all four
+publishers for `YuLab-SMU/Rho`, `release.yml` and environment `npm`.
+The first upload used the bootstrap credential. The [next trusted
+publication](../RELEASE.md#core-packages-by-platform) must validate each
+binding within two days. Check for expiration before using it.

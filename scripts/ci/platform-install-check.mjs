@@ -43,7 +43,9 @@ const server = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ name, 'dist-tags': { latest: version }, versions: { [version]: { ...metadata, dist } } }));
 });
-const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-platforms-'));
+// npm makes lockfile keys relative to --prefix but resolves the working
+// directory first. Keep them identical even when /var points to /private/var.
+const root = await fs.mkdtemp(path.join(await fs.realpath(os.tmpdir()), 'rho-platforms-'));
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const registry = published ? 'https://registry.npmjs.org/' : 'http://127.0.0.1:' + server.address().port + '/';
 const report = [];
@@ -62,12 +64,13 @@ try {
     await promisify(execFile)(cli ? process.execPath : 'npm', cli ? [cli, ...args] : args, { cwd, timeout: 120000 });
     const selected = packages[platform];
     if (!published) assert.deepEqual(downloads, ['/' + selected.filename], 'download only ' + platform);
-    else {
-      const lock = await read(path.join(cwd, 'package-lock.json'));
-      const entry = lock.packages['node_modules/' + selected.metadata.name];
-      assert.equal(entry.integrity, selected.integrity, 'registry bytes match the tested tarball');
-      assert.equal(entry.resolved, registryTarball(selected.metadata.name, selected.metadata.version));
-    }
+    const lock = await read(path.join(cwd, 'package-lock.json'));
+    const entry = lock.packages['node_modules/' + selected.metadata.name];
+    assert.ok(entry, 'missing npm lockfile entry for ' + selected.metadata.name);
+    assert.equal(entry.integrity, selected.integrity, 'registry bytes match the tested tarball');
+    assert.equal(entry.resolved, published
+      ? registryTarball(selected.metadata.name, selected.metadata.version)
+      : registry + selected.filename);
     const scope = path.join(cwd, 'node_modules/@rho-workspace'), app = path.join(scope, 'rho');
     assert.deepEqual((await fs.readdir(scope)).sort(), ['core-' + platform, 'rho']);
     const metadata = await read(path.join(app, 'package.json'));
