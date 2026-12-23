@@ -212,7 +212,7 @@ test('Episode 3 (F-03-01 & F-03-04): workspace.restore concurrency barrier, loca
       }
     }
     // At least one concurrent write must be fenced out when restore leads, and restore-report.json on disk must match!
-    const diskReport = JSON.parse(await fs.readFile(path.join(dst.root, '.rho/rho/restore-report.json'), 'utf8'));
+    const diskReport = JSON.parse(await fs.readFile(path.join(dst.root, '.rho/db/state/restore-report.json'), 'utf8'));
     assert.equal(diskReport.workspaceEpoch, 1);
     assert.equal(await readRestoreJournal(stateDir, dst.id), null, 'journal must be cleared after successful restore');
     await assert.rejects(fs.access(restoreLockPath(stateDir, dst.id)), 'restore lock must be released');
@@ -331,7 +331,7 @@ test('Episode 3 (F-03-03): mid-restore crash leaves local journal detected by pr
 
     // Simulate a mid-restore crash right after compositions were written (with local availability)!
     const owners = service.plugins.project(dst.root, dst.id);
-    const ws = new Workspace(dst, owners);
+    const ws = new Workspace(service.state.projects.find(p => p.id === dst.id), owners);
     await assert.rejects(
       () => ws.restore('exports/snap', 'operator', { stateDir, workspaceEpoch: 1, faultInjectAfter: 'compositions' }),
       /Injected crash after compositions restore/,
@@ -340,7 +340,7 @@ test('Episode 3 (F-03-03): mid-restore crash leaves local journal detected by pr
     // Local stateDir journal must exist; projectRoot/.rho must NOT hold any journal!
     const journalOnDisk = await readRestoreJournal(stateDir, dst.id);
     assert.ok(journalOnDisk && journalOnDisk.state === 'applying', 'unfinished restore journal must persist in local stateDir');
-    await assert.rejects(fs.access(path.join(dst.root, '.rho/rho/restore-journal.json')));
+    await assert.rejects(fs.access(path.join(dst.root, '.rho/db/state/restore-journal.json')));
 
     // Restart RhoService: startup scan + project.doctor must explicitly surface torn restore!
     await service.close();
@@ -437,7 +437,11 @@ test('Episode 3 (F-03-05): WP-19B startup convergence preserves live orphan PID 
   const service = await new RhoService({ root: projectsRoot, stateDir, coreBinary: '/missing', rscript: '/missing', example: false }).start();
   try {
     // 1. Startup reconciliation converges state -> 'unknown' while preserving pid & warning!
-    const persisted = JSON.parse(await fs.readFile(path.join(convDir, `${convId}.json`), 'utf8'));
+    assert.equal((await fs.stat(convDir)).isDirectory(), true, 'listing does not migrate legacy state');
+    const registered = service.state.projects.find(p => p.id === 'p-orphan');
+    await service.state.acquire(registered);
+    const records = service.plugins.records.get(registered.id).conversations;
+    const persisted = records.load(convId);
     assert.equal(persisted.turns[0].state, 'unknown');
     assert.equal(persisted.turns[0].pid, orphanPid, 'startup convergence must retain live orphan PID');
     assert.match(persisted.turns[0].problem ?? '', new RegExp(String(orphanPid)));

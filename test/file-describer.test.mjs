@@ -1,3 +1,4 @@
+import { editConversation } from './support/records.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -129,10 +130,8 @@ test('while a message runs, its files get facts at once and a sentence: a figure
     assert.equal(off.turn.descriptionSpend, undefined);
 
     // A description still being written when the service stopped is not known.
-    const journal = path.join(p.root, '.rho/rho/conversations', seeing.id + '.json');
     await service.close(); service = null;
-    const saved = JSON.parse(await fs.readFile(journal, 'utf8'));
-    saved.turns[0].descriptions[0].state = 'describing'; await fs.writeFile(journal, JSON.stringify(saved));
+    await editConversation(p.root, seeing.id, saved => { saved.turns[0].descriptions[0].state = 'describing'; });
     service = await new RhoService(options).start();
     const reopened = await new BrowserClient({ url: service.url }).call('conversation.read', { projectId: p.id, conversationId: seeing.id });
     assert.equal(reopened.turns[0].descriptions[0].state, 'unknown');

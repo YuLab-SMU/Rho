@@ -1,3 +1,4 @@
+import { inspect } from './support/records.mjs';
 import { query } from './support/presentation.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -184,7 +185,7 @@ test('service discovers plugins without starting sessions, preserves grants and 
   await assert.rejects(agent.call('extension.manage', { pluginId: p.id, expectedDigest: p.digest, action: 'disable' }), /authoriz|grant|permitted|scope/i);
   const written = await agent.call('extension.call', { ...request(p), projectId: project.id, changeId: 'write-test' });
   assert.equal(await fs.readFile(path.join(project.root, 'writes'), 'utf8'), 'x', JSON.stringify(written));
-  const log = JSON.parse(await fs.readFile(path.join(project.root, '.rho/rho/events.json'), 'utf8'));
+  const log = (await inspect(project.root, records => records.events()));
   assert.ok(log.events.some(e => e.type === 'project.files.changed' && e.subject === project.id));
   const denied = await agent.call('extension.call', { ...request(p), projectId: project.id, operation: 'delegate', input: { projectId: other.id, language: 'r', code: '1', changeId: 'wrong' } });
   assert.equal(denied.state, 'unknown'); assert.match(denied.error, /another project/);

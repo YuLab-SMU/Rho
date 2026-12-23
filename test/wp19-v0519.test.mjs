@@ -93,16 +93,20 @@ test('WP-19B: startup PROCESS_BOUND convergence on dead running turns & 4-priori
     createdAt: '2026-12-13T00:00:00.000Z',
   }], null, 2));
 
-  // Starting RhoService runs reconcileAfterProcessLoss once on startup.
+  // A legacy project reconciles on first acquisition after startup.
   const service = await new RhoService({ root: projectsRoot, stateDir, coreBinary: '/missing', rscript: '/missing', example: false }).start();
   try {
-    const converged = JSON.parse(await fs.readFile(path.join(convDir, `${convId}.json`), 'utf8'));
+    assert.equal((await fs.stat(convDir)).isDirectory(), true, 'listing does not migrate legacy state');
+    const registered = service.state.projects.find(p => p.id === 'p-demo');
+    await service.state.acquire(registered);
+    const records = service.plugins.records.get(registered.id).conversations;
+    const converged = records.load(convId);
     assert.equal(converged.turns[0].state, 'unknown', 'dead running turn must converge to unknown on startup');
     assert.equal(converged.turns[0].permissions[0].state, 'cancelled', 'orphaned pending permission must be cancelled');
     assert.equal(converged.turns[0].evidence.records[0].state, 'interrupted', 'orphaned pending capture must be interrupted');
     assert.equal(converged.turns[0].descriptions[0].state, 'unknown', 'orphaned describing state must converge to unknown');
 
-    const index = JSON.parse(await fs.readFile(path.join(convDir, 'index.json'), 'utf8'));
+    const index = records.index();
     assert.equal(index.conversations[0].state, 'unknown', 'index.json state must converge alongside conversation file');
     assert.equal(Boolean(index.conversations[0].waitingPermission), false, 'index.json waitingPermission must clear');
   } finally {

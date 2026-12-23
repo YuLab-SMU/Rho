@@ -1,3 +1,4 @@
+import { inspect } from './support/records.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
@@ -55,7 +56,7 @@ test('a remote-only busy kernel survives restart, blocks restore and keeps remot
     assert.equal((await run('busy', 'import time; time.sleep(4); x=75', 50)).cell.state, 'running');
     await service.close();
     const count = await calls();
-    const snapshot = await readKernelSnapshotCold(p.root);
+    const snapshot = await inspect(p.root, layout => readKernelSnapshotCold(p.root, undefined, undefined, layout.notebookRecords));
     assert.match(snapshot.sessions[0].problem, /unverified/);
     assert.equal(await calls(), count);
     service = await start();

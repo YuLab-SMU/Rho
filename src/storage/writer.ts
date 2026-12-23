@@ -6,8 +6,8 @@ import { nodeSqlite, transaction } from '../sqlite.js';
 import { applicationId, type WriterJob, type StoreLimits, verify, requireWal, recovery } from './policy.js';
 
 const output = parentPort!;
-const { file, lock, nonce, format, create, limits, stopAt } = workerData as {
-  file: string; lock: string; nonce: string; format: number; create: boolean; limits: StoreLimits; stopAt?: string;
+const { file, lock, nonce, format, create, identity, limits, stopAt } = workerData as {
+  file: string; lock: string; nonce: string; format: number; create: boolean; identity?: string; limits: StoreLimits; stopAt?: string;
 };
 const inject = (point: string) => { if (stopAt === point) process.exit(77); };
 const owns = () => requireThat(JSON.parse(readFileSync(lock, 'utf8')).nonce === nonce, 'conflict', 'The project writer lease changed.');
@@ -16,8 +16,10 @@ owns();
 requireThat(create || existsSync(file), 'storage', recovery);
 const db = new (nodeSqlite().DatabaseSync)(file);
 db.exec('PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=1500');
-if (create) db.exec('PRAGMA auto_vacuum=INCREMENTAL');
-else verify(db, format);
+// Small cells and turn updates touch several independent B-trees. Keep
+// those writes bounded to 1 KiB pages before entering WAL mode.
+if (create) db.exec('PRAGMA page_size=1024; PRAGMA auto_vacuum=INCREMENTAL');
+else verify(db, format, identity);
 requireThat(db.prepare('PRAGMA journal_mode=WAL').get()?.journal_mode === 'wal', 'storage', 'WAL is unavailable on this volume.');
 db.exec('PRAGMA synchronous=FULL; PRAGMA fullfsync=ON; PRAGMA wal_autocheckpoint=' + limits.checkpointPages);
 const pageSize = Number(db.prepare('PRAGMA page_size').get()!.page_size);
@@ -25,21 +27,23 @@ db.exec('PRAGMA max_page_count=' + Math.max(1, Math.floor(limits.databaseBytes /
 if (create) transaction(db, () => {
   db.exec('PRAGMA application_id=' + applicationId + '; PRAGMA user_version=' + format);
   db.exec([
+    'CREATE TABLE origin(singleton INTEGER PRIMARY KEY CHECK(singleton=1), migration_id TEXT NOT NULL)',
     'CREATE TABLE revision(singleton INTEGER PRIMARY KEY CHECK(singleton=1), version INTEGER, cursor INTEGER, activity INTEGER)',
     'INSERT INTO revision VALUES(1,0,0,0)',
     'CREATE TABLE record(seq INTEGER PRIMARY KEY, owner TEXT NOT NULL, kind TEXT NOT NULL, id TEXT NOT NULL, parent TEXT, version INTEGER NOT NULL, body TEXT NOT NULL, UNIQUE(owner,kind,id))',
     'CREATE INDEX children ON record(owner,kind,parent,seq)',
-    'CREATE TABLE event(cursor INTEGER PRIMARY KEY, type TEXT NOT NULL, subject TEXT NOT NULL, principal TEXT, at TEXT NOT NULL)',
+    'CREATE TABLE event(cursor INTEGER PRIMARY KEY, type TEXT NOT NULL, subject TEXT NOT NULL, principal TEXT, at TEXT NOT NULL, project_id TEXT)',
     'CREATE TABLE receipt(owner TEXT, change_id TEXT, digest TEXT NOT NULL, result TEXT NOT NULL, at TEXT NOT NULL, PRIMARY KEY(owner,change_id))',
   ].join(';'));
+  db.prepare('INSERT INTO origin VALUES(1,?)').run(identity ?? '');
 });
-verify(db, format);
+verify(db, format, identity);
 const clock = db.prepare('SELECT * FROM revision');
 const update = db.prepare('UPDATE revision SET version=?,cursor=?,activity=?');
 const check = db.prepare('SELECT version FROM record WHERE owner=? AND kind=? AND id=?');
 const put = db.prepare('INSERT INTO record(owner,kind,id,parent,version,body) VALUES (?,?,?,?,?,?) ON CONFLICT(owner,kind,id) DO UPDATE SET parent=excluded.parent,version=excluded.version,body=excluded.body');
 const remove = db.prepare('DELETE FROM record WHERE owner=? AND kind=? AND id=?');
-const emit = db.prepare('INSERT INTO event VALUES(?,?,?,?,?)');
+const emit = db.prepare('INSERT INTO event VALUES(?,?,?,?,?,?)');
 const receipt = db.prepare('SELECT digest,result FROM receipt WHERE owner=? AND change_id=?');
 const remember = db.prepare('INSERT INTO receipt VALUES(?,?,?,?,?)');
 const trimEvents = db.prepare('DELETE FROM event WHERE cursor<=?');
@@ -79,7 +83,7 @@ function commit(job: Extract<WriterJob, { op: 'commit' }>): StoreResult {
     remove.run('rho', 'activity', String(last - limits.retainActivity));
   }
   for (const event of events) {
-    emit.run(++cursor, event.type, event.subject, event.principal ?? null, now());
+    emit.run(++cursor, event.type, event.subject, event.principal ?? null, now(), null);
     inject('event');
   }
   if (events.length) trimEvents.run(cursor - limits.retainEvents);
@@ -102,7 +106,7 @@ function backup() {
     for (const suffix of ['-wal', '-shm', '-journal'])
       requireThat(!lstatSync(path + suffix, { throwIfNoEntry: false }), 'scope', recovery);
     const copy = new (nodeSqlite().DatabaseSync)(path, { readOnly: true });
-    try { verify(copy, format); } finally { copy.close(); }
+    try { verify(copy, format, identity); } finally { copy.close(); }
   };
   if (lstatSync(target, { throwIfNoEntry: false })) checkCopy(target);
   else {
@@ -128,6 +132,9 @@ function checkpoint() {
   requireThat(!row.busy, 'conflict', 'A reader still holds a snapshot. Keep the WAL with the database.');
 }
 function execute(job: WriterJob) {
+  // When the project itself was deleted, release unlinked handles without
+  // recreating the directory or trying to recover an absent lease.
+  if (job.op === 'close' && !existsSync(file) && !existsSync(lock)) { db.close(); return; }
   owns();
   if (job.op === 'checkpoint') return checkpoint();
   if (job.op === 'close') { try { checkpoint(); } finally { db.close(); } return; }
@@ -135,7 +142,7 @@ function execute(job: WriterJob) {
   if (job.op === 'seed') return transaction(db, () => {
     requireThat(create, 'conflict', 'Seed only an unpublished store.');
     db.exec('DELETE FROM event');
-    for (const e of job.events) emit.run(e.cursor, e.type, e.subject, e.principal ?? null, e.at);
+    for (const e of job.events) emit.run(e.cursor, e.type, e.subject, e.principal ?? null, e.at, e.projectId ?? null);
     update.run(clock.get()!.version!, job.cursor, job.activity);
   });
   if (job.op !== 'commit') throw new Fault('invalid', 'Unknown storage request.');
@@ -176,4 +183,7 @@ output.on('message', ({ id, job }: { id: number; job: WriterJob }) => {
     output.postMessage({ id, error: { kind: e.kind, message: e.message, details: e.details } });
   } finally { if (job.op === 'close') output.close(); }
 });
+// A crash before the first application write must still leave a WAL.
+if (!create && !statSync(file + '-wal', { throwIfNoEntry: false })?.size)
+  db.exec('PRAGMA user_version=' + format);
 output.postMessage({ ready: true });

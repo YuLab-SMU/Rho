@@ -101,15 +101,14 @@ test('failed event publication interrupts observers without undoing acknowledged
     const p = await c.call('project.create', { name: 'p' });
     const d = await c.call('document.open', { projectId: p.id, path: 'notes.md' });
     const stream = await fetch(s.url + '/api/v2/events?projectId=' + p.id + '&after=0', { headers: { authorization: 'Bearer ' + s.adminToken } });
-    const eventFile = path.join(p.root, '.rho/rho/events.json');
-    // Reads see a valid ring; atomically replacing the directory then fails.
-    // Inject failure at the publication boundary, not at document persistence.
-    const original = s.events.bind(s);
-    s.events = async project => { const retained = await original(project); await fs.mkdir(eventFile); return retained; };
+    // Fail delivery after the document and its event have committed.
+    const records = s.plugins.records.get(p.id);
+    const original = records.event;
+    records.event = () => { throw Error('injected publication failure'); };
     const edited = await c.call('document.edit', { projectId: p.id, documentId: d.id, expectedVersion: 1, edits: [{ from: 0, to: 0, insert: 'acknowledged' }], undoGroup: 'write' });
     assert.equal(edited.content, 'acknowledged');
     assert.ok((await stream.text()).includes('event: gap'));
-    s.events = original; await fs.rmdir(eventFile);
+    records.event = original;
     assert.equal((await c.call('observation.snapshot', { projectId: p.id })).documents[0].bytes, Buffer.byteLength('acknowledged'));
     assert.equal((await c.call('document.read', { projectId: p.id, documentId: d.id })).content, 'acknowledged');
   } finally { await s.close(); await fs.rm(root, { recursive: true, force: true }); }

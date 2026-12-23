@@ -45,7 +45,7 @@ async function setup(root) {
   const call = (method, body = {}) => person.call(method, { projectId: project.id, ...body });
   return { service, call, project,
     async calls() { return (await fs.readFile(log, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map(JSON.parse); },
-    async record(id) { return JSON.parse(await fs.readFile(path.join(project.root, '.rho/rho/conversations', id + '.json'), 'utf8')); },
+    async record(id) { return service.plugins.records.get(project.id).conversations.load(id); },
     async until(read, predicate) { for (let i = 0; i < 200; i++) { const r = await read(); if (predicate(r)) return r; await new Promise(r => setTimeout(r, 15)); } throw new Error('Condition not reached.'); }
   };
 }

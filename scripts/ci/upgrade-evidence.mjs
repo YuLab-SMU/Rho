@@ -167,8 +167,16 @@ try {
   const report = await auditArtifacts(folder, id);
   assert.deepEqual(report.consistent, [before.request]);
   assert.deepEqual(await fs.readFile(index), legacy);
-  assert.deepEqual((await auditArtifacts(folder, id, true)).repaired, [before.request]);
+  assert.deepEqual((await auditArtifacts(folder, id, true)).repaired, legacyProjection ? [before.request] : []);
   assert.deepEqual((await auditArtifacts(folder, id, true)).repaired, []);
+  const migrate = action => JSON.parse(execFileSync(process.execPath,
+    [path.resolve(to, 'dist/cli.js'), 'storage', action, folder], { encoding: 'utf8' }));
+  const plan = migrate('plan');
+  assert.ok(plan.files.length > 0);
+  assert.equal(migrate('upgrade').retained, plan.files.length);
+  assert.equal(migrate('rollback').state, 'rolled-back');
+  for (const row of plan.files) assert.equal(hash(await fs.readFile(path.join(folder, '.rho', row.name))), row.sha256);
+  assert.deepEqual(await fs.readFile(index), legacy);
   await write('data.csv', 'value\n2\n');
   async function check(call, legacy = false) {
     const listed = await call('resource.list', { operationId });
@@ -196,33 +204,29 @@ try {
     return (await call('kernel.run', second)).cell;
   });
   assert.equal(newer.state, 'done');
-  const full = await next.kernel.exportInlineKernelState(folder);
-  assert.deepEqual(
-    full.cells.map((c) => c.cellId),
-    [before.cell.cellId, newer.cellId],
-  );
-  const saved = await fs.readFile(index);
-  assert.equal(JSON.parse(saved).cells.format, 2);
-  await assert.rejects(old.kernel.readKernelHistory(folder), TypeError);
-  assert.deepEqual(await fs.readFile(index), saved);
-  // Keep the complete paged project offline. Return the hydrated copy to the same path,
-  // so the older service retains both the project ID and the original state directory.
-  const backup = path.join(base, 'paged');
-  await fs.cp(stateDir, path.join(base, 'paged-state'), { recursive: true });
+  const storage = (...args) => JSON.parse(execFileSync(process.execPath,
+    [path.resolve(to, 'dist/cli.js'), 'storage', args[0], folder, ...args.slice(1)], { encoding: 'utf8' }));
+  assert.equal(storage('check').format, 4);
+  assert.deepEqual(await fs.readFile(path.join(folder, '.rho/db/original/plugins/kernel/state.json')), legacy);
+  const audit = await auditArtifacts(folder, id);
+  assert.deepEqual(audit.consistent, [before.request]);
+  const beforeRefusal = storage('check');
+  await assert.rejects(visit(old, () => assert.fail('old service opened format 4')), /Upgrade Rho/i);
+  assert.throws(() => execFileSync(process.execPath, [path.resolve(from, 'dist/cli.js'),
+    'graph', 'read', folder, '--state-dir', stateDir, '--json'], { stdio: 'pipe' }), /Upgrade Rho/i);
+  assert.deepEqual(storage('check'), beforeRefusal);
+  assert.throws(() => execFileSync(process.execPath, [path.resolve(to, 'dist/cli.js'),
+    'storage', 'rollback', folder], { stdio: 'pipe' }), /export/i);
+  const exported = path.join(base, 'legacy');
+  assert.equal(storage('export', '--to', exported).path, exported);
+  const full = await next.kernel.exportInlineKernelState(exported);
+  assert.deepEqual(full.cells.map(c => c.cellId), [before.cell.cellId, newer.cellId]);
+  // Reuse the original path and caller identities on this disposable copy.
+  const backup = path.join(base, 'sqlite');
+  await fs.cp(stateDir, path.join(base, 'sqlite-state'), { recursive: true });
   await fs.rename(folder, backup);
-  await fs.cp(backup, folder, { recursive: true });
-  const { atomicJson } = await import(
-    pathToFileURL(path.resolve(to, 'node_modules/@rho-workspace/plugin-contracts/dist/index.js'))
-  );
-  await atomicJson(index, full);
-  // Only the separate, hydrated downgrade copy can use a legacy writer.
-  // Keep the generation, journal and pages together in the stopped backup.
-  assert.equal(full.notebookGeneration, undefined);
-  for (const name of ['history.json', 'history.pending.json']) {
-    await fs.rm(path.join(path.dirname(index), name), { force: true });
-  }
-  await fs.access(path.join(backup, '.rho/plugins/kernel/history.json'));
-  assert.deepEqual(await fs.readFile(path.join(backup, '.rho/plugins/kernel/state.json')), saved);
+  await fs.rename(exported, folder);
+  assert.deepEqual(await fs.readFile(path.join(backup, '.rho/db/original/plugins/kernel/state.json')), legacy);
   await visit(old, async (call) => {
     const read = await check(call, legacyProjection);
     const { cell } = await call('kernel.run', second);
@@ -304,7 +308,7 @@ try {
         }
         await Promise.all(Array.from({ length: 8 }, () => assert.rejects(run('once', code), expectRefusal)));
         await assert.rejects(run('new', 'print(v + 1)'), expectRefusal);
-        assert.deepEqual(await fs.readFile(stored), savedIndex);
+        assert.deepEqual(await fs.readFile(path.join(project, '.rho/db/original/plugins/kernel/state.json')), savedIndex);
         assert.equal(await fs.readFile(path.join(project, 'counter.txt'), 'utf8'), 'x');
         exitResults[phase] = { blocked: true, recorded: !!original, clientReply: !!reply };
         continue;
@@ -333,7 +337,7 @@ try {
       if (legacyProjection) {
         // Only the disposable original owner can stop this test interpreter.
         // Preserve its index before shutdown, even if any assertion failed.
-        await fs.copyFile(stored, path.join(crash, 'before-cleanup.json'));
+        await fs.copyFile(path.join(project, '.rho/db/original/plugins/kernel/state.json'), path.join(crash, 'before-cleanup.json'));
         const originalOwner = new old.kernel.KernelHost(project, { keepSessions: true });
         try {
           await originalOwner.reattach();
@@ -353,7 +357,8 @@ try {
       firstBindingStale: true,
       draftAndUndo: true,
       checkpoint: true,
-      previousReaderRefusedPagedState: true,
+      previousReaderRefusedSQLite: true,
+      unchangedRollback: true,
       inlineRollback: true,
       originalAndNewCellsOnce: true,
     }),

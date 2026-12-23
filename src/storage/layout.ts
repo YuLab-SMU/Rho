@@ -82,10 +82,12 @@ export class RecordLayout {
       return this.conversations.write(body, 0);
     }
     const run = operation.exec(name);
-    if (run) requireThat(run[1] === digest(canonical([body.principal, body.projectId, body.operationId])), 'storage', 'Operation identity changed.');
+    if (run) requireThat(run[1] === digest(canonical([body.principal, body.projectId, body.operationId])) &&
+      typeof body.requestDigest === 'string' && typeof body.core?.requestId === 'string', 'storage', 'Operation identity changed.');
     const kind = run ? 'operation' : 'metadata';
     committed(await this.store.owner(ownerOf(name)).commit({
       changes: [{ kind, id: run?.[1] ?? name, expected: null, body }],
+      ...(run ? { receipt: { changeId: 'operation:' + run[1], digest: body.requestDigest, result: body.core } } : {}),
     }));
   }
   value(name: string): unknown {
@@ -115,6 +117,12 @@ export class RecordLayout {
     if (journal(name)) return;
     const expected = unwrap(bytes, name);
     if (name === notebook) delete expected.notebookGeneration;
+    const run = operation.exec(name);
+    if (run) {
+      const receipt = this.store.receipt('rho', 'operation:' + run[1]);
+      requireThat(receipt && receipt.digest === expected.requestDigest && canonical(receipt.result) === canonical(expected.core),
+        'storage', 'Original request receipt did not match.');
+    }
     requireThat(digest(canonical(this.value(name))) === digest(canonical(expected)), 'storage', 'Migration readback differs.', { name });
   }
 }

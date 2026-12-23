@@ -41,6 +41,8 @@ import {
 } from './foundation.js';
 import { formatProcessTable, inspectRhoProcesses, pruneRhoProcesses } from './processes.js';
 import { serviceStatus } from './background.js';
+import { ownerMetadata } from './storage/metadata.js';
+import { coldRecords } from './storage/migration.js';
 import { readKernelPlacesCold } from '@rho-workspace/plugin-kernel';
 import { describeProjectPaths } from './project-paths.js';
 import { discoverProjectRecord } from './graph/cli.js';
@@ -754,7 +756,10 @@ async function pathsCommand(args: string[]) {
         sources: (discovered.sources ?? []).map(s => ({ id: s.id, name: s.name || path.basename(s.root) || s.root, root: s.root })),
       }
     : { id: 'unregistered', root: folder, name: path.basename(folder) || 'Project', sources: [] };
-  const summary = await describeProjectPaths(record, { readPlaces: root => readKernelPlacesCold(root) });
+  const layout = await coldRecords({ root: record.root });
+  const summary = await describeProjectPaths(record, {
+    readPlaces: root => readKernelPlacesCold(root, ownerMetadata(root, layout, 'kernel')),
+  }).finally(() => layout?.store.close());
   const payload = {
     registered: Boolean(discovered),
     stateDir: discovered?.stateDir ?? null,

@@ -1,3 +1,4 @@
+import { inspect } from './support/records.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
@@ -393,7 +394,7 @@ test("a browser sees what the project's own Agents did, and is told each time th
     assert.equal(new Set(after.activity.entries.map(e => e.principal)).size, 1);
     assert.ok(after.activity.entries.every(e => !('input' in e) && !('token' in e) && !('content' in e)));
     assert.ok(after.cursor > before.cursor);
-    const events = JSON.parse(await fs.readFile(path.join(p.root, '.rho/rho/events.json'), 'utf8')).events.filter(e => e.type === 'activity.changed');
+    const events = (await inspect(p.root, records => records.events())).events.filter(e => e.type === 'activity.changed');
     assert.deepEqual(events.map(e => e.subject), ['document.open', 'document.edit']);
     // Verify the actual browser transport, not just the on-disk event journal.
     const abort = new AbortController(), observed = browser.observe(p.id).observe(abort.signal);

@@ -1,3 +1,4 @@
+import { metadataFixture } from './support/records.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -18,7 +19,6 @@ const pair = (line, text) => ({ line, text });
 async function experiment(t, config = {}) {
   const tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-branches-')));
   const root = path.join(tmp, 'projects'), folder = path.join(root, 'report'), file = path.join(folder, projectNotesPath);
-  const store = path.join(folder, '.rho', 'rho', 'notes-branches.json');
   await fs.mkdir(folder, { recursive: true });
   await fs.writeFile(file, base);
   let service;
@@ -55,7 +55,7 @@ async function experiment(t, config = {}) {
         expectedDiskDigest: e.diskDigest, changeId: 'save-' + e.version });
     };
     return { count, mean, doc, proposal, call, decide, read, review, agent, edit, restart: connect,
-      file, folder, store, projectId, url: service.url, disk: () => fs.readFile(file, 'utf8') };
+      file, folder, store: metadataFixture(service.plugins.records.get(projectId), 'rho/notes-branches.json'), projectId, url: service.url, disk: () => fs.readFile(file, 'utf8') };
   };
   return connect();
 }
@@ -225,9 +225,9 @@ for (const retry of [false, true]) test('an interrupted receipt never re-execute
   const { review } = await r.review();
   const decided = await r.decide(review.preview);
   // Reproduce a service exit after saving the document but before recording the save receipt.
-  const pending = JSON.parse(await fs.readFile(r.store, 'utf8'));
+  const pending = r.store.read();
   pending.history[0].decision.status = 'unknown';
-  await fs.writeFile(r.store, JSON.stringify(pending));
+  await r.store.write(pending);
   const cold = await r.restart();
   assert.deepEqual((await cold.review()).history[0].decision, decided);
   if (retry) assert.deepEqual(await cold.decide(review.preview), decided);

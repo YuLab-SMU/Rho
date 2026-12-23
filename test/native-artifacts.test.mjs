@@ -1,3 +1,4 @@
+import { metadataFixture } from './support/records.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -59,14 +60,14 @@ test('native attachment, conditional task routing, target isolation and additive
     const q = await f.admin.call('project.create', { name: 'another-project' });
     await assert.rejects(f.adapter.client.call('binding.activity.append', { projectId: q.id, taskId: 'grades', bindingId: f.binding.id, adapterId: 'selected-cli', adapterEpoch: 'epoch-1', events: [tool(2)] }), e => e.error.kind === 'scope');
     await assert.rejects(f.call('workspace.export', { destination: 'archive', format: 3 }), e => e.error.kind === 'condition');
-    const routeFile = path.join(f.p.root, '.rho/rho/task-routing.json'), savedRoute = await fs.readFile(routeFile);
+    const routeFile = metadataFixture(f.s.plugins.records.get(f.p.id), 'rho/task-routing.json'), savedRoute = routeFile.read();
     const nextRoute = { ...f.route, expectedVersion: 1, changeId: 'route-byte-boundary' };
     await f.call('task.routing.put', nextRoute);
-    const nextBytes = (await fs.readFile(routeFile)).length;
-    await fs.writeFile(routeFile, savedRoute);
+    const nextBytes = routeFile.bytes().length;
+    await routeFile.write(savedRoute);
     f.s.config.maxRetainedMetadataBytes = nextBytes - 1;
     await assert.rejects(f.call('task.routing.put', nextRoute), e => e.error.kind === 'limit');
-    assert.deepEqual(await fs.readFile(routeFile), savedRoute);
+    assert.deepEqual(routeFile.read(), savedRoute);
     const legacy = await f.business.client.call('binding.activity', {});
     assert.ok(legacy.entries.every(x => x.principal === f.business.principal && x.method));
     assert.equal(f.s.bridge.owned.size, 0);
@@ -117,11 +118,11 @@ test('native pages expose eviction, stale cursors, loss and fail closed on corru
     const read = await f.call('binding.activity', { source: 'native', taskId: 'grades', query });
     assert.equal(read.gap, true); assert.equal(read.retainedFrom, 2);
     await assert.rejects(f.append([tool(0)]), e => e.error.kind === 'stale');
-    const file = path.join(f.p.root, '.rho/plugins/agent/native.json');
-    await fs.writeFile(file, '{broken');
+    const file = metadataFixture(f.s.plugins.records.get(f.p.id), 'plugins/agent/native.json');
+    await file.write('{broken');
     await assert.rejects(f.call('binding.activity', { source: 'native', taskId: 'grades', query }), e => e.error.kind === 'storage');
-    await fs.rm(file);
+    await file.write(null);
     await assert.rejects(f.call('binding.activity', { source: 'native', taskId: 'grades', query }), e => e.error.kind === 'storage');
-    assert.equal(await fs.stat(file).then(() => true, () => false), false);
+    assert.equal(file.read(), undefined);
   } finally { await f.close(); }
 });

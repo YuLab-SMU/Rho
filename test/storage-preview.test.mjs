@@ -231,10 +231,8 @@ test('real workspace restore publishes verified files before switching all metad
 });
 
 test('actual Agent HTTP reads retain one activity and event each without a file sync on the request thread', async t => {
-  const { RhoService } = await import('../dist/server.js');
+  const { rehearsal } = await import('../dist/storage/rehearsal.js');
   const { RhoClient } = await import('../dist/client.js');
-  const { ProjectStore } = await import('../dist/storage/store.js');
-  const { RecordLayout } = await import('../dist/storage/layout.js');
   const { measureWrites } = await import('../scripts/ci/foundation-metrics.mjs');
   const lab = await createSandbox();
   cleanup(t, lab.root);
@@ -243,18 +241,11 @@ test('actual Agent HTTP reads retain one activity and event each without a file 
   const home = await fs.mkdtemp(path.join(path.dirname(lab.root), 'rho-observer-'));
   cleanup(t, home);
   const config = { root: home, stateDir: path.join(home, '.service'), coreBinary: '/missing', rscript: '/missing', example: false };
-  class Rehearsal extends RhoService {
-    async openRecords(project, nonce) {
-      assert.equal(project.root, lab.root);
-      assert.equal(project.id, entry.projectId);
-      const store = await ProjectStore.open({ nonce, format: 1, file: path.join(lab.root, '.rho/db/records.sqlite') });
-      return new RecordLayout(store, project.id);
-    }
-  }
-  const service = await new Rehearsal(config).start();
+  const service = await rehearsal(lab, config).start();
   try {
     const admin = new RhoClient({ url: service.url, token: service.adminToken });
     const { id: projectId } = await admin.call('project.open', { path: lab.root });
+    assert.equal(projectId, entry.projectId);
     const { id: documentId } = await admin.call('document.open', { projectId, path: 'notes.md' });
     const agent = new RhoClient(await service.agentConnection(projectId, 'reader', path.join(home, 'agent.json')));
     const records = service.plugins.records.get(projectId);

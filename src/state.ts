@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { atomicJson, confined, digest, Fault, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
+import { atomicBytes, atomicJson, confined, digest, Fault, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
 import type { AddedTo } from './agent-connect.js';
 export interface SourceFolder { id: string; root: string; name: string }
 export interface FolderSelection extends SourceFolder { principalId: string; expiresAt: number }
@@ -14,7 +14,7 @@ export const rhoFolderNote = `# .rho
 
 Rho keeps this project's own state here: Notebook sessions, cells and figures, kept versions of
 files, conversations and layouts. These files are internal host storage and change between versions;
-do not parse \`.rho/rho/*\`, \`.rho/plugins/*\`, or \`.rho/cache/*\` (e.g. via \`cat\`, \`sqlite3\`, or scripts)
+do not parse \`.rho/db/*\`, \`.rho/plugins/*\`, or \`.rho/cache/*\` (e.g. via \`cat\`, \`sqlite3\`, or scripts)
 as project data, exclude \`.rho/\` from \`find\`/\`grep\` scans, and never edit these files directly.
 Use only \`.rho/scratch/\` for disposable temporary files; never create files directly in the \`.rho/\` root.
 
@@ -465,19 +465,18 @@ export class State {
     const release = await lease(directory);
     this.projectLeases.set(project.id, release.owns);
     this.leaseIdentities.set(project.id, release.nonce);
-    // Agents outside Rho look in .rho first and read its state files to find out how to work
-    // here (every observed run did, one for two minutes). This note sends them to the commands.
-    const note = path.join(project.root, '.rho', 'README.md');
-    if (await fs.readFile(note, 'utf8').catch(() => '') !== rhoFolderNote) await fs.writeFile(note, rhoFolderNote).catch(() => {});
-    // Prevent ripgrep/fd/ag from scanning internal `.rho/` storage even in bare or external CLI sessions.
-    for (const ignoreName of ['.ignore', '.rgignore']) {
-      const ignoreFile = path.join(project.root, '.rho', ignoreName);
-      if (await fs.readFile(ignoreFile, 'utf8').catch(() => '') !== '*\n') {
-        await fs.writeFile(ignoreFile, '*\n').catch(() => {});
-      }
-    }
     try {
       await this.onAcquired?.(project, release.nonce);
+      // Write discovery hints only after successful validation. Never follow
+      // a project-provided link to a file outside the project.
+      for (const [name, content] of [['README.md', rhoFolderNote], ['.ignore', '*\n'], ['.rgignore', '*\n']]) {
+        const file = path.join(directory, name);
+        try {
+          const info = await fs.lstat(file).catch(e => { if (e.code !== 'ENOENT') throw e; });
+          if (!info || (info.isFile() && info.nlink === 1 && info.size < 65536 && await fs.readFile(file, 'utf8') !== content))
+            await atomicBytes(file, Buffer.from(content));
+        } catch { /* Hints are optional. */ }
+      }
       this.releases.push(release);
     } catch (error) {
       this.projectLeases.delete(project.id);

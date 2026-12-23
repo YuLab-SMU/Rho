@@ -1,3 +1,4 @@
+import { inspect } from './support/records.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
@@ -50,7 +51,7 @@ test('a run exports its script, outputs and provenance as ordinary files', { tim
     await assert.rejects(agent('action.export', { operationId: 'export-run', destination: '.rho/out', unsaved: 'leave' }), e => e.error.kind === 'scope');
 
     const result = await agent('action.export', { operationId: 'export-run', unsaved: 'include' });
-    const log = JSON.parse(await fs.readFile(path.join(p.root, '.rho/rho/events.json'), 'utf8'));
+    const log = (await inspect(p.root, layout => layout.events()));
     assert.ok(log.events.some(e => e.type === 'project.files.changed' && e.subject === p.id));
     assert.equal(result.destination, 'exports/export-run'); assert.equal(result.partial, true); assert.equal(result.exported, 4);
     const folder = path.join(p.root, 'exports/export-run'), read = name => fs.readFile(path.join(folder, name));

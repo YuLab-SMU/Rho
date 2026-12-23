@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { Worker } from 'node:worker_threads';
 import type { DatabaseSync } from 'node:sqlite';
 import { Fault, canonical, confined, digest, requireThat, type ProjectRecords, type StoredRecord, type StoreResult } from '@rho-workspace/plugin-contracts';
@@ -8,7 +9,7 @@ import { reader, requireWal, recovery, storeLimits, type StoreLimits, type Write
 
 type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void };
 type Options = {
-  file: string; format: number; nonce: string; create?: boolean; limits?: Partial<StoreLimits>;
+  file: string; format: number; nonce: string; create?: boolean; identity?: string; limits?: Partial<StoreLimits>;
   stopAt?: string; onCommit?: (cursor: number) => void;
 };
 const unknown = () => new Fault('unknown', 'The writer stopped. Reopen records and check the original receipt before deciding how to continue.');
@@ -39,14 +40,14 @@ export class ProjectStore {
   }
   // Compute workers hold only a short-lived query-only connection. Never
   // start a writer, recover a runtime or create a missing store on a read.
-  static async observe(root: string, format: number) {
+  static async observe(root: string, format: number, immutable = false, identity?: string) {
     const file = await confined(root, '.rho/db/records.sqlite');
     for (const suffix of ['', '-wal', '-shm', '-journal']) {
       const stat = await fs.lstat(file + suffix).catch(e => { if (!suffix || e.code !== 'ENOENT') throw e; });
       requireThat(!stat || stat.isFile() && stat.nlink === 1, 'scope', recovery);
     }
     const view = new ProjectStore({ file, format, nonce: '' });
-    view.db = reader(file, format);
+    view.db = reader(immutable ? pathToFileURL(file).href + '?immutable=1' : file, format, identity);
     return view;
   }
   private async start() {
@@ -65,7 +66,7 @@ export class ProjectStore {
       requireThat(await fs.stat(file).then(s => s.size > 0, () => false), 'storage', recovery);
     }
     const worker = this.worker = new Worker(new URL('./writer.js', import.meta.url), {
-      workerData: { file, lock, create, nonce, format, limits: this.limits, stopAt }, execArgv: [],
+      workerData: { file, lock, create, identity: this.options.identity, nonce, format, limits: this.limits, stopAt }, execArgv: [],
     });
     try {
       await new Promise<void>((resolve, reject) => {
@@ -95,7 +96,7 @@ export class ProjectStore {
           }
         });
       });
-      this.db = reader(file, format);
+      this.db = reader(file, format, this.options.identity);
       await fs.writeFile(this.dirty, nonce, { mode: 0o600 });
     } catch (e) { this.db?.close(); await worker.terminate(); throw e; }
   }
@@ -194,7 +195,7 @@ export class ProjectStore {
   }
   events(projectId: string, after = 0) {
     return this.db.prepare('SELECT * FROM event WHERE cursor>? ORDER BY cursor').all(after).map(e => {
-      return { cursor: Number(e.cursor), type: String(e.type), subject: String(e.subject), at: String(e.at), projectId,
+      return { cursor: Number(e.cursor), type: String(e.type), subject: String(e.subject), at: String(e.at), projectId: e.project_id == null ? projectId : String(e.project_id),
         ...(e.principal === null ? {} : { principal: String(e.principal) }) };
     });
   }

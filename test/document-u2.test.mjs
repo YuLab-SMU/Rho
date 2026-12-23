@@ -117,7 +117,7 @@ test('a pending save that can no longer complete is abandoned over HTTP without 
   const d = await f.call('document.open', { path: 'stuck.md' });
   const edited = await f.call('document.edit', { documentId: d.id, expectedVersion: 1, expectedRevision: 0, changeId: 'draft', undoGroup: 'a', edits: [{ from: 0, to: 0, insert: '草稿 🧬' }] });
   // Interrupt a save after its intent is durable, as a process crash would.
-  const owner = new Documents(f.p.root); const persist = owner.persist.bind(owner);
+  const owner = new Documents(f.p.root, {}, undefined, f.s.plugins.project(f.p.root, f.p.id).metadata('documents')); const persist = owner.persist.bind(owner);
   owner.persist = async state => { await persist(state); if (state.pendingSave) throw new Error('injected crash before replacement'); };
   await assert.rejects(owner.save(d.id, edited.version, null, 'operator', { changeId: 'save', expectedRevision: edited.revision }), /injected crash/);
   const pending = await f.call('document.read', { documentId: d.id });

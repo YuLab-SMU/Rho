@@ -72,6 +72,7 @@ Lifecycle and foundation tools:
   rho ps [--json] [--prune] [--apply] [--include-detached]
   rho start|stop|status|restart [--profile NAME] [--if-stale] [START_OPTIONS]
   rho paths [--project [FOLDER]] [--json] | rho doctor [--json] [--repair] [--check-update] [--scan] [--bundle FILE]
+  rho storage --help                       plan, verify, roll back or export project storage
   rho migrate --dry-run|--apply|--rollback OPERATION_ID [--purge]
   rho versions | rho upgrade [--check|--dry-run|--apply] [--restart] [--json] | rho install | rho uninstall [--dry-run|--purge]
   rho profile list|create|remove NAME
@@ -146,7 +147,13 @@ const command = process.argv[2];
 if (command === 'start') process.argv.splice(2, 1);
 else if (command === 'status') { process.argv.splice(2, 1); process.argv.push('--status'); }
 else if (command === 'stop') { process.argv.splice(2, 1); process.argv.push('--stop'); }
-if (command === 'restart') {
+if (command === 'storage') {
+  try { await (await import('./storage/cli.js')).storageCli(process.argv.slice(3)); }
+  catch (err) {
+    if (err instanceof SyntaxError) refuse({ kind: 'storage', message: 'Invalid project record. Keep the originals and inspect a backup before opening.' });
+    refuse(err);
+  }
+} else if (command === 'restart') {
   process.exitCode = await (await import('./foundation-cli.js')).restartCommand(process.argv.slice(3));
 } else if (['ps', 'install', 'uninstall', 'versions', 'upgrade', 'migrate', 'paths', 'doctor', 'profile', 'config', 'cache', 'logs', 'host', 'service'].includes(command ?? '')) {
   process.exitCode = await (await import('./foundation-cli.js')).foundationCli(command!, process.argv.slice(3));
@@ -308,7 +315,7 @@ if (values.acp) {
     process.exit(await startInBackground(process.argv.slice(2).filter(arg => arg !== '--background'), stateDirectory));
   }
   const limits = values.limits ? JSON.parse(await fs.readFile(values.limits, 'utf8')) : profile?.limits ?? {};
-  const allowed = new Set(['maxRequestBytes', 'maxEventBytes', 'eventRetention', 'maxSubscriptions', 'maxQueue', 'maxContexts', 'maxBindings', 'maxActivities', 'maxContextBytes', 'maxRetainedMetadataBytes', 'maxConcurrentActions', 'maxOperations', 'maxLogPageBytes', 'maxCodeBytes', 'maxReconciled', 'documents', 'resources', 'workspace', 'r', 'annotations', 'interactions', 'capabilityLimits', 'browser', 'nativeFolders', 'projectRemoval', 'conversations', 'evidence', 'console', 'kernel']);
+  const allowed = new Set(['storage', 'maxRequestBytes', 'maxEventBytes', 'eventRetention', 'maxSubscriptions', 'maxQueue', 'maxContexts', 'maxBindings', 'maxActivities', 'maxContextBytes', 'maxRetainedMetadataBytes', 'maxConcurrentActions', 'maxOperations', 'maxLogPageBytes', 'maxCodeBytes', 'maxReconciled', 'documents', 'resources', 'workspace', 'r', 'annotations', 'interactions', 'capabilityLimits', 'browser', 'nativeFolders', 'projectRemoval', 'conversations', 'evidence', 'console', 'kernel']);
   if (Object.keys(limits).some(k => !allowed.has(k))) throw new Error('Unknown service budget in --limits file.');
   const { RhoService } = await import('./server.js'), { runtime } = await import('./runtime.js');
   const agentBackend = values['agent-backend'] ?? process.env.RHO_AGENT_BACKEND ?? 'claude-acp';

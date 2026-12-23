@@ -48,6 +48,7 @@ export async function write(this: ConversationsPorts, project: Project, c: Conve
   this.barrier.assertWritable(project.id);
   const records = this.ports.records?.(project);
   const directory = records ? null : await this.folder(project);
+  const previous = { version: c.version, updatedAt: c.updatedAt };
   c.version++; c.updatedAt = now();
   // Readers of a live turn see its version before the asynchronous write finishes.
   // Register the suffix synchronously with that version. Notify only after durability.
@@ -58,8 +59,16 @@ export async function write(this: ConversationsPorts, project: Project, c: Conve
   this.recent.delete(key);
   this.recent.set(key, changes.slice(-128));
   if (this.recent.size > this.limits.maxConversations) this.recent.delete(this.recent.keys().next().value!);
-  if (records) await records.write(c, indexChanged, this.summary(c), textOnly);
-  else {
+  if (records) {
+    try { await records.write(c, indexChanged, this.summary(c), textOnly); }
+    catch (err) {
+      // A failed write cannot advance the next expected version. Reset the
+      // suffix cache so a reader that saw provisional text resynchronizes.
+      this.recent.delete(key);
+      if (c.version === previous.version + 1) Object.assign(c, previous);
+      throw err;
+    }
+  } else {
     await writeConversationJson(path.join(directory!, c.id + '.json'), c);
     const index = await this.index(project);
     await writeConversationJson(path.join(directory!, 'index.json'), { ...index, conversations: [...index.conversations.filter(x => x.conversationId !== c.id), this.summary(c)] });

@@ -260,7 +260,8 @@ export class Requests {
     return this.bridge.call(this.project.root, 'read', run.core.caller, run.core.requestId, ['--stream', stream, '--offset', String(offset), '--max-bytes', String(maxBytes)]);
   }
   async artifacts(principal: Principal, operationId: string) {
-    const run = await this.lookup(principal, operationId, true);
+    const original = await this.lookupRaw(principal, operationId, true);
+    const run = await this.reconcile(original);
     // A listing must not register a replacement under the identity of checked bytes.
     if (run.integrity.state === 'verified' && Array.isArray(run.plan.source.artifacts)) {
       const files = this.owners.need('files');
@@ -276,8 +277,13 @@ export class Requests {
         ...(observationIssues ? { observationIssues } : {}) };
     }
     const facts = await this.owners.assembly.need('files').collectArtifacts(this.project.root, this.project.id, run, this.owners.need('files'));
-    if (run.integrity.state !== 'verified') run.integrity = facts.integrity; if (run.domain.state === 'unchecked') run.domain = facts.domain;
-    await this.persist(run); return facts;
+    // Reconciliation can project an unavailable Host as unknown. Keep the
+    // original receipt and its version, and persist only changed artifact facts.
+    const before = canonical([original.integrity, original.domain]);
+    if (original.integrity.state !== 'verified') original.integrity = facts.integrity;
+    if (original.domain.state === 'unchecked') original.domain = facts.domain;
+    if (before !== canonical([original.integrity, original.domain])) await this.persist(original);
+    return facts;
   }
   async check(principal: Principal, operationId: string) {
     const run = await this.lookup(principal, operationId, true);

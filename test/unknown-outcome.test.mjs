@@ -1,3 +1,4 @@
+import { inspect } from './support/records.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
@@ -33,7 +34,7 @@ test('a run whose Host stopped answering reads as unknown, not running', { timeo
     assert.equal(summary.execution, 'unknown');
     assert.equal((await call('action.lookup', { operationId: 'u1' })).execution, 'unknown');
     // The stored facts were not rewritten by an absent answer.
-    const stored = JSON.parse(await fs.readFile(path.join(p.root, '.rho/rho/operations', (await fs.readdir(path.join(p.root, '.rho/rho/operations'))).find(f => f.endsWith('.json'))), 'utf8'));
+    const stored = await inspect(p.root, records => records.operations.read(records.operations.names()[0]));
     assert.notEqual(stored.execution, 'unknown');
   } finally {
     if (orphan) { try { process.kill(orphan, 'SIGKILL'); } catch {} }

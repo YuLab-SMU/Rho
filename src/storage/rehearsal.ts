@@ -12,6 +12,7 @@ export function rehearsal(sandbox: Sandbox, config: ConstructorParameters<typeof
     limits?: Partial<import('./policy.js').StoreLimits>): RhoService {
   const lab = { ...sandbox };
   return new class extends RhoService {
+    protected async canRecover(root: string) { return root === lab.root; }
     protected async checkFormat(root: string) {
       requireThat(root === lab.root, 'scope', 'Only the selected rehearsal folder can open.');
       await checked(lab);
@@ -19,7 +20,7 @@ export function rehearsal(sandbox: Sandbox, config: ConstructorParameters<typeof
     protected async openRecords(project: Project, nonce: string) {
       const { entry, db } = await checked(lab);
       requireThat(project.root === lab.root && project.id === entry.projectId, 'scope', 'Rehearsal identity changed.');
-      const store = await ProjectStore.open({ file: path.join(db, 'records.sqlite'), nonce, format: entry.format, limits });
+      const store = await ProjectStore.open({ file: path.join(db, 'records.sqlite'), nonce, format: entry.format, identity: entry.identity, limits });
       try {
         await store.backup();
         return new RecordLayout(store, project.id);

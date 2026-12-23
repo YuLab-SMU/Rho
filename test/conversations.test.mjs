@@ -1,3 +1,4 @@
+import { editConversation } from './support/records.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
@@ -317,14 +318,11 @@ test('a message Rho stopped observing stays unknown and is never sent again', st
     await f.settled(id, 1);
     await f.service.close();
     // As if the service died while a message was being answered.
-    const file = path.join(root, 'work', '.rho', 'rho', 'conversations', id + '.json');
-    const record = JSON.parse(await fs.readFile(file, 'utf8'));
-    record.format = 1; delete record.backend; // Legacy on-disk conversation, before ACP.
-    record.turns.push({ ...record.turns[0], id: 't2', changeId: 'lost', text: 'lost words', state: 'running', steps: [], result: null, endedAt: null, pid: null });
-    await fs.writeFile(file, JSON.stringify(record));
-    const indexFile = path.join(path.dirname(file), 'index.json'), index = JSON.parse(await fs.readFile(indexFile, 'utf8'));
-    index.conversations[0].state = 'running'; index.conversations[0].turns = 2;
-    await fs.writeFile(indexFile, JSON.stringify(index));
+    await editConversation(f.p.root, id, (record, index) => {
+      record.format = 1; delete record.backend; // Before ACP.
+      record.turns.push({ ...record.turns[0], id: 't2', changeId: 'lost', text: 'lost words', state: 'running', steps: [], result: null, endedAt: null, pid: null });
+      index.conversations[0].state = 'running'; index.conversations[0].turns = 2;
+    });
     f = await fixture(root);
     let read = await f.person.call('conversation.read', { projectId: f.p.id, conversationId: id });
     assert.equal(read.turns[1].state, 'unknown'); assert.match(read.turns[1].problem, /not sent again/);

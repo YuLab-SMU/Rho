@@ -1,3 +1,4 @@
+import { editConversation } from './support/records.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -26,8 +27,10 @@ test('new turns capture immutable disk and dirty buffer versions; reads and retr
  await assert.rejects(fs.stat(path.join(p.root,'.rho/host.sock')),{code:'ENOENT'});
  await assert.rejects(call('conversation.send',{conversationId:id,changeId:'two',text:'a different intent'}),e=>e.error?.kind==='conflict');
  await assert.rejects(admin.call('annotation.decide',{projectId:p.id,annotationId:'q',expectedVersion:1,changeId:'spoof',targetMessageId:'x',resources:[old.resource],status:'accepted'}),e=>e.error?.kind==='unauthorized');
- const journal=path.join(p.root,'.rho/rho/conversations',id+'.json');await service.close();service=null;
- const saved=JSON.parse(await fs.readFile(journal,'utf8'));saved.turns[0].evidence.records[0].state='pending';saved.turns[0].evidence.records[0].snapshots=[];await fs.writeFile(journal,JSON.stringify(saved));
+ await service.close();service=null;
+ await editConversation(p.root, id, saved => {
+   saved.turns[0].evidence.records[0].state='pending';saved.turns[0].evidence.records[0].snapshots=[];
+ });
  service=await new RhoService({root,stateDir:path.join(root,'.service'),rscript:'/missing',conversations:{maxCaptureFiles:1,maxCaptureBytes:2,maxSnapshotBytes:2},claudeAcp:{command:{file:process.execPath,args:[path.join(root,'peer.mjs')]}}}).start();
  const restarted=new BrowserClient({url:service.url});const reopened=await restarted.call('conversation.read',{projectId:p.id,conversationId:id});assert.equal(reopened.turns[0].evidence.records[0].state,'interrupted');assert.equal(reopened.turns[0].evidence.records[0].snapshots.length,0);assert.equal((await restarted.call('resource.read',{projectId:p.id,resource:old.resource,offset:0})).resource.version,old.resource.version);
  await restarted.call('conversation.send',{projectId:p.id,conversationId:id,changeId:'limited',text:'write within a tiny capture budget'});

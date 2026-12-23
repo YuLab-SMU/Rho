@@ -63,7 +63,7 @@ async function setup(root, budgets = {}, env = {}) {
   return { service, operator, person, project,
     call: (method, body) => person.call(method, { projectId: project.id, ...body }),
     async calls() { return (await fs.readFile(log, 'utf8').catch(() => '')).trim().split('\n').filter(Boolean).map(JSON.parse); },
-    async record(id) { return JSON.parse(await fs.readFile(path.join(project.root, '.rho/rho/conversations', id + '.json'), 'utf8')); },
+    async record(id) { return service.plugins.records.get(project.id).conversations.load(id); },
     async wait(id, predicate) { for (let i = 0; i < 200; i++) { const r = await person.call('conversation.read', { projectId: project.id, conversationId: id }); if (predicate(r)) return r; await new Promise(r => setTimeout(r, 15)); } throw new Error('ACP conversation did not reach expected state'); }
   };
 }
@@ -270,20 +270,15 @@ test('Agent permission choices are scoped, conditional, retained, and cancelled 
     const choice = { conversationId: id, turnId: 't1', permissionId: p.id, optionId: 'yes' };
     await assert.rejects(f.operator.call('conversation.permission', { projectId: f.project.id, ...choice }), e => e.error.kind === 'unauthorized');
     await assert.rejects(f.call('conversation.permission', { ...choice, optionId: 'forged' }), e => e.error.kind === 'invalid');
-    // An actual failed atomic replace must not acknowledge or forward a choice.
-    // Once storage recovers, the same user action can still complete exactly once.
-    const file = path.join(f.project.root, '.rho/rho/conversations', id + '.json');
-    await fs.rename(file, file + '.saved'); await fs.mkdir(file);
-    await assert.rejects(f.call('conversation.permission', choice));
-    assert.equal((await f.call('conversation.read', { conversationId: id })).turns[0].permissions[0].state, 'pending');
-    assert.equal((await f.calls()).filter(x => x.kind === 'choice').length, 0);
-    await fs.rmdir(file);
-    for (let attempt = 0; ; attempt++) {
-      try { await fs.rename(file + '.saved', file); break; } catch (error) {
-        if (attempt >= 20 || !['EPERM', 'EBUSY', 'EACCES'].includes(error?.code)) throw error;
-        await new Promise(resolve => setTimeout(resolve, 25));
-      }
-    }
+    // An actual rejected writer transaction must not acknowledge or forward a choice.
+    const store = f.service.plugins.records.get(f.project.id).store;
+    const bytes = store.limits.transactionBytes;
+    store.limits.transactionBytes = 1;
+    try {
+      await assert.rejects(f.call('conversation.permission', choice));
+      assert.equal((await f.call('conversation.read', { conversationId: id })).turns[0].permissions[0].state, 'pending');
+      assert.equal((await f.calls()).filter(x => x.kind === 'choice').length, 0);
+    } finally { store.limits.transactionBytes = bytes; }
     await f.call('conversation.permission', choice); await f.wait(id, ended); await f.call('conversation.permission', choice);
     await assert.rejects(f.call('conversation.permission', { ...choice, optionId: 'no' }), e => e.error.kind === 'conflict');
     assert.equal((await f.calls()).filter(x => x.kind === 'choice').length, 1);

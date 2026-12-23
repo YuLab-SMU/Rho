@@ -56,7 +56,7 @@ async function verify() {
   };
   const file = path.join(root, 'work', 'verification', ledger.rho.commit, 'verification-ledger.json');
   await fs.mkdir(path.dirname(file), { recursive: true });
-  const subset = ['console', 'agent-describe', 'request-durability', 'verified-artifacts', 'kernel-frames', 'kernel-output-store', 'remote-reattach'];
+  const subset = ['console', 'agent-describe', 'request-durability', 'verified-artifacts', 'kernel-frames', 'kernel-output-store', 'record-index', 'remote-reattach'];
   for (const [id, cwd, args] of [
     ['rho-tests', root, ['test/*.test.mjs']],
     ci ? ['plugin-subset', plugins, ['--test-timeout=300000', ...subset.map(name => 'test/' + name + '.test.mjs')]]

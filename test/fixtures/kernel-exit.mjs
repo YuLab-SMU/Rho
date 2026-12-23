@@ -33,6 +33,23 @@ if (lab) {
   process.exit(42);
 }
 
+// Cut the service immediately before or after the actual SQLite commit.
+// The legacy injection below is still used by the previous installation.
+const store = service.plugins.records?.get(p.id)?.store;
+if (store) {
+  const commit = store.run.bind(store);
+  store.run = async job => {
+    const receipt = job.batch?.changes.find(row => row.kind === 'notebook' &&
+      row.id.startsWith('receipts/') && row.body?.changeId === 'once');
+    if (phase === 'before-dispatch' && receipt?.body.state === 'running') process.exit(42);
+    if (phase === 'before-result' && receipt?.body.state === 'done') process.exit(42);
+    const result = await commit(job);
+    if (result?.state === 'committed' && ((phase === 'dispatch-intent' && receipt?.body.state === 'running') ||
+      (phase === 'page-published' && receipt?.body.state === 'done'))) process.exit(42);
+    return result;
+  };
+}
+
 const file = path.join(p.root, '.rho/plugins/kernel/state.json');
 const rename = fs.rename;
 fs.rename = async (from, to) => {

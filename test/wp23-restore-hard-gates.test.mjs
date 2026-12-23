@@ -88,19 +88,18 @@ test('WP23-2: Gate G1 hard-blocks restore on surviving orphan Agent PID or pendi
   await fs.cp(path.join(src.root, 'exports/v1'), path.join(dst.root, 'exports/v1'), { recursive: true });
 
   // Inject a surviving orphan Agent process record on dst.
-  const convDir = path.join(dst.root, '.rho/rho/conversations');
-  await fs.mkdir(convDir, { recursive: true });
+  const records = service.plugins.records.get(dst.id);
   const nowIso = new Date().toISOString();
   const convId = 'c-1122334455667788';
-  await fs.writeFile(path.join(convDir, `${convId}.json`), JSON.stringify({
+  await records.conversations.write({
     format: 1, id: convId, version: 1, client: 'claude-code', backend: 'claude-acp', title: 'Orphan',
     createdAt: nowIso, updatedAt: nowIso,
     turns: [{ id: 't1', changeId: 'ch1', requestDigest: '0'.repeat(64), by: 'browser:local', text: 'Run', sentAt: nowIso, startedAt: nowIso, endedAt: null, state: 'unknown', pid: orphan.pid, steps: [] }],
-  }));
-  await fs.writeFile(path.join(convDir, 'index.json'), JSON.stringify({
+  }, 0);
+  await records.conversations.replaceIndex({
     format: 1,
     conversations: [{ conversationId: convId, client: 'claude-code', backend: 'claude-acp', title: 'Orphan', createdAt: nowIso, updatedAt: nowIso, state: 'unknown', turns: 1 }],
-  }));
+  });
 
   // G1 MUST refuse even when ALL override flags are set.
   await assert.rejects(
@@ -125,9 +124,8 @@ test('WP23-2: Gate G1 hard-blocks restore on surviving orphan Agent PID or pendi
   // Kill the orphan, then inject an unsettled Core managed operation on disk.
   orphan.kill('SIGKILL');
   await new Promise(resolve => orphan.once('exit', resolve));
-  const opsDir = path.join(dst.root, '.rho/rho/operations');
-  await fs.mkdir(opsDir, { recursive: true });
-  await fs.writeFile(path.join(opsDir, `${'a'.repeat(64)}.json`), JSON.stringify({
+  const result = await records.store.owner('rho').commit({ changes: [
+    { kind: 'operation', id: 'a'.repeat(64), expected: null, body: {
     operationId: 'op-pending-1',
     projectId: dst.id,
     action: 'r.execute',
@@ -135,7 +133,8 @@ test('WP23-2: Gate G1 hard-blocks restore on surviving orphan Agent PID or pendi
     execution: 'active',
     acceptedAt: nowIso,
     native: { terminal: false },
-  }));
+  } }] });
+  assert.equal(result.state, 'committed');
 
   await assert.rejects(
     () => admin.call('workspace.restore', { projectId: dst.id, source: 'exports/v1', stopLiveRuntimes: true }),
@@ -192,13 +191,13 @@ test('WP23-3: Gate G2 blocks on recent external Agent write & Gate G3 stashes di
   );
 
   // 3. Direct programmatic Workspace.restore() ALSO enforces the dirty-buffer hard gate!
-  const directWs = new Workspace(dst, service.plugins.project(dst.root, dst.id));
+  const directWs = new Workspace(service.state.projects.find(p => p.id === dst.id), service.plugins.project(dst.root, dst.id));
   await assert.rejects(
     () => directWs.restore('exports/v1', 'operator'),
     e => (e.error?.details?.reason ?? e.details?.reason) === 'dirty_documents_present',
   );
 
-  // 4. Passing dirtyDocumentsPolicy: 'stash-and-reset' preserves the unsaved draft under .rho/rho/pre-restore/ and cleanly restores!
+  // 4. Passing dirtyDocumentsPolicy: 'stash-and-reset' preserves the unsaved draft under .rho/db/state/pre-restore/ and cleanly restores!
   const runtime = () => service.runtimes.get(service.state.projects.find(p => p.id === dst.id));
   const beforeRestore = runtime();
   const restored = await admin.call('workspace.restore', {
@@ -210,7 +209,7 @@ test('WP23-3: Gate G2 blocks on recent external Agent write & Gate G3 stashes di
   assert.equal(restored.phaseOrder, 'two-phase-aligned');
   assert.notEqual(runtime(), beforeRestore);
   assert.equal(restored.stashedDocuments, 1);
-  assert.ok(restored.preRestoreBackup?.startsWith('.rho/rho/pre-restore/'));
+  assert.ok(restored.preRestoreBackup?.startsWith('.rho/db/state/pre-restore/'));
   assert.equal(restored.documents[0].state, 'available');
 
   // Verify stashed draft content is preserved intact on disk.
@@ -299,7 +298,7 @@ test('WP23-4: Gate G4 distinguishes executing Notebook kernel from idle kernel &
   });
   assert.equal(restored.phaseOrder, 'two-phase-aligned');
   assert.ok((restored.clearedCheckpoints ?? 0) >= 1, 'stale pre-restore checkpoint slot must be quarantined and cleared');
-  assert.ok(restored.preRestoreBackup?.startsWith('.rho/rho/pre-restore/'));
+  assert.ok(restored.preRestoreBackup?.startsWith('.rho/db/state/pre-restore/'));
 
   const kAfter = await admin.call('kernel.read', { projectId: proj.id, limit: 10 });
   assert.equal((kAfter.sessions ?? []).filter(s => s.state !== 'ended').length, 0, 'zero live kernels remain after restore');

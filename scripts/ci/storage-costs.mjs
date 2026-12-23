@@ -5,18 +5,20 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { rehearsal } from '../../dist/storage/rehearsal.js';
+import { RhoService } from '../../dist/server.js';
+import { tmpdir } from 'node:os';
 import { BrowserClient } from '../../dist/browser.js';
 import { RhoClient } from '../../dist/client.js';
 import { digest } from '@rho-workspace/plugin-contracts';
 import { Conversations } from '../../dist/conversations.js';
-import { createSandbox, exportLegacy, upgrade } from '../../dist/storage/preview.js';
+import { exportLegacy } from '../../dist/storage/migration.js';
 import { standIn } from '../../test/support/stand-in.mjs';
 import { measureWrites } from './foundation-metrics.mjs';
 import { reply } from './reply-stream.mjs';
 
 const old = process.argv[2];
-const lab = await createSandbox(), { root } = lab;
+const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'rho-activity-')));
+await fs.mkdir(path.join(root, '.rho/rho'), { recursive: true });
 const project = { root, name: 'rehearsal', id: digest(root).slice(0, 32) };
 const db = path.join(root, '.rho/db/records.sqlite');
 const wal = async () => (await fs.stat(db + '-wal')).size;
@@ -64,9 +66,9 @@ async function prepare() {
 }
 async function cost() {
   const home = await fs.mkdtemp(path.join(path.dirname(root), 'rho-activity-'));
-  const service = rehearsal(lab, { root, stateDir: path.join(home, '.service'), claude, agentBackend: 'claude-cli',
+  const service = new RhoService({ root, example: false, stateDir: path.join(home, '.service'), claude, agentBackend: 'claude-cli',
     keepSessions: true, kernel: { outputBatchCells: 1 }, python: process.env.RHO_PYTHON,
-    rscript: '/missing', coreBinary: '/missing' }, { checkpointPages: 8192, walBytes: 64 * 1024 * 1024 });
+    rscript: '/missing', coreBinary: '/missing', storage: { checkpointPages: 8192, walBytes: 64 * 1024 * 1024 } });
   try {
     await service.start();
     const admin = new RhoClient({ url: service.url, token: service.adminToken });
@@ -148,9 +150,8 @@ async function oldReader(copy) {
 }
 try {
   await prepare();
-  await upgrade(lab);
   await cost();
-  const copy = await exportLegacy(lab);
+  const copy = await exportLegacy({ root });
   try { if (old) await oldReader(copy); }
   finally { await fs.rm(copy, { recursive: true, force: true }); }
 } finally { await fs.rm(root, { recursive: true, force: true }); }

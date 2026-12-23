@@ -307,7 +307,7 @@ test('same request inputs connect a dynamic helper to the prior checked output a
   assert.deepEqual(pair.changes, [{ kind: 'file', name: 'calc.R',
     before: { sha256: digest(old), version: null }, after: { sha256: digest(current), version: null } }]);
   assert.doesNotMatch(JSON.stringify(graph), /excluded-literal|different-arguments/);
-  const partial = await executionSupport(project, query.path, new Set([query.path]), { ...executionLimits, comparisons: 0 });
+  const partial = await executionSupport(project, query.path, new Set([query.path]), { ...executionLimits, comparisons: 0 }, service.plugins.project(project.root, project.id).metadata('rho'));
   assert.equal(partial.truncated, true);
   assert.equal(partial.comparisons, undefined);
   assert.equal(partial.matches[0].dependencies.files[0].currentSha256, null);

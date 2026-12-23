@@ -175,10 +175,9 @@ test('Chrome E2E: RECORDED ANSWERS has zero overlap across 24 items, Skills work
     }
 
     // Seed a cross-Agent context-fork Rho conversation (Antigravity -> Codex) with a raw historical conversation-<hex> uiContext to verify UI cleanup + origin provenance.
-    const convDir = path.join(project.root, '.rho/rho/conversations');
-    await fs.mkdir(convDir, { recursive: true });
+    const records = service.plugins.records.get(project.id).conversations;
     const convId = 'c-f000001122334455';
-    await fs.writeFile(path.join(convDir, 'index.json'), JSON.stringify({
+    await records.replaceIndex({
       format: 1,
       conversations: [{
         conversationId: convId,
@@ -207,8 +206,8 @@ test('Chrome E2E: RECORDED ANSWERS has zero overlap across 24 items, Skills work
         trashedAt: null,
         origin: { producer: 'antigravity', where: 'Antigravity', copyOf: 'agy-123', mode: 'context-fork' },
       }],
-    }), 'utf8');
-    await fs.writeFile(path.join(convDir, `${convId}.json`), JSON.stringify({
+    });
+    await records.write({
       format: 2,
       id: convId,
       changeId: 'chg-fork-1',
@@ -263,7 +262,7 @@ test('Chrome E2E: RECORDED ANSWERS has zero overlap across 24 items, Skills work
           },
         },
       }],
-    }), 'utf8');
+    }, 0);
 
     const shotDir = process.env.RHO_SCREENSHOT_DIR || '';
     const snap = async (page, fileName) => {

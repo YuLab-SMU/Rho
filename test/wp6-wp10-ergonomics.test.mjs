@@ -163,7 +163,7 @@ test('WP6: rich sticky notes in digest/graph.read, query/owner aliases, resolve 
     await service.agentConnection(proj2.id, 'preseed-agent', conn2);
     const principal2 = service.state.principals.find(p => p.projectId === proj2.id && p.profile === 'layered-business');
     const seeded = await preseedProjectContracts(
-      new Discovery(service.plugins, proj2, principal2, null, []),
+      new Discovery(service.plugins, service.state.projects.find(p => p.id === proj2.id), principal2, null, []),
       stateDir,
       ['project.paths'],
     );

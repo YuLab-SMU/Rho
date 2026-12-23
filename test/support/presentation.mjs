@@ -6,7 +6,8 @@ export const caps = { inputMode: 'pull-tool-result', inboxLookup: false, inboxDe
 export const query = { after: 0, cursor: null, limit: 100, maxBytes: 65536 };
 export async function presentationFixture(root, service, suffix = 'A', rows = 8) {
   const admin = new RhoClient({ url: service.url, token: service.adminToken });
-  const project = await admin.call('project.create', { name: 'Class-' + suffix });
+  const created = await admin.call('project.create', { name: 'Class-' + suffix });
+  const project = service.state.projects.find(p => p.id === created.id);
   const call = (method, body = {}) => admin.call(method, { projectId: project.id, ...body });
   const columns = [{ name: 'student_id', type: 'string', nullValues: [] }, { name: 'score', type: 'number', nullValues: [] }];
   const format = { encoding: 'csv', columns, key: { column: 'student_id', namespace: 'class-' + suffix } };

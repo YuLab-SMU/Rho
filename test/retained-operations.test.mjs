@@ -14,11 +14,12 @@ test('retained requests written under an older descriptor stay observable withou
   // The guarantee is about retained facts, not about a dialect: records and
   // resource descriptors captured earlier are read through the one served
   // contract, keep their native identity and are never executed again.
-  const root = await fs.mkdtemp(path.join(tmpdir(), 'rho-retained-'));
+  const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'rho-retained-')));
   const service = await new RhoService({ root, stateDir: path.join(root, 'state'), ...await runtime() }).start();
   try {
     const current = new RhoClient({ url: service.url, token: service.adminToken });
-    const p = await current.call('project.create', { name: 'project' });
+    const folder = path.join(root, 'project');
+    const p = { root: folder, id: digest(folder).slice(0, 32) };
     const request = { projectId: p.id, operationId: 'retained-operation', action: 'airway.analyze', actionVersion: '0.1.0', input: { bootstrapReplicates: 1 } };
     const core = { caller: 'retained-native-caller', requestId: 'retained-native-request' };
     const run = { operationId: request.operationId, principal: 'operator', projectId: p.id, requestDigest: digest(canonical(request)), request, action: request.action, actionVersion: request.actionVersion, acceptedAt: new Date().toISOString(), core, delivery: 'answered', execution: 'active', native: null, integrity: { state: 'incomplete' }, domain: { state: 'unchecked' }, interpretation: { state: 'absent' }, plan: { code: 'stop("frozen historical source must never be replayed by reads")', args: ['retained-native-argument'], source: { kind: 'historical-acceptance-fixture' }, output: 'retained-artifacts' } };
@@ -29,9 +30,11 @@ test('retained requests written under an older descriptor stay observable withou
     const resource = await resources.register('retained.txt', { operationId: run.operationId }, 'partial');
     // Simulate the older registry's descriptor, preserving its native resource ID.
     await fs.writeFile(path.join(p.root, '.rho/plugins/resources.json'), JSON.stringify([{ ...resource, format: 'text' }]));
+    assert.equal((await current.call('project.open', { path: p.root })).id, p.id);
     const ajv = new Ajv({ strict: false, allowUnionTypes: true });
     for (const method of ['action.lookup', 'action.observe', 'action.retry', 'resource.list']) {
       const reply = await current.envelope(method, { projectId: p.id, operationId: run.operationId });
+      assert.equal(reply.error, undefined, method + ': ' + JSON.stringify(reply.error));
       const validate = ajv.compile(responseEnvelope(method)); assert.ok(validate(reply), JSON.stringify(validate.errors));
       if (method === 'resource.list') assert.equal(reply.value.resources[0].id, resource.id);
       else { assert.deepEqual(reply.value.core, core); assert.equal(reply.value.action, request.action); assert.equal(reply.value.plan.codeDigest, digest(run.plan.code)); }
@@ -42,5 +45,5 @@ test('retained requests written under an older descriptor stay observable withou
     // The older descriptor is read as declared rather than rewritten behind the owner.
     assert.equal(bytes.resource.format, 'text');
     assert.equal(bytes.resource.id, resource.id);
-  } finally { await service.close(); }
+  } finally { await service.close(); await fs.rm(root, { recursive: true, force: true }); }
 });

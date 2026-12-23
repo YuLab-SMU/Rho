@@ -6,7 +6,6 @@ import { execFileSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { KernelHost } from '@rho-workspace/plugin-kernel';
 import { launchCaptureBrowser } from '../../dist/capture/browser.js';
 import { RhoService } from '../../dist/server.js';
 import { RhoClient } from '../../dist/client.js';
@@ -22,10 +21,10 @@ const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'rho-costs-'
 // Counts and decoded bytes cap the cost of each completed episode. The
 // independent cold Graph latency samples stay descriptive across machines.
 const limits = {
-  reads: { requests: 50, receivedBytes: 2_000_000, writtenBytes: 1_250_000, syncs: 360, snapshots: 15, kernelReads: 0 },
-  shortHistory: { requests: 100, receivedBytes: 1_000_000, writtenBytes: 10_000_000, syncs: 420 },
-  longHistory: { requests: 100, receivedBytes: 1_000_000, writtenBytes: 115_000_000, syncs: 420 },
-  notebook: { writtenBytes: 410_000_000, syncs: 4410 },
+  reads: { requests: 50, receivedBytes: 2_000_000, writtenBytes: 0, syncs: 0, snapshots: 15, kernelReads: 0 },
+  shortHistory: { requests: 100, receivedBytes: 1_000_000, writtenBytes: 0, syncs: 0, walBytes: 1_250_000 },
+  longHistory: { requests: 100, receivedBytes: 1_000_000, writtenBytes: 0, syncs: 0, walBytes: 1_250_000 },
+  notebook: { walBytes: 32_000_000, lastCellMean: 65_000 },
 };
 const results = {};
 import { reply } from './reply-stream.mjs';
@@ -87,7 +86,7 @@ async function overview(service, person, browser) {
         await sleep(Math.max(0, start + i * 200 - performance.now()));
         assert.equal((await agent.call('document.read', input)).id, input.documentId);
       }
-    });
+    }, { writerThread: true });
     const snapshot = await person.call('observation.snapshot', { projectId: project.id });
     assert.equal(snapshot.activity.entries.length, 60);
     const latest = snapshot.activity.entries.at(-1);
@@ -148,27 +147,26 @@ async function conversation(service, person, browser, { project, conversationId,
   const projectId = project.id;
   // Seed a fixed amount of old text outside the measured interval. Keep the
   // real session, file layout and message schema produced by this build.
-  const dir = path.join(project.root, '.rho/rho/conversations');
-  const file = path.join(dir, conversationId + '.json');
-  const record = JSON.parse(await fs.readFile(file, 'utf8'));
+  const { store, conversations } = service.plugins.records.get(projectId);
+  const record = conversations.load(conversationId);
   record.turns = Array.from({ length: count }, (_, i) => ({
     ...record.turns[0], id: 'old-' + i, changeId: 'previous-' + i, text: 'Earlier question ' + i,
     steps: [{ kind: 'text', at: record.createdAt, text: 'Prior result. '.repeat(3500) }],
   }));
-  await fs.writeFile(file, JSON.stringify(record));
-  const index = JSON.parse(await fs.readFile(path.join(dir, 'index.json'), 'utf8'));
-  index.conversations[0].turns = count;
-  await fs.writeFile(path.join(dir, 'index.json'), JSON.stringify(index));
+  const summary = conversations.index().conversations[0];
+  ++record.version;
+  await conversations.write(record, 0, { ...summary, turns: count, version: record.version });
   const loaded = await person.call('conversation.read', { projectId, conversationId });
   assert.equal(loaded.turns.length, count);
   assert.equal(loaded.turns.at(-1).text, 'Earlier question ' + (count - 1));
-  const historyBytes = (await fs.stat(file)).size;
+  const historyBytes = Buffer.byteLength(JSON.stringify(record));
   const page = await browser.newPage({ reducedMotion: 'reduce' });
   const measure = await browserMeter(page);
   await page.goto(service.url + '/#project=' + projectId + '&page=overview&panel=agent&conversation=' + conversationId);
   await page.locator('.conversation [data-user-text]').last().waitFor();
   let storage;
   const traffic = await measure(async () => {
+    await store.checkpoint();
     storage = await measureWrites(project.root, async () => {
       await person.call('conversation.send', { projectId, conversationId, changeId: 'answer', text: 'Continue' });
       // Check progress before the durable completion, not just the final reload.
@@ -176,7 +174,9 @@ async function conversation(service, person, browser, { project, conversationId,
       assert.equal((await person.call('conversation.read', { projectId, conversationId, limit: 1 })).turns.at(-1).state, 'running');
       const last = await finished(person, projectId, conversationId);
       assert.equal(last.steps.map(step => step.text).join('').length, 1800);
-    });
+    }, { writerThread: true });
+    storage.walBytes = (await fs.stat(path.join(project.root, '.rho/db/records.sqlite-wal'))).size;
+    assert.ok(storage.walBytes > 0);
     await page.locator('.conversation').getByText('Part 39', { exact: false }).first().waitFor();
     await page.locator('.overview-identity').waitFor();
     await page.getByText('Latest answer', { exact: true }).first().waitFor();
@@ -187,30 +187,32 @@ async function conversation(service, person, browser, { project, conversationId,
   await page.close();
 }
 
-async function notebook() {
-  const folder = path.join(root, 'notebook');
-  await fs.mkdir(folder);
-  const host = new KernelHost(folder, { keepSessions: true });
-  const run = i => host.run({ language: 'python', code: 'print(1)', changeId: 'cell-' + i, by: 'operator', waitMs: 30000 });
-  try {
-    assert.equal((await run(0)).cell.state, 'done');
-    let first50, first400;
-    const totals = await measureWrites(folder, async report => {
-      for (let i = 1; i <= 490; i++) {
-        const { cell } = await run(i);
-        assert.equal(cell.state, 'done');
-        assert.equal(cell.outputs[0].text, '1\n');
-        if (i === 50) first50 = report().writtenBytes;
-        if (i === 400) first400 = report().writtenBytes;
-      }
-    });
-    results.notebook = { ...totals, firstCellMean: Math.round(first50 / 50), lastCellMean: Math.round((totals.writtenBytes - first400) / 90) };
-  } finally { await host.close({ detach: false }); }
+// Count WAL frames between checkpoints. Database merges and filesystem
+// overhead are measured independently from these reproducible CI budgets.
+async function notebook(service, person) {
+  const project = await person.call('project.create', { name: 'notebook' });
+  const run = i => person.call('kernel.run', { projectId: project.id,
+    language: 'python', code: 'print(1)', changeId: 'cell-' + i, waitMs: 30000 });
+  const store = service.plugins.records.get(project.id).store;
+  assert.equal((await run(0)).cell.state, 'done');
+  const blocks = [];
+  for (let i = 0; i < 10; ++i) {
+    await store.checkpoint();
+    for (let j = 1; j <= 49; ++j) {
+      const { cell } = await run(i * 49 + j);
+      assert.equal(cell.state, 'done');
+      assert.equal(cell.outputs[0].text, '1\n');
+    }
+    blocks.push((await fs.stat(path.join(project.root, '.rho/db/records.sqlite-wal'))).size);
+  }
+  assert.ok(Math.min(...blocks) > 0 && blocks.at(-1) <= 1.4 * blocks[0]);
+  results.notebook = { walBytes: blocks.reduce((a, b) => a + b), firstCellMean: Math.round(blocks[0] / 49),
+    lastCellMean: Math.round(blocks.at(-1) / 49), blocks };
 }
 
 try {
   const claude = await standIn(path.join(root, 'agent.mjs'), reply, { exe: true });
-  const config = { root, stateDir: path.join(root, '.service'), coreBinary: '/missing', rscript: '/missing', claude, agentBackend: 'claude-cli' };
+  const config = { root, storage: { checkpointPages: 8192, walBytes: 64 * 1024 * 1024 }, stateDir: path.join(root, '.service'), coreBinary: '/missing', rscript: '/missing', claude, agentBackend: 'claude-cli' };
   const initial = await new RhoService(config).start();
   const histories = [];
   try {
@@ -226,8 +228,9 @@ try {
       results.table = await firstTablePage(new RhoClient({ url: service.url, token: service.adminToken }));
       for (const history of histories) await conversation(service, person, browser, history);
     } finally { await browser.close(); }
-  } finally { await service.close(); }
-  await notebook();
+    assert.ok(results.longHistory.walBytes <= 1.25 * results.shortHistory.walBytes);
+    await notebook(service, new BrowserClient({ url: service.url }));
+  } finally { await service.close({ stopSessions: true }); }
 } finally {
   console.log(JSON.stringify(results, null, 2));
   await fs.rm(root, { recursive: true, force: true });

@@ -1,3 +1,4 @@
+import { inspect } from './support/records.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
@@ -92,7 +93,7 @@ ggplot(res, aes(log2FoldChange, -log10(padj))) + geom_point()` });
   const top = rows.rows.sort((a, b) => a.values.padj - b.values.padj).slice(0, 3).map(r => r.mark);
   const pointed = await agent.call('figure.select', { projectId: p.id, cellId, plot: 1, marks: top, note: 'The three smallest padj', changeId: 'top-3' });
   assert.match(pointed.selection.by, /^agent:/);
-  const notifications = JSON.parse(await fs.readFile(path.join(p.root, '.rho/rho/events.json'), 'utf8')).events;
+  const notifications = (await inspect(p.root, records => records.events())).events;
   assert.deepEqual(notifications.filter(e => e.type === 'figure.changed').slice(-2).map(e => e.principal),
     [pointed.selection.by, 'browser:local']);
   const listed = await call('figure.read', { cellId, plot: 1, form: 'selections' });

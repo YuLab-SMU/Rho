@@ -39,13 +39,14 @@ async function fixture(t) {
 
 for (const online of [true, false]) {
   test('an old CLI proposal cannot replace a newer ' + (online ? 'service' : 'offline CLI') + ' binding', async t => {
-    const { dir, stateDir, write, rows, args, cold } = await fixture(t);
-    let read = cold;
+    const { dir, stateDir, write, rows: legacyRows, args, cold } = await fixture(t);
+    let read = cold, rows = legacyRows;
     if (online) {
       const service = await new RhoService({ root: dir, stateDir, example: false }).start();
       t.after(() => service.close());
       const client = new RhoClient({ url: service.url, token: service.adminToken });
       const project = await client.call('project.open', { path: 'project' });
+      rows = () => service.plugins.records.get(project.id).value('rho/claims-ledger.json').entries;
       read = () => client.call('project.graph.read', { projectId: project.id });
     }
     await write('first');
@@ -198,7 +199,7 @@ test('a disposable schema upgrade preserves uncommitted SQLite history through a
 });
 
 test('a visual scan by an observation-only client leaves the baseline to the author', async t => {
-  const { dir, stateDir, file, write } = await fixture(t);
+  const { dir, stateDir, write } = await fixture(t);
   const service = await new RhoService({ root: dir, stateDir, example: false, port: 0 }).start();
   try {
     const admin = new RhoClient({ url: service.url, token: service.adminToken });
@@ -214,11 +215,11 @@ test('a visual scan by an observation-only client leaves the baseline to the aut
     };
     await scoped.call('visual.read', { projectId, mode: 'scan', preset: 'integrity' });
     assert.ok(observed);
-    await assert.rejects(fs.stat(file), { code: 'ENOENT' });
+    assert.equal(service.plugins.records.get(projectId).value('rho/claims-ledger.json'), undefined);
     const read = await scoped.call('graph.read', { projectId });
     assert.match(read.observationIssues.join(' '), /not persisted/);
-    await assert.rejects(fs.stat(file), { code: 'ENOENT' });
+    assert.equal(service.plugins.records.get(projectId).value('rho/claims-ledger.json'), undefined);
     await admin.call('project.graph.read', { projectId });
-    assert.ok((await fs.stat(file)).isFile());
+    assert.ok(service.plugins.records.get(projectId).value('rho/claims-ledger.json').entries.length);
   } finally { await service.close({ stopSessions: true }); }
 });

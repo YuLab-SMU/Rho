@@ -1,3 +1,4 @@
+import { inspect } from './support/records.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -40,7 +41,7 @@ test('real reads coalesce without hiding an intervening edit or a capability cha
   const { id: projectId, root: folder } = await admin.call('project.create', { name: 'sample' });
   const agent = new CheckedClient(await service.agentConnection(projectId, 'reader', path.join(root, 'reader.json')));
   const d = await agent.call('document.open', { path: 'draft.md' });
-  const events = async () => JSON.parse(await fs.readFile(path.join(folder, '.rho/rho/events.json'), 'utf8')).events;
+  const events = async () => (await inspect(folder, layout => layout.events())).events;
   assert.ok((await events()).some(e => e.type === 'document.changed' && e.subject === d.id));
   const read = () => agent.call('document.read', { documentId: d.id });
   const snapshot = (options = {}) => admin.call('observation.snapshot', { projectId, ...options });

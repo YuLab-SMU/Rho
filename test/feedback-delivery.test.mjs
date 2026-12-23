@@ -1,3 +1,4 @@
+import { metadataFixture } from './support/records.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -33,7 +34,7 @@ test('feedback public/owner schemas are frozen and annotation outputs precisely 
     const ajv = new Ajv({ strict: false, allowUnionTypes: true }); ajv.addFormat('date-time', true);
     assert.ok(ajv.validate(protocol.responses['annotation.read'], thread), JSON.stringify(ajv.errors));
     assert.ok(ajv.validate(protocol.responses['feedback.submit'], s), JSON.stringify(ajv.errors));
-    const store = JSON.parse(await fs.readFile(path.join(a.project.root, '.rho/plugins/agent/delivery.json')));
+    const store = f.service.plugins.records.get(a.project.id).value('plugins/agent/delivery.json');
     assert.ok(ajv.validate(deliveryStoreSchema, store), JSON.stringify(ajv.errors));
   } finally { await f.close(); }
 });
@@ -111,14 +112,14 @@ test('missing inbox stays unknown without replay; full/corrupt/missing delivery 
     await f.service.stepFeedback(a.project.id, a.input.submissionId); await f.service.stepFeedback(a.project.id, a.input.submissionId); assert.equal(accept, 1);
     await assert.rejects(a.submit({ ...a.input, submissionId: 'over-limit' }), e => e.error.kind === 'limit');
     assert.equal((await a.call('document.read', { documentId: a.draft.id })).content, '请核对 STU-008，并保留我的修改。');
-    const file = path.join(a.project.root, '.rho/plugins/agent/delivery.json'), original = await fs.readFile(file);
-    const corrupt = JSON.parse(original); corrupt.records[0].submission.requestDigest = '0'.repeat(64);
-    await fs.writeFile(file, JSON.stringify(corrupt)); await assert.rejects(a.status(), e => e.error.kind === 'storage');
-    await fs.writeFile(file, '{broken'); await assert.rejects(a.status(), e => e.error.kind === 'storage');
-    await fs.writeFile(file, original); await fs.rename(file, file + '.saved');
+    const file = metadataFixture(f.service.plugins.records.get(a.project.id), 'plugins/agent/delivery.json'), original = file.read();
+    const corrupt = structuredClone(original); corrupt.records[0].submission.requestDigest = '0'.repeat(64);
+    await file.write(corrupt); await assert.rejects(a.status(), e => e.error.kind === 'storage');
+    await file.write('{broken'); await assert.rejects(a.status(), e => e.error.kind === 'storage');
+    await file.write(null);
     await assert.rejects(f.service.configureFeedback(a.project.id), e => e.kind === 'storage');
     await assert.rejects(a.status(), e => e.error.kind === 'storage');
-    await fs.rename(file + '.saved', file); assert.equal((await a.status()).submission.delivery.deliveryId, s.delivery.deliveryId);
+    await file.write(original); assert.equal((await a.status()).submission.delivery.deliveryId, s.delivery.deliveryId);
   } finally { await f.close(); }
 });
 test('a real worker killed after runtime accept restarts with lookup only; native hook helper emits the original reference once', async () => {

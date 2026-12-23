@@ -1,3 +1,4 @@
+import { metadataFixture } from './support/records.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -44,8 +45,8 @@ test('post-commit witness failure recovers only the original transaction and exa
   const f = await fixture();
   try {
     const a = await presentationFixture(f.root, f.s); await a.publish();
-    const file = path.join(a.project.root, '.rho/rho/presentation.json'), saved = JSON.parse(await fs.readFile(file, 'utf8'));
-    saved.intents[0].witness = null; await fs.writeFile(file, JSON.stringify(saved));
+    const file = metadataFixture(f.s.plugins.records.get(a.project.id), 'rho/presentation.json'), saved = file.read();
+    saved.intents[0].witness = null; await file.write(saved);
     const workspace = new Workspace(a.project, f.s.plugins.project(a.project.root, a.project.id));
     const owner = new Presentation(a.project, workspace), route = await new TaskRouting(a.project).read();
     const save = owner.save.bind(owner); owner.save = async (...args) => { if (args[1].intents[0].witness) throw new Error('injected witness fsync failure'); return save(...args); };
@@ -92,25 +93,25 @@ test('visibility checks typed owner values, authenticates the tab, preserves fir
     assert.equal(nextFirst.firstResourceObservationId, 'first'); assert.equal(nextFirst.firstLayoutObservationId, 'layout-first');
     const late = await browser.call('view.observe', { ...evidence, clientEpoch: 'epoch-2', observationId: 'late' });
     assert.equal(late.historicalAtReceipt, true); assert.equal(late.firstResourceObservationId, 'first');
-    const history = JSON.parse(await fs.readFile(path.join(a.project.root, '.rho/rho/visibility.json')));
+    const history = f.s.plugins.records.get(a.project.id).value('rho/visibility.json');
     assert.equal(history.indexes[digest(canonical(['grades', 'results', 'original', a.ref, session.principalId]))].latest, 'layout-first');
     const read = { projectId: a.project.id, taskId: 'grades', compositionId: 'results', viewId: 'original', clientId: session.principalId, query: { ...query, limit: 1 } };
     const page = await browser.call('view.observations.read', read); assert.equal(page.complete, false);
     assert.equal((await browser.call('view.observations.read', { ...read, query: { ...read.query, cursor: page.next } })).observations[0].request.observationId, 'hidden');
     await browser.call('view.observe', { ...evidence, observationId: 'after-page', evidence: 'hidden', coverage: null });
     await assert.rejects(browser.call('view.observations.read', { ...read, query: { ...read.query, cursor: page.next } }), e => e.error.kind === 'stale');
-    const store = path.join(a.project.root, '.rho/rho/visibility.json'), bytes = await fs.readFile(store);
+    const store = metadataFixture(f.s.plugins.records.get(a.project.id), 'rho/visibility.json'), bytes = store.bytes();
     f.s.config.visibility = { maxRecords: 5 };
     await assert.rejects(browser.call('view.observe', { ...evidence, observationId: 'over-count', evidence: 'hidden', coverage: null }), e => e.error.kind === 'limit');
-    assert.deepEqual(await fs.readFile(store), bytes); assert.deepEqual(await browser.call('view.observe', evidence), first);
+    assert.deepEqual(store.bytes(), bytes); assert.deepEqual(await browser.call('view.observe', evidence), first);
     f.s.config.visibility = { maxBytes: bytes.length + 1 };
     await assert.rejects(browser.call('view.observe', { ...evidence, observationId: 'over-bytes', evidence: 'hidden', coverage: null }), e => e.error.kind === 'limit');
-    assert.deepEqual(await fs.readFile(store), bytes);
+    assert.deepEqual(store.bytes(), bytes);
     f.s.config.visibility = {};
-    await fs.rename(path.join(a.project.root, '.rho/rho/presentation.json'), path.join(a.project.root, '.rho/rho/presentation.saved'));
+    await metadataFixture(f.s.plugins.records.get(a.project.id), 'rho/presentation.json').write(null);
     await assert.rejects(f.s.configurePresentation(a.project.id, a.policy), e => e.kind === 'condition');
-    assert.deepEqual(await fs.readFile(store), bytes);
-    await fs.rename(path.join(a.project.root, '.rho/rho/visibility.json'), path.join(a.project.root, '.rho/rho/visibility.saved'));
+    assert.deepEqual(store.bytes(), bytes);
+    await metadataFixture(f.s.plugins.records.get(a.project.id), 'rho/visibility.json').write(null);
     await assert.rejects(browser.call('view.observe', { ...evidence, observationId: 'missing-history' }), e => e.error.kind === 'storage');
   } finally { await f.close(); }
 });
@@ -138,7 +139,7 @@ test('explicit new output configuration updates only the witnessed candidate, pr
     assert.equal(historical.presentation.commitVersion, 1); assert.equal(historical.presentation.currentVersion, after.version);
     assert.deepEqual((await a.call('composition.read', { compositionId: 'results' })).nodes, after.nodes);
     assert.equal((await f.s.observeNativeOutput(a.project.id, accepted.accepted[2].eventId)).presentation.commitVersion, after.version);
-    const state = JSON.parse(await fs.readFile(path.join(a.project.root, '.rho/rho/presentation.json')));
+    const state = f.s.plugins.records.get(a.project.id).value('rho/presentation.json');
     assert.equal(state.configurations.length, 2);
     await assert.rejects(f.s.configurePresentation(a.project.id, { ...policy, candidateViewId: 'different' }), e => e.kind === 'condition');
     assert.equal(f.s.bridge.owned.size, 0);

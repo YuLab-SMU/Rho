@@ -1,3 +1,5 @@
+import { openProjectRecords } from './storage/migration.js';
+import { paths as recordPaths, preflight } from './storage/format.js';
 import { metadata, stageEvent } from './storage/metadata.js';
 import { ComputeService } from './compute/service.js';
 import { computeLimits } from './compute/pool.js';
@@ -72,7 +74,7 @@ export interface NativeAdapterRegistration {
   externalSessionId: string; transportCapabilities: Record<string, unknown>;
   proof: { kind: 'claude-code-init'; sessionId: string; clientVersion: string };
 }
-export interface ServiceConfig extends Partial<typeof computeLimits>, Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; executionSupport?: Partial<typeof import('./graph/execution.js').executionLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
+export interface ServiceConfig extends Partial<typeof computeLimits>, Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { storage?: Partial<import('./storage/policy.js').StoreLimits>; keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; executionSupport?: Partial<typeof import('./graph/execution.js').executionLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
 const ajv = new Ajv({ allErrors: true, strict: false, allowUnionTypes: true });
 // The same timestamp check every published contract uses; an unknown format would be skipped silently.
 ajv.addFormat('date-time', { type: 'string', validate: isNativeTime });
@@ -292,20 +294,26 @@ export class RhoService {
       }
       return facts;
   }
-  // Only a source rehearsal subclass supplies a store. No flag or project
-  // file enables migration. The normal service keeps the legacy readers.
-  protected checkFormat?(root: string): Promise<void>;
-  protected openRecords?(p: Project, nonce: string): Promise<import('./storage/layout.js').RecordLayout>;
+  private deferred = new Set<string>();
+  protected async canRecover(root: string) { return !!(await recordPaths({ root })).signature; }
+  protected async checkFormat(root: string) { await preflight(root); }
+  protected openRecords(p: Project, nonce: string) {
+    return openProjectRecords({ root: p.root, id: p.id }, nonce, {
+      retainEvents: this.config.eventRetention ?? serviceLimits.eventRetention,
+      retainActivity: this.config.maxActivities ?? serviceLimits.maxActivities,
+      ...this.config.storage,
+    });
+  }
 
   constructor(public config: ServiceConfig) {
-    for (const [key, value] of Object.entries({ ...serviceLimits, ...requestLimits, ...config.documents, ...config.resources, ...config.workspace, ...config.interactions, ...config.annotations, ...config.capabilityLimits, ...config.r, ...config.browser, ...config.nativeFolders, ...config.agentNativeActivity, ...config.agentDelivery, ...config.presentationWitness, ...config.visibility, ...config.conversations, ...config.describe, ...config })) {
+    for (const [key, value] of Object.entries({ ...serviceLimits, ...requestLimits, ...config.documents, ...config.resources, ...config.workspace, ...config.interactions, ...config.annotations, ...config.capabilityLimits, ...config.r, ...config.browser, ...config.nativeFolders, ...config.agentNativeActivity, ...config.agentDelivery, ...config.presentationWitness, ...config.visibility, ...config.conversations, ...config.describe, ...config.storage, ...config })) {
       if (typeof value === 'number') requireThat(Number.isSafeInteger(value) && (key === 'port' ? value >= 0 && value <= 65535 : value > 0), 'invalid', 'Invalid service budget.', { field: key });
     }
     this.extensions = new Extensions(path.join(config.stateDir, 'plugins'), config.extensions);
     this.plugins = new Plugins(config);
     this.workGraph = new ComputeService(config, projectId => this.filesChanged(projectId), id => this.plugins.records.get(id));
     this.state = new State(config.root, config.stateDir, async (p, nonce) => {
-      const records = await this.openRecords?.(p, nonce);
+      const records = await this.openRecords(p, nonce);
       if (records) {
         records.onEvent = (cursor, textOnly) => {
           try {
@@ -316,13 +324,21 @@ export class RhoService {
         };
         this.plugins.records.set(p.id, records);
       }
-      try { this.runtimes.get(p); }
+      try {
+        this.runtimes.get(p);
+        if (this.deferred.has(p.id)) {
+          await this.reconcileAgentGrants([p]);
+          await this.conversations.reconcileAfterProcessLoss([p]);
+          await this.hosts.reattachSupervisedProjects([p]);
+          this.deferred.delete(p.id);
+        }
+      }
       catch (error) {
         this.plugins.records.delete(p.id);
         await records?.store.close();
         throw error;
       }
-    }, this.checkFormat?.bind(this));
+    }, this.checkFormat.bind(this));
     this.bridge = new CoreBridge(config.coreBinary, config.rscript, event => {
       if (!this.config.processRegistry) return;
       if (event.action === 'unregister') return void this.config.processRegistry.unregister(event.pid).catch(() => {});
@@ -518,6 +534,7 @@ export class RhoService {
     await this.plugins.load();
     this.plugins.installUi(await installedWebEntries(this.config.webRoot), Object.keys(operations));
     await this.state.init();
+    for (const project of this.state.projects) this.deferred.add(project.id);
     await this.extensions.init();
     // A person who starts Rho on a fresh state sees one finished study beside their own work.
     // It is copied into the projects folder once and is otherwise an ordinary project.
@@ -569,8 +586,17 @@ export class RhoService {
     // with the grant it already has. Default layered-business grants also inherit newly added
     // capabilities (such as graph.read and read-only skill.list/skill.read) without rotating tokens.
     if (earlierUrl && earlierUrl !== this.url) await this.followAddress(earlierUrl);
-    const compatible = await recoverableProjects(this.state.projects, this.checkFormat?.bind(this));
-    if (this.checkFormat) for (const project of compatible) await this.state.acquire(project);
+    // Listing a registered legacy project must not opt it into migration.
+    // An explicit first acquisition also performs any deferred reconciliation.
+    const compatible: Project[] = [];
+    for (const project of this.state.projects) {
+      try {
+        if (!this.deferred.has(project.id) || !await this.canRecover(project.root)) continue;
+        this.deferred.delete(project.id);
+        await this.state.acquire(project);
+        compatible.push(project);
+      } catch { this.deferred.add(project.id); } // Explicit open reports the error.
+    }
     await this.reconcileAgentGrants(compatible);
     await this.conversations.reconcileAfterProcessLoss(compatible);
     await this.hosts.reattachSupervisedProjects(compatible);
@@ -1233,7 +1259,8 @@ export class RhoService {
     // With keepSessions, local supervised sessions keep running across a service restart unless
     // stopSessions asks to save idle checkpoints and end them (for example on uninstall).
     const stopSessions = options.stopSessions ?? !this.config.keepSessions;
-    const candidates = stopSessions && this.config.keepSessions ? await recoverableProjects(this.state.projects, this.checkFormat?.bind(this)) : this.state.projects;
+    const opened = this.state.projects.filter(p => this.plugins.records.has(p.id));
+    const candidates = stopSessions && this.config.keepSessions ? await recoverableProjects(opened, this.checkFormat.bind(this)) : opened;
     await cleanup.attempt(() => this.hosts.closeAll(candidates, stopSessions));
     await cleanup.attempt(() => this.visualLens.close());
     await cleanup.attempt(() => this.workGraph.close());

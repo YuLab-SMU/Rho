@@ -89,7 +89,7 @@ test('WP11 + WP14: 1-step operation-only preseeded rho_call, defaulted data.page
     await service.agentConnection(proj.id, 'wp11-agent', connFile);
     const principal = service.state.principals.find(p => p.projectId === proj.id && p.profile === 'layered-business');
     const seeded = await preseedProjectContracts(
-      new Discovery(service.plugins, proj, principal, null, []),
+      new Discovery(service.plugins, service.state.projects.find(p => p.id === proj.id), principal, null, []),
       stateDir,
       ['data.page', 'annotation.reply', 'project.paths'],
     );

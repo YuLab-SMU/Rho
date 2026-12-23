@@ -95,8 +95,7 @@ const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), '
 for (const entry of manifest.files.filter(p => p !== 'vendor')) {
   try { await fs.cp(path.join(root, entry), path.join(stage, entry), { recursive: true }); } catch (e) { if (e.code !== 'ENOENT') throw e; }
 }
-// Keep migration commands confined to source rehearsals until the
-// compatibility guard has shipped in an earlier stable release.
+// Omit only the source fixtures and the partial-format rehearsal harness.
 for (const name of ['preview', 'restore', 'rehearsal']) for (const ext of ['js', 'd.ts'])
   await fs.rm(path.join(stage, 'dist/storage', name + '.' + ext), { force: true });
 // npm shows the package's README on its page; it is not among `files`, so it is copied here.

@@ -117,11 +117,16 @@ test('Graph scopes native suppression, trash and cached child links to the ownin
   await check('codex', false, ['Codex worker', 'Owned message'], ownedId);
 });
 
-async function retained(project, fields) {
+async function retained(project, fields, records) {
   const dir = path.join(project.root, '.rho', 'rho', 'conversations');
-  await fs.mkdir(dir, { recursive: true });
   const record = { id: ownedId, format: 2, client: 'claude-code', backend: 'claude-acp', title: 'Owned',
     version: 1, changeId: 'owned', createdAt: at(0), updatedAt: at(1), turns: [], acpSessionId: sessionId, ...fields };
+  if (records) {
+    record.version = (records.load(ownedId)?.version ?? 0) + 1;
+    await records.write(record, 0);
+    return records.replaceIndex({ format: 1, conversations: [{ conversationId: ownedId }] });
+  }
+  await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, ownedId + '.json'), JSON.stringify(record));
   await fs.writeFile(path.join(dir, 'index.json'), JSON.stringify({ format: 1, conversations: [{ conversationId: ownedId }] }));
 }
@@ -164,7 +169,7 @@ test('local Graph and session listing agree on Harness ownership while a paired 
     [{}, true, false], [{ trashedAt: at(2) }, true, false], [same, false, true],
     [{ ...same, trashedAt: at(2) }, false, false], [{}, true, false],
   ]) {
-    await retained(p, fields);
+    await retained(p, fields, service.plugins.records.get(p.id).conversations);
     const listed = (await person.call('agent.sessions.list', input)).sessions.find(s => s.producer === 'dsh');
     assert.equal(!!listed, visible || linked);
     assert.equal(listed?.conversationId, linked ? ownedId : undefined);

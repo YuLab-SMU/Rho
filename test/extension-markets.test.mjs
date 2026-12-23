@@ -116,7 +116,7 @@ test('HTTP and CLI expose the same cached markets; Agent grants cannot add, refr
   // Project the new local operation alone. Agent grants below deliberately do
   // not include it; this checks its full schema can be projected without damage.
   const principal = { ...service.state.principals.find(p => p.id === 'operator'), methods: ['extension.market.change'] };
-  const discovery = await new Discovery(service.plugins, project, principal, null, []).index({ role: 'business', query: { ...query, search: 'extension.market' } });
+  const discovery = await new Discovery(service.plugins, service.state.projects.find(p => p.id === project.id), principal, null, []).index({ role: 'business', query: { ...query, search: 'extension.market' } });
   assert.equal(discovery.entries[0].id, 'extension.market.change');
   const file = path.join(root, 'agent.json');
   const connection = await service.agentConnection(project.id, 'market-agent', file, undefined, undefined, 'layered-business');

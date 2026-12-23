@@ -1,3 +1,4 @@
+import { inspect } from './support/records.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
@@ -37,8 +38,7 @@ for (const stage of ['before-host', 'before-cli', 'after-cli']) test('lost first
     await assert.rejects(c.retainOperation(path.join(root, 'caller-intent.json'), { ...input, actionVersion: 'changed' }), { kind: 'conflict' });
     const lost = c.call('action.submit', intent).then(() => 'unexpected reply', () => 'transport lost');
     await message('checkpoint');
-    const recordFile = (await fs.readdir(path.join(p.root, '.rho/rho/operations')))[0];
-    const durable = JSON.parse(await fs.readFile(path.join(p.root, '.rho/rho/operations', recordFile), 'utf8'));
+    const durable = await inspect(p.root, records => records.operations.read(records.operations.names()[0]));
     assert.equal(durable.operationId, intent.operationId); assert.equal(durable.plan.source.version, edited.version);
     const exited = once(worker, 'exit'); worker.kill('SIGKILL'); await exited; assert.equal(await lost, 'transport lost');
     // Pipe EOF releases the advisory writer locks after an actual process death.

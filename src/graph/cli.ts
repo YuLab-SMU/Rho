@@ -1,4 +1,8 @@
-import { checkProjectFormat, upgradeProjectReader } from '../project-format.js';
+import { paths } from '../storage/format.js';
+import { coldRecords } from '../storage/migration.js';
+import { ownerMetadata } from '../storage/metadata.js';
+import type { RecordLayout } from '../storage/layout.js';
+import { upgradeProjectReader } from '../project-format.js';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
@@ -189,6 +193,7 @@ async function hasRecentProjectFileWrite(projectRoot: string, sinceMs: number): 
 export async function evaluateStopCheck(
   projectRoot: string,
   payload: Record<string, unknown> = {},
+  layout?: RecordLayout,
 ): Promise<{ decision?: 'block'; reason?: string }> {
   if (
     process.env.RHO_DISABLE_NOTES_INSTRUCTIONS === '1'
@@ -208,7 +213,8 @@ export async function evaluateStopCheck(
   }
 
   // 1. Check for unanswered handed-off sticky notes (even if read via annotation.read without replying).
-  const openNotes = await readOpenAnnotationSummaries(projectRoot).catch(() => []);
+  const annotations = ownerMetadata(projectRoot, layout, 'annotations');
+  const openNotes = await readOpenAnnotationSummaries(projectRoot, annotations).catch(() => []);
   const pendingHandoff = [];
   for (const n of openNotes) {
     if (!n.handedOff) continue;
@@ -216,7 +222,7 @@ export async function evaluateStopCheck(
       pendingHandoff.push(n);
       continue;
     }
-    const thread = await readAnnotationThreadCold(projectRoot, n.annotationId).catch(() => null);
+    const thread = await readAnnotationThreadCold(projectRoot, n.annotationId, annotations).catch(() => null);
     const latestAuthor = String(thread?.messages?.at(-1)?.author ?? '');
     if (!latestAuthor.startsWith('agent:')) {
       pendingHandoff.push(n);
@@ -227,9 +233,10 @@ export async function evaluateStopCheck(
   let runningConvId: string | null = null;
   let runningSentMs = 0;
   const convDir = path.join(projectRoot, '.rho', 'rho', 'conversations');
-  const convFiles = await fs.readdir(convDir).then(list => list.filter(n => n.startsWith('c-') && n.endsWith('.json'))).catch(() => []);
+  const convFiles = layout ? layout.store.ids('rho', 'conversation') : await fs.readdir(convDir).then(list => list.filter(n => n.startsWith('c-') && n.endsWith('.json'))).catch(() => []);
   for (const name of convFiles) {
-    const conv = await fs.readFile(path.join(convDir, name), 'utf8').then(t => JSON.parse(t)).catch(() => null);
+    const conv = layout ? layout.store.snapshot(() => layout.conversations.load(name)) :
+      await fs.readFile(path.join(convDir, name), 'utf8').then(t => JSON.parse(t)).catch(() => null);
     if (!conv || conv.trashedAt || !Array.isArray(conv.turns)) continue;
     const lastTurn = conv.turns.at(-1);
     if (lastTurn?.state === 'running') {
@@ -346,9 +353,11 @@ export async function graphCli(args: string[]): Promise<number> {
     return fail(1, `Project folder does not exist: ${rawFolder}`);
   }
   const discovered = await discoverProjectRecord(folder, values['state-dir']).catch(() => null);
+  const root = discovered?.root ?? folder;
+  let layout: RecordLayout | undefined;
   try {
-    await checkProjectFormat(discovered?.root ?? folder);
-    if (discovered && discovered.root !== folder && sub === 'stop-check') await checkProjectFormat(folder);
+    if (discovered && root !== folder && sub === 'stop-check') await paths({ root: folder });
+    layout = await coldRecords({ root, id: discovered?.id });
   } catch (error) {
     const message = error instanceof Error && error.message === upgradeProjectReader
       ? upgradeProjectReader : 'Rho could not safely check the project records. Work history is unknown.';
@@ -359,16 +368,15 @@ export async function graphCli(args: string[]): Promise<number> {
     process.stdout.write(JSON.stringify(warning) + '\n');
     return 0;
   }
-  if (sub === 'stop-check') {
-    const stdinPayload = values['hook-json'] ? await readStdinJsonBounded() : {};
-    const decision = await evaluateStopCheck(folder, stdinPayload);
-    process.stdout.write(JSON.stringify(decision) + '\n');
-    return 0;
-  }
-  if (!values['hook-json'] && discovered) await warnIfStaleService(discovered.stateDir).catch(() => {});
-
   const service = new WorkLayersService();
   try {
+    if (sub === 'stop-check') {
+      const stdinPayload = values['hook-json'] ? await readStdinJsonBounded() : {};
+      const decision = await evaluateStopCheck(root, stdinPayload, layout);
+      process.stdout.write(JSON.stringify(decision) + '\n');
+      return 0;
+    }
+    if (!values['hook-json'] && discovered) await warnIfStaleService(discovered.stateDir).catch(() => {});
     const project = discovered
       ? {
           id: discovered.id,
@@ -380,9 +388,16 @@ export async function graphCli(args: string[]): Promise<number> {
       : { id: 'cli:' + path.basename(folder), root: folder, name: path.basename(folder) };
     const stateDir = values['state-dir'] ?? discovered?.stateDir;
     const coldPorts = createProjectGraphPorts(project, {
+      layout,
       readColdAgentLabels: () => readColdAgentLabels(stateDir, discovered?.id),
     });
-    coldPorts.observeOnly = values['hook-json'] || values['read-only'];
+    coldPorts.observeOnly = !!layout || values['hook-json'] || values['read-only'];
+    if (layout) {
+      coldPorts.metadata = ownerMetadata(root, layout, 'rho');
+      coldPorts.consoleMetadata = ownerMetadata(root, layout, 'console');
+      const reader = layout.store.owner('rho');
+      coldPorts.claims = { read: () => reader.read('metadata', 'rho/claims-ledger.json'), publish: async () => false };
+    }
     if (discovered) coldPorts.execution = {};
     if (sub === 'digest') {
       const maxTokens = values['max-tokens'] ? Number.parseInt(values['max-tokens'], 10) : 350;
@@ -466,5 +481,6 @@ export async function graphCli(args: string[]): Promise<number> {
     return 0;
   } finally {
     service.close();
+    await layout?.store.close();
   }
 }

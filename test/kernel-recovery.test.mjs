@@ -1,3 +1,5 @@
+import { inspect, withWriter } from './support/records.mjs';
+import { exportLegacy } from '../dist/storage/migration.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
@@ -141,7 +143,7 @@ for (const phase of ['page-staged', 'page-published']) {
     const [exit] = await once(child, 'exit');
     // Opening the service can intentionally reattach a retained supervisor.
     // Observe the disk generation before that recovery starts.
-    const cold = await readKernelHistory(path.join(root, 'case'));
+    const cold = await inspect(path.join(root, 'case'), layout => readKernelHistory(path.join(root, 'case'), layout.notebookRecords));
     const { service, call } = await open(root, { kernel: { outputBatchCells: 1 } });
     try {
       assert.equal(exit, 42, 'service reached the selected write');
@@ -178,9 +180,12 @@ test('an interrupted early-reply Notebook stays observable without accepting mis
 
   // Only older writers could send code before recording the queued request.
   // Simulate an interrupted replacement with no usable identity in the index.
+  const folder = path.join(root, 'case');
+  const copy = await exportLegacy({ root: folder }, path.join(root, 'previous'));
+  await fs.rename(folder, path.join(root, 'before'));
+  await fs.rename(copy, folder);
   const dir = path.join(root, 'case/.rho/plugins/kernel');
   const file = path.join(dir, 'state.json'), saved = JSON.parse(await fs.readFile(file, 'utf8'));
-  await fs.unlink(path.join(dir, 'history.json'));
   delete saved.notebookGeneration;
   delete saved.checkpointReceipts;
   delete saved.dispatchPhases;
@@ -200,7 +205,7 @@ test('an interrupted early-reply Notebook stays observable without accepting mis
     const graph = await call('project.graph.read');
     assert.ok(graph.turns.some(t => t.turn.steps.some(s => s.id === warm.cellId)));
   } finally { await service.close({ stopSessions: true }); }
-  assert.equal(await fs.readFile(file, 'utf8'), old);
+  assert.equal(await fs.readFile(path.join(folder, '.rho/db/original/plugins/kernel/state.json'), 'utf8'), old);
   assert.equal(await fs.readFile(temp, 'utf8'), '{"cells":[');
   assert.equal(await fs.readFile(path.join(root, 'case/counter.txt'), 'utf8'), 'x');
 });
@@ -215,17 +220,21 @@ test('32 sealed cells without the index cannot run, lose pages or look empty to 
     for (let i = 1; i < 32; ++i)
       assert.equal((await first.call('kernel.run', { ...input, changeId: 'fill-' + i, code: 'print("x"*8192)' })).cell.state, 'done');
   } finally { await first.service.close({ stopSessions: true }); }
-  const dir = path.join(projectDir, '.rho/plugins/kernel'), index = path.join(dir, 'state.json');
-  const saved = await fs.readFile(index);
+  const dir = path.join(projectDir, '.rho/plugins/kernel');
+  const saved = await inspect(projectDir, records => records.kernel.read());
   const [name] = await fs.readdir(path.join(dir, 'outputs'));
   const file = path.join(dir, 'outputs', name), bytes = await fs.readFile(file);
-  await fs.unlink(index);
+  await withWriter(projectDir, async layout => {
+    const kernel = layout.store.owner('kernel');
+    const changes = kernel.list('notebook').map(({ kind, id, version }) => ({ kind, id, expected: version, body: null }));
+    assert.equal((await kernel.commit({ changes })).state, 'committed');
+  });
   const again = await open(root);
   try {
     await assert.rejects(again.call('kernel.read'), /without a saved index/);
     await Promise.all(Array.from({ length: 8 }, () => assert.rejects(again.call('kernel.run', request), /without a saved index/)));
     assert.deepEqual(await fs.readFile(file), bytes);
-    await fs.writeFile(index, saved);
+    await again.service.plugins.records.get(again.projectId).kernel.save(saved);
     await fs.unlink(file);
     await assert.rejects(again.call('kernel.run', request), /missing or damaged/);
     const graph = await again.call('project.graph.read');

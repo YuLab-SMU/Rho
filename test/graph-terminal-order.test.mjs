@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { syncBuiltinESMExports } from 'node:module';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFileSync } from 'node:child_process';
@@ -55,20 +54,17 @@ test('two real PTYs finish in reverse order across hot, rebuilt, cold CLI and re
     .map(s => [s.terminal.commandId, s.outcome, s.exitCode, !!s.failed]);
   assert.equal(steps(await graph())[0][1], 'requested');
   await graph();
-  // A cold CLI can only see persisted terminal commands. Force a slow
-  // final replace so the hot read cannot win the race by scheduler luck.
-  const rename = fs.rename;
+  // Force a slow final commit so the hot read cannot win by scheduler luck.
+  const store = service.plugins.records.get(project.id).store, run = store.run.bind(store);
   let delayed = false;
-  fs.rename = async (from, to) => {
-    if (!delayed && to === path.join(project.root, '.rho/plugins/console/terminal-commands.json') &&
-        JSON.parse(await fs.readFile(from, 'utf8')).some(c => c.exit === 7)) {
+  store.run = async job => {
+    if (!delayed && job.batch?.changes.some(row => row.id === 'plugins/console/terminal-commands.json' &&
+        row.body?.some(c => c.exit === 7))) {
       delayed = true;
       await pause(450);
     }
-    return rename(from, to);
+    return run(job);
   };
-  syncBuiltinESMExports();
-  t.after(() => { fs.rename = rename; syncBuiltinESMExports(); });
   await fs.writeFile(path.join(root, 'go'), '');
   const final = await wait(slow, 'exited');
   assert.equal(final.exit, 7);

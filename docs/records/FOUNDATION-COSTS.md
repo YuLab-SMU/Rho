@@ -1,5 +1,77 @@
 # Project access and the cost of observation
 
+## SQLite projects in 0.5.34
+
+The [0.5.33 CI run](https://github.com/YuLab-SMU/Rho/actions/runs/51290183518)
+passed all 14 selected jobs. The [npm release](https://github.com/YuLab-SMU/Rho/actions/runs/51293095036)
+shipped its reader guard on 2026-12-23. We installed that tarball and
+checked the cutover using temporary projects on macOS arm64, Node 22.22.3
+and SQLite 3.51.3. The application selects Plugins `03ff2e8c` and Core
+`19b7ed71`. The earlier rehearsals below describe the pre-cutover releases.
+
+New projects and the first open of an older project now use format 4.
+The [storage commands](../../README.md#upgrading-an-existing-notebook)
+share the [migration code](../../src/storage/migration.ts) with the service.
+An offline plan leaves the project alone. The writer lease protects import,
+readback, source comparison and retention of the originals. A project marker
+binds the inventory to a database identity. An unrelated database with the
+same schema failed to open. Missing files, damaged imports and interrupted
+rollback also stopped open. A forced exit after moving the sources resumed
+without a second import. The [production checks](../../test/storage-production.test.mjs)
+reopened a Unicode draft from both the backup and an exported legacy copy.
+
+The [installed replay](../../scripts/ci/upgrade-evidence.mjs) compared the
+restored originals before any new writes. Version 0.5.33 refused to open the
+upgraded folder or read its graph. After changes, a legacy export restored at
+the original path kept draft undo, the checkpoint, old and new cells, verified
+CSV and the original stale binding. Interruptions before dispatch, at intent,
+before result and after reply gave `not-run`, `unknown`, `done` and `done`.
+A missing acknowledgement never authorized a new execution.
+
+### Write measurements
+
+The [browser workload](../../scripts/ci/foundation-costs.mjs) sends the
+same scripted 1,800 characters over 40 steps. It checks visible progress
+and the final answer. Pages of 1 KiB reduced the cost of small independent
+index updates compared with the 2 and 4 KiB trials. We measured WAL growth
+between explicit checkpoints with automatic checkpointing delayed to avoid
+reuse. Browser bytes include decoded events and responses.
+
+| Existing conversation | Bytes received by Chrome | WAL bytes |
+| --- | ---: | ---: |
+| 199,329 bytes | 70,266 | 482,112 |
+| 2,387,035 bytes | 206,498 | 527,176 |
+
+For 490 live Python cells, WAL growth was 20,881,720 bytes in
+total. The first and last groups of 49 averaged 34,670
+and 44,765 bytes per cell. Sixty Agent document reads
+made 41 browser requests and transferred 419,096
+bytes. We saw zero file sync calls on the request thread. Only read activity
+uses relaxed synchronization and a power failure can lose recent observations.
+The longest reads during a cold graph build were 9 ms
+in that project and 11 ms in another. Timings depend on
+load. A concurrent packaging run previously gave 51 and 50 ms.
+
+A separate [legacy import workload](../../scripts/ci/storage-costs.mjs)
+included a sealed 8 KiB output. We sampled the macOS service process with
+`proc_pid_rusage` through checkpoint, excluding interpreter processes.
+The same answer after 199,057 and 2,384,036 bytes of history wrote 1,867,776
+and 1,675,264 bytes respectively. The first and last groups averaged 95,462
+and 112,515 bytes per cell. The npm 0.5.32 reader recovered both conversations,
+the document, the sealed output and cell 490 from the export. These figures
+cover steady work. Initial import and a daily backup can scale with the
+database. Earlier JSON measurements counted application writes and cannot
+give an exact physical savings ratio.
+
+An online project needs a local volume. The service warns about recognized
+sync folders and npm readers older than 0.5.33 on PATH. Leave sync paused
+and keep the project, service state and external sources together in backups.
+A stopped copy is required for export. The default seven daily database copies
+do not include ordinary files. Real power interruption, external Windows
+locks, network mounts and live sync clients remain outside these tests.
+
+## Earlier file storage measurements
+
 On 2026-12-22 we repeated the same work in disposable projects on macOS
 arm64, Node 22.22.3. Rho started from the merged 0.5.33 candidate
 `d9e61d36` with Plugins `5469ace4` and Core `19b7ed71`. The cost checks use
@@ -189,7 +261,7 @@ The Linux cause is still open.
 The [previous CI run](https://github.com/YuLab-SMU/Rho/actions/runs/51269504998)
 passed all eight jobs across Linux, Windows and macOS. We then exercised
 the HTTP service on temporary projects on macOS arm64 with Plugins
-`432558c5` and Core `19b7ed71`. The installed service keeps its file
+`432558c5` and Core `19b7ed71`. The 0.5.33 service kept its file
 layout. A stable npm release with the format guard must precede any switch
 by at least one release. The offline package excludes the migration,
 restore rehearsal and [test service](../../src/storage/rehearsal.ts).
@@ -282,8 +354,8 @@ File replacement measurements elsewhere on this page count different work.
 
 Sixty Agent document reads retained all 60 activities with zero main-thread
 file syncs in the project. Only read activity uses relaxed synchronization.
-A power cut can lose recent observations. The default file layout still
-performs four syncs per read. A separate 0.5.32 installation read both
+A power cut can lose recent observations. The 0.5.33 file layout
+performed four syncs per read. A separate 0.5.32 installation read both
 complete conversations, an 8 KiB sealed output, cell 490 and the document
 from a legacy export. The [upgrade replay](../../scripts/ci/upgrade-replay.mjs)
 and [evidence replay](../../scripts/ci/upgrade-evidence.mjs) separately
@@ -304,8 +376,7 @@ A full queue refuses new writes. A pinned reader delayed a checkpoint and
 the WAL cleared once the reader released it. A stopped reader checks for
 a live journal before using immutable mode. Network or unknown volumes
 block rehearsal before migration. Power loss, real sync clients, network
-mounts and external Windows locks still need host tests. Keep legacy
-transactions for the installed format until the guarded cutover.
+mounts and external Windows locks still need host tests. The guarded cutover is described above.
 
 ## Module ownership and installation
 

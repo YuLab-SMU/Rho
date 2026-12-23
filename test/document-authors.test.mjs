@@ -1,3 +1,4 @@
+import { inspect } from './support/records.mjs';
 import { callOperation, mcpToolNames } from '../scripts/mcp-consumer.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -46,7 +47,7 @@ test('authenticated HTTP and real stdio MCP share author undo, targeted revert a
     const before = await tool('document.change.read', { documentId: d.id, targetChangeId: 'agent' });
     assert.equal(before.before.content, 'human 中文\n'); assert.equal(before.after.content, d.content);
     // The Agent's reads are recorded as activity, an event of their own; no document changed.
-    const since = JSON.parse(await fs.readFile(path.join(p.root, '.rho/rho/events.json'), 'utf8')).events.filter(e => e.cursor > cursor);
+    const since = (await inspect(p.root, records => records.events())).events.filter(e => e.cursor > cursor);
     assert.deepEqual([...new Set(since.map(e => e.type))], ['activity.changed'], 'history reads emit no document mutation');
     const own = { projectId: p.id, documentId: d.id, expectedVersion: d.version, expectedRevision: d.revision, changeId: 'human-undo' };
     const sdk = new BrowserClient({ url: service.url, token: service.adminToken }, async (...args) => { const reply = await fetch(...args); await reply.text(); throw new TypeError('lost acknowledgement'); });
