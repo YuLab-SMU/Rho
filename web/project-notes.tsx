@@ -1,3 +1,4 @@
+import { refreshKey, graphEvents } from '../src/observation.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { OwnerView } from './shell/owner.js';
@@ -20,21 +21,24 @@ export function NotesPanel({ notes, snapshot, client, principalId, section, onCl
 }) {
   const [header, setHeader] = useState<HTMLElement | null>(null), body = useRef<HTMLDivElement>(null);
   const [staleClaims, setStaleClaims] = useState<ServerClaimSummary[]>([]);
+  const graphRevision = useRef<{ id: string; revision: string } | null>(null);
   const graphSupported = snapshot.catalog.operations.some(o => o.method === 'project.graph.read' && o.state === 'available' && o.authorized);
   useEffect(() => {
-    if (!graphSupported) { setStaleClaims([]); return; }
+    if (!graphSupported) { graphRevision.current = null; setStaleClaims([]); return; }
     let live = true;
-    client.call('project.graph.read', { projectId: snapshot.project.id }).then(
+    client.call('project.graph.read', { projectId: snapshot.project.id, claimsOnly: true,
+      knownRevision: graphRevision.current?.id === snapshot.project.id ? graphRevision.current.revision : undefined }).then(
       res => {
-        if (!live) return;
+        if (!live || 'unchanged' in res) return;
+        graphRevision.current = { id: snapshot.project.id, revision: res.revision };
         const rawClaims = (res as unknown as { claims?: ServerClaimSummary[] })?.claims;
         const claims = Array.isArray(rawClaims) ? rawClaims.filter(c => c.stale) : [];
         setStaleClaims(claims);
       },
-      () => { if (live) setStaleClaims([]); },
+      () => { if (live) { graphRevision.current = null; setStaleClaims([]); } },
     );
     return () => { live = false; };
-  }, [client, snapshot.project.id, snapshot.externalCursor ?? snapshot.cursor, notes.text, graphSupported]);
+  }, [client, snapshot.project.id, refreshKey(snapshot, ...graphEvents), notes.text, graphSupported]);
   const reader = snapshot.catalog.components.find(c => c.id === 'markdown.reader') ?? snapshot.catalog.components.find(c => c.id === 'rho.editor');
   const view = useMemo(
     () => notes.documentId && reader

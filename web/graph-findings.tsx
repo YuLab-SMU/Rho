@@ -1,3 +1,4 @@
+import { refreshKey } from '../src/observation.js';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
@@ -296,7 +297,7 @@ function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim
       <button onClick={() => onTrace(claim.id)}>Trace on map <Icon name="graph" size={15} /></button>
     </div>
     <p className="related-finding">{clean(claim.text)}</p>
-    {check && <FindingComparison claim={claim} cursor={snapshot.cursor} client={client} projectId={snapshot.project.id} groups={groups} open={setSelected} />}
+    {check && <FindingComparison claim={claim} cursor={refreshKey(snapshot, 'document.changed', 'resource.changed', 'annotation.changed')} client={client} projectId={snapshot.project.id} groups={groups} open={setSelected} />}
     {!check && <p className="finding-caption">{!paths.length ? 'This note names no files.' : traced
       ? 'Versions traced for ' + traced + ' of ' + files.length + ' paths. Open the file list to inspect them.'
       : matched ? 'Saved copies match the bytes recorded with this note for ' + matched + ' of ' + files.length + ' paths. This does not identify the producer.'

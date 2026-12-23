@@ -11,6 +11,12 @@ import { spawn } from 'node:child_process';
 import { ensureFoundationPaths, foundationPaths, foundationPathsForState, ensureManifest, packageIdentity, readFoundationJson, updateManifest, registerFoundationProcess, unregisterFoundationProcess, migrateQuickStartProjects } from './foundation.js';
 import { processBuildStamp } from './build-stamp.js';
 import { isEphemeralStatePath } from './processes.js';
+const [nodeMajor, nodeMinor, nodePatch] = process.versions.node.split('.').map(Number);
+if (nodeMajor < 22 || nodeMajor === 22 && nodeMinor * 1000 + nodePatch < 22003 ||
+    nodeMajor === 23 || nodeMajor === 24 && nodeMinor < 15 || nodeMajor === 25) {
+  console.error('Rho requires Node 22.22.3+, 24.15.0+ or 26+. Upgrade Node before opening a project.');
+  process.exit(1);
+}
 // A widened link is optional: the fragment carries a one-time code, which no request or Referer
 // sends and which the page redeems and removes. Opening the plain url needs no code at all.
 const link = (url: string, code: string) => url + '/#pair=' + code;

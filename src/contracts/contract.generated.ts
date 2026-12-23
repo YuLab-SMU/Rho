@@ -1540,18 +1540,7 @@ export type ObservationSnapshotOutput =
         [k: string]: unknown;
       }[];
       bindings: RhoSharedBindings3;
-      catalog: {
-        actions: RhoSharedActions;
-        agent?: {};
-        capabilities?: string[];
-        components: RhoSharedComponents;
-        configuration: RhoSharedConfiguration;
-        operations: RhoSharedOperations;
-        plugins: RhoSharedPlugins;
-        skills?: RhoSharedSkills;
-        unavailableActions?: RhoSharedUnavailableActions;
-        version: string;
-      };
+      catalog: RhoSharedCatalog;
       catalogDigest?: string;
       compositions: RhoSharedCompositions;
       /**
@@ -1628,6 +1617,77 @@ export type ObservationSnapshotOutput =
       cursor: number;
       host?: RhoSharedCli;
       refresh: 'activity';
+    }
+  | {
+      activity?: RhoSharedActivity;
+      agents?: RhoSharedAgents;
+      /**
+       * @maxItems 128
+       */
+      annotations?: {
+        [k: string]: unknown;
+      }[];
+      bindings?: RhoSharedBindings3;
+      catalog?: RhoSharedCatalog;
+      catalogDigest: string;
+      changes: string[];
+      compositions?: RhoSharedCompositions;
+      /**
+       * @maxItems 128
+       */
+      contexts?: {
+        [k: string]: unknown;
+      }[];
+      conversations?: RhoSharedConversations;
+      cursor: number;
+      documents?: RhoSharedDocuments;
+      feedback?: RhoSharedFeedback;
+      host?: RhoSharedCli;
+      interactions?: RhoSharedInteractions;
+      limits?: RhoSharedLimits;
+      observationIssues?: string[];
+      operations?: RhoSharedListOutput;
+      presentation?: RhoSharedPresentation3;
+      /**
+       * @maxItems 32
+       */
+      previews?: {
+        [k: string]: unknown;
+      }[];
+      project?: RhoSharedProject;
+      refresh: 'parts';
+      resources?: RhoSharedResources2;
+      selection?: RhoSharedSelection;
+      taskMap?: RhoSharedTaskMap;
+    };
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "ProjectGraphReadOutput".
+ */
+export type ProjectGraphReadOutput =
+  | {
+      revision: string;
+      unchanged: true;
+    }
+  | {
+      claims: {}[];
+      claimsOnly: true;
+      filesTruncated?: boolean;
+      observationIssues?: string[];
+      revision: string;
+      truncatedDirs?: string[];
+    }
+  | {
+      cells: {}[];
+      claims: {}[];
+      files: {}[];
+      notesModifiedAt: number | null;
+      notesText: string;
+      observationIssues?: string[];
+      revision: string;
+      scriptAst: {};
+      turnOrder?: string[];
+      turns: {}[];
     };
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -3676,6 +3736,22 @@ export interface RhoSharedAdded {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
+ * via the `definition` "RhoSharedCatalog".
+ */
+export interface RhoSharedCatalog {
+  actions: RhoSharedActions;
+  agent?: {};
+  capabilities?: string[];
+  components: RhoSharedComponents;
+  configuration: RhoSharedConfiguration;
+  operations: RhoSharedOperations;
+  plugins: RhoSharedPlugins;
+  skills?: RhoSharedSkills;
+  unavailableActions?: RhoSharedUnavailableActions;
+  version: string;
+}
+/**
+ * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
  * via the `definition` "RhoSharedLimits".
  */
 export interface RhoSharedLimits {
@@ -5156,10 +5232,12 @@ export interface ConversationPermissionInput {
  * via the `definition` "ConversationReadInput".
  */
 export interface ConversationReadInput {
+  afterVersion?: number;
   before?: number;
   conversationId: string;
   limit?: number;
   projectId: string;
+  turnId?: string;
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -6619,8 +6697,35 @@ export interface ObjectReadOutput {
  */
 export interface ObservationSnapshotInput {
   activityAfter?: number;
+  after?: number;
   includeHost?: boolean;
   knownCatalogDigest?: string;
+  /**
+   * @maxItems 21
+   */
+  parts?: (
+    | 'project'
+    | 'catalog'
+    | 'limits'
+    | 'documents'
+    | 'resources'
+    | 'operations'
+    | 'compositions'
+    | 'feedback'
+    | 'presentation'
+    | 'interactions'
+    | 'taskMap'
+    | 'annotations'
+    | 'previews'
+    | 'contexts'
+    | 'conversations'
+    | 'activity'
+    | 'agents'
+    | 'selection'
+    | 'bindings'
+    | 'host'
+    | 'observationIssues'
+  )[];
   projectId: string;
 }
 /**
@@ -6710,18 +6815,16 @@ export interface ProjectEntriesOutput {
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
- * via the `definition` "ProjectGraphReadOutput".
+ * via the `definition` "ProjectGraphReadInput".
  */
-export interface ProjectGraphReadOutput {
-  cells: {}[];
-  claims: {}[];
-  files: {}[];
-  notesModifiedAt: number | null;
-  notesText: string;
-  observationIssues?: string[];
-  revision: string;
-  scriptAst: {};
-  turns: {}[];
+export interface ProjectGraphReadInput {
+  claimsOnly?: boolean;
+  knownRevision?: string;
+  /**
+   * @maxItems 4096
+   */
+  knownTurns?: string[];
+  projectId: string;
 }
 /**
  * This interface was referenced by `_RhoContractRoot`'s JSON-Schema
@@ -8105,7 +8208,6 @@ export type NotesMergeOutput = RhoSharedDecision;
 export type ObjectReadInput = RhoSharedDescribeInput;
 export type ProjectCreateOutput = RhoSharedCreateOutput2;
 export type ProjectCreateWorkspaceOutput = RhoSharedCreateOutput2;
-export type ProjectGraphReadInput = RhoSharedListInput;
 export type ProjectPathsInput = RhoSharedListInput;
 export type ProjectPickOutput = RhoSharedPickOutput;
 export type ProjectRestoreInput = RhoSharedListInput;

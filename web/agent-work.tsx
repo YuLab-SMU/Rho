@@ -1,3 +1,5 @@
+import { readWindow } from '../src/conversation-window.js';
+import { useConversationDelta } from './use-conversation-delta.js';
 import { useEffect, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
@@ -102,9 +104,10 @@ function TurnWork({ turn, snapshot, observation, exists, onPath }: { turn: Turn;
 // changes, at most every second while the Agent is answering.
 export function ConversationTurns({ client, snapshot, summary, exists, onContinue, onPath }: { client: BrowserClient; snapshot: WorkspaceSnapshot; summary: Pick<Summary, 'conversationId' | 'state' | 'version'>; exists: (path: string) => boolean; onContinue?: (id: string) => void; onPath: (path: string) => void }) {
   const [read, setRead] = useState<Read | null>(null), [problem, setProblem] = useState('');
+  useConversationDelta(client, snapshot.project.id, summary.conversationId, read, setRead);
   useEffect(() => {
     let live = true;
-    const timer = setTimeout(() => client.call('conversation.read', { projectId: snapshot.project.id, conversationId: summary.conversationId, limit: workLimits.turns })
+    const timer = setTimeout(() => readWindow(client, snapshot.project.id, summary.conversationId, workLimits.turns, read)
       .then(value => { if (live) { setRead(value); setProblem(''); } }, error => { if (live) setProblem(error instanceof Error ? error.message : 'This conversation could not be read.'); }),
       read && summary.state === 'running' ? 1000 : 0);
     return () => { live = false; clearTimeout(timer); };

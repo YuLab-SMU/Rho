@@ -1,3 +1,4 @@
+import { refreshKey } from '../src/observation.js';
 import { createContext, useEffect, useReducer, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { KernelPlacesOutput } from '../src/contracts/contract.generated.js';
@@ -102,7 +103,7 @@ export function useServerSources(client: BrowserClient, snapshot: WorkspaceSnaps
       if (active) { setKnown({ projectId, data }); setProblem(''); }
     }, error => { if (active) setProblem(error instanceof Error ? error.message : 'Cannot read server locations.'); });
     return () => { active = false; };
-  }, [client, projectId, snapshot?.cursor, revision]);
+  }, [client, projectId, refreshKey(snapshot, 'kernel.changed'), revision]);
   const data = known && known.projectId === projectId ? known.data : undefined;
   const connection = useFileConnection(client, localBrowser && available('kernel.place.connection') ? projectId : undefined, data?.places);
   const selected = target?.projectId === projectId ? target : undefined;

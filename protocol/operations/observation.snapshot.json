@@ -7,12 +7,46 @@
         "minimum": 0,
         "type": "integer"
       },
+      "after": {
+        "minimum": 0,
+        "type": "integer"
+      },
       "includeHost": {
         "type": "boolean"
       },
       "knownCatalogDigest": {
         "pattern": "^[a-f0-9]{64}$",
         "type": "string"
+      },
+      "parts": {
+        "items": {
+          "enum": [
+            "project",
+            "catalog",
+            "limits",
+            "documents",
+            "resources",
+            "operations",
+            "compositions",
+            "feedback",
+            "presentation",
+            "interactions",
+            "taskMap",
+            "annotations",
+            "previews",
+            "contexts",
+            "conversations",
+            "activity",
+            "agents",
+            "selection",
+            "bindings",
+            "host",
+            "observationIssues"
+          ]
+        },
+        "maxItems": 21,
+        "type": "array",
+        "uniqueItems": true
       },
       "projectId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
@@ -47,53 +81,7 @@
             "$ref": "shared.json#/definitions/bindings_37a910e7"
           },
           "catalog": {
-            "additionalProperties": true,
-            "properties": {
-              "actions": {
-                "$ref": "shared.json#/definitions/actions_9958a7b5"
-              },
-              "agent": {
-                "type": "object"
-              },
-              "capabilities": {
-                "items": {
-                  "minLength": 1,
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              "components": {
-                "$ref": "shared.json#/definitions/components_5988c4db"
-              },
-              "configuration": {
-                "$ref": "shared.json#/definitions/configuration_17b7657e"
-              },
-              "operations": {
-                "$ref": "shared.json#/definitions/operations_79a4e0db"
-              },
-              "plugins": {
-                "$ref": "shared.json#/definitions/plugins_0c3f8d68"
-              },
-              "skills": {
-                "$ref": "shared.json#/definitions/skills_42521d6c"
-              },
-              "unavailableActions": {
-                "$ref": "shared.json#/definitions/unavailableActions_f1bc9e09"
-              },
-              "version": {
-                "minLength": 1,
-                "type": "string"
-              }
-            },
-            "required": [
-              "version",
-              "configuration",
-              "plugins",
-              "operations",
-              "actions",
-              "components"
-            ],
-            "type": "object"
+            "$ref": "shared.json#/definitions/catalog_544d4776"
           },
           "catalogDigest": {
             "pattern": "^[a-f0-9]{64}$",
@@ -337,8 +325,120 @@
           "agents"
         ],
         "type": "object"
+      },
+      {
+        "additionalProperties": false,
+        "properties": {
+          "activity": {
+            "$ref": "shared.json#/definitions/activity_1124c9b2"
+          },
+          "agents": {
+            "$ref": "shared.json#/definitions/agents_96a29edf"
+          },
+          "annotations": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 128,
+            "type": "array"
+          },
+          "bindings": {
+            "$ref": "shared.json#/definitions/bindings_37a910e7"
+          },
+          "catalog": {
+            "$ref": "shared.json#/definitions/catalog_544d4776"
+          },
+          "catalogDigest": {
+            "pattern": "^[a-f0-9]{64}$",
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "compositions": {
+            "$ref": "shared.json#/definitions/compositions_40b584a2"
+          },
+          "contexts": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 128,
+            "type": "array"
+          },
+          "conversations": {
+            "$ref": "shared.json#/definitions/conversations_0ab5b226"
+          },
+          "cursor": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "documents": {
+            "$ref": "shared.json#/definitions/documents_84c51f64"
+          },
+          "feedback": {
+            "$ref": "shared.json#/definitions/feedback_cfd2c546"
+          },
+          "host": {
+            "$ref": "shared.json#/definitions/cli_4c4cd571"
+          },
+          "interactions": {
+            "$ref": "shared.json#/definitions/interactions_70479a06"
+          },
+          "limits": {
+            "$ref": "shared.json#/definitions/limits_97313c4a"
+          },
+          "observationIssues": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "operations": {
+            "$ref": "shared.json#/definitions/listOutput_784c50bf"
+          },
+          "presentation": {
+            "$ref": "shared.json#/definitions/presentation_d9855fc3"
+          },
+          "previews": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "maxItems": 32,
+            "type": "array"
+          },
+          "project": {
+            "$ref": "shared.json#/definitions/project_0d08bfe7"
+          },
+          "refresh": {
+            "const": "parts"
+          },
+          "resources": {
+            "$ref": "shared.json#/definitions/resources_7e6ac3cc"
+          },
+          "selection": {
+            "$ref": "shared.json#/definitions/selection_a02acf91"
+          },
+          "taskMap": {
+            "$ref": "shared.json#/definitions/taskMap_5d45c8ca"
+          }
+        },
+        "required": [
+          "refresh",
+          "catalogDigest",
+          "cursor",
+          "changes"
+        ],
+        "type": "object"
       }
     ]
   },
-  "description": "Read the full project. With knownCatalogDigest, a matching catalog can be reused (refresh=workspace). Also supply activityAfter to accept an activity-only update when the retained interval contains only document reads. Set includeHost to check the Host on such an update. Omit both after a gap."
+  "description": "Read the full project by default. Select parts or use after with a knownCatalogDigest to cover all visible changes since a cursor. A gap requires the full project. With knownCatalogDigest, a matching catalog can be reused (refresh=workspace). Also supply activityAfter to accept an activity-only update when the retained interval contains only document reads. Set includeHost to check the Host on such an update. Omit both after a gap."
 }

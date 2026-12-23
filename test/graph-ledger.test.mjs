@@ -174,7 +174,7 @@ test('capacity retires inactive claims but never silently discards an active bin
 test('a disposable schema upgrade preserves uncommitted SQLite history through a failed migration and retry', async t => {
   const { reader, write, file, cold, root, rows } = await fixture(t);
   const { WorkGraphSqliteStore } = await import('../dist/graph/sqlite-store.js');
-  const { default: Database } = await import('better-sqlite3');
+  const { DatabaseSync: Database } = await import('node:sqlite');
   await write('first');
   await reader()();
   const initial = await rows();
@@ -183,7 +183,7 @@ test('a disposable schema upgrade preserves uncommitted SQLite history through a
   sql.upsertClaimLedger(initial);
   sql.close();
   const db = new Database(sql.dbPath);
-  db.pragma('user_version = 201');
+  db.exec('PRAGMA user_version = 201');
   db.close();
   await fs.rm(file);
   await fs.writeFile(path.join(root, 'first.csv'), 'v\n3\n');

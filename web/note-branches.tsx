@@ -1,3 +1,4 @@
+import { refreshKey } from '../src/observation.js';
 import { useEffect, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { NotesBranchesOutput, NotesMergeInput, NotesMergeOutput } from '../src/contracts/contract.generated.js';
@@ -146,7 +147,7 @@ export function NoteBranches(props: Props) {
       if (live) { setData(result); setError(''); }
     }, e => { if (live) setError(e.message); });
     return () => { live = false; };
-  }, [client, projectId, snapshot.cursor, refresh, enabled]);
+  }, [client, projectId, refreshKey(snapshot, 'notes.changed', 'document.changed'), refresh, enabled]);
   if (!enabled || (!data?.review && !data?.history.length && !opened && !error && !decision)) return null;
   const { review, history = [] } = data ?? {};
   const close = () => { setOpened(null); setDecision(null); };

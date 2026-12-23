@@ -237,7 +237,7 @@ export class Extensions {
     catch (e: any) { if (e.code !== 'ENOENT') throw e; requireThat(false, 'not_found', 'Plugin invocation not found.'); }
     requireThat(receipt.caller === caller && receipt.projectId === projectId, 'scope', 'This plugin invocation belongs to another caller or project.'); return receipt;
   }
-  async call(b: { pluginId: string; expectedDigest: string; operation: string; input: any; changeId: string; projectId: string }, caller: string, projectRoot: string, dispatch: (method: string, body: any, effect: 'read' | 'native') => Promise<unknown>) {
+  async call(b: { pluginId: string; expectedDigest: string; operation: string; input: any; changeId: string; projectId: string }, caller: string, projectRoot: string, dispatch: (method: string, body: any, effect: 'read' | 'native') => Promise<unknown>, filesChanged?: () => Promise<void>) {
     const invocationId = digest(canonical([caller, b.projectId, b.pluginId, b.changeId]));
     const requestDigest = digest(canonical(b));
     // Read the receipt before the selected package: an update or removal must not
@@ -278,7 +278,12 @@ export class Extensions {
         receipt.value = value; receipt.state = 'completed';
       }
       catch (error) { receipt.state = 'unknown'; receipt.error = error instanceof Error ? error.message : String(error); }
-      receipt.endedAt = new Date().toISOString(); if (retained) await save(); return receipt;
+      receipt.endedAt = new Date().toISOString();
+      if (retained) {
+        try { await save(); }
+        finally { await filesChanged?.(); }
+      }
+      return receipt;
     };
     const promise = run(); this.running.set(invocationId, promise);
     try { return await promise; } finally { this.running.delete(invocationId); }

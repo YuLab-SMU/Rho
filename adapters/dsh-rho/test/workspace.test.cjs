@@ -187,6 +187,6 @@ test('the exported Config declares volatile fields for the bundle settings page 
 test('the manifest declares open-ended DSH and Node LTS compatibility ranges rather than pinned RC versions', async () => {
   const manifest = JSON.parse(await fs.readFile(path.join(__dirname, '../package.json'), 'utf8'));
   assert.equal(manifest.engines.dsh, '>=0.2.1-rc.5');
-  assert.equal(manifest.engines.node, '>=22.22.0 <27');
+  assert.equal(manifest.engines.node, '^22.22.3 || ^24.15.0 || ^26.0.0');
   assert.equal(manifest.peerDependencies['@deepseek-ai/dsh-mcp-client'], '>=0.2.1-rc.5');
 });

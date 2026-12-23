@@ -1,3 +1,4 @@
+import { refreshKey } from '../src/observation.js';
 import { useEffect, useMemo, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
@@ -27,7 +28,7 @@ export function useNotebookRecords(client: BrowserClient, snapshot: WorkspaceSna
       if (live) setState(previous => ({ ...previous, loading: false, problem: error instanceof Error ? error.message : 'The Notebook work could not be read.' }));
     });
     return () => { live = false; };
-  }, [available, client, snapshot.cursor, snapshot.project.id, project]);
+  }, [available, client, refreshKey(snapshot, 'kernel.changed'), snapshot.project.id, project]);
   return available && project === snapshot.project.id ? state : { cells: [], omitted: 0, loading: available, problem: '' };
 }
 

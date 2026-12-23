@@ -1,3 +1,4 @@
+import { refreshKey } from '../src/observation.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
@@ -21,19 +22,37 @@ export function useEventMarks(client: BrowserClient, snapshot: WorkspaceSnapshot
   const [events, setEvents] = useState<SourcedEvent[]>([]), [problem, setProblem] = useState('');
   // A read that started earlier than the one shown is not shown; one in flight still lands
   // while the records keep moving.
-  const last = useRef(0), asked = useRef(0), shown = useRef(0);
+  const seen = useRef(new Map<string, number>()), last = useRef(0);
   useEffect(() => {
-    if (!sources.length) { setEvents([]); return; }
+    seen.current = new Map();
+    last.current = 0;
+    setEvents([]);
+  }, [client, snapshot.project.id, key]);
+  useEffect(() => {
+    if (!sources.length) return;
+    const observed = seen.current;
+    const wanted = sources.map(source => ({ source, stamp: refreshKey(snapshot, source === 'kernel.events' ? 'kernel.changed' : 'console.changed') }))
+      .filter(item => seen.current.get(item.source) !== item.stamp);
+    if (!wanted.length) return;
     const timer = setTimeout(() => {
       last.current = Date.now();
-      const sequence = ++asked.current;
-      Promise.all(sources.map(source => client.call(source as 'kernel.events', { projectId: snapshot.project.id, limit: eventLimits.events })
-        .then((read: RhoOutput<'kernel.events'>) => read.events.map(e => ({ ...e, source })))))
-        .then(lists => { if (sequence > shown.current) { shown.current = sequence; setEvents(lists.flat()); setProblem(''); } },
-          error => { if (sequence > shown.current) setProblem(error instanceof Error ? error.message : 'What was run could not be read.'); });
+      for (const { source, stamp } of wanted) {
+        const project = snapshot.project.id;
+        seen.current.set(source, stamp);
+        client.call(source as 'kernel.events', { projectId: project, limit: eventLimits.events })
+          .then(read => {
+            if (seen.current !== observed || observed.get(source) !== stamp) return;
+            setEvents(old => [...old.filter(e => e.source !== source), ...read.events.map(e => ({ ...e, source }))]);
+            setProblem('');
+          }, error => {
+            if (seen.current !== observed || observed.get(source) !== stamp) return;
+            seen.current.delete(source);
+            setProblem(error instanceof Error ? error.message : 'What was run could not be read.');
+          });
+      }
     }, Math.max(0, last.current + eventLimits.readMs - Date.now()));
     return () => clearTimeout(timer);
-  }, [client, snapshot.project.id, snapshot.cursor, key]);
+  }, [client, snapshot.project.id, refreshKey(snapshot, 'kernel.changed', 'console.changed'), key]);
   // An Agent the person connected (Claude Code in a terminal, WorkBuddy) has no conversation
   // record of its own here: what it did that no session's record names goes under its name.
   const owners: LaneOwner[] = useMemo(() => [...(snapshot.conversations ?? []).map(c => ({ conversationId: c.conversationId, principal: c.principal, title: c.agentTitle || c.title, agent: agentName(c.client) })),

@@ -4,7 +4,7 @@
 
 | Needed | Detail |
 | --- | --- |
-| Node | `>=22.22.0 <27` (the 22, 24 and 26 lines) is the tested range. A Node outside it prints one `EBADENGINE` warning at install time; a Node 22 below 22.22 is untested rather than known to fail. Checked baseline: Node 22.22.3, npm 10.9.8. Rho needs npm as well: a Node without npm usually came with another program (an editor, or an Agent app's own runtime). Do not fetch npm into it, and ask before installing into your own app's runtime, which an update of the app can replace. |
+| Node | Use Node 22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x with npm. Rho needs npm as well: a Node without npm usually came with another program (an editor, or an Agent app's own runtime). Do not fetch npm into it, and ask before installing into your own app's runtime, which an update of the app can replace. |
 | Agent client | Claude Code or Codex, installed and signed in by the person. Rho drives it under the person's own settings and does not copy credentials between them. |
 | R | Only for R work. The Notebook's R session needs the `jsonlite` package. Without `Rscript`, the service, documents, files and saved results still work. Rho never installs project packages by itself. |
 | Python 3 | macOS and Linux use it for the file writer lock. Windows does not need it. The Notebook's Python session uses it too. |

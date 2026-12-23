@@ -18,7 +18,7 @@ Credentials and the rest of Rho’s snapshot stay on the Host. No Rho views or r
 bundled, and opening the interface starts no service or analysis.
 
 The [episode](../../docs/DSH-RHO-EPISODE.md) records the observed integration and
-its limits. Version 0.1.9 declares Harness `>=0.2.1-rc.5` and Node `>=22.22.0 <27`
+its limits. The source adapter requires Harness `>=0.2.1-rc.5` and Node `^22.22.3 || ^24.15.0 || ^26.0.0`
 compatibility so Harness updates and release candidates continue loading the bundle;
 installations were checked in Harness 0.2.1-rc.5, Desktop 0.2.2-rc.1 and CLI/profile 0.2.2-rc.5.
 It reads cold sessions through the public session-query lease. The

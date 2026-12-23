@@ -1,3 +1,5 @@
+import { readWindow } from '../src/conversation-window.js';
+import { useConversationDelta } from './use-conversation-delta.js';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { BrowserApiError, type BrowserClient, type WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
@@ -483,17 +485,18 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
     return () => { current = false; };
   }, [session?.id, session?.sourceCursor, session?.lastAt]);
   useEffect(() => { setCopy(false); setHandoff(false); }, [openId]);
+  useConversationDelta(client, projectId, openId, read, setRead);
   // The open conversation is read again whenever its recorded version changes.
   useEffect(() => {
     if (!openId || openId.startsWith('x-')) { setRead(null); return; }
     let current = true;
-    client.call('conversation.read', { projectId, conversationId: openId, limit: 50 }).then(value => { if (current) { setRead(value); setProblem(''); } }, error => {
+    readWindow(client, projectId, openId, 50, read).then(value => { if (current) { setRead(value); setProblem(''); } }, error => {
       if (!current) return;
       if (error instanceof BrowserApiError && error.error.kind === 'not_found') { open(null); setProblem('This conversation is not available in this project. Nothing was started.'); return; }
       setProblem('This conversation could not be read. It is kept; refresh to try again.');
     });
     return () => { current = false; };
-  }, [openId, summary?.version]);
+  }, [client, projectId, openId, summary?.version, snapshot.refreshBase]);
   // Follow only while the person is at the end of the panel. A scroll away keeps what they
   // are reading in place; unseen activity waits behind the composer's way back.
   useEffect(() => {
@@ -509,14 +512,14 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   }, [openId]);
   const seen = useRef('');
   useLayoutEffect(() => {
-    const version = String(read?.conversation.version ?? '');
+    const version = [read?.conversation.version, read?.turns.at(-1)?.steps.length, read?.turns.at(-1)?.steps.at(-1)?.text?.length].join('/');
     const parent = scrollParent(end.current);
     // A replay keeps its moment in view.
     if (following || replayAt !== null) {
       if (parent) parent.scrollTop = parent.scrollHeight; else end.current?.scrollIntoView({ block: 'end' });
       seen.current = version; setUnseen(false);
     } else if (seen.current !== version) setUnseen(true);
-  }, [read?.conversation.version, openId, following, replayAt]);
+  }, [read, openId, following, replayAt]);
   function open(id: string | null) { setOpenId(id); store(openKey, id); onOpen?.(id); setProblem(''); setFollowing(true); setUnseen(false); }
   useEffect(() => { onShown?.(openId); return () => onShown?.(null); }, [openId]);
   function edit(text: string) { setDraft(text); if (!store(draftKey, text)) setProblem('This draft could not be stored. Send or copy it before closing this panel.'); }

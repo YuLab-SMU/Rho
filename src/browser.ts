@@ -1,4 +1,4 @@
-import { ObservationClient, httpObservation, type observationLimits, type FullSnapshot, type FullSnapshotInput, type WorkspaceSnapshot } from './observation.js';
+import { ObservationClient, httpObservation, type observationLimits, type ConversationDelta, type FullSnapshot, type FullSnapshotInput, type WorkspaceSnapshot } from './observation.js';
 
 // This entry deliberately imports neither Node, the DOM nor optional owners.
 // A tab opened on this machine needs no credential: the service authorizes the same-origin
@@ -182,6 +182,7 @@ export class BrowserClient {
     if (!result.ok) throw new BrowserApiError(result.error);
     return { url: new URL(url).origin, ...result.value };
   }
+  call(method: 'project.graph.read', input: { projectId: string; knownRevision?: never; claimsOnly?: never; knownTurns?: never }): Promise<Extract<RhoOutput<'project.graph.read'>, { turns: unknown }>>;
   call(method: 'observation.snapshot', input: FullSnapshotInput, signal?: AbortSignal): Promise<FullSnapshot>;
   call<M extends RhoMethod>(method: M, input: RhoInput<M>, signal?: AbortSignal): Promise<RhoOutput<M>>;
   async call<M extends RhoMethod>(method: M, input: RhoInput<M>, signal?: AbortSignal): Promise<RhoOutput<M>> {
@@ -215,7 +216,15 @@ export class BrowserClient {
     if (!result.ok) throw new BrowserApiError(result.error);
     return result.value as T;
   }
+  private listeners = new Set<(event: ConversationDelta) => void>();
+  onConversationDelta(listener: (event: ConversationDelta) => void) {
+    this.listeners.add(listener);
+    return () => { this.listeners.delete(listener); };
+  }
   observe(projectId: string, limits: Partial<typeof observationLimits> = {}) {
-    return new ObservationClient<WorkspaceSnapshot>(httpObservation(this.connection.url, this.connection.token, projectId, limits.maxBufferedEventBytes, this.fetcher), limits);
+    return new ObservationClient<WorkspaceSnapshot>(httpObservation(this.connection.url, this.connection.token, projectId, limits.maxBufferedEventBytes, this.fetcher,
+      event => { for (const listener of this.listeners) listener(event); }), limits);
   }
 }
+
+export { refreshKey, operationEvents } from './observation.js';

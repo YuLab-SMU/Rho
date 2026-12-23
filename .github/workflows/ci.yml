@@ -98,7 +98,7 @@ defaults:
     shell: bash
 
 env:
-  NODE_VERSION: '22'
+  NODE_VERSION: '22.22.3'
 
 jobs:
   scope:
@@ -317,6 +317,15 @@ jobs:
           else
             npm run test:platform
           fi
+      - name: Check SQLite fallback and native session readers on the other supported Node lines
+        if: runner.os == 'Linux'
+        working-directory: Rho
+        run: |
+          for version in 24.15.0 26; do
+            npm exec --yes --package="node@$version" -- node --test \
+              test/{sqlite,work-graph-v2,graph-ledger,graph-scripts,session-continuity,wp24a-agent-continuation,scale-50k-bfs,project-format}.test.mjs \
+              ../Rho-plugins/test/{native-sessions,acp-strict-compliance}.test.mjs
+          done
       - name: Measure project activity, conversation history, Notebook and cold Graph
         if: runner.os == 'Linux'
         working-directory: Rho
@@ -651,7 +660,7 @@ jobs:
           - { platform: linux-x64, os: ubuntu-24.04, report: linux-x64 }
           - { platform: linux-arm64, os: ubuntu-24.04-arm, report: linux-arm64 }
           - { platform: win32-x64, os: windows-2022, report: win32-x64 }
-          - { platform: linux-x64, os: ubuntu-24.04, report: linux-x64-node24, node: '24' }
+          - { platform: linux-x64, os: ubuntu-24.04, report: linux-x64-node24, node: '24.15.0' }
           - { platform: linux-x64, os: ubuntu-24.04, report: linux-x64-node26, node: '26' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -1,3 +1,4 @@
+import { refreshKey, operationEvents, graphEvents } from '../src/observation.js';
 import { ProjectGuide } from './project-guide.js';
 import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react';
 import { motion } from 'motion/react';
@@ -128,7 +129,7 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
   const [inspection, setInspection] = useState<{ conversationId: string; path?: string }>();
   // A linked tab's Agent sessions with access are read only while their section is open.
   const [outsideOpen, setOutsideOpen] = useState(false);
-  const { runs, problem: runsProblem, readAgain } = useRuns(client, project.id, snapshot.cursor);
+  const { runs, problem: runsProblem, readAgain } = useRuns(client, project.id, refreshKey(snapshot, ...operationEvents));
   const [inspecting, setInspecting] = useState<string | null>(null);
   const [folder, setFolder] = useState<{ entries: Entry[]; total: number; truncated: boolean; path: string } | null>(null);
   const [reading, setReading] = useState(false), [opening, setOpening] = useState(''), [fileError, setFileError] = useState(''), [query, setQuery] = useState('');
@@ -141,32 +142,35 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
   const workAllowed = snapshot.catalog.operations.some(o => o.method === 'project.work.read' && o.authorized);
   const work = useProjectWork(client, snapshot, section === 'overview' && workAllowed, setHasWork);
   const readsKernel = snapshot.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
-  const notebook = useNotebookWork(client, project.id, snapshot.cursor, section === 'overview' && readsKernel);
+  const notebook = useNotebookWork(client, project.id, refreshKey(snapshot, 'kernel.changed'), section === 'overview' && readsKernel);
+  const graphRevision = useRef<{ id: string; revision: string } | null>(null);
   const graphSupported = snapshot.catalog.operations.some(o => o.method === 'project.graph.read' && o.state === 'available' && o.authorized);
   const [staleClaims, setStaleClaims] = useState<ServerClaimSummary[]>([]);
   const [graphIssues, setGraphIssues] = useState<string[]>([]);
   const issues = [...new Set([...(snapshot.observationIssues ?? []), ...graphIssues])];
   const [graphTruncatedDirs, setGraphTruncatedDirs] = useState<string[] | null>(null);
   useEffect(() => {
-    if (section !== 'overview' || !graphSupported) { setGraphIssues([]); setStaleClaims([]); setGraphTruncatedDirs(null); return; }
+    if (section !== 'overview' || !graphSupported) { graphRevision.current = null; setGraphIssues([]); setStaleClaims([]); setGraphTruncatedDirs(null); return; }
     let live = true;
-    client.call('project.graph.read', { projectId: project.id }).then(
+    client.call('project.graph.read', { projectId: snapshot.project.id, claimsOnly: true,
+      knownRevision: graphRevision.current?.id === snapshot.project.id ? graphRevision.current.revision : undefined }).then(
       res => {
-        if (!live) return;
+        if (!live || 'unchanged' in res) return;
+        graphRevision.current = { id: snapshot.project.id, revision: res.revision };
         const proj = res as unknown as { claims?: ServerClaimSummary[]; filesTruncated?: boolean; truncatedDirs?: string[] };
         const list = Array.isArray(proj?.claims) ? proj.claims.filter(c => c.stale) : [];
         setGraphIssues(res.observationIssues ?? []);
         setStaleClaims(list);
         setGraphTruncatedDirs(proj?.filesTruncated ? (Array.isArray(proj.truncatedDirs) ? proj.truncatedDirs : []) : null);
       },
-      () => { if (live) { setGraphIssues(['Work graph unavailable.']); setStaleClaims([]); setGraphTruncatedDirs(null); } },
+      () => { if (live) { graphRevision.current = null; setGraphIssues(['Work graph unavailable.']); setStaleClaims([]); setGraphTruncatedDirs(null); } },
     );
     return () => { live = false; };
-  }, [client, project.id, snapshot.externalCursor ?? snapshot.cursor, notesText, section, graphSupported]);
+  }, [client, project.id, refreshKey(snapshot, ...graphEvents), notesText, section, graphSupported]);
   const names = notebookNames(snapshot.compositions);
   const notebookRead = !readsKernel || notebook.read !== null || !!notebook.problem;
   const readsSkills = snapshot.catalog.operations.some(o => o.method === 'skills.list' && o.state === 'available' && o.authorized);
-  const skills = useSkillList(client, project.id, snapshot.externalCursor ?? snapshot.cursor, section === 'overview' && readsSkills);
+  const skills = useSkillList(client, project.id, refreshKey(snapshot, 'skills.changed', 'external'), section === 'overview' && readsSkills);
   const skillsChanged = !!skills.problem || [...(skills.list?.skills ?? []), ...(skills.list?.removed ?? [])].some(s => s.last);
   const readSequence = useRef(0), runDialog = useRef<HTMLDialogElement>(null);
   const isFiles = section === 'files' || section === 'documents';

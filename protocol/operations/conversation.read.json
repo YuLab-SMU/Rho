@@ -3,6 +3,10 @@
   "inputSchema": {
     "additionalProperties": false,
     "properties": {
+      "afterVersion": {
+        "minimum": 0,
+        "type": "integer"
+      },
       "before": {
         "minimum": 0,
         "type": "integer"
@@ -17,6 +21,10 @@
         "type": "integer"
       },
       "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
+      },
+      "turnId": {
         "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
         "type": "string"
       }
@@ -57,5 +65,5 @@
     ],
     "type": "object"
   },
-  "description": "Read a conversation started in Rho: the person's messages, the Agent's visible text and tool steps, and how each message ended. Reading starts and resumes nothing."
+  "description": "Read a conversation started in Rho: the person's messages, the Agent's visible text and tool steps, and how each message ended. Supply turnId for one turn or afterVersion to accept a changed suffix. A missing suffix history returns a normal page. Reading starts and resumes nothing."
 }

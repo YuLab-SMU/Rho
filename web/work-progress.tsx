@@ -1,3 +1,4 @@
+import { refreshKey } from '../src/observation.js';
 import { useEffect, useRef, useState } from 'react';
 import { SessionProgress } from '@rho-workspace/plugin-agent/ui';
 import { Icon, type IconName } from './icons.js';
@@ -31,7 +32,7 @@ export function useProjectWork(client: BrowserClient, snapshot: WorkspaceSnapsho
     const external = setInterval(() => { if (!document.hidden) schedule(); }, 1500);
     return () => { clearInterval(external); live = false; controller.abort(); if (timer.current) clearTimeout(timer.current); timer.current = null; request.current = null; };
   }, [client, snapshot.project.id, enabled]);
-  useEffect(() => { request.current?.(); }, [snapshot.cursor]);
+  useEffect(() => { request.current?.(); }, [refreshKey(snapshot, 'conversation.changed', 'document.changed', 'resource.changed')]);
   return { work, problem, reading, refresh: () => request.current?.() };
 }
 

@@ -1740,6 +1740,55 @@
       ],
       "type": "object"
     },
+    "catalog_544d4776": {
+      "additionalProperties": true,
+      "properties": {
+        "actions": {
+          "$ref": "shared.json#/definitions/actions_9958a7b5"
+        },
+        "agent": {
+          "type": "object"
+        },
+        "capabilities": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "components": {
+          "$ref": "shared.json#/definitions/components_5988c4db"
+        },
+        "configuration": {
+          "$ref": "shared.json#/definitions/configuration_17b7657e"
+        },
+        "operations": {
+          "$ref": "shared.json#/definitions/operations_79a4e0db"
+        },
+        "plugins": {
+          "$ref": "shared.json#/definitions/plugins_0c3f8d68"
+        },
+        "skills": {
+          "$ref": "shared.json#/definitions/skills_42521d6c"
+        },
+        "unavailableActions": {
+          "$ref": "shared.json#/definitions/unavailableActions_f1bc9e09"
+        },
+        "version": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "configuration",
+        "plugins",
+        "operations",
+        "actions",
+        "components"
+      ],
+      "type": "object"
+    },
     "cell_82260dbc": {
       "additionalProperties": false,
       "properties": {
@@ -13987,12 +14036,62 @@
     "activity.changed",
     "resource.changed",
     "conversation.changed",
+    "conversation.delta",
     "console.changed",
     "kernel.changed",
     "figure.changed",
     "skills.changed"
   ],
   "compatibility": "Major API path changes for incompatible fields/semantics; additive optional fields allowed. Per-resource versions are independent.",
+  "conversationDeltaSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "type": {
+        "const": "conversation.delta"
+      },
+      "projectId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      },
+      "conversationId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      },
+      "turnId": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$"
+      },
+      "index": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "offset": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "text": {
+        "type": "string"
+      },
+      "at": {
+        "type": "string",
+        "minLength": 1
+      },
+      "id": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "type",
+      "projectId",
+      "conversationId",
+      "turnId",
+      "index",
+      "offset",
+      "text",
+      "at"
+    ]
+  },
   "apiVersion": "2.0",
   "schemaVersion": 2,
   "transport": "HTTP JSON POST /api/v2/{operation}; GET /api/v2/events",

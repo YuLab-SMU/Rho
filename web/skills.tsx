@@ -1,3 +1,4 @@
+import { refreshKey } from '../src/observation.js';
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
@@ -263,7 +264,7 @@ function SystemSkillDetail({ client, snapshot, item, localSkills, onProjectSkill
     } catch (error) { setProblem(failure(error)); }
     finally { setLoading(false); }
   };
-  useEffect(() => { if (item.layer !== 'agent-local' && !(item.layer === 'operation' && item.operation?.content)) void read(); }, [client, projectId, item.key, snapshot.cursor]);
+  useEffect(() => { if (item.layer !== 'agent-local' && !(item.layer === 'operation' && item.operation?.content)) void read(); }, [client, projectId, item.key, refreshKey(snapshot, 'skills.changed', 'external')]);
   return <motion.article
     className="skills-detail"
     aria-labelledby="skill-title"

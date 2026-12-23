@@ -1,3 +1,4 @@
+import { refreshKey } from '../src/observation.js';
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
@@ -45,7 +46,7 @@ export function ConsoleView({ client, snapshot, view, headerTarget, onProps, onN
     {form === 'terminal'
       ? <Suspense fallback={<p className="loading-inline loading-state" role="status" data-rho-view-state="loading">Opening terminal…</p>}><TerminalPane client={client} projectId={snapshot.project.id} terminalId={typeof view.props.terminal === 'string' ? view.props.terminal : null} onTerminal={terminal => onProps?.({ terminal })} onCommands={() => choose('commands')}
           toolbar={toolbar}
-          cursor={snapshot.cursor} who={principal => agentDisplayName(snapshot.agents?.find(a => a.principal === principal)?.label ?? 'An Agent')} /></Suspense>
+          cursor={refreshKey(snapshot, 'console.changed')} who={principal => agentDisplayName(snapshot.agents?.find(a => a.principal === principal)?.label ?? 'An Agent')} /></Suspense>
       : <div className="tool-pane tool-console"><Suspense fallback={<p className="loading-inline loading-state" role="status" data-rho-view-state="loading">Opening console…</p>}><ConsolePage client={client} snapshot={snapshot} files={tools.files} focusTurn={tools.consoleTurn} onPath={tools.open} onConversation={tools.conversation} /></Suspense></div>}
   </>;
 }

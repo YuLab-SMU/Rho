@@ -1,10 +1,10 @@
 # Rho status
 
-Updated: 2026-12-22.
+Updated 2026-12-23.
 
 ## Current focus
 
-- **[Access and observation costs](records/FOUNDATION-COSTS.md)** (2026-12-22, source). The merged candidate with Plugins `5469ace4` preserves explicit Agent scopes across restart and refuses incompatible project records before recovery. In the first complete Chrome replay, 60 Agent document reads cost 44 requests and 0.66 MB, down from 621 and 41.33 MB. A long conversation still transferred 311 MB for a 1,800-byte reply. Conversation delivery, growing Notebook writes, cold Graph delays and the SQLite change remain open.
+- **[Incremental observation and SQLite](records/FOUNDATION-COSTS.md#incremental-observation-and-sqlite)** (2026-12-23, source with Plugins `dec40117`). Chrome received 86,840–91,646 bytes for a 1,800-byte answer after 48 turns across three runs. Sixty Agent reads cost 41 requests and 384,030 bytes. Node SQLite passed focused checks on 22.22.3, 24.15.0 and 26.5.0. Cold Graph still blocked a read for 2.3 seconds. Conversation and Notebook writes still grow with history. The format guard has yet to ship in a stable release. The [preceding CI run](https://github.com/YuLab-SMU/Rho/actions/runs/51094062796) passed Linux and Windows tests. Both macOS jobs were cancelled and the workflow failed.
 
 - **[Extension checks and worker shutdown](records/RECOVERY-AND-EVIDENCE.md#extension-checks-and-worker-shutdown)** (2026-12-22). `rho plugin check` and `dev` accept Skill-only packages and flag undeclared methods called by the sample. All 20 Windows worker directories were removable on return. Focused tests passed 42 with one Unix socket skip. [Previous CI](https://github.com/YuLab-SMU/Rho/actions/runs/51035886482) passed on Windows and Linux.
 
@@ -200,7 +200,7 @@ Updated: 2026-12-22.
 
 ## Scope and open work
 
-- **Delivery boundary**: npm package + local WebUI on Node `>=22.22.0 <27` (macOS arm64, Linux x64/arm64, Windows x64). No cloud account/team/billing, native desktop shell, automatic runtime download or signed installer is included ([Release](RELEASE.md)).
+- **Delivery boundary**: npm package + local WebUI on Node 22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x (macOS arm64, Linux x64/arm64, Windows x64). No cloud account/team/billing, native desktop shell, automatic runtime download or signed installer is included ([Release](RELEASE.md)).
 - **Open evidence & technical items**:
   1. Live `B0`–`B3` paired blocked ablations for Layered Work Graph v2.0 (`../Rho-research/harness/agent-trials.mjs`) and independent researcher usability / HCI-CSCW evaluation.
   2. Exercise remote recovery on multi-host storage, Windows previews and native file notifications on Linux. Dynamic workflow expansions and unannotated external pictures remain outside the proven bindings.

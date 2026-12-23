@@ -15,7 +15,7 @@ explicit context for whoever continues the work.
 
 You do not need Claude Code, Codex, or any AI Agent to start using Rho on your own project folder.
 
-1. **Check Node.js** (22.22 or later, below 27): `node -v`
+1. **Check Node.js** (22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x): `node -v`
 2. **Install Rho**:
    - macOS / Linux: `npm install -g @rho-workspace/rho`
    - Windows PowerShell: `npm.cmd install -g @rho-workspace/rho`
@@ -68,7 +68,7 @@ contract. Electron is reserved for a later desktop client that reuses the WebUI
 and component boundaries. Functional views use CodeMirror 6, AG Grid Community
 and ECharts.
 
-Install it with `npm install -g @rho-workspace/rho` on Node 22.22 or later, below 27, start
+Install it with `npm install -g @rho-workspace/rho` on Node 22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x, start
 `rho`, and connect an external Agent with `rho --grant`
 ([Install and start](docs/HEADLESS.md#install-and-start)). Projects,
 files, execution records and workspaces are available through the local WebUI.

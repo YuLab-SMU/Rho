@@ -200,7 +200,7 @@ test('Episode 4: Python Path().open() AST lineage, declared static support, exte
     svc.close();
   }
 
-  // 3. In-memory fallback when native better-sqlite3 cannot load (e.g. old cluster glibc).
+  // 3. In-memory fallback when the cache is unavailable.
   process.env.RHO_SQLITE_FORCE_MEMORY = '1';
   const memStore = new WorkGraphSqliteStore(projRoot);
   assert.equal(memStore.degradedInMemory, true);

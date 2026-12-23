@@ -1,3 +1,4 @@
+import { refreshKey } from '../src/observation.js';
 const Reviews = lazy(() => import('./review.js'));
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -375,12 +376,8 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
           setProjectLoadError('');
           // Each Agent with access carries the name the page shows for it, so every view names it alike.
           const agents = value.agents?.map(a => ({ ...a, name: agentDisplayName(a.label ?? 'Agent') }));
-          // Only the activity feed and, at a slower cadence, external
-          // observations advance during a burst of document reads.
-          if (value.workspaceCursor !== undefined) {
-            setSnapshot({ ...value, agents, cursor: value.workspaceCursor });
-          } else {
-            setSnapshot({ ...value, agents });
+          setSnapshot({ ...value, agents, kernelCursor: refreshKey(value, 'kernel.changed') });
+          if (value.workspaceCursor === undefined) {
             setProject(value.project);
             setProjects(list => list.map(p => p.id === value.project.id ? value.project : p));
           }
@@ -837,11 +834,11 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     }
     setReplay(r => ({ ...r, at: null, playing: false }));
   }, [shownProcess]);
-  const files = useProjectFiles(client, project && screen !== 'home' ? project.id : undefined, snapshot?.cursor,
+  const files = useProjectFiles(client, project && screen !== 'home' ? project.id : undefined, refreshKey(snapshot, 'project.files.changed', 'project.sources.changed', 'external'),
     !!shownProcess && !!snapshot?.conversations?.some(c => c.conversationId === shownProcess && c.state === 'running'), snapshot?.activity.cursor);
   // The live sessions' values have a place in Sources wherever this tab may read the sessions.
   const readsValues = !!snapshot?.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
-  const values = useLiveValues(client, project && screen !== 'home' ? project.id : undefined, snapshot?.cursor, readsValues);
+  const values = useLiveValues(client, project && screen !== 'home' ? project.id : undefined, refreshKey(snapshot, 'kernel.changed'), readsValues);
   const externalConversations = useExternalConversations(client, !link && project && snapshot?.project.id === project.id ? project.id : null);
   const activeSnapshot = project && snapshot?.project.id === project.id ? snapshot : null;
   const remote = useServerSources(client, activeSnapshot, arrangeable && screen === 'project', connection.principalId === 'browser:local');

@@ -1,3 +1,4 @@
+import { refreshKey, operationEvents } from '../../src/browser.js';
 import { useEffect, useRef, useState } from 'react';
 import type { BrowserClient, CompositionSummary, TaskMapResponse, WorkspaceSnapshot } from '../../src/browser.js';
 import { actLive, advanceLive, holdView, liveLimits, releaseView, screenOf, startLive, tickLive, type LiveWorkspace } from '../../src/live-workspace.js';
@@ -13,7 +14,7 @@ const recentViews = new Map<string, string>();
 // return checkpoint within its 1 MiB budget. A derived layout (a conversation's Studio) is
 // its owner's description of the work at the moment shown, so it is taken as given each time.
 export function useLive(snapshot: WorkspaceSnapshot, composition: CompositionSummary, client: BrowserClient, principal?: string, derived = false) {
-  const { runs, problem, readAgain: readRuns } = useRuns(client, snapshot.project.id, snapshot.cursor);
+  const { runs, problem, readAgain: readRuns } = useRuns(client, snapshot.project.id, refreshKey(snapshot, ...operationEvents));
   // The Agent's declared items, read with the same cursor as everything else it observes.
   const mapAllowed = snapshot.catalog.operations.some(o => o.method === 'task.map.read' && o.authorized && o.state === 'available');
   const [map, setMap] = useState<TaskMapResponse | null>(null), [mapProblem, setMapProblem] = useState('');
@@ -22,7 +23,7 @@ export function useLive(snapshot: WorkspaceSnapshot, composition: CompositionSum
     let current = true;
     client.call('task.map.read', { projectId: snapshot.project.id }).then(m => { if (current) { setMap(m); setMapProblem(''); } }, (e: any) => { if (current) setMapProblem("The Agent's declared items could not be read. " + (e?.message ?? '')); });
     return () => { current = false; };
-  }, [client, snapshot.project.id, snapshot.cursor, mapAllowed]);
+  }, [client, snapshot.project.id, refreshKey(snapshot, 'task.map.changed'), mapAllowed]);
   const key = ['rho-expression/1', snapshot.project.id, composition.compositionId, principal].join(':');
   const state = useRef<LiveWorkspace | null>(null), touched = useRef(false), chosen = useRef<string | null>(null);
   // Who last changed the active view: the person here, or the owners' records (an Agent, a saved layout, the pace).

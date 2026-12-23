@@ -152,14 +152,14 @@ rho.zip
       "type": "stdio",
       "command": "npx",
       "args": ["-y", "@rho-workspace/rho-wb-bridge@1.0.0"],
-      "runtime": { "type": "node", "version": ">=22.22.0" },
+      "runtime": { "type": "node", "version": ">=22.22.3" },
       "timeout": 30000
     }
   }
 }
 ```
 
-`connector-meta.json` 相应判断：`type: "mcp"`、**省略 `auth_mode`**（Rho 不走云端 OAuth，授权由本机 `rho --grant` 的项目级 token 完成）、`minWorkbuddyVersion: "5.0.0"`（因为用了 `runtime`）。`runtime.version` 用简单 range 而非 Rho 的 engines `>=22.22.0 <27`，兼容性待验证。
+`connector-meta.json` 相应判断：`type: "mcp"`、**省略 `auth_mode`**（Rho 不走云端 OAuth，授权由本机 `rho --grant` 的项目级 token 完成）、`minWorkbuddyVersion: "5.0.0"`（因为用了 `runtime`）。`runtime.version` 用简单 range 而非 Rho 的 engines `^22.22.3 || ^24.15.0 || ^26.0.0`，兼容性待验证。
 
 提交说明里需要主动解释两点，避免按远程 MCP 的标准被误判：检查清单的「公网稳定可达 / SLA ≥99.9%」是针对远程 HTTP/SSE，本地 stdio 无公网端点、SLA 不适用；省略 `auth_mode` 不等于无鉴权——服务只绑 loopback，有 Host/Origin/CSP 校验与项目级 token 白名单。
 

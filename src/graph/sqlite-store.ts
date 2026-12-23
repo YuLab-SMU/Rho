@@ -1,17 +1,15 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import type Database from 'better-sqlite3';
+import type { DatabaseSync } from 'node:sqlite';
+import { nodeSqlite, sqliteCode, sqliteFeatures, transaction } from '../sqlite.js';
 
 // Disposable derived L1 index stored in local user cache (`workGraphCachePath(projectRoot)`)
 // rather than `<projectRoot>/.rho/cache/` so SQLite WAL/SHM files never sit on shared NFS/Lustre
 // mounts. Holds only recomputable caches (session cursors, normalized turns, FTS5 index, script ASTs).
 // Durable claim provenance lives separately at `<projectRoot>/.rho/rho/claims-ledger.json`;
 // `claim_birth_ledger` methods remain only for legacy migration and direct unit-test backends.
-// If native `better-sqlite3` cannot load (e.g. older cluster glibc), degrades cleanly to an
-// in-memory Map store instead of crashing the CLI or server.
 
 export function workGraphCacheDir(): string {
   const override = process.env.RHO_CACHE_DIR?.trim();
@@ -32,22 +30,10 @@ export function workGraphCachePath(projectRoot: string): string {
   return path.join(workGraphCacheDir(), `${hash}.sqlite`);
 }
 
-type BetterSqliteCtor = typeof Database;
-let cachedSqliteCtor: BetterSqliteCtor | null | undefined;
-function loadBetterSqliteCtor(): BetterSqliteCtor | null {
-  if (process.env.RHO_SQLITE_FORCE_MEMORY === '1') return null;
-  if (cachedSqliteCtor !== undefined) return cachedSqliteCtor;
-  try {
-    const mod = createRequire(import.meta.url)('better-sqlite3') as BetterSqliteCtor;
-    cachedSqliteCtor = typeof mod === 'function' ? mod : null;
-  } catch {
-    cachedSqliteCtor = null;
-  }
-  return cachedSqliteCtor;
-}
-
+// Alternate generations prevent returning stale FTS rows after a runtime
+// change. In either direction the legacy claim table survives a rebuild.
 export const WORK_GRAPH_SCHEMA_VERSION = 202;
-const MIN_SQLITE_VERSION: [number, number, number] = [3, 54, 0];
+const LIKE_SCHEMA_VERSION = 203;
 
 export interface SessionCursorRow {
   sourceKey: string;
@@ -107,18 +93,14 @@ export interface ClaimLedgerRow {
   updatedAt: number;
 }
 
-function parseVersion(v: string): [number, number, number] {
-  const parts = v.trim().split('.').map(n => Number.parseInt(n, 10) || 0);
-  return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0];
-}
-
-function versionAtLeast(actual: [number, number, number], min: [number, number, number]): boolean {
-  for (let i = 0; i < 3; i++) {
-    if (actual[i]! > min[i]!) return true;
-    if (actual[i]! < min[i]!) return false;
-  }
-  return true;
-}
+const FTS = `CREATE VIRTUAL TABLE IF NOT EXISTS turns_fts USING fts5(
+  turn_pk UNINDEXED,
+  conversation_id UNINDEXED,
+  conversation_title,
+  prompt_text,
+  reply_text,
+  tokenize = 'trigram'
+);`;
 
 const DDL = `
 CREATE TABLE IF NOT EXISTS session_cursors (
@@ -153,15 +135,6 @@ CREATE TABLE IF NOT EXISTS normalized_turns (
 CREATE INDEX IF NOT EXISTS idx_turns_source ON normalized_turns(source_key, ordinal);
 CREATE INDEX IF NOT EXISTS idx_turns_conv ON normalized_turns(conversation_id, sent_at);
 
-CREATE VIRTUAL TABLE IF NOT EXISTS turns_fts USING fts5(
-  turn_pk UNINDEXED,
-  conversation_id UNINDEXED,
-  conversation_title,
-  prompt_text,
-  reply_text,
-  tokenize = 'trigram'
-);
-
 CREATE TABLE IF NOT EXISTS script_ast_lineage (
   content_sha256 TEXT PRIMARY KEY,
   language TEXT NOT NULL,
@@ -194,11 +167,12 @@ CREATE INDEX IF NOT EXISTS idx_ledger_line ON claim_birth_ledger(line_key);
 
 export class WorkGraphSqliteStore {
   readonly dbPath: string;
-  private db: Database.Database | null;
+  private db: DatabaseSync | null;
   readonly sqliteVersion: string;
   readonly degradedInMemory: boolean;
   rebuiltOnOpen = false;
-  // In-memory fallback stores used only when native better-sqlite3 cannot load or open.
+  private fts = false;
+  // A cache directory can be unwritable or temporarily locked.
   private readonly memCursors = new Map<string, SessionCursorRow>();
   private readonly memTurns = new Map<string, NormalizedTurnRow>();
   private readonly memAsts = new Map<string, ScriptAstRow>();
@@ -206,28 +180,20 @@ export class WorkGraphSqliteStore {
 
   constructor(projectRoot: string) {
     this.dbPath = workGraphCachePath(projectRoot);
-    const ctor = loadBetterSqliteCtor();
-    if (!ctor) {
-      this.db = null;
-      this.degradedInMemory = true;
-      this.sqliteVersion = 'in-memory-fallback';
-      return;
-    }
     try {
       fs.mkdirSync(path.dirname(this.dbPath), { recursive: true });
-      const opened = this.openOrRecover(ctor);
+      const opened = this.openOrRecover();
       this.db = opened.db;
       this.sqliteVersion = opened.version;
       this.degradedInMemory = false;
-    } catch (err) {
-      if (err instanceof Error && err.message.includes('below minimum required 3.54.0')) throw err;
+    } catch {
       this.db = null;
       this.degradedInMemory = true;
       this.sqliteVersion = 'in-memory-fallback';
     }
   }
 
-  private openOrRecover(SqliteCtor: BetterSqliteCtor): { db: Database.Database; version: string } {
+  private openOrRecover(): { db: DatabaseSync; version: string } {
     // Cache version changes must never discard an unmigrated claim ledger.
     // Keep one damaged generation for recovery. Contention is not corruption.
     const preserveDamagedCache = () => {
@@ -257,42 +223,40 @@ export class WorkGraphSqliteStore {
       this.rebuiltOnOpen = true;
       preserveDamagedCache();
     }
-    const initDb = (allowRetry: boolean): { db: Database.Database; version: string } => {
-      let db: Database.Database | null = null;
+    const initDb = (allowRetry: boolean): { db: DatabaseSync; version: string } => {
+      let db: DatabaseSync | null = null;
       try {
-        db = new SqliteCtor(this.dbPath);
-        const vRow = db.prepare('SELECT sqlite_version() AS v').get() as { v: string };
-        const parsed = parseVersion(vRow.v);
-        if (!versionAtLeast(parsed, MIN_SQLITE_VERSION)) {
-          db.close();
-          throw new Error(`SQLite ${vRow.v} is below minimum required 3.54.0 for FTS5 safety`);
-        }
-        db.pragma('journal_mode = WAL');
-        db.pragma('synchronous = NORMAL');
-        db.pragma('foreign_keys = ON');
-        db.pragma('busy_timeout = 2500');
-        db.pragma('temp_store = MEMORY');
-
-        const userVersion = Number(db.pragma('user_version', { simple: true }) ?? 0);
-        if (userVersion !== WORK_GRAPH_SCHEMA_VERSION) {
-          if (userVersion !== 0) this.rebuiltOnOpen = true;
-          db.exec(`
-            DROP TABLE IF EXISTS turns_fts;
-            DROP TABLE IF EXISTS normalized_turns;
-            DROP TABLE IF EXISTS session_cursors;
-            DROP TABLE IF EXISTS script_ast_lineage;
-          `);
-          db.exec(DDL);
-          db.pragma(`user_version = ${WORK_GRAPH_SCHEMA_VERSION}`);
+        if (process.env.RHO_SQLITE_FORCE_MEMORY === '1') throw Error('In-memory graph requested.');
+        const features = sqliteFeatures();
+        this.fts = features.fts;
+        const schema = this.fts ? WORK_GRAPH_SCHEMA_VERSION : LIKE_SCHEMA_VERSION;
+        const handle = db = new (nodeSqlite().DatabaseSync)(this.dbPath);
+        db.exec(`PRAGMA busy_timeout = 2500;
+          PRAGMA journal_mode = ${features.wal ? 'WAL' : 'DELETE'};
+          PRAGMA synchronous = NORMAL;
+          PRAGMA foreign_keys = ON;
+          PRAGMA temp_store = MEMORY;`);
+        const generation = Number(db.prepare('PRAGMA user_version').get()?.user_version);
+        if (generation !== schema) {
+          this.rebuiltOnOpen ||= generation !== 0;
+          transaction(db, () => {
+            handle.exec(`
+              DROP TABLE IF EXISTS turns_fts;
+              DROP TABLE IF EXISTS normalized_turns;
+              DROP TABLE IF EXISTS session_cursors;
+              DROP TABLE IF EXISTS script_ast_lineage;
+              ${DDL}
+              ${this.fts ? FTS : ''}
+              PRAGMA user_version = ${schema};`);
+          });
         } else {
-          // Verify tables exist and header is readable
           db.prepare('SELECT count(*) FROM session_cursors').get();
-          db.exec(DDL);
+          db.exec(DDL + (this.fts ? FTS : ''));
         }
-        return { db, version: vRow.v };
+        return { db, version: features.version };
       } catch (err) {
         try { db?.close(); } catch { /* ignore */ }
-        if (!allowRetry || !['SQLITE_CORRUPT', 'SQLITE_NOTADB'].includes((err as NodeJS.ErrnoException).code ?? '')) throw err;
+        if (!allowRetry || !['SQLITE_CORRUPT', 'SQLITE_NOTADB'].includes(sqliteCode(err) ?? '')) throw err;
         this.rebuiltOnOpen = true;
         preserveDamagedCache();
         return initDb(false);
@@ -301,18 +265,13 @@ export class WorkGraphSqliteStore {
     return initDb(true);
   }
 
-  private ensureHealthy(): Database.Database | null {
+  private ensureHealthy(): DatabaseSync | null {
     if (this.degradedInMemory) return null;
-    if (!this.db || !this.db.open || !fs.existsSync(this.dbPath)) {
+    if (!this.db || !this.db.isOpen || !fs.existsSync(this.dbPath)) {
       try { this.db?.close(); } catch { /* ignore */ }
-      const ctor = loadBetterSqliteCtor();
-      if (!ctor) {
-        this.db = null;
-        return null;
-      }
       fs.mkdirSync(path.dirname(this.dbPath), { recursive: true });
       this.rebuiltOnOpen = true;
-      const opened = this.openOrRecover(ctor);
+      const opened = this.openOrRecover();
       this.db = opened.db;
     }
     return this.db;
@@ -325,7 +284,7 @@ export class WorkGraphSqliteStore {
       SELECT source_key AS sourceKey, producer, session_id AS sessionId, file_path AS filePath,
              inode, byte_offset AS byteOffset, mtime_ms AS mtimeMs, title, state, last_at AS lastAt, updated_at AS updatedAt
       FROM session_cursors WHERE source_key = ?
-    `).get(sourceKey) as SessionCursorRow | undefined;
+    `).get(sourceKey) as unknown as SessionCursorRow | undefined;
     return row ?? null;
   }
 
@@ -336,7 +295,7 @@ export class WorkGraphSqliteStore {
       SELECT source_key AS sourceKey, producer, session_id AS sessionId, file_path AS filePath,
              inode, byte_offset AS byteOffset, mtime_ms AS mtimeMs, title, state, last_at AS lastAt, updated_at AS updatedAt
       FROM session_cursors
-    `).all() as SessionCursorRow[];
+    `).all() as unknown as SessionCursorRow[];
   }
 
   upsertSessionIncremental(cursor: SessionCursorRow, turns: readonly NormalizedTurnRow[], replaceFromOrdinal: number): void {
@@ -349,16 +308,16 @@ export class WorkGraphSqliteStore {
       for (const turn of turns) this.memTurns.set(turn.turnPk, { ...turn });
       return;
     }
-    const tx = db.transaction(() => {
+    transaction(db, () => {
       const stalePks = db.prepare(
         'SELECT turn_pk FROM normalized_turns WHERE source_key = ? AND ordinal >= ?',
       ).all(cursor.sourceKey, replaceFromOrdinal) as Array<{ turn_pk: string }>;
       if (stalePks.length) {
         const delTurn = db.prepare('DELETE FROM normalized_turns WHERE turn_pk = ?');
-        const delFts = db.prepare('DELETE FROM turns_fts WHERE turn_pk = ?');
+        const delFts = this.fts ? db.prepare('DELETE FROM turns_fts WHERE turn_pk = ?') : null;
         for (const { turn_pk } of stalePks) {
           delTurn.run(turn_pk);
-          delFts.run(turn_pk);
+          delFts?.run(turn_pk);
         }
       }
       db.prepare(`
@@ -375,7 +334,7 @@ export class WorkGraphSqliteStore {
           state = excluded.state,
           last_at = excluded.last_at,
           updated_at = excluded.updated_at
-      `).run(cursor);
+      `).run({ ...cursor });
 
       const insTurn = db.prepare(`
         INSERT OR REPLACE INTO normalized_turns
@@ -383,18 +342,18 @@ export class WorkGraphSqliteStore {
         VALUES
           (@turnPk, @sourceKey, @conversationId, @conversationTitle, @agent, @turnId, @ordinal, @sentAt, @endedAt, @state, @promptText, @replyText, @turnJson)
       `);
-      const delFtsOne = db.prepare('DELETE FROM turns_fts WHERE turn_pk = ?');
-      const insFts = db.prepare(`
+      const delFtsOne = this.fts ? db.prepare('DELETE FROM turns_fts WHERE turn_pk = ?') : null;
+      const insFts = this.fts ? db.prepare(`
         INSERT INTO turns_fts (turn_pk, conversation_id, conversation_title, prompt_text, reply_text)
         VALUES (@turnPk, @conversationId, @conversationTitle, @promptText, @replyText)
-      `);
+      `) : null;
+      insFts?.setAllowUnknownNamedParameters(true);
       for (const turn of turns) {
-        insTurn.run(turn);
-        delFtsOne.run(turn.turnPk);
-        insFts.run(turn);
+        insTurn.run({ ...turn });
+        delFtsOne?.run(turn.turnPk);
+        insFts?.run({ ...turn });
       }
     });
-    tx();
   }
 
   pruneMissingSources(activeSourceKeys: ReadonlySet<string>): void {
@@ -411,18 +370,17 @@ export class WorkGraphSqliteStore {
     const existing = db.prepare('SELECT source_key FROM session_cursors').all() as Array<{ source_key: string }>;
     const toRemove = existing.map(r => r.source_key).filter(k => !activeSourceKeys.has(k));
     if (!toRemove.length) return;
-    const tx = db.transaction(() => {
+    transaction(db, () => {
       const selPks = db.prepare('SELECT turn_pk FROM normalized_turns WHERE source_key = ?');
-      const delFts = db.prepare('DELETE FROM turns_fts WHERE turn_pk = ?');
+      const delFts = this.fts ? db.prepare('DELETE FROM turns_fts WHERE turn_pk = ?') : null;
       const delTurns = db.prepare('DELETE FROM normalized_turns WHERE source_key = ?');
       const delCursor = db.prepare('DELETE FROM session_cursors WHERE source_key = ?');
       for (const key of toRemove) {
-        for (const r of selPks.all(key) as Array<{ turn_pk: string }>) delFts.run(r.turn_pk);
+        for (const r of selPks.all(key) as Array<{ turn_pk: string }>) delFts?.run(r.turn_pk);
         delTurns.run(key);
         delCursor.run(key);
       }
     });
-    tx();
   }
 
   getAllNormalizedTurns(): NormalizedTurnRow[] {
@@ -437,7 +395,7 @@ export class WorkGraphSqliteStore {
              reply_text AS replyText, turn_json AS turnJson
       FROM normalized_turns
       ORDER BY sent_at ASC, ordinal ASC
-    `).all() as NormalizedTurnRow[];
+    `).all() as unknown as NormalizedTurnRow[];
   }
 
   getTurnsForSource(sourceKey: string): NormalizedTurnRow[] {
@@ -453,7 +411,7 @@ export class WorkGraphSqliteStore {
       FROM normalized_turns
       WHERE source_key = ?
       ORDER BY ordinal ASC
-    `).all(sourceKey) as NormalizedTurnRow[];
+    `).all(sourceKey) as unknown as NormalizedTurnRow[];
   }
 
   getScriptAst(contentSha256: string): ScriptAstRow | null {
@@ -509,7 +467,7 @@ export class WorkGraphSqliteStore {
              substantive_step AS substantiveStep, bound_resources_json AS boundResourcesJson,
              last_line AS lastLine, updated_at AS updatedAt
       FROM claim_birth_ledger ORDER BY anchor_hash LIMIT ?
-    `).all(limit) as ClaimLedgerRow[];
+    `).all(limit) as unknown as ClaimLedgerRow[];
   }
 
   upsertClaimLedger(rows: readonly ClaimLedgerRow[]): void {
@@ -554,10 +512,9 @@ export class WorkGraphSqliteStore {
         last_line = excluded.last_line,
         updated_at = excluded.updated_at
     `);
-    const tx = db.transaction(() => {
-      for (const row of rows) stmt.run(row);
+    transaction(db, () => {
+      for (const row of rows) stmt.run({ ...row });
     });
-    tx();
   }
 
   searchColdTurns(query: string, limit = 30): Array<{ turnPk: string; conversationId: string; conversationTitle: string }> {
@@ -576,7 +533,7 @@ export class WorkGraphSqliteStore {
         .map(t => ({ turnPk: t.turnPk, conversationId: t.conversationId, conversationTitle: t.conversationTitle }));
     }
     const codePoints = [...q];
-    if (codePoints.length >= 3) {
+    if (this.fts && codePoints.length >= 3) {
       const escapedFts = '"' + q.replace(/"/g, '""') + '"';
       try {
         return db.prepare(`

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { performance } from 'node:perf_hooks';
 import { pathToFileURL } from 'node:url';
-import Database from 'better-sqlite3';
+import { DatabaseSync as Database } from 'node:sqlite';
 const agentRequire = createRequire(import.meta.resolve('@rho-workspace/plugin-agent'));
 const { Client } = await import(pathToFileURL(agentRequire.resolve('@modelcontextprotocol/sdk/client/index.js')));
 const { StdioClientTransport } = await import(pathToFileURL(agentRequire.resolve('@modelcontextprotocol/sdk/client/stdio.js')));
@@ -167,7 +167,7 @@ test('G2: 180-save adversarial project-notes.md benchmark achieves 100% claimId 
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-g2-ledger-'));
   try {
     const store = new WorkGraphSqliteStore(tmpDir);
-    assert.ok(store.sqliteVersion >= '3.54.0', `SQLite version ${store.sqliteVersion} >= 3.54.0`);
+    assert.equal(store.sqliteVersion, process.versions.sqlite);
 
     let currentNotes = [
       '# Project notes',

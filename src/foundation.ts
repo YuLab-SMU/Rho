@@ -1,4 +1,5 @@
 import * as fs from 'node:fs/promises';
+import { sqliteFeatures } from './sqlite.js';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import os from 'node:os';
@@ -573,6 +574,14 @@ export async function doctorFoundation(paths = foundationPaths(), options: { sca
   const report = await reportFoundationPaths(paths);
   const manifest = await readFoundationJson<FoundationManifest | null>(paths.manifest, null);
   const identity = await packageIdentity();
+  try {
+    const sqlite = sqliteFeatures();
+    checks.push(check('sqlite', sqlite.fts && sqlite.wal ? 'ok' : 'warn',
+      `SQLite ${sqlite.version}. Graph search uses ${sqlite.fts ? 'FTS5' : 'LIKE (FTS5 with trigram needs SQLite 3.54.0 or later)'}. ` +
+      (sqlite.wal ? 'WAL supported.' : 'WAL disabled. Upgrade the SQLite library linked to Node before using durable storage.'), undefined, sqlite));
+  } catch {
+    checks.push(check('sqlite', 'warn', 'Node SQLite unavailable. Graph cache is memory-only. Native SQLite sessions cannot be read.', 'Install a supported Node build with node:sqlite.'));
+  }
   checks.push(identity ? check('package', 'ok', `${identity.name}@${identity.version} is loaded from ${identity.root}.`, undefined, identity) : check('package', 'warn', 'The package identity could not be read from this checkout.', 'Run doctor from an installed package or source checkout with package.json.'));
   checks.push(manifest ? check('manifest', 'ok', `Installation manifest ${paths.manifest} is readable.`, undefined, { installationId: manifest.installationId, updatedAt: manifest.updatedAt }) : check('manifest', 'warn', `No installation manifest exists at ${paths.manifest}.`, 'Run rho install or rho doctor --repair.'));
   if (manifest?.bins?.length) {

@@ -57,7 +57,11 @@ export async function browserMeter(page) {
     }
   });
   session.on('Network.dataReceived', ({ requestId, dataLength }) => {
-    if (active && methods.has(requestId)) active.receivedBytes += dataLength;
+    if (active && methods.has(requestId)) {
+      const method = methods.get(requestId);
+      active.receivedBytes += dataLength;
+      active.bytesByMethod[method] = (active.bytesByMethod[method] ?? 0) + dataLength;
+    }
   });
   for (const event of ['Network.loadingFinished', 'Network.loadingFailed']) {
     session.on(event, ({ requestId }) => {
@@ -73,7 +77,7 @@ export async function browserMeter(page) {
       assert.ok(performance.now() - start < 30000, 'Browser did not finish loading');
       await sleep(50);
     }
-    const result = { requests: 0, receivedBytes: 0, calls: {} };
+    const result = { requests: 0, receivedBytes: 0, calls: {}, bytesByMethod: {} };
     active = result;
     try {
       await run();

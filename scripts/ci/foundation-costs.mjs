@@ -22,8 +22,8 @@ const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'rho-costs-'
 // independent cold Graph latency samples stay descriptive across machines.
 const limits = {
   reads: { requests: 50, receivedBytes: 2_000_000, writtenBytes: 1_250_000, syncs: 360, snapshots: 15, kernelReads: 0 },
-  shortHistory: { requests: 700, receivedBytes: 45_000_000, writtenBytes: 10_000_000, syncs: 420 },
-  longHistory: { requests: 700, receivedBytes: 380_000_000, writtenBytes: 115_000_000, syncs: 420 },
+  shortHistory: { requests: 100, receivedBytes: 1_000_000, writtenBytes: 10_000_000, syncs: 420 },
+  longHistory: { requests: 100, receivedBytes: 1_000_000, writtenBytes: 115_000_000, syncs: 420 },
   notebook: { writtenBytes: 410_000_000, syncs: 4410 },
 };
 const results = {};
@@ -181,6 +181,9 @@ async function conversation(service, person, browser, { project, conversationId,
   const traffic = await measure(async () => {
     storage = await measureWrites(project.root, async () => {
       await person.call('conversation.send', { projectId, conversationId, changeId: 'answer', text: 'Continue' });
+      // Check progress before the durable completion, not just the final reload.
+      await page.locator('.conversation').getByText('Part 9 ', { exact: false }).first().waitFor();
+      assert.equal((await person.call('conversation.read', { projectId, conversationId, limit: 1 })).turns.at(-1).state, 'running');
       const last = await finished(person, projectId, conversationId);
       assert.equal(last.steps.map(step => step.text).join('').length, 1800);
     });

@@ -1,3 +1,4 @@
+import { refreshKey } from '../src/observation.js';
 import { TextComparison } from '@rho-workspace/plugin-documents/ui';
 import { useEffect, useState } from 'react';
 import { ReviewPanel } from '@rho-workspace/plugin-annotations/ui';
@@ -75,7 +76,7 @@ export default function Reviews({
             client={client}
             projectId={snapshot.project.id}
             annotationId={id}
-            cursor={snapshot.cursor}
+            cursor={refreshKey(snapshot, 'annotation.changed', 'document.changed', 'resource.changed', 'conversation.changed')}
           />
         )}
         renderComparison={(left, right) => (

@@ -261,7 +261,7 @@ const verified = [
         <p class="kicker">Start</p>
         <h2>Node 22, 24 or 26, R, and one of your own Agent clients</h2>
         <p>
-          Rho is a local service with a WebUI, on Node 22.22 or later, below 27. R and any project
+          Rho is a local service with a WebUI, on Node 22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x. R and any project
           packages are yours to install, and so are the Agent clients: conversations drive the
           Claude Code or Codex you already have. DeepSeek Harness connects as an external Agent
           through the dsh-rho plugin. The service, documents and readers work without R.

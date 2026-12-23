@@ -1,3 +1,4 @@
+import { refreshKey } from '../src/observation.js';
 import { useContext, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { canExplore, explorableTable, languageNames, type Language } from './explore.js';
 import { ExploreIn } from './explore-in.js';
@@ -51,7 +52,7 @@ function Figure({ client, snapshot, node }: { client: BrowserClient; snapshot: W
   if (preview.kind !== 'image') return <span className="board-figure none">{preview.kind === 'none' ? preview.note : ''}</span>;
   const picture = <img className="board-figure" src={preview.url} alt={node.title} />;
   const hasSidecar = Boolean(node.path && /\.png$/i.test(node.path) && (shell?.projectFiles?.() ?? []).some(f => f.path === node.path + '.rho.json'));
-  return preview.sha256 && hasSidecar && shell?.figure ? <>{shell.figure({ client, projectId: snapshot.project.id, file: { path: node.path!, sha256: preview.sha256 }, label: node.title, name: node.title, cursor: snapshot.cursor, fallback: picture })}</> : picture;
+  return preview.sha256 && hasSidecar && shell?.figure ? <>{shell.figure({ client, projectId: snapshot.project.id, file: { path: node.path!, sha256: preview.sha256 }, label: node.title, name: node.title, cursor: refreshKey(snapshot, 'figure.changed', 'kernel.changed'), fallback: picture })}</> : picture;
 }
 function isNumericBoardCol(col: string, rows: Record<string, unknown>[]) {
   let seen = 0;

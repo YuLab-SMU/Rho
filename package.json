@@ -11,7 +11,7 @@
   "homepage": "https://github.com/YuLab-SMU/Rho#readme",
   "bugs": "https://github.com/YuLab-SMU/Rho/issues",
   "engines": {
-    "node": ">=22.22.0 <27"
+    "node": "^22.22.3 || ^24.15.0 || ^26.0.0"
   },
   "bin": {
     "rho": "./dist/cli.js",
@@ -126,7 +126,6 @@
     "@rho-workspace/plugin-skills": "file:../Rho-plugins/plugins/skills",
     "@rho-workspace/plugin-tables": "file:../Rho-plugins/plugins/tables",
     "ajv": "8.20.0",
-    "better-sqlite3": "^13.2.0",
     "graphology": "^0.26.0",
     "graphology-types": "^0.24.8",
     "minisearch": "^7.2.0",
@@ -155,7 +154,6 @@
     "@rho-workspace/plugin-agent-icons": "file:../Rho-plugins/plugins/agent-icons",
     "@rho-workspace/plugin-html": "file:../Rho-plugins/plugins/html",
     "@rho-workspace/plugin-markdown": "file:../Rho-plugins/plugins/markdown",
-    "@types/better-sqlite3": "^9.6.0",
     "@types/mdast": "^4.0.4",
     "@types/node": "22.20.0",
     "@types/react": "19.3.0",
@@ -175,7 +173,6 @@
   },
   "bundleDependencies": [
     "ajv",
-    "better-sqlite3",
     "graphology",
     "graphology-types",
     "minisearch",

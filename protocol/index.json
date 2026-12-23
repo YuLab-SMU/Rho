@@ -5,8 +5,8 @@
   "shared": {
     "$id": "shared.json",
     "path": "operations/shared.json",
-    "bytes": 344734,
-    "sha256": "15e398adf8124d744febd6c2b56773e7535f3f80406a67c2e00b0497de35fc8d"
+    "bytes": 346999,
+    "sha256": "d40588d6ae1fc44228a073e52e105daa8d0001afbe1d1524af470dce6558cd07"
   },
   "operations": {
     "action.cancel": {
@@ -376,10 +376,10 @@
       "sha256": "221c69da8851f8175bdab485d2ea75bf8c4258868406f440e26c9084033d185d"
     },
     "conversation.read": {
-      "summary": "Read a conversation started in Rho: the person's messages, the Agent's visible text and tool steps, and how each message ended. Reading starts and resumes nothing.",
+      "summary": "Read a conversation started in Rho: the person's messages, the Agent's visible text and tool steps, and how each message ended. Supply turnId for one turn or afterVersion to accept a changed suffix. A missing suffix history returns a normal page. Reading starts and resumes nothing.",
       "path": "operations/conversation.read.json",
-      "bytes": 1458,
-      "sha256": "0201e7ad086843d04d5cafc93fe0cd9da87c5f6fedba4fcaf65652ae14d75cd7"
+      "bytes": 1758,
+      "sha256": "fc4f427e53a487f9da5a0ca09c0d64cf37ad64364547d5f04e97f27ddedadcdc"
     },
     "conversation.restore": {
       "summary": "Person at this machine only: return a conversation from the trash to the project's conversations, within the project's conversation limit.",
@@ -772,10 +772,10 @@
       "sha256": "e71d8f30ca6bdba1cf8fa3fd815c7d0b82ff662a595dea5927f72089a426a9f6"
     },
     "observation.snapshot": {
-      "summary": "Read the full project. With knownCatalogDigest, a matching catalog can be reused (refresh=workspace). Also supply activityAfter to accept an activity-only update when the retained interval contains only document reads. Set includeHost to check the Host on such an update. Omit both after a gap.",
+      "summary": "Read the full project by default. Select parts or use after with a knownCatalogDigest to cover all visible changes since a cursor. A gap requires the full project. With knownCatalogDigest, a matching catalog can be reused (refresh=workspace). Also supply activityAfter to accept an activity-only update when the retained interval contains only document reads. Set includeHost to check the Host on such an update. Omit both after a gap.",
       "path": "operations/observation.snapshot.json",
-      "bytes": 9778,
-      "sha256": "cc7cdc687224ac4df428b8b57235e6b8b23777eeacdaf5b5b965cbbaaaa8f6eb"
+      "bytes": 12443,
+      "sha256": "69b4f6873a1d67d98df89c88c12b0004c364f56cc1851ef8c2660e0ec221ec1a"
     },
     "project.create": {
       "summary": "project.create",
@@ -802,10 +802,10 @@
       "sha256": "07d73db2b0f829ad2528b18f767e9f9e00a926983f72f93349148cbaa25f9e26"
     },
     "project.graph.read": {
-      "summary": "Person at this machine only: read the unified server-computed work graph projection across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.",
+      "summary": "Person at this machine only: read the unified server-computed work graph projection (optionally claimsOnly, unchanged for a matching knownRevision, or knownTurns for ordered reuse by content digest with only unmatched turns in order) across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.",
       "path": "operations/project.graph.read.json",
-      "bytes": 1640,
-      "sha256": "e32b888258609341c9aaf90809fdcaec6a85e1d9da4d1f68f3ce4f2b963982fe"
+      "bytes": 3995,
+      "sha256": "b75c163ecf8547c232874821426a0af81de5706cab1f814f710b5efef5e57667"
     },
     "project.list": {
       "summary": "project.list",

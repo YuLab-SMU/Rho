@@ -30,6 +30,7 @@ export class RhoClient {
     });
     return await response.json() as Envelope<M>;
   }
+  call(method: 'project.graph.read', input: { projectId: string; knownRevision?: never; claimsOnly?: never; knownTurns?: never }): Promise<Extract<RhoOutput<'project.graph.read'>, { turns: unknown }>>;
   call(method: 'observation.snapshot', input: FullSnapshotInput): Promise<FullSnapshot>;
   call<M extends RhoMethod>(method: M, ...args: CallArguments<M>): Promise<RhoOutput<M>>;
   async call<M extends RhoMethod>(method: M, ...args: CallArguments<M>): Promise<RhoOutput<M>> {

@@ -260,6 +260,12 @@ test('a conversation started in Rho keeps one identity per message and resumes i
     assert.equal(snapshot.agents.find(a => a.principal === snapshot.conversations[0].principal)?.conversationId, id);
     assert.deepEqual((await f.operator.call('observation.snapshot', { projectId: p.id })).conversations, []);
 
+    // A terminal state can precede the last evidence write. Take the baseline
+    // after it lands so that t1 is actually unchanged during the next turn.
+    await Promise.all([...f.service.conversations.live.values()].map(live => live.done));
+    const firstVersion = (await person.call('conversation.read', { projectId: p.id, conversationId: id })).conversation.version;
+    const oldTurns = (await person.call('project.graph.read', { projectId: p.id, knownTurns: [] })).turnOrder;
+    assert.ok(oldTurns.length);
     // The next message resumes the same native session. A second one is refused while it works.
     await person.call('conversation.send', { projectId: p.id, conversationId: id, changeId: 'second', text: 'slow' });
     await f.running(id, 1);
@@ -268,6 +274,13 @@ test('a conversation started in Rho keeps one identity per message and resumes i
     assert.equal(stopping.turn.stop.reason, 'person');
     read = await f.settled(id, 2);
     assert.equal(read.turns[1].state, 'stopped');
+    const single = { projectId: p.id, conversationId: id };
+    assert.deepEqual((await person.call('conversation.read', { ...single, turnId: 't1' })).turns, [read.turns[0]]);
+    assert.deepEqual((await person.call('conversation.read', { ...single, afterVersion: firstVersion })).turns, [read.turns[1]]);
+    await assert.rejects(person.call('conversation.read', { ...single, turnId: 't3' }), e => e.error.kind === 'not_found');
+    const changed = await person.call('project.graph.read', { projectId: p.id, knownTurns: oldTurns });
+    assert.ok(changed.turnOrder.some(key => oldTurns.includes(key)));
+    assert.equal(changed.turns.length, changed.turnOrder.filter(key => !oldTurns.includes(key)).length);
     assert.equal(read.turns[1].steps[0].outcome, 'unknown');
     starts = await f.starts();
     assert.equal(starts.length, 2);

@@ -102,3 +102,44 @@ report and per-commit test counts, keeping the selected plugin subset
 distinct from the two full local suites.
 
 [Current status](../STATUS.md)
+
+## Incremental observation and SQLite
+
+On 2026-12-23 we replayed the same disposable projects in Chrome on macOS
+arm64 with Node 22.22.3. The first incremental build still received over
+102 MB. Breaking down the payload showed 98 MB from Graph alone. The
+Overview timeline needed the order of previous turns on each change.
+It now sends the digests it already has and receives only unmatched turns.
+A repeated clear of an already empty retry indicator no longer invalidates
+the conversation.
+
+Three consecutive runs measured all decoded API data on the page during
+each episode, including the open event stream. Initial page loading precedes
+the measurement. The browser had to display part 9 while the reply was still
+running, part 39 on completion and the latest answer on Overview.
+
+| Workload | Requests | Bytes received |
+| --- | ---: | ---: |
+| 60 document reads | 41 | 384,030 |
+| 4 prior turns | 48–56 | 70,254–74,917 |
+| 48 prior turns | 54–56 | 86,840–91,646 |
+
+The budget for each reply is now 1,000,000 bytes. A stream delta carries
+the step index and UTF-16 offset. Only a subscribed local browser with
+conversation access receives it. A missing prefix asks for that turn.
+Durable notifications retain their cursor. A missing interval or reconnect
+reloads all facts. Chrome checked a second caller's document edit, injected
+each declared invalidation and compared merged state with a fresh snapshot.
+The event matrix exercises the consumer. Separate tests exercise the writers.
+
+Node's SQLite reader passed the focused Graph and native-session checks on
+22.22.3, 24.15.0 and 26.5.0. The linked library determines whether trigram
+search is available. Doctor reports the fallback. A browser regression caught
+the Node loader running during chart initialization. The Agent owns its
+loader and the application owns the cache loader. The chart note and browser
+boundary tests passed after the correction.
+
+The third run still counted 98.3 MB of conversation writes, 380.7 MB of
+Notebook writes and 240 sync calls for the reads. The longest document read
+during a cold Graph request took 2,318 ms. These figures are the baseline
+for runtime and storage work. No project was migrated.

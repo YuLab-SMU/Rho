@@ -26,7 +26,7 @@ Observed behavior with WorkBuddy before this package:
 | File | What it is |
 | --- | --- |
 | [connector-meta.json](connector/connector-meta.json) | Name, descriptions and examples in Chinese and English, `source` `rho-workspace`, `type` `cli`, and the connector's own `version` |
-| [cli.json](connector/cli.json) | `init` installs `@rho-workspace/rho@latest` with a Node WorkBuddy provides in Rho's own range (`>=22.22.0 <27`); `versionCheck` reinstalls below `0.5.20`; `status` is `rho --version` (Rho has no sign-in, so an installed `rho` is a connected one); `unAuth` changes nothing |
+| [cli.json](connector/cli.json) | `init` installs `@rho-workspace/rho@latest` with a Node WorkBuddy provides in Rho's own range (22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x); `versionCheck` reinstalls below `0.5.20`; `status` is `rho --version` (Rho has no sign-in, so an installed `rho` is a connected one); `unAuth` changes nothing |
 | [icon.svg](connector/icon.svg) | Rho's icon |
 | [skills/rho/SKILL.md](connector/skills/rho/SKILL.md) | The Skill for WorkBuddy (with `rho skills list\|get` anti-drift lookup). The build bundles the references and operation Skills of [skills/rho](../../skills/rho) beside it, so they follow Rho's own |
 

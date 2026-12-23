@@ -130,17 +130,12 @@ const composition = { schemaVersion: 2, platforms: cores.map(c => c.platform), p
 await fs.writeFile(path.join(stage, 'vendor/composition.json'), JSON.stringify(composition, null, 2) + '\n');
 const result = JSON.parse(run('npm', ['pack', '--ignore-scripts', '--json', '--pack-destination', destination], stage))[0];
 if (result.files.some(f => path.isAbsolute(f.path) || f.path.split('/').includes('..'))) throw new Error('Package contains a path outside the assembled root.');
-for (const required of [...cores.map(c => c.record.path), ...cores.map(c => 'node_modules/better-sqlite3/prebuilds/' + c.platform + '.node'), 'assets/grammars/MANIFEST.json', ...JSON.parse(await fs.readFile(path.join(root, 'assets/grammars/MANIFEST.json'), 'utf8')).grammars.flatMap(g => ['assets/grammars/' + g.file, 'assets/grammars/' + g.licenseFile]), 'assets/example/example.json', 'README.md', 'skills/rho/SKILL.md', 'protocol/index.json', 'protocol/operations/shared.json', 'dist/web/index.html', 'dist/web/composition.json', 'dist/web/licenses.md', ...web.assets.map(a => 'dist/web/' + a.path), ...pluginPacks.packages.map(p => 'node_modules/' + p.package + '/dist/index.js')]) if (!result.files.some(f => f.path === required)) throw new Error('Package is missing ' + required);
+for (const required of [...cores.map(c => c.record.path), 'assets/grammars/MANIFEST.json', ...JSON.parse(await fs.readFile(path.join(root, 'assets/grammars/MANIFEST.json'), 'utf8')).grammars.flatMap(g => ['assets/grammars/' + g.file, 'assets/grammars/' + g.licenseFile]), 'assets/example/example.json', 'README.md', 'skills/rho/SKILL.md', 'protocol/index.json', 'protocol/operations/shared.json', 'dist/web/index.html', 'dist/web/composition.json', 'dist/web/licenses.md', ...web.assets.map(a => 'dist/web/' + a.path), ...pluginPacks.packages.map(p => 'node_modules/' + p.package + '/dist/index.js')]) if (!result.files.some(f => f.path === required)) throw new Error('Package is missing ' + required);
 for (const [id, dependency] of [['tables', 'csv-parse'], ['agent', '@modelcontextprotocol/sdk'], ['agent', '@agentclientprotocol/sdk'], ['agent', '@agentclientprotocol/claude-agent-acp'], ['agent', '@agentclientprotocol/codex-acp'], ['agent', '@openai/codex']]) {
   if (result.files.some(f => f.path === 'node_modules/' + dependency + '/package.json') !== selected.includes(id)) throw new Error('Optional dependency did not follow its plugin: ' + dependency);
 }
 if (result.files.some(f => /(^|\/)node_modules\/(@openai\/codex-|@anthropic-ai\/claude-agent-sdk-)[^/]+\//.test(f.path))) throw new Error('A native Agent client entered the package.');
-if (result.files.some(f => f.path.endsWith('.node') && !/^node_modules\/better-sqlite3\/prebuilds\/[a-z0-9-]+\.node$/.test(f.path))) throw new Error('A platform-bound native Node addon entered the package; it would bind the package to the packing platform.');
-for (const c of cores) {
-  const sqliteNode = await fs.readFile(path.join(stage, 'node_modules/better-sqlite3/prebuilds', c.platform + '.node'));
-  const sqliteTarget = executableTarget(sqliteNode);
-  if (!sqliteTarget || sqliteTarget.platform + '-' + sqliteTarget.arch !== c.platform) throw new Error('Bundled better-sqlite3 prebuild does not match ' + c.platform + '.');
-}
+if (result.files.some(f => f.path.endsWith('.node'))) throw new Error('A native Node addon entered the platform-neutral package.');
 const firstParty = file => !file.startsWith('node_modules/') || file.startsWith('node_modules/@rho-workspace/');
 // The project Rho ships (assets/example/) is an ordinary project with its own R scripts; besides it only
 // the Notebook's runner and the R file its sessions source to describe plots enter.

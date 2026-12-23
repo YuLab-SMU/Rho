@@ -1,3 +1,4 @@
+import { refreshKey } from '../../src/observation.js';
 import { tablePath as isTablePath } from '../sources.js';
 import { notesMeaning } from '../../src/notes-meaning.js';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -428,7 +429,7 @@ function Media(props: UiViewProps) {
       () => { if (live) setBinding({ sha256, pages: 1, bound: false }); },
     );
     return () => { live = false; };
-  }, [props.client, props.projectId, props.snapshot.cursor, props.active, canReadFigure, canReadKernel, hasFigureSidecar, sha256, mediaPath]);
+  }, [props.client, props.projectId, refreshKey(props.snapshot, 'figure.changed', 'kernel.changed'), props.active, canReadFigure, canReadKernel, hasFigureSidecar, sha256, mediaPath]);
 
   const isBoundFigure = Boolean(sha256 && binding?.sha256 === sha256 && binding.bound);
   const related = useRef<HTMLDialogElement>(null);
@@ -456,7 +457,7 @@ function Media(props: UiViewProps) {
       label: isPdf ? title + ' · Page ' + page : title,
       name: isPdf ? title + ' · Page ' + page : title,
       fit,
-      cursor: props.snapshot.cursor,
+      cursor: refreshKey(props.snapshot, 'figure.changed', 'kernel.changed'),
       fallback: media,
       onPinNote: canAnnotate ? onPinFigureNote : undefined,
       onMarkSurface: setMarkSurface,

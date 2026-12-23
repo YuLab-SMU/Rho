@@ -42,7 +42,7 @@ first.
 | Check | Command | What is needed |
 | --- | --- | --- |
 | System | `uname -s` | `Darwin` (macOS) or `Linux`. Anything else is Windows, such as `MINGW64_NT-…` in Git Bash, and so is a shell with no `uname`: follow [On Windows](#on-windows) |
-| Node | `node -v` | Rho is tested on 22.22 or later, below 27. A Node 22 below 22.22 has not been tested: say so in your report and go on (npm prints one `EBADENGINE` warning). Below 22, or 27 and later: tell the person to install Node 22, 24 or 26 (from nodejs.org or a version manager), and stop |
+| Node | `node -v` | Use Node 22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x. Upgrade an unsupported runtime before installing Rho. |
 | npm | `npm -v` and `npm prefix -g` | A version, and the folder npm installs into; `node -p process.execPath` says where this Node is. If npm is unavailable, stop and use an installation with npm. Node might belong to another program. Do not fetch npm into that program's folder. If `npm prefix -g` is inside your own app's runtime (such as `.cache/codex-runtimes`), ask the person before installing there: an update of the app can remove what is installed in it |
 | Python 3 | `python3 -c "import fcntl"` | It prints nothing. Rho's file lock needs it on macOS and Linux. On a Mac where it fails, the person installs the Command Line Tools with `xcode-select --install`; wait for that |
 | R | `Rscript --version` | Optional: only R work needs R |

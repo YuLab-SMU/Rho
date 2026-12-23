@@ -12,7 +12,7 @@ Rho 是装在本机的一个 npm 包（`@rho-workspace/rho`），启动后在 `1
 | 工作界面 | 人在软件里点，Agent 在独立聊天框里猜文件 | 人和 Agent 通过同一套项目操作共享文件、Notebook、表格、图表与笔记 |
 | 权限边界 | 容易扩大全局权限 | Agent 保持原有工具与权限；Rho 仅按单个项目授权，不额外代理审批 |
 
-准备工作只需三项：已登录的 Agent 客户端（如 Claude Code、Codex、OpenCode 或 DeepSeek Harness）、Node `>=22.22.0 <27`，以及本机安装 npm 包的权限。R 仅在执行 R 分析时需要；没有 R 时，服务、文档、Python Notebook、表格和图谱照常可用。
+准备工作只需三项：已登录的 Agent 客户端（如 Claude Code、Codex、OpenCode 或 DeepSeek Harness）、Node 22 系列（最低 22.22.3）、24 系列（最低 24.15.0）或 26 系列，以及本机安装 npm 包的权限。R 仅在执行 R 分析时需要；没有 R 时，服务、文档、Python Notebook、表格和图谱照常可用。
 
 ## 2. 一句话让 Agent 完成安装与配置
 

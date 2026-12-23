@@ -8,7 +8,7 @@ because there is no Rho server.
 
 | Requirement | What Rho needs |
 | --- | --- |
-| Node | `>=22.22.0 <27`: the 22, 24 and 26 LTS lines. The checked baseline is Node 22.22.3 with npm 10.9.8; the test suite and the installed check also passed on 24.22.2 and 26.13.0. |
+| Node | 22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x. Use a build with the built-in SQLite module. |
 | R | Only for R work. The service, documents, readers and saved results work without R; a missing `Rscript` reports an unknown dependency probe instead of pretending. |
 | R packages | Yours to install. Rho does not install project packages implicitly. |
 | Agent client | Rho's Agent panel drives your own Claude Code or Codex. DeepSeek Harness can connect as an external Agent through the [dsh-rho plugin](/reference/deepseek-harness). |

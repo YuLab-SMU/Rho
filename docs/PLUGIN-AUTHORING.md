@@ -10,7 +10,7 @@ operations. Rho supplies tabs, splits, focus and versioned resource bindings.
 
 This workflow creates a package outside the application repository, previews it
 without a service, and selects its compiled entry through JSON. It requires Node
-22.22.x. It does not create a new server capability or dynamically install code in
+22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x. It does not create a new server capability or dynamically install code in
 a running application.
 
 ## Create and preview

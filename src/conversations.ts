@@ -1,3 +1,4 @@
+import type { ConversationDelta } from './observation.js';
 import { projectPath, commandFiles, buildWorkGraph } from './work-graph.js';
 import { isIgnoredProjectEntry, isIgnoredProjectPath } from './project-ignore.js';
 import { notesInstructions, projectNotesPath, projectPathsInstructions, staticNotesInstructions } from './project-notes.js';
@@ -403,7 +404,8 @@ export interface ConversationPorts {
   // The project's Agent grant for this conversation, written to a private connection file.
   grant(project: Project, conversation: { id: string; title: string; client: string }): Promise<{ file: string; principal: string }>;
   directory(project: Project): Promise<string>;
-  changed(project: Project, conversationId: string): Promise<void>;
+  changed(project: Project, conversationId: string, textOnly?: boolean): Promise<void>;
+  delta?(project: Project, change: ConversationDelta): boolean;
   turnSettled?(project: Project, conversationId: string): Promise<void>;
   // Local Claude Code plugin directories a Claude session loads: skills and hooks of the selected plugins.
   claudePlugins?(project: Project, options?: { hasUiContext?: boolean }): Promise<string[]>;
@@ -669,6 +671,10 @@ export class Conversations {
   private live = new Map<string, Live>();
   private settling = new Set<Promise<void>>();
   private barrier: ProjectWriteBarrier;
+  // Forgetting a suffix hint costs one ordinary page read. It never changes
+  // what is retained or which request is considered acknowledged.
+  private recent = new Map<string, { version: number; index: number }[]>();
+  private textOnly = new Set<string>();
   private flushes = new Map<string, ReturnType<typeof setTimeout>>();
   private closing = false;
   private drivers = new Map<string, { driver: AgentConversation; project: Project; conversation: Conversation; timer?: ReturnType<typeof setTimeout> }>();
@@ -722,19 +728,34 @@ export class Conversations {
       sessionId: c.acpSessionId ?? c.nativeSessionId ?? null, trashedAt: c.trashedAt ?? null,
       origin: c.origin ? { producer: c.origin.producer, where: c.origin.where, ...(c.origin.copy ? { copyOf: c.origin.sessionId } : {}), ...(c.origin.mode === 'context-fork' ? { mode: 'context-fork' as const } : {}) } : null };
   }
-  private async write(project: Project, c: Conversation) {
+  private async write(project: Project, c: Conversation, indexChanged = c.turns.length - 1, textOnly = false) {
     this.barrier.assertWritable(project.id);
     const directory = await this.folder(project);
     c.version++; c.updatedAt = now();
+    // Readers of a live turn see its version before the asynchronous write finishes.
+    // Register the suffix synchronously with that version. Notify only after durability.
+    const key = project.id + '/' + c.id;
+    const changes = this.recent.get(key) ?? [];
+    if (changes.at(-1)?.version !== c.version - 1) changes.length = 0;
+    changes.push({ version: c.version, index: indexChanged });
+    this.recent.delete(key);
+    this.recent.set(key, changes.slice(-128));
+    if (this.recent.size > this.limits.maxConversations) this.recent.delete(this.recent.keys().next().value!);
     await writeConversationJson(path.join(directory, c.id + '.json'), c);
     const index = await this.index(project);
     await writeConversationJson(path.join(directory, 'index.json'), { ...index, conversations: [...index.conversations.filter(x => x.conversationId !== c.id), this.summary(c)] });
-    await this.ports.changed(project, c.id).catch(() => {});
+    await this.ports.changed(project, c.id, textOnly).catch(() => {});
   }
-  private schedule(project: Project, c: Conversation) {
+  private schedule(project: Project, c: Conversation, delta = false) {
     const key = project.id + '/' + c.id;
+    if (!delta) this.textOnly.delete(key);
     if (this.flushes.has(key)) return;
-    const timer = setTimeout(() => { this.flushes.delete(key); void this.serial(project.id, () => this.write(project, c)).catch(() => {}); }, 250);
+    if (delta) this.textOnly.add(key);
+    const timer = setTimeout(() => {
+      this.flushes.delete(key);
+      const textOnly = this.textOnly.delete(key);
+      void this.serial(project.id, () => this.write(project, c, c.turns.length - 1, textOnly)).catch(() => {});
+    }, 250);
     timer.unref(); this.flushes.set(key, timer);
   }
   // Explicit startup reconciliation (never invoked on cold reads): converge any PROCESS_BOUND
@@ -935,9 +956,21 @@ export class Conversations {
       return { conversationId: c.id, deleted: true as const };
     });
   }
-  async read(project: Project, input: { conversationId: string; before?: number; limit?: number }) {
+  async read(project: Project, input: { conversationId: string; turnId?: string; afterVersion?: number; before?: number; limit?: number }) {
     const c = await this.load(project, input.conversationId);
-    const end = Math.min(input.before ?? c.turns.length, c.turns.length), start = Math.max(0, end - (input.limit ?? 50));
+    let end = Math.min(input.before ?? c.turns.length, c.turns.length), start = Math.max(0, end - (input.limit ?? 50));
+    if (input.turnId !== undefined) {
+      requireThat(input.before === undefined && input.afterVersion === undefined && input.limit === undefined, 'invalid', 'Choose one turn or a page.');
+      start = c.turns.findIndex(t => t.id === input.turnId);
+      requireThat(start >= 0, 'not_found', 'No message has that identity in this conversation.');
+      end = start + 1;
+    } else if (input.afterVersion !== undefined && input.before === undefined) {
+      const after = input.afterVersion;
+      const changes = this.recent.get(project.id + '/' + c.id)?.filter(change => change.version > after);
+      if (changes?.length && changes[0].version === after + 1 && changes.at(-1)!.version === c.version)
+        start = Math.max(start, Math.min(...changes.map(change => change.index)));
+      else if (after === c.version) start = Math.max(start, end - 1);
+    }
     return { conversation: this.listed(project, this.summary(c)), observation: this.sessionObservation(project, c), config: c.config ?? {}, first: start, turns: c.turns.slice(start, end).map(t => this.view(project, c, t)) };
   }
   private sessionObservation(project: Project, c: Conversation): SessionObservation | null {
@@ -1325,7 +1358,7 @@ export class Conversations {
       for (const record of turn.evidence?.records ?? []) if (record.state === 'captured' && record.snapshots.length) kept.set(record.path, record.snapshots.at(-1)!.resource);
       const previous = turn.decisions?.at(-1);
       turn.decisions = [...turn.decisions ?? [], { changeId: input.changeId, requestDigest, decision: input.decision, ...(basis ? { basis } : {}), note, ...(falsifier ? { falsifier } : {}), by, at: now(), supersedes: previous?.changeId ?? null, results: [...kept].map(([path, resource]) => ({ path, resource })) }];
-      await this.write(project, c);
+      await this.write(project, c, c.turns.indexOf(turn));
       return this.reply(project, c, turn);
     });
   }
@@ -1361,7 +1394,7 @@ export class Conversations {
     if (entry.timer) clearTimeout(entry.timer);
     await entry.driver.close();
     const timer = this.flushes.get(key);
-    if (timer) { clearTimeout(timer); this.flushes.delete(key); }
+    if (timer) { clearTimeout(timer); this.flushes.delete(key); this.textOnly.delete(key); }
     // Keep the cached object through the final idle/disconnect write, so a next
     // turn cannot load an older object and later be overwritten by its flush.
     await this.serial(entry.project.id, () => this.write(entry.project, entry.conversation));
@@ -1397,7 +1430,7 @@ export class Conversations {
         }
         await Promise.all(live.captures ?? []);
         this.cancelPermissions(project, c);
-        const pending = this.flushes.get(project.id + '/' + c.id); if (pending) { clearTimeout(pending); this.flushes.delete(project.id + '/' + c.id); }
+        const pending = this.flushes.get(project.id + '/' + c.id); if (pending) { clearTimeout(pending); this.flushes.delete(project.id + '/' + c.id); this.textOnly.delete(project.id + '/' + c.id); }
         if (c.acpSessionId && (c.client === 'claude-code' || c.client === 'codex') && this.ports.nativeSession) {
           const snapped = await this.ports.nativeSession(project, c.client, c.acpSessionId).catch(() => null);
           if (snapped && typeof snapped.bytes === 'number') {
@@ -1556,7 +1589,10 @@ export class Conversations {
     const { project, conversation: c, turn } = live;
     if (event.type === 'started') { turn.pid = event.pid; turn.startedAt ??= now(); }
     if (event.type === 'model') turn.model = event.model;
-    if (event.type === 'retry') turn.retry = event.retry;
+    if (event.type === 'retry') {
+      if (!turn.retry && !event.retry) return;
+      turn.retry = event.retry;
+    }
     if (event.type === 'limit') live.stop(event.reason, 'rho');
     if (event.type === 'step') {
       const incoming = event.step;
@@ -1579,8 +1615,16 @@ export class Conversations {
         // A command's files are captured however its row reads (an install names its packages).
         if (action.action === 'execute' && incoming.detail) for (const file of commandFiles(displayCommand(incoming.detail), project)) this.capture(live, file, 'command:' + incoming.id + ':' + incoming.outcome);
       }
+      const offset = existing?.text?.length ?? 0;
       if (!kept) turn.omitted++;
       else if (existing) Object.assign(existing, kept); else turn.steps.push(kept);
+      if (kept?.kind === 'text' && kept.text && !kept.cut && this.ports.delta?.(project, {
+        projectId: project.id, conversationId: c.id, turnId: turn.id, index: turn.steps.length - 1,
+        at: kept.at, id: kept.id, offset, text: kept.text.slice(offset),
+      })) {
+        this.schedule(project, c, true);
+        return;
+      }
     }
     this.schedule(project, c);
   }

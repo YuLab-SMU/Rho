@@ -81,7 +81,7 @@ Before installing, or when `rho open` is unavailable or fails.
 
 | Question | How to check | Next |
 | --- | --- | --- |
-| Is Node in range? | `node -v`: Rho is tested on `>=22.22.0 <27` | A Node 22 below 22.22 is untested: say so and go on. Below 22 or from 27: say how to get Node 22, 24 or 26, and stop. |
+| Is Node in range? | `node -v` | Use Node 22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x. Upgrade other versions first. |
 | Is Rho installed, which version? | `rho --version`, `rho upgrade --check`, or `npm ls -g @rho-workspace/rho` (`npm ls --prefix <folder> @rho-workspace/rho` for an install into a folder). Versions before `--version` exit 2 on it; `rho --help` lists what this install accepts | Not installed: [install](references/install.md); outdated or stale: [upgrade](references/install.md#upgrade) |
 | Is a service already running? | `rho --status [--state-dir <state>]` prints one JSON line: whether Rho runs for the platform state folder (`rho paths` shows active config/state/log/projects paths; `rho paths --project [FOLDER]` shows a project's canonical working root, attached sources and configured remote places cold), its `url`, whether it `answers` (`200`), how it last ended, and the `others` running on this machine. Run `rho doctor [--json]` (and `rho doctor --repair`) to diagnose stale locks, stale installed Agent skills, or missing-folder projects (`rho remove`). Legacy installs used `~/Rho/state` or `~/.rho-service`. | Running: use that address. Not running: [start](references/install.md#start) |
 | Are you connected to a project? | You can call `rho_index` (it may be listed as `mcp__rho-<folder>__rho_index`) | Not connected: [connect](references/connect.md) |

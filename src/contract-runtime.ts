@@ -149,7 +149,9 @@ export const requestProblems = <M extends RhoMethod>(method: M) => explainSchema
 export const responseProblems = <M extends RhoMethod>(method: M) => explainSchema(compilers(method).output.errors);
 
 const errorValidator = contractAjv.compile(errorEnvelope);
-const eventValidator = contractAjv.compile({ type: 'object', additionalProperties: true, required: protocol.definitions.event.required, properties: protocol.definitions.event.properties });
+const eventValidator = contractAjv.compile({ anyOf: [protocol.conversationDeltaSchema,
+  { type: 'object', additionalProperties: true, required: protocol.definitions.event.required,
+    properties: { ...protocol.definitions.event.properties, type: { enum: protocol.eventTypes.filter(name => name !== 'conversation.delta') } } }] });
 export function validateErrorEnvelope(value: unknown): boolean { return errorValidator(value); }
 export function validateEvent(value: unknown): boolean { return eventValidator(value); }
 export const errorProblems = () => explainSchema(errorValidator.errors);

@@ -33,7 +33,7 @@ it. Missing browser renderers do not disable the headless protocol.
 ## Install and start
 
 The selected baseline is macOS arm64, Node 22.22.3 (engine range
-`>=22.22.0 <27`; the suite and the installed check also passed on Node 24.22.2 and
+`^22.22.3 || ^24.15.0 || ^26.0.0`; the suite and the installed check also passed on Node 24.22.2 and
 26.13.0), npm 10.9.8, Python 3 with `fcntl`, and Rscript 4.5.2. Windows x64
 was checked with Node 22.23.4 and Rscript 4.5.1; its writer lock needs no Python, and
 there `rho.cmd` starts Rho, and Ctrl+Break on its console or `rho --stop` stops it in order.

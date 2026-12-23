@@ -1,5 +1,5 @@
 import { walkProjectFiles } from './project-walk.js';
-import { catalogDigest, onlyReadActivity } from './snapshot-refresh.js';
+import { catalogDigest, changedParts, onlyReadActivity } from './snapshot-refresh.js';
 import { recoverableProjects } from './project-format.js';
 import { Shutdown } from './shutdown.js';
 import { Extensions, extensionLimits } from './extensions.js';
@@ -239,7 +239,7 @@ export class RhoService {
   example: ExampleSeed | null = null;
   private barrier = new ProjectWriteBarrier();
   private tornRestores = new Map<string, RestoreJournalRecord>();
-  private subscribers = new Set<{ projectId: string; principal: string; tokenHash: string; response: http.ServerResponse }>();
+  private subscribers = new Set<{ delta: boolean; projectId: string; principal: string; tokenHash: string; response: http.ServerResponse }>();
   browser: BrowserAccess;
   folderPicker: NativeFolderPicker;
   private pickingFolder = false;
@@ -250,7 +250,8 @@ export class RhoService {
   // Conversations the local person starts here; Rho holds their input and runs Claude Code.
   conversations: Conversations;
   private hosts: RuntimeHosts;
-  workGraph = new WorkLayersService({ onFilesChanged: projectId => {
+  workGraph = new WorkLayersService({ onFilesChanged: projectId => this.filesChanged(projectId) });
+  private filesChanged(projectId: string) {
     if (this.closing || ![...this.subscribers].some(s => s.projectId === projectId)) return;
     void this.serial(projectId, async () => {
       const project = this.state.projects.find(p => p.id === projectId);
@@ -259,7 +260,7 @@ export class RhoService {
         await this.emit(project, 'project.files.changed', projectId);
       }
     }).catch(() => { /* Best effort invalidation. The next observation still reconciles. */ });
-  } });
+  }
   visualLens = new VisualLensService();
   private feedback(project: Project, owners = this.plugins.project(project.root, project.id)) {
     const agent = owners.need('agent');
@@ -573,7 +574,8 @@ export class RhoService {
         const hasPathContext = Boolean(project.workspace) || (project.sources ?? []).some(s => s.root !== project.root);
         return (res.hasPriorWork || hasPathContext || res.observationIssues?.length) ? res.digest : '';
       },
-      changed: async (project, conversationId) => { void this.serial(project.id, () => this.emit(project, 'conversation.changed', conversationId, localBrowserId)).catch(() => {}); },
+      delta: (project, change) => this.sendDelta(project, change),
+      changed: async (project, conversationId, textOnly) => { void this.serial(project.id, () => this.emit(project, 'conversation.changed', conversationId, localBrowserId, textOnly)).catch(() => {}); },
       turnSettled: async (project) => { await this.workGraph.syncProject(project, this.graphPorts(project)).catch(() => {}); },
       nativeSession: async (project, producer, sessionId) => (await import('@rho-workspace/plugin-agent/native-sessions')).nativeSession(project.root, producer, sessionId),
       // The person's own Claude Code when one is named, with no tools and in an empty folder of
@@ -1259,7 +1261,7 @@ export class RhoService {
         requireThat(effect !== 'read' || (status?.effect ?? applicationEffects[target]) === 'read', 'scope', 'A read operation cannot delegate a mutating Rho method.');
         const run = () => this.dispatch(request.request, principal);
         return target.startsWith('kernel.') ? run() : this.serial(p.id, run);
-      });
+      }, () => this.serial(p.id, () => this.emit(p, 'project.files.changed', p.id)));
     }
 
     // A person's own view of the folder they selected. The tab is confined to this one
@@ -1392,7 +1394,16 @@ export class RhoService {
     }
     if (method === 'project.graph.read') {
       requireThat(principal.id === localBrowserId || principal.id === 'operator', 'scope', 'Project work graph projection is available to the person at this machine.');
-      return this.workGraph.projection(p, this.graphPorts(p));
+      const projection = await this.workGraph.projection(p, this.graphPorts(p));
+      const { revision, claims, observationIssues, filesTruncated, truncatedDirs } = projection;
+      if (b.knownRevision === revision) return { revision, unchanged: true };
+      if (b.claimsOnly) return { revision, claimsOnly: true, claims, observationIssues, filesTruncated, truncatedDirs };
+      if (!b.knownTurns) return projection;
+      // No per-client server cache. Order also covers removals and insertions
+      // in the middle when another source joins the timeline.
+      const known = new Set(b.knownTurns);
+      const turnOrder = projection.turns.map(turn => digest(JSON.stringify(turn)));
+      return { ...projection, turnOrder, turns: projection.turns.filter((_, i) => !known.has(turnOrder[i])) };
     }
     if (method === 'project.work.read') {
       requireThat(principal.id === localBrowserId, 'scope', 'Project work is available to the person at this machine.');
@@ -1601,8 +1612,10 @@ export class RhoService {
     if (method === 'artifact.check') { const result = await requests.check(principal, b.operationId); await this.emit(p, 'resource.changed', b.operationId); return result; }
     if (method === 'action.export') {
       const run = await requests.lookup(principal, b.operationId, true), files = owners.need('files');
-      return exportRun(p, run, { destination: b.destination, unsaved: b.unsaved, documents: owners.documents, resources: await files.list(), maxFileBytes: files.limits.maxFileBytes,
+      const exported = await exportRun(p, run, { destination: b.destination, unsaved: b.unsaved, documents: owners.documents, resources: await files.list(), maxFileBytes: files.limits.maxFileBytes,
         sourceFile: async relative => (await files.sourceFile(relative)).file, submittedBy: authorKind(run.principal), exit: exitWords(run.native?.status?.Finished?.exit), projectName: p.name ?? path.basename(p.root) });
+      await this.emit(p, 'project.files.changed', p.id);
+      return exported;
     }
     if (method.startsWith('agent.activity.')) {
       owners.need('agent');
@@ -1912,16 +1925,58 @@ export class RhoService {
       const catalog = await capabilities.catalog(principal);
       const fingerprint = catalogDigest(catalog);
       const reuse = b.knownCatalogDigest === fingerprint;
-      const activity = await this.projectActivity(p);
-      const common = { cursor: log.cursor, catalogDigest: fingerprint, activity, agents: this.agentSummaries(p, activity) };
+      const base = { cursor: log.cursor, catalogDigest: fingerprint };
       if (reuse && b.activityAfter !== undefined && onlyReadActivity(log, b.activityAfter)) {
-        return { ...common, refresh: 'activity', ...(b.includeHost ? { host: await this.bridge.capability(p.root) } : {}) };
+        const activity = await this.projectActivity(p);
+        return { ...base, activity, agents: this.agentSummaries(p, activity), refresh: 'activity', ...(b.includeHost ? { host: await this.bridge.capability(p.root) } : {}) };
+      }
+      const interval = b.after === undefined ? null : changedParts(log, b.after, principal.id);
+      const selective = b.after === undefined ? b.parts !== undefined : reuse && !!interval;
+      const parts = new Set<string>([...b.parts ?? [], ...interval?.parts ?? []]);
+      const wants = (part: string) => !selective || parts.has(part);
+      const result: Record<string, unknown> = { ...base };
+      if (selective) Object.assign(result, { refresh: 'parts', changes: interval?.changes ?? [] });
+      else if (reuse && b.after === undefined) result.refresh = 'workspace';
+      if (selective ? parts.has('catalog') : !reuse || b.after !== undefined) result.catalog = catalog;
+      if (wants('project')) result.project = p;
+      if (wants('agents') || wants('activity')) {
+        const activity = await this.projectActivity(p);
+        if (wants('activity')) result.activity = activity;
+        if (wants('agents')) result.agents = this.agentSummaries(p, activity);
       }
       const issues: string[] = [];
-      const operations = (await requests.list(principal, issues)).map(publicOperation);
-      const resources = (await owners.retainedResources(issues)).map(publicResource);
-      return { ...common, project: p, ...(reuse ? { refresh: 'workspace' } : { catalog }), documents: await owners.documentSummaries(),
-        operations, resources, ...(issues.length ? { observationIssues: [...new Set(issues)] } : {}), compositions: await workspace.compositions(), feedback: await routing.feedbackConfiguration().then(async configuration => { const route = await routing.read(); return configuration ? { taskId: route.taskId, compositionId: route.compositionId, taskVersion: route.version, targetBindingId: route.feedbackOwnerBindingId, draftDocumentId: configuration.draftDocumentId, relatedDocumentId: configuration.relatedDocumentId } : null; }), presentation: await routing.read().then(async route => route ? { taskId: route.taskId, pending: (await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).state()).pending ?? null, witnesses: await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).witnesses() } : null), interactions: await interactions.list(principal.id), taskMap: await new TaskMap(p, this.config.taskMap).read(), annotations: await owners.retainedAnnotations(), previews: await owners.agent?.activePreviews() ?? [], contexts: await owners.agent?.contextStates(principal.id) ?? [], conversations: principal.id === localBrowserId ? await this.conversations.list(p) : [], selection: await readJson(path.join(await this.dataDir(p), 'selection.json'), null), bindings: (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).filter(x => x.principal === principal.id), host: await this.bridge.capability(p.root), limits: { ...serviceLimits, ...requestLimits, conversations:this.conversations.limits,evidence:{...evidenceExportLimits,...this.config.evidence}, documents: owners.documents?.limits ?? {}, r: this.plugins.optional('r') ? { ...this.plugins.need('r').executionLimits, ...this.config.r } : {}, resources: { ...owners.files?.limits, ...owners.tables?.limits, ...owners.charts?.limits }, ...Object.fromEntries(Object.entries(this.config).filter(([, v]) => typeof v === 'number')) } };
+      if (wants('operations') || wants('observationIssues')) {
+        const runs = await requests.list(principal, issues);
+        if (wants('operations')) result.operations = runs.map(publicOperation);
+      }
+      if (wants('resources') || wants('observationIssues')) {
+        const resources = await owners.retainedResources(issues);
+        if (wants('resources')) result.resources = resources.map(publicResource);
+      }
+      if (wants('observationIssues') && (selective || issues.length)) result.observationIssues = [...new Set(issues)];
+      if (wants('documents')) result.documents = await owners.documentSummaries();
+      if (wants('compositions')) result.compositions = await workspace.compositions();
+      if (wants('feedback')) {
+        const configuration = await routing.feedbackConfiguration(), route = await routing.read();
+        result.feedback = configuration ? { taskId: route.taskId, compositionId: route.compositionId, taskVersion: route.version,
+          targetBindingId: route.feedbackOwnerBindingId, draftDocumentId: configuration.draftDocumentId, relatedDocumentId: configuration.relatedDocumentId } : null;
+      }
+      if (wants('presentation')) {
+        const route = await routing.read();
+        const presentation = new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility);
+        result.presentation = route ? { taskId: route.taskId, pending: (await presentation.state()).pending ?? null, witnesses: await presentation.witnesses() } : null;
+      }
+      if (wants('interactions')) result.interactions = await interactions.list(principal.id);
+      if (wants('taskMap')) result.taskMap = await new TaskMap(p, this.config.taskMap).read();
+      if (wants('annotations')) result.annotations = await owners.retainedAnnotations();
+      if (wants('previews')) result.previews = await owners.agent?.activePreviews() ?? [];
+      if (wants('contexts')) result.contexts = await owners.agent?.contextStates(principal.id) ?? [];
+      if (wants('conversations')) result.conversations = principal.id === localBrowserId ? await this.conversations.list(p) : [];
+      if (wants('selection')) result.selection = await readJson(path.join(await this.dataDir(p), 'selection.json'), null);
+      if (wants('bindings')) result.bindings = (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).filter(x => x.principal === principal.id);
+      if (wants('host')) result.host = await this.bridge.capability(p.root);
+      if (wants('limits')) result.limits = { ...serviceLimits, ...requestLimits, conversations:this.conversations.limits,evidence:{...evidenceExportLimits,...this.config.evidence}, documents: owners.documents?.limits ?? {}, r: this.plugins.optional('r') ? { ...this.plugins.need('r').executionLimits, ...this.config.r } : {}, resources: { ...owners.files?.limits, ...owners.tables?.limits, ...owners.charts?.limits }, ...Object.fromEntries(Object.entries(this.config).filter(([, v]) => typeof v === 'number')) };
+      return result;
     }
     throw new Fault('unavailable', 'This catalog operation has not been installed.', { operation: method });
   }
@@ -1975,7 +2030,23 @@ export class RhoService {
     return hits;
   }
   private async events(p: Project) { return readJson<any>(path.join(await this.dataDir(p), 'events.json'), { cursor: 0, events: [] }); }
-  async emit(p: Project, type: string, subject: string, principal?: string) {
+  // Live text has no journal identity. Only opted-in local browser streams
+  // can receive it. Other subscribers and catch-up reads use durable events.
+  private sendDelta(p: Project, change: import('./observation.js').ConversationDelta) {
+    const frame = 'event: conversation.delta\ndata: ' + JSON.stringify({ ...change, type: 'conversation.delta' }) + '\n\n';
+    const size = Buffer.byteLength(frame), limit = this.config.maxEventBytes ?? 65536;
+    if (this.closing || size > limit) return false;
+    let sent = false;
+    for (const s of this.subscribers) if (s.projectId === p.id && s.delta) {
+      if (!this.observationAuthorized(s.principal, s.tokenHash)) {
+        s.response.end('event: session.invalid\ndata: {}\n\n'); this.subscribers.delete(s);
+      } else if (s.response.writableLength + size > limit) {
+        s.response.end('event: gap\ndata: {"kind":"event_gap"}\n\n'); this.subscribers.delete(s);
+      } else { s.response.write(frame); sent = true; }
+    }
+    return sent;
+  }
+  async emit(p: Project, type: string, subject: string, principal?: string, textOnly = false) {
     // Once closed the project's state is released; a change noted late (a page's debounce) is
     // not written after it, where it would race whoever removes or reopens the project next.
     if (this.closed) return;
@@ -1996,7 +2067,7 @@ export class RhoService {
     for (const s of this.subscribers) if (s.projectId === p.id && (!principal || s.principal === principal)) {
       if (!this.observationAuthorized(s.principal, s.tokenHash)) { s.response.end('event: session.invalid\ndata: {}\n\n'); this.subscribers.delete(s); }
       else if (s.response.writableLength > (this.config.maxEventBytes ?? 65536)) { s.response.end('event: gap\ndata: {"kind":"event_gap","continuation":"Read observation.snapshot"}\n\n'); this.subscribers.delete(s); }
-      else s.response.write('id: ' + event.cursor + '\nevent: ' + type + '\ndata: ' + JSON.stringify(event) + '\n\n');
+      else if (!(textOnly && s.delta)) s.response.write('id: ' + event.cursor + '\nevent: ' + type + '\ndata: ' + JSON.stringify(event) + '\n\n');
     }
   }
   private async subscribe(url: URL, principal: Principal, response: http.ServerResponse) {
@@ -2010,12 +2081,26 @@ export class RhoService {
     requireThat(Number.isSafeInteger(after) && after >= 0, 'invalid', 'Invalid event cursor.');
     requireThat([...this.subscribers].filter(s => s.principal === principal.id).length < (this.config.maxSubscriptions ?? 8), 'limit', 'Subscription limit reached.', { limit: 'maxSubscriptions' });
     const retained = await this.events(project);
+    // Native watchers can miss the first create, and a tab need not read
+    // Graph. Check just the root directory while the subscription is live.
+    const rootStamp = () => fs.lstat(project.root).then(s => [s.dev, s.ino, s.ctimeMs, s.mtimeMs].join(':'), () => '');
+    let stamp = await rootStamp();
     requireThat(after <= retained.cursor && after >= (retained.events[0]?.cursor ?? 1) - 1, 'event_gap', 'Events are outside the retained window; read the owner snapshot.', { currentCursor: retained.cursor });
     response.writeHead(200, { 'content-type': 'text/event-stream', connection: 'keep-alive' });
     for (const e of retained.events.filter((e: any) => e.cursor > after && (!e.principal || e.principal === principal.id))) response.write('id: ' + e.cursor + '\nevent: ' + e.type + '\ndata: ' + JSON.stringify(e) + '\n\n');
     response.write(': observation only\n\n');
-    const subscription = { projectId: project.id, principal: principal.id, tokenHash: principal.tokenHash, response };
+    const delta = url.searchParams.get('conversationDelta') === '1' && principal.id === localBrowserId && principal.methods.includes('conversation.read');
+    const subscription = { delta, projectId: project.id, principal: principal.id, tokenHash: principal.tokenHash, response };
     this.subscribers.add(subscription); response.on('close', () => this.subscribers.delete(subscription));
+    const reconcile = setInterval(async () => {
+      const current = await rootStamp();
+      if (current === stamp || !this.subscribers.has(subscription)) return;
+      stamp = current;
+      // Only the first observer for this project sends the shared notification.
+      if ([...this.subscribers].find(s => s.projectId === project.id) === subscription) this.filesChanged(project.id);
+    }, 3000);
+    reconcile.unref();
+    response.once('close', () => clearInterval(reconcile));
     const heartbeat = setInterval(() => {
       if (!this.observationAuthorized(principal.id, principal.tokenHash)) response.end('event: session.invalid\ndata: {}\n\n');
       else response.write(': observation heartbeat\n\n');

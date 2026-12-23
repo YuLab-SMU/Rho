@@ -111,6 +111,6 @@ test('the browser merges partial observations but reloads everything on gaps and
   assert.equal((await next()).cursor, 7);
   assert.equal((await next()).cursor, 9);
   assert.deepEqual(requests, [{ projectId: 'p' }, { projectId: 'p', knownCatalogDigest: 'id', activityAfter: 1 },
-    { projectId: 'p', knownCatalogDigest: 'id' }, { projectId: 'p' }, { projectId: 'p' }]);
+    { projectId: 'p', knownCatalogDigest: 'id', after: 3 }, { projectId: 'p' }, { projectId: 'p' }]);
   await iterator.return();
 });

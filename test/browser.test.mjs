@@ -155,7 +155,7 @@ test('browser SDK calls Fetch without a client receiver and reuses it for observ
   const client = new BrowserClient({ url: 'http://127.0.0.1:1000', token: 'private', expiresAt: new Date(Date.now() + 10000).toISOString(), methods: [] }, fetcher);
   assert.deepEqual(await client.call('project.list', {}), []);
   const observer = client.observe('project').observe();
-  assert.deepEqual((await observer.next()).value, { cursor: 1 }); await observer.return();
+  assert.deepEqual((await observer.next()).value, { cursor: 1, refreshBase: 1 }); await observer.return();
   assert.deepEqual(calls, ['/api/v2/project.list', '/api/v2/observation.snapshot']);
 });
 

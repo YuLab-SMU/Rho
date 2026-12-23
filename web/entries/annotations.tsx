@@ -1,10 +1,11 @@
+import { refreshKey } from '../../src/observation.js';
 import { FeedbackComposer, feedbackEntry, TableQuestion } from '@rho-workspace/plugin-annotations/ui';
 import type { UiContribution, UiViewProps } from '../../src/ui-contract.js';
 function Feedback(props: UiViewProps) {
   if (!props.feedbackConfiguration) return <p>This task has no selected feedback entry.</p>;
   if ((props.view.bindings.draft as { documentId?: string } | undefined)?.documentId !== props.feedbackConfiguration.draftDocumentId || props.view.props.taskId !== props.feedbackConfiguration.taskId) return <p>This feedback view does not match the task's original draft.</p>;
   const doc = props.snapshot.documents.find(d => d.id === props.feedbackConfiguration!.draftDocumentId);
-  return <FeedbackComposer view={props.view} projectId={props.projectId} client={props.client} active={props.active} principalId={props.principalId} configuration={props.feedbackConfiguration} documentVersion={doc?.version} observationCursor={props.snapshot.cursor} />;
+  return <FeedbackComposer view={props.view} projectId={props.projectId} client={props.client} active={props.active} principalId={props.principalId} configuration={props.feedbackConfiguration} documentVersion={doc?.version} observationCursor={refreshKey(props.snapshot, 'annotation.changed', 'document.changed', 'resource.changed', 'feedback.changed')} />;
 }
 const Question: NonNullable<UiContribution['TableQuestion']> = ({ snapshot, requestFeedback, shell, ...props }) => {
   const entry = snapshot.resources.find(r => r.id === props.resource.id && r.version === props.resource.version);

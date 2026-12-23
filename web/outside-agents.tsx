@@ -1,3 +1,4 @@
+import { refreshKey } from '../src/observation.js';
 import { useEffect, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
@@ -23,7 +24,7 @@ export function OutsideAgents({ client, snapshot, onOpened }: { client: BrowserC
     let live = true;
     client.call('project.work.read', { projectId: project.id }).then(work => { if (live) setExternal(work.sessions.filter(s => s.source === 'external-acp')); }, () => { if (live) setExternal([]); });
     return () => { live = false; };
-  }, [client, project.id, snapshot.externalCursor ?? snapshot.cursor]);
+  }, [client, project.id, refreshKey(snapshot, 'external')]);
   async function copy() {
     if (!instructions) return;
     try { await navigator.clipboard.writeText(instructions.prompt); setCopied(true); setProblem(''); }

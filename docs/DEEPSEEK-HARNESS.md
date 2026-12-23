@@ -16,7 +16,7 @@ changes; installing the adapter alone does not replace that application build.
 Only exact matching project folders are observed. Missing or ambiguous matches
 show **Connect this project**, with the open button disabled and no Rho tool access.
 
-Version **0.1.9** declares `engines.dsh: ">=0.2.1-rc.5"` and `engines.node: ">=22.22.0 <27"`
+The source adapter declares `engines.dsh: ">=0.2.1-rc.5"` and `engines.node: "^22.22.3 || ^24.15.0 || ^26.0.0"`
 after `0.1.8`'s exact `0.2.1-rc.5 || 0.2.2-rc.1` list caused newer Harness builds
 (`0.2.2-rc.3`, `0.2.2-rc.5`) to mark the bundle incompatible; fresh installations from
 tarball, Git and npm pass on **Harness 0.2.2-rc.5**. In source after 0.1.9, every

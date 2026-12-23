@@ -301,11 +301,15 @@ class ProjectWatch {
     const epoch = ++this.epoch;
     let covered = true, observed = 0;
     const watched = new Set<string>();
+    const empty: Array<[string, string]> = [];
     const result = await walkProjectFiles(project, listings, references, (dir, identity, emptyLeaf) => {
       observed++;
-      // Empty leaves have no in-place file writes to observe. Their directory
-      // signatures are still checked on each read, including the first create.
-      if (emptyLeaf) return;
+      // Give populated directories priority. Empty leaves still have their
+      // signatures rechecked on every read when watcher slots run out.
+      if (emptyLeaf) {
+        if (empty.length < (this.options.maxWatchDirectories ?? 512)) empty.push([dir, identity]);
+        return;
+      }
       watched.add(dir);
       if (!this.attach(dir, identity)) covered = false;
     });
@@ -313,6 +317,7 @@ class ProjectWatch {
       for (const [dir, { watcher }] of this.handles) if (!watched.has(dir)) {
         watcher.close(); this.handles.delete(dir);
       }
+      for (const [dir, identity] of empty) if (this.attach(dir, identity)) watched.add(dir);
       if (covered && observed > 0 && observed === listings.size && this.handles.size === watched.size) {
         this.cached = { scope, at: start, walk: result };
       }

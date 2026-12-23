@@ -1,3 +1,4 @@
+import { refreshKey, graphEvents } from '../src/observation.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
@@ -5,7 +6,7 @@ import type { GraphFile, GraphTurn, KernelCellFiles, ScriptAstSummary } from '..
 import type { PerspectiveSummary } from '../src/perspective.js';
 
 // Optional coverage from the local projection. Older servers omit it.
-export type ServerGraphProjection = RhoOutput<'project.graph.read'> & {
+export type ServerGraphProjection = Extract<RhoOutput<'project.graph.read'>, { turns: unknown }> & {
   filesTruncated?: boolean;
   observationIssues?: string[];
   truncatedDirs?: string[];
@@ -93,7 +94,7 @@ export function useGraphProjection(
   snapshot: WorkspaceSnapshot,
   agentRunning: boolean,
 ): BrowserGraphProjectionState {
-  const cursor = snapshot.externalCursor ?? snapshot.cursor;
+  const cursor = refreshKey(snapshot, ...graphEvents);
   const supported = snapshot.catalog.operations.some(
     o => o.method === 'project.graph.read' && o.authorized && o.state === 'available',
   );
@@ -115,6 +116,8 @@ export function useGraphProjection(
     let alive = true;
     let inFlight = false;
     let pendingRefresh = false;
+    let knownRevision: string | undefined;
+    let turnsByDigest = new Map<string, ServerGraphProjection['turns'][number]>();
     let retryTimer: ReturnType<typeof setTimeout> | undefined;
     const projectId = snapshot.project.id;
 
@@ -140,9 +143,22 @@ export function useGraphProjection(
       inFlight = true;
       pendingRefresh = false;
       try {
-        const value = await client.call('project.graph.read', { projectId });
+        const value = await client.call('project.graph.read', { projectId, knownRevision, knownTurns: [...turnsByDigest.keys()] });
         if (!alive) return;
-        setData({ projectId, value });
+        if ('turns' in value) {
+          let index = 0;
+          const retained = new Map<string, ServerGraphProjection['turns'][number]>();
+          const turns = value.turnOrder?.map(key => {
+            const turn = turnsByDigest.get(key) ?? value.turns[index++];
+            if (!turn) throw Error('Incomplete graph history.');
+            if (retained.size < 4096) retained.set(key, turn);
+            return turn;
+          }) ?? value.turns;
+          if (value.turnOrder && index !== value.turns.length) throw Error('Unexpected graph history.');
+          turnsByDigest = retained;
+          knownRevision = value.revision;
+          setData({ projectId, value: { ...value, turns } });
+        }
         setProblem('');
       } catch (err) {
         if (!alive) return;

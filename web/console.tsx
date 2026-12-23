@@ -1,3 +1,4 @@
+import { refreshKey, operationEvents } from '../src/observation.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { terminalName } from './terminal-turns.js';
@@ -156,11 +157,11 @@ export function ConsolePage({ client, snapshot, files, focusTurn, onPath, onConv
   const projectId = snapshot.project.id;
   const { turns, loading, problem, omitted } = useTurns(client, snapshot);
   const graph = useMemo(() => buildWorkGraph({ turns, files: files.files.map(f => ({ path: f.path, bytes: f.bytes, modifiedAt: f.modifiedAt, category: f.category })), project: snapshot.project, kindOf, now: Date.now() }), [turns, files.files, snapshot.project]);
-  const { runs, problem: runsProblem, readAgain } = useRuns(client, projectId, snapshot.cursor);
+  const { runs, problem: runsProblem, readAgain } = useRuns(client, projectId, refreshKey(snapshot, ...operationEvents));
   // The person's commands and their line come from the Console plugin.
-  const { commands: mine, off, problem: mineProblem, read } = useCommands(client, projectId, snapshot.cursor);
+  const { commands: mine, off, problem: mineProblem, read } = useCommands(client, projectId, refreshKey(snapshot, 'console.changed'));
   const line = useCommandLine(client, projectId, { onRan: () => void read(), center: true });
-  const { commands: typed, problem: typedProblem } = useTerminalCommands(client, projectId, snapshot.cursor);
+  const { commands: typed, problem: typedProblem } = useTerminalCommands(client, projectId, refreshKey(snapshot, 'console.changed'));
   const who = typist(snapshot);
   const [inspecting, setInspecting] = useState<string | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -241,8 +242,8 @@ function Mine({ record, client, projectId, changed, onPath, line }: { record: Co
 export function CommandPane({ client, snapshot }: { client: BrowserClient; snapshot: WorkspaceSnapshot }) {
   const process = useProcess();
   const projectId = snapshot.project.id;
-  const { commands: mine, off, problem, read } = useCommands(client, projectId, snapshot.cursor);
-  const { commands: typed } = useTerminalCommands(client, projectId, snapshot.cursor);
+  const { commands: mine, off, problem, read } = useCommands(client, projectId, refreshKey(snapshot, 'console.changed'));
+  const { commands: typed } = useTerminalCommands(client, projectId, refreshKey(snapshot, 'console.changed'));
   const who = typist(snapshot);
   const list = useRef<HTMLOListElement>(null), atEnd = useRef(true);
   const line = useCommandLine(client, projectId, { onRan: () => { atEnd.current = true; void read(); } });

@@ -1,3 +1,4 @@
+import { snapshotParts } from './observation-parts.js';
 import { agentAccess } from './agent-access.js';
 import { extensionOperations, extensionResponses, extensionDescriptions } from './extension-contract.js';
 import { evidenceSchema } from './evidence-capture.js';
@@ -63,7 +64,7 @@ for (const owner of ['documents', 'files', 'r', 'requirements', 'tables', 'media
 }
 
 export const operations: Record<string, any> = { ...base.operations, ...extensionOperations,
-  'observation.snapshot': obj({ ...project, knownCatalogDigest: digest, activityAfter: integer, includeHost: { type: 'boolean' } }, ['projectId']),
+  'observation.snapshot': obj({ ...project, parts: { type: 'array', items: { enum: snapshotParts }, maxItems: snapshotParts.length, uniqueItems: true }, after: integer, knownCatalogDigest: digest, activityAfter: integer, includeHost: { type: 'boolean' } }, ['projectId']),
   'protocol.describe': obj({ ...project, method: text, cursor: { type: ['string', 'null'], maxLength: 128 }, limit: { type: 'integer', minimum: 1, maximum: 100 }, maxBytes: { type: 'integer', minimum: 1024, maximum: 65536 } }, []),
   'project.pick': obj({}),
   'project.source.pick': obj({ purpose: { enum: ['project', 'source'] } }, []),
@@ -87,7 +88,7 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
   // What this project is running: a bounded summary a person may read.
   'project.runs': obj({ ...project, limit: { type: 'integer', minimum: 1, maximum: 50 } }, ['projectId']),
   'project.work.read': obj({ ...project, limit: { type: 'integer', minimum: 1, maximum: 8 } }, ['projectId']),
-  'project.graph.read': obj(project),
+  'project.graph.read': obj({ ...project, knownRevision: text, claimsOnly: { type: 'boolean' }, knownTurns: { type: 'array', maxItems: 4096, items: { type: 'string', maxLength: 80 } } }, ['projectId']),
   'project.tableSnapshot': obj({ ...project, resource: ref }),
   'graph.read': obj({
     ...project,
@@ -167,7 +168,7 @@ export const operations: Record<string, any> = { ...base.operations, ...extensio
   'conversation.permission': obj({ ...project, conversationId: changeId, turnId: changeId, permissionId: changeId, optionId: { type: 'string', minLength: 1, maxLength: 256 } }),
   'conversation.stop': obj({ ...project, conversationId: changeId, turnId: changeId }),
   'conversation.decide': obj({ ...project, conversationId: changeId, turnId: changeId, changeId, decision: { enum: ['accepted', 'needs-changes'] }, basis: { enum: ['verified', 'understood'] }, note: { type: 'string', maxLength: 4096 }, falsifier: { type: 'string', maxLength: 2048 } }, ['projectId', 'conversationId', 'turnId', 'changeId', 'decision']),
-  'conversation.read': obj({ ...project, conversationId: changeId, before: integer, limit: { type: 'integer', minimum: 1, maximum: 200 } }, ['projectId', 'conversationId']),
+  'conversation.read': obj({ ...project, conversationId: changeId, turnId: changeId, afterVersion: integer, before: integer, limit: { type: 'integer', minimum: 1, maximum: 200 } }, ['projectId', 'conversationId']),
   'conversation.list': obj({ ...project, trashed: { type: 'boolean' } }, ['projectId']),
   'conversation.trash': obj({ ...project, conversationId: changeId }),
   'conversation.restore': obj({ ...project, conversationId: changeId }),
@@ -456,6 +457,9 @@ observationSnapshot.required = observationSnapshot.required.filter(key => key !=
 const { catalog: _catalog, ...workspaceFields } = observationSnapshot.properties;
 const workspaceRefresh = response({ ...workspaceFields, refresh: { const: 'workspace' } },
   [...observationSnapshot.required.filter(key => key !== 'catalog'), 'catalogDigest', 'refresh']);
+const partsRefresh = obj({
+  ...observationSnapshot.properties, refresh: { const: 'parts' }, changes: array(text),
+}, ['refresh', 'catalogDigest', 'cursor', 'changes']);
 const activityRefresh = obj({
   refresh: { const: 'activity' }, catalogDigest: digest, cursor: integer,
   activity: workspaceFields.activity, agents: workspaceFields.agents, host: workspaceFields.host,
@@ -609,17 +613,21 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
     continuity: response({ openStickyNotes: integer, pendingManagedOps: integer, sessionNotesRecorded: { type: 'boolean' } }, ['openStickyNotes', 'pendingManagedOps', 'sessionNotesRecorded']),
   }, ['path', 'sessionId', 'action', 'version', 'lines', 'savedToDisk', 'bufferDirty']),
   'project.tableSnapshot': resourceSchema,
-  'project.graph.read': response({
+  'project.graph.read': { anyOf: [
+    obj({ revision: text, unchanged: { const: true } }),
+    response({ revision: text, claimsOnly: { const: true }, claims: array(record), observationIssues: array(text), filesTruncated: { type: 'boolean' }, truncatedDirs: array(text) }, ['revision', 'claimsOnly', 'claims']),
+    response({
     observationIssues: array(text),
     revision: text,
     turns: array(record),
+    turnOrder: array(text),
     files: array(record),
     cells: array(record),
     scriptAst: record,
     notesText: { type: 'string' },
     notesModifiedAt: { anyOf: [{ type: 'number' }, { type: 'null' }] },
     claims: array(record),
-  }, ['revision', 'turns', 'files', 'cells', 'scriptAst', 'notesText', 'notesModifiedAt', 'claims']),
+  }, ['revision', 'turns', 'files', 'cells', 'scriptAst', 'notesText', 'notesModifiedAt', 'claims'])] },
   'protocol.describe': response({ apiVersion: { const: '2.0' }, schemaVersion: { const: 2 }, revision: digest, entries: array(response({ method: text, summary: text })), next: { type: ['string', 'null'] }, complete: { type: 'boolean' }, contract: response({ method: text, inputSchema: { type: 'object' }, outputSchema: { type: 'object' }, definitions: { type: 'object' }, description: text }) }, ['apiVersion', 'schemaVersion', 'revision', 'entries', 'next', 'complete']),
   'capability.list': { ...catalog, properties: { ...catalog.properties, host: contract.cliSchema }, required: [...(catalog.required ?? []), 'host'] },
   'capability.configure': response({ version: positive, enabled: array(text), receipt: response({ changeId: text, author: text, version: positive, enabled: array(text), at: text }) }),
@@ -651,7 +659,7 @@ export const responses: Record<string, any> = { ...base.responses, ...ownerRespo
   'media.describe': response({ resource: resourceSchema, original: ref, mimeType: { enum: ['image/png', 'image/jpeg', 'image/svg+xml', 'application/pdf'] }, pages: positive, width: { type: 'number' }, height: { type: 'number' }, rendering: { const: 'unobserved' } }, ['resource', 'original', 'mimeType', 'rendering']),
   'workspace.save': contract.workspaceSaveSchema,
   'workspace.restore': contract.workspaceRestoreSchema,
-  'observation.snapshot': { anyOf: [observationSnapshot, workspaceRefresh, activityRefresh] },
+  'observation.snapshot': { anyOf: [observationSnapshot, workspaceRefresh, activityRefresh, partsRefresh] },
   'composition.apply': structuredComposition, 'composition.undo': structuredComposition, 'composition.delete': structuredComposition, 'view.protection.set': structuredComposition,
   'composition.read': composition, 'view.close': composition,
   'project.openFile': response({ document: ownerResponses['document.open'], viewId: text, composition: structuredComposition }),
@@ -834,11 +842,11 @@ export const descriptions = {
   'conversation.agents.remove': 'Person at this machine only: remove an added ACP Agent from the Agents new conversations can use. Its conversations stay and continue with the command they started with.',
   'session.connect': 'Person at this machine only: give Claude Code or Codex running outside Rho access to this project, then add Rho\'s MCP server with that Agent\'s own `mcp add` (Claude Code: for this project folder; Codex: in its user configuration). A grant whose connection still reaches this service is kept, so a connected session keeps working; a new grant the Agent refuses is removed. No message is sent and no Agent session starts.',
   'session.instructions': 'Person at this machine or operator only: read a prompt for the person\'s own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.',
-  'conversation.read': 'Read a conversation started in Rho: the person\'s messages, the Agent\'s visible text and tool steps, and how each message ended. Reading starts and resumes nothing.',
+  'conversation.read': 'Read a conversation started in Rho: the person\'s messages, the Agent\'s visible text and tool steps, and how each message ended. Supply turnId for one turn or afterVersion to accept a changed suffix. A missing suffix history returns a normal page. Reading starts and resumes nothing.',
   'project.work.read': 'Person at this machine only: read linked Agent sessions, retained native activity identities, current referenced files and the shared notes document. Source cursors and resource versions remain independent. Does not start an Agent, collector or Host.',
   'project.tableSnapshot': 'Person at this machine only. Open an exact saved CSV or TSV file as a separate lexical table snapshot. The original file, declaration and producer evidence are unchanged.',
-  'observation.snapshot': 'Read the full project. With knownCatalogDigest, a matching catalog can be reused (refresh=workspace). Also supply activityAfter to accept an activity-only update when the retained interval contains only document reads. Set includeHost to check the Host on such an update. Omit both after a gap.',
-  'project.graph.read': 'Person at this machine only: read the unified server-computed work graph projection across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.',
+  'observation.snapshot': 'Read the full project by default. Select parts or use after with a knownCatalogDigest to cover all visible changes since a cursor. A gap requires the full project. With knownCatalogDigest, a matching catalog can be reused (refresh=workspace). Also supply activityAfter to accept an activity-only update when the retained interval contains only document reads. Set includeHost to check the Host on such an update. Omit both after a gap.',
+  'project.graph.read': 'Person at this machine only: read the unified server-computed work graph projection (optionally claimsOnly, unchanged for a matching knownRevision, or knownTurns for ordered reuse by content digest with only unmatched turns in order) across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host.',
   'graph.read': 'Read the project\'s layered work graph across Rho conversations, external Claude Code/Codex/ACP sessions, Notebook cells, terminal commands, static script lineage and project-notes.md claims: overview (lines, flows, stale claims, open to-dos), node (drill-down with cursor pagination), support (backward multi-hop provenance and staleness attribution for a claimId or path), or search (Chinese/English/symbol BM25 + substring index). Starts no runtime.',
   'graph.digest': 'Read the bounded cold `<rho_work_state_digest>` orientation summary for this project (active work lines, open sticky notes, unconfirmed managed operations, derived-table cohort subset warnings, and multi-workbook manifests). Starts no runtime.',
   'notes.propose': 'Submit a branch of saved project-notes.md without editing it. Use version, revision and diskDigest (baseDigest) from document.open, one-based nonblank line replacements and optional captured sources. Use the same changeId only for the identical proposal.',
@@ -877,4 +885,8 @@ export const errorKinds = base.errorKinds;
 export const errorSchema = base.definitions.error;
 export const errorEnvelope = obj({ apiVersion: { const: '2.0' }, ok: { const: false }, error: errorSchema });
 export const responseEnvelope = (method: string) => obj({ apiVersion: { const: '2.0' }, ok: { const: true }, value: responses[method] });
-export const protocol = { ...base, apiVersion: '2.0', schemaVersion: 2, transport: 'HTTP JSON POST /api/v2/{operation}; GET /api/v2/events', eventTypes: [...new Set([...base.eventTypes, 'project.sources.changed', 'project.files.changed', 'notes.changed', 'capability.changed', 'view.closed', 'interaction.selection.changed', 'annotation.changed', 'preview.changed', 'context.changed', 'workspace.restored', 'task.routing.changed', 'binding.native.changed', 'feedback.changed', 'task.map.changed', 'operation.observed', 'activity.changed', 'resource.changed', 'conversation.changed', 'console.changed', 'kernel.changed', 'figure.changed', 'skills.changed'])], operations, responses, descriptions: orderedDescriptions, definitions, errorEnvelope, status: 'One versioned contract. Retained operations stay observable through the current API; requests this contract does not accept receive a typed refusal rather than a second dialect.' };
+export const conversationDeltaSchema = obj({
+  type: { const: 'conversation.delta' }, ...project, conversationId: changeId, turnId: changeId, index: integer,
+  offset: integer, text: { type: 'string' }, at: text, id: { type: 'string' },
+}, ['type', 'projectId', 'conversationId', 'turnId', 'index', 'offset', 'text', 'at']);
+export const protocol = { ...base, conversationDeltaSchema, apiVersion: '2.0', schemaVersion: 2, transport: 'HTTP JSON POST /api/v2/{operation}; GET /api/v2/events', eventTypes: [...new Set([...base.eventTypes, 'project.sources.changed', 'project.files.changed', 'notes.changed', 'capability.changed', 'view.closed', 'interaction.selection.changed', 'annotation.changed', 'preview.changed', 'context.changed', 'workspace.restored', 'task.routing.changed', 'binding.native.changed', 'feedback.changed', 'task.map.changed', 'operation.observed', 'activity.changed', 'resource.changed', 'conversation.changed', 'conversation.delta', 'console.changed', 'kernel.changed', 'figure.changed', 'skills.changed'])], operations, responses, descriptions: orderedDescriptions, definitions, errorEnvelope, status: 'One versioned contract. Retained operations stay observable through the current API; requests this contract does not accept receive a typed refusal rather than a second dialect.' };

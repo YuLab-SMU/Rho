@@ -1,74 +1,168 @@
 {
   "method": "project.graph.read",
   "inputSchema": {
-    "$ref": "shared.json#/definitions/listInput_5e97e688"
-  },
-  "outputSchema": {
-    "additionalProperties": true,
+    "additionalProperties": false,
     "properties": {
-      "cells": {
-        "items": {
-          "type": "object"
-        },
-        "type": "array"
+      "claimsOnly": {
+        "type": "boolean"
       },
-      "claims": {
-        "items": {
-          "type": "object"
-        },
-        "type": "array"
-      },
-      "files": {
-        "items": {
-          "type": "object"
-        },
-        "type": "array"
-      },
-      "notesModifiedAt": {
-        "anyOf": [
-          {
-            "type": "number"
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "notesText": {
-        "type": "string"
-      },
-      "observationIssues": {
-        "items": {
-          "minLength": 1,
-          "type": "string"
-        },
-        "type": "array"
-      },
-      "revision": {
+      "knownRevision": {
         "minLength": 1,
         "type": "string"
       },
-      "scriptAst": {
-        "type": "object"
-      },
-      "turns": {
+      "knownTurns": {
         "items": {
-          "type": "object"
+          "maxLength": 80,
+          "type": "string"
         },
+        "maxItems": 4096,
         "type": "array"
+      },
+      "projectId": {
+        "pattern": "^[A-Za-z0-9._:@-]{1,128}$",
+        "type": "string"
       }
     },
     "required": [
-      "revision",
-      "turns",
-      "files",
-      "cells",
-      "scriptAst",
-      "notesText",
-      "notesModifiedAt",
-      "claims"
+      "projectId"
     ],
     "type": "object"
   },
-  "description": "Person at this machine only: read the unified server-computed work graph projection across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host."
+  "outputSchema": {
+    "anyOf": [
+      {
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "unchanged": {
+            "const": true
+          }
+        },
+        "required": [
+          "revision",
+          "unchanged"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": true,
+        "properties": {
+          "claims": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "claimsOnly": {
+            "const": true
+          },
+          "filesTruncated": {
+            "type": "boolean"
+          },
+          "observationIssues": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "truncatedDirs": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "claimsOnly",
+          "claims"
+        ],
+        "type": "object"
+      },
+      {
+        "additionalProperties": true,
+        "properties": {
+          "cells": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "claims": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "files": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "notesModifiedAt": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notesText": {
+            "type": "string"
+          },
+          "observationIssues": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "revision": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "scriptAst": {
+            "type": "object"
+          },
+          "turnOrder": {
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "turns": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "revision",
+          "turns",
+          "files",
+          "cells",
+          "scriptAst",
+          "notesText",
+          "notesModifiedAt",
+          "claims"
+        ],
+        "type": "object"
+      }
+    ]
+  },
+  "description": "Person at this machine only: read the unified server-computed work graph projection (optionally claimsOnly, unchanged for a matching knownRevision, or knownTurns for ordered reuse by content digest with only unmatched turns in order) across Rho conversations, external sessions, live/persisted Notebook cells, terminal commands, static R/Python script AST lineage and the shared notes claim ledger in one request. Starts no Agent, kernel or Host."
 }
