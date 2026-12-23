@@ -1,4 +1,4 @@
-import { extensionMethods } from './extension-contract.js';
+import { grantedMethods } from './operations/definitions.js';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -7,54 +7,12 @@ import { confined, digest, requireThat } from '@rho-workspace/plugin-contracts';
 import type { Principal, State } from './state.js';
 
 export const browserLimits = { maxSessions: 16, maxPairings: 8, pairingTtlMs: 300000, sessionTtlMs: 43200000, maxPairAttempts: 32 };
-// U1 observes and chooses projects. U2 adds identity-bearing buffer edits,
-// author-scoped undo, per-change revert, bounded table pages and selection.
-// The person who selected a folder may also list it and open one of its text files
-// in their own layout; registering resources and execution stay
-// Agent/operator work.
-export const browserMethods = ['protocol.describe', 'protocol.validate', 'project.list', 'project.open', 'project.create', 'project.pick', 'project.createWorkspace', 'project.source.pick', 'project.source.add', 'project.remove', 'project.restore', 'project.entries', 'project.paths', 'project.openFile', 'project.doctor', 'project.runs', 'graph.read', 'visual.read', 'capability.list', 'observation.snapshot', 'composition.read', 'document.read', 'resource.read', 'skill.list', 'skill.read',
-  'document.edit', 'document.save', 'document.undoOwn', 'document.revert', 'document.history', 'document.change.read', 'notes.branches', 'notes.propose', 'notes.merge', 'data.page', 'interaction.selection.read', 'interaction.selection.set', 'view.observe', 'view.observations.read', 'feedback.submit', 'feedback.status', 'annotation.read',
-  // A person may prepare a context naming one exact object and version: that is how
-  // they point the Agent at the thing they are asking about. It writes only that
-  // reference, starts nothing, and the Agent's fetch stays a separate fact.
-  'context.create', 'document.open', 'annotation.create', 'annotation.reply', 'annotation.update', 'annotation.delete', 'annotation.list', 'annotation.decide', 'workspace.preview.clear', 'resource.capture', 'data.compare',
-  // People see and steer the task map; only the Agent declares its items.
-  'task.map.read', 'task.map.present', 'task.map.respond',
-  // A person runs an action from the form an Agent proposed, reads a run's bounded output,
-  // and may stop a run of a project this pairing includes.
-  'action.submit', 'action.output', 'action.cancel',
-  // The person's own layout commands (split, move, close, divider, undo), conditional on the
-  // version they saw; protected views stay protected.
-'composition.apply', 'composition.undo', 'composition.delete',
-  // A chart's points: the same rows data.page already reads, bounded and read-only.
-  'data.plot',
-  // A run's script, outputs and provenance written as ordinary files in a new project folder.
-  'action.export',
-  // The files a run declared, registered so a person can open them, and checked against the
-  // inventory the run wrote. Both read bytes and record facts; neither runs anything.
-  'resource.list', 'artifact.check',
-  // Read the project's selected observation namespace; capture only the exact
-  // current file version chosen by the person. No Agent/Host lifecycle authority.
-  'agent.activity.read', 'agent.activity.outputs', 'agent.activity.capture'];
-// Only the person at this machine talks to a conversation Rho starts: it runs their own Claude
-// Code with their model credentials. Only they add Rho to their own Agent's configuration. A
-// narrower, expiring link never receives these.
-export const conversationMethods = ['agent.sessions.list', 'agent.sessions.read', 'agent.skills.list', 'agent.skills.read', 'session.instructions', 'session.connect', 'conversation.start', 'conversation.send', 'conversation.stop', 'conversation.decide', 'conversation.read', 'conversation.list', 'conversation.trash', 'conversation.restore', 'conversation.delete', 'conversation.permission', 'conversation.configure', 'conversation.settings.read', 'conversation.settings.update', 'conversation.settings.check', 'conversation.agents.add', 'conversation.agents.remove', 'project.work.read', 'project.graph.read', 'project.tableSnapshot', 'evidence.preview', 'evidence.export', 'capture.export', 'visual.session.sync'];
-// The person at this machine. A tab this service served is authorized by the request itself:
-// same origin, loopback only, no link, no code and no expiry. `--pair` stays an explicit,
-// narrower grant for a shared or subfolder-scoped tab.
+export const browserMethods = grantedMethods('paired');
 export const localBrowserId = 'browser:local';
-// Commands the person types in the Console run with their own shell, so only they hold these.
-export const consoleMethods = ['console.run', 'console.list', 'console.events', 'console.output', 'console.stop', 'console.terminal.open', 'console.terminal.list', 'console.terminal.screen', 'console.terminal.commands', 'console.terminal.output', 'console.terminal.read', 'console.terminal.write', 'console.terminal.resize', 'console.terminal.close'];
-// The project's live R and Python sessions, which the person shares with their Agent.
-export const kernelMethods = ['kernel.run', 'kernel.read', 'kernel.events', 'kernel.inspect', 'kernel.complete', 'kernel.plot', 'kernel.interrupt', 'kernel.checkpoint', 'kernel.start', 'kernel.stop', 'kernel.places', 'kernel.place.set', 'kernel.place.check', 'kernel.place.connection', 'kernel.session.resources', 'kernel.place.list', 'kernel.place.copy', 'kernel.servers', 'kernel.server.skill'];
-export const skillsMethods = ['skills.list', 'skills.read', 'skills.change', 'skills.undo', 'skills.review'];
-// The figures the live R session drew: the person reads them and keeps the marks they ask about.
-export const figureMethods = ['figure.read', 'figure.select'];
 export function localBrowserPrincipal(root: string): Principal {
   // The empty token hash can never match a request digest, so no header impersonates this
   // identity: it is chosen because the request carried no credential at all.
-  return { id: localBrowserId, kind: 'browser', tokenHash: '', projectRoot: root, methods: [...extensionMethods, ...browserMethods, ...conversationMethods, ...consoleMethods, ...kernelMethods, ...skillsMethods, ...figureMethods] };
+  return { id: localBrowserId, kind: 'browser', tokenHash: '', projectRoot: root, methods: grantedMethods('local') };
 }
 interface Pairing { hash: string; root: string; methods: string[]; expires: number; selectedProjects: string[] }
 export class BrowserAccess {

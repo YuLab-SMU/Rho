@@ -123,7 +123,12 @@ test('the index counts only methods, while verification catches missing, stale a
 });
 
 test('the journal publishes every literal event name used by its producers', async () => {
-  const routeFiles = (await fs.readdir(new URL('../src/routes/', import.meta.url))).filter(f => f.endsWith('.ts')).map(f => 'routes/' + f);
+  const routeFiles = [];
+  for (const dir of ['routes', 'operations/handlers']) {
+    for (const name of await fs.readdir(new URL('../src/' + dir + '/', import.meta.url))) {
+      if (name.endsWith('.ts')) routeFiles.push(dir + '/' + name);
+    }
+  }
   const emitted = new Set();
   for (const file of ['server.ts', 'runtime-hosts.ts', 'requests.ts', ...routeFiles]) {
     const source = await fs.readFile(new URL('../src/' + file, import.meta.url), 'utf8');

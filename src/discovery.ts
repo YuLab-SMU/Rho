@@ -1,3 +1,4 @@
+import { operationRule } from './operations/definitions.js';
 import path from 'node:path';
 import { atomicJson, canonical, digest, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
 import { Capabilities, rhoSkillsForOperation, rhoWorkspaceSkill } from './capabilities.js';
@@ -56,14 +57,7 @@ const compactOutputSchema = (raw: any, definitions: Record<string, any>): Record
   return { type: 'object' };
 };
 const workspaceSkillMethods = new Set([...rhoWorkspaceSkill.requires, 'capability.configure']);
-export const applicationEffects: Record<string, string> = Object.fromEntries([
-  ...['session.instructions', 'extension.list', 'extension.describe', 'extension.content', 'extension.read', 'protocol.describe', 'protocol.validate', 'project.entries', 'project.paths', 'graph.read', 'graph.digest', 'visual.read', 'capability.list', 'skill.list', 'skill.read', 'action.lookup', 'action.observe', 'action.output', 'action.list', 'composition.read', 'observation.snapshot', 'interaction.selection.read', 'workspace.observe', 'task.map.read'].map(m => [m, 'read']),
-  ['notes.branches', 'read'], ['notes.propose', 'metadata'],
-  ...['notes.append', 'notes.merge'].map(m => [m, 'document']),
-  ...['composition.put', 'view.close', 'capability.configure', 'composition.apply', 'composition.undo', 'composition.delete', 'view.protection.set', 'interaction.selection.set', 'selection.set', 'workspace.enhance', 'task.map.declare', 'task.map.present', 'task.map.respond'].map(m => [m, 'metadata']),
-  ...['workspace.save', 'workspace.export', 'workspace.restore', 'action.export', 'capture.export'].map(m => [m, 'file']),
-  ...['extension.call', 'extension.install', 'extension.manage', 'extension.market.change', 'action.retry', 'action.cancel'].map(m => [m, 'native']),
-]);
+
 const rhoSummary = 'The project in Rho: its folder\'s entries, managed runs, the views on the person\'s screen and what is selected in them, the task map, and which plugins are on.';
 const metadata = new Set(['capability.index', 'capability.resolve', 'binding.activity.append', 'task.routing.put', 'feedback.submit', 'view.observe', 'view.observations.read']);
 const OWNER_ALIASES: Record<string, string> = {
@@ -218,7 +212,7 @@ export class Discovery {
       if (operation.method === 'resource.read') inputSchema.properties.maxBytes = { ...inputSchema.properties.maxBytes, maximum: this.plugins.config.resources?.maxReadBytes ?? this.plugins.need('files').fileLimits.maxReadBytes };
       const outputSchema = compactOutputSchema(protocol.responses[operation.method], protocol.definitions);
       const definitions = schemaClosure([inputSchema, outputSchema], protocol.definitions);
-      const effect = operation.effect ?? applicationEffects[operation.method];
+      const effect = operationRule(operation.method)?.effect;
       requireThat(effect, 'condition', 'The selected application operation needs an explicit effect contract.');
       const rawCondition = protocol.descriptions[operation.method as keyof typeof protocol.descriptions] ?? operation.method;
       const content = {

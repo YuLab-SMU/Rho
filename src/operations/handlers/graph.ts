@@ -1,0 +1,30 @@
+import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
+import { localBrowserId } from '../../browser-access.js';
+import { readColdManagedOperations } from '../../graph/service.js';
+import { type ServicePorts, type ProjectCall } from '../context.js';
+
+export async function graphRead(this: ServicePorts, { principal, b, p }: ProjectCall) {
+  const ports = this.graphPorts(p, principal);
+  if (
+    principal.id === localBrowserId ||
+    principal.id === 'operator' ||
+    (principal.methods.includes('action.lookup') && principal.methods.includes('resource.list'))
+  ) {
+    ports.execution = this.config.executionSupport ?? {};
+  }
+  const result = await this.workGraph.read(p, b, ports);
+  if (principal.id.startsWith('agent:')) {
+    const [openNotes, pendingOps] = await Promise.all([
+      readOpenAnnotationSummaries(p.root).catch(() => []),
+      readColdManagedOperations(p.root).catch(() => []),
+    ]);
+    if (openNotes.length || pendingOps.length) {
+      return { ...result, continuity: { openStickyNotes: openNotes.length, pendingManagedOps: pendingOps.length } };
+    }
+  }
+  return result;
+}
+
+export async function graphDigest(this: ServicePorts, { principal, b, p }: ProjectCall) {
+  return this.workGraph.digest(p, b.maxTokens, this.graphPorts(p, principal));
+}

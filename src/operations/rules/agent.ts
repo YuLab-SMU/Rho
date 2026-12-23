@@ -1,0 +1,16 @@
+export const agent = {
+  'agent.activity.capture': { handler: 'agentActivity', stage: 'available', agent: 'explicit', local: true, paired: true, operator: true,
+    queue: 'project', effect: 'metadata', activity: true, events: ['resource.changed'] },
+  'agent.activity.outputs': { handler: 'agentActivity', stage: 'available', agent: 'explicit', local: true, paired: true, operator: true,
+    queue: 'project', effect: 'read', activity: true, events: [] },
+  'agent.activity.read': { handler: 'agentActivity', stage: 'available', agent: 'explicit', local: true, paired: true, operator: true,
+    queue: 'project', effect: 'read', activity: true, events: [] },
+  'agent.sessions.list': { handler: 'agentSessions', stage: 'project', agent: 'never', local: true, paired: false, operator: true,
+    queue: 'project', effect: 'read', activity: true, events: [] },
+  'agent.sessions.read': { handler: 'agentSessions', stage: 'project', agent: 'never', local: true, paired: false, operator: true,
+    queue: 'project', effect: 'read', activity: true, events: [] },
+  'agent.skills.list': { handler: 'agentSkills', stage: 'project', agent: 'never', local: true, paired: false, operator: true,
+    queue: 'project', effect: 'read', activity: true, events: [] },
+  'agent.skills.read': { handler: 'agentSkills', stage: 'project', agent: 'never', local: true, paired: false, operator: true,
+    queue: 'project', effect: 'read', activity: true, events: [] },
+} as const;

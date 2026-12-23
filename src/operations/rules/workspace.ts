@@ -1,0 +1,16 @@
+export const workspace = {
+  'workspace.enhance': { handler: 'presentation', stage: 'selection', agent: 'explicit', local: false, paired: false, operator: true,
+    queue: 'project', effect: 'metadata', activity: true, events: ['composition.changed'] },
+  'workspace.export': { handler: 'workspaceExport', stage: 'available', agent: 'default', local: false, paired: false, operator: true,
+    queue: 'project', effect: 'file', activity: true, events: [] },
+  'workspace.observe': { handler: 'presentation', stage: 'selection', agent: 'explicit', local: false, paired: false, operator: true,
+    queue: 'project', effect: 'read', activity: true, events: [] },
+  'workspace.preview.clear': { handler: 'workspacePreviewClear', stage: 'available', agent: 'default', local: true, paired: true, operator: true,
+    queue: 'project', effect: 'metadata', activity: true, events: ['preview.changed'] },
+  'workspace.preview.set': { handler: 'workspacePreviewSet', stage: 'available', agent: 'default', local: false, paired: false, operator: true,
+    queue: 'project', effect: 'metadata', activity: true, events: ['preview.changed'] },
+  'workspace.restore': { handler: 'workspaceRestore', stage: 'available', agent: 'explicit', local: false, paired: false, operator: true,
+    queue: 'project', effect: 'file', activity: true, events: ['workspace.restored'] },
+  'workspace.save': { handler: 'workspaceSave', stage: 'available', agent: 'default', local: false, paired: false, operator: true,
+    queue: 'project', effect: 'file', activity: true, events: [] },
+} as const;

@@ -1,0 +1,18 @@
+export const extension = {
+  'extension.call': { handler: 'callExtension', stage: 'project', agent: 'default', local: true, paired: false, operator: true,
+    queue: 'owner', effect: 'native', activity: true, events: ['project.files.changed'] },
+  'extension.content': { handler: 'callExtension', stage: 'project', agent: 'default', local: true, paired: false, operator: true,
+    queue: 'project', effect: 'read', activity: true, events: [] },
+  'extension.describe': { handler: 'callExtension', stage: 'project', agent: 'default', local: true, paired: false, operator: true,
+    queue: 'project', effect: 'read', activity: true, events: [] },
+  'extension.install': { handler: 'manageExtensions', stage: 'service', agent: 'never', local: true, paired: false, operator: true,
+    queue: 'service', effect: 'native', activity: true, events: [] },
+  'extension.list': { handler: 'callExtension', stage: 'project', agent: 'default', local: true, paired: false, operator: true,
+    queue: 'project', effect: 'read', activity: true, events: [] },
+  'extension.manage': { handler: 'manageExtensions', stage: 'service', agent: 'never', local: true, paired: false, operator: true,
+    queue: 'service', effect: 'native', activity: true, events: [] },
+  'extension.market.change': { handler: 'manageExtensions', stage: 'service', agent: 'never', local: true, paired: false, operator: true,
+    queue: 'service', effect: 'native', activity: true, events: [] },
+  'extension.read': { handler: 'callExtension', stage: 'project', agent: 'default', local: true, paired: false, operator: true,
+    queue: 'project', effect: 'read', activity: true, events: [] },
+} as const;

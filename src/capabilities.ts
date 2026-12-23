@@ -1,3 +1,4 @@
+import { operationRule } from './operations/definitions.js';
 import { readFileSync } from 'node:fs';
 import { parseSkillFile } from '@rho-workspace/plugin-contracts';
 import * as path from 'node:path';
@@ -238,7 +239,8 @@ export class Capabilities {
       const available = provider.packagePresent && provider.projectEnabled && dependenciesSatisfied;
       return {
         method,
-        ...(operation ? { version: operation.version, inputSchema: operation.inputSchema, outputSchema: operation.outputSchema, requires: operation.requires, effect: operation.effect, ...(operation.presentation ? { presentation: operation.presentation } : {}) } : {}),
+        ...(operation ? { version: operation.version, inputSchema: operation.inputSchema, outputSchema: operation.outputSchema, requires: operation.requires, ...(operation.presentation ? { presentation: operation.presentation } : {}) } : {}),
+        effect: operationRule(method)!.effect,
         ...(owner ? { owner } : {}),
         packagePresent: provider.packagePresent,
         projectEnabled: provider.projectEnabled,

@@ -57,5 +57,3 @@ export const extensionDescriptions = {
   'extension.install': 'Local person/operator: install a trusted prebuilt npm package, local folder, tarball, or Git source. Lifecycle scripts are disabled. Replacement stages and checks the new package before switching; use replace and expectedDigest for updates.',
   'extension.manage': 'Local person/operator: enable, disable or remove an installed third-party package at the expected digest. Existing native tasks, R sessions, project files and retained receipts are preserved.',
 };
-export const extensionManagement = ['extension.install', 'extension.manage', 'extension.market.change'];
-export const extensionMethods = Object.keys(extensionOperations);

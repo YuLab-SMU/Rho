@@ -1,3 +1,4 @@
+import { checkDefinitions } from './operations/definitions.js';
 import { snapshotParts } from './observation-parts.js';
 import { agentAccess } from './agent-access.js';
 import { extensionOperations, extensionResponses, extensionDescriptions } from './extension-contract.js';
@@ -890,3 +891,5 @@ export const conversationDeltaSchema = obj({
   offset: integer, text: { type: 'string' }, at: text, id: { type: 'string' },
 }, ['type', 'projectId', 'conversationId', 'turnId', 'index', 'offset', 'text', 'at']);
 export const protocol = { ...base, conversationDeltaSchema, apiVersion: '2.0', schemaVersion: 2, transport: 'HTTP JSON POST /api/v2/{operation}; GET /api/v2/events', eventTypes: [...new Set([...base.eventTypes, 'project.sources.changed', 'project.files.changed', 'notes.changed', 'capability.changed', 'view.closed', 'interaction.selection.changed', 'annotation.changed', 'preview.changed', 'context.changed', 'workspace.restored', 'task.routing.changed', 'binding.native.changed', 'feedback.changed', 'task.map.changed', 'operation.observed', 'activity.changed', 'resource.changed', 'conversation.changed', 'conversation.delta', 'console.changed', 'kernel.changed', 'figure.changed', 'skills.changed'])], operations, responses, descriptions: orderedDescriptions, definitions, errorEnvelope, status: 'One versioned contract. Retained operations stay observable through the current API; requests this contract does not accept receive a typed refusal rather than a second dialect.' };
+
+checkDefinitions(Object.keys(operations), protocol.eventTypes);

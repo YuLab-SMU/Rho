@@ -1,0 +1,16 @@
+export const annotation = {
+  'annotation.create': { handler: 'annotations', stage: 'available', agent: 'default', local: true, paired: true, operator: true,
+    queue: 'project', effect: 'metadata', activity: true, events: ['annotation.changed'] },
+  'annotation.decide': { handler: 'annotations', stage: 'available', agent: 'explicit', local: true, paired: true, operator: true,
+    queue: 'project', effect: 'metadata', activity: true, events: ['annotation.changed'] },
+  'annotation.delete': { handler: 'annotations', stage: 'available', agent: 'default', local: true, paired: true, operator: true,
+    queue: 'project', effect: 'metadata', activity: true, events: ['annotation.changed'] },
+  'annotation.list': { handler: 'annotations', stage: 'available', agent: 'default', local: true, paired: true, operator: true,
+    queue: 'project', effect: 'read', activity: true, events: [] },
+  'annotation.read': { handler: 'annotations', stage: 'available', agent: 'default', local: true, paired: true, operator: true,
+    queue: 'project', effect: 'read', activity: true, events: ['annotation.changed'] },
+  'annotation.reply': { handler: 'annotations', stage: 'available', agent: 'default', local: true, paired: true, operator: true,
+    queue: 'project', effect: 'metadata', activity: true, events: ['annotation.changed'] },
+  'annotation.update': { handler: 'annotations', stage: 'available', agent: 'default', local: true, paired: true, operator: true,
+    queue: 'project', effect: 'metadata', activity: true, events: ['annotation.changed'] },
+} as const;

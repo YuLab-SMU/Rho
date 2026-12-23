@@ -1,0 +1,260 @@
+import { requireThat } from '@rho-workspace/plugin-contracts';
+import { localBrowserId } from '../../browser-access.js';
+import { packExternalContinuation } from '../../conversations.js';
+import { type ServicePorts, type ProjectCall } from '../context.js';
+
+export async function conversationRead(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  return this.conversations.read(p, b);
+}
+
+export async function conversationPermission(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  return this.conversations.permission(p, principal.id, b);
+}
+
+export async function conversationStop(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  return this.conversations.stop(p, principal.id, b);
+}
+
+export async function conversationDecide(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  return this.conversations.decide(p, principal.id, b);
+}
+
+export async function conversationList(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  return { conversations: await this.conversations.list(p, b) };
+}
+
+export async function conversationTrash(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  return this.conversations.trash(p, principal.id, b);
+}
+
+export async function conversationRestore(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  return this.conversations.restore(p, b);
+}
+
+export async function conversationDelete(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  return this.conversations.delete(p, principal.id, b);
+}
+
+export async function conversationSettingsRead(this: ServicePorts, { principal }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  return this.conversations.settings();
+}
+
+export async function conversationStart(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  this.plugins.need('agent');
+  if (b.continue) {
+    const listed = (await this.agentSessions(p)).sessions.find((s) => s.id === b.continue.session);
+    requireThat(listed, 'not_found', 'That Agent session is not in this project. Nothing was sent.');
+    const mode: 'native' | 'context-fork' = b.continue.mode === 'context-fork' ? 'context-fork' : 'native';
+    const fallbackWhere =
+      listed.producer === 'dsh'
+        ? 'DeepSeek Harness'
+        : listed.producer === 'opencode'
+          ? 'OpenCode'
+          : listed.producer === 'antigravity'
+            ? 'Antigravity'
+            : 'another window';
+    if (mode === 'context-fork') {
+      const nativeSessions = await import('@rho-workspace/plugin-agent/native-sessions');
+      const read = nativeSessions.isNativeProducer(listed.producer)
+        ? await nativeSessions.readNativeSession(p.root, { session: listed.id, limit: 40 }).catch(() => null)
+        : (() => {
+            try {
+              return this.plugins.need('agent').readExternalSession(p.root, { session: listed.id, limit: 40 });
+            } catch {
+              return null;
+            }
+          })();
+      const contextSeed = packExternalContinuation(
+        read ? { session: { ...read.session, ...listed }, turns: read.turns } : { session: listed, turns: [] },
+        this.conversations.limits,
+      );
+      const autoTarget =
+        b.backend === 'acp:opencode'
+          ? await this.conversations.acpBackendForProducer('opencode')
+          : b.backend === 'acp:antigravity'
+            ? await this.conversations.acpBackendForProducer('antigravity')
+            : null;
+      return this.conversations.start(p, principal.id, {
+        ...b,
+        continue: {
+          producer: listed.producer as 'claude-code' | 'codex' | 'dsh' | 'opencode' | 'antigravity',
+          sessionId: listed.sessionId,
+          externalId: listed.id,
+          title: listed.title,
+          where: listed.where ?? fallbackWhere,
+          copy: true,
+          mode: 'context-fork',
+          ...(b.backend ? { backend: b.backend } : {}),
+          ...(autoTarget?.command ? { command: autoTarget.command } : {}),
+          contextSeed,
+        },
+      });
+    }
+    requireThat(
+      listed.continueWith,
+      'condition',
+      listed.producer === 'dsh'
+        ? 'Rho continues DeepSeek Harness sessions through Harness\'s ACP command. Add DeepSeek Harness under Agents in Rho, or continue a copy with mode: "context-fork". Nothing was sent.'
+        : listed.producer === 'antigravity'
+          ? 'Native Antigravity ACP continuation requires the `agy` CLI (`agy acp`). Install `agy`, or continue a copy in Rho with mode: "context-fork". Nothing was sent.'
+          : listed.producer === 'opencode'
+            ? 'Native OpenCode ACP continuation requires the `opencode` CLI (`opencode acp`). Install `opencode`, or continue a copy in Rho with mode: "context-fork". Nothing was sent.'
+            : 'Rho cannot natively continue this Agent\'s sessions. Continue a copy with mode: "context-fork". Nothing was sent.',
+    );
+    requireThat(
+      !listed.conversationId || b.continue.copy,
+      'conflict',
+      'This session already continues as a conversation here. Open it to send your message.',
+    );
+    requireThat(
+      !b.continue.copy || listed.producer !== 'dsh',
+      'condition',
+      'DeepSeek Harness cannot natively fork a session. Continue it in place once it is not answering, or use mode: "context-fork". Nothing was sent.',
+    );
+    requireThat(
+      !listed.open || b.continue.copy || (listed.producer !== 'dsh' && listed.producer !== 'opencode' && listed.producer !== 'antigravity'),
+      'condition',
+      `${listed.open?.where ?? fallbackWhere} is active in this session now. Wait until it finishes, or continue a copy. Nothing was sent.`,
+      { heldBy: listed.open?.where ?? fallbackWhere },
+    );
+    const producerTarget =
+      listed.producer === 'dsh' || listed.producer === 'opencode' || listed.producer === 'antigravity'
+        ? await this.conversations.acpBackendForProducer(listed.producer)
+        : null;
+    return this.conversations.start(p, principal.id, {
+      ...b,
+      continue: {
+        producer: listed.producer as 'claude-code' | 'codex' | 'dsh' | 'opencode' | 'antigravity',
+        sessionId: listed.sessionId,
+        externalId: listed.id,
+        title: listed.title,
+        where: listed.where ?? fallbackWhere,
+        copy: !!b.continue.copy,
+        mode: 'native',
+        backend: listed.continueWith as any,
+        ...(producerTarget?.command ? { command: producerTarget.command } : {}),
+      },
+    });
+  }
+  return this.conversations.start(p, principal.id, b);
+}
+
+export async function conversationSend(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  this.plugins.need('agent');
+  // Guard concurrent external activity on Harness, OpenCode and Antigravity sessions.
+  const listed = (await this.agentSessions(p)).sessions.find(
+    (s) => s.conversationId === b.conversationId && (s.producer === 'dsh' || s.producer === 'opencode' || s.producer === 'antigravity'),
+  );
+  requireThat(
+    !listed?.open,
+    'condition',
+    `${listed?.open?.where ?? 'Another window'} is answering in this session now. Send once that turn ends. Nothing was sent.`,
+    { heldBy: listed?.open?.where ?? null },
+  );
+  return this.conversations.send(p, principal.id, b);
+}
+
+export async function conversationConfigure(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  this.plugins.need('agent');
+  return this.conversations.configure(p, principal.id, b);
+}
+
+export async function conversationSettingsUpdate(this: ServicePorts, { principal, b }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  this.plugins.need('agent');
+  return this.conversations.updateSettings(b);
+}
+
+export async function conversationSettingsCheck(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  this.plugins.need('agent');
+  return this.conversations.check(p, b);
+}
+
+export async function conversationAgentsAdd(this: ServicePorts, { principal, b, p }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  this.plugins.need('agent');
+  return this.conversations.addAgent(p, b);
+}
+
+export async function conversationAgentsRemove(this: ServicePorts, { principal, b }: ProjectCall): Promise<unknown> {
+  requireThat(
+    principal.id === localBrowserId,
+    'unauthorized',
+    'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.',
+  );
+  this.plugins.need('agent');
+  return this.conversations.removeAgent(b);
+}

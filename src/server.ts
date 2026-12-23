@@ -1,67 +1,56 @@
+import { grantedMethods, operationRule, operationRules } from './operations/definitions.js';
+import { executeOperation } from './operations/router.js';
+import { serviceLimits, projectRemovalLimits, layeredGrantLimits } from './operations/limits.js';
+export { serviceLimits, projectRemovalLimits, layeredGrantLimits, runContextLimits } from './operations/limits.js';
 import { walkProjectFiles } from './project-walk.js';
-import { catalogDigest, changedParts, onlyReadActivity } from './snapshot-refresh.js';
 import { recoverableProjects } from './project-format.js';
 import { Shutdown } from './shutdown.js';
 import { Extensions, extensionLimits } from './extensions.js';
-import { extensionManagement } from './extension-contract.js';
-import { EvidenceExporter, evidenceExportLimits } from './evidence-export.js';
-import { CaptureError } from './capture/index.js';
+import { evidenceExportLimits } from './evidence-export.js';
 import { VisualLensService } from './visual/index.js';
-import { Discovery, applicationEffects, preseedProjectContracts } from './discovery.js';
+import { Discovery, preseedProjectContracts } from './discovery.js';
 import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
 import * as http from 'node:http';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { Ajv } from 'ajv';
-import { atomicJson, canonical, confined, digest, Fault, now, publicResource, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
+import { atomicJson, canonical, digest, Fault, now, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
 import { Plugins, selectedPluginVersions, type PluginConfig } from './plugins.js';
-import { protocol, operations } from './protocol.js';
-import { describeProtocol } from './protocol-discovery.js';
+import { operations } from './protocol.js';
 import { CoreBridge } from './bridge.js';
 import { State, type Principal, type Project } from './state.js';
-import { Requests, publicOperation, requestLimits, type Operation } from './requests.js';
+import { requestLimits } from './requests.js';
 import { Workspace, workspaceLimits } from './workspace.js';
 import { listRestoreJournals, type RestoreJournalRecord } from './restore-guard.js';
 import { ProjectWriteBarrier } from './project-write-barrier.js';
-import { handleProjectDoctor, handleProjectEntries, handleProjectOpenFile } from './routes/project-inspection.js';
-import { handleNoteBranches, noteBranchLimits } from './routes/note-branches.js';
-import { handleNotesAppend } from './routes/notes-append.js';
-import { handleWorkspaceRestore } from './routes/workspace-restore.js';
-import { handleCaptureExport } from './routes/capture-export.js';
+import { handleProjectEntries } from './routes/project-inspection.js';
+import { noteBranchLimits } from './routes/note-branches.js';
 import { agentAccess, isLegacyDefault } from './agent-access.js';
-import { handleRuntimeDispatch } from './routes/runtime-dispatch.js';
-import { Interactions, interactionLimits } from './interactions.js';
-import { TaskMap, taskMapLimits } from './task-map.js';
+import { interactionLimits } from './interactions.js';
+import { taskMapLimits } from './task-map.js';
 import { analysisRunSkillDeclaration, Capabilities, workGraphSkill } from './capabilities.js';
-import { captureSkill } from './capture-skill.js';
 import { studioLayoutSkill } from './studio-layout-skill.js';
 import { skillFileName } from './skill-registry.js';
 import { BrowserAccess, browserLimits, localBrowserId, localBrowserPrincipal } from './browser-access.js';
-import { addToAgent, connectionInstructions, connectLimits, mcpCommand, mcpName, outsideLabel, type OutsideAgent } from './agent-connect.js';
+import { connectLimits } from './agent-connect.js';
 import { NativeFolderPicker, nativeFolderLimits } from './native-folders.js';
-import { homedir } from 'node:os';
-import { serveWeb, servePageFrame, pageFramePath, extensionFramePath, webRoot, installedWebEntries } from './web-assets.js';
+import { serveWeb, servePageFrame, pageFramePath, extensionFramePath, installedWebEntries } from './web-assets.js';
 import { Presentation, presentationWitnessLimits, visibilityLimits } from './presentation.js';
 import { presentationSchemas } from './presentation-contracts.js';
 import { isNativeTime } from './native-time.js';
 import { readOperation, type OperationRequest } from './operation-request.js';
-import { explainSchema, isRhoMethod } from './contract-runtime.js';
-import type { RhoMethod, RhoOutput } from './contracts/contract.generated.js';
+import { isRhoMethod } from './contract-runtime.js';
 import { TaskRouting } from './task-routing.js';
 import { seedExampleProject, type ExampleSeed } from './example-project.js';
-import { exitWords, stopState } from './execution-facts.js';
-import { exportRun } from './run-export.js';
-import type { nativeActivityLimits, agentDeliveryLimits, RunContext } from '@rho-workspace/plugin-agent';
+import type { nativeActivityLimits, agentDeliveryLimits } from '@rho-workspace/plugin-agent';
 import { ownerContracts } from './contracts/owners.generated.js';
-import { Conversations, conversationLimits, packExternalContinuation, type ConversationConfig } from './conversations.js';
+import { Conversations, conversationLimits, type ConversationConfig } from './conversations.js';
 import { captureUiContext } from './ui-context.js';
 import { fileURLToPath } from 'node:url';
 import { describeLimits } from './file-describer.js';
 import { externalSessionId } from '@rho-workspace/plugin-agent/external-session';
 import { sessionProducer } from './session-identity.js';
-import { projectWork } from './project-work.js';
-import { describeProjectPaths } from './project-paths.js';
 import { WorkLayersService, readColdManagedOperations } from './graph/service.js';
 import { createProjectGraphPorts } from './graph/ports.js';
 import { RuntimeHosts } from './runtime-hosts.js';
@@ -69,6 +58,7 @@ import { checkServiceBuildFreshness, processBuildStamp } from './build-stamp.js'
 import { foundationPathsForState, type FoundationProcessRecord } from './foundation.js';
 import { inspectRhoProcesses, isEphemeralStatePath, pruneRhoProcesses, stopRhoProcessByPid } from './processes.js';
 import { spawn } from 'node:child_process';
+
 export interface ServiceProcessRegistry {
   register(record: Omit<FoundationProcessRecord, 'owner' | 'startedAt'> & Partial<Pick<FoundationProcessRecord, 'owner' | 'startedAt'>>): Promise<unknown>;
   unregister(pid: number): Promise<unknown>;
@@ -79,111 +69,11 @@ export interface NativeAdapterRegistration {
   externalSessionId: string; transportCapabilities: Record<string, unknown>;
   proof: { kind: 'claude-code-init'; sessionId: string; clientVersion: string };
 }
-export const serviceLimits = { maxRequestBytes: 1024 * 1024, maxEventBytes: 65536, eventRetention: 256, maxSubscriptions: 8, maxQueue: 32, maxContexts: 128, maxBindings: 64, maxActivities: 256, maxContextBytes: 1024 * 1024, maxRetainedMetadataBytes: 32 * 1024 * 1024 };
-// Removing a project: how long its stopped work may take to end before the removal is refused and
-// the project stays listed (stopWaitMs), how many removed projects are remembered to be listed
-// again as they were, the oldest forgotten first (kept), and how many of the person's newest
-// commands are read to find the running ones (commandsRead).
-export const projectRemovalLimits = { stopWaitMs: 15000, kept: 64, commandsRead: 200 };
 export interface ServiceConfig extends Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; executionSupport?: Partial<typeof import('./graph/execution.js').executionLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
 const ajv = new Ajv({ allErrors: true, strict: false, allowUnionTypes: true });
 // The same timestamp check every published contract uses; an unknown format would be skipped silently.
 ajv.addFormat('date-time', { type: 'string', validate: isNativeTime });
 
-// One run's output reports three different facts, and they are never merged:
-//   declared  the paths the request's own plan asked the producer to write;
-//   present   whether that path holds a regular file right now (one bounded stat);
-//   verified  what artifact.check recorded after comparing bytes with the
-//             completion inventory the producer wrote.
-// A failed run can leave every declared file on disk and still have produced
-// nothing anyone verified, so a reader has to be able to see all three.
-const authorKind = (principal: string) => principal.startsWith('agent:') ? 'Agent' : principal === 'operator' ? 'Operator' : principal.startsWith('browser:') ? 'Person' : principal;
-// A stop is a request until Core reports the process ended; acceptance is not a stop.
-function stopFacts(run: Operation) {
-  if (!run.cancellation?.requestedAt) return null;
-  const status = run.native?.status ?? {};
-  return { requestedAt: String(run.cancellation.requestedAt), by: authorKind(String(run.cancellation.requestedBy ?? run.principal)), state: stopState(status, run.native?.cancel, run.execution !== 'unknown'), exit: exitWords(status.Finished?.exit) };
-}
-async function runFacts(project: Project, run: Operation) {
-  const declared = Array.isArray(run.plan?.source?.artifacts) ? run.plan.source.artifacts as Array<{ path: string }> : [];
-  const output: string | undefined = (run.plan as any)?.output;
-  const files: Array<{ path: string; present: boolean; bytes: number }> = [];
-  for (const artifact of declared) {
-    let present = false, bytes = 0;
-    if (output && typeof artifact.path === 'string') {
-      const file = await confined(project.root, path.join(output, artifact.path), true).catch(() => null);
-      const stat = file ? await fs.lstat(file).catch(() => null) : null;
-      if (stat?.isFile()) { present = true; bytes = stat.size; }
-    }
-    files.push({ path: artifact.path, present, bytes });
-  }
-  const inventory = (run.plan as any)?.completion;
-  const completion = inventory ? await fs.lstat(path.join(project.root, inventory)).then(stat => stat.isFile(), () => false) : false;
-  return {
-    operationId: run.operationId,
-    action: run.action,
-    execution: run.execution,
-    delivery: run.delivery,
-    acceptedAt: run.acceptedAt,
-    author: authorKind(run.principal),
-    declared: files,
-    missing: files.filter(file => !file.present).map(file => file.path),
-    completion: completion ? 'present' as const : 'absent' as const,
-    integrity: (run.integrity?.state ?? 'unchecked') as 'unchecked' | 'declared' | 'incomplete' | 'verified' | 'not-applicable',
-    domain: (run.domain?.state ?? 'unchecked') as 'unchecked' | 'checked',
-    script: typeof run.plan?.code === 'string' ? digest(run.plan.code) : null,
-    // The path stays out of this summary on purpose; its digest is enough to group
-    // the submissions of one file into a retry chain.
-    sourceKey: typeof (run.plan?.source as { path?: unknown } | undefined)?.path === 'string' ? digest((run.plan.source as { path: string }).path).slice(0, 16) : null,
-    hasStderr: Number(run.native?.stderr?.retained_bytes ?? 0) > 0,
-    // When Core saw the process start and when it saw it exit, from its own record; never an estimate.
-    ...lifetime(run),
-    stop: stopFacts(run),
-    repairOf: run.repairOf ?? null
-  };
-}
-function lifetime(run: { native?: unknown }) {
-  const known = (run.native as { record?: { execution?: { Known?: { observed_at?: unknown; value?: Record<string, { spawned_at?: unknown } | undefined> } } } } | undefined)?.record?.execution?.Known;
-  const [kind, fact] = Object.entries(known?.value ?? {})[0] ?? [];
-  return {
-    startedAt: typeof fact?.spawned_at === 'string' ? fact.spawned_at : null,
-    endedAt: kind === 'ExitObserved' && typeof known?.observed_at === 'string' ? known.observed_at : null
-  };
-}
-// One run as a context gives it to the Agent: the recorded
-// facts and the end of the retained stderr, where R writes its error. `from` says where the
-// excerpt starts, so a cut is never mistaken for the whole stream.
-export const runContextLimits = { errorExcerptBytes: 8192 };
-// The methods one layered Agent grant may hold. The Agent pages through them (20 a page, at
-// most 64 KiB), so this bounds the grant rather than the Agent's context. A default business
-// grant that would exceed it is refused, never silently cut.
-export const layeredGrantLimits = { maxMethods: 128 };
-async function runContext(project: Project, requests: Requests, principal: Principal, operationId: string): Promise<RunContext> {
-  const run = await requests.lookup(principal, operationId, true), facts = await runFacts(project, run);
-  // The stored count can trail what Core has retained since it was recorded. When Core's reply
-  // reaches further, read the end again: the excerpt is the last bytes, where R writes its error.
-  // A finished run is asked once even when nothing was recorded yet.
-  const ended = !!run.native?.status?.Finished;
-  let retained = Number(run.native?.stderr?.retained_bytes ?? 0), error: RunContext['error'] = null;
-  for (let reads = 0; reads < 2 && (retained > 0 || (ended && reads === 0)); reads++) {
-    const from = Math.max(0, retained - runContextLimits.errorExcerptBytes);
-    const chunk = (await requests.output(principal, operationId, 'stderr', from, runContextLimits.errorExcerptBytes)).reply?.value;
-    if (!chunk) break;
-    const now = Number(chunk.info?.retained_bytes ?? retained);
-    // A start inside a multi-byte character decodes as replacement characters; drop them.
-    if (now > 0) error = { stream: 'stderr', text: from > 0 ? String(chunk.text).replace(/^\uFFFD+/, '') : String(chunk.text), from, retainedBytes: now, observedBytes: Number(chunk.info?.observed_bytes ?? now), truncated: !!chunk.info?.truncated };
-    if (now <= retained) break;
-    retained = now;
-  }
-  const script = run.request?.input?.script, stop = stopFacts(run);
-  return {
-    operationId: run.operationId, action: run.action, actionVersion: run.actionVersion, execution: run.execution, acceptedAt: run.acceptedAt,
-    submittedBy: authorKind(run.principal), exit: exitWords(run.native?.status?.Finished?.exit), stop: stop ? { state: stop.state, by: stop.by } : null, repairOf: run.repairOf ?? null,
-    error,
-    script: script && typeof script.kind === 'string' ? { kind: script.kind, ...(typeof script.path === 'string' ? { path: script.path } : {}), ...(typeof script.digest === 'string' ? { digest: script.digest } : {}), ...(typeof script.documentId === 'string' ? { documentId: script.documentId, version: script.version } : {}) } : null,
-    args: Array.isArray(run.request?.input?.args) ? run.request.input.args.map(String) : [], declared: facts.declared, output: typeof run.plan?.output === 'string' ? run.plan.output : null
-  };
-}
 const validators = Object.fromEntries(Object.entries(operations).map(([k, v]) => [k, ajv.compile<any>(v)]));
 // Filesystem and platform refusals say what to change; anything else keeps the
 // conservative "inspect its state" wording, because the effect is genuinely unknown.
@@ -218,21 +108,6 @@ function clientOf(header: string | string[] | undefined) {
     return ok(name, 128) ? { name, ...(ok(version, 64) ? { version } : {}) } : null;
   } catch { return null; }
 }
-const extraReadOnlyMethods = new Set([
-  'project.list', 'project.doctor', 'project.runs', 'project.work.read', 'project.graph.read',
-  'document.read', 'document.history', 'document.change.read',
-  'resource.list', 'resource.read', 'data.page', 'data.plot',
-  'media.describe', 'object.read', 'figure.read',
-  'annotation.list', 'annotation.read', 'context.read',
-  'agent.activity.read', 'agent.activity.outputs', 'agent.sessions.list', 'agent.sessions.read', 'agent.skills.list', 'agent.skills.read',
-  'binding.list', 'binding.activity', 'feedback.read', 'feedback.status',
-  'view.observations.read', 'visual.session.sync', 'capability.index', 'capability.resolve',
-  'requirements.check', 'conversation.list', 'conversation.read', 'conversation.settings.read', 'conversation.settings.check',
-  'console.list', 'console.events', 'console.output', 'console.terminal.list', 'console.terminal.read', 'console.terminal.screen',
-  'kernel.read', 'kernel.events', 'kernel.inspect', 'kernel.complete', 'kernel.plot', 'kernel.places', 'kernel.place.check', 'kernel.session.resources', 'kernel.place.list', 'kernel.servers', 'kernel.server.skill',
-  'skills.list', 'skills.read',
-]);
-const isReadOnlyApiMethod = (method: string) => applicationEffects[method] === 'read' || extraReadOnlyMethods.has(method);
 export class RhoService {
   extensions: Extensions; plugins: Plugins; state: State; bridge: CoreBridge; url = ''; adminToken = ''; server: http.Server;
   // What the start did about the project Rho ships, if anything.
@@ -619,7 +494,7 @@ export class RhoService {
     for (const project of this.state.projects) if (project.sources) this.plugins.sourceFolders.set(project.id, project.sources);
     this.adminToken = randomBytes(32).toString('hex');
     this.state.principals = this.state.principals.filter(p => p.id !== 'operator');
-    await this.state.addPrincipal({ id: 'operator', tokenHash: digest(this.adminToken), methods: Object.keys(operations) });
+    await this.state.addPrincipal({ id: 'operator', tokenHash: digest(this.adminToken), methods: grantedMethods('operator') });
     // Opening this service in a browser on this machine is the local person: one principal,
     // no credential, no expiry. It is registered once per start, replacing any earlier copy.
     // The folders this person chose in the system dialog stay theirs across restarts: the earlier
@@ -935,7 +810,8 @@ export class RhoService {
       requireThat(read.ok, read.ok ? 'invalid' : read.kind, read.ok ? '' : (read.problems[0]?.fix ? `Request does not match the versioned schema: ${read.problems[0].fix}` : 'Request does not match the versioned schema.'), read.ok ? {} : { problems: read.problems, remedy: 'Fix the named fields and resend the same request identity.' });
       const request = read.request, contractRef = typeof req.headers['x-rho-contract-ref'] === 'string' ? req.headers['x-rho-contract-ref'] : undefined;
       const projectId = typeof body.projectId === 'string' ? body.projectId : '';
-      const readOnly = isReadOnlyApiMethod(method);
+      const rule = operationRules[request.method];
+      const readOnly = rule.effect === 'read';
       const isRestore = Boolean(projectId && method === 'workspace.restore');
       let arrivalEpoch = projectId ? this.barrier.epoch(projectId) : 0;
       if (isRestore) {
@@ -951,33 +827,33 @@ export class RhoService {
           // edits interleave, recheck access each time and stop on disconnect.
           value = await walkProjectFiles(folder => this.serial(projectId, async () => {
             requireThat(!res.destroyed, 'unavailable', 'The browser stopped reading the file list.');
-            return await this.dispatch({ method: 'project.entries', body: { projectId, ...(folder ? { path: folder } : {}) } },
+            return await this.execute({ method: 'project.entries', body: { projectId, ...(folder ? { path: folder } : {}) } },
               principal, contractRef) as Awaited<ReturnType<typeof handleProjectEntries>>;
           }));
-        } else if (projectId && method === 'visual.session.sync') {
+        } else if (projectId && rule.queue === 'direct') {
           // High-frequency local browser viewport heartbeat: bypass project lock and avoid activity noise.
-          value = await this.dispatch(request, principal, contractRef);
-        } else if (projectId && (method.startsWith('kernel.') || method.startsWith('console.terminal.') || method === 'extension.call' || method === 'capture.export' || method === 'visual.read')) {
+          value = await this.execute(request, principal, contractRef);
+        } else if (projectId && rule.queue === 'owner') {
           // A cell may run for minutes and a run may wait for it; visual.read / capture.export open
           // loopback reads on the same project. Keeping them outside the project lock avoids deadlock,
           // while tracking non-readonly dispatches in `barrier.trackInFlight` lets workspace.restore
           // drain or reject concurrent writers mechanically.
-          const runDispatch = () => this.dispatch(request, principal, contractRef);
-          try { value = readOnly ? await runDispatch() : await this.barrier.trackInFlight(projectId, runDispatch); }
+          const runOperation = () => this.execute(request, principal, contractRef);
+          try { value = readOnly ? await runOperation() : await this.barrier.trackInFlight(projectId, runOperation); }
           catch (e) { await this.serial(projectId, () => this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage')); throw e; }
           const result = value;
           await this.serial(projectId, () => this.recordActivity(principal, method, body, result));
-        } else if (projectId && method !== 'project.source.add') {
+        } else if (projectId && rule.queue === 'project') {
           value = await this.serial(projectId, async () => {
             if (!readOnly && !isRestore) this.barrier.assertWritable(projectId, arrivalEpoch);
             try {
-              const result = await this.dispatch(request, principal, contractRef);
+              const result = await this.execute(request, principal, contractRef);
               await this.recordActivity(principal, method, body, result); return result;
             } catch (e) {
               await this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage'); throw e;
             }
           });
-        } else value = await this.dispatch(request, principal, contractRef);
+        } else value = await this.execute(request, principal, contractRef);
       } finally {
         if (isRestore) this.barrier.endRestore(projectId);
       }
@@ -1001,7 +877,7 @@ export class RhoService {
     return this.barrier.serial(key, execute, { maxQueue: this.config.maxQueue ?? serviceLimits.maxQueue });
   }
   private async recordActivity(principal: Principal, method: string, body: any, result: any, errorKind?: string) {
-    if (!principal.projectId || method === 'binding.activity') return;
+    if (!principal.projectId || !operationRule(method)?.activity) return;
     const p = await this.state.project(body.projectId, principal), agent = this.plugins.project(p.root, p.id).agent;
     if (!agent) return;
     await agent.recordActivity(principal.id, method, body, result, errorKind);
@@ -1089,896 +965,52 @@ export class RhoService {
       !principal.methods.some(method => ['notes.append', 'document.edit'].includes(method));
     return ports;
   }
-  // The discriminated union is what gives every branch below a typed body: after the
-  // `method` comparison TypeScript narrows `request`, so `b` is that operation's own
-  // input type. `RhoOutput<RhoMethod>` is the published response union; the concrete
-  // response type is checked by the contract test that validates real replies.
-  // `request` is the discriminated union of every published operation, so each branch
-  // below sees that operation's own input type. What a branch returns is validated
-  // against the published response schema by the contract tests that drive real
-  // traffic; the service does not restate the owner's value types as its own.
-  async dispatch(request: OperationRequest, principal: Principal, contractRef?: string): Promise<unknown> {
+  // The router receives explicit ports. It rechecks the principal at the
+  // point of use even when the operation has waited in a queue.
+  private readonly ports = this.operationPorts();
+  private operationPorts() {
+    const host = this;
+    return {
+      validators,
+      agentConnection: this.agentConnection.bind(this),
+      agentSessions: this.agentSessions.bind(this),
+      agentSummaries: this.agentSummaries.bind(this),
+      get barrier() { return host.barrier; },
+      get bridge() { return host.bridge; },
+      get browser() { return host.browser; },
+      get closing() { return host.closing; },
+      get config() { return host.config; },
+      get conversations() { return host.conversations; },
+      dataDir: this.dataDir.bind(this),
+      execute: this.execute.bind(this),
+      emit: this.emit.bind(this),
+      events: this.events.bind(this),
+      get extensions() { return host.extensions; },
+      feedback: this.feedback.bind(this),
+      get folderPicker() { return host.folderPicker; },
+      graphPorts: this.graphPorts.bind(this),
+      get hosts() { return host.hosts; },
+      get nativeAdapters() { return host.nativeAdapters; },
+      observeNativeOutputLocked: this.observeNativeOutputLocked.bind(this),
+      openAnnotationHints: this.openAnnotationHints.bind(this),
+      get pickingFolder() { return host.pickingFolder; },
+      set pickingFolder(value: boolean) { host.pickingFolder = value; },
+      get plugins() { return host.plugins; },
+      projectActivity: this.projectActivity.bind(this),
+      runningIn: this.runningIn.bind(this),
+      serial: this.serial.bind(this),
+      get state() { return host.state; },
+      get subscribers() { return host.subscribers; },
+      get tornRestores() { return host.tornRestores; },
+      get url() { return host.url; },
+      get visualLens() { return host.visualLens; },
+      get workGraph() { return host.workGraph; },
+    };
+  }
+  private execute(request: OperationRequest, principal: Principal, contractRef?: string): Promise<unknown> {
     const { method } = request;
-    // Narrowed per branch; see the comment above for why the response side is checked
-    // by contract validation rather than by this signature.
-    const b: any = request.body;
     requireThat(this.state.principals.some(current => current.id === principal.id && current.tokenHash === principal.tokenHash && current.methods.includes(method) && (!current.expiresAt || Date.parse(current.expiresAt) > Date.now())), 'unauthorized', 'Session authorization expired or was revoked before this operation.');
-    if (method === 'protocol.describe') return describeProtocol(protocol, principal.methods, b);
-    if (extensionManagement.includes(method)) {
-      requireThat(principal.id === 'operator' || principal.id === localBrowserId, 'scope', 'Plugin installation and management belong to the person at this machine.');
-      if (method === 'extension.market.change') return this.extensions.changeMarket(b);
-      return method === 'extension.install' ? this.extensions.install(b.source, b.replace, b.expectedDigest, b.market) : this.extensions.manage(b.pluginId, b.expectedDigest, b.action);
-    }
-    if (method === 'extension.list' && !b.projectId) {
-      requireThat(principal.id === 'operator' || principal.id === localBrowserId, 'scope', 'A project-scoped caller must supply its project.');
-      return this.extensions.list();
-    }
-
-    // A dry run of any operation body: the same schema the server enforces, with the
-    // edit each problem needs. Nothing is executed and no project is touched.
-    if (method === 'protocol.validate') {
-      const target = String(b.method ?? '');
-      requireThat(target !== 'protocol.validate', 'invalid', 'Validate another operation, not this one.');
-      const validator = validators[target];
-      requireThat(validator, 'not_found', `Unknown API operation "${target}".`, { remedy: 'Call protocol.describe for the accepted method names.' });
-      const problems = validator(b.body) ? [] : explainSchema(validator.errors);
-      return { method: target, valid: problems.length === 0, problems, requires: operations[target].required ?? [] };
-    }
-    if (method.startsWith('session.browser.')) {
-      requireThat(principal.id === 'operator', 'unauthorized', 'Only the local operator may pair or revoke browser sessions.');
-      if (method === 'session.browser.pair') return this.serial('browser:sessions', async () => this.browser.createPairing(await confined(this.state.root, b.path ?? '.')));
-      const result = await this.serial('browser:sessions', () => this.state.revokeBrowser(b.sessionId));
-      for (const s of this.subscribers) if (s.principal === b.sessionId) s.response.end('event: session.invalid\ndata: {}\n\n');
-      return result;
-    }
-    if (method === 'project.list') {
-      const visible = this.state.projects.filter(p => this.state.visible(p, principal));
-      return Promise.all(visible.map(async p => (await fs.stat(p.root).then(s => s.isDirectory(), () => false)) ? p : { ...p, missingRoot: true }));
-    }
-    if (method === 'project.createWorkspace') return this.serial('projects', async () => {
-      const project = await this.state.createWorkspace(b.name, b.selectionIds, b.changeId, principal, this.config.nativeFolders?.maxProjects ?? nativeFolderLimits.maxProjects, this.config.nativeFolders?.maxSources ?? nativeFolderLimits.maxSources);
-      this.plugins.sourceFolders.set(project.id, project.sources!); return project;
-    });
-    if (method === 'project.pick' || method === 'project.source.pick' || method === 'project.source.add') {
-      requireThat(principal.kind === 'browser', 'unauthorized', 'Only an authenticated browser tab may ask the person to select a folder.');
-      requireThat(!this.pickingFolder, 'conflict', 'A system folder window is already open. Finish or cancel it before opening another.');
-      if (method === 'project.source.add') await this.state.project(b.projectId, principal);
-      this.pickingFolder = true;
-      try {
-        const home = homedir(), root = principal.projectRoot ?? this.state.root;
-        // Avoid starting the OS dialog inside a hidden dot-folder such as ~/.rho; prefer ~/Rho/projects when present.
-        let initial = root === home || root.startsWith(home + path.sep) ? root : home;
-        if (path.basename(initial).startsWith('.')) {
-          const visibleDefault = path.join(home, 'Rho', 'projects');
-          initial = await fs.stat(visibleDefault).then(s => s.isDirectory() ? visibleDefault : home, () => home);
-        }
-        const purpose = method === 'project.pick' ? 'open' : method === 'project.source.add' ? 'source' : (b.purpose === 'project' ? 'project' : 'source');
-        const chosen = await this.folderPicker.choose(initial, purpose);
-        if (chosen === null) return method === 'project.source.pick' ? { cancelled: true, selection: null } : { cancelled: true, project: null };
-        requireThat(!this.closing, 'unavailable', 'Rho is closing. No selected folder was opened.');
-        if (method === 'project.source.pick') return { cancelled: false, selection: await this.state.selectFolder(chosen, principal, this.config.nativeFolders?.selectionTtlMs ?? nativeFolderLimits.selectionTtlMs, this.config.nativeFolders?.maxSelections ?? nativeFolderLimits.maxSelections) };
-        if (method === 'project.source.add') {
-          const target = await this.state.project(b.projectId, principal);
-          const project = await this.serial(target.id, () => this.serial('projects', () => this.state.addSource(target, chosen, principal, this.config.nativeFolders?.maxSources ?? nativeFolderLimits.maxSources)));
-          this.plugins.sourceFolders.set(project.id, project.sources!);
-          await this.emit(project, 'project.sources.changed', project.id);
-          return { cancelled: false, project };
-        }
-        const project = await this.serial('projects', () => this.state.openSelected(chosen, principal, this.config.nativeFolders?.maxProjects ?? nativeFolderLimits.maxProjects));
-        return { cancelled: false, project };
-      } finally { this.pickingFolder = false; }
-    }
-    // The person's own state credential (`rho open`) may name any folder on this machine by its full
-    // path, as the dialog lets them choose one: a folder outside the projects folder becomes theirs
-    // in their own tab and nobody else's. A tab or an Agent names folders inside its root only.
-    if (method === 'project.open' && principal.id === 'operator' && path.isAbsolute(b.path)) return this.serial('projects', async () => {
-      const folder = await fs.realpath(b.path).catch(() => { throw new Fault('not_found', `There is no folder ${b.path}.`, { path: b.path }); });
-      const root = await fs.realpath(this.state.root);
-      const inside = folder === root || folder.startsWith(root + path.sep);
-      const person = this.state.principals.find(x => x.id === localBrowserId);
-      requireThat(inside || person, 'unavailable', 'This service has no tab of the person at this machine to give the folder to.');
-      const p = inside ? await this.state.open(path.relative(root, folder) || '.') : await this.state.openForPerson(folder, person!, this.config.nativeFolders?.maxProjects ?? nativeFolderLimits.maxProjects);
-      return { ...p, host: await this.bridge.capability(p.root) };
-    });
-    if (method === 'project.create') return this.serial('projects', async () => {
-      const p = await this.state.createProject(b, principal, this.config.nativeFolders?.maxProjects ?? nativeFolderLimits.maxProjects, this.config.nativeFolders?.maxSources ?? nativeFolderLimits.maxSources);
-      if (p.sources?.length) this.plugins.sourceFolders.set(p.id, p.sources);
-      return p;
-    });
-    if (method === 'project.open') return this.serial('projects', async () => {
-      const root = principal.projectRoot ?? this.state.root;
-      const relative = b.path;
-      requireThat(!relative.split(/[\\/]/).some((part: string) => ['.rho', '.git'].includes(part)), 'scope', 'Internal owner state is not a project.');
-      const target = await confined(root, relative, false);
-      const p = await this.state.open(path.relative(this.state.root, target) || '.');
-      return { ...p, host: await this.bridge.capability(p.root) };
-    });
-    // Removing a project takes it off Rho's list and nothing else: its folder, its files and the
-    // records Rho keeps in it stay, and opening the folder again lists it as it was. Rho leaves
-    // nothing of its own running in a folder it no longer lists. What runs there is counted first
-    // and the request refused; with stop each is stopped by its owner's own stop, as the person's,
-    // and the project is removed once all have ended.
-    if (method === 'project.remove' || method === 'project.restore') {
-      requireThat(principal.id === 'operator' || principal.id === localBrowserId, 'scope', 'Only the person at this machine removes a project from Rho or lists one again.');
-      const limits = { ...projectRemovalLimits, ...this.config.projectRemoval };
-      if (method === 'project.restore') return this.serial('projects', async () => {
-        const project = await this.state.restore(b.projectId);
-        if (project.sources) this.plugins.sourceFolders.set(project.id, project.sources);
-        return project;
-      });
-      const p = this.state.listed(b.projectId, principal);
-      const found = await this.runningIn(p, limits.commandsRead), stopped = { conversations: found.conversations.length, sessions: found.sessions.length, terminals: found.terminals.length, commands: found.commands.length };
-      const said = (n: typeof stopped) => [[n.conversations, 'Agent answering', 'Agents answering'], [n.sessions, 'live session', 'live sessions'], [n.terminals, 'terminal', 'terminals'], [n.commands, 'command', 'commands']]
-        .filter(([count]) => count).map(([count, one, many]) => `${count} ${count === 1 ? one : many}`).join(', ');
-      const name = p.name ?? path.basename(p.root);
-      if (said(stopped)) {
-        requireThat(b.stop === true, 'conflict', `${name} has work running in Rho: ${said(stopped)}. Stop it first, or remove the project with stop to stop each as yours.`, { running: stopped });
-        for (const c of found.conversations) await this.conversations.stop(p, principal.id, c);
-        for (const s of found.sessions) await this.hosts.existingKernel(p.id)!.stop(s.sessionId, principal.id);
-        for (const t of found.terminals) this.hosts.existingTerminal(p.id)!.close(t.terminalId);
-        for (const c of found.commands) await this.hosts.existingConsole(p.id)!.stop(c.commandId, principal.id);
-        // Each stop is asked of a process; the project stays listed until all have ended.
-        const until = Date.now() + limits.stopWaitMs;
-        let left = await this.runningIn(p, limits.commandsRead);
-        const count = (r: typeof left) => ({ conversations: r.conversations.length, sessions: r.sessions.length, terminals: r.terminals.length, commands: r.commands.length });
-        while (said(count(left)) && Date.now() < until) { await new Promise(resolve => setTimeout(resolve, 100)); left = await this.runningIn(p, limits.commandsRead); }
-        requireThat(!said(count(left)), 'conflict', `${name} was not removed: ${said(count(left))} had not ended ${Math.round(limits.stopWaitMs / 1000)} s after being stopped. It is still listed; remove it again once they have ended.`, { running: count(left) });
-      }
-      // An Agent that has answered keeps its connection for a while; it ends with the removal.
-      await this.conversations.release(p.id);
-      this.workGraph.closeProject(p.id);
-      this.visualLens.clearProject(p.id);
-      return this.serial('projects', async () => {
-        await this.state.remove(p, limits.kept);
-        this.plugins.sourceFolders.delete(p.id);
-        // Pages showing it are told, so each returns to the list of projects.
-        for (const s of this.subscribers) if (s.projectId === p.id) { s.response.end('event: project.removed\ndata: {}\n\n'); this.subscribers.delete(s); }
-        return { project: p, stopped };
-      });
-    }
-    const p = await this.state.project(b.projectId, principal);
-    const owners = this.plugins.project(p.root, p.id);
-    const requests = new Requests(p, this.bridge, (type, subject) => this.emit(p, type, subject), this.config, owners);
-    const workspace = new Workspace(p, owners, this.config.workspace, this.config.interactions, this.extensions);
-    const interactions = new Interactions(p, owners, this.config.interactions);
-    const routing = new TaskRouting(p, this.config.capabilityLimits?.maxReceipts, this.config.maxRetainedMetadataBytes);
-    if (method.startsWith('extension.')) {
-      if (contractRef) {
-        const reader = new Discovery(this.plugins, p, principal, await routing.read(), await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), []));
-        await reader.assertContract(method, contractRef);
-      }
-      if (method === 'extension.list') return this.extensions.list();
-      if (method === 'extension.describe') return this.extensions.describe(b.pluginId);
-      if (method === 'extension.content') return this.extensions.content(b.pluginId, b.expectedDigest, b.kind, b.entryId);
-      if (method === 'extension.read') return this.extensions.read(b.invocationId, principal.id, p.id);
-      if (method === 'extension.call') return this.extensions.call(b, principal.id, p.root, async (target, body, effect) => {
-        requireThat(principal.methods.includes(target), 'scope', 'The caller has not been granted this Rho method.');
-        requireThat(!body?.projectId || body.projectId === p.id, 'scope', 'A plugin cannot delegate into another project.');
-        const request = readOperation(target, { ...body, projectId: p.id });
-        requireThat(request.ok, 'invalid', 'Plugin delegated an invalid Rho request.');
-        const capabilities = new Capabilities(this.plugins, p);
-        const status = (await capabilities.operationStatus(principal, await capabilities.state())).find(op => op.method === target);
-        requireThat(effect !== 'read' || (status?.effect ?? applicationEffects[target]) === 'read', 'scope', 'A read operation cannot delegate a mutating Rho method.');
-        const run = () => this.dispatch(request.request, principal);
-        return target.startsWith('kernel.') ? run() : this.serial(p.id, run);
-      }, () => this.serial(p.id, () => this.emit(p, 'project.files.changed', p.id)));
-    }
-
-    // A person's own view of the folder they selected. The tab is confined to this one
-    // project, so it may list that folder and open a text file from it; registering
-    // resources and execution stay Agent/operator work.
-    // One call answers "why does nothing work here", before any work is attempted,
-    // and it changes nothing: no Host is started and no run is resumed.
-    // The person owns the project, so they may see what it is running. The summary is
-    // deliberately narrow: no request body, no code, no output text.
-    if (method === 'project.runs') {
-      const limit = Number(b.limit ?? 20);
-      const all = await requests.all();
-      const runs = [...all].sort((l, r) => r.acceptedAt.localeCompare(l.acceptedAt));
-      return {
-        runs: await Promise.all(runs.slice(0, limit).map(run => runFacts(p, run))),
-        total: runs.length,
-        truncated: runs.length > limit
-      };
-    }
-    if (method === 'project.doctor') {
-      return handleProjectDoctor({
-        project: p,
-        principal,
-        stateDir: this.state.directory,
-        bridge: this.bridge,
-        plugins: this.plugins,
-        requests,
-        tornRestores: this.tornRestores,
-        config: this.config,
-      }, b);
-    }
-    if (method === 'project.entries') {
-      requireThat(!b.overview, 'scope', 'The file overview is a browser observation.');
-      return handleProjectEntries(p, b, this.config.nativeFolders?.maxEntries ?? 500);
-    }
-    if (method === 'project.paths') {
-      const kernel = this.plugins.optional('kernel');
-      return describeProjectPaths(p, {
-        readPlaces: kernel?.readKernelPlacesCold ? root => kernel.readKernelPlacesCold(root) : undefined,
-      });
-    }
-    if (method === 'project.openFile') {
-      return handleProjectOpenFile(p, principal, owners, workspace, (proj, type, subject) => this.emit(proj, type, subject), b);
-    }
-    if (method === 'session.instructions') {
-      requireThat(principal.id === localBrowserId || principal.id === 'operator', 'unauthorized', 'Only the person at this machine can read Agent setup instructions.');
-      return connectionInstructions(p, this.state.directory);
-    }
-    if (method === 'session.grant') {
-      requireThat(principal.id === 'operator', 'unauthorized', 'Only the local operator may provision a project-scoped session.');
-      const file = path.join(this.state.directory, 'agent-' + digest(p.id + ':' + b.externalSessionId) + '.json');
-      const connection = await this.agentConnection(p.id, b.externalSessionId, file, b.methods, undefined, b.profile);
-      await this.emit(p, 'activity.changed', method);
-      return { profile: connection.profile, connectionFile: file, projectId: p.id, methods: connection.methods, transport: 'stdio-mcp', externalSessionId: b.externalSessionId };
-    }
-    // The person's own Claude Code or Codex, outside Rho: the same grant the operator gives, kept
-    // when it already exists so a connected session keeps its token, then the Agent's own `mcp add`.
-    // The person does it from the page; whoever started the service, with `rho --grant --agent`.
-    if (method === 'session.connect') {
-      requireThat(principal.id === localBrowserId || principal.id === 'operator', 'unauthorized', 'Only the person at this machine can add Rho to their own Agent.');
-      const agent = b.agent as OutsideAgent, file = path.join(this.state.directory, 'agent-' + digest(p.id + ':' + agent) + '.json');
-      const id = 'agent:' + digest(p.id + ':' + agent).slice(0, 32), existing = this.state.principals.find(x => x.id === id);
-      // A grant is kept while its connection still reaches this service with its token; otherwise
-      // it is replaced, and a replacement the Agent then refuses is removed again.
-      const connection = await fs.readFile(file, 'utf8').then(text => JSON.parse(text), () => null);
-      const kept = !!existing && !(existing.expiresAt && Date.parse(existing.expiresAt) <= Date.now()) && connection?.url === this.url && typeof connection?.token === 'string' && digest(connection.token) === existing.tokenHash;
-      // Refresh default methods in place (preserving the existing token when valid) so reconnecting
-      // after a Rho upgrade immediately surfaces new capabilities such as graph.read and skill.list.
-      const methods = (await this.agentConnection(p.id, agent, file, undefined, undefined, 'layered-business', { label: outsideLabel[agent] })).methods.length;
-      const binary = agent === 'codex' ? this.config.codex ?? process.env.RHO_CODEX ?? 'codex' : this.config.claude ?? process.env.RHO_CLAUDE ?? 'claude';
-      const added = await addToAgent(agent, binary, p.root, mcpName(p.root), mcpCommand(file), { ...connectLimits, ...this.config.connect }).catch(async error => {
-        if (!kept) { await this.state.removePrincipal(id); await fs.rm(file, { force: true }); await this.emit(p, 'activity.changed', method); }
-        throw error;
-      });
-      await this.state.markAdded(id, added);
-      await this.emit(p, 'activity.changed', method);
-      return { principal: id, label: outsideLabel[agent], methods, granted: !kept, added };
-    }
-    // The person at this machine talks to a conversation Rho started; Agents and narrower links
-    // cannot start one, and an Agent started this way cannot start another.
-    if (method.startsWith('agent.sessions.')) {
-      requireThat(principal.id === localBrowserId, 'unauthorized', 'Agent session history belongs to the person at this machine.');
-      if (method === 'agent.sessions.list') return this.agentSessions(p, { includeSubagents: Boolean(b?.includeSubagents) });
-      const listed = (await this.agentSessions(p, { includeSubagents: true })).sessions.find(s => s.id === b.session);
-      requireThat(listed, 'not_found', 'That Agent session is not in this project.');
-      const nativeSessions = await import('@rho-workspace/plugin-agent/native-sessions');
-      const read = nativeSessions.isNativeProducer(listed.producer)
-        ? await nativeSessions.readNativeSession(p.root, b)
-        : this.plugins.need('agent').readExternalSession(p.root, b);
-      requireThat(read, 'not_found', 'That Agent session is no longer in this project.');
-      return { ...read, session: { ...read.session, ...listed } };
-    }
-    if (method.startsWith('agent.skills.')) {
-      requireThat(principal.id === localBrowserId || principal.id === 'operator', 'unauthorized', 'Installed Agent Skills belong to the person at this machine.');
-      const localSkills = await import('@rho-workspace/plugin-agent/local-skills');
-      if (method === 'agent.skills.list') return localSkills.listLocalAgentSkills(p.root);
-      const read = localSkills.readLocalAgentSkill(p.root, b.id);
-      requireThat(read, 'not_found', 'That local Skill is not available.');
-      return read;
-    }
-    if (method === 'graph.read') {
-      const ports = this.graphPorts(p, principal);
-      if (principal.id === localBrowserId || principal.id === 'operator' ||
-          (principal.methods.includes('action.lookup') && principal.methods.includes('resource.list'))) {
-        ports.execution = this.config.executionSupport ?? {};
-      }
-      const result = await this.workGraph.read(p, b, ports);
-      if (principal.id.startsWith('agent:')) {
-        const [openNotes, pendingOps] = await Promise.all([
-          readOpenAnnotationSummaries(p.root).catch(() => []),
-          readColdManagedOperations(p.root).catch(() => []),
-        ]);
-        if (openNotes.length || pendingOps.length) {
-          return { ...result, continuity: { openStickyNotes: openNotes.length, pendingManagedOps: pendingOps.length } };
-        }
-      }
-      return result;
-    }
-    if (method === 'graph.digest') {
-      return this.workGraph.digest(p, b.maxTokens, this.graphPorts(p, principal));
-    }
-    if (method === 'notes.append') {
-      return handleNotesAppend({
-        project: p,
-        principal,
-        owners,
-        workGraph: this.workGraph,
-        emit: (proj, type, subject) => this.emit(proj, type, subject),
-      }, b);
-    }
-    if (method === 'project.graph.read') {
-      requireThat(principal.id === localBrowserId || principal.id === 'operator', 'scope', 'Project work graph projection is available to the person at this machine.');
-      const projection = await this.workGraph.projection(p, this.graphPorts(p));
-      const { revision, claims, observationIssues, filesTruncated, truncatedDirs } = projection;
-      if (b.knownRevision === revision) return { revision, unchanged: true };
-      if (b.claimsOnly) return { revision, claimsOnly: true, claims, observationIssues, filesTruncated, truncatedDirs };
-      if (!b.knownTurns) return projection;
-      // No per-client server cache. Order also covers removals and insertions
-      // in the middle when another source joins the timeline.
-      const known = new Set(b.knownTurns);
-      const turnOrder = projection.turns.map(turn => digest(JSON.stringify(turn)));
-      return { ...projection, turnOrder, turns: projection.turns.filter((_, i) => !known.has(turnOrder[i])) };
-    }
-    if (method === 'project.work.read') {
-      requireThat(principal.id === localBrowserId, 'scope', 'Project work is available to the person at this machine.');
-      const agent = (await new Capabilities(this.plugins, p).state()).enabled.includes('agent') ? this.plugins.optional('agent') : null;
-      let native: Awaited<ReturnType<NonNullable<typeof agent>['readAgentActivity']>> | null = null;
-      if (agent) {
-        const capability = await this.bridge.capability(p.root);
-        if (capability.exitCode === 0 && capability.reply.value?.limits?.activity) {
-          native = await agent.readAgentActivity(async (command, args) => {
-            const result = await this.bridge.call(p.root, command, 'rho-agent-observe', undefined, args);
-            requireThat(result.exitCode === 0 && result.reply.ok, 'unavailable', 'Native activity is unavailable.');
-            return result.reply.value;
-          }).catch(() => null);
-        }
-      }
-      return projectWork({ project: p, cursor: (await this.events(p)).cursor, conversations: await this.conversations.work(p, b.limit),
-        documents: await owners.documentSummaries(), activity: (await this.projectActivity(p)).entries,
-        native, external: agent?.readExternalAcp(p.root), observed: agent?.listExternalSessions(p.root), readObserved: agent?.readExternalSession, inspect: agent?.observeSessionFiles });
-    }
-    if (method.startsWith('conversation.')) {
-      requireThat(principal.id === localBrowserId, 'unauthorized', 'Conversations started in Rho belong to the person at this machine. Open Rho in a browser on this machine.');
-      if (method === 'conversation.read') return this.conversations.read(p, b);
-      if (method === 'conversation.permission') return this.conversations.permission(p, principal.id, b);
-      if (method === 'conversation.stop') return this.conversations.stop(p, principal.id, b);
-      if (method === 'conversation.decide') return this.conversations.decide(p, principal.id, b);
-      if (method === 'conversation.list') return { conversations: await this.conversations.list(p, b) };
-      if (method === 'conversation.trash') return this.conversations.trash(p, principal.id, b);
-      if (method === 'conversation.restore') return this.conversations.restore(p, b);
-      if (method === 'conversation.delete') return this.conversations.delete(p, principal.id, b);
-      if (method === 'conversation.settings.read') return this.conversations.settings();
-      this.plugins.need('agent');
-      if (method === 'conversation.start' && b.continue) {
-        const listed = (await this.agentSessions(p)).sessions.find(s => s.id === b.continue.session);
-        requireThat(listed, 'not_found', 'That Agent session is not in this project. Nothing was sent.');
-        const mode: 'native' | 'context-fork' = b.continue.mode === 'context-fork' ? 'context-fork' : 'native';
-        const fallbackWhere = listed.producer === 'dsh' ? 'DeepSeek Harness' : listed.producer === 'opencode' ? 'OpenCode' : listed.producer === 'antigravity' ? 'Antigravity' : 'another window';
-        if (mode === 'context-fork') {
-          const nativeSessions = await import('@rho-workspace/plugin-agent/native-sessions');
-          const read = nativeSessions.isNativeProducer(listed.producer)
-            ? await nativeSessions.readNativeSession(p.root, { session: listed.id, limit: 40 }).catch(() => null)
-            : (() => { try { return this.plugins.need('agent').readExternalSession(p.root, { session: listed.id, limit: 40 }); } catch { return null; } })();
-          const contextSeed = packExternalContinuation(
-            read ? { session: { ...read.session, ...listed }, turns: read.turns } : { session: listed, turns: [] },
-            this.conversations.limits,
-          );
-          const autoTarget = b.backend === 'acp:opencode'
-            ? await this.conversations.acpBackendForProducer('opencode')
-            : b.backend === 'acp:antigravity'
-              ? await this.conversations.acpBackendForProducer('antigravity')
-              : null;
-          return this.conversations.start(p, principal.id, {
-            ...b,
-            continue: {
-              producer: listed.producer as 'claude-code' | 'codex' | 'dsh' | 'opencode' | 'antigravity',
-              sessionId: listed.sessionId,
-              externalId: listed.id,
-              title: listed.title,
-              where: listed.where ?? fallbackWhere,
-              copy: true,
-              mode: 'context-fork',
-              ...(b.backend ? { backend: b.backend } : {}),
-              ...(autoTarget?.command ? { command: autoTarget.command } : {}),
-              contextSeed,
-            },
-          });
-        }
-        requireThat(listed.continueWith, 'condition', listed.producer === 'dsh'
-          ? 'Rho continues DeepSeek Harness sessions through Harness\'s ACP command. Add DeepSeek Harness under Agents in Rho, or continue a copy with mode: "context-fork". Nothing was sent.'
-          : listed.producer === 'antigravity'
-          ? 'Native Antigravity ACP continuation requires the `agy` CLI (`agy acp`). Install `agy`, or continue a copy in Rho with mode: "context-fork". Nothing was sent.'
-          : listed.producer === 'opencode'
-          ? 'Native OpenCode ACP continuation requires the `opencode` CLI (`opencode acp`). Install `opencode`, or continue a copy in Rho with mode: "context-fork". Nothing was sent.'
-          : 'Rho cannot natively continue this Agent\'s sessions. Continue a copy with mode: "context-fork". Nothing was sent.');
-        requireThat(!listed.conversationId || b.continue.copy, 'conflict', 'This session already continues as a conversation here. Open it to send your message.');
-        requireThat(!b.continue.copy || listed.producer !== 'dsh', 'condition', 'DeepSeek Harness cannot natively fork a session. Continue it in place once it is not answering, or use mode: "context-fork". Nothing was sent.');
-        requireThat(!listed.open || b.continue.copy || (listed.producer !== 'dsh' && listed.producer !== 'opencode' && listed.producer !== 'antigravity'), 'condition',
-          `${listed.open?.where ?? fallbackWhere} is active in this session now. Wait until it finishes, or continue a copy. Nothing was sent.`,
-          { heldBy: listed.open?.where ?? fallbackWhere });
-        const producerTarget = listed.producer === 'dsh' || listed.producer === 'opencode' || listed.producer === 'antigravity'
-          ? await this.conversations.acpBackendForProducer(listed.producer)
-          : null;
-        return this.conversations.start(p, principal.id, {
-          ...b,
-          continue: {
-            producer: listed.producer as 'claude-code' | 'codex' | 'dsh' | 'opencode' | 'antigravity',
-            sessionId: listed.sessionId,
-            externalId: listed.id,
-            title: listed.title,
-            where: listed.where ?? fallbackWhere,
-            copy: !!b.continue.copy,
-            mode: 'native',
-            backend: listed.continueWith as any,
-            ...(producerTarget?.command ? { command: producerTarget.command } : {}),
-          },
-        });
-      }
-      if (method === 'conversation.start') return this.conversations.start(p, principal.id, b);
-      if (method === 'conversation.send') {
-        // Guard concurrent external activity on Harness, OpenCode and Antigravity sessions.
-        const listed = (await this.agentSessions(p)).sessions.find(
-          s => s.conversationId === b.conversationId && (s.producer === 'dsh' || s.producer === 'opencode' || s.producer === 'antigravity'),
-        );
-        requireThat(!listed?.open, 'condition', `${listed?.open?.where ?? 'Another window'} is answering in this session now. Send once that turn ends. Nothing was sent.`, { heldBy: listed?.open?.where ?? null });
-        return this.conversations.send(p, principal.id, b);
-      }
-      if (method === 'conversation.configure') return this.conversations.configure(p, principal.id, b);
-      if (method === 'conversation.settings.update') return this.conversations.updateSettings(b);
-      if (method === 'conversation.settings.check') return this.conversations.check(p, b);
-      if (method === 'conversation.agents.add') return this.conversations.addAgent(p, b);
-      if (method === 'conversation.agents.remove') return this.conversations.removeAgent(b);
-    }
-    const capabilities = new Capabilities(this.plugins, p);
-    const runtimeResult = await handleRuntimeDispatch({
-      project: p,
-      principal,
-      capabilities,
-      hosts: this.hosts,
-      owners,
-      emit: (proj, type, subject, principalId) => this.emit(proj, type, subject, principalId),
-      openAnnotationHints: (projectOwners, principalId, target) => this.openAnnotationHints(projectOwners, principalId, target),
-    }, method, b);
-    if (runtimeResult.handled) return runtimeResult.value;
-    if (method === 'capability.index' || method === 'capability.resolve' || contractRef) {
-      const route = await routing.read(), bindings = await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), []);
-      const reader = new Discovery(this.plugins, p, principal, route, bindings);
-      if (contractRef) { requireThat(/^[a-f0-9]{64}$/.test(contractRef), 'invalid', 'Malformed selected contract reference.'); await reader.assertContract(method, contractRef); }
-      if (method === 'capability.index') return reader.index(b);
-      if (method === 'capability.resolve') return reader.resolve(b);
-    }
-    if (method === 'capability.list') return { ...await capabilities.catalog(principal), host: await this.bridge.capability(p.root) };
-    if (method === 'capability.configure') { const result = await capabilities.configure(b, principal.id); await this.emit(p, 'capability.changed', p.id); return result; }
-    if (method === 'skill.list') return capabilities.skills(principal);
-    if (method === 'skill.read') return capabilities.readSkill(principal, b.skillId, b.expectedDigest);
-    if (method === 'view.observe' || method === 'view.observations.read') {
-      requireThat(principal.id === 'operator' || principal.kind === 'browser', 'unauthorized', 'Only the scoped renderer may submit or inspect DOM receipts.');
-      if (method === 'view.observe') requireThat(principal.kind === 'browser', 'unauthorized', 'DOM observations require the authenticated browser tab; operator diagnostics are read-only.');
-      const route = await routing.read();
-      requireThat(route?.taskId === b.taskId && route.compositionId === b.compositionId && (principal.id === 'operator' || b.clientId === principal.id), 'scope', 'Visibility request belongs to another task or renderer.');
-      const display = new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility);
-      if (method === 'view.observations.read') return display.read(b, principal.id);
-      if (b.evidence === 'dom-visible') requireThat(await capabilities.isAvailable('data.page'), 'unavailable', 'Visible table evidence needs the currently enabled Tables owner.');
-      const renderer = await readJson<any>(path.join(this.config.webRoot ?? webRoot, 'renderer.json'), null);
-      requireThat(renderer?.rendererBuild === b.rendererBuild, 'condition', 'DOM receipt renderer differs from the selected browser build.');
-      return display.observe(b, principal.id, route);
-    }
-    // Source ports see the same effective project selection as direct methods.
-    // Thus a composition/context cannot use a disabled provider indirectly.
-    // A byte page uses only Files. The same contract, caller and project
-    // checks apply on every page without constructing six unrelated views.
-    if (method === 'resource.read') {
-      await capabilities.assertAvailable(method, principal);
-      return owners.need('files').read(b.resource, b.offset, b.maxBytes, b.snapshotCursor, principal.id);
-    }
-    const selection = await capabilities.state();
-    for (const [port, method] of Object.entries({ documents: 'document.read', files: 'resource.read', tables: 'data.page', charts: 'data.plot', media: 'media.describe', objects: 'object.read', annotations: 'annotation.read' })) {
-      if (!await capabilities.isAvailable(method, selection)) (owners as any)[port] = undefined;
-    }
-    if (method === 'workspace.observe' || method === 'workspace.enhance') {
-      await capabilities.assertAvailable(method, principal);
-      const route = await routing.read(), binding = (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).find(x => x.id === route?.presenter?.bindingId);
-      requireThat(principal.profile === 'layered-presentation' && binding?.principal === principal.id && binding.attachment?.role === 'presentation' && route.taskId === b.taskId && route.compositionId === b.compositionId, 'scope', 'This principal is not the assigned presenter for this task/layout.');
-      const display = new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility);
-      if (method === 'workspace.observe') return display.projection(b, route, principal.id);
-      requireThat(b.presenterBindingId === binding.id, 'scope', 'Enhancement names another presentation binding.');
-      const result = await display.enhance(b, route, principal.id); await this.emit(p, 'composition.changed', b.compositionId); return result;
-    }
-    if (method === 'task.routing.put') {
-      requireThat(principal.id === 'operator', 'unauthorized', 'Only the existing control plane assigns tasks.');
-      requireThat(await capabilities.isAvailable('binding.open', selection), 'unavailable', 'Enable the selected Agent entry before assigning native task routing.');
-      const bindings = await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), []);
-      owners.need('agent');
-      if (!await routing.read()) await new (this.plugins.need('agent').NativeActivity)(p.root, p.id, this.config.agentNativeActivity).initialize();
-      const result = await routing.put(b, principal.id, bindings);
-      await this.emit(p, 'task.routing.changed', b.taskId); return result;
-    }
-    // Redelivery of a retained native intent is an observation, even after its
-    // provider is disabled. Requests verifies the complete original payload.
-    const retainedSubmit = ['action.submit', 'requirements.prepare'].includes(method) && await requests.lookup(principal, b.operationId).then(() => true, e => { if (e.code === 'ENOENT') return false; throw e; });
-    if (!retainedSubmit) await capabilities.assertAvailable(method, principal);
-    if (method === 'notes.branches' || method === 'notes.propose' || method === 'notes.merge') {
-      if (method === 'notes.propose' && b.sources?.length) await capabilities.assertAvailable('resource.read', principal);
-      const result = await handleNoteBranches(p, principal, owners, method, b, this.config.noteBranches);
-      if (method !== 'notes.branches') await this.emit(p, 'notes.changed', b.changeId);
-      return result;
-    }
-    if (method === 'requirements.check') return this.plugins.need('requirements').checkRequirements(p.root, b.requirements, this.bridge.rscript);
-    if (method === 'requirements.prepare') return publicOperation(await requests.submit(principal, b, true));
-    if (method === 'action.submit') return publicOperation(await requests.submit(principal, b));
-    if (method === 'action.lookup') return publicOperation(await requests.lookup(principal, b.operationId, true));
-    if (method === 'action.observe') return publicOperation(await requests.observe(principal, b.operationId));
-    if (method === 'action.retry') return publicOperation(await requests.retry(principal, b.operationId));
-    if (method === 'action.cancel') return publicOperation(await requests.cancel(principal, b.operationId));
-    if (method === 'action.output') return requests.output(principal, b.operationId, b.stream, b.offset, b.maxBytes);
-    if (method === 'action.list') return (await requests.list(principal)).map(publicOperation);
-    // Both register the run's declared outputs; a tab shows them once it reads the snapshot again.
-    if (method === 'resource.list') {
-      if (b.operationId) {
-        const result = await requests.artifacts(principal, b.operationId);
-        await this.emit(p, 'resource.changed', b.operationId);
-        return result;
-      }
-      const { resources, observationIssues } = await owners.need('files').observeCatalog();
-      return { resources: resources.map(publicResource), integrity: { state: 'not-applicable' }, domain: { state: 'unchecked' },
-        ...(observationIssues ? { observationIssues } : {}) };
-    }
-    if (method === 'artifact.check') { const result = await requests.check(principal, b.operationId); await this.emit(p, 'resource.changed', b.operationId); return result; }
-    if (method === 'action.export') {
-      const run = await requests.lookup(principal, b.operationId, true), files = owners.need('files');
-      const exported = await exportRun(p, run, { destination: b.destination, unsaved: b.unsaved, documents: owners.documents, resources: await files.list(), maxFileBytes: files.limits.maxFileBytes,
-        sourceFile: async relative => (await files.sourceFile(relative)).file, submittedBy: authorKind(run.principal), exit: exitWords(run.native?.status?.Finished?.exit), projectName: p.name ?? path.basename(p.root) });
-      await this.emit(p, 'project.files.changed', p.id);
-      return exported;
-    }
-    if (method.startsWith('agent.activity.')) {
-      owners.need('agent');
-      const agent = this.plugins.need('agent');
-      if (method === 'agent.activity.read') {
-        const capability = await this.bridge.capability(p.root);
-        requireThat(capability.exitCode === 0 && capability.reply.value?.limits?.activity, 'unavailable', 'The project activity Host is unavailable or lacks the selected activity capability. Reconnect observes it without starting or restarting it.');
-        return agent.readAgentActivity(async (command, args) => {
-          const result = await this.bridge.call(p.root, command, 'rho-agent-observe', undefined, args);
-          requireThat(result.exitCode === 0 && result.reply.ok, 'unavailable', 'Activity could not be read. Preserve the original session and reconnect to its Host.');
-          return result.reply.value;
-        }, b.streamId, b.after);
-      }
-      if (method === 'agent.activity.outputs') return agent.activityOutputs(p.root, b.directory);
-      if (method === 'agent.activity.capture') {
-        const files = owners.need('files');
-        const capture = { restore: files.restore.bind(files), captureBytes: files.captureBytes.bind(files), validateDeclaration: (declaration: Parameters<typeof files.validateDeclaration>[0]) => {
-          requireThat(selection.enabled.includes(declaration.kind === 'table' ? 'tables' : 'media'), 'unavailable', 'Enable the output type owner before opening this file.');
-          files.validateDeclaration(declaration);
-        } };
-        const maximum = Math.min(files.limits.maxFileBytes, files.limits.maxCsvSnapshotBytes);
-        const result = await agent.captureActivityArtifact(p.root, p.id, b.path, b.expectedDigest, capture,
-          owners.tables ? (data, relative) => this.plugins.need('tables').lexicalCsvDeclaration(data, relative, maximum) : undefined, maximum);
-        await this.emit(p, 'resource.changed', result.id); return result;
-      }
-    }
-    if (method === 'evidence.preview' || method === 'evidence.export') {
-      requireThat(principal.id === localBrowserId, 'scope', 'Only the person at this machine selects an evidence export.');
-      const exporter = new EvidenceExporter(p.root, { thread: id => owners.need('annotations').read(id), resources: () => owners.need('files').list(), bytes: ref => owners.need('files').bytes(ref), observations: id => this.conversations.reviewEvidence(p,id), ...(owners.tables?{table: (ref: any) => owners.need('tables').page(ref,0,200)}:{}) },this.config.evidence);
-      return method === 'evidence.preview' ? exporter.preview(b.annotationId) : exporter.export(b);
-    }
-    if (method === 'visual.session.sync') {
-      requireThat(principal.id === localBrowserId, 'scope', 'Only the local browser tab can sync live visual session state.');
-      return this.visualLens.syncSession(p, b);
-    }
-    if (method === 'visual.read') {
-      try {
-        const isScan = b.mode === 'scan' || Boolean(b.preset) || Boolean(b.targets?.length);
-        let scanContext: import('./visual/scan.js').AgentScanContext | undefined;
-        if (isScan) {
-          const [openNotes, synced] = await Promise.all([
-            readOpenAnnotationSummaries(p.root).catch(() => []),
-            this.workGraph.syncProject(p, this.graphPorts(p, principal)).catch(() => null),
-          ]);
-          scanContext = {
-            openNotes,
-            perspective: synced?.hot?.perspective ?? null,
-          };
-        }
-        return await this.visualLens.read(this.url, p, b, scanContext);
-      } catch (error) {
-        if (error instanceof CaptureError) {
-          const kind = error.kind === 'busy' ? 'conflict'
-            : error.kind === 'usage' ? 'invalid'
-            : error.kind === 'limit' ? 'limit'
-            : ['browser_missing', 'encoder_missing', 'unreachable'].includes(error.kind) ? 'unavailable'
-            : 'condition';
-          throw new Fault(kind, error.message, { visualKind: error.kind, next: error.next });
-        }
-        throw error;
-      }
-    }
-    if (method === 'capture.export') {
-      return handleCaptureExport(this.url, p, principal, b);
-    }
-    if (method === 'project.tableSnapshot') {
-      requireThat(principal.id === localBrowserId, 'scope', 'Only the local browser can open a saved file as a table.');
-      const files = owners.need('files');
-      owners.need('tables');
-      const { r, data } = await files.bytes(b.resource);
-      const relative = r.provenance.originalPath;
-      requireThat(r.kind === 'file' && r.availability === 'available' && r.provenance.source === 'captured-observation'
-        && typeof relative === 'string' && /\.(csv|tsv|tab)$/i.test(relative), 'invalid', 'Select an available CSV or TSV file capture.');
-      const maximum = Math.min(files.limits.maxFileBytes, files.limits.maxCsvSnapshotBytes);
-      const declaration = this.plugins.need('tables').lexicalCsvDeclaration(data, relative, maximum);
-      const result = await files.captureBytes(data, declaration, { kind: 'resource', resource: b.resource }, r.version);
-      await this.emit(p, 'resource.changed', result.id);
-      return result;
-    }
-    if (method === 'resource.capture') {
-      const files = owners.need('files');
-      let result;
-      if (b.document) {
-        const snapshot = await owners.need('documents').snapshot(b.document.documentId, b.document.version);
-        requireThat(!b.declaration, 'invalid', 'Buffer captures use their document path and text format.');
-        result = await files.captureBytes(Buffer.from(snapshot.code), { path: String(snapshot.source.path), kind: 'file', format: { mimeType: 'text/plain' } }, snapshot.source, b.expectedDigest);
-      } else result = await files.capture(b.path, { expectedDigest: b.expectedDigest, declaration: b.declaration });
-      await this.emit(p, 'resource.changed', result.id); return result;
-    }
-    if (method === 'resource.register') {
-      requireThat(!b.declaration.path.split('/').some((part: string) => ['.rho', '.git'].includes(part)), 'scope', 'Register a project file outside internal state.');
-      const registered = publicResource(await owners.need('files').register(b.declaration.path, { operationId: 'registration:' + digest(canonical(b.declaration)), registeredBy: principal.id }, 'available', {}, b.declaration, b.expectedDigest));
-      await this.emit(p, 'resource.changed', registered.id); return registered;
-    }
-    if (method === 'object.read') return owners.need('objects').read(b.resource);
-    if (method === 'media.describe') return owners.need('media').describe(b.resource);
-    if (method === 'data.page') {
-      const page = await owners.need('tables').page(b.resource, b.offset, b.limit, b.sort, b.filter);
-      if (principal.id.startsWith('agent:')) {
-        const hints = await this.openAnnotationHints(owners, principal.id, { resource: b.resource, path: page.resource?.path });
-        if (hints.length) return { ...page, openAnnotations: hints };
-      }
-      return page;
-    }
-    if (method === 'data.plot') return owners.need('charts').plot(b.resource, b.x, b.y, b.maxPoints, b.keyColumn);
-    if (method === 'data.compare') {
-      const compared = await owners.need('tables').compare(b.left, b.right, b.options);
-      await this.emit(p, 'resource.changed', compared.id);
-      return compared;
-    }
-    if (['composition.apply', 'composition.undo', 'composition.delete', 'view.protection.set'].includes(method)) {
-      if (method === 'composition.delete' && (await routing.read())?.compositionId === b.compositionId) {
-        const retained = await workspace.read(b.compositionId);
-        requireThat(retained.receipts?.some((r: any) => r.changeId === b.changeId), 'condition', 'An active task uses this layout.');
-      }
-      const result = await workspace.apply(b, principal.id, method === 'composition.undo' ? 'undo' : method === 'composition.delete' ? 'delete' : method === 'view.protection.set' ? 'protect' : 'apply');
-      const route = await routing.read();
-      if (route) {
-        try { result.witness = await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).captureLayout(result, route); result.witnessState = result.witness ? 'retained' : 'expired'; }
-        catch { result.witness = null; result.witnessState = 'pending'; }
-        result.commitVersion = result.receipt.version; result.currentVersion = result.version;
-      }
-      await this.emit(p, 'composition.changed', b.compositionId); return result;
-    }
-    if (method.startsWith('task.map.')) {
-      const map = new TaskMap(p, this.config.taskMap);
-      if (method === 'task.map.read') return map.read();
-      // The Agent declares what the task is; people answer for their own screen.
-      if (method === 'task.map.declare') requireThat(principal.kind !== 'browser', 'unauthorized', 'Only the Agent declares task items and their words.');
-      if (method === 'task.map.respond') requireThat(principal.kind === 'browser', 'unauthorized', 'Only a person in a browser tab pins, reverts or answers suggestions.');
-      const result = method === 'task.map.declare' ? await map.declare(b, principal.id) : method === 'task.map.present' ? await map.present(b, principal.id, principal.kind === 'browser') : await map.respond(b, principal.id);
-      await this.emit(p, 'task.map.changed', p.id); return result;
-    }
-    if (method === 'interaction.selection.read') return interactions.read(b.scope, principal.id);
-    if (method === 'interaction.selection.set') {
-      const result = await interactions.set(b, principal.id); await this.emit(p, 'interaction.selection.changed', result.key, b.scope.kind === 'shared' ? undefined : principal.id); return result;
-    }
-    if (method.startsWith('annotation.')) {
-      const a = owners.need('annotations');
-      if (method === 'annotation.read') {
-        const before = principal.id.startsWith('agent:') ? (await a.state()).find((t: any) => t.annotationId === b.annotationId) : null;
-        const result = await a.read(b.annotationId, principal.id);
-        if (principal.id.startsWith('agent:') && before) {
-          const prevRead = (before.reads ?? []).find((r: any) => r.principal === principal.id);
-          if (!prevRead || prevRead.versionRead < before.version) await this.emit(p, 'annotation.changed', b.annotationId);
-        }
-        return result;
-      }
-      if (method === 'annotation.list') return a.list();
-      if (method === 'annotation.decide') requireThat(principal.kind === 'browser', 'unauthorized', 'Only a browser person records a review decision.');
-      const result = method === 'annotation.decide'
-        ? await a.decide(b, principal.id, true)
-        : method === 'annotation.delete'
-          ? await a.delete(b, principal.id, principal.kind === 'browser' || principal.id === 'operator')
-          : method === 'annotation.create'
-            ? await a.create(b, principal.id)
-            : method === 'annotation.update'
-              ? await a.update(b, principal.id, principal.id === localBrowserId || principal.id === 'operator')
-              : await a.reply(b, principal.id);
-      await this.emit(p, 'annotation.changed', b.annotationId); return result;
-    }
-    if (method === 'workspace.preview.set') {
-      const result = await owners.need('agent').setPreview(principal.id, b);
-      await this.emit(p, 'preview.changed', result.previewId); return result;
-    }
-    if (method === 'workspace.preview.clear') {
-      const result = await owners.need('agent').clearPreview(principal.id, b.previewId, principal.id === localBrowserId);
-      if (result.cleared > 0) await this.emit(p, 'preview.changed', b.previewId ?? principal.id);
-      return result;
-    }
-    if (method === 'composition.put') { const result = await workspace.put(b); await this.emit(p, 'composition.changed', b.compositionId); return result; }
-    if (method === 'composition.read') return workspace.read(b.compositionId);
-    if (method === 'view.close') { const result = await workspace.closeView(b.compositionId, b.viewId, b.expectedVersion, b.changeId, principal.id); await this.emit(p, 'view.closed', b.viewId); return result; }
-    if (['workspace.save', 'workspace.export', 'workspace.restore'].includes(method)) requireThat(!await routing.read(), 'condition', 'Existing workspace formats omit active native-task metadata/history; do not claim a complete checkpoint or restore over it.');
-    if (method === 'workspace.save') return workspace.save(b.format);
-    if (method === 'workspace.export') return workspace.export(b.destination, b.format);
-    if (method === 'workspace.restore') {
-      return handleWorkspaceRestore({
-        project: p,
-        principal,
-        stateDir: this.state.directory,
-        limits: { ...projectRemovalLimits, ...this.config.projectRemoval },
-        workspace,
-        conversations: this.conversations,
-        hosts: this.hosts,
-        barrier: this.barrier,
-        workGraph: this.workGraph,
-        visualLens: this.visualLens,
-        tornRestores: this.tornRestores,
-        isReadOnlyMethod: isReadOnlyApiMethod,
-        runningIn: (proj, commandsRead) => this.runningIn(proj, commandsRead),
-        agentSessions: proj => this.agentSessions(proj),
-        projectActivity: proj => this.projectActivity(proj),
-        readExternalAcp: proj => this.plugins.optional('agent')?.readExternalAcp(proj.root) ?? null,
-        emit: (proj, type, subject) => this.emit(proj, type, subject),
-      }, b);
-    }
-    if (method === 'selection.set') {
-      const data = await owners.need('tables').rows(b.resource);
-      requireThat(data.entityKey, 'condition', 'Selection requires an explicit unique key and namespace.');
-      requireThat(b.entities.every((id: string) => data.rows.some(r => r[data.entityKey!] === id)), 'stale', 'One or more selected entities are absent from this resource version.');
-      const selection = { resource: b.resource, entities: [...new Set(b.entities)], namespace: data.namespace, at: now() };
-      await atomicJson(path.join(await this.dataDir(p), 'selection.json'), selection); await this.emit(p, 'selection.changed', b.resource.id); return selection;
-    }
-    if (method.startsWith('document.')) {
-      const d = owners.need('documents'); let result;
-      // A local document grant alone must never confer access to a server.
-      const serverIO: import('@rho-workspace/plugin-documents').ServerDocumentIO | undefined =
-        principal.id === localBrowserId || principal.id === 'operator' ? async (server, file, maximum, write) => {
-          await capabilities.assertAvailable('kernel.place.list', principal);
-          return this.hosts.kernelFor(p).serverDocument(server, file, maximum, write);
-        } : undefined;
-      if (method === 'document.open') {
-        result = await d.open(b.path, principal.id, b.server, serverIO);
-        if (b.server || principal.id.startsWith('agent:')) await this.emit(p, 'document.changed', result.id);
-      }
-      if (method === 'document.read') {
-        result = await d.read(b.documentId);
-        if (principal.id.startsWith('agent:')) {
-          const hints = await this.openAnnotationHints(owners, principal.id, { documentId: b.documentId, path: result?.path });
-          if (hints.length) result = { ...result, openAnnotations: hints };
-        }
-      }
-      const change = b.changeId === undefined ? undefined : { changeId: b.changeId, expectedRevision: b.expectedRevision };
-      if (principal.kind === 'browser' && method === 'document.undo') requireThat(false, 'unavailable', 'Browser undo uses document.undoOwn; global undo is not a keyboard action.');
-      if (principal.kind === 'browser' && ['document.edit', 'document.undoOwn', 'document.revert', 'document.save', 'document.abandonSave'].includes(method)) requireThat(change, 'invalid', 'Browser document writes require changeId and expectedRevision.');
-      if (method === 'document.edit') result = await d.edit(b.documentId, b.expectedVersion, b.edits, b.undoGroup, principal.id, change);
-      if (method === 'document.undo') result = await d.undo(b.documentId, b.expectedVersion, principal.id, change);
-      if (method === 'document.undoOwn') result = await d.undoOwn(b.documentId, b.expectedVersion, principal.id, change!);
-      if (method === 'document.revert') result = await d.revert(b.documentId, b.expectedVersion, b.targetChangeId, principal.id, change!);
-      if (method === 'document.history') result = await d.history(b.documentId);
-      if (method === 'document.change.read') result = await d.readChange(b.documentId, b.targetChangeId);
-      if (method === 'document.save') result = await d.save(b.documentId, b.expectedVersion, b.expectedDiskDigest, principal.id, change, serverIO);
-      if (method === 'document.abandonSave') result = await d.abandonSave(b.documentId, b.expectedVersion, b.pendingRequestDigest, principal.id, change!);
-      if (!['document.read', 'document.open', 'document.history', 'document.change.read'].includes(method)) await this.emit(p, 'document.changed', b.documentId);
-      return result;
-    }
-    if (method === 'binding.activity.append' || method === 'binding.activity' && b.source === 'native') {
-      owners.need('agent');
-      const route = await routing.read();
-      requireThat(route?.taskId === b.taskId, 'scope', 'Native activity belongs to the configured task.');
-      const native = new (this.plugins.need('agent').NativeActivity)(p.root, p.id, this.config.agentNativeActivity);
-      if (method === 'binding.activity') {
-        const participants = await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), []);
-        requireThat(principal.id === 'operator' || route.participants.some((x: any) => participants.some(v => v.id === x.bindingId && v.principal === principal.id && v.attachment?.role === 'business')), 'scope', 'This principal cannot read the task native history.');
-        return native.read(b.query);
-      }
-      const registration = this.nativeAdapters.get(p.id + ':' + b.adapterId);
-      requireThat(registration && registration.adapterPrincipal === principal.id && registration.taskId === b.taskId, 'unauthorized', 'Only the registered native adapter may append these observations.');
-      const binding = (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).find(x => x.id === b.bindingId);
-      requireThat(binding?.principal === registration.principal && binding.externalSessionId === registration.externalSessionId && binding.attachment?.adapterRegistrationId === b.adapterId && route.participants.some((x: any) => x.bindingId === b.bindingId), 'scope', 'Native event binding/session/task association changed.');
-      requireThat(b.events.every((e: any) => e.kind !== 'artifact.ready' || e.output.policyRef === route.policyRef), 'condition', 'Output policy does not match the configured task.');
-      requireThat(binding.attachment.role === 'business' || b.events.every((e: any) => e.kind !== 'artifact.ready'), 'scope', 'Presentation observers cannot publish business artifacts.');
-      const result = await native.append(b);
-      if (await routing.feedbackInitialized()) for (const event of b.events) if (event.kind === 'tool.returned' && event.fetchId) await this.feedback(p, owners).returnedFetch(b.bindingId, event.fetchId, event.nativeToolUseId, event.at);
-      // A real artifact hint is the trigger. No model, timer or later polling
-      // call is required between owner validation and base composition.
-      for (const accepted of result.accepted) if (b.events.some((e: any) => e.sourceSeq === accepted.sourceSeq && e.kind === 'artifact.ready')) {
-        try { await this.observeNativeOutputLocked(p, accepted.eventId); }
-        catch (e) { /* Source receipt remains authoritative; explicit re-observation can reconcile presentation. */ }
-      }
-      await this.emit(p, 'binding.native.changed', b.taskId); return result;
-    }
-    if (method === 'binding.activity') return owners.need('agent').activity(principal.id);
-    if (method === 'binding.list') return owners.need('agent').bindings(principal.id);
-    if (method.startsWith('binding.')) {
-      if (b.attachment) {
-        const registration = this.nativeAdapters.get(p.id + ':' + b.attachment.adapterRegistrationId);
-        requireThat(registration?.principal === principal.id && registration.externalSessionId === b.externalSessionId && registration.taskId === b.attachment.taskId && b.attachment.role === (principal.profile === 'layered-presentation' ? 'presentation' : 'business') && canonical(registration.transportCapabilities) === canonical(b.attachment.transportCapabilities), 'scope', 'Attachment needs matching registered native evidence, role and capabilities.');
-      }
-      const result = await owners.need('agent').binding(method, principal.id, b.externalSessionId, b.attachment);
-      await this.emit(p, 'binding.changed', result.id); return result;
-    }
-    if (method.startsWith('feedback.')) {
-      requireThat(await routing.feedbackInitialized(), 'unavailable', 'Select feedback for this task before using it.');
-      const delivery = this.feedback(p, owners), route = await routing.read();
-      requireThat(route?.taskId === b.taskId, 'scope', 'Feedback belongs to another task.');
-      if (method === 'feedback.submit') {
-        requireThat(principal.kind === 'browser', 'unauthorized', 'Feedback submission uses the authenticated teacher tab.');
-        if (b.relatedDocumentId) await owners.need('documents').read(b.relatedDocumentId);
-        const result = await delivery.submit(b, principal.id, route); await this.emit(p, 'feedback.changed', b.submissionId); return result;
-      }
-      if (method === 'feedback.read') {
-        const result = await delivery.read(b, principal.id); await this.emit(p, 'feedback.changed', b.deliveryId); return result;
-      }
-      return delivery.status(b, principal.id, principal.id === 'operator');
-    }
-    if (method === 'context.create') {
-      const facts = b.run ? { run: await runContext(p, requests, principal, b.run.operationId) } : {};
-      const result = await owners.need('agent').createContext(b, principal.id, facts); await this.emit(p, 'context.changed', result.contextId, principal.id); return result;
-    }
-    if (method === 'context.read') {
-      if (await routing.feedbackInitialized()) {
-        const targetId = await this.feedback(p, owners).contextTarget(b.contextId);
-        if (targetId) {
-          const binding = (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).find(x => x.id === targetId);
-          requireThat(binding?.principal === principal.id, 'scope', 'This context belongs to the original business binding.');
-          throw new Fault('condition', 'Use feedback.read with the original delivery and fetch ID to retain its exact receipt.');
-        }
-      }
-      const result = await owners.need('agent').readContext(b.contextId, principal.id); await this.emit(p, 'context.changed', result.contextId, principal.id); if (result.principal !== principal.id) await this.emit(p, 'context.changed', result.contextId, result.principal); return result;
-    }
-    if (method === 'observation.snapshot') {
-      // Pin the resume point before gathering facts. Concurrent changes stay
-      // eligible for replay even when this request observes only part of them.
-      const log = await this.events(p);
-      const catalog = await capabilities.catalog(principal);
-      const fingerprint = catalogDigest(catalog);
-      const reuse = b.knownCatalogDigest === fingerprint;
-      const base = { cursor: log.cursor, catalogDigest: fingerprint };
-      if (reuse && b.activityAfter !== undefined && onlyReadActivity(log, b.activityAfter)) {
-        const activity = await this.projectActivity(p);
-        return { ...base, activity, agents: this.agentSummaries(p, activity), refresh: 'activity', ...(b.includeHost ? { host: await this.bridge.capability(p.root) } : {}) };
-      }
-      const interval = b.after === undefined ? null : changedParts(log, b.after, principal.id);
-      const selective = b.after === undefined ? b.parts !== undefined : reuse && !!interval;
-      const parts = new Set<string>([...b.parts ?? [], ...interval?.parts ?? []]);
-      const wants = (part: string) => !selective || parts.has(part);
-      const result: Record<string, unknown> = { ...base };
-      if (selective) Object.assign(result, { refresh: 'parts', changes: interval?.changes ?? [] });
-      else if (reuse && b.after === undefined) result.refresh = 'workspace';
-      if (selective ? parts.has('catalog') : !reuse || b.after !== undefined) result.catalog = catalog;
-      if (wants('project')) result.project = p;
-      if (wants('agents') || wants('activity')) {
-        const activity = await this.projectActivity(p);
-        if (wants('activity')) result.activity = activity;
-        if (wants('agents')) result.agents = this.agentSummaries(p, activity);
-      }
-      const issues: string[] = [];
-      if (wants('operations') || wants('observationIssues')) {
-        const runs = await requests.list(principal, issues);
-        if (wants('operations')) result.operations = runs.map(publicOperation);
-      }
-      if (wants('resources') || wants('observationIssues')) {
-        const resources = await owners.retainedResources(issues);
-        if (wants('resources')) result.resources = resources.map(publicResource);
-      }
-      if (wants('observationIssues') && (selective || issues.length)) result.observationIssues = [...new Set(issues)];
-      if (wants('documents')) result.documents = await owners.documentSummaries();
-      if (wants('compositions')) result.compositions = await workspace.compositions();
-      if (wants('feedback')) {
-        const configuration = await routing.feedbackConfiguration(), route = await routing.read();
-        result.feedback = configuration ? { taskId: route.taskId, compositionId: route.compositionId, taskVersion: route.version,
-          targetBindingId: route.feedbackOwnerBindingId, draftDocumentId: configuration.draftDocumentId, relatedDocumentId: configuration.relatedDocumentId } : null;
-      }
-      if (wants('presentation')) {
-        const route = await routing.read();
-        const presentation = new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility);
-        result.presentation = route ? { taskId: route.taskId, pending: (await presentation.state()).pending ?? null, witnesses: await presentation.witnesses() } : null;
-      }
-      if (wants('interactions')) result.interactions = await interactions.list(principal.id);
-      if (wants('taskMap')) result.taskMap = await new TaskMap(p, this.config.taskMap).read();
-      if (wants('annotations')) result.annotations = await owners.retainedAnnotations();
-      if (wants('previews')) result.previews = await owners.agent?.activePreviews() ?? [];
-      if (wants('contexts')) result.contexts = await owners.agent?.contextStates(principal.id) ?? [];
-      if (wants('conversations')) result.conversations = principal.id === localBrowserId ? await this.conversations.list(p) : [];
-      if (wants('selection')) result.selection = await readJson(path.join(await this.dataDir(p), 'selection.json'), null);
-      if (wants('bindings')) result.bindings = (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).filter(x => x.principal === principal.id);
-      if (wants('host')) result.host = await this.bridge.capability(p.root);
-      if (wants('limits')) result.limits = { ...serviceLimits, ...requestLimits, conversations:this.conversations.limits,evidence:{...evidenceExportLimits,...this.config.evidence}, documents: owners.documents?.limits ?? {}, r: this.plugins.optional('r') ? { ...this.plugins.need('r').executionLimits, ...this.config.r } : {}, resources: { ...owners.files?.limits, ...owners.tables?.limits, ...owners.charts?.limits }, ...Object.fromEntries(Object.entries(this.config).filter(([, v]) => typeof v === 'number')) };
-      return result;
-    }
-    throw new Fault('unavailable', 'This catalog operation has not been installed.', { operation: method });
+    return executeOperation(this.ports, { method, b: request.body, principal, contractRef });
   }
   private async openAnnotationHints(
     owners: ReturnType<Plugins['project']>,
