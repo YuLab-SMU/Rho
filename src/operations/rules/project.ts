@@ -8,7 +8,7 @@ export const project = {
   'project.entries': { handler: 'projectEntries', stage: 'project', agent: 'default', local: true, paired: true, operator: true,
     queue: 'project', effect: 'read', activity: true, events: [] },
   'project.graph.read': { handler: 'projectGraphRead', stage: 'project', agent: 'never', local: true, paired: false, operator: true,
-    queue: 'project', effect: 'read', activity: true, events: [] },
+    queue: 'compute', effect: 'read', activity: true, events: [] },
   'project.list': { handler: 'projectList', stage: 'service', agent: 'never', local: true, paired: true, operator: true,
     queue: 'service', effect: 'read', activity: true, events: [] },
   'project.open': { handler: 'projectOpen', stage: 'service', agent: 'never', local: true, paired: true, operator: true,

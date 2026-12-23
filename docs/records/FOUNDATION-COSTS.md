@@ -143,3 +143,43 @@ The third run still counted 98.3 MB of conversation writes, 380.7 MB of
 Notebook writes and 240 sync calls for the reads. The longest document read
 during a cold Graph request took 2,318 ms. These figures are the baseline
 for runtime and storage work. No project was migrated.
+
+## Operation rules and project workers
+
+The build checks 184 handlers against the protocol. The Agent, local browser
+and paired browser default grants were compared with all three saved lists.
+A separate change removed seven methods that always rejected Agents from
+the explicit grant choices. Existing request identities still go through the
+original receipt check. The typed service entry is retained for callers that
+instrument dispatch, including the MCP tests.
+
+Each opened project retains its plugin instances and services. Discovery
+reads each caller's route and bindings again. Changing providers, installing
+an extension, changing a runtime limit or restoring a workspace replaces the
+affected instance. The first visibility test exposed a stale limit after a
+configuration change. The corrected check and the other 25 focused tests passed.
+
+The service keeps at most two compute workers by default. A project stays
+on one worker so its parsed tables and graph are available on the next read.
+The service accepts up to 32 waiting reads. Set `maxComputeWorkers` and
+`maxComputeQueue` on the service to change those limits. A full queue
+refuses the new read. A worker exit fails its active read without replay.
+Restore invalidates observations in flight. The graph checks the project
+lease before publishing a ledger change and checks its inputs again before
+returning. The table reader verifies the requested resource version.
+
+Three runs on disposable copies measured the first graph read while two
+callers read documents every 10 ms. Both callers used the browser protocol.
+The table check requested ten rows from a new 5,200,012-byte CSV and then
+sorted it. A 5 ms timer sampled the main thread throughout both page reads.
+
+| Run | Graph | Longest same-project read | Longest other-project read | Largest timer gap |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 1,892 ms | 9 ms | 9 ms | 6 ms |
+| 2 | 1,914 ms | 9 ms | 9 ms | 6 ms |
+| 3 | 1,948 ms | 9 ms | 9 ms | 6 ms |
+
+These are local timings. The cost script records them alongside the byte and
+request budgets. The previous Linux CI job failed a package observation and
+two browser waits in the server panel. The same tests passed on this Mac.
+The Linux cause is still open.

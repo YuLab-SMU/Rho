@@ -13,7 +13,7 @@ import { loadProjectIgnoreMatcher, type ProjectIgnoreMatcher } from '../project-
 import { peekDocument } from '@rho-workspace/plugin-documents';
 
 import { commandHistory } from './command-history.js';
-import { confined } from '@rho-workspace/plugin-contracts';
+import { confined, Fault } from '@rho-workspace/plugin-contracts';
 import { ProjectPaths, readCapturedText } from '@rho-workspace/plugin-files';
 import { readKernelHistory } from '@rho-workspace/plugin-kernel';
 import { externalSessionId } from '@rho-workspace/plugin-agent/external-session';
@@ -84,6 +84,10 @@ export type GraphProjectRef = PathScope & {
 
 export interface LiveProjectPorts {
   currentEpoch?: () => boolean;
+  lease?: string;
+  agentEnabled?: boolean;
+  liveTurns?: () => Array<{ conversationId: string; turn: { id: string } }>;
+  liveCells?: () => Promise<any[]>;
   ownsProject?: () => boolean;
   observeOnly?: boolean;
   execution?: Partial<typeof import('./execution.js').executionLimits>;
@@ -611,6 +615,13 @@ export class WorkLayersService {
         entry.coldConvs = ownedConvs;
       }
     }
+    // The worker reads committed history itself. Overlay only a live turn,
+    // keeping the stat-cached cold records immutable.
+    for (const change of ports.liveTurns?.() ?? []) {
+      ownedConvs = ownedConvs.map(conversation => conversation.id !== change.conversationId ? conversation : {
+        ...conversation, turns: conversation.turns.map(turn => turn.id === change.turn.id ? change.turn : turn),
+      });
+    }
     // These indexes live for one project read. Use the Agent owner's
     // producer-qualified ID for native files, Harness and parent references.
     const continued = new Map<string, string>();
@@ -1134,6 +1145,23 @@ export class WorkLayersService {
       observationIssues.push('Claim history unconfirmed. Inputs changed during observation.');
     } else if (result) observationIssues.push(result);
     if (!current() && !observationIssues.length) observationIssues.push('Workspace changed during observation.');
+    if (ports.currentEpoch) {
+      const stable = await mapBounded(walkedFiles, WALK_STAT_CONCURRENCY, async f => {
+        const st = await fs.lstat(f.absPath).catch(() => null);
+        if (!st?.isFile() || st.size !== f.bytes || st.mtime.toISOString() !== f.modifiedAt ||
+          [st.dev, st.ino, st.ctimeMs].join(':') !== f.changeKey) return false;
+        const expected = contentHashMap.get(f.path);
+        if (!expected) return true;
+        const bytes = await fs.readFile(f.absPath).catch(() => null);
+        return !!bytes && createHash('sha256').update(bytes).digest('hex') === expected;
+      });
+      if (!stable.every(Boolean) || !await unchanged() ||
+          !ports.readConversations && (await statColdRhoConversations(project.root)).sig !== entry.coldConvStatSig) {
+        this.invalidate(project.id);
+        if (retries <= 0 || !current()) throw new Fault('conflict', 'Inputs changed during graph computation. Read again.');
+        return this.syncOnce(project, ports, retries - 1, canPublish);
+      }
+    }
     const postFingerprint = observationIssues.length ? contentSignature([fingerprint, observationIssues]) : fingerprint;
     const claimsRevisionSig = finalLayers.claims
       .map(c => `${c.id}:${c.substantiveAt ?? ''}:${(c.trace?.files ?? []).map(f => `${f.path}=${f.later || 'ok'}`).join(',')}`)

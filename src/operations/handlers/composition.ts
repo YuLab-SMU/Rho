@@ -1,10 +1,9 @@
 import path from 'node:path';
 import { readJson, requireThat } from '@rho-workspace/plugin-contracts';
 import { webRoot } from '../../web-assets.js';
-import { Presentation } from '../../presentation.js';
 import { type ServicePorts, type ProjectCall } from '../context.js';
 
-export async function observeView(this: ServicePorts, { method, principal, b, p, workspace, routing, capabilities }: ProjectCall) {
+export async function observeView(this: ServicePorts, { method, principal, b, routing, capabilities, presentation: displayOwner }: ProjectCall) {
   requireThat(
     principal.id === 'operator' || principal.kind === 'browser',
     'unauthorized',
@@ -22,7 +21,7 @@ export async function observeView(this: ServicePorts, { method, principal, b, p,
     'scope',
     'Visibility request belongs to another task or renderer.',
   );
-  const display = new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility);
+  const display = displayOwner;
   if (method === 'view.observations.read') return display.read(b, principal.id);
   if (b.evidence === 'dom-visible')
     requireThat(await capabilities.isAvailable('data.page'), 'unavailable', 'Visible table evidence needs the currently enabled Tables owner.');
@@ -31,7 +30,7 @@ export async function observeView(this: ServicePorts, { method, principal, b, p,
   return display.observe(b, principal.id, route);
 }
 
-export async function changeComposition(this: ServicePorts, { method, principal, b, p, workspace, routing }: ProjectCall) {
+export async function changeComposition(this: ServicePorts, { method, principal, b, p, workspace, routing, presentation: displayOwner }: ProjectCall) {
   if (method === 'composition.delete' && (await routing.read())?.compositionId === b.compositionId) {
     const retained = await workspace.read(b.compositionId);
     requireThat(
@@ -48,7 +47,7 @@ export async function changeComposition(this: ServicePorts, { method, principal,
   const route = await routing.read();
   if (route) {
     try {
-      result.witness = await new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility).captureLayout(
+      result.witness = await displayOwner.captureLayout(
         result,
         route,
       );

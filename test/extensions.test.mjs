@@ -169,7 +169,10 @@ test('service discovers plugins without starting sessions, preserves grants and 
   cleanup.push(() => service.close());
   const admin = new RhoClient({ url: service.url, token: service.adminToken });
   const project = await admin.call('project.open', { path: 'project' }), other = await admin.call('project.open', { path: 'other' });
+  const runtime = () => service.runtimes.get(service.state.projects.find(p => p.id === project.id));
+  const beforeInstall = runtime();
   const p = await admin.call('extension.install', { source });
+  assert.notEqual(runtime(), beforeInstall);
   const grant = path.join(root, 'agent.json');
   const connection = await service.agentConnection(project.id, 'plugin-test', grant, undefined, undefined, 'layered-business');
   assert.ok(connection.methods.length <= layeredGrantLimits.maxMethods);

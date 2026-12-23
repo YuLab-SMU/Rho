@@ -199,6 +199,8 @@ test('WP23-3: Gate G2 blocks on recent external Agent write & Gate G3 stashes di
   );
 
   // 4. Passing dirtyDocumentsPolicy: 'stash-and-reset' preserves the unsaved draft under .rho/rho/pre-restore/ and cleanly restores!
+  const runtime = () => service.runtimes.get(service.state.projects.find(p => p.id === dst.id));
+  const beforeRestore = runtime();
   const restored = await admin.call('workspace.restore', {
     projectId: dst.id,
     source: 'exports/v1',
@@ -206,6 +208,7 @@ test('WP23-3: Gate G2 blocks on recent external Agent write & Gate G3 stashes di
     dirtyDocumentsPolicy: 'stash-and-reset',
   });
   assert.equal(restored.phaseOrder, 'two-phase-aligned');
+  assert.notEqual(runtime(), beforeRestore);
   assert.equal(restored.stashedDocuments, 1);
   assert.ok(restored.preRestoreBackup?.startsWith('.rho/rho/pre-restore/'));
   assert.equal(restored.documents[0].state, 'available');

@@ -52,7 +52,7 @@ export interface WorkspaceRestoreContext {
   conversations: Conversations;
   hosts: RuntimeHosts;
   barrier: ProjectWriteBarrier;
-  workGraph: WorkLayersService;
+  workGraph: Pick<WorkLayersService, 'invalidate'>;
   visualLens?: VisualLensService;
   tornRestores: Map<string, RestoreJournalRecord>;
   isReadOnlyMethod: (method: string) => boolean;

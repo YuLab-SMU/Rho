@@ -200,7 +200,17 @@ export class Plugins {
     this.modules.charts?.validateComponentBindings(id, props, resources);
   }
   sourceFolders = new Map<string, import('./state.js').SourceFolder[]>();
-  project(root: string, id: string) { return new ProjectPlugins(this, root, id); }
+  private resident = new Map<string, ProjectPlugins>();
+  retain(root: string, id: string) {
+    const owners = new ProjectPlugins(this, root, id);
+    this.resident.set(id, owners);
+    return owners;
+  }
+  release(id: string) { this.resident.delete(id); }
+  project(root: string, id: string) {
+    const retained = this.resident.get(id);
+    return retained?.root === root ? retained : new ProjectPlugins(this, root, id);
+  }
 }
 export class ProjectPlugins {
   documents?: Documents; files?: Files; tables?: Tables; charts?: Charts; media?: Media; objects?: Objects; agent?: AgentContext; annotations?: Annotations;

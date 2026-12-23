@@ -1,7 +1,4 @@
-import { Discovery } from '../../discovery.js';
-import path from 'node:path';
-import { readJson, requireThat } from '@rho-workspace/plugin-contracts';
-import { Capabilities } from '../../capabilities.js';
+import { requireThat } from '@rho-workspace/plugin-contracts';
 import { localBrowserId } from '../../browser-access.js';
 import { readOperation } from '../../operation-request.js';
 import { type ServicePorts, type ProjectCall, type ServiceCall } from '../context.js';
@@ -19,15 +16,9 @@ export async function manageExtensions(this: ServicePorts, { method, principal, 
     : this.extensions.manage(b.pluginId, b.expectedDigest, b.action);
 }
 
-export async function callExtension(this: ServicePorts, { method, principal, b, contractRef, p, routing }: ProjectCall): Promise<unknown> {
+export async function callExtension(this: ServicePorts, { method, principal, b, contractRef, p }: ProjectCall): Promise<unknown> {
   if (contractRef) {
-    const reader = new Discovery(
-      this.plugins,
-      p,
-      principal,
-      await routing.read(),
-      await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), []),
-    );
+    const reader = await this.runtimes.get(p).discovery(principal);
     await reader.assertContract(method, contractRef);
   }
   if (method === 'extension.list') return this.extensions.list();
@@ -44,7 +35,7 @@ export async function callExtension(this: ServicePorts, { method, principal, b, 
         requireThat(!body?.projectId || body.projectId === p.id, 'scope', 'A plugin cannot delegate into another project.');
         const request = readOperation(target, { ...body, projectId: p.id });
         requireThat(request.ok, 'invalid', 'Plugin delegated an invalid Rho request.');
-        const capabilities = new Capabilities(this.plugins, p);
+        const capabilities = this.runtimes.get(p).capabilities;
         const status = (await capabilities.operationStatus(principal, await capabilities.state())).find((op) => op.method === target);
         requireThat(
           effect !== 'read' || (status?.effect ?? operationRule(target)?.effect) === 'read',

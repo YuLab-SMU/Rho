@@ -2,12 +2,11 @@ import path from 'node:path';
 import { readJson, requireThat } from '@rho-workspace/plugin-contracts';
 import { handleWorkspaceRestore } from '../../routes/workspace-restore.js';
 import { localBrowserId } from '../../browser-access.js';
-import { Presentation } from '../../presentation.js';
 import { type ServicePorts, type ProjectCall } from '../context.js';
 import { projectRemovalLimits } from '../limits.js';
 import { isReadOnlyApiMethod } from '../definitions.js';
 
-export async function presentation(this: ServicePorts, { method, principal, b, p, workspace, routing, capabilities }: ProjectCall) {
+export async function presentation(this: ServicePorts, { method, principal, b, p, routing, capabilities, presentation: displayOwner }: ProjectCall) {
   await capabilities.assertAvailable(method, principal);
   const route = await routing.read(),
     binding = (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).find((x) => x.id === route?.presenter?.bindingId);
@@ -20,7 +19,7 @@ export async function presentation(this: ServicePorts, { method, principal, b, p
     'scope',
     'This principal is not the assigned presenter for this task/layout.',
   );
-  const display = new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility);
+  const display = displayOwner;
   if (method === 'workspace.observe') return display.projection(b, route, principal.id);
   requireThat(b.presenterBindingId === binding.id, 'scope', 'Enhancement names another presentation binding.');
   const result = await display.enhance(b, route, principal.id);

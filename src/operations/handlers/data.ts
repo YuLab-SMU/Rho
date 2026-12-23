@@ -8,8 +8,9 @@ export async function mediaDescribe(this: ServicePorts, { b, owners }: ProjectCa
   return owners.need('media').describe(b.resource);
 }
 
-export async function dataPage(this: ServicePorts, { principal, b, owners }: ProjectCall) {
-  const page = await owners.need('tables').page(b.resource, b.offset, b.limit, b.sort, b.filter);
+export async function dataPage(this: ServicePorts, { principal, b, owners, p }: ProjectCall) {
+  owners.need('tables');
+  const page = await this.workGraph.table(p, 'page', b);
   if (principal.id.startsWith('agent:')) {
     const hints = await this.openAnnotationHints(owners, principal.id, { resource: b.resource, path: page.resource?.path });
     if (hints.length) return { ...page, openAnnotations: hints };
@@ -17,8 +18,9 @@ export async function dataPage(this: ServicePorts, { principal, b, owners }: Pro
   return page;
 }
 
-export async function dataPlot(this: ServicePorts, { b, owners }: ProjectCall) {
-  return owners.need('charts').plot(b.resource, b.x, b.y, b.maxPoints, b.keyColumn);
+export async function dataPlot(this: ServicePorts, { b, owners, p }: ProjectCall) {
+  owners.need('charts');
+  return this.workGraph.table(p, 'plot', b);
 }
 
 export async function dataCompare(this: ServicePorts, { b, p, owners }: ProjectCall) {

@@ -3,15 +3,13 @@ import { evidenceExportLimits } from '../../evidence-export.js';
 import path from 'node:path';
 import { publicResource, readJson } from '@rho-workspace/plugin-contracts';
 import { publicOperation, requestLimits } from '../../requests.js';
-import { TaskMap } from '../../task-map.js';
 import { localBrowserId } from '../../browser-access.js';
-import { Presentation } from '../../presentation.js';
 import { type ServicePorts, type ProjectCall } from '../context.js';
 import { serviceLimits } from '../limits.js';
 
 export async function observationSnapshot(
   this: ServicePorts,
-  { principal, b, p, owners, requests, workspace, interactions, routing, capabilities }: ProjectCall,
+  { principal, b, p, owners, requests, workspace, interactions, routing, capabilities, presentation: displayOwner, taskMap }: ProjectCall,
 ) {
   // Pin the resume point before gathering facts. Concurrent changes stay
   // eligible for replay even when this request observes only part of them.
@@ -72,13 +70,13 @@ export async function observationSnapshot(
   }
   if (wants('presentation')) {
     const route = await routing.read();
-    const presentation = new Presentation(p, workspace, this.config.presentationWitness, this.config.visibility);
+    const presentation = displayOwner;
     result.presentation = route
       ? { taskId: route.taskId, pending: (await presentation.state()).pending ?? null, witnesses: await presentation.witnesses() }
       : null;
   }
   if (wants('interactions')) result.interactions = await interactions.list(principal.id);
-  if (wants('taskMap')) result.taskMap = await new TaskMap(p, this.config.taskMap).read();
+  if (wants('taskMap')) result.taskMap = await taskMap.read();
   if (wants('annotations')) result.annotations = await owners.retainedAnnotations();
   if (wants('previews')) result.previews = (await owners.agent?.activePreviews()) ?? [];
   if (wants('contexts')) result.contexts = (await owners.agent?.contextStates(principal.id)) ?? [];
@@ -90,6 +88,7 @@ export async function observationSnapshot(
   if (wants('limits'))
     result.limits = {
       ...serviceLimits,
+      ...this.workGraph.pool.limits,
       ...requestLimits,
       conversations: this.conversations.limits,
       evidence: { ...evidenceExportLimits, ...this.config.evidence },

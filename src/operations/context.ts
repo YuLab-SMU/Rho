@@ -24,6 +24,8 @@ export interface ProjectCall extends ServiceCall {
   interactions: Interactions;
   routing: TaskRouting;
   capabilities: Capabilities;
+  taskMap: import('../task-map.js').TaskMap;
+  presentation: import('../presentation.js').Presentation;
   reader?: Discovery;
   selection?: Awaited<ReturnType<Capabilities['state']>>;
 }

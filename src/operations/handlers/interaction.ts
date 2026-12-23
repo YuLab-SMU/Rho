@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { atomicJson, now, requireThat } from '@rho-workspace/plugin-contracts';
+import { atomicJson, now } from '@rho-workspace/plugin-contracts';
 import { type ServicePorts, type ProjectCall } from '../context.js';
 
 export async function interactionSelectionRead(this: ServicePorts, { principal, b, interactions }: ProjectCall) {
@@ -13,13 +13,8 @@ export async function interactionSelectionSet(this: ServicePorts, { principal, b
 }
 
 export async function selectionSet(this: ServicePorts, { b, p, owners }: ProjectCall) {
-  const data = await owners.need('tables').rows(b.resource);
-  requireThat(data.entityKey, 'condition', 'Selection requires an explicit unique key and namespace.');
-  requireThat(
-    b.entities.every((id: string) => data.rows.some((r) => r[data.entityKey!] === id)),
-    'stale',
-    'One or more selected entities are absent from this resource version.',
-  );
+  owners.need('tables');
+  const data = await this.workGraph.table(p, 'selection', b);
   const selection = { resource: b.resource, entities: [...new Set(b.entities)], namespace: data.namespace, at: now() };
   await atomicJson(path.join(await this.dataDir(p), 'selection.json'), selection);
   await this.emit(p, 'selection.changed', b.resource.id);

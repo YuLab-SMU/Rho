@@ -829,6 +829,11 @@ export class Conversations {
     for (const key of [...this.drivers.keys()]) if (key.startsWith(projectId + '/')) await this.serial('driver-pool', () => this.retire(key)).catch(() => {});
   }
   // The messages being answered in a project now, by this service.
+  graphTurns(project: Project) {
+    return [...this.live.values()].filter(x => x.project.id === project.id).map(({ conversation, turn }) => ({
+      conversationId: conversation.id, turn: this.view(project, conversation, turn),
+    }));
+  }
   answering(projectId: string) { return [...this.live.values()].filter(l => l.project.id === projectId).map(l => ({ conversationId: l.conversation.id, turnId: l.turn.id })); }
   // Cold scan for orphaned Agent subprocesses that survived a prior service SIGKILL/restart
   // (state converged to 'unknown' or left 'running' on disk with a still-alive matching PID).

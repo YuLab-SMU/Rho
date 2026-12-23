@@ -10,7 +10,7 @@ export interface NotesAppendContext {
   project: Project;
   principal: Principal;
   owners: ReturnType<Plugins['project']>;
-  workGraph: WorkLayersService;
+  workGraph: Pick<WorkLayersService, 'invalidate'>;
   emit: (p: Project, type: string, subject: string) => Promise<void>;
 }
 

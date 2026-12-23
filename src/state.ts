@@ -83,7 +83,7 @@ export async function lease(directory: string, { recover = true } = {}) {
   return Object.assign(async () => {
     await handle.close().catch(() => {});
     if (owns()) await fs.rm(file, { force: true });
-  }, { owns });
+  }, { owns, nonce: identity.nonce });
 }
 
 const alive = (pid: number) => {
@@ -98,7 +98,7 @@ export class State {
   private folderSelections: FolderSelection[] = [];
   private releases: (() => Promise<void>)[] = [];
   private principalWrites: Promise<void> = Promise.resolve();
-  constructor(public root: string, public directory: string) {}
+  constructor(public root: string, public directory: string, private onAcquired?: (project: Project) => void) {}
   async init() {
     this.root = await fs.realpath(this.root);
     await fs.mkdir(this.directory, { recursive: true, mode: 0o700 });
@@ -444,6 +444,8 @@ export class State {
   }
   // Kernel calls can run outside the project queue. Share the first lease attempt
   // within this service, keeping the filesystem lock exclusive across services.
+  private leaseIdentities = new Map<string, string>();
+  leaseIdentity(id: string) { return this.hasProjectLease(id) ? this.leaseIdentities.get(id) : undefined; }
   private projectLeases = new Map<string, () => boolean>();
   hasProjectLease(id: string) { return this.projectLeases.get(id)?.() === true; }
   private acquired = new Map<string, Promise<void>>();
@@ -462,6 +464,7 @@ export class State {
     const directory = await stateDirectory(project.root, '.rho');
     const release = await lease(directory);
     this.projectLeases.set(project.id, release.owns);
+    this.leaseIdentities.set(project.id, release.nonce);
     this.releases.push(release);
     // Agents outside Rho look in .rho first and read its state files to find out how to work
     // here (every observed run did, one for two minutes). This note sends them to the commands.
@@ -474,6 +477,7 @@ export class State {
         await fs.writeFile(ignoreFile, '*\n').catch(() => {});
       }
     }
+    this.onAcquired?.(project);
   }
   // A listed project's record, to take it off the list. Its folder is not read, so a project
   // whose folder is gone from disk can still be removed.
@@ -501,6 +505,7 @@ export class State {
     await Promise.allSettled(this.acquired.values());
     for (const release of this.releases.splice(0).reverse()) await release();
     this.projectLeases.clear();
+    this.leaseIdentities.clear();
     this.acquired.clear();
   }
 }

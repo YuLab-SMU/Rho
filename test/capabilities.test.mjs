@@ -15,10 +15,14 @@ test('project configuration, operation authorization and shipped Skills are inde
     const a = await c.call('project.create', { name: 'a' });
     const b = await c.call('project.create', { name: 'b' });
     const call = (m, input = {}) => c.call(m, { projectId: a.id, ...input });
+    const runtime = () => s.runtimes.get(s.state.projects.find(p => p.id === a.id));
+    const original = runtime();
     const catalog = await call('capability.list');
+    assert.equal(original, runtime());
     assert.equal(catalog.plugins.find(p => p.id === 'documents').packagePresent, true);
     assert.equal(catalog.plugins.find(p => p.id === 'documents').uiRenderable, true);
     const cfg = await call('capability.configure', { expectedVersion: 0, changeId: 'documents-only', enabled: ['documents', 'agent'] });
+    assert.notEqual(runtime(), original);
     assert.equal(cfg.version, 1); assert.equal(cfg.receipt.author, 'operator');
     assert.deepEqual(await call('capability.configure', { expectedVersion: 0, changeId: 'documents-only', enabled: ['documents', 'agent'] }), cfg);
     await assert.rejects(call('capability.configure', { expectedVersion: 0, changeId: 'stale', enabled: [] }), e => e.error.kind === 'stale');

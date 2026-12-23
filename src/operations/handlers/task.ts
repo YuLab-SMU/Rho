@@ -1,6 +1,5 @@
 import path from 'node:path';
 import { readJson, requireThat } from '@rho-workspace/plugin-contracts';
-import { TaskMap } from '../../task-map.js';
 import { type ServicePorts, type ProjectCall } from '../context.js';
 
 export async function taskRoutingPut(this: ServicePorts, { principal, b, p, owners, routing, capabilities, selection }: ProjectCall) {
@@ -18,8 +17,8 @@ export async function taskRoutingPut(this: ServicePorts, { principal, b, p, owne
   return result;
 }
 
-export async function taskMap(this: ServicePorts, { method, principal, b, p }: ProjectCall) {
-  const map = new TaskMap(p, this.config.taskMap);
+export async function taskMap(this: ServicePorts, { method, principal, b, p, taskMap }: ProjectCall) {
+  const map = taskMap;
   if (method === 'task.map.read') return map.read();
   // The Agent declares what the task is; people answer for their own screen.
   if (method === 'task.map.declare')

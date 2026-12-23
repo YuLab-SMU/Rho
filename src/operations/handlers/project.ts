@@ -1,8 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
-import { confined, digest, Fault, requireThat } from '@rho-workspace/plugin-contracts';
+import { confined, Fault, requireThat } from '@rho-workspace/plugin-contracts';
 import { handleProjectDoctor, handleProjectEntries, handleProjectOpenFile } from '../../routes/project-inspection.js';
-import { Capabilities } from '../../capabilities.js';
 import { localBrowserId } from '../../browser-access.js';
 import { nativeFolderLimits } from '../../native-folders.js';
 import { homedir } from 'node:os';
@@ -204,6 +203,7 @@ export async function projectMembership(this: ServicePorts, { method, principal,
   this.visualLens.clearProject(p.id);
   return this.serial('projects', async () => {
     await this.state.remove(p, limits.kept);
+    this.runtimes.invalidate(p.id);
     this.plugins.sourceFolders.delete(p.id);
     // Pages showing it are told, so each returns to the list of projects.
     for (const s of this.subscribers)
@@ -264,21 +264,12 @@ export async function projectGraphRead(this: ServicePorts, { principal, b, p }: 
     'scope',
     'Project work graph projection is available to the person at this machine.',
   );
-  const projection = await this.workGraph.projection(p, this.graphPorts(p));
-  const { revision, claims, observationIssues, filesTruncated, truncatedDirs } = projection;
-  if (b.knownRevision === revision) return { revision, unchanged: true };
-  if (b.claimsOnly) return { revision, claimsOnly: true, claims, observationIssues, filesTruncated, truncatedDirs };
-  if (!b.knownTurns) return projection;
-  // No per-client server cache. Order also covers removals and insertions
-  // in the middle when another source joins the timeline.
-  const known = new Set(b.knownTurns);
-  const turnOrder = projection.turns.map((turn) => digest(JSON.stringify(turn)));
-  return { ...projection, turnOrder, turns: projection.turns.filter((_, i) => !known.has(turnOrder[i])) };
+  return this.workGraph.projection(p, this.graphPorts(p), b);
 }
 
 export async function projectWorkRead(this: ServicePorts, { principal, b, p, owners }: ProjectCall) {
   requireThat(principal.id === localBrowserId, 'scope', 'Project work is available to the person at this machine.');
-  const agent = (await new Capabilities(this.plugins, p).state()).enabled.includes('agent') ? this.plugins.optional('agent') : null;
+  const agent = (await this.runtimes.get(p).capabilities.state()).enabled.includes('agent') ? this.plugins.optional('agent') : null;
   let native: Awaited<ReturnType<NonNullable<typeof agent>['readAgentActivity']>> | null = null;
   if (agent) {
     const capability = await this.bridge.capability(p.root);
@@ -322,7 +313,7 @@ export async function projectTableSnapshot(this: ServicePorts, { principal, b, p
     'Select an available CSV or TSV file capture.',
   );
   const maximum = Math.min(files.limits.maxFileBytes, files.limits.maxCsvSnapshotBytes);
-  const declaration = this.plugins.need('tables').lexicalCsvDeclaration(data, relative, maximum);
+  const declaration = await this.workGraph.table(p, 'declaration', { resource: b.resource, relative, maximum });
   const result = await files.captureBytes(data, declaration, { kind: 'resource', resource: b.resource }, r.version);
   await this.emit(p, 'resource.changed', result.id);
   return result;

@@ -140,10 +140,10 @@ export async function preseedProjectContracts(
 // A projection of the existing selected descriptors and public contracts. No
 // second capability registry, persisted cache or invalidation daemon is created.
 export class Discovery {
-  constructor(public plugins: Plugins, public project: Project, public principal: Principal, public route: any, public bindings: any[]) {}
+  constructor(public plugins: Plugins, public project: Project, public principal: Principal, public route: any, public bindings: any[], private capabilities = new Capabilities(plugins, project)) {}
   role() { return this.principal.kind === 'browser' ? 'browser' : this.principal.profile === 'layered-presentation' ? 'presentation' : this.principal.methods.includes('binding.activity.append') ? 'adapter' : 'business'; }
   async snapshot() {
-    const capabilities = new Capabilities(this.plugins, this.project), state = await capabilities.state(), role = this.role();
+    const capabilities = this.capabilities, state = await capabilities.state(), role = this.role();
     const caller = this.bindings.find(b => b.principal === this.principal.id && b.attachment?.taskId === this.route?.taskId && b.attachment?.role === role);
     if (role === 'presentation') requireThat(caller && this.route?.presenter?.bindingId === caller.id, 'scope', 'Only the currently assigned presenter may observe its capability projection.');
     const authorizationRef = digest(canonical({ principal: this.principal.id, methods: [...this.principal.methods].sort(), profile: this.principal.profile ?? null, pluginFilter: this.principal.pluginFilter ?? null, project: this.project.id, configuration: state, route: this.route, callerBindingId: caller?.id ?? null }));

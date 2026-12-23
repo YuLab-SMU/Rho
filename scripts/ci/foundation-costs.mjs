@@ -12,6 +12,7 @@ import { RhoService } from '../../dist/server.js';
 import { RhoClient } from '../../dist/client.js';
 import { BrowserClient } from '../../dist/browser.js';
 import { standIn } from '../../test/support/stand-in.mjs';
+import { firstTablePage } from './table-cost.mjs';
 import { measureWrites, browserMeter, checkBudgets } from './foundation-metrics.mjs';
 
 const commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
@@ -233,6 +234,7 @@ try {
     try {
       const person = new BrowserClient({ url: service.url });
       await overview(service, person, browser);
+      results.table = await firstTablePage(new RhoClient({ url: service.url, token: service.adminToken }));
       for (const history of histories) await conversation(service, person, browser, history);
     } finally { await browser.close(); }
   } finally { await service.close(); }

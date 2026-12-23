@@ -1,3 +1,6 @@
+import { ComputeService } from './compute/service.js';
+import { computeLimits } from './compute/pool.js';
+import { ProjectRuntimes } from './project-runtime.js';
 import { grantedMethods, operationRule, operationRules } from './operations/definitions.js';
 import { executeOperation } from './operations/router.js';
 import { serviceLimits, projectRemovalLimits, layeredGrantLimits } from './operations/limits.js';
@@ -21,7 +24,7 @@ import { operations } from './protocol.js';
 import { CoreBridge } from './bridge.js';
 import { State, type Principal, type Project } from './state.js';
 import { requestLimits } from './requests.js';
-import { Workspace, workspaceLimits } from './workspace.js';
+import { workspaceLimits } from './workspace.js';
 import { listRestoreJournals, type RestoreJournalRecord } from './restore-guard.js';
 import { ProjectWriteBarrier } from './project-write-barrier.js';
 import { handleProjectEntries } from './routes/project-inspection.js';
@@ -29,19 +32,18 @@ import { noteBranchLimits } from './routes/note-branches.js';
 import { agentAccess, isLegacyDefault } from './agent-access.js';
 import { interactionLimits } from './interactions.js';
 import { taskMapLimits } from './task-map.js';
-import { analysisRunSkillDeclaration, Capabilities, workGraphSkill } from './capabilities.js';
+import { analysisRunSkillDeclaration, workGraphSkill } from './capabilities.js';
 import { studioLayoutSkill } from './studio-layout-skill.js';
 import { skillFileName } from './skill-registry.js';
 import { BrowserAccess, browserLimits, localBrowserId, localBrowserPrincipal } from './browser-access.js';
 import { connectLimits } from './agent-connect.js';
 import { NativeFolderPicker, nativeFolderLimits } from './native-folders.js';
 import { serveWeb, servePageFrame, pageFramePath, extensionFramePath, installedWebEntries } from './web-assets.js';
-import { Presentation, presentationWitnessLimits, visibilityLimits } from './presentation.js';
+import { presentationWitnessLimits, visibilityLimits } from './presentation.js';
 import { presentationSchemas } from './presentation-contracts.js';
 import { isNativeTime } from './native-time.js';
 import { readOperation, type OperationRequest } from './operation-request.js';
 import { isRhoMethod } from './contract-runtime.js';
-import { TaskRouting } from './task-routing.js';
 import { seedExampleProject, type ExampleSeed } from './example-project.js';
 import type { nativeActivityLimits, agentDeliveryLimits } from '@rho-workspace/plugin-agent';
 import { ownerContracts } from './contracts/owners.generated.js';
@@ -51,7 +53,7 @@ import { fileURLToPath } from 'node:url';
 import { describeLimits } from './file-describer.js';
 import { externalSessionId } from '@rho-workspace/plugin-agent/external-session';
 import { sessionProducer } from './session-identity.js';
-import { WorkLayersService, readColdManagedOperations } from './graph/service.js';
+import { readColdManagedOperations } from './graph/service.js';
 import { createProjectGraphPorts } from './graph/ports.js';
 import { RuntimeHosts } from './runtime-hosts.js';
 import { checkServiceBuildFreshness, processBuildStamp } from './build-stamp.js';
@@ -69,7 +71,7 @@ export interface NativeAdapterRegistration {
   externalSessionId: string; transportCapabilities: Record<string, unknown>;
   proof: { kind: 'claude-code-init'; sessionId: string; clientVersion: string };
 }
-export interface ServiceConfig extends Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; executionSupport?: Partial<typeof import('./graph/execution.js').executionLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
+export interface ServiceConfig extends Partial<typeof computeLimits>, Partial<typeof serviceLimits>, Partial<typeof requestLimits>, PluginConfig { keepSessions?: boolean; ephemeralState?: boolean; processRegistry?: ServiceProcessRegistry; projectRemoval?: Partial<typeof projectRemovalLimits>; root: string; stateDir: string; extensions?: Partial<typeof extensionLimits>; coreBinary?: string; rscript: string; python?: string; terminalShell?: string; ssh?: string; hoploom?: string; serverctl?: string; port?: number; nativeFolders?: Partial<typeof nativeFolderLimits>; workspace?: Partial<typeof workspaceLimits>; interactions?: Partial<typeof interactionLimits>; taskMap?: Partial<typeof taskMapLimits>; noteBranches?: Partial<typeof noteBranchLimits>; executionSupport?: Partial<typeof import('./graph/execution.js').executionLimits>; browser?: Partial<typeof browserLimits>; webRoot?: string; example?: boolean; agentNativeActivity?: Partial<typeof nativeActivityLimits>; presentationWitness?: Partial<typeof presentationWitnessLimits>; visibility?: Partial<typeof visibilityLimits>; agentDelivery?: Partial<typeof agentDeliveryLimits>; deliveryTransportTimeoutMs?: number; claude?: string; agentBackend?: ConversationConfig['backend']; claudeAcp?: ConversationConfig['claudeAcp']; acpCommand?: ConversationConfig['acpCommand']; codex?: string; codexAcp?: ConversationConfig['codexAcp']; conversations?: Partial<typeof conversationLimits>; describe?: Partial<typeof describeLimits>; modelsDev?: { url?: string; maxBytes?: number; timeoutMs?: number; refreshMs?: number; retryMs?: number }; evidence?: Partial<typeof evidenceExportLimits>; connect?: Partial<typeof connectLimits> }
 const ajv = new Ajv({ allErrors: true, strict: false, allowUnionTypes: true });
 // The same timestamp check every published contract uses; an unknown format would be skipped silently.
 ajv.addFormat('date-time', { type: 'string', validate: isNativeTime });
@@ -125,7 +127,7 @@ export class RhoService {
   // Conversations the local person starts here; Rho holds their input and runs Claude Code.
   conversations: Conversations;
   private hosts: RuntimeHosts;
-  workGraph = new WorkLayersService({ onFilesChanged: projectId => this.filesChanged(projectId) });
+  readonly workGraph: ComputeService;
   private filesChanged(projectId: string) {
     if (this.closing || ![...this.subscribers].some(s => s.projectId === projectId)) return;
     void this.serial(projectId, async () => {
@@ -144,8 +146,8 @@ export class RhoService {
   async configureFeedback(projectId: string, options: { draftPath?: string; relatedDocumentId?: string | null } = {}) {
     const project = await this.state.project(projectId, this.state.principals.find(p => p.id === 'operator')!);
     return this.serial(projectId, async () => {
-      requireThat(await new Capabilities(this.plugins, project).isAvailable('feedback.submit'), 'unavailable', 'Select the feedback owners before enabling this entry.');
-      const routing = new TaskRouting(project), delivery = this.feedback(project), owners = this.plugins.project(project.root, project.id);
+      requireThat(await this.runtimes.get(project).capabilities.isAvailable('feedback.submit'), 'unavailable', 'Select the feedback owners before enabling this entry.');
+      const routing = this.runtimes.get(project).routing, delivery = this.feedback(project), owners = this.plugins.project(project.root, project.id);
       requireThat(await routing.read(), 'condition', 'Assign the original task first.');
       const draftPath = options.draftPath ?? 'feedback.md';
       requireThat(!draftPath.split(/[\\/]/).some(part => ['.rho', '.git'].includes(part)), 'scope', 'Feedback drafts use an ordinary project document.');
@@ -167,8 +169,8 @@ export class RhoService {
   }
   private async feedbackProject(projectId: string) {
     const project = await this.state.project(projectId, this.state.principals.find(p => p.id === 'operator')!);
-    requireThat(await new TaskRouting(project).feedbackInitialized(), 'unavailable', 'This task has no selected feedback entry.');
-    requireThat(await new Capabilities(this.plugins, project).isAvailable('feedback.read'), 'unavailable', 'Original feedback owners are unavailable.');
+    requireThat(await this.runtimes.get(project).routing.feedbackInitialized(), 'unavailable', 'This task has no selected feedback entry.');
+    requireThat(await this.runtimes.get(project).capabilities.isAvailable('feedback.read'), 'unavailable', 'Original feedback owners are unavailable.');
     return project;
   }
   async acceptFeedback(envelope: any) {
@@ -188,7 +190,7 @@ export class RhoService {
     requireThat(original, 'condition', 'Original feedback has no complete delivery envelope.');
     const registered = this.nativeAdapters.get(projectId + ':' + original.adapterRegistrationId);
     if (!registered || registered.externalSessionId !== original.externalSessionId) return { action: 'blocked', state: 'unknown', reason: 'original-adapter-unavailable' };
-    const prepared = await this.serial(projectId, async () => this.feedback(project).prepareAttempt(submissionId, await new TaskRouting(project).read()));
+    const prepared = await this.serial(projectId, async () => this.feedback(project).prepareAttempt(submissionId, await this.runtimes.get(project).routing.read()));
     const adapter = this.nativeAdapters.get(projectId + ':' + prepared.envelope.adapterRegistrationId);
     if (!adapter || adapter.externalSessionId !== prepared.envelope.externalSessionId) return { action: prepared.action, state: 'unknown', reason: 'original-adapter-unavailable' };
     const transport = this.feedbackTransports.get(projectId + ':' + adapter.registrationId) ?? { accept: (e: any) => this.acceptFeedback(e), lookup: (e: any) => this.lookupFeedback(e) };
@@ -208,10 +210,10 @@ export class RhoService {
     requireThat(ajv.validate(presentationSchemas.BasicPolicy, policy), 'invalid', 'Choose the complete selected basic presentation policy.');
     const project = await this.state.project(projectId, this.state.principals.find(p => p.id === 'operator')!);
     return this.serial(projectId, async () => {
-      const owners = this.plugins.project(project.root, project.id), capabilities = new Capabilities(this.plugins, project);
+      const { capabilities } = this.runtimes.get(project);
       requireThat(await capabilities.isAvailable('data.page'), 'unavailable', 'Basic presentation needs the selected Tables owner.');
-      const route = await new TaskRouting(project).read();
-      const display = new Presentation(project, new Workspace(project, owners, this.config.workspace, {}, this.extensions), this.config.presentationWitness, this.config.visibility);
+      const route = await this.runtimes.get(project).routing.read();
+      const display = this.runtimes.get(project).base.presentation;
       if (!(await display.state()).policy) {
         const history = await new (this.plugins.need('agent').NativeActivity)(project.root, project.id, this.config.agentNativeActivity).read({ after: 0, cursor: null, limit: 1, maxBytes: 65536 });
         requireThat(history.cursor === 0, 'condition', 'Initial presentation setup must precede native observations; missing prior display state requires reconciliation, never resetting first facts.');
@@ -242,9 +244,9 @@ export class RhoService {
       const projectId = project.id;
       const owners = this.plugins.project(project.root, project.id);
       owners.need('agent');
-      const route = await new TaskRouting(project, this.config.capabilityLimits?.maxReceipts, this.config.maxRetainedMetadataBytes).read();
+      const route = await this.runtimes.get(project).routing.read();
       requireThat(route, 'condition', 'Choose a native task before consuming its output.');
-      const capabilities = new Capabilities(this.plugins, project), selected = await capabilities.state();
+      const capabilities = this.runtimes.get(project).capabilities, selected = await capabilities.state();
       requireThat(await capabilities.isAvailable('binding.activity', selected) && await capabilities.isAvailable('resource.register', selected) && await capabilities.isAvailable('data.page', selected), 'unavailable', 'Selected output owners are unavailable; activity remains retained.');
       const native = new (this.plugins.need('agent').NativeActivity)(project.root, project.id, this.config.agentNativeActivity);
       let cursor = null, record: any;
@@ -254,7 +256,7 @@ export class RhoService {
       } while (!record && cursor);
       requireThat(record?.event.kind === 'artifact.ready' && route.participants.some((x: any) => x.bindingId === record.bindingId && x.role === 'business'), 'stale', 'Original artifact-ready observation is unavailable; do not rediscover or rerun its producer.');
       const output = record.event.output, facts: any = { source: { eventId, cursor: record.cursor, bindingId: record.bindingId, nativeToolUseId: record.event.nativeToolUseId }, registration: null, validation: { state: 'not-checked' }, resource: null };
-      const display = new Presentation(project, new Workspace(project, owners, this.config.workspace, {}, this.extensions), this.config.presentationWitness, this.config.visibility);
+      const display = this.runtimes.get(project).base.presentation;
       const sourceEvent = { adapterId: record.adapterId, adapterEpoch: record.adapterEpoch, sourceSeq: record.event.sourceSeq };
       const historical = output.policyRef !== route.policyRef;
       try {
@@ -278,7 +280,7 @@ export class RhoService {
         if (selectedPolicy) {
           try {
             requireThat(canonical(selectedPolicy.candidateDeclaration) === canonical(output.declaration), 'condition', 'Output differs from the selected basic presentation policy.');
-            const current = await new Workspace(project, owners, this.config.workspace, {}, this.extensions).read(route.compositionId).catch((e: any) => { if (e.code === 'ENOENT') return null; throw e; });
+            const current = await this.runtimes.get(project).base.workspace.read(route.compositionId).catch((e: any) => { if (e.code === 'ENOENT') return null; throw e; });
             facts.presentation = await display.ensureBasic({ projectId, taskId: route.taskId, sourceEvent, configurationId: selectedPolicy.policyId, policyRef: output.policyRef, candidate: facts.resource, expectedVersion: current?.version ?? 0 }, route);
             await this.emit(project, 'composition.changed', route.compositionId);
           } catch (e) {
@@ -295,7 +297,8 @@ export class RhoService {
     }
     this.extensions = new Extensions(path.join(config.stateDir, 'plugins'), config.extensions);
     this.plugins = new Plugins(config);
-    this.state = new State(config.root, config.stateDir);
+    this.workGraph = new ComputeService(config, projectId => this.filesChanged(projectId));
+    this.state = new State(config.root, config.stateDir, p => this.runtimes.get(p));
     this.bridge = new CoreBridge(config.coreBinary, config.rscript, event => {
       if (!this.config.processRegistry) return;
       if (event.action === 'unregister') return void this.config.processRegistry.unregister(event.pid).catch(() => {});
@@ -332,7 +335,7 @@ export class RhoService {
       // start/send already holds the service's project serializer while this
       // observation is frozen, before the conversation is recorded or launched.
       uiContext: (project, location, limits) => captureUiContext(project, location,
-        id => new Workspace(project, this.plugins.project(project.root, project.id), this.config.workspace, {}, this.extensions).read(id), limits,
+        id => this.runtimes.get(project).base.workspace.read(id), limits,
         this.plugins.optional('figures') ? (ref, selectionId, rows) => this.hosts.figuresFor(project).brief(ref, selectionId, rows) : undefined),
       context: async (project, id) => {
         const context = await this.plugins.project(project.root, project.id).need('agent').peekContext(id);
@@ -435,7 +438,7 @@ export class RhoService {
           ...(hasAnyManagedOps ? ['action.lookup', 'action.observe', 'resource.list'] : []),
         ];
         if (!targetMethods.length) return {};
-        const routing = new TaskRouting(project, this.config.capabilityLimits?.maxReceipts, this.config.maxRetainedMetadataBytes);
+        const routing = this.runtimes.get(project).routing;
         const route = await routing.read().catch(() => null);
         const bindings = await readJson<any[]>(path.join(await this.dataDir(project), 'bindings.json'), []).catch(() => []);
         return preseedProjectContracts(
@@ -585,7 +588,7 @@ export class RhoService {
         if (!isDefault) continue;
         const project = projects.find(p => p.id === principal.projectId);
         if (!project || !await fs.stat(project.root).then(s => s.isDirectory(), () => false)) continue;
-        const desired = this.defaultLayeredBusinessMethods(await new Capabilities(this.plugins, project).availableMethods());
+        const desired = this.defaultLayeredBusinessMethods(await this.runtimes.get(project).capabilities.availableMethods());
         const samePrincipal = canonical([...principal.methods].sort()) === canonical([...desired].sort()) && principal.defaultGrant === true;
         const sameFile = Array.isArray(connection.methods) && canonical([...connection.methods].sort()) === canonical([...desired].sort());
         if (!samePrincipal) await this.state.updatePrincipal(principal.id, { methods: desired, defaultGrant: true });
@@ -597,7 +600,7 @@ export class RhoService {
     requireThat(profile === undefined || ['layered-business', 'layered-presentation'].includes(profile), 'invalid', 'Choose an explicitly supported layered profile.');
     const project = await this.state.project(projectId, this.state.principals.find(p => p.id === 'operator')!);
     this.plugins.need('agent');
-    const available = await new Capabilities(this.plugins, project).availableMethods();
+    const available = await this.runtimes.get(project).capabilities.availableMethods();
     const presentation = ['binding.open', 'capability.index', 'capability.resolve', 'workspace.observe', 'workspace.enhance'];
     const selected = methods ?? (profile === 'layered-presentation' ? presentation : this.defaultLayeredBusinessMethods(available));
     requireThat(profile !== 'layered-presentation' || selected.every(m => presentation.includes(m)), 'scope', 'The selected role cannot receive broader methods.');
@@ -779,7 +782,7 @@ export class RhoService {
           let cursor = null, known = false;
           do { const page = await native.read({ after: 0, cursor, limit: 100, maxBytes: 65536 }); known = page.entries.some((e: any) => e.bindingId === binding.id && e.event.kind === 'tool.requested' && e.event.nativeToolUseId === body.nativeToolUseId); cursor = page.next; } while (!known && cursor);
           requireThat(known, 'condition', 'Hook boundary has no retained original native tool request.');
-          return delivery.next(binding.id, body.externalSessionId, body.nativeToolUseId, await new TaskRouting(project).read());
+          return delivery.next(binding.id, body.externalSessionId, body.nativeToolUseId, await this.runtimes.get(project).routing.read());
         });
         if (mode !== 'feedback.pending') await this.emit(project, 'feedback.changed', adapter.taskId);
         this.json(res, 200, { apiVersion: '2.0', ok: true, value }); return;
@@ -816,6 +819,7 @@ export class RhoService {
       let arrivalEpoch = projectId ? this.barrier.epoch(projectId) : 0;
       if (isRestore) {
         arrivalEpoch = this.barrier.beginRestore(projectId);
+        this.workGraph.invalidate(projectId);
       } else if (projectId && !readOnly) {
         this.barrier.assertWritable(projectId);
       }
@@ -833,13 +837,13 @@ export class RhoService {
         } else if (projectId && rule.queue === 'direct') {
           // High-frequency local browser viewport heartbeat: bypass project lock and avoid activity noise.
           value = await this.dispatch(request, principal, contractRef);
-        } else if (projectId && rule.queue === 'owner') {
+        } else if (projectId && (rule.queue === 'owner' || rule.queue === 'compute')) {
           // A cell may run for minutes and a run may wait for it; visual.read / capture.export open
           // loopback reads on the same project. Keeping them outside the project lock avoids deadlock,
           // while tracking non-readonly dispatches in `barrier.trackInFlight` lets workspace.restore
           // drain or reject concurrent writers mechanically.
           const runOperation = () => this.dispatch(request, principal, contractRef);
-          try { value = readOnly ? await runOperation() : await this.barrier.trackInFlight(projectId, runOperation); }
+          try { value = readOnly && rule.queue !== 'compute' ? await runOperation() : await this.barrier.trackInFlight(projectId, runOperation); }
           catch (e) { await this.serial(projectId, () => this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage')); throw e; }
           const result = value;
           await this.serial(projectId, () => this.recordActivity(principal, method, body, result));
@@ -959,6 +963,14 @@ export class RhoService {
       principals: this.state.principals,
       visualLens: this.visualLens,
     });
+    ports.lease = this.state.leaseIdentity(p.id);
+    ports.agentEnabled = !!this.plugins.optional('agent');
+    ports.liveTurns = () => this.conversations.graphTurns(p);
+    ports.liveCells = async () => {
+      const kernel = this.hosts.existingKernel(p.id);
+      // A damaged cold index is reported by the worker as an incomplete observation.
+      return kernel ? kernel.retainedCells().then(({ cells }) => cells.filter(c => ['queued', 'running'].includes(c.state))).catch(() => []) : [];
+    };
     ports.currentEpoch = () => !this.barrier.isRestoring(p.id) && this.barrier.epoch(p.id) === epoch;
     ports.ownsProject = () => ports.currentEpoch!() && this.state.hasProjectLease(p.id);
     ports.observeOnly = !!principal && principal.id !== 'operator' && principal.id !== localBrowserId &&
@@ -968,10 +980,12 @@ export class RhoService {
   // The router receives explicit ports. It rechecks the principal at the
   // point of use even when the operation has waited in a queue.
   private readonly ports = this.operationPorts();
+  readonly runtimes: ProjectRuntimes = new ProjectRuntimes(this.ports);
   private operationPorts() {
     const host = this;
     return {
       validators,
+      get runtimes(): ProjectRuntimes { return host.runtimes; },
       agentConnection: this.agentConnection.bind(this),
       agentSessions: this.agentSessions.bind(this),
       agentSummaries: this.agentSummaries.bind(this),
@@ -1082,6 +1096,9 @@ export class RhoService {
     // Once closed the project's state is released; a change noted late (a page's debounce) is
     // not written after it, where it would race whoever removes or reopens the project next.
     if (this.closed) return;
+    if (type === 'capability.changed' || type === 'project.sources.changed') this.workGraph.invalidate(p.id);
+    if (type === 'capability.changed' || type === 'workspace.restored' || type === 'project.sources.changed')
+      this.runtimes.invalidate(p.id);
     let event: any;
     try {
       const retained = await this.events(p); event = { cursor: ++retained.cursor, type, subject, projectId: p.id, at: now(), ...(principal ? { principal } : {}) };
@@ -1170,6 +1187,7 @@ export class RhoService {
     this.closed = true;
     let reports: Awaited<ReturnType<CoreBridge['close']>> = [];
     await cleanup.attempt(async () => { reports = await this.bridge.close(); });
+    this.runtimes.clear();
     await cleanup.attempt(() => this.state.close());
     cleanup.check();
     return reports;

@@ -38,7 +38,7 @@ export interface OperationRule extends Pick<OperationDeclaration, 'effect'> {
   local: boolean;
   paired: boolean;
   operator: boolean;
-  queue: 'service' | 'project' | 'owner' | 'direct';
+  queue: 'service' | 'project' | 'owner' | 'compute' | 'direct';
   activity: boolean;
   events: readonly string[];
 }
