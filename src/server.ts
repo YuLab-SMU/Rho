@@ -827,18 +827,18 @@ export class RhoService {
           // edits interleave, recheck access each time and stop on disconnect.
           value = await walkProjectFiles(folder => this.serial(projectId, async () => {
             requireThat(!res.destroyed, 'unavailable', 'The browser stopped reading the file list.');
-            return await this.execute({ method: 'project.entries', body: { projectId, ...(folder ? { path: folder } : {}) } },
+            return await this.dispatch({ method: 'project.entries', body: { projectId, ...(folder ? { path: folder } : {}) } },
               principal, contractRef) as Awaited<ReturnType<typeof handleProjectEntries>>;
           }));
         } else if (projectId && rule.queue === 'direct') {
           // High-frequency local browser viewport heartbeat: bypass project lock and avoid activity noise.
-          value = await this.execute(request, principal, contractRef);
+          value = await this.dispatch(request, principal, contractRef);
         } else if (projectId && rule.queue === 'owner') {
           // A cell may run for minutes and a run may wait for it; visual.read / capture.export open
           // loopback reads on the same project. Keeping them outside the project lock avoids deadlock,
           // while tracking non-readonly dispatches in `barrier.trackInFlight` lets workspace.restore
           // drain or reject concurrent writers mechanically.
-          const runOperation = () => this.execute(request, principal, contractRef);
+          const runOperation = () => this.dispatch(request, principal, contractRef);
           try { value = readOnly ? await runOperation() : await this.barrier.trackInFlight(projectId, runOperation); }
           catch (e) { await this.serial(projectId, () => this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage')); throw e; }
           const result = value;
@@ -847,13 +847,13 @@ export class RhoService {
           value = await this.serial(projectId, async () => {
             if (!readOnly && !isRestore) this.barrier.assertWritable(projectId, arrivalEpoch);
             try {
-              const result = await this.execute(request, principal, contractRef);
+              const result = await this.dispatch(request, principal, contractRef);
               await this.recordActivity(principal, method, body, result); return result;
             } catch (e) {
               await this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage'); throw e;
             }
           });
-        } else value = await this.execute(request, principal, contractRef);
+        } else value = await this.dispatch(request, principal, contractRef);
       } finally {
         if (isRestore) this.barrier.endRestore(projectId);
       }
@@ -982,7 +982,7 @@ export class RhoService {
       get config() { return host.config; },
       get conversations() { return host.conversations; },
       dataDir: this.dataDir.bind(this),
-      execute: this.execute.bind(this),
+      execute: (request: OperationRequest, principal: Principal) => this.dispatch(request, principal),
       emit: this.emit.bind(this),
       events: this.events.bind(this),
       get extensions() { return host.extensions; },
@@ -1007,7 +1007,7 @@ export class RhoService {
       get workGraph() { return host.workGraph; },
     };
   }
-  private execute(request: OperationRequest, principal: Principal, contractRef?: string): Promise<unknown> {
+  async dispatch(request: OperationRequest, principal: Principal, contractRef?: string): Promise<unknown> {
     const { method } = request;
     requireThat(this.state.principals.some(current => current.id === principal.id && current.tokenHash === principal.tokenHash && current.methods.includes(method) && (!current.expiresAt || Date.parse(current.expiresAt) > Date.now())), 'unauthorized', 'Session authorization expired or was revoked before this operation.');
     return executeOperation(this.ports, { method, b: request.body, principal, contractRef });
