@@ -954,8 +954,8 @@
     "session.grant": {
       "summary": "session.grant",
       "path": "operations/session.grant.json",
-      "bytes": 5599,
-      "sha256": "06b687ea70aefe705fbf877246bc12a11343100285765bc2987eab89a723d6ac"
+      "bytes": 5374,
+      "sha256": "a117916fe6da762d8a828afcd694340a60a9baaa58d45107cf39c20b82e6c5a5"
     },
     "session.instructions": {
       "summary": "Person at this machine or operator only: read a prompt for the person's own MCP client to connect itself to this existing project. Returns local launcher paths, never credential contents. Reading or copying grants no access, edits no client configuration and starts no runtime.",

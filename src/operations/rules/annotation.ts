@@ -1,7 +1,7 @@
 export const annotation = {
   'annotation.create': { handler: 'annotations', stage: 'available', agent: 'default', local: true, paired: true, operator: true,
     queue: 'project', effect: 'metadata', activity: true, events: ['annotation.changed'] },
-  'annotation.decide': { handler: 'annotations', stage: 'available', agent: 'explicit', local: true, paired: true, operator: true,
+  'annotation.decide': { handler: 'annotations', stage: 'available', agent: 'never', local: true, paired: true, operator: true,
     queue: 'project', effect: 'metadata', activity: true, events: ['annotation.changed'] },
   'annotation.delete': { handler: 'annotations', stage: 'available', agent: 'default', local: true, paired: true, operator: true,
     queue: 'project', effect: 'metadata', activity: true, events: ['annotation.changed'] },

@@ -59,13 +59,20 @@ test('unclassified methods are closed and the grant schema matches issuance', as
   const allowed = Object.keys(operations).filter(m => agentAccess(m) !== 'never').sort();
   assert.deepEqual(operations['session.grant'].properties.methods.items.enum, allowed);
   assert.deepEqual(allowed.filter(m => agentAccess(m) === 'explicit'), [
-    'agent.activity.capture', 'agent.activity.outputs', 'agent.activity.read', 'annotation.decide', 'binding.activity.append',
-    'evidence.export', 'evidence.preview', 'feedback.submit', 'notes.merge', 'protocol.describe', 'requirements.prepare',
-    'task.map.respond', 'view.observations.read', 'view.observe', 'workspace.enhance', 'workspace.observe', 'workspace.restore'
+    'agent.activity.capture', 'agent.activity.outputs', 'agent.activity.read', 'binding.activity.append',
+    'notes.merge', 'protocol.describe', 'requirements.prepare',
+    'workspace.enhance', 'workspace.observe', 'workspace.restore'
   ]);
   const old = expected.agent.filter(m => !['annotation.delete', 'annotation.update', 'graph.digest', 'notes.append', 'notes.branches',
     'notes.propose', 'project.paths', 'skill.list', 'skill.read', 'visual.read', 'workspace.preview.clear', 'workspace.preview.set'].includes(m));
   assert.equal(isLegacyDefault(old.reverse()), true);
   assert.equal(isLegacyDefault(old.filter(m => m !== 'kernel.run')), false);
   assert.equal(isLegacyDefault(expected.agent.filter(m => m !== 'document.save')), false);
+});
+
+test('person-only operations are refused at grant issuance, including an explicit grant', async t => {
+  const { service, projectId } = await fixture(t);
+  for (const method of ['annotation.decide', 'task.map.respond', 'view.observe', 'view.observations.read', 'feedback.submit', 'evidence.preview', 'evidence.export']) {
+    await assert.rejects(service.agentConnection(projectId, 'attempt', path.join(service.config.root, 'unused'), [method]), error => error.kind === 'invalid');
+  }
 });

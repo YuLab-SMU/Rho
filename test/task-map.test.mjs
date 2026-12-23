@@ -15,7 +15,7 @@ async function fixture(taskMap = {}) {
   const operator = new RhoClient({ url: service.url, token: service.adminToken });
   const p = await operator.call('project.create', { name: 'p' });
   const file = path.join(root, 'agent.json');
-  await service.agentConnection(p.id, 'agent', file, ['task.map.read', 'task.map.declare', 'task.map.present', 'task.map.respond']);
+  await service.agentConnection(p.id, 'agent', file, ['task.map.read', 'task.map.declare', 'task.map.present']);
   const agent = await RhoClient.fromFile(file);
   const { code } = await operator.call('session.browser.pair', {});
   const grant = (await (await fetch(service.url + '/api/browser/pair', { method: 'POST', headers: { 'content-type': 'application/json', origin: service.url }, body: JSON.stringify({ code }) })).json()).value;
