@@ -8,6 +8,54 @@ import { RhoService } from '../dist/server.js';
 import { CheckedClient } from './checked-client.mjs';
 import { launchCaptureBrowser } from '../dist/capture/browser.js';
 
+test('Studio keeps More tools open until selection and exposes clickable conversation steps', async t => {
+  const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-studio-steps-')));
+  const service = new RhoService({ root, stateDir: path.join(root, 'state'), example: true, coreBinary: '/missing', rscript: '/missing' });
+  let browser;
+  try {
+    try { ({ browser } = await launchCaptureBrowser('auto')); }
+    catch { return t.skip('No local Chromium/Chrome binary available'); }
+    await service.start();
+    const client = new CheckedClient({ url: service.url, token: service.adminToken });
+    const [project] = await client.call('project.list', {});
+    const page = await browser.newPage({ viewport: { width: 1440, height: 870 } });
+    page.setDefaultTimeout(10000);
+    await page.goto(service.url + '/#project=' + project.id + '&page=studio&workspace=workspace&panel=none');
+    await page.getByText('Views', { exact: true }).first().click();
+    await page.locator('.topbar-open-pop .page-add-kind button').first().click();
+    await page.locator('.shell-tab-add').first().click();
+    const menu = page.locator('.add-into');
+    const more = menu.getByRole('button', { name: /More tools/ });
+    await more.click();
+    await expect(more).toHaveAttribute('aria-expanded', 'true');
+    await more.press('Space');
+    await expect(more).toHaveAttribute('aria-expanded', 'false');
+    await more.press('Enter');
+    await menu.getByText('Sessions', { exact: true }).click();
+    await expect(menu).toBeHidden();
+
+    await page.locator('.nav-session').first().click();
+    const chip = page.locator('.steps-chip > summary');
+    await chip.click();
+    const parts = page.getByRole('list', { name: 'Parts of this conversation' });
+    await parts.getByRole('listitem').first().click({ trial: true });
+    await page.keyboard.press('Escape');
+    await expect(parts).toBeHidden();
+    await page.locator('.agent-toggle[aria-expanded=true]').click();
+    await page.setViewportSize({ width: 320, height: 820 });
+    await chip.press('Enter');
+    await expect(parts).toBeInViewport({ ratio: 1 });
+    // An open <details> can still have every item clipped by its parent.
+    await parts.getByRole('listitem').first().click();
+    await expect(parts).toBeHidden();
+    await expect(page.locator('.side-tl-now')).toBeEnabled();
+  } finally {
+    await browser?.close();
+    await service.close({ stopSessions: true });
+    await fs.rm(root, { recursive: true, force: true, maxRetries: 5 });
+  }
+});
+
 test('Views scrolls once and Files opens the original text of tables beyond the preview limit', async t => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-table-text-')));
   const service = new RhoService({ root, stateDir: path.join(root, 'state'), example: false, coreBinary: '/missing', rscript: '/missing' });

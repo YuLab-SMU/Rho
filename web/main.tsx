@@ -1487,7 +1487,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                 label="Open a view in Studio"
                 className="topbar-open-pop"
                 onClose={refocus => { setTopbarMenuOpen(false); if (refocus) topbarOpenBtnRef.current?.focus({ preventScroll: true }); }}
-                onClick={e => { const btn = (e.target as HTMLElement).closest('button'); if (btn && !btn.classList.contains('page-add-more-toggle')) setTopbarMenuOpen(false); }}
+                onClick={e => { if ((e.target as HTMLElement).closest('button')) setTopbarMenuOpen(false); }}
               >
                 <div className="topbar-open-head"><span>Open in Studio</span><button className="text-button" onClick={() => { setTopbarMenuOpen(false); newWorkspace(); }}><Icon name="plus" size={13} />New workspace</button></div>
                 {addMenu(undefined, sharedWorkspace())}
@@ -1596,7 +1596,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                         label="Open a view in this companion window"
                         className="topbar-open-pop"
                         onClose={refocus => { setCompanionMenuOpen(false); if (refocus) companionOpenBtnRef.current?.focus({ preventScroll: true }); }}
-                        onClick={e => { const btn = (e.target as HTMLElement).closest('button'); if (btn && !btn.classList.contains('page-add-more-toggle')) setCompanionMenuOpen(false); }}
+                        onClick={e => { if ((e.target as HTMLElement).closest('button')) setCompanionMenuOpen(false); }}
                       >
                         <div className="topbar-open-head"><span>Open in companion window</span></div>
                         {addMenu(undefined, sharedWorkspace())}

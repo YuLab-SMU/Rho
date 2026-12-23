@@ -301,7 +301,7 @@ div.nav-files-note > .nav-more { display: block; margin: 4px 0 0 -8px; }
 .studio-title > span:not(.pulse-dot):not(.studio-title-mark) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-title > svg { flex: none; color: var(--color-accent); }
 /* The title and steps balance cleanly on the left so neither crushes the other. */
-.studio-bar > .steps-slot { flex: 0 1 auto; min-width: 0; max-width: 100%; overflow: hidden; }
+.studio-bar > .steps-slot { flex: 0 1 auto; min-width: 0; max-width: 100%; }
 .studio-bar > :is(.studio-title, .steps-slot):not(:has(+ .steps-slot)) { margin-right: auto; }
 .follow-toggle { flex: none; min-height: 32px; padding: 4px 12px; border-radius: 999px; font-size: 12.5px; gap: 7px; }
 .follow-toggle.on { border-color: var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent-strong); }

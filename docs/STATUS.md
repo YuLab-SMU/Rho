@@ -4,6 +4,8 @@ Updated 2026-12-23.
 
 ## Current focus
 
+- **[Studio menus on Windows](records/STUDIO-DISCLOSURES.md)**. The tab strip’s **More tools** now stays open until a choice is made. **Answered** exposes clickable conversation steps, including when the title bar wraps. All 15 focused checks passed locally. The published 0.5.35 package still has both defects.
+
 - **[0.5.35 release](https://github.com/YuLab-SMU/Rho/actions/runs/51349384576)**. Tag `v0.5.35` promoted the [tested archive](https://github.com/YuLab-SMU/Rho/actions/runs/51342263049) from `a76f1d4a` to npm with [provenance](https://search.sigstore.dev/?logIndex=4567069829). Six empty-cache installations passed on four platforms, including Node 22, 24 and 26 on Linux x64. Installing R timed out on one runner. The retry passed with the same bytes. The local suites passed 1,139 tests with 16 platform skips. This patch retains the 0.5.34 project format.
 
 - **[Core packages by platform](RELEASE.md#core-packages-by-platform)**. [CI](https://github.com/YuLab-SMU/Rho/actions/runs/51351447950) passed. The [first publication](https://github.com/YuLab-SMU/Rho/actions/runs/51352104810) delivered four Core 0.5.35 packages. [Registry installs](records/FOUNDATION-COSTS.md#core-packages-from-0535) with a private application downloaded 17.36–17.91 MB per target. Public Rho 0.5.35 retains its 23.75 MB offline archive. npm confirmed all four GitHub publisher settings on December 23. Each needs a successful trusted publication within two days to remain valid.

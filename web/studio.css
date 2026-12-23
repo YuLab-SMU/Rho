@@ -35,6 +35,12 @@
 .steps-round, .steps-count { flex: none; color: var(--color-meta); font-variant-numeric: tabular-nums; }
 .steps-pop { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; width: min(440px, 86vw); max-height: min(70vh, 560px); overflow: auto; padding: 8px; border: 1px solid var(--color-hairline); border-radius: 10px; background: var(--color-surface); box-shadow: 0 12px 32px rgb(20 30 26 / 14%); }
 .steps-pop section + section { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--color-divider); }
+/* When the chip wraps toward the left, anchor its list to the whole bar. */
+@container (max-width: 580px) {
+  .studio-bar { position: relative; }
+  .steps-chip { position: static; }
+  .steps-pop { top: 100%; right: 8px; width: min(440px, calc(100% - 16px)); }
+}
 .steps-asked { margin: 2px 6px 6px; color: var(--color-meta); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .steps-part { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 0 8px; width: 100%; min-height: 0; padding: 6px; border: 0; border-radius: 6px; background: transparent; text-align: left; font-weight: 400; }
 .steps-part:hover { background: var(--color-hover); }

@@ -44,7 +44,11 @@ export function PageAdd({ sources, notebook, sessions = 'unavailable', variables
       <Icon name="prompt" size={17} /><span><strong>{commands === 'present' ? 'New terminal' : 'Terminal'}</strong><small>{commands === 'present' ? 'Another shell in the project folder' : 'Your shell in the project folder, and the commands the Agent ran'}</small></span>
     </button>}
     {toolCount > 0 && onSessionView && <div className="page-add-more">
-      <button type="button" className="page-add-more-toggle" aria-expanded={moreOpen} onClick={() => setMoreOpen(open => !open)}>
+      <button type="button" className="page-add-more-toggle" aria-expanded={moreOpen} onClick={event => {
+        // This expands the picker. Only a choice should reach the enclosing menu's close handler.
+        event.stopPropagation();
+        setMoreOpen(open => !open);
+      }}>
         <Icon name="chevron" size={13} stroke={2} />
         <span>More tools</span>
         <small>{toolCount}</small>
