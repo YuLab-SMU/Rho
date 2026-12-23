@@ -94,8 +94,7 @@ jobs:
     if: ${{ !cancelled() && needs.verify.result == 'success' && github.event_name == 'push' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # NPM_TOKEN is a repository secret that only this job names. The environment records each
-    # publication as a deployment; at the user's choice it has no required reviewer.
+    # The npm trusted publisher binds this repository, workflow and environment.
     environment: npm
     permissions:
       actions: read
@@ -103,16 +102,17 @@ jobs:
       id-token: write
     steps:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with: { node-version: '22.22.3', registry-url: 'https://registry.npmjs.org', package-manager-cache: false }
+        with: { node-version: '24.15.0', package-manager-cache: false }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: candidate, path: candidate, run-id: '${{ needs.verify.outputs.run }}', github-token: '${{ github.token }}' }
       - name: Publish
         working-directory: candidate
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
+          unset NODE_AUTH_TOKEN NPM_TOKEN
+          test -n "$ACTIONS_ID_TOKEN_REQUEST_URL"
+          npm --version
           sha256sum -c SHA256SUMS
-          npm publish "./${{ needs.verify.outputs.tarball }}" --access public --provenance --tag "${{ needs.verify.outputs.dist-tag }}"
+          npm publish "./${{ needs.verify.outputs.tarball }}" --registry=https://registry.npmjs.org/ --ignore-scripts --access public --provenance --tag "${{ needs.verify.outputs.dist-tag }}"
       - name: Record the publication
         working-directory: candidate
         run: |

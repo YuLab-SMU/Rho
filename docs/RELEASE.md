@@ -192,6 +192,8 @@ commit (macOS arm64; static musl Linux x64 and arm64; MSVC Windows x64), reusing
 has already built, and runs Rho's suite on macOS arm64, Linux x64 and Windows x64.
 From 0.5.36, the `candidate` artifact contains the application with four exact
 optional dependencies. The separate `offline` artifact retains all four binaries.
+Version bumps and changes to the release workflow or packaging checks on `main`
+trigger six installations across four platforms, including Node 22, 24 and 26 on Linux x64.
 Each platform runs `scripts/ci/ci-install-check.mjs` with an empty npm cache,
 checks its public Core package and starts the launcher with the shipped project.
 It then runs recovery and ordinary-project acceptance. The composition names the
@@ -206,16 +208,18 @@ documentation-only commit, or past GitHub's artifact retention) does it run CI f
 [`release-check.mjs`](../scripts/ci/release-check.mjs) verifies the digest, that run and commit, the four
 installation reports, the name and the tag's version. It checks the packaged manifest against the
 sidecar and downloads every public Core archive again to verify its integrity and binary digest.
-Missing or different bytes stop publication. Then `npm publish --provenance` runs with the
-repository secret `NPM_TOKEN`. The separate Core job uses GitHub OIDC exclusively.
+Missing or different bytes stop publication. Both publication jobs use GitHub OIDC
+and run `npm publish --provenance` on the checked archives with scripts disabled.
 Build and test jobs receive no publication credential. The
-[Harness adapter](DEEPSEEK-HARNESS.md#plugin-settings-and-updates) used it for its first
-version and now uses npm Trusted Publishing. A prerelease goes to the `next` dist-tag.
+[Harness adapter](DEEPSEEK-HARNESS.md#plugin-settings-and-updates) also uses npm Trusted
+Publishing. A prerelease goes to the `next` dist-tag.
 Stable versions go to `latest`, as does the first version of a new package.
 The GitHub environment `npm` records each publication as a deployment. It has no required
-reviewer. A manual run on `main` with the default `core=off` rehearses the application release. The npm
-organization `rho-workspace` and a token that can publish there without a one-time password must
-exist before the first tag. `@rho-workspace/rho@0.5.2` and `0.5.3` were published this way on
+reviewer. A manual run on `main` with the default `core=off` rehearses the application release.
+Before tagging, check that `npm trust list @rho-workspace/rho` names `YuLab-SMU/Rho`,
+`release.yml` and the `npm` environment with permission to publish. The application and
+each [Core package](#core-packages-by-platform) have independent bindings.
+Earlier releases used a repository token. `@rho-workspace/rho@0.5.2` and `0.5.3` were published on
 2026-11-02, and `0.5.4` on 2026-11-05, with provenance ([CI episode](records/CI-EPISODE.md#publication)).
 Since July 2026 npm scans a version before serving it, so a release is installable only when the
 registry serves it: 0.5.4 appeared 55 minutes after `npm publish` returned.

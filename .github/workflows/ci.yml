@@ -4,9 +4,9 @@
 # pack preflight, browser/Chrome and unit suites + platform matrix) and Windows (platform-sensitive
 # suites + schtasks), and run macOS (Test darwin-arm64 + launchctl) whenever platform/lifecycle/pin
 # files change, on full/release runs, or when force_darwin=true. Figure describers run when
-# components.json changes. Full runs (automatic on a package.json version bump on main,
+# components.json changes. Full runs (automatic on version bumps or release pipeline changes on main,
 # workflow_dispatch with full=true, or workflow_call from release.yml) always pack one candidate
-# for all four platforms, require Test darwin-arm64 + hermetic offline install on its single
+# for all four platforms, require Test darwin-arm64 + a fresh registry Core install on its single
 # macos-15 VM (avoiding multi-VM macOS runner queue starvation), and skip redundant figure
 # describers when the pinned immutable Rho-plugins commit already passed all 3 OS describers on
 # main (override with force_describers=true). A v* tag publishes that candidate without building
@@ -54,7 +54,7 @@ on:
   workflow_dispatch:
     inputs:
       full:
-        description: 'Run full release matrix (pack and 6-platform offline install)'
+        description: 'Pack the application and run six installations across four platforms'
         required: false
         default: true
         type: boolean
@@ -71,7 +71,7 @@ on:
   workflow_call:
     inputs:
       full:
-        description: 'Run full release matrix (pack and 6-platform offline install)'
+        description: 'Pack the application and run six installations across four platforms'
         required: false
         default: true
         type: boolean
@@ -144,6 +144,9 @@ jobs:
           fi
 
           if [ "$FULL" = "true" ]; then
+            pack="true"
+          elif [ "$EVENT_NAME" = "push" ] && grep -Eq '^(\.github/workflows/release\.yml|scripts/ci/(ci-install-check|pack-local|platform-candidates|platform-install-check|release-check)\.mjs)$' <<< "$changed"; then
+            echo "Release pipeline changed. Checking a new candidate on all four platforms."
             pack="true"
           elif [ "$EVENT_NAME" = "push" ] && [ -n "$PUSH_BEFORE" ] && [ "$PUSH_BEFORE" != "0000000000000000000000000000000000000000" ]; then
             curr_version="$(node -p 'require("./Rho/package.json").version')"
@@ -415,8 +418,8 @@ jobs:
           if [ "$RUNNER_OS" = Windows ] && [ -d /c/rtools45/usr/bin ]; then echo '--- with Rtools first on PATH'; PATH="/c/rtools45/usr/bin:$PATH" probe; fi
 
   # Single-VM macOS job: runs platform tests, Plugins terminal/Agent checks, foundation episode
-  # (launchctl), and—when pack=true—reuses the already-installed R runtime to run the hermetic
-  # offline candidate installation check in /tmp with an isolated empty npm cache. This cuts
+  # (launchctl), and—when pack=true—reuses the already-installed R runtime to run the
+  # candidate installation check in /tmp with an isolated empty npm cache. This cuts
   # macos-15 VM demand from 3 -> 1 on routine Rho releases and avoids 15-minute runner queue timeouts.
   test-darwin:
     name: Test darwin-arm64
@@ -492,7 +495,7 @@ jobs:
           name: foundation-darwin-arm64-reports
           path: Rho/work/foundation-episode/*.json
           if-no-files-found: ignore
-      - name: Download candidate for offline install check
+      - name: Download candidate for installation
         if: ${{ needs.scope.outputs.pack == 'true' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: candidate, path: '${{ runner.temp }}/candidate' }

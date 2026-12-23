@@ -4,6 +4,8 @@ Updated 2026-12-23.
 
 ## Current focus
 
+- **[Application publishing](RELEASE.md#ci-and-npm-publication)**. The npm owner verified all five GitHub publisher bindings for `YuLab-SMU/Rho`, `release.yml` and the `npm` environment. Both jobs use OIDC. All four Core release tests passed. The [first slim candidate](https://github.com/YuLab-SMU/Rho/actions/runs/51360142600) passed the five Linux and Windows installations. The workflow change triggers a fresh matrix including macOS before tagging.
+
 - **[Studio menus on Windows](records/STUDIO-DISCLOSURES.md)**. The tab strip’s **More tools** now stays open until a choice is made. **Answered** exposes clickable conversation steps, including when the title bar wraps. All 15 focused checks passed locally. The published 0.5.35 package still has both defects.
 
 - **[Core 0.5.36](https://github.com/YuLab-SMU/Rho/actions/runs/51357686755)**. GitHub OIDC published all four packages with provenance from `d9caec86`, using Core `19b7ed7`. All four [registry downloads](records/FOUNDATION-COSTS.md#core-0536-on-npm) passed integrity and installation checks. The Studio merge superseded the earlier source CI run. The [application candidate](RELEASE.md#core-packages-by-platform) for 0.5.36 selects one exact platform dependency. CI keeps a separate offline archive.
