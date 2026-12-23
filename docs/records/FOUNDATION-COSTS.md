@@ -19,6 +19,24 @@ for each platform from an empty cache. Only macOS arm64 ran natively
 on this machine. The other three checks verified npm selection and
 binary digests.
 
+### Checking the 0.5.37 packages
+
+The [source checks](https://github.com/YuLab-SMU/Rho/actions/runs/51403017821)
+passed on the same commit after retries. A hosted Mac was unavailable
+on the first attempt. On macOS 26 arm64, [all 13 figure checks](https://github.com/YuLab-SMU/Rho/actions/runs/51403017821/job/158838559220)
+ran with Plugins `04a9a79`. Linux and Windows passed too. On Windows,
+the artifact test process had exited with code 1 and a later Console test
+process timed out after printing its results. Both passed on retry.
+Locally, a private npm prefix kept the checkout's launcher checks separate
+from the developer's links. The two suites passed 1,150 tests with 16 skips.
+
+The [Core release](https://github.com/YuLab-SMU/Rho/actions/runs/51411331480)
+used GitHub OIDC. All four npm archives matched the local files byte for
+byte. We verified the signatures and provenance against that workflow and
+commit. Once Linux arm64 appeared on npm, each of the four platform targets
+installed only its matching Core from an empty cache. These checks used a
+private application manifest before we selected version 0.5.37 for Rho.
+
 ### Keeping an image and its description together
 
 One macOS run recorded the digest of an empty file for a 34-byte PNG.

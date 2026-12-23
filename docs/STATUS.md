@@ -4,9 +4,11 @@ Updated 2026-12-23.
 
 ## Current focus
 
+- **[Rho 0.5.37 candidate](records/FOUNDATION-COSTS.md#checking-the-0537-packages)**. The [macOS arm64 job](https://github.com/YuLab-SMU/Rho/actions/runs/51403017821/job/158838559220) passed all 13 figure checks on Plugins `04a9a79`. All four [Core 0.5.37 packages](https://github.com/YuLab-SMU/Rho/actions/runs/51411331480) passed npm signature and installation checks. The slim application selects the matching package at install time.
+
 - **[Image descriptions](records/FOUNDATION-COSTS.md#keeping-an-image-and-its-description-together)**. If the image changes during model lookup, the next observation reads the file again. The regression covers truncation and an equal-length replacement.
 
-- **[Development screen check](records/FOUNDATION-COSTS.md#running-the-screen-check-from-source)**. The POSIX development link now starts `rho-screen-check` directly. Chrome checked the running project list at desktop and phone widths. Four local Core 0.5.37 installation checks selected one archive each. The application stays at 0.5.36 until all four Core packages are available from npm.
+- **[Development screen check](records/FOUNDATION-COSTS.md#running-the-screen-check-from-source)**. The POSIX development link now starts `rho-screen-check` directly. Chrome checked the running project list at desktop and phone widths.
 
 - **[Project storage cleanup](records/FOUNDATION-COSTS.md#one-record-store-per-open-project)**. A disconnected store now stops conversation, request and Notebook writes. Kernel 0.5.34 in Plugins `04a9a79` keeps standalone recovery separate. The shared contracts now load in Chrome without reading Node platform flags. On macOS, retrying requests saved by five npm versions preserved identities and wrote each output once. The last storage cleanup is in source after 0.5.36.
 
