@@ -74,8 +74,16 @@ esac
   const agent = new RhoClient(await service.agentConnection(projectId, 'worker', path.join(root, 'worker.json'), ['kernel.place.set', 'kernel.run']));
   const place = { placeId: 'lab', destination: 'lab', folder: root, via: 'ssh' };
   await assert.rejects(agent.call('kernel.place.set', { projectId, place: { ...place, slurm: null } }), /chooses Slurm/);
-  await page.getByRole('tab', { name: 'Servers' }).click();
-  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  // The second caller's refusal inserts the activity bar above the narrow tabs.
+  // Check the browser received it before pressing a tab that moves with the bar.
+  const activity = page.getByRole('region', { name: 'Active Agents in Studio' });
+  await activity.getByText('1 refused', { exact: true }).waitFor();
+  const servers = page.getByRole('tab', { name: 'Servers' });
+  await servers.click();
+  await page.getByRole('tab', { name: 'Servers', selected: true }).waitFor();
+  const research = page.locator('.sv-place').filter({ has: page.getByText('Research', { exact: true }) });
+  await research.getByRole('button', { name: 'Edit', exact: true }).click();
+  assert.equal(await servers.getAttribute('aria-selected'), 'true');
   await page.getByLabel('New R and Python sessions').selectOption('slurm');
   const partition = page.getByLabel('Partition');
   await partition.fill('bad input');

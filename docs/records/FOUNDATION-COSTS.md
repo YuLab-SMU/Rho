@@ -132,6 +132,27 @@ downloaded the original PDF bytes and reported no console errors.
 The component tests also checked cancellation, an unused URL and an
 already loaded image.
 
+### Saving a split
+
+The [Linux job](https://github.com/YuLab-SMU/Rho/actions/runs/51333270278/job/158585763715)
+passed the media switch and the [Windows job](https://github.com/YuLab-SMU/Rho/actions/runs/51333270278/job/158585763739)
+passed the platform tests. On the same source, a local suite exposed
+two other timing problems.
+
+- The [Studio check](../../test/studio-follow.test.mjs) saw two panes
+  after saving a split and three after returning to it. The controls
+  reflected the new layout one render before the panes did. The
+  conversation now renders both from the same merged layout. The test
+  checks the first render and both selected files after replay.
+- On a 390-pixel screen, refusing an Agent request inserted an activity
+  bar above Servers. Holding the pointer down across this update moved
+  the tab from y=97 to y=139 and the click missed. The [session
+  test](../../test/session-resources.test.mjs) now checks the refusal
+  before clicking and verifies which tab and server opened. The bar
+  still takes space when it appears.
+
+Both paths passed three times in succession on local Chrome.
+
 ## SQLite projects in 0.5.34
 
 The [0.5.33 CI run](https://github.com/YuLab-SMU/Rho/actions/runs/51290183518)

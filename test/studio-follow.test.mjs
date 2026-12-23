@@ -281,8 +281,25 @@ test('Graph follows text before files exist and Studio keeps a selected table as
     const studio = page.getByRole('button', { name: 'Studio layout', exact: true });
     await studio.click();
     await tabs.getByRole('tab', { name: 'export-11.tsv' }).click({ button: 'right' });
+    // The first render with a saved arrangement must already show its split.
+    // A later locator read can miss a frame that still uses the old panes.
+    const useTabs = page.getByRole('button', { name: 'Use tabs', exact: true });
+    const split = await useTabs.evaluateHandle(button => {
+      const count = () => document.querySelectorAll('.shell-pane').length;
+      const sample = { before: count(), saved: 0 };
+      const observer = new MutationObserver(() => {
+        if (button.isConnected) return;
+        observer.disconnect();
+        sample.saved = count();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+      return sample;
+    });
     await page.getByRole('menuitem', { name: 'Split right', exact: true }).click({ timeout: 5000 });
-    await expect(page.getByRole('button', { name: 'Use tabs', exact: true })).toHaveCount(0);
+    await expect(useTabs).toHaveCount(0);
+    const sample = await split.jsonValue();
+    assert.equal(sample.saved, sample.before + 1, 'the saved split and its panes should appear together');
+    await split.dispose();
     const panes = await page.locator('.shell-pane').count();
     assert.ok(panes > 1);
     await pick.selectOption({ label: 'results/export-8.tsv' });

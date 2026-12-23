@@ -10,7 +10,9 @@ Updated 2026-12-23.
 
 - **[Host checks](records/FOUNDATION-COSTS.md#storage-on-other-hosts)**. Three Linux guest power cuts and a full ext4 disk preserved 60 acknowledged changes. SMB preflight left both folders unchanged. Two Syncthing instances transferred a stopped backup and the restored copy retained the draft. Windows CI passed the external file lock test. Physical power loss and hot folder synchronization have no safety guarantee.
 
-- **[Switching media](records/FOUNDATION-COSTS.md#switching-media)**. [CI on 8f142360](https://github.com/YuLab-SMU/Rho/actions/runs/51329942797) passed on Windows. Linux Chrome lost an image during navigation. Plugins `042fa14` keeps the address valid until the browser finishes reading the image. The rapid switch passed on macOS and Linux.
+- **[Switching media](records/FOUNDATION-COSTS.md#switching-media)**. Plugins `042fa14` keeps the address valid until the browser finishes reading the image. The rapid switch passed locally and the [Linux and Windows jobs on e005cb57](https://github.com/YuLab-SMU/Rho/actions/runs/51333270278) passed.
+
+- **[Studio layout](records/FOUNDATION-COSTS.md#saving-a-split)**. A conversation now shows the saved split and its panes in the same render. The narrow-screen test checks an Agent's refused call before editing the saved server. Both browser paths passed three consecutive runs.
 
 - **[Read and write costs](records/FOUNDATION-COSTS.md#cost-on-the-development-mac)**. Long history used 200,527 browser bytes and 527,176 WAL bytes for the same reply. Sixty reads needed 41 requests and no request-thread file syncs. The longest document read during a cold graph build was 11 ms. [Record access](records/FOUNDATION-COSTS.md#waiting-for-a-writer) allows ordinary reads to proceed during an unrelated staged edit. Acknowledgements and artifact registration retain their write checks.
 
