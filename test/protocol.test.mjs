@@ -132,19 +132,19 @@ test('the journal publishes every literal event name used by its producers', asy
     }
   }
   const emitted = new Set();
-  for (const file of ['server.ts', 'runtime-hosts.ts', 'requests.ts', ...routeFiles]) {
+  for (const file of ['server.ts', 'runtime-hosts.ts', 'requests.ts', 'artifact-audit.ts', ...routeFiles]) {
     const source = await fs.readFile(new URL('../src/' + file, import.meta.url), 'utf8');
     // Requests can persist the event with the operation. Other writers
     // supply the literal directly in the list of pending invalidations.
     for (const match of source.matchAll(/\bemit\(\s*(?:\w+,\s*)?['"]([\w.-]+)['"]/g)) emitted.add(match[1]);
-    if (file === 'requests.ts') {
-      for (const match of source.matchAll(/\bthis\.persist\(\w+,\s*['"]([\w.-]+)['"]/g)) emitted.add(match[1]);
+    if (file === 'requests.ts' || file === 'artifact-audit.ts') {
+      for (const match of source.matchAll(/\b(?:this\.records|layout\.operations!)\.save\(\s*\w+\s*,\s*['"]([\w.-]+)['"]/g)) emitted.add(match[1]);
     }
     if (file.startsWith('storage/')) {
       for (const match of source.matchAll(/\bevents(?::\s*\[|\.push\()\s*\{\s*type:\s*['"]([\w.-]+)['"]/g)) emitted.add(match[1]);
     }
   }
-  for (const event of ['operation.accepted', 'operation.delivery', 'operation.cancel-requested', 'activity.changed',
+  for (const event of ['operation.accepted', 'operation.delivery', 'operation.cancel-requested', 'operation.observed', 'activity.changed',
     'conversation.changed', 'workspace.restored']) assert.ok(emitted.has(event), event);
   assert.ok(emitted.has('operation.observed') && emitted.has('figure.changed') && emitted.has('document.changed'));
   assert.deepEqual([...emitted].filter(type => !protocol.eventTypes.includes(type)), []);

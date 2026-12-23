@@ -55,6 +55,20 @@ inline export opened in the older reader. Four forced exits recovered
 as not run, unknown, done and done in dispatch order. Process exits
 do not simulate a physical power cut or a live cloud synchronization race.
 
+### Loading shared contracts in Chrome
+
+The first local application run at `d781235e` had 23 browser or capture
+failures and one protocol test failure. Opening Project notes from an
+outdated result left the window blank. The lazy UI bundle evaluated
+`process.platform` while importing shared schemas. Moving that check into
+the [standalone write](https://github.com/YuLab-SMU/Rho-plugins/commit/04a9a7942ffb2dbf4fe1560a9fa0c1c246916986)
+removed it from the browser bundle. A fresh module import without a Node
+process global now exercises this boundary. The [same Chrome replay](../../test/answer-readability.test.mjs)
+then displayed the stale note, its changed CSV rows and the narrow view.
+The [protocol check](../../test/protocol.test.mjs) still looked for the
+removed file wrapper. It now collects operation events from the record
+saves, including artifact audit, and checks the observation event too.
+
 ## Observation after a second caller acts
 
 On 2026-12-23 the [0.5.34 build](https://github.com/YuLab-SMU/Rho/actions/runs/51308653164)
