@@ -246,6 +246,23 @@ reopened the original request, catalog and graph evidence. The counter in
 the project confirmed a single execution. The Console test likewise kept
 one command through removal, reopening and concurrent retries.
 
+### Runner evidence after exit
+
+The [macOS job](https://github.com/YuLab-SMU/Rho/actions/runs/51279840743/job/158404629340)
+reported a missing input observation in the nested Rscript test. Six
+local runs passed. In a disposable copy a helper held the output handles
+open for 480 ms. Core reported a successful exit while it still held the
+request. The [evidence reader](../../src/run-evidence.ts) correctly left
+the observation unknown. That reproduced the symptom. The original CI
+log did not capture the stream state.
+
+The test now observes the original request within its existing deadline
+and requires terminal output and end of stream before checking the files.
+Both delayed runs retained their input observations and the cold Graph
+identified the changed file. The execution count stayed at two. The
+[platform suite](../../scripts/ci/test-platform.mjs) now includes the
+service restart, receipt, draft and restore checks on macOS and Windows.
+
 ### Costs and recovery limits
 
 Run `node scripts/ci/storage-costs.mjs` with the installed 0.5.32 package

@@ -171,10 +171,14 @@ async function fixture(t, lab) {
     let run;
     for (let i = 0; i < 300; i++) {
       run = await call('action.observe', { operationId });
-      if (['failed', 'completed'].includes(run.execution)) break;
+      // Core reports the exit before the last output handles necessarily close.
+      // Observe this same request until its evidence page can be terminal.
+      if (run.execution === 'failed' || (run.execution === 'completed' && run.native?.terminal)) break;
       await setTimeout(75);
     }
     assert.equal(run.execution, 'completed');
+    assert.equal(run.native?.terminal, true, 'Core still holds the original request');
+    assert.equal(run.native.stdout.eof, true, 'Core did not retain a complete stdout stream');
     await call('artifact.check', { operationId });
     const result = await call('action.submit', intent);
     assert.equal(result.core.requestId, submitted.core.requestId);
@@ -183,6 +187,7 @@ async function fixture(t, lab) {
     assert.equal(result.evidence.codeSha256, run.native.record.script.sha256);
     if (observeDependencies) {
       assert.equal(result.evidence.inputs[0].reportedSha256, null);
+      assert.ok(result.evidence.observation, 'missing runner observation after stdout closed');
       assert.deepEqual(result.evidence.observation.inputs, [{ argument: 2, sha256: version }]);
     } else {
       assert.equal(result.evidence.inputs[0].reportedSha256, version);

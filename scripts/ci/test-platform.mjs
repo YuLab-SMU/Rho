@@ -53,6 +53,7 @@ const baseline = new Set([
   'workbuddy-connector.test.mjs',
   'record-store.test.mjs',
   'storage-preview.test.mjs',
+  'storage-service.test.mjs',
   'workspace.test.mjs',
 ]);
 

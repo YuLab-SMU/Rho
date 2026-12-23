@@ -4,6 +4,8 @@ Updated 2026-12-23.
 
 ## Current focus
 
+- **[Runner evidence after exit](records/FOUNDATION-COSTS.md#runner-evidence-after-exit)**. The [macOS test job](https://github.com/YuLab-SMU/Rho/actions/runs/51279840743/job/158404629340) missed an input observation. Holding stdout open reproduced the failure locally. The test now waits for Core to finish collecting output from the same request. Linux and Windows tests passed. The platform suite now includes the storage service restart checks.
+
 - **[Record storage rehearsal](records/FOUNDATION-COSTS.md#isolated-record-storage)** (2026-12-23, Plugins `432558c5`). All four layouts kept a draft, turn and Python execution through an HTTP restart and legacy export. After 48 turns, Chrome received 95,649 bytes. The same answer grew the WAL by 1.19 MB with short history and 1.17 MB with long history. The last 49 Python cells averaged 107 KB each. Sixty Agent reads made zero main-thread file syncs in the rehearsal. [Previous CI](https://github.com/YuLab-SMU/Rho/actions/runs/51269504998) passed all eight jobs. The installed service retains file storage and its transactions. A stable release with the guard must precede cutover. Power and external storage faults still need host tests.
 
 - **[Read and recovery checks](records/FOUNDATION-COSTS.md#service-observations)**. The isolated service now reads committed conversation pages, keeps draft and base changes together, and rejects rollback when ordinary state files changed. An interrupted final write no longer presents the turn as complete. Temporary allocation counts only files in Rho's cache. Doctor lists other temporary candidates separately. Full test runs use distinct temporary directories.
