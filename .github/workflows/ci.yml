@@ -4,7 +4,7 @@
 # pack preflight, browser/Chrome and unit suites + platform matrix) and Windows (platform-sensitive
 # suites + schtasks), and run macOS (Test darwin-arm64 + launchctl) whenever platform/lifecycle/pin
 # files change, on full/release runs, or when force_darwin=true. Figure describers run when
-# components.json changes. Full runs (automatic on version bumps or release pipeline changes on main,
+# components.json or this workflow changes. Full runs (automatic on version bumps or release pipeline changes on main,
 # workflow_dispatch with full=true, or workflow_call from release.yml) always pack one candidate
 # for all four platforms, require Test darwin-arm64 + a fresh registry Core install on its single
 # macos-15 VM (avoiding multi-VM macOS runner queue starvation), and skip redundant figure
@@ -165,7 +165,7 @@ jobs:
           describers="false"
           if [ "$FORCE_DESCRIBERS" = "true" ]; then
             describers="true"
-          elif [ -n "$changed" ] && printf '%s\n' "$changed" | grep -qx 'components.json'; then
+          elif [ -n "$changed" ] && grep -Fxq -e components.json -e .github/workflows/ci.yml <<< "$changed"; then
             describers="true"
           elif [ -z "$changed" ] && [ "$EVENT_NAME" != "workflow_dispatch" ] && [ "$FULL" != "true" ]; then
             describers="true"
@@ -530,7 +530,7 @@ jobs:
           EOF
 
   # The figure describers of the selected Plugins, in live R and Python sessions with the packages
-  # whose plots they describe. Runs when components.json changes, when unverified for the pinned
+  # whose plots they describe. Runs on component or CI changes, when unverified for the pinned
   # Plugins commit on a full/release run, or when force_describers=true.
   describers:
     name: Figure describers ${{ matrix.platform }}
@@ -542,7 +542,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { platform: darwin-arm64, os: macos-15 }
+          - { platform: darwin-arm64, os: macos-26 }
           - { platform: linux-x64, os: ubuntu-24.04 }
           - { platform: win32-x64, os: windows-2022 }
     steps:
