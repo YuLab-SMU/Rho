@@ -3,6 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import { spawnSync } from 'node:child_process';
+import { standIn } from './support/stand-in.mjs';
+import { reply } from '../scripts/ci/reply-stream.mjs';
+import { feedbackFixture } from './support/feedback.mjs';
 import { digest } from '@rho-workspace/plugin-contracts';
 import { RhoService } from '../dist/server.js';
 import { CheckedClient } from './checked-client.mjs';
@@ -15,10 +19,14 @@ import { applyDelta, readWindow } from '../dist/conversation-window.js';
 import { validateEvent } from '../dist/contract-runtime.js';
 import { refreshKey } from '../dist/observation.js';
 
-async function fixture(t) {
+async function fixture(t, live = false) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-interval-')));
-  const service = await new RhoService({ root, example: false, stateDir: path.join(root, '.service'), coreBinary: '/missing', rscript: '/missing' }).start();
-  t.after(async () => { await service.close(); await fs.rm(root, { recursive: true, force: true }); });
+  const options = live ? {
+    claude: await standIn(path.join(root, 'agent.mjs'), reply, { exe: true }),
+    agentBackend: 'claude-cli', rscript: process.env.RHO_RSCRIPT ?? 'Rscript',
+  } : { rscript: '/missing' };
+  const service = await new RhoService({ root, example: false, stateDir: path.join(root, '.service'), coreBinary: '/missing', ...options }).start();
+  t.after(async () => { await service.close({ stopSessions: true }); await fs.rm(root, { recursive: true, force: true }); });
   const admin = new CheckedClient({ url: service.url, token: service.adminToken });
   const p = await admin.call('project.create', { name: 'Sample' });
   return { root, service, admin, p, projectId: p.id };
@@ -71,8 +79,8 @@ test('one step at a time, including Unicode and truncated or out-of-order observ
   assert.deepEqual(value.turns.map(t => t.id), ['t', 't2']);
 });
 
-test('Chrome observes each declared invalidation, reconnect and gap and converges with the full owner snapshot', async t => {
-  const { service, p, root, projectId } = await fixture(t);
+async function observeInChrome(t, live, exercise) {
+  const { service, p, root, projectId, admin } = await fixture(t, live);
   const agent = new CheckedClient(await service.agentConnection(projectId, 'reader', path.join(root, 'agent.json')));
   const person = new BrowserClient({ url: service.url });
   const { browser } = await launchCaptureBrowser();
@@ -102,50 +110,34 @@ test('Chrome observes each declared invalidation, reconnect and gap and converge
       })();
     }, projectId);
     await page.waitForFunction(() => window.state !== null);
-    const doc = await agent.call('document.open', { path: '实验.md' });
-    await page.waitForFunction(() => document.querySelector('output').textContent.includes('实验.md'));
-    await agent.call('document.edit', { documentId: doc.id, expectedVersion: doc.version, edits: [{ from: 0, to: 0, insert: 'new' }], undoGroup: 'edit' });
     const compare = async () => {
-      const full = await person.call('observation.snapshot', { projectId });
-      await page.waitForFunction(cursor => window.state.cursor >= cursor, full.cursor);
-      return page.evaluate(full => {
-        const current = window.state;
-        for (const key of Object.keys(full)) {
-          if (key === 'catalog' || key === 'host') continue; // observed at different times
-          if (JSON.stringify(current[key]) !== JSON.stringify(full[key])) throw Error('Different ' + key);
-        }
-        return { refreshBase: current.refreshBase, refreshes: current.refreshes, cursor: current.cursor };
-      }, full);
+      // The journal can advance between the full read and Chrome's next
+      // animation frame. Compare only the same cursor. Never retry a mismatch
+      // in owner data at that cursor.
+      for (let i = 0; i < 8; i++) {
+        const full = await person.call('observation.snapshot', { projectId });
+        await page.waitForFunction(cursor => window.state.cursor >= cursor, full.cursor);
+        const state = await page.evaluate(full => {
+          const current = window.state;
+          if (current.cursor > full.cursor) return null;
+          for (const key of Object.keys(full)) {
+            if (key === 'catalog' || key === 'host') continue; // observed at different times
+            if (JSON.stringify(current[key]) !== JSON.stringify(full[key])) throw Error('Different ' + key);
+          }
+          return { refreshBase: current.refreshBase, refreshes: current.refreshes, cursor: current.cursor };
+        }, full);
+        if (state) return state;
+      }
+      assert.fail('Chrome and the full snapshot did not reach a common cursor');
     };
-    let previous = await compare();
-    const localPath = 'sibling.md';
-    await person.call('document.open', { projectId, path: localPath });
-    await page.waitForFunction(name => window.state.documents.some(d => d.path === name), localPath);
-    const opened = await compare();
-    assert.ok(refreshKey(opened, 'document.changed') > refreshKey(previous, 'document.changed'));
-    await person.call('document.open', { projectId, path: localPath });
-    assert.equal((await compare()).cursor, opened.cursor);
-    await fs.writeFile(path.join(p.root, localPath), 'on disk');
-    const adopted = await person.call('document.open', { projectId, path: localPath });
-    assert.equal(adopted.content, 'on disk');
-    assert.ok(refreshKey(await compare(), 'document.changed') > refreshKey(opened, 'document.changed'));
+    await exercise({ page, compare, service, p, root, projectId, admin, agent, person });
+    await page.evaluate(() => window.stop.abort());
+  } finally { await browser.close(); }
+}
 
-    const csv = 'id,x,y\n001,2,3\n';
-    await fs.writeFile(path.join(p.root, 'input.csv'), csv);
-    const table = await agent.call('resource.register', { expectedDigest: digest(csv), declaration: {
-      path: 'input.csv', kind: 'table', format: { encoding: 'csv', key: { column: 'id', namespace: 'samples' },
-        columns: ['id', 'x', 'y'].map(name => ({ name, type: name === 'id' ? 'string' : 'number', nullValues: [] })) },
-    } });
-    const ref = { id: table.id, version: table.version };
-    const registered = await compare();
-    const result = await agent.call('data.compare', { left: ref, right: ref, options: {
-      leftKey: 'id', rightKey: 'id', leftNamespace: 'samples', rightNamespace: 'samples',
-      mapping: 'equal-string', join: 'inner', leftField: 'x', rightField: 'y',
-    } });
-    previous = await compare();
-    assert.ok(refreshKey(previous, 'resource.changed') > refreshKey(registered, 'resource.changed'));
-    assert.equal(refreshKey(previous, 'document.changed'), refreshKey(registered, 'document.changed'));
-    assert.ok(await page.evaluate(id => window.state.resources.some(item => item.id === id), result.id));
+test('Chrome observes each declared invalidation, reconnect and gap and converges with the full owner snapshot', t =>
+  observeInChrome(t, false, async ({ page, compare, service, p, projectId, person }) => {
+    let previous = await compare();
     for (const type of protocol.eventTypes.filter(t => t !== 'conversation.delta')) {
       await service.emit(p, type, 'fixture');
       const current = await compare();
@@ -171,6 +163,157 @@ test('Chrome observes each declared invalidation, reconnect and gap and converge
       previous = await compare();
     }
     assert.equal(await page.evaluate(() => window.deltas.length), 1);
-    await page.evaluate(() => window.stop.abort());
-  } finally { await browser.close(); }
-});
+  }));
+
+test('Chrome follows changes by other project participants at the same journal cursor', t =>
+  observeInChrome(t, true, async ({ page, compare, service, p, root, projectId, admin, agent, person }) => {
+    const local = (method, body) => person.call(method, { projectId, ...body });
+    const control = (method, body) => admin.call(method, { projectId, ...body });
+    const changed = async (types, change) => {
+      const before = await compare();
+      const result = await change();
+      // Console and Kernel publish their owner notifications asynchronously.
+      for (const type of types.split(' ')) {
+        await page.waitForFunction(({ type, key }) =>
+          Math.max(window.state.refreshBase, window.state.refreshes?.[type] ?? 0) > key,
+          { type, key: refreshKey(before, type) }, { timeout: 8000 });
+      }
+      const after = await compare();
+      const events = service.plugins.records.get(projectId).store.events(projectId, before.cursor)
+        .filter(event => event.cursor <= after.cursor).map(event => event.type);
+      for (const type of types.split(' ')) {
+        assert.ok(events.includes(type), 'owner did not commit ' + type);
+        assert.ok(refreshKey(after, type) > refreshKey(before, type), 'missing ' + type);
+      }
+      if (!events.some(type => ['workspace.restored', 'kernel.changed', 'capability.changed'].includes(type))) {
+        assert.equal(refreshKey(after, 'kernel.changed'), refreshKey(before, 'kernel.changed'), types);
+      }
+      return result;
+    };
+    const original = await admin.call('project.create', { name: 'Source' });
+    await admin.call('document.open', { projectId: original.id, path: 'retained.md' });
+    await admin.call('workspace.export', { projectId: original.id, destination: 'backup' });
+    await fs.cp(path.join(original.root, 'backup'), path.join(p.root, 'import'), { recursive: true });
+    await changed('workspace.restored', () => control('workspace.restore', { source: 'import' }));
+    assert.ok(await page.evaluate(() => window.state.documents.some(d => d.path === 'retained.md')));
+    const doc = await agent.call('document.open', { path: '实验.md' });
+    await page.waitForFunction(() => document.querySelector('output').textContent.includes('实验.md'));
+    await changed('activity.changed', () => agent.call('document.read', { documentId: doc.id }));
+    await agent.call('document.edit', { documentId: doc.id, expectedVersion: doc.version, edits: [{ from: 0, to: 0, insert: 'new' }], undoGroup: 'edit' });
+    let previous = await compare();
+    const localPath = 'sibling.md';
+    await person.call('document.open', { projectId, path: localPath });
+    await page.waitForFunction(name => window.state.documents.some(d => d.path === name), localPath);
+    const opened = await compare();
+    assert.ok(refreshKey(opened, 'document.changed') > refreshKey(previous, 'document.changed'));
+    await person.call('document.open', { projectId, path: localPath });
+    const reopened = await compare();
+    const updates = service.plugins.records.get(projectId).store.events(projectId, opened.cursor).map(e => e.type);
+    assert.ok(!updates.includes('document.changed'), 'unchanged buffer emitted ' + updates.join(', '));
+    assert.equal(refreshKey(reopened, 'document.changed'), refreshKey(opened, 'document.changed'));
+    await fs.writeFile(path.join(p.root, localPath), 'on disk');
+    const adopted = await person.call('document.open', { projectId, path: localPath });
+    assert.equal(adopted.content, 'on disk');
+    assert.ok(refreshKey(await compare(), 'document.changed') > refreshKey(opened, 'document.changed'));
+
+    const csv = 'id,x,y\n001,2,3\n';
+    await fs.writeFile(path.join(p.root, 'input.csv'), csv);
+    const table = await agent.call('resource.register', { expectedDigest: digest(csv), declaration: {
+      path: 'input.csv', kind: 'table', format: { encoding: 'csv', key: { column: 'id', namespace: 'samples' },
+        columns: ['id', 'x', 'y'].map(name => ({ name, type: name === 'id' ? 'string' : 'number', nullValues: [] })) },
+    } });
+    const ref = { id: table.id, version: table.version };
+    const registered = await compare();
+    const result = await agent.call('data.compare', { left: ref, right: ref, options: {
+      leftKey: 'id', rightKey: 'id', leftNamespace: 'samples', rightNamespace: 'samples',
+      mapping: 'equal-string', join: 'inner', leftField: 'x', rightField: 'y',
+    } });
+    previous = await compare();
+    assert.ok(refreshKey(previous, 'resource.changed') > refreshKey(registered, 'resource.changed'));
+    assert.equal(refreshKey(previous, 'document.changed'), refreshKey(registered, 'document.changed'));
+    assert.ok(await page.evaluate(id => window.state.resources.some(item => item.id === id), result.id));
+    await changed('selection.changed', () => control('selection.set', { resource: ref, entities: ['001'] }));
+    const position = { documentId: doc.id, version: 2, from: 0, to: 3 };
+    await changed('interaction.selection.changed', () => local('interaction.selection.set', {
+      scope: { kind: 'caller' }, selection: { document: position }, expectedVersion: 0, changeId: 'cursor',
+    }));
+    await changed('annotation.changed', () => control('annotation.create', {
+      annotationId: 'note', expectedVersion: 0, changeId: 'annotate', kind: 'question', pinned: true,
+      text: 'Keep this sentence?', anchor: { kind: 'document', ...position, path: '实验.md', lines: [1, 1] },
+    }));
+    await changed('context.changed', () => local('context.create', { document: { documentId: doc.id, version: 2 } }));
+    await changed('preview.changed', () => control('workspace.preview.set', {
+      previewId: 'expected', kind: 'upcoming-view', title: 'Results', statusText: 'Opening next',
+      expectedPath: 'results.png', icon: 'chart', ttlMs: 120000,
+    }));
+    const layout = await changed('composition.changed', () => control('composition.apply', {
+      compositionId: 'draft', expectedVersion: 0, changeId: 'create', operations: [{ op: 'replace', rootId: 'root', nodes: [
+        { id: 'root', kind: 'group', children: ['editor'] },
+        { id: 'editor', kind: 'view', component: 'rho.editor', version: '0.2.0', props: { title: 'Text' },
+          bindings: { document: { documentId: adopted.id, version: adopted.version } } },
+      ] }],
+    }));
+    await changed('view.closed', () => control('view.close', {
+      compositionId: 'draft', viewId: 'editor', expectedVersion: layout.version, changeId: 'close',
+    }));
+    await changed('task.map.changed', () => control('task.map.declare', {
+      expectedVersion: 0, changeId: 'map', question: 'What changed?', items: [],
+    }));
+    await changed('skills.changed', () => agent.call('skills.change', {
+      name: 'pair-donor', description: 'Pair samples by donor.', body: 'Always pair by donor.',
+      reason: 'Initial rule', expectedVersion: null, changeId: 'initial',
+    }));
+    const source = path.join(root, 'external-source');
+    await fs.mkdir(source);
+    service.folderPicker.choose = async () => source;
+    await changed('project.sources.changed', () => local('project.source.add'));
+    await fs.writeFile(path.join(p.root, 'project-notes.md'), '# Project notes\n\n- Dates?\n');
+    const notes = await local('document.open', { path: 'project-notes.md' });
+    await changed('notes.changed', () => agent.call('notes.propose', {
+      expectedVersion: notes.version, expectedRevision: notes.revision, baseDigest: notes.diskDigest,
+      changeId: 'dates', changes: [{ line: 3, text: '- Dates checked' }],
+    }));
+    const feedback = await changed('binding.changed task.routing.changed feedback.changed', () => feedbackFixture(root, service, 'sample', p));
+    assert.equal(await page.evaluate(() => window.state.feedback?.draftDocumentId), feedback.draft.id);
+    await changed('feedback.changed', () => feedback.submit());
+    await changed('binding.native.changed', () => feedback.append([{
+      sourceSeq: 0, kind: 'tool.requested', nativeToolUseId: 'boundary', tool: 'Read',
+      at: new Date().toISOString(), detailsRef: null, outcome: 'requested',
+    }]));
+    await changed('console.changed', () => local('console.run', { command: 'echo result', changeId: 'print' }));
+    await changed('kernel.changed', () => local('kernel.run', { language: 'python', code: 'print(42)', changeId: 'cell', waitMs: 30000 }));
+    await changed('conversation.changed', async () => {
+      const { conversation } = await local('conversation.start', { text: 'Start', changeId: 'start' });
+      await page.waitForFunction(id => window.deltas.some(delta => delta.conversationId === id && delta.text === 'Earlier result'),
+        conversation.conversationId);
+      // A delta may precede the durable final state. Compare the completed
+      // turn with a full snapshot only after the browser has both.
+      await page.waitForFunction(id => window.state.conversations.some(c => c.conversationId === id && c.state === 'completed'),
+        conversation.conversationId);
+    });
+    await changed('capability.changed', () => control('capability.configure', {
+      expectedVersion: 0, changeId: 'select', enabled: ['documents', 'agent'],
+    }));
+  }));
+
+const rscript = process.env.RHO_RSCRIPT ?? 'Rscript';
+const plotPackages = spawnSync(rscript, ['-e',
+  'cat(all(vapply(c("ggplot2","svglite","xml2","jsonlite"), requireNamespace, TRUE, quietly=TRUE)))',
+], { encoding: 'utf8' }).stdout?.trim() === 'TRUE';
+
+test('Chrome receives an Agent selection on a real R plot', { skip: !plotPackages && 'R plot packages unavailable' }, t =>
+  observeInChrome(t, true, async ({ compare, projectId, agent, person }) => {
+    const { cell } = await person.call('kernel.run', { projectId, language: 'r', waitMs: 120000,
+      changeId: 'plot', code: 'library(ggplot2); ggplot(data.frame(x=1:3,y=4:6),aes(x,y))+geom_point()' });
+    assert.equal(cell.state, 'done');
+    const plot = { cellId: cell.cellId, plot: 1 };
+    const selected = await agent.call('figure.read', { ...plot, where: [{ column: 'x', op: 'lt', value: 3 }], limit: 10 });
+    assert.ok(selected.matched.marks.length);
+    const before = await compare();
+    await agent.call('figure.select', { ...plot, marks: selected.matched.marks, note: 'First two', changeId: 'mark' });
+    const after = await compare();
+    assert.ok(refreshKey(after, 'figure.changed') > refreshKey(before, 'figure.changed'));
+    assert.equal(refreshKey(after, 'document.changed'), refreshKey(before, 'document.changed'));
+    const result = await person.call('figure.read', { projectId, ...plot, form: 'selections' });
+    assert.equal(result.selections[0].note, 'First two');
+  }));

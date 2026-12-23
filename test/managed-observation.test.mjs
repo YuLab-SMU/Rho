@@ -51,13 +51,17 @@ test('Console follows another participant observing and checking the same run wi
     if (process.env.RHO_COST_SCREENSHOTS) await page.screenshot({ path: path.join(process.env.RHO_COST_SCREENSHOTS, name + '.png') });
   };
   await fs.writeFile(path.join(project.root, 'analysis.R'), code);
+  await page.goto(service.url + '/#project=' + projectId + '&page=console&panel=none');
+  await page.locator('.console-page .empty-state').waitFor();
+  const empty = await snapshot();
   const run = await local.call('action.submit', { projectId, operationId, action: 'r.execute', actionVersion: '0.2.0',
     input: { script: { kind: 'disk', path: 'analysis.R', digest: digest(code) }, requirements: [], args: [],
       completion: 'inventory.json', artifacts: [{ path: 'result.csv', kind: 'file', format: { mimeType: 'text/csv' } }] } });
-  await page.goto(service.url + '/#project=' + projectId + '&page=console&panel=none');
   const row = page.locator('.console-managed .console-end');
   await page.locator('.console-managed .active').waitFor();
   await capture('running');
+  const submitted = await snapshot({ after: empty.cursor, knownCatalogDigest: empty.catalogDigest });
+  for (const type of ['operation.accepted', 'operation.delivery']) assert.ok(submitted.changes.includes(type));
   const before = await snapshot();
   assert.equal(before.operations[0].execution, 'active');
   calls.length = 0;
@@ -116,4 +120,26 @@ test('Console follows another participant observing and checking the same run wi
   assert.equal((await agent.call('action.observe', { operationId })).execution, 'completed');
   const repeat = await snapshot({ after: verified.cursor, knownCatalogDigest: verified.catalogDigest });
   assert.ok(!repeat.changes.includes('operation.observed'), 'identical observations must not keep waking the page');
+
+  const files = page.waitForResponse(r => r.url().endsWith('/api/v2/project.entries'), { timeout: 8000 });
+  await agent.call('action.export', { operationId, unsaved: 'leave' });
+  const exported = await snapshot({ after: repeat.cursor, knownCatalogDigest: repeat.catalogDigest });
+  assert.ok(exported.changes.includes('project.files.changed'));
+  assert.ok((await files).ok());
+
+  const slow = 'Sys.sleep(30)\n';
+  await fs.writeFile(path.join(project.root, 'slow.R'), slow);
+  const waiting = await local.call('action.submit', { projectId, operationId: 'cancel', action: 'r.execute', actionVersion: '0.2.0',
+    input: { script: { kind: 'disk', path: 'slow.R', digest: digest(slow) }, requirements: [], args: [], completion: null, artifacts: [] } });
+  await page.locator('.console-managed .active').waitFor({ timeout: 8000 });
+  const active = await snapshot();
+  const refreshed = page.waitForResponse(r => r.url().endsWith('/api/v2/project.runs'), { timeout: 8000 });
+  const cancelled = await local.call('action.cancel', { projectId, operationId: 'cancel' });
+  assert.equal(cancelled.core.requestId, waiting.core.requestId);
+  const patch = await snapshot({ after: active.cursor, knownCatalogDigest: active.catalogDigest });
+  assert.ok(patch.changes.includes('operation.cancel-requested'));
+  assert.ok((await refreshed).ok());
+  const current = await snapshot();
+  assert.deepEqual(patch.operations.map(r => r.core), current.operations.map(r => r.core));
+  assert.deepEqual(patch.operations[0].cancellation, current.operations[0].cancellation);
 });

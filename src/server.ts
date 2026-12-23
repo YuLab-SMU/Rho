@@ -1,6 +1,6 @@
 import { openProjectRecords } from './storage/migration.js';
 import { paths as recordPaths, preflight } from './storage/format.js';
-import { metadata, stageEvent } from './storage/metadata.js';
+import { hasStagedChanges, metadata, stageEvent, transactMetadata } from './storage/metadata.js';
 import { ComputeService } from './compute/service.js';
 import { computeLimits } from './compute/pool.js';
 import { ProjectRuntimes } from './project-runtime.js';
@@ -148,20 +148,25 @@ export class RhoService {
   }
   async configureFeedback(projectId: string, options: { draftPath?: string; relatedDocumentId?: string | null } = {}) {
     const project = await this.state.project(projectId, this.state.principals.find(p => p.id === 'operator')!);
-    return this.serial(projectId, async () => {
+    return this.serial(projectId, () => transactMetadata(project, async () => {
       requireThat(await this.runtimes.get(project).capabilities.isAvailable('feedback.submit'), 'unavailable', 'Select the feedback owners before enabling this entry.');
       const routing = this.runtimes.get(project).routing, delivery = this.feedback(project), owners = this.plugins.project(project.root, project.id);
-      requireThat(await routing.read(), 'condition', 'Assign the original task first.');
+      const route = await routing.read();
+      requireThat(route, 'condition', 'Assign the original task first.');
       const draftPath = options.draftPath ?? 'feedback.md';
       requireThat(!draftPath.split(/[\\/]/).some(part => ['.rho', '.git'].includes(part)), 'scope', 'Feedback drafts use an ordinary project document.');
       const draft = await owners.need('documents').open(draftPath, 'operator');
       const relatedDocumentId = options.relatedDocumentId ?? null;
       if (relatedDocumentId) await owners.need('documents').read(relatedDocumentId);
-      if (await routing.feedbackInitialized()) await delivery.state();
+      const initialized = await routing.feedbackInitialized();
+      if (initialized) await delivery.state();
       else await delivery.initialize();
       await routing.markFeedbackInitialized({ draftDocumentId: draft.id, relatedDocumentId });
-      return { taskId: (await routing.read()).taskId, profile: 'rho.feedback/1' };
-    });
+      // Routing may already be visible to another client when its draft
+      // and feedback configuration become available.
+      if (!initialized || hasStagedChanges(project)) await this.emit(project, 'feedback.changed', route.taskId);
+      return { taskId: route.taskId, profile: 'rho.feedback/1' };
+    }));
   }
   // Trusted embedding port. It supplies transport effects only; the owner still
   // persists/checks the original intent before accept and only looks up retries.

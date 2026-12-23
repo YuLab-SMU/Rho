@@ -25,12 +25,24 @@ observation caused no second notification. The [concurrent reads](../../test/rec
 also retained one identity and one terminal notification.
 
 The [Chrome comparison](../../test/incremental-observation.test.mjs)
-checks the merged state after an Agent edits a document, another tab
-opens a new file, the disk changes and an Agent compares two table
-columns. Reopening an unchanged local buffer left the cursor alone.
-The [figure test](../../test/figures.test.mjs) checked that the person's
-incremental response included an Agent's selection. Injected events
-still exercise the complete consumer matrix and gap recovery.
+uses real calls for document edits, disk changes, table comparisons,
+selections, annotations, contexts, previews, layouts, sources, notes,
+skills, routing, bindings, feedback, Console, Kernel, conversation
+delivery, capability selection and restore. An Agent selected marks
+on an R plot. The person's [incremental response](../../test/figures.test.mjs)
+included the selection. Injected events separately exercise every
+consumer mapping and gap recovery. The Console check also observes
+submission, file export and cancellation of another request.
+
+The first suite exposed three incorrect assumptions. Chrome could pass
+the full snapshot's cursor during comparison. We now sample a common
+cursor, wait for the final turn after its text delta and fail on any
+owner mismatch at that cursor. Opening a new shared document correctly
+advanced the cursor once. Reopening it unchanged did not. Recording
+the internal intent to send a request had also emitted a second delivery
+event. We kept the durable intent and restored one delivery event per
+attempt. Configuring feedback now publishes the draft and configuration
+together even if a client already observed the route.
 
 ### Waiting for a writer
 
@@ -84,8 +96,10 @@ interface in use was loopback.
 - Two Syncthing 1.19.2 processes transferred a stopped project's checked
   backup. Both roots triggered the sync warning. We compared all 16
   entries and every file's bytes, ran `rho storage check` and reopened
-  a separate local copy with the unsaved Unicode draft intact. Copying
-  a live database and its log independently remains unsafe.
+  a separate local copy with the unsaved Unicode draft intact. A repeat
+  timed out during the peers' handshake. Staggering their startup and
+  waiting for file equality passed. Copying a live database and its log
+  independently remains unsafe.
 - The [Windows test](../../test/storage-production.test.mjs) uses a
   separate PowerShell process to deny file sharing, then releases the
   handle and checks the original database, marker and draft. It runs

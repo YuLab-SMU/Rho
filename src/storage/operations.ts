@@ -26,7 +26,8 @@ export class OperationRecords {
     this.versions.set(run, { version: row.version, identity: canonical(run.core) });
     return run;
   }
-  async save(run: Operation, event: OperationEvent) {
+  async save(run: Operation, event: OperationEvent | null) {
+    requireThat(event || run.delivery === 'sending', 'condition', 'A visible operation update needs a notification.');
     const accepting = event === 'operation.accepted';
     const id = digest(canonical([run.principal, run.projectId, run.operationId]));
     const prior = this.versions.get(run);
@@ -34,13 +35,13 @@ export class OperationRecords {
     requireThat((accepting ? id === run.core.requestId : prior?.identity === canonical(run.core)) && expected !== undefined, 'stale', 'Observe the original request before saving.');
     const result = await this.records.commit({
       changes: [{ kind: 'operation', id, expected, body: run }],
-      events: [{ type: event, subject: run.operationId }],
+      events: event ? [{ type: event, subject: run.operationId }] : [],
       ...(accepting ? {
         receipt: { changeId: 'operation:' + id, digest: run.requestDigest, result: run.core },
       } : {}),
     });
     const saved = committed(result);
     this.versions.set(run, { version: saved.version, identity: canonical(run.core) });
-    this.notify?.(saved.cursor);
+    if (event) this.notify?.(saved.cursor);
   }
 }

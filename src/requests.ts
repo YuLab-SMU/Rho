@@ -37,10 +37,10 @@ export class Requests {
   private async read(file: string, fallback?: null) {
     return this.records ? this.records.read(file, fallback) : readJson<Operation | null>(file, fallback);
   }
-  private async persist(run: Operation, event: OperationEvent) {
+  private async persist(run: Operation, event: OperationEvent | null) {
     if (this.records) return this.records.save(run, event);
     await atomicJson(await this.file({ id: run.principal } as Principal, run.operationId), run);
-    await this.emit(event, run.operationId);
+    if (event) await this.emit(event, run.operationId);
   }
   private isTerminal(run: Operation) {
     return ['completed', 'failed'].includes(run.execution) || Boolean(run.native?.terminal) || Boolean(run.native?.status?.Finished);
@@ -204,7 +204,8 @@ export class Requests {
     }
     // Persist uncertainty BEFORE sending. A crash at either side of the CLI
     // boundary can only lead to lookup/retry of these exact bytes and identity.
-    run.delivery = 'sending'; await this.persist(run, 'operation.delivery');
+    // This is an internal write-ahead intent. Only the reply reports delivery.
+    run.delivery = 'sending'; await this.persist(run, null);
     const result = await this.bridge.call(this.project.root, 'submit', run.core.caller, run.core.requestId, ['--executor', 'r', '--workdir', '.', '--code-file', '-', '--', ...run.plan.args], run.plan.code);
     this.apply(run, result, true); await this.persist(run, 'operation.delivery'); return run;
   }
