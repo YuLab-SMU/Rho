@@ -76,6 +76,11 @@ try {
     const entry = lock.packages['node_modules/' + name];
     assert.equal(entry?.resolved, registryTarball(name, core.version));
     assert.equal(entry.integrity, core.integrity);
+    // npm can read metadata for every optional dependency. Check the actual
+    // registry archives in this installation's initially empty cache.
+    const keys = run('npm', ['cache', 'ls', '--cache', cache, '--userconfig', config, '--offline'], { cwd: root });
+    report.registryTarballs = [...new Set(keys.match(/https?:\/\/[^\s]+?\.tgz(?=\s|$)/g) ?? [])];
+    assert.deepEqual(report.registryTarballs, [entry.resolved]);
     coreFile = path.join(dir, windows ? 'rho-core.exe' : 'rho-core');
     report.core = { name, version: core.version, resolved: entry.resolved, integrity: entry.integrity, sha256: core.sha256 };
   } else {

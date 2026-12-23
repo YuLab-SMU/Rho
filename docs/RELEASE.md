@@ -194,8 +194,10 @@ From 0.5.36, the `candidate` artifact contains the application with four exact
 optional dependencies. The separate `offline` artifact retains all four binaries.
 Version bumps and changes to the release workflow or packaging checks on `main`
 trigger six installations across four platforms, including Node 22, 24 and 26 on Linux x64.
-Each platform runs `scripts/ci/ci-install-check.mjs` with an empty npm cache,
-checks its public Core package and starts the launcher with the shipped project.
+Each platform runs `scripts/ci/ci-install-check.mjs` with an empty npm cache.
+The application comes from the local candidate. The cache may contain metadata
+for several platforms, but the only registry archive must be the matching Core.
+The check verifies that package and starts the launcher with the shipped project.
 It then runs recovery and ordinary-project acceptance. The composition names the
 run that packed it. What the first runs found is in the
 [CI episode](records/CI-EPISODE.md).

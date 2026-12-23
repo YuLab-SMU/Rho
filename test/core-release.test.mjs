@@ -70,6 +70,7 @@ test('application release requires the same public Core version and a matching i
     app.optionalDependencies[name] = version;
     composition.core.artifacts[platform] = { package: name, version, integrity, sha256 };
     reports[platform] = { passed: true, platform, artifact: { sha256: 'app' },
+      registryTarballs: [registryTarball(name, version)],
       core: { name, version, integrity, sha256, resolved: registryTarball(name, version) } };
   }
   checkPlatformRelease(app, composition, reports);
@@ -85,6 +86,11 @@ test('application release requires the same public Core version and a matching i
     invalid((a, c, r) => { r.passed = false; });
     invalid((a, c, r) => { r.artifact.sha256 = 'other'; });
     invalid((a, c, r) => { r.core.integrity = 'other'; });
+    invalid((a, c, r) => { r.registryTarballs = []; });
+    invalid((a, c, r, all) => {
+      const other = platforms.find(p => p !== platform);
+      r.registryTarballs.push(all[other].core.resolved);
+    });
     invalid((a, c, r) => { r.core.resolved = 'file:local.tgz'; });
     invalid((a, c, r) => { r.core.version = '0.5.35'; });
   }

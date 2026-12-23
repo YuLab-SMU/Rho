@@ -37,6 +37,7 @@ export function checkPlatformRelease(manifest, composition, reports) {
     assert.equal(report.platform, platform);
     assert.equal(report.artifact.sha256, composition.artifact.sha256);
     assert.deepEqual(report.core, { name, version, integrity, sha256, resolved: registryTarball(name, version) });
+    assert.deepEqual(report.registryTarballs, [report.core.resolved]);
   }
 }
 
