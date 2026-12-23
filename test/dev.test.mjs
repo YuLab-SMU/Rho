@@ -12,6 +12,19 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile), cli = path.resolve('dist/cli.js'), windows = process.platform === 'win32';
+
+test('rho-screen-check runs directly through a POSIX development link', {
+  skip: windows && 'npm uses a command shim on Windows',
+}, async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-dev-link-'));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const { bin } = JSON.parse(await fs.readFile('package.json', 'utf8'));
+  const link = path.join(dir, 'rho-screen-check');
+  await fs.symlink(path.resolve(bin['rho-screen-check']), link);
+  const { stdout } = await run(link, ['--help'], { cwd: dir });
+  assert.match(stdout, /^Usage: rho-screen-check /);
+});
+
 // The person ends it from its terminal: Ctrl+C, which Node takes as SIGINT. On Windows a signal
 // sent to another process ends it at once; there the page runs on a console of its own, and
 // Ctrl+Break is raised on that console, as the person would press it (Ctrl+C may be turned off for

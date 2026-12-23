@@ -4,6 +4,8 @@ Updated 2026-12-23.
 
 ## Current focus
 
+- **[Development screen check](records/FOUNDATION-COSTS.md#running-the-screen-check-from-source)**. The POSIX development link now starts `rho-screen-check` directly. Chrome checked the running project list at desktop and phone widths. Four local Core 0.5.37 installation checks selected one archive each. The application stays at 0.5.36 until all four Core packages are available from npm.
+
 - **[Project storage cleanup](records/FOUNDATION-COSTS.md#one-record-store-per-open-project)**. A disconnected store now stops conversation, request and Notebook writes. Kernel 0.5.34 in Plugins `04a9a79` keeps standalone recovery separate. The shared contracts now load in Chrome without reading Node platform flags. On macOS, retrying requests saved by five npm versions preserved identities and wrote each output once. The last storage cleanup is in source after 0.5.36.
 
 - **[Late Sessions response](records/STUDIO-DISCLOSURES.md#late-sessions-response)**. The [0.5.36 candidate](https://github.com/YuLab-SMU/Rho/actions/runs/51361899203) passed the Windows and Linux installation checks. Linux and local Chrome reproduced a late view change that hid the conversation steps. All 15 focused checks passed after the fix. The installation reports now also record the registry archives in each fresh npm cache.

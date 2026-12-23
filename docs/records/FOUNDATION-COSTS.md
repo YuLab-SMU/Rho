@@ -1,5 +1,24 @@
 # Project access and the cost of observation
 
+## Running the screen check from source
+
+On December 23 the shell returned 126 for `rho-screen-check --help`.
+The development link pointed at the expected script, but Git stored it
+as 100644. Running the script through Node and installing the npm package
+had both hidden the missing execute permission. The [development
+test](../../test/dev.test.mjs) creates a link to the declared package
+entry and runs it from another directory. It reproduced `EACCES` and
+passed with mode 100755. The original link then opened the project list
+in Chrome at 1440 × 900 and 390 × 844. Both reports showed no page,
+console or HTTP errors and no horizontal overflow.
+
+The [Core source](../../scripts/ci/core-source.json) still selects
+the checked offline 0.5.35 archive and Core `19b7ed7`. We prepared
+the 0.5.37 packages locally and installed a private test application
+for each platform from an empty cache. Only macOS arm64 ran natively
+on this machine. The other three checks verified npm selection and
+binary digests.
+
 ## One record store per open project
 
 On 2026-12-23 we opened disposable projects on macOS arm64 with Node
