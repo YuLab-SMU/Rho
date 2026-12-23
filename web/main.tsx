@@ -177,7 +177,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
 
   // Elements behind the open palette are inert, so a command that moves focus waits for it to close.
   const afterCommands = useRef<(() => void) | null>(null);
-  // A file can finish opening after a later navigation. Keep its placement in
+  // A file or session view can finish opening after a later navigation. Keep its placement in
   // Studio without pulling the person back from the destination they chose.
   const fileNavigation = useRef(0);
   const current = useRef(project); current.current = project;
@@ -614,7 +614,10 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   // The sessions' variables or plots on a page of the person's own, or brought forward.
   function sessionViewOnPage(page: string, kind: SessionView, into?: string) {
     if (!snapshot) return;
-    addSessionView(client!, snapshot.project.id, page, kind, into).then(id => layout(page, id), error => setNotice(`The ${sessionTitles[kind]} view could not be added. ` + (error instanceof Error ? error.message : '')));
+    const request = ++fileNavigation.current, projectId = snapshot.project.id;
+    addSessionView(client!, projectId, page, kind, into).then(id => {
+      if (request === fileNavigation.current && current.current?.id === projectId) layout(page, id);
+    }, error => setNotice(`The ${sessionTitles[kind]} view could not be added. ` + (error instanceof Error ? error.message : ''), projectId));
   }
   // A table or a script explored from where it is shown: it opens on the person's workspace with
   // the Notebook beside it. A table loads into the session as a new value; a script waits in the

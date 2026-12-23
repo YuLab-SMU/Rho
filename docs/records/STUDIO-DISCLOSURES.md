@@ -28,3 +28,17 @@ closes the list with Escape and reopens it with Enter. At 320 pixels it
 clicks an earlier step and checks that replay can return to the present.
 We also inspected the list at 480 and 1440 pixels. These checks cover the
 local build. They do not establish behavior on other operating systems.
+
+## Late Sessions response
+
+During 0.5.36 verification, [Linux CI](https://github.com/YuLab-SMU/Rho/actions/runs/51361899203)
+and local Chrome both timed out looking for **Answered**. One of ten local
+repetitions showed the selected conversation in the Agent panel while Studio
+had gone back to **Sessions**. Its pending layout write had finished after
+the person chose a conversation.
+
+The regression test holds the response to that write until the conversation
+steps appear. Before the fix, releasing the response removed the button.
+Studio now saves the view in its workspace and brings it forward only if
+the person is still on the same project and has made no later navigation
+choice. All 15 focused tests passed locally with the delayed response.

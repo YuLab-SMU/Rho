@@ -31,11 +31,29 @@ test('Studio keeps More tools open until selection and exposes clickable convers
     await more.press('Space');
     await expect(more).toHaveAttribute('aria-expanded', 'false');
     await more.press('Enter');
-    await menu.getByText('Sessions', { exact: true }).click();
-    await expect(menu).toBeHidden();
-
-    await page.locator('.nav-session').first().click();
+    // The workspace keeps its new view, but a late acknowledgement must not
+    // take Studio back there after the person has chosen a conversation.
+    const release = Promise.withResolvers();
+    const apply = '**/api/v2/composition.apply';
+    await page.route(apply, async route => {
+      const response = await route.fetch();
+      await release.promise;
+      await route.fulfill({ response });
+    }, { times: 1 });
     const chip = page.locator('.steps-chip > summary');
+    const [saving] = await Promise.all([
+      page.waitForRequest(apply),
+      menu.getByText('Sessions', { exact: true }).click(),
+    ]);
+    try {
+      await expect(menu).toBeHidden();
+      assert.match(saving.postData(), /sessions-/);
+      await page.locator('.nav-session').first().click();
+      await chip.waitFor({ state: 'visible' });
+    } finally { release.resolve(); }
+    const saved = await saving.response();
+    assert.ok(saved?.ok());
+    await saved.finished();
     await chip.click();
     const parts = page.getByRole('list', { name: 'Parts of this conversation' });
     await parts.getByRole('listitem').first().click({ trial: true });
