@@ -19,6 +19,18 @@ for each platform from an empty cache. Only macOS arm64 ran natively
 on this machine. The other three checks verified npm selection and
 binary digests.
 
+### Keeping an image and its description together
+
+One macOS run recorded the digest of an empty file for a 34-byte PNG.
+The file was complete when the test read it back. In the [focused
+replay](../../test/file-describer.test.mjs) a write during model lookup
+could pair an earlier image's dimensions with either an empty file or a
+different image of the same length. The service now drops that sample
+before charging a call, then reads the facts again on the next observation.
+The replay sent the replacement once with its own dimensions. The first
+run also returned a nonzero update check from a temporary installation.
+The isolated check and the eight combined checks passed on retry.
+
 ## One record store per open project
 
 On 2026-12-23 we opened disposable projects on macOS arm64 with Node

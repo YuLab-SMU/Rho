@@ -7,7 +7,8 @@ import { tmpdir } from 'node:os';
 import { RhoService } from '../dist/server.js';
 import { BrowserClient } from '../dist/browser.js';
 import { RhoClient } from '../dist/client.js';
-import { fileFacts, describedFiles, holdsOf, figureContext } from '../dist/file-describer.js';
+import { describeFile } from '../dist/conversation-describe.js';
+import { describeLimits, fileFacts, describedFiles, holdsOf, figureContext } from '../dist/file-describer.js';
 import http from 'node:http';
 import { createHash } from 'node:crypto';
 import { standIn } from './support/stand-in.mjs';
@@ -31,6 +32,34 @@ test('facts are read from the bytes: a table\'s shape and columns, an image\'s s
   assert.equal(fileFacts('w.csv', wide, wide.length).facts, '0 rows × 12 columns: c0, c1, c2, c3, c4, c5, c6, c7, … (4 more)');
   const newest = describedFiles([{ conversationId: 'c', turn: { id: 't1', descriptions: [{ path: 'a.csv', observedAt: '2026-10-30T10:00:00Z', facts: 'old' }] } }, { conversationId: 'c', turn: { id: 't2', descriptions: [{ path: 'a.csv', observedAt: '2026-10-30T10:05:00Z', facts: 'new' }] } }]);
   assert.equal(newest.get('a.csv').facts, 'new'); assert.equal(newest.get('a.csv').turnId, 't2');
+});
+
+test('a figure replaced during model lookup cannot be sent with facts from the earlier file', async t => {
+  const root = await fs.mkdtemp(path.join(shortTemp, 'rho-description-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = path.join(root, 'plot.png'), original = png(3, 2), replacement = png(4, 2);
+  const change = { path: 'plot.png', bytes: original.length, modifiedAt: new Date().toISOString() };
+  const turn = { id: 't', text: 'Plot', model: 'seeing-model' };
+  const live = { project: { root, id: 'p' }, conversation: { id: 'c' }, turn };
+  const sent = [];
+  let next;
+  const ports = {
+    describing: describeLimits, writing: new Set(), schedule() {}, serial: (_, action) => action(),
+    ports: {
+      modelFacts: async () => { await fs.writeFile(file, next); return { images: true }; },
+      describe: async (_, request) => { sent.push(request); return { text: 'A figure.', cost: null }; },
+    },
+  };
+  for (next of [Buffer.alloc(0), replacement]) {
+    await fs.writeFile(file, original);
+    await describeFile.call(ports, live, change, true, 'live');
+    assert.equal(sent.length, 0);
+    assert.equal(live.calls ?? 0, 0);
+  }
+  await describeFile.call(ports, live, change, true, 'live');
+  assert.equal(sent.length, 1);
+  assert.deepEqual(sent[0].image.data, replacement);
+  assert.match(sent[0].facts, /4 × 2 px/);
 });
 
 // An Agent whose session reports a model, chosen by the order sessions are made. Each message

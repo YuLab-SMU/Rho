@@ -84,6 +84,12 @@ export async function describeFile(this: ConversationsPorts, live: Live, change:
   if (!given.textual) {
     const kind = raster(file), listed = model && this.ports.modelFacts ? await this.ports.modelFacts(model).catch(() => null) : null;
     const image = kind && listed?.images && !live.noImages ? await readHead(path.join(project.root, file), limits.maxImageBytes, limits.maxDigestBytes) : null;
+    // Model lookup can span a rewrite. Let the next observation read fresh
+    // facts, even when the replacement has the same size and timestamp.
+    if (image && (!image.bytes || image.version !== given.version)) {
+      shown.delete(file);
+      return;
+    }
     if (image && image.bytes <= limits.maxImageBytes) { request = { ...request, strategy: 'image', image: { mediaType: kind!, data: image.data } }; version = image.version; }
     else if (!await madeIt(!kind ? 'Only PNG, JPEG, GIF and WebP figures are sent as images.' : live.noImages ?? (!model ? 'The conversation names no model to look up.'
       : !listed ? `models.dev does not list ${model}.` : !listed.images ? `models.dev lists ${listed.listed} as taking text only.` : 'The image is larger than maxImageBytes.'))) {
