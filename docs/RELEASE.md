@@ -203,7 +203,7 @@ public. A `v*` tag naming the version in `package.json` runs
 documentation-only commit, or past GitHub's artifact retention) does it run CI first.
 [`release-check.mjs`](../scripts/ci/release-check.mjs) verifies the digest, that run and commit, the four
 installation reports, the name and the tag's version. Then `npm publish --provenance` runs with the
-repository secret `NPM_TOKEN`. Initial Core publication also uses it to create new package names.
+repository secret `NPM_TOKEN`. The separate Core job uses GitHub OIDC exclusively.
 Build and test jobs receive no publication credential. The
 [Harness adapter](DEEPSEEK-HARNESS.md#plugin-settings-and-updates) used it for its first
 version and now uses npm Trusted Publishing. A prerelease goes to the `next` dist-tag.
@@ -346,7 +346,8 @@ completed in 2 s and `rho --version` reported `0.5.12`.
 Version 0.5.35 keeps the offline installation path. A separate manual run on `main`
 can publish the four binaries from that release. It leaves the application and its
 `latest` tag alone. The [source record](../scripts/ci/core-source.json) pins the
-offline version, SHA-256, source commit and CI run. The
+offline version, SHA-256, source commit and CI run. Its separate `packageVersion`
+selects the version of the four Core packages. The
 [preparation job](../scripts/ci/core-release.mjs) checks these against the npm
 archive and verifies the selected Core commit and each executable before packaging.
 Each public package contains its binary, license and manifest. The application
@@ -357,9 +358,9 @@ used to test the four exact optional dependencies stays private.
    directory, then `node scripts/ci/platform-install-check.mjs OUT`.
    Each installation uses a fresh cache. The local registry records which
    binary npm downloaded. Only the native target exercises the runtime.
-2. For the first publication, run
-   `gh workflow run release.yml --ref main -f core=initial`.
-   This creates `@rho-workspace/core-darwin-arm64`, `@rho-workspace/core-linux-arm64`,
+2. With the four publishers configured, run
+   `gh workflow run release.yml --ref main -f core=trusted`.
+   This updates `@rho-workspace/core-darwin-arm64`, `@rho-workspace/core-linux-arm64`,
    `@rho-workspace/core-linux-x64` and `@rho-workspace/core-win32-x64`.
    Preparation checks every name before any upload. A retry skips an identical
    version and stops on different bytes. The publication job checks the archive
@@ -375,6 +376,6 @@ used to test the four exact optional dependencies stays private.
    authentication. Schedule this step within two days of the next publication
    because the [new binding expires](https://docs.npmjs.com/trusted-publishers/)
    if no trusted publication validates it during that window.
-   For a subsequent release, update the pinned source after accepting the
-   offline package and select `core=trusted`. This uses GitHub OIDC and refuses
-   new package names and version downgrades.
+   Subsequent releases with unchanged Core binaries can keep the verified
+   source archive and advance `packageVersion`. A Core commit change requires
+   a matching accepted archive. The workflow refuses new names and downgrades.

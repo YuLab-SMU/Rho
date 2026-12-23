@@ -15,6 +15,7 @@ const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 
 export function checkOffline(bytes, source) {
   assert.match(source.version, /^\d+\.\d+\.\d+$/);
+  assert.match(source.packageVersion, /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/);
   assert.equal(sha(bytes), source.sha256, 'unexpected offline package');
 }
 
@@ -30,24 +31,19 @@ export function checkSelection(manifest, composition, source, pins) {
   for (const owner of ['application', 'core', 'plugins']) assert.equal(composition[owner].localOverride, null);
 }
 
-// A partially completed run may resume. Never overwrite a version, move
-// a dist-tag backwards, or use the bootstrap credential for an existing name.
-export function needsPublish(item, existing, mode) {
+// Resume partial uploads without replacing an existing version or moving
+// latest backwards. All four names must already be registered.
+export function needsPublish(item, existing) {
   const { name, version } = item.metadata;
-  if (existing) assert.equal(existing.name, name);
-  const prior = existing?.versions?.[version];
+  assert.equal(existing?.name, name, name + ' must have a registered publisher');
+  const prior = existing.versions[version];
   if (prior) {
     assert.equal(prior.dist.integrity, item.integrity, name + ' already has different bytes');
     return false;
   }
-  if (!existing) {
-    assert.equal(mode, 'initial', name + ' has no registered publisher');
-  } else {
-    assert.equal(mode, 'trusted', name + ' already exists, use its trusted publisher');
-    const latest = existing['dist-tags'].latest;
-    assert.match(latest, /^\d+\.\d+\.\d+$/);
-    assert.ok(version.localeCompare(latest, 'en', { numeric: true }) > 0, 'refuse to roll back ' + name);
-  }
+  const latest = existing['dist-tags'].latest;
+  assert.match(latest, /^\d+\.\d+\.\d+$/);
+  assert.ok(version.localeCompare(latest, 'en', { numeric: true }) > 0, 'refuse to roll back ' + name);
   return true;
 }
 
@@ -57,7 +53,7 @@ async function prepare(destination, mode, local) {
   let bytes;
   if (mode === 'local') bytes = await fs.readFile(local);
   else {
-    assert.ok(['initial', 'trusted'].includes(mode));
+    assert.equal(mode, 'trusted');
     const result = await get(registryTarball('@rho-workspace/rho', source.version));
     assert.equal(result.status, 200, 'Rho must be available from npm first');
     bytes = Buffer.from(await result.arrayBuffer());
@@ -71,7 +67,9 @@ async function prepare(destination, mode, local) {
   const composition = await read(path.join(stage, 'vendor/composition.json'));
   checkSelection(manifest, composition, source, pins);
   const packages = await packPlatforms({
-    stage, destination, composition, manifest, publicCore: true,
+    // The source release identifies the binaries. Only the Core packages
+    // and their private installation fixture take the new version.
+    stage, destination, composition, manifest: { ...manifest, version: source.packageVersion }, publicCore: true,
     run: (cmd, args, cwd) => execFileSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }),
   });
   if (mode === 'local') return;
@@ -83,7 +81,7 @@ async function prepare(destination, mode, local) {
     const result = await get(registry + item.metadata.name.replace('/', '%2f'));
     assert.ok([200, 404].includes(result.status), 'registry preflight failed for ' + platform);
     const current = result.status === 404 ? null : await result.json();
-    if (needsPublish(item, current, mode)) pending.push(item);
+    if (needsPublish(item, current)) pending.push(item);
   }
   const dir = path.join(destination, 'publish');
   await fs.mkdir(dir);

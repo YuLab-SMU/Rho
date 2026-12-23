@@ -16,8 +16,11 @@ test('npm registry URLs use unscoped tarball filenames and exact release version
 });
 
 test('Core promotion pins the offline bytes, source, workflow and selected Core', () => {
-  const source = { version: '0.5.35', commit: 'app', run: '123', sha256: createHash('sha256').update('checked').digest('hex') };
+  const source = { version: '0.5.35', packageVersion: '0.5.36', commit: 'app', run: '123', sha256: createHash('sha256').update('checked').digest('hex') };
   checkOffline(Buffer.from('checked'), source);
+  for (const packageVersion of [undefined, 'latest', '0.5.036', '0.5.36-rc.1']) {
+    assert.throws(() => checkOffline(Buffer.from('checked'), { ...source, packageVersion }));
+  }
   assert.throws(() => checkOffline(Buffer.from('changed'), source));
   const manifest = { name: '@rho-workspace/rho', version: source.version, repository: { url: 'git+https://github.com/YuLab-SMU/Rho.git' } };
   const pins = { core: { repository: 'https://github.com/YuLab-SMU/Rho-core', commit: 'core' } };
@@ -34,21 +37,20 @@ test('Core promotion pins the offline bytes, source, workflow and selected Core'
   assert.throws(() => checkSelection({ ...manifest, version: '0.5.36' }, selection, source, pins));
 });
 
-test('only unregistered Core names accept initial publication, and a retry skips identical bytes', () => {
+test('trusted Core publication requires registered names and skips identical bytes on retry', () => {
   for (const platform of platforms) {
     const name = '@rho-workspace/core-' + platform;
     const item = { metadata: { name, version: '0.5.10' }, integrity: 'expected' };
-    assert.equal(needsPublish(item, null, 'initial'), true);
-    assert.throws(() => needsPublish(item, null, 'trusted'));
+    assert.throws(() => needsPublish(item, null));
     const registered = { name, versions: {}, 'dist-tags': { latest: '0.5.9' } };
-    assert.throws(() => needsPublish(item, registered, 'initial'));
-    assert.equal(needsPublish(item, registered, 'trusted'), true);
+    assert.throws(() => needsPublish(item, { ...registered, name: 'other' }));
+    assert.equal(needsPublish(item, registered), true);
     registered['dist-tags'].latest = '0.5.11';
-    assert.throws(() => needsPublish(item, registered, 'trusted'));
+    assert.throws(() => needsPublish(item, registered));
     const dist = { integrity: 'expected' };
     registered.versions[item.metadata.version] = { dist };
-    for (const mode of ['initial', 'trusted']) assert.equal(needsPublish(item, registered, mode), false);
+    assert.equal(needsPublish(item, registered), false);
     dist.integrity = 'different';
-    for (const mode of ['initial', 'trusted']) assert.throws(() => needsPublish(item, registered, mode));
+    assert.throws(() => needsPublish(item, registered));
   }
 });
