@@ -30,6 +30,9 @@ export function reader(file: string, format: number) {
 }
 export type WriterJob =
   | { op: 'commit'; owner: string; batch: import('@rho-workspace/plugin-contracts').StoreCommit;
+      // Only the service can attach owners. A plugin commit is always
+      // scoped to the owner supplied by ProjectStore.owner().
+      metadata?: { owner: string; change: import('@rho-workspace/plugin-contracts').RecordChange }[];
       activity?: { entry: Record<string, unknown>; read: boolean } }
   | { op: 'seed'; cursor: number; events: any[]; activity: number }
   | { op: 'checkpoint' | 'close' | 'backup' };

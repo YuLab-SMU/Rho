@@ -291,6 +291,10 @@ export class RhoService {
       }
       return facts;
   }
+  // Only a source rehearsal subclass supplies a store. No flag or project
+  // file enables migration. The normal service keeps the legacy readers.
+  protected openRecords?(p: Project, nonce: string): Promise<import('./storage/layout.js').RecordLayout>;
+
   constructor(public config: ServiceConfig) {
     for (const [key, value] of Object.entries({ ...serviceLimits, ...requestLimits, ...config.documents, ...config.resources, ...config.workspace, ...config.interactions, ...config.annotations, ...config.capabilityLimits, ...config.r, ...config.browser, ...config.nativeFolders, ...config.agentNativeActivity, ...config.agentDelivery, ...config.presentationWitness, ...config.visibility, ...config.conversations, ...config.describe, ...config })) {
       if (typeof value === 'number') requireThat(Number.isSafeInteger(value) && (key === 'port' ? value >= 0 && value <= 65535 : value > 0), 'invalid', 'Invalid service budget.', { field: key });
@@ -298,7 +302,19 @@ export class RhoService {
     this.extensions = new Extensions(path.join(config.stateDir, 'plugins'), config.extensions);
     this.plugins = new Plugins(config);
     this.workGraph = new ComputeService(config, projectId => this.filesChanged(projectId));
-    this.state = new State(config.root, config.stateDir, p => this.runtimes.get(p));
+    this.state = new State(config.root, config.stateDir, async (p, nonce) => {
+      const records = await this.openRecords?.(p, nonce);
+      if (records) {
+        records.onActivity = cursor => this.deliver(p, records.event(cursor));
+        this.plugins.records.set(p.id, records);
+      }
+      try { this.runtimes.get(p); }
+      catch (error) {
+        this.plugins.records.delete(p.id);
+        await records?.store.close();
+        throw error;
+      }
+    });
     this.bridge = new CoreBridge(config.coreBinary, config.rscript, event => {
       if (!this.config.processRegistry) return;
       if (event.action === 'unregister') return void this.config.processRegistry.unregister(event.pid).catch(() => {});
@@ -888,7 +904,7 @@ export class RhoService {
     // Reads change no owner state, so this is the only event a browser gets for them.
     // The same project-scoped metadata is public in observation.snapshot. A
     // principal-only invalidation would hide reads from every browser subscriber.
-    await this.emit(p, 'activity.changed', method);
+    if (!this.plugins.records.has(p.id)) await this.emit(p, 'activity.changed', method);
   }
   // What the project's Agents did, for the person's screen:
   // only principals whose grant names this project, only the fields the activity record
@@ -938,7 +954,7 @@ export class RhoService {
     const agent = this.plugins.project(p.root, p.id).agent;
     if (!agent) return { cursor: 0, retainedFrom: 1, entries: [] };
     const granted = new Set(this.state.principals.filter(x => x.projectId === p.id && x.kind !== 'browser').map(x => x.id));
-    const all = await readJson<any>(path.join(await this.dataDir(p), 'activity.json'), { cursor: 0, entries: [] });
+    const all = this.plugins.records.get(p.id)?.activity.read() ?? await readJson<any>(path.join(await this.dataDir(p), 'activity.json'), { cursor: 0, entries: [] });
     return { cursor: all.cursor, retainedFrom: all.entries[0]?.cursor ?? all.cursor + 1, entries: all.entries.filter((e: any) => granted.has(e.principal)) };
   }
   // The Agent sessions with access to this project, as a person needs them: which session,
@@ -1074,7 +1090,7 @@ export class RhoService {
     }
     return hits;
   }
-  private async events(p: Project) { return readJson<any>(path.join(await this.dataDir(p), 'events.json'), { cursor: 0, events: [] }); }
+  private async events(p: Project) { return this.plugins.records.get(p.id)?.events() ?? readJson<any>(path.join(await this.dataDir(p), 'events.json'), { cursor: 0, events: [] }); }
   // Live text has no journal identity. Only opted-in local browser streams
   // can receive it. Other subscribers and catch-up reads use durable events.
   private sendDelta(p: Project, change: import('./observation.js').ConversationDelta) {
@@ -1100,6 +1116,8 @@ export class RhoService {
       this.runtimes.invalidate(p.id);
     let event: any;
     try {
+      const records = this.plugins.records.get(p.id);
+      if (records) return this.deliver(p, await records.append({ type, subject, principal }), textOnly);
       const retained = await this.events(p); event = { cursor: ++retained.cursor, type, subject, projectId: p.id, at: now(), ...(principal ? { principal } : {}) };
       retained.events.push(event); retained.events = retained.events.slice(-(this.config.eventRetention ?? 256));
       await atomicJson(path.join(await this.dataDir(p), 'events.json'), retained);
@@ -1112,6 +1130,10 @@ export class RhoService {
       }
       return;
     }
+    this.deliver(p, event, textOnly);
+  }
+  private deliver(p: Project, event: any, textOnly = false) {
+    const { principal, type } = event;
     for (const s of this.subscribers) if (s.projectId === p.id && (!principal || s.principal === principal)) {
       if (!this.observationAuthorized(s.principal, s.tokenHash)) { s.response.end('event: session.invalid\ndata: {}\n\n'); this.subscribers.delete(s); }
       else if (s.response.writableLength > (this.config.maxEventBytes ?? 65536)) { s.response.end('event: gap\ndata: {"kind":"event_gap","continuation":"Read observation.snapshot"}\n\n'); this.subscribers.delete(s); }
@@ -1187,6 +1209,8 @@ export class RhoService {
     let reports: Awaited<ReturnType<CoreBridge['close']>> = [];
     await cleanup.attempt(async () => { reports = await this.bridge.close(); });
     this.runtimes.clear();
+    for (const records of this.plugins.records.values()) await cleanup.attempt(() => records.store.close());
+    this.plugins.records.clear();
     await cleanup.attempt(() => this.state.close());
     cleanup.check();
     return reports;

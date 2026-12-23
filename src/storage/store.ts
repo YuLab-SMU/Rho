@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { DatabaseSync } from 'node:sqlite';
-import { Fault, requireThat, type ProjectRecords, type StoredRecord, type StoreResult } from '@rho-workspace/plugin-contracts';
+import { Fault, canonical, digest, requireThat, type ProjectRecords, type StoredRecord, type StoreResult } from '@rho-workspace/plugin-contracts';
 import { operationRule } from '../operations/definitions.js';
 import { reader, requireWal, recovery, storeLimits, type StoreLimits, type WriterJob } from './policy.js';
 
@@ -140,6 +140,17 @@ export class ProjectStore {
       commit: batch => this.run<StoreResult>({ op: 'commit', owner, batch }),
     };
   }
+  // A restore can touch multiple metadata owners. The service supplies
+  // all versions captured before staging files. Plugins have no such port.
+  commitMetadata(changeId: string, updates: { owner: string; name: string; expected: number | null; body: unknown }[], report?: unknown) {
+    requireThat(this.options.format === 4 && changeId, 'invalid', 'Use the metadata format and a stable change ID.');
+    return this.run<StoreResult>({
+      op: 'commit', owner: 'rho',
+      metadata: updates.map(({ owner, name, expected, body }) => ({ owner, change: { kind: 'metadata', id: name, expected, body } })),
+      batch: { changes: [], events: [{ type: 'workspace.restored', subject: changeId }],
+        receipt: { changeId: 'restore:' + changeId, digest: digest(canonical(updates)), result: { changeId, report } } },
+    });
+  }
   snapshot<T>(read: () => T) {
     this.db.exec('BEGIN');
     try {
@@ -154,8 +165,8 @@ export class ProjectStore {
   }
   events(projectId: string, after = 0) {
     return this.db.prepare('SELECT * FROM event WHERE cursor>? ORDER BY cursor').all(after).map(e => {
-      const { principal, ...event } = e;
-      return { ...event, projectId, ...(principal === null ? {} : { principal }) };
+      return { cursor: Number(e.cursor), type: String(e.type), subject: String(e.subject), at: String(e.at), projectId,
+        ...(e.principal === null ? {} : { principal: String(e.principal) }) };
     });
   }
   receipt(owner: string, id: string) {

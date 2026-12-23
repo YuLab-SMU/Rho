@@ -15,7 +15,7 @@ export function stageOf(name: string) {
   if (conversation.test(name)) return 3;
   if (/^rho\/(bindings|previews|selection|capabilities|interactions|task-map|task-routing|presentation|visibility|notes-branches|claims-ledger|feedback|presentation-witness)\.json$/.test(name)
     || /^rho\/(contexts|compositions|operations|evidence-exports)\/[\w.-]+\.json$/.test(name)
-    || /^plugins\/(documents\/[\w-]+\.(?:base|json)|annotations\/state\.json|(?:resources|pending-snapshots)\.json|console\/(?:commands|receipts|terminal-commands)\.json|kernel\/places\.json|skills\/changes\.json|figures\/[\w-]+\/f-[\w-]+\.json|agent\/(?:delivery|native)\.json)$/.test(name)) return 4;
+    || /^plugins\/(documents\/[\w-]+\.(?:base|json)|annotations\/state\.json|(?:resources|pending-snapshots)\.json|console\/(?:commands|receipts|terminal-commands|retired)\.json|kernel\/(?:places|inspected-figures)\.json|skills\/changes\.json|figures\/[\w-]+\/f-[\w-]+\.json|agent\/(?:delivery|native)\.json)$/.test(name)) return 4;
   return Infinity;
 }
 export function ownerOf(name: string) {
@@ -36,12 +36,29 @@ export class RecordLayout {
     this.conversations = new ConversationRecords(this.rho);
     this.kernel = new KernelRecordIndex(store.owner('kernel'));
   }
+  onActivity?: (cursor: number) => void;
+  events() {
+    return this.store.snapshot(() => ({ cursor: this.store.revision().cursor, events: this.store.events(this.projectId) }));
+  }
+  event(cursor: number) {
+    const row = this.store.events(this.projectId, cursor - 1)[0];
+    requireThat(row?.cursor === cursor, 'event_gap', 'The committed event left the retention window.');
+    return row;
+  }
+  async append(event: { type: string; subject: string; principal?: string }) {
+    const { cursor } = committed(await this.rho.commit({ changes: [], events: [event] }));
+    return this.event(cursor);
+  }
   activity = {
     read: () => this.store.snapshot(() => ({
       cursor: this.store.revision().activity,
       entries: this.rho.list('activity').map(row => row.body as Record<string, unknown>),
     })),
-    append: (entry: Parameters<ProjectStore['activity']>[0]) => this.store.activity(entry),
+    append: async (entry: Parameters<ProjectStore['activity']>[0]) => {
+      const result = committed(await this.store.activity(entry));
+      this.onActivity?.(result.cursor);
+      return result;
+    },
   };
   async import(name: string, bytes: Uint8Array) {
     const body = unwrap(bytes, name);
@@ -72,9 +89,7 @@ export class RecordLayout {
   }
   value(name: string): unknown {
     if (name === activity) return this.activity.read();
-    if (name === events) return this.store.snapshot(() => ({
-      cursor: this.store.revision().cursor, events: this.store.events(this.projectId),
-    }));
+    if (name === events) return this.events();
     if (name === notebook) return this.kernel.read();
     if (name === index) return this.conversations.index();
     const match = conversation.exec(name);

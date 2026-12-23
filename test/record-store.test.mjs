@@ -118,3 +118,33 @@ test('corruption and a disappeared live WAL never create an empty replacement', 
   await assert.rejects(open(), { kind: 'storage' });
   assert.deepEqual(await fs.readFile(file), broken);
 });
+
+test('backup refuses an externally linked file and never changes its contents', async t => {
+  const { open, root, file } = await fixture(t);
+  const store = await open({ create: true });
+  const target = path.join(root, 'external');
+  await fs.writeFile(target, 'keep me');
+  await fs.link(target, path.join(path.dirname(file), 'backup-' + new Date().toISOString().slice(0, 10) + '.sqlite'));
+  await assert.rejects(store.backup(), { kind: 'scope' });
+  assert.equal(await fs.readFile(target, 'utf8'), 'keep me');
+});
+
+test('service metadata swaps multiple owners with one receipt and rejects a stale component', async t => {
+  const { open } = await fixture(t);
+  const store = await open({ create: true });
+  const rows = [
+    { owner: 'rho', name: 'rho/selection.json', expected: null, body: { n: 1 } },
+    { owner: 'documents', name: 'plugins/documents/item.json', expected: null, body: { text: 'edit' } },
+  ];
+  const a = store.owner('rho'), b = store.owner('documents');
+  assert.equal((await store.commitMetadata('first', rows)).state, 'committed');
+  assert.equal((await store.commitMetadata('first', rows)).state, 'repeated');
+  assert.equal(a.read('metadata', rows[0].name).version, 1);
+  assert.equal(b.read('metadata', rows[1].name).version, 1);
+  const changes = [{ ...rows[0], expected: 1, body: { n: 2 } }, rows[1]];
+  assert.equal((await store.commitMetadata('first', changes)).state, 'conflict');
+  assert.equal((await store.commitMetadata('second', changes)).state, 'stale');
+  assert.equal(a.read('metadata', rows[0].name).body.n, 1);
+  assert.equal(store.events('p').length, 1);
+  assert.equal(store.receipt('rho', 'restore:second'), undefined);
+});

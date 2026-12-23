@@ -2,7 +2,7 @@
 // project as an input. A preview path can only refer to a lab created here.
 import path from 'node:path';
 import fs from 'node:fs/promises';
-import { createSandbox, plan, upgrade, rollback, exportLegacy, openRecords } from '../../dist/storage/preview.js';
+import { createSandbox, plan, upgrade, rollback, exportLegacy, inspectRecords } from '../../dist/storage/preview.js';
 const [command, directory, stage = '4'] = process.argv.slice(2);
 const commands = ['plan', 'upgrade', 'rollback', 'export', 'check'];
 if (command === 'create') console.log((await createSandbox()).root);
@@ -18,8 +18,5 @@ else {
   }
   if (command === 'rollback') await rollback(lab);
   if (command === 'export') console.log(await exportLegacy(lab));
-  if (command === 'check') {
-    const session = await openRecords(lab);
-    try { console.log(JSON.stringify(session.store.revision())); } finally { await session.close(); }
-  }
+  if (command === 'check') console.log(JSON.stringify(await inspectRecords(lab)));
 }

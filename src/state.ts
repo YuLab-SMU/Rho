@@ -98,7 +98,7 @@ export class State {
   private folderSelections: FolderSelection[] = [];
   private releases: (() => Promise<void>)[] = [];
   private principalWrites: Promise<void> = Promise.resolve();
-  constructor(public root: string, public directory: string, private onAcquired?: (project: Project) => void) {}
+  constructor(public root: string, public directory: string, private onAcquired?: (project: Project, nonce: string) => void | Promise<void>) {}
   async init() {
     this.root = await fs.realpath(this.root);
     await fs.mkdir(this.directory, { recursive: true, mode: 0o700 });
@@ -465,7 +465,6 @@ export class State {
     const release = await lease(directory);
     this.projectLeases.set(project.id, release.owns);
     this.leaseIdentities.set(project.id, release.nonce);
-    this.releases.push(release);
     // Agents outside Rho look in .rho first and read its state files to find out how to work
     // here (every observed run did, one for two minutes). This note sends them to the commands.
     const note = path.join(project.root, '.rho', 'README.md');
@@ -477,7 +476,15 @@ export class State {
         await fs.writeFile(ignoreFile, '*\n').catch(() => {});
       }
     }
-    this.onAcquired?.(project);
+    try {
+      await this.onAcquired?.(project, release.nonce);
+      this.releases.push(release);
+    } catch (error) {
+      this.projectLeases.delete(project.id);
+      this.leaseIdentities.delete(project.id);
+      await release();
+      throw error;
+    }
   }
   // A listed project's record, to take it off the list. Its folder is not read, so a project
   // whose folder is gone from disk can still be removed.

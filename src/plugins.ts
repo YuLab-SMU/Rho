@@ -200,6 +200,7 @@ export class Plugins {
     this.modules.charts?.validateComponentBindings(id, props, resources);
   }
   sourceFolders = new Map<string, import('./state.js').SourceFolder[]>();
+  readonly records = new Map<string, import('./storage/layout.js').RecordLayout>();
   private resident = new Map<string, ProjectPlugins>();
   retain(root: string, id: string) {
     const owners = new ProjectPlugins(this, root, id);
@@ -229,7 +230,7 @@ export class ProjectPlugins {
     if (media && this.files) this.media = new media.Media(this.files);
     if (r && this.files) this.objects = new r.Objects(this.files);
     if (annotations) this.annotations = new annotations.Annotations(root, this, c.annotations);
-    if (agent) this.agent = new agent.AgentContext(root, projectId, this, only(agent.agentLimits, c));
+    if (agent) this.agent = new agent.AgentContext(root, projectId, this, only(agent.agentLimits, c), assembly.records.get(projectId)?.activity);
   }
   need<K extends 'documents' | 'files' | 'tables' | 'charts' | 'media' | 'objects' | 'agent' | 'annotations'>(id: K): NonNullable<ProjectPlugins[K]> {
     const owner = this[id];

@@ -51,6 +51,8 @@ const baseline = new Set([
   'work-graph-v2.test.mjs',
   'work-graph.test.mjs',
   'workbuddy-connector.test.mjs',
+  'record-store.test.mjs',
+  'storage-preview.test.mjs',
   'workspace.test.mjs',
 ]);
 

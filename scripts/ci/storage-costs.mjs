@@ -64,7 +64,7 @@ async function prepare() {
 async function cost() {
   const { store, layout, close } = await openRecords(lab, { checkpointPages: 8192, walBytes: 64 * 1024 * 1024 });
   const chat = conversations({ records: () => layout.conversations });
-  const host = new KernelHost(root, { records: store.owner('kernel'), keepSessions: true });
+  const host = new KernelHost(root, { records: store.owner('kernel'), keepSessions: true, limits: { outputBatchCells: 1 } });
   const agent = new AgentContext(root, project.id, {}, {}, layout.activity);
   try {
     const reads = await measureWrites(root, async () => {
@@ -85,6 +85,9 @@ async function cost() {
     }
     assert.ok(Math.max(...inputs.map(i => i.wal)) <= 1.25 * Math.min(...inputs.map(i => i.wal)));
     const run = i => host.run({ language: 'python', code: 'print(1)', changeId: 'cell-' + i, by: 'operator', waitMs: 30000 });
+    const large = await host.run({ language: 'python', code: 'print("x" * 8192)', changeId: 'paged', by: 'operator', waitMs: 30000 });
+    assert.equal(large.cell.state, 'done');
+    assert.equal(layout.kernel.read().cells.format, 2);
     assert.equal((await run(0)).cell.state, 'done');
     const averages = [];
     for (let block = 0; block < 10; ++block) {
@@ -111,6 +114,10 @@ async function oldReader(copy) {
       const client = new RhoClient({ url: service.url, token: service.adminToken });
       const { id: projectId } = await client.call('project.open', { path: 'project' });
       const browser = new BrowserClient({ url: service.url });
+      const state = JSON.parse(await fs.readFile(path.join(container, 'project/.rho/plugins/kernel/state.json'), 'utf8'));
+      const page = state.cells.find(c => c.changeId === 'paged');
+      const sealed = await browser.call('kernel.read', { projectId, cellId: page.cellId });
+      assert.equal(sealed.cells.find(c => c.cellId === page.cellId).outputs.map(o => o.text).join(''), 'x'.repeat(8192) + '\n');
       const notebook = await browser.call('kernel.read', { projectId });
       assert.equal(notebook.cells.at(-1).outputs[0].text, '1\n');
       assert.equal(notebook.cells.at(-1).changeId, 'cell-490');
@@ -119,7 +126,7 @@ async function oldReader(copy) {
         assert.equal(turns.length, count + 1);
         assert.equal(turns.at(-1).steps.map(s => s.text).join('').length, 1800);
       }
-      console.log('Legacy reader verified both conversations and cell-490.');
+      console.log('Legacy reader verified both conversations, a sealed output and cell-490.');
     } finally { await service.close({ stopSessions: true }); }
   } finally { await fs.rm(container, { recursive: true, force: true }); }
 }

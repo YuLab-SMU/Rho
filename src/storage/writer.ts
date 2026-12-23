@@ -1,5 +1,5 @@
 import { parentPort, workerData } from 'node:worker_threads';
-import { existsSync, readFileSync, statSync, readdirSync, unlinkSync, chmodSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, readdirSync, unlinkSync, chmodSync, lstatSync, mkdtempSync, rmSync, renameSync } from 'node:fs';
 import path from 'node:path';
 import { Fault, now, requireThat, type RecordKey, type StoreResult } from '@rho-workspace/plugin-contracts';
 import { nodeSqlite, transaction } from '../sqlite.js';
@@ -56,9 +56,10 @@ function commit(job: Extract<WriterJob, { op: 'commit' }>): StoreResult {
     if (old) return old.digest === request.digest ? { state: 'repeated', result: JSON.parse(String(old.result)) } :
       { state: 'conflict', changeId: request.changeId };
   }
+  const rows = job.metadata ?? changes.map(change => ({ owner, change }));
   const stale: RecordKey[] = [], keys = new Set<string>();
-  for (const { kind, id, expected } of changes) {
-    const key = JSON.stringify([kind, id]);
+  for (const { owner, change: { kind, id, expected } } of rows) {
+    const key = JSON.stringify([owner, kind, id]);
     requireThat(kind && id && !keys.has(key), 'invalid', 'Each record must have one identity and one write per commit.');
     keys.add(key);
     if ((check.get(owner, kind, id)?.version ?? null) !== expected) stale.push({ kind, id });
@@ -67,7 +68,7 @@ function commit(job: Extract<WriterJob, { op: 'commit' }>): StoreResult {
   const before = clock.get()!;
   const version = Number(before.version) + 1;
   let cursor = Number(before.cursor), last = Number(before.activity);
-  for (const { kind, id, parent, body } of changes) {
+  for (const { owner, change: { kind, id, parent, body } } of rows) {
     if (body === null) remove.run(owner, kind, id);
     else put.run(owner, kind, id, parent ?? null, version, encoded(body));
     inject('row');
@@ -95,12 +96,29 @@ function commit(job: Extract<WriterJob, { op: 'commit' }>): StoreResult {
 function backup() {
   const name = 'backup-' + now().slice(0, 10) + '.sqlite';
   const dir = path.dirname(file), target = path.join(dir, name);
-  if (!existsSync(target)) {
-    db.prepare('VACUUM INTO ?').run(target);
-    chmodSync(target, 0o600);
+  const checkCopy = (path: string) => {
+    const stat = lstatSync(path);
+    requireThat(stat.isFile() && stat.nlink === 1, 'scope', recovery);
+    for (const suffix of ['-wal', '-shm', '-journal'])
+      requireThat(!lstatSync(path + suffix, { throwIfNoEntry: false }), 'scope', recovery);
+    const copy = new (nodeSqlite().DatabaseSync)(path, { readOnly: true });
+    try { verify(copy, format); } finally { copy.close(); }
+  };
+  if (lstatSync(target, { throwIfNoEntry: false })) checkCopy(target);
+  else {
+    // Do not publish partial backups when interrupted, or follow an existing
+    // link while creating a new file. Only retire old backups after readback.
+    const staging = mkdtempSync(path.join(dir, 'backup-tmp-'));
+    try {
+      const temp = path.join(staging, name);
+      db.prepare('VACUUM INTO ?').run(temp);
+      chmodSync(temp, 0o600);
+      checkCopy(temp);
+      owns();
+      requireThat(!lstatSync(target, { throwIfNoEntry: false }), 'conflict', 'Backup target changed.');
+      renameSync(temp, target);
+    } finally { rmSync(staging, { recursive: true, force: true }); }
   }
-  const copy = new (nodeSqlite().DatabaseSync)(target, { readOnly: true });
-  try { verify(copy, format); } finally { copy.close(); }
   const names = readdirSync(dir).filter(f => /^backup-\d{4}-\d{2}-\d{2}\.sqlite$/.test(f)).sort().reverse();
   for (const old of names.slice(limits.backupDays)) unlinkSync(path.join(dir, old));
   return name;
