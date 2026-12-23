@@ -4,7 +4,9 @@ Updated 2026-12-23.
 
 ## Current focus
 
-- **0.5.35 candidate**. [CI on 4e97045d](https://github.com/YuLab-SMU/Rho/actions/runs/51338041119) passed on Linux and Windows. The [preceding run](https://github.com/YuLab-SMU/Rho/actions/runs/51333270278) also covered macOS. The local suites passed 1,139 tests with 16 platform skips. All 14 recovery cases and three consecutive performance checks passed. This patch preserves the 0.5.34 project format and the single offline package with four Core binaries.
+- **[0.5.35 release](https://github.com/YuLab-SMU/Rho/actions/runs/51349384576)**. Tag `v0.5.35` promoted the [tested archive](https://github.com/YuLab-SMU/Rho/actions/runs/51342263049) from `a76f1d4a` to npm with [provenance](https://search.sigstore.dev/?logIndex=4567069829). Six empty-cache installations passed on four platforms, including Node 22, 24 and 26 on Linux x64. Installing R timed out on one runner. The retry passed with the same bytes. The local suites passed 1,139 tests with 16 platform skips. This patch retains the 0.5.34 project format.
+
+- **[Core packages by platform](RELEASE.md#core-packages-by-platform)**. The manual workflow checks the released archive and packages its binaries separately. The [installation rehearsal](records/FOUNDATION-COSTS.md#core-packages-from-0535) downloaded 17.36–17.91 MB per target with a private application. Public Rho 0.5.35 still ships all four binaries in one 23.75 MB offline archive. Switching the public application depends on confirming all four downloads and their publisher bindings.
 
 - **[Cross-client observation](records/FOUNDATION-COSTS.md#what-chrome-showed)**. A completed operation and a verified artifact now update Console even when a second tab has an older response in flight. A local buffer opened in another tab and an external disk edit also reached Chrome. Repeated observations did not produce extra notifications.
 
@@ -18,7 +20,7 @@ Updated 2026-12-23.
 
 - **[Read and write costs](records/FOUNDATION-COSTS.md#cost-on-the-development-mac)**. Long history used 200,527 browser bytes and 527,176 WAL bytes for the same reply. Sixty reads needed 41 requests and no request-thread file syncs. The longest document read during a cold graph build was 11 ms. [Record access](records/FOUNDATION-COSTS.md#waiting-for-a-writer) allows ordinary reads to proceed during an unrelated staged edit. Acknowledgements and artifact registration retain their write checks.
 
-- **[Operation rules and project workers](records/FOUNDATION-COSTS.md#operation-rules-and-project-workers)**. The registry covers 184 operations and preserves the three default grants. The [offline bundle](records/FOUNDATION-COSTS.md#module-ownership-and-installation) retains all four Core binaries. Separate platform publication is deferred.
+- **[Operation rules and project workers](records/FOUNDATION-COSTS.md#operation-rules-and-project-workers)**. The registry covers 184 operations and preserves the three default grants. The [offline bundle](records/FOUNDATION-COSTS.md#module-ownership-and-installation) carries one installed copy of each selected plugin.
 
 - **[Extension checks and worker shutdown](records/RECOVERY-AND-EVIDENCE.md#extension-checks-and-worker-shutdown)** (2026-12-22). `rho plugin check` and `dev` accept Skill-only packages and flag undeclared methods called by the sample. All 20 Windows worker directories were removable on return. Focused tests passed 42 with one Unix socket skip. [Previous CI](https://github.com/YuLab-SMU/Rho/actions/runs/51035886482) passed on Windows and Linux.
 

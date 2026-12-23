@@ -203,14 +203,13 @@ public. A `v*` tag naming the version in `package.json` runs
 documentation-only commit, or past GitHub's artifact retention) does it run CI first.
 [`release-check.mjs`](../scripts/ci/release-check.mjs) verifies the digest, that run and commit, the four
 installation reports, the name and the tag's version. Then `npm publish --provenance` runs with the
-repository secret `NPM_TOKEN`,
-which no other job names and GitHub does not give to pull requests from forks. The
-[Harness adapter](DEEPSEEK-HARNESS.md#plugin-settings-and-updates) used it once, for its first
-version; its later versions publish through npm Trusted Publishing without a token. A prerelease version
-goes to the `next` dist-tag, any other to `latest`; npm makes a package's first version `latest`
-whatever the tag. The job runs in the GitHub environment `npm`, which records each publication as a
-deployment; it has no required reviewer, so a tag whose run passes publishes without waiting for a
-person. Run by hand on `main`, the release rehearses everything but the publication. The npm
+repository secret `NPM_TOKEN`. Initial Core publication also uses it to create new package names.
+Build and test jobs receive no publication credential. The
+[Harness adapter](DEEPSEEK-HARNESS.md#plugin-settings-and-updates) used it for its first
+version and now uses npm Trusted Publishing. A prerelease goes to the `next` dist-tag.
+Stable versions go to `latest`, as does the first version of a new package.
+The GitHub environment `npm` records each publication as a deployment. It has no required
+reviewer. A manual run on `main` with the default `core=off` rehearses the application release. The npm
 organization `rho-workspace` and a token that can publish there without a one-time password must
 exist before the first tag. `@rho-workspace/rho@0.5.2` and `0.5.3` were published this way on
 2026-11-02, and `0.5.4` on 2026-11-05, with provenance ([CI episode](records/CI-EPISODE.md#publication)).
@@ -341,3 +340,41 @@ verified that retained candidate without rebuilding and published
 version `0.5.12` as `latest` (timestamped `19:12:28 UTC`, verified at `19:16:15 UTC`) with the
 exact `20,742,486` bytes and SHA-256 above; a fresh registry installation into a disposable prefix
 completed in 2 s and `rho --version` reported `0.5.12`.
+
+## Core packages by platform
+
+Version 0.5.35 keeps the offline installation path. A separate manual run on `main`
+can publish the four binaries from that release. It leaves the application and its
+`latest` tag alone. The [source record](../scripts/ci/core-source.json) pins the
+offline version, SHA-256, source commit and CI run. The
+[preparation job](../scripts/ci/core-release.mjs) checks these against the npm
+archive and verifies the selected Core commit and each executable before packaging.
+Each public package contains its binary, license and manifest. The application
+used to test the four exact optional dependencies stays private.
+
+1. To inspect the packages locally, run
+   `node scripts/ci/core-release.mjs OUT local VERIFIED_RHO.tgz` with a new output
+   directory, then `node scripts/ci/platform-install-check.mjs OUT`.
+   Each installation uses a fresh cache. The local registry records which
+   binary npm downloaded. Only the native target exercises the runtime.
+2. For the first publication, run
+   `gh workflow run release.yml --ref main -f core=initial`.
+   This creates `@rho-workspace/core-darwin-arm64`, `@rho-workspace/core-linux-arm64`,
+   `@rho-workspace/core-linux-x64` and `@rho-workspace/core-win32-x64`.
+   Preparation checks every name before any upload. A retry skips an identical
+   version and stops on different bytes. The publication job checks the archive
+   list and SHA-256 sums and uploads the tested tarballs with provenance.
+3. Once npm serves all four, run
+   `node scripts/ci/platform-install-check.mjs OUT --published`.
+   Check the selected package, npm integrity, binary digest and installed tree
+   for each target before considering a change to the application distribution.
+4. For each registered package, an npm owner can bind the GitHub publisher with
+   [npm trust](https://docs.npmjs.com/cli/v11/commands/npm-trust/).
+   Use `npm trust github PACKAGE --repository YuLab-SMU/Rho --file release.yml --environment npm --allow-publish`
+   and verify the binding with `npm trust list PACKAGE`. npm requires two-factor
+   authentication. Schedule this step within two days of the next publication
+   because the [new binding expires](https://docs.npmjs.com/trusted-publishers/)
+   if no trusted publication validates it during that window.
+   For a subsequent release, update the pinned source after accepting the
+   offline package and select `core=trusted`. This uses GitHub OIDC and refuses
+   new package names and version downgrades.

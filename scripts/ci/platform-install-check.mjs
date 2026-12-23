@@ -1,5 +1,5 @@
-// Supply only locally generated candidate bytes. The client gets a fresh
-// installation and cache for each target. No postinstall hooks run.
+// By default serve only candidate bytes. With --published the application
+// is still private, but npm must resolve the real platform packages.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -9,11 +9,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
+import { platforms, registryTarball } from './platform-candidates.mjs';
 
 const dir = path.resolve(process.argv[2], 'platforms');
+const published = process.argv[3] === '--published';
 const read = async file => JSON.parse(await fs.readFile(file, 'utf8'));
 const { packages, application, publisher } = await read(path.join(dir, 'candidates.json'));
-const platforms = ['darwin-arm64', 'linux-arm64', 'linux-x64', 'win32-x64'];
 const sha = bytes => createHash('sha256').update(bytes).digest('hex');
 assert.deepEqual(Object.keys(packages), platforms);
 assert.deepEqual(publisher.packages, platforms.map(p => '@rho-workspace/core-' + p));
@@ -44,7 +45,7 @@ const server = http.createServer((req, res) => {
 });
 const root = await fs.mkdtemp(path.join(os.tmpdir(), 'rho-platforms-'));
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-const registry = 'http://127.0.0.1:' + server.address().port + '/';
+const registry = published ? 'https://registry.npmjs.org/' : 'http://127.0.0.1:' + server.address().port + '/';
 const report = [];
 try {
   const cli = /npm-cli\.js$/.test(process.env.npm_execpath ?? '') ? process.env.npm_execpath :
@@ -60,7 +61,13 @@ try {
     downloads.length = 0;
     await promisify(execFile)(cli ? process.execPath : 'npm', cli ? [cli, ...args] : args, { cwd, timeout: 120000 });
     const selected = packages[platform];
-    assert.deepEqual(downloads, ['/' + selected.filename], 'download only ' + platform);
+    if (!published) assert.deepEqual(downloads, ['/' + selected.filename], 'download only ' + platform);
+    else {
+      const lock = await read(path.join(cwd, 'package-lock.json'));
+      const entry = lock.packages['node_modules/' + selected.metadata.name];
+      assert.equal(entry.integrity, selected.integrity, 'registry bytes match the tested tarball');
+      assert.equal(entry.resolved, registryTarball(selected.metadata.name, selected.metadata.version));
+    }
     const scope = path.join(cwd, 'node_modules/@rho-workspace'), app = path.join(scope, 'rho');
     assert.deepEqual((await fs.readdir(scope)).sort(), ['core-' + platform, 'rho']);
     const metadata = await read(path.join(app, 'package.json'));
@@ -68,6 +75,8 @@ try {
     assert.deepEqual(metadata.optionalDependencies, Object.fromEntries(publisher.packages.map(name => [name, metadata.version])));
     const manifest = await read(path.join(app, 'vendor/composition.json'));
     const installed = path.join(scope, 'core-' + platform);
+    const core = await read(path.join(installed, 'package.json'));
+    for (const field of ['name', 'version', 'os', 'cpu', 'rhoCoreCommit']) assert.deepEqual(core[field], selected.metadata[field]);
     const file = path.join(installed, system === 'win32' ? 'rho-core.exe' : 'rho-core');
     const record = manifest.core.artifacts[platform];
     assert.equal(record.package, selected.metadata.name);
@@ -75,6 +84,7 @@ try {
     assert.equal(record.version, metadata.version);
     const native = platform === process.platform + '-' + process.arch;
     if (native) {
+      if (system !== 'win32') await fs.access(file, fs.constants.X_OK);
       delete process.env.RHO_CORE_BINARY;
       const { runtime } = await import(pathToFileURL(path.join(app, 'dist/runtime.js')).href);
       assert.equal((await runtime()).coreBinary, await fs.realpath(file));
@@ -90,7 +100,7 @@ try {
     const total = selected.bytes + application.bytes;
     report.push({ platform, native, application: application.bytes, core: selected.bytes, total });
   }
-  await fs.writeFile(path.join(dir, 'installs.json'), JSON.stringify(report, null, 2) + '\n');
+  await fs.writeFile(path.join(dir, published ? 'published-installs.json' : 'installs.json'), JSON.stringify(report, null, 2) + '\n');
   console.table(report);
 } finally {
   server.close();

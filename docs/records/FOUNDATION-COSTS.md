@@ -594,6 +594,27 @@ repeat the empty-cache tests against the local registry.
 The local registry saw exactly one Core download per installation. The
 native macOS run also checked missing, damaged and mismatched packages.
 The other targets exercised npm selection and digest checks on this Mac.
-The rehearsal writes proposed GitHub publisher bindings to
-`platforms/candidates.json`. We made no changes to package names or
-trust settings on npm. The release check requires the four embedded binaries.
+That rehearsal wrote proposed GitHub publisher bindings to
+`platforms/candidates.json` and left the registry unchanged.
+
+## Core packages from 0.5.35
+
+The [0.5.35 candidate](https://github.com/YuLab-SMU/Rho/actions/runs/51342263049)
+weighed 23,745,185 bytes. The [Core release workflow](../RELEASE.md#core-packages-by-platform)
+uses the four binaries in that archive. Repackaging them on macOS yielded a
+15,694,158-byte private application with four exact optional dependencies.
+The local registry served one binary archive per empty-cache install.
+
+| npm target | Core bytes | Total download in bytes |
+| --- | ---: | ---: |
+| macOS arm64 | 2,066,841 | 17,760,999 |
+| Linux arm64 | 2,152,405 | 17,846,563 |
+| Linux x64 | 2,218,521 | 17,912,679 |
+| Windows x64 | 1,665,167 | 17,359,325 |
+
+Each total counts the two tarballs. On this Mac, npm selected all four
+targets in separate tests. Only macOS arm64 ran the native lookup and
+rejected a missing package, a changed version and a damaged executable.
+The upload check rejected a Linux arm64 archive renamed to x64 even
+when its checksum file matched. The public application release still
+requires all four embedded binaries for offline installation.
