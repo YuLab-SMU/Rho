@@ -5,14 +5,17 @@ import { digest, Fault, requireThat } from '@rho-workspace/plugin-contracts';
 import { WorkLayersService, type ProjectGraphProjection } from '../graph/service.js';
 import { createProjectGraphPorts } from '../graph/ports.js';
 import { readKernelHistory } from '@rho-workspace/plugin-kernel';
-import { Plugins } from '../plugins.js';
+import type { Plugins } from '../plugins.js';
 
 const output = parentPort!;
 const graph = new WorkLayersService({ onFilesChanged: changed => output.postMessage({ changed }) });
 let tables: Plugins | undefined;
 
 async function table({ project, task, input: b, resources }: any) {
-  tables ??= await new Plugins({ plugins: ['files', 'tables', 'charts'], resources }).load();
+  if (!tables) {
+    const { Plugins } = await import('../plugins.js');
+    tables = await new Plugins({ plugins: ['files', 'tables', 'charts'], resources }).load();
+  }
   tables.sourceFolders.set(project.id, project.sources ?? []);
   const owner = tables.project(project.root, project.id), files = owner.need('files');
   if (task === 'declaration') {
