@@ -6,7 +6,7 @@ import { syncBuiltinESMExports } from 'node:module';
 import { setTimeout as sleep } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 
-export async function measureWrites(root, run) {
+export async function measureWrites(root, run, { writerThread = false } = {}) {
   const original = fs.open;
   const totals = { writtenBytes: 0, syncs: 0 };
   fs.open = async (file, ...args) => {
@@ -29,7 +29,8 @@ export async function measureWrites(root, run) {
   syncBuiltinESMExports();
   try {
     await run(() => ({ ...totals }));
-    assert.ok(totals.writtenBytes > 0 && totals.syncs > 0, 'No durable writes observed');
+    if (writerThread) assert.deepEqual(totals, { writtenBytes: 0, syncs: 0 });
+    else assert.ok(totals.writtenBytes > 0 && totals.syncs > 0, 'No durable writes observed');
     return totals;
   } finally {
     fs.open = original;

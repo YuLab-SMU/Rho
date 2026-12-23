@@ -22,11 +22,21 @@ export const publicOperation = ({ binding, ...run }: Operation) => ({ ...run, re
 export const requestLimits = { maxConcurrentActions: 2, maxOperations: 256, maxLogPageBytes: 65536, maxCodeBytes: 1024 * 1024, maxReconciled: 8 };
 export class Requests {
   limits: typeof requestLimits;
-  constructor(public project: Project, public bridge: CoreBridge, public emit: (type: string, subject: string) => Promise<void>, limits: Partial<typeof requestLimits>, public owners: ProjectPlugins) { this.limits = { ...requestLimits, ...Object.fromEntries(Object.entries(limits).filter(([k, v]) => k in requestLimits && v !== undefined)) }; }
-  private async directory() { return stateDirectory(this.project.root, '.rho/rho/operations'); }
+  constructor(public project: Project, public bridge: CoreBridge, public emit: (type: string, subject: string) => Promise<void>, limits: Partial<typeof requestLimits>, public owners: ProjectPlugins, private records?: import('./storage/operations.js').OperationRecords) { this.limits = { ...requestLimits, ...Object.fromEntries(Object.entries(limits).filter(([k, v]) => k in requestLimits && v !== undefined)) }; }
+  private async directory() { return this.records ? '' : stateDirectory(this.project.root, '.rho/rho/operations'); }
   private key(principal: Principal, operationId: string) { return digest(canonical([principal.id, this.project.id, operationId])); }
   private async file(principal: Principal, operationId: string) { return path.join(await this.directory(), this.key(principal, operationId) + '.json'); }
-  private async persist(run: Operation) { await atomicJson(await this.file({ id: run.principal } as Principal, run.operationId), run); }
+  private async names(directory: string) {
+    return this.records ? this.records.names() : fs.readdir(directory);
+  }
+  private async read(file: string): Promise<Operation>;
+  private async read(file: string, fallback: null | undefined): Promise<Operation | null>;
+  private async read(file: string, fallback?: null) {
+    return this.records ? this.records.read(file, fallback) : readJson<Operation | null>(file, fallback);
+  }
+  private async persist(run: Operation, accepting = false) {
+    if (this.records) return this.records.save(run, accepting);
+    await atomicJson(await this.file({ id: run.principal } as Principal, run.operationId), run); }
   private isTerminal(run: Operation) {
     return ['completed', 'failed'].includes(run.execution) || Boolean(run.native?.terminal) || Boolean(run.native?.status?.Finished);
   }
@@ -36,9 +46,9 @@ export class Requests {
   async list(principal: Principal, issues?: string[]) {
     const d = await this.directory();
     const runs: Operation[] = [];
-    for (const name of (await fs.readdir(d)).filter(f => /^[a-f0-9]{64}\.json$/.test(f))) {
+    for (const name of (await this.names(d)).filter(f => /^[a-f0-9]{64}\.json$/.test(f))) {
       try {
-        const run = await readJson<Operation>(await confined(d, name));
+        const run = await this.read(this.records ? name : await confined(d, name));
         requireThat(run?.projectId === this.project.id && name === digest(canonical([run.principal, this.project.id, run.operationId])) + '.json' &&
           typeof run.core?.requestId === 'string' && typeof run.operationId === 'string' &&
           typeof run.principal === 'string' && typeof run.plan?.code === 'string' &&
@@ -85,7 +95,7 @@ export class Requests {
   // watching the project sees the same outcome the owner reports.
   async all() {
     const d = await this.directory();
-    const runs = await Promise.all((await fs.readdir(d)).filter(f => /^[a-f0-9]{64}\.json$/.test(f)).map(f => readJson<Operation>(path.join(d, f))));
+    const runs = await Promise.all((await this.names(d)).filter(f => /^[a-f0-9]{64}\.json$/.test(f)).map(f => this.read(path.join(d, f))));
     let budget = this.limits.maxReconciled;
     return Promise.all(runs.sort((a, b) => b.acceptedAt.localeCompare(a.acceptedAt)).map(run => {
       const pending = this.needsReconciliation(run);
@@ -95,12 +105,12 @@ export class Requests {
     }));
   }
   private async lookupRaw(principal: Principal, operationId: string, shared = false) {
-    const own = await readJson<Operation | null>(await this.file(principal, operationId), shared ? null : undefined);
+    const own = await this.read(await this.file(principal, operationId), shared ? null : undefined);
     return own ?? this.findRaw(operationId);
   }
   private async findRaw(operationId: string) {
     const d = await this.directory();
-    const runs = await Promise.all((await fs.readdir(d)).filter(f => /^[a-f0-9]{64}\.json$/.test(f)).map(f => readJson<Operation>(path.join(d, f))));
+    const runs = await Promise.all((await this.names(d)).filter(f => /^[a-f0-9]{64}\.json$/.test(f)).map(f => this.read(path.join(d, f))));
     const matches = runs.filter(r => r.operationId === operationId && r.projectId === this.project.id);
     requireThat(matches.length > 0, 'not_found', 'No run with this operation ID in this project.');
     requireThat(matches.length === 1, 'conflict', 'More than one submitter used this operation ID; ask the one that submitted the run you mean.');
@@ -122,7 +132,7 @@ export class Requests {
     const file = await this.file(principal, body.operationId);
     const request = { kind: preparationAction ? 'requirements.prepare' : 'action.submit', ...body };
     const requestDigest = digest(canonical(request));
-    const existing = await readJson<Operation | null>(file, null);
+    const existing = await this.read(file, null);
     if (existing) {
       requireThat(existing.requestDigest === requestDigest, 'conflict', 'This operationId already names different immutable content.', { operationId: body.operationId, requestDigest: existing.requestDigest });
       return this.reconcile(existing); // Explicit action.retry can deliver an accepted not-sent intent.
@@ -140,10 +150,10 @@ export class Requests {
       const validate = ajv.compile(action.inputSchema);
       requireThat(validate(body.input), 'invalid', 'Action input does not match its component schema.', { fields: validate.errors ?? [] });
     }
-    const all = (await fs.readdir(await this.directory())).filter(n => n.endsWith('.json'));
+    const all = (await this.names(await this.directory())).filter(n => n.endsWith('.json'));
     requireThat(all.length < this.limits.maxOperations, 'limit', 'Application operation retention is full; existing identities are retained.', { limit: 'maxOperations', maximum: this.limits.maxOperations });
     const directory = await this.directory();
-    const runs = await Promise.all(all.map(f => readJson<Operation>(path.join(directory, f))));
+    const runs = await Promise.all(all.map(f => this.read(path.join(directory, f))));
     const candidates = runs.filter(r => this.needsReconciliation(r));
     let active = 0;
     let ensuredHost = false;
@@ -177,7 +187,7 @@ export class Requests {
     const plan = preparationAction ? await provider.preparation(this.project.root, requirements, this.bridge.rscript) : await this.owners.assembly.need('r').planExecution(this.project.root, body.input, core.requestId, checks.environment, this.owners.need('files'), this.owners.documents, this.owners.assembly.config.r);
     requireThat(Buffer.byteLength(plan.code) <= this.limits.maxCodeBytes, 'limit', 'Script snapshot exceeds the selected code byte limit.', { limit: 'maxCodeBytes', maximum: this.limits.maxCodeBytes });
     const run: Operation = { operationId: body.operationId, principal: principal.id, projectId: this.project.id, requestDigest, request, action: preparationAction ? 'requirements.prepare:' + action.id : action.id, actionVersion: action.version, acceptedAt: now(), core, delivery: 'not-sent', execution: 'unobserved', native: null, integrity: { state: 'unchecked' }, domain: { state: 'unchecked' }, interpretation: { state: 'absent' }, plan, checks, ...(body.repairOf ? { repairOf: body.repairOf } : {}) };
-    await atomicJson(file, run); // Durable service acknowledgement precedes ANY Core submit.
+    await this.persist(run, true); // Durable service acknowledgement precedes ANY Core submit.
     await this.emit('operation.accepted', run.operationId);
     return this.deliver(run, true);
   }
@@ -285,7 +295,7 @@ export class Requests {
     // Files serializes catalog changes until this single operation replacement returns.
     let committed = run;
     await this.owners.assembly.need('files').verifyArtifacts(this.project.root, run, files, async batch => {
-      const latest = await readJson<Operation>(file);
+      const latest = await this.read(file);
       const before = JSON.stringify(latest);
       const concurrentCheck = !run.binding && latest.binding && latest.integrity?.state === 'verified' &&
         latest.integrity.manifestDigest === batch.manifestDigest && committedOutputs(latest);
@@ -309,7 +319,8 @@ export class Requests {
         catch (error) {
           // A directory flush or reply can fail after rename. Check the exact record
           // under the same identity and retry the flush before acknowledging it.
-          const saved = await readJson<Operation | null>(file, null);
+          if (this.records) throw error;
+          const saved = await this.read(file, null);
           if (JSON.stringify(saved) !== JSON.stringify(latest)) throw error;
           if (process.platform !== 'win32') {
             const dir = await fs.open(path.dirname(file), 'r');

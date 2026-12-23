@@ -1,0 +1,133 @@
+// Committed WAL bytes between explicit checkpoints. Does not include writes
+// to the main file during checkpoint, filesystem amplification or child I/O.
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { KernelHost } from '@rho-workspace/plugin-kernel';
+import { AgentContext } from '@rho-workspace/plugin-agent';
+import { digest } from '@rho-workspace/plugin-contracts';
+import { Conversations } from '../../dist/conversations.js';
+import { createSandbox, exportLegacy, openRecords, upgrade } from '../../dist/storage/preview.js';
+import { standIn } from '../../test/support/stand-in.mjs';
+import { measureWrites } from './foundation-metrics.mjs';
+import { reply } from './reply-stream.mjs';
+
+const old = process.argv[2];
+const lab = await createSandbox(), { root } = lab;
+const project = { root, name: 'rehearsal', id: digest(root).slice(0, 32) };
+const db = path.join(root, '.rho/db/records.sqlite');
+const wal = async () => (await fs.stat(db + '-wal')).size;
+const claude = await standIn(path.join(root, 'agent.mjs'), reply, { exe: true });
+const ports = {
+  directory: async () => path.join(root, '.rho/rho'),
+  grant: async () => ({ principal: 'agent:reader', file: path.join(root, 'reader.json') }),
+  changed: async () => {},
+};
+const conversations = extra => new Conversations({ ...ports, ...extra }, claude, {}, { backend: 'claude-cli' });
+async function finished(owner, id) {
+  for (let n = 0; n < 300; n++) {
+    const turn = (await owner.read(project, { conversationId: id, limit: 1 })).turns.at(-1);
+    if (turn.state !== 'running') { assert.equal(turn.state, 'completed', turn.problem); return turn; }
+    await sleep(100);
+  }
+  throw Error('Scripted answer timed out.');
+}
+const inputs = [];
+async function prepare() {
+  const dir = path.join(root, '.rho/rho/conversations');
+  const seed = conversations();
+  try {
+    for (const count of [4, 48]) {
+      const first = await seed.start(project, 'browser:local', { changeId: 'first-' + count, text: 'Start' });
+      const id = first.conversation.conversationId;
+      await finished(seed, id);
+      inputs.push({ id, count });
+    }
+  } finally { await seed.close(); }
+  const read = async name => JSON.parse(await fs.readFile(path.join(dir, name + '.json'), 'utf8'));
+  const index = await read('index');
+  for (const input of inputs) {
+    const { id, count } = input, record = await read(id);
+    record.turns = Array.from({ length: count }, (_, i) => ({
+      ...record.turns[0], id: 'old-' + i, changeId: 'previous-' + i, text: 'Earlier question ' + i,
+      steps: [{ kind: 'text', at: record.createdAt, text: 'Prior result. '.repeat(3500) }],
+    }));
+    const body = JSON.stringify(record);
+    input.historyBytes = Buffer.byteLength(body);
+    await fs.writeFile(path.join(dir, id + '.json'), body);
+    index.conversations.find(c => c.conversationId === id).turns = count;
+  }
+  await fs.writeFile(path.join(dir, 'index.json'), JSON.stringify(index));
+}
+async function cost() {
+  const { store, layout, close } = await openRecords(lab, { checkpointPages: 8192, walBytes: 64 * 1024 * 1024 });
+  const chat = conversations({ records: () => layout.conversations });
+  const host = new KernelHost(root, { records: store.owner('kernel'), keepSessions: true });
+  const agent = new AgentContext(root, project.id, {}, {}, layout.activity);
+  try {
+    const reads = await measureWrites(root, async () => {
+      for (let i = 0; i < 60; ++i) await agent.recordActivity('agent:reader', 'document.read', { documentId: 'sample' }, { version: 1 });
+    }, { writerThread: true });
+    assert.equal(reads.syncs, 0);
+    assert.equal((await agent.activity('agent:reader')).entries.length, 60);
+    console.log('Activity', reads);
+    for (const input of inputs) {
+      const { id, count } = input;
+      assert.equal((await chat.read(project, { conversationId: id })).turns.length, count);
+      await store.checkpoint();
+      await chat.send(project, 'browser:local', { conversationId: id, changeId: 'answer', text: 'Continue' });
+      const last = await finished(chat, id);
+      assert.equal(last.steps.map(s => s.text).join('').length, 1800);
+      input.wal = await wal();
+      console.log('Conversation', input.historyBytes, input.wal);
+    }
+    assert.ok(Math.max(...inputs.map(i => i.wal)) <= 1.25 * Math.min(...inputs.map(i => i.wal)));
+    const run = i => host.run({ language: 'python', code: 'print(1)', changeId: 'cell-' + i, by: 'operator', waitMs: 30000 });
+    assert.equal((await run(0)).cell.state, 'done');
+    const averages = [];
+    for (let block = 0; block < 10; ++block) {
+      await store.checkpoint();
+      for (let i = 1; i <= 49; ++i) {
+        const { cell } = await run(block * 49 + i);
+        assert.equal(cell.state, 'done');
+        assert.equal(cell.outputs[0].text, '1\n');
+      }
+      averages.push(Math.round(await wal() / 49));
+    }
+    console.log('WAL bytes per cell by block', averages);
+    assert.ok(averages.at(-1) <= 1.4 * averages[0]);
+  } finally { await host.close({ detach: false }); await chat.close(); await close(); }
+}
+async function oldReader(copy) {
+  const load = file => import(pathToFileURL(path.resolve(old, 'dist', file + '.js')));
+  const { RhoService } = await load('server'), { RhoClient } = await load('client'), { BrowserClient } = await load('browser');
+  const container = await fs.mkdtemp(path.join(path.dirname(copy), 'rho-legacy-check-'));
+  await fs.rename(copy, path.join(container, 'project'));
+  try {
+    const service = await new RhoService({ root: container, stateDir: path.join(container, '.service'), coreBinary: '/missing', rscript: '/missing', example: false }).start();
+    try {
+      const client = new RhoClient({ url: service.url, token: service.adminToken });
+      const { id: projectId } = await client.call('project.open', { path: 'project' });
+      const browser = new BrowserClient({ url: service.url });
+      const notebook = await browser.call('kernel.read', { projectId });
+      assert.equal(notebook.cells.at(-1).outputs[0].text, '1\n');
+      assert.equal(notebook.cells.at(-1).changeId, 'cell-490');
+      for (const { id, count } of inputs) {
+        const { turns } = await browser.call('conversation.read', { projectId, conversationId: id });
+        assert.equal(turns.length, count + 1);
+        assert.equal(turns.at(-1).steps.map(s => s.text).join('').length, 1800);
+      }
+      console.log('Legacy reader verified both conversations and cell-490.');
+    } finally { await service.close({ stopSessions: true }); }
+  } finally { await fs.rm(container, { recursive: true, force: true }); }
+}
+try {
+  await prepare();
+  await upgrade(lab);
+  await cost();
+  const copy = await exportLegacy(lab);
+  try { if (old) await oldReader(copy); }
+  finally { await fs.rm(copy, { recursive: true, force: true }); }
+} finally { await fs.rm(root, { recursive: true, force: true }); }

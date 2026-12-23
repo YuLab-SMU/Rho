@@ -12,6 +12,7 @@ import { readRestoreJournal, type RestoreJournalRecord } from '../restore-guard.
 import { currentBuildStamp, processBuildStamp } from '../build-stamp.js';
 import { readCachedUpdate } from '../update-check.js';
 import { foundationPaths } from '../foundation.js';
+import { volume, cloudPath } from '../storage/volume.js';
 import { externalProjectSources } from '../project-paths.js';
 
 export interface ProjectDoctorContext {
@@ -34,6 +35,11 @@ export async function handleProjectDoctor(ctx: ProjectDoctorContext, b: any) {
   const { project: p, principal, stateDir, bridge, plugins, requests, tornRestores, config } = ctx;
   const checks: Array<{ id: string; state: 'ok' | 'warn' | 'fail'; detail: string; remedy: string }> = [];
   const add = (id: string, state: 'ok' | 'warn' | 'fail', detail: string, remedy = '') => checks.push({ id, state, detail, remedy });
+  const disk = await volume(p.root);
+  if (disk !== 'local') add('project-volume', 'warn', disk === 'network' ? 'This project is on a network volume.' : 'Could not confirm a local project volume.',
+    'Keep the project on a local volume and add network data as a source before upgrading its records.');
+  if (cloudPath(p.root)) add('project-sync', 'warn', 'This project may be synchronized while open.',
+    'Use a consistent backup. Avoid copying individual database files while the service is running.');
   // Write access is the check that a restricted sandbox fails, silently, at the
   // first picker instead of here.
   for (const [id, directory] of [['project-write', p.root], ['state-write', stateDir]] as const) {

@@ -300,7 +300,7 @@ function compare(before: Disk, after: Disk, limit: number): NonNullable<Turn['fi
   changed.sort((a, b) => (a.modifiedAt ?? '\uffff').localeCompare(b.modifiedAt ?? '\uffff') || a.path.localeCompare(b.path));
   return { changed: changed.slice(0, limit), omitted: Math.max(0, changed.length - limit), partial };
 }
-interface Conversation {
+export interface Conversation {
   format: 1 | 2; backend?: Backend | 'claude-cli'; acpSessionId?: string; adapter?: { name: string; version?: string }; protocolVersion?: number; id: string; changeId: string; requestDigest: string; createdAt: string; createdBy: string; updatedAt: string; version: number;
   client: 'claude-code' | 'codex' | 'acp'; nativeSessionId: string | null; confirmed: boolean; principal: string | null; title: string; turns: Turn[];
   observation?: SessionObservation;
@@ -382,7 +382,7 @@ interface AgentSettings { format: 1; version: number; updatedAt: string | null; 
 const blankSettings = (): AgentSettings => ({ format: 1, version: 0, updatedAt: null, backend: null, choices: {}, offered: {} });
 type AcpDriver = Pick<ClaudeAcpConversation, 'configure' | 'inspect' | 'connected'>;
 const acpDriver = (driver: AgentConversation | undefined): driver is AgentConversation & AcpDriver => !!driver && 'configure' in driver;
-interface Summary {
+export interface Summary {
   conversationId: string; changeId: string; requestDigest: string; title: string; client: string; principal: string | null; createdAt: string; updatedAt: string; version: number; turns: number; state: string; lastAt: string;
   // What a list shows without reading each record: the Agent's own name for the session, the
   // Agent and its adapter, the last model, the person's choices, what the session reported
@@ -391,7 +391,7 @@ interface Summary {
   usage?: { used: number; size: number; cost: { amount: number; currency: string } | null } | null; costUsd?: number | null; sessionId?: string | null; trashedAt?: string | null;
   origin?: { producer: string; where: string; copyOf?: string; mode?: 'native' | 'context-fork' } | null;
 }
-interface Index { format: 1; conversations: Summary[]; deleted?: Array<{ conversationId: string; changeId: string; requestDigest: string; deletedAt: string; deletedBy: string }> }
+export interface Index { format: 1; conversations: Summary[]; deleted?: Array<{ conversationId: string; changeId: string; requestDigest: string; deletedAt: string; deletedBy: string }> }
 interface Live { project: Project; conversation: Conversation; turn: Turn; controller: AbortController; stop(reason: StopReason, by: string): void; done: Promise<void>; before?: Disk | null; captures?: Promise<void>[]; attempts?: number; seen?: Map<string, string>; tried?: Set<string>;
   // Describing the files it writes: the check under way, when each file was last given to the
   // model, how many times the model was asked, what a model is given of each file, and the
@@ -401,6 +401,7 @@ interface Live { project: Project; conversation: Conversation; turn: Turn; contr
   // figures are no longer sent as images.
   describer?: string; noImages?: string }
 export interface ConversationPorts {
+  records?(project: Project): import('./storage/conversation.js').ConversationRecords | undefined;
   // The project's Agent grant for this conversation, written to a private connection file.
   grant(project: Project, conversation: { id: string; title: string; client: string }): Promise<{ file: string; principal: string }>;
   directory(project: Project): Promise<string>;
@@ -705,13 +706,19 @@ export class Conversations {
     await fs.mkdir(directory, { recursive: true, mode: 0o700 }); return directory;
   }
   private async index(project: Project) {
-    return readJson<Index>(path.join(await this.folder(project), 'index.json'), { format: 1, conversations: [] });
+    return this.ports.records?.(project)?.index() ?? readJson<Index>(path.join(await this.folder(project), 'index.json'), { format: 1, conversations: [] });
   }
   private async load(project: Project, id: string): Promise<Conversation> {
     requireThat(identity.test(id), 'not_found', 'No conversation has that identity in this project.');
     for (const live of this.live.values()) if (live.project.id === project.id && live.conversation.id === id) return live.conversation;
     const retained = this.drivers.get(project.id + '/' + id);
     if (retained) return retained.conversation;
+    const records = this.ports.records?.(project);
+    if (records) {
+      const saved = records.load(id);
+      requireThat(saved && saved.id === id, 'not_found', 'No conversation has that identity in this project.');
+      return saved;
+    }
     const file = path.join(await this.folder(project), id + '.json');
     const stat = await fs.stat(file).catch((e: any) => { if (e.code === 'ENOENT') throw new Fault('not_found', 'No conversation has that identity in this project.'); throw e; });
     requireThat(stat.size <= this.limits.maxRecordBytes + 1048576, 'limit', 'This conversation record is larger than Rho reads; it is kept as it is.', { limit: 'maxRecordBytes' });
@@ -730,7 +737,8 @@ export class Conversations {
   }
   private async write(project: Project, c: Conversation, indexChanged = c.turns.length - 1, textOnly = false) {
     this.barrier.assertWritable(project.id);
-    const directory = await this.folder(project);
+    const records = this.ports.records?.(project);
+    const directory = records ? null : await this.folder(project);
     c.version++; c.updatedAt = now();
     // Readers of a live turn see its version before the asynchronous write finishes.
     // Register the suffix synchronously with that version. Notify only after durability.
@@ -741,9 +749,12 @@ export class Conversations {
     this.recent.delete(key);
     this.recent.set(key, changes.slice(-128));
     if (this.recent.size > this.limits.maxConversations) this.recent.delete(this.recent.keys().next().value!);
-    await writeConversationJson(path.join(directory, c.id + '.json'), c);
-    const index = await this.index(project);
-    await writeConversationJson(path.join(directory, 'index.json'), { ...index, conversations: [...index.conversations.filter(x => x.conversationId !== c.id), this.summary(c)] });
+    if (records) await records.write(c, indexChanged, this.summary(c));
+    else {
+      await writeConversationJson(path.join(directory!, c.id + '.json'), c);
+      const index = await this.index(project);
+      await writeConversationJson(path.join(directory!, 'index.json'), { ...index, conversations: [...index.conversations.filter(x => x.conversationId !== c.id), this.summary(c)] });
+    }
     await this.ports.changed(project, c.id, textOnly).catch(() => {});
   }
   private schedule(project: Project, c: Conversation, delta = false) {
@@ -766,8 +777,9 @@ export class Conversations {
     let conversationsConverged = 0;
     let turnsConverged = 0;
     for (const project of projects) {
-      let dir: string;
-      try {
+      const records = this.ports.records?.(project);
+      let dir = '';
+      if (!records) try {
         const base = await this.ports.directory(project);
         dir = path.join(base, 'conversations');
         await fs.access(path.join(dir, 'index.json'));
@@ -776,14 +788,14 @@ export class Conversations {
       }
       projectsChecked++;
       await this.serial(project.id, async () => {
-        const idx = await readJson<Index>(path.join(dir, 'index.json'), { format: 1, conversations: [] });
+        const idx = records?.index() ?? await readJson<Index>(path.join(dir, 'index.json'), { format: 1, conversations: [] });
         let indexDirty = false;
         const nextSummaries: Summary[] = [];
         for (const s of idx.conversations) {
           const isLive = [...this.live.values()].some(l => l.project.id === project.id && l.conversation.id === s.conversationId);
           if (isLive) { nextSummaries.push(s); continue; }
           const file = path.join(dir, s.conversationId + '.json');
-          const conv = await readJson<Conversation | null>(file, null).catch(() => null);
+          const conv = records ? records.load(s.conversationId) : await readJson<Conversation | null>(file, null).catch(() => null);
           if (!conv || !Array.isArray(conv.turns)) { nextSummaries.push(s); continue; }
           let convChanged = false;
           const nextTurns = conv.turns.map(t => {
@@ -808,7 +820,8 @@ export class Conversations {
             conv.turns = nextTurns;
             conv.version++;
             conv.updatedAt = now();
-            await writeConversationJson(file, conv);
+            if (records) await records.write(conv, 0, this.summary(conv));
+            else await writeConversationJson(file, conv);
             nextSummaries.push(this.summary(conv));
             conversationsConverged++;
             indexDirty = true;
@@ -816,7 +829,7 @@ export class Conversations {
             nextSummaries.push(s);
           }
         }
-        if (indexDirty) {
+        if (indexDirty && !records) {
           await writeConversationJson(path.join(dir, 'index.json'), { ...idx, conversations: nextSummaries });
         }
       }).catch(() => {});
@@ -838,20 +851,21 @@ export class Conversations {
   // Cold scan for orphaned Agent subprocesses that survived a prior service SIGKILL/restart
   // (state converged to 'unknown' or left 'running' on disk with a still-alive matching PID).
   async livingOrphans(project: Project): Promise<Array<{ conversationId: string; turnId: string; pid: number; startedAt: string | null }>> {
-    let dir: string;
-    try {
+    let dir = '';
+    const records = this.ports.records?.(project);
+    if (!records) try {
       dir = path.join(await this.ports.directory(project), 'conversations');
       await fs.access(path.join(dir, 'index.json'));
     } catch {
       return [];
     }
-    const idx = await readJson<Index>(path.join(dir, 'index.json'), { format: 1, conversations: [] }).catch(() => ({ format: 1 as const, conversations: [] }));
+    const idx = records?.index() ?? await readJson<Index>(path.join(dir, 'index.json'), { format: 1, conversations: [] }).catch(() => ({ format: 1 as const, conversations: [] }));
     const activeIds = new Set(this.answering(project.id).map(a => a.conversationId));
     const found: Array<{ conversationId: string; turnId: string; pid: number; startedAt: string | null }> = [];
     for (const s of idx.conversations) {
       if (activeIds.has(s.conversationId)) continue;
       if (s.state !== 'running' && s.state !== 'unknown') continue;
-      const conv = await readJson<Conversation | null>(path.join(dir, s.conversationId + '.json'), null).catch(() => null);
+      const conv = records ? records.load(s.conversationId) : await readJson<Conversation | null>(path.join(dir, s.conversationId + '.json'), null).catch(() => null);
       const last = conv?.turns?.at(-1);
       if (last && (last.state === 'running' || last.state === 'unknown') && typeof last.pid === 'number' && isSameProcessAlive(last.pid, last.startedAt)) {
         found.push({ conversationId: s.conversationId, turnId: last.id, pid: last.pid, startedAt: last.startedAt });
@@ -901,7 +915,9 @@ export class Conversations {
     const conversations = await Promise.all(index.conversations.map(async s => s.listed === 2 ? s
       : await this.load(project, s.conversationId).then(c => this.summary(c), () => ({ ...s, listed: 2 as const }))));
     const next = { ...index, conversations };
-    await writeConversationJson(path.join(await this.folder(project), 'index.json'), next);
+    const records = this.ports.records?.(project);
+    if (records) await records.replaceIndex(next);
+    else await writeConversationJson(path.join(await this.folder(project), 'index.json'), next);
     return next;
   }
   async reviewEvidence(project: Project, annotationId: string) {
@@ -953,10 +969,15 @@ export class Conversations {
       const c = await this.load(project, input.conversationId);
       requireThat(c.trashedAt, 'conflict', 'Move the conversation to the trash before deleting it.');
       requireThat(!this.drivers.has(project.id + '/' + c.id), 'conflict', 'Rho is still closing this conversation\'s Agent. Try again in a moment.');
-      const directory = await this.folder(project), index = await this.index(project);
+      const records = this.ports.records?.(project), index = await this.index(project);
       const deleted = [...(index.deleted ?? []), { conversationId: c.id, changeId: c.changeId, requestDigest: c.requestDigest, deletedAt: now(), deletedBy: by }].slice(-this.limits.maxDeleted);
-      await writeConversationJson(path.join(directory, 'index.json'), { ...index, conversations: index.conversations.filter(x => x.conversationId !== c.id), deleted });
-      await fs.rm(path.join(directory, c.id + '.json'), { force: true });
+      const next = { ...index, conversations: index.conversations.filter(x => x.conversationId !== c.id), deleted };
+      if (records) await records.delete(c.id, next);
+      else {
+        const directory = await this.folder(project);
+        await writeConversationJson(path.join(directory, 'index.json'), next);
+        await fs.rm(path.join(directory, c.id + '.json'), { force: true });
+      }
       await this.ports.changed(project, c.id).catch(() => {});
       return { conversationId: c.id, deleted: true as const };
     });

@@ -968,8 +968,7 @@ export class RhoService {
     ports.liveTurns = () => this.conversations.graphTurns(p);
     ports.liveCells = async () => {
       const kernel = this.hosts.existingKernel(p.id);
-      // A damaged cold index is reported by the worker as an incomplete observation.
-      return kernel ? kernel.retainedCells().then(({ cells }) => cells.filter(c => ['queued', 'running'].includes(c.state))).catch(() => []) : [];
+      return kernel?.activeCells() ?? [];
     };
     ports.currentEpoch = () => !this.barrier.isRestoring(p.id) && this.barrier.epoch(p.id) === epoch;
     ports.ownsProject = () => ports.currentEpoch!() && this.state.hasProjectLease(p.id);
