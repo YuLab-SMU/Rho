@@ -1,0 +1,105 @@
+import { type WorkNode, type Claim, type Talk, type WorkLayers, talksOf } from '../src/work-layers.js';
+import type { IconName } from './icons.js';
+import type { FileKind } from '../src/work-graph.js';
+import { span } from './timeline-kinds.js';
+
+// The project's work as one graph read at several levels (src/work-layers.ts). It opens on the
+// lines of work: what was asked, what was made and what the notes conclude, each line after the
+// lines it builds on. A line opens into its messages, a message into its activities, an activity
+// into its recorded steps, and a step shows the record itself. Every level is made of the one
+// below it, so a conclusion can be followed to the files it rests on and the steps that made
+// them. Every session's whole record is read; what is drawn is what is open.
+
+export const excerptAround = (text: string, q: string, max = 96) => {
+  const clean = text.replace(/\s+/g, ' ').trim();
+  if (!clean) return '';
+  const idx = q ? clean.toLowerCase().indexOf(q.toLowerCase()) : -1;
+  if (idx < 0 || clean.length <= max) return clean.length > max ? clean.slice(0, max - 1).trimEnd() + '…' : clean;
+  const start = Math.max(0, idx - Math.floor(max * 0.35));
+  const end = Math.min(clean.length, start + max);
+  return (start > 0 ? '…' : '') + clean.slice(start, end).trim() + (end < clean.length ? '…' : '');
+};
+export const plural = (n: number, one: string, many = one + 's') => n.toLocaleString() + ' ' + (n === 1 ? one : many);
+export const levelLabel: Record<WorkNode['level'], string> = { workspace: 'Workspace', line: 'Line of work', talk: 'Conversation', ask: 'Message', activity: 'Activity', step: 'Step' };
+const activityIcon: Record<string, IconName> = { look: 'search', cells: 'braces', build: 'code', notes: 'document', answer: 'chat' };
+export const stepIcon = (node: WorkNode): IconName => node.action === 'say' ? 'chat' : node.action === 'error' ? 'info' : node.action === 'read' ? 'eye' : node.action === 'edit' || node.action === 'write' ? 'pencil'
+  : node.action === 'execute' ? 'run' : node.action === 'search' ? 'search' : node.record?.operation === 'kernel.run' ? 'braces' : 'tool';
+export const workIcon = (node: WorkNode): IconName => node.level === 'line' ? 'workflow' : node.level === 'talk' ? (node.person ? 'code' : node.terminal ? 'monitor' : 'chat') : node.level === 'ask' ? (node.person ? 'code' : node.terminal ? 'monitor' : 'question') : node.level === 'activity' ? activityIcon[node.kind ?? ''] ?? 'tool' : stepIcon(node);
+export const fileIcon = (category: FileKind): IconName => category === 'figures' ? 'image' : category === 'code' ? 'code' : category === 'notes' ? 'document' : category ? 'table' : 'file';
+export const fileLabel = (category: FileKind) => ({ data: 'Data', code: 'Script', results: 'Result', figures: 'Figure', notes: 'Note' } as Record<string, string>)[category ?? ''] ?? 'File';
+export const isPicture = (path: string) => /\.(png|jpe?g|svg)$/i.test(path);
+const ended: Record<string, string> = { completed: 'Answered', failed: 'Failed', stopped: 'Stopped', running: 'Working', unknown: 'Outcome unknown' };
+// How an ask ended; commands typed in a terminal were not answered.
+export const askEnd = (node: WorkNode) => node.person ? '' : node.terminal ? (node.state === 'running' ? 'Running' : '') : ended[node.state ?? ''] ?? node.state;
+export const outcomes: Record<string, string> = { returned: 'Returned', requested: 'Running', failed: 'Failed', rejected: 'Refused', unknown: 'Outcome unknown' };
+export const grounds: Record<Claim['ground'], string> = { made: '', named: 'No recorded step made the files it names', none: 'Names no file' };
+export const touchBasisNote = (t: { verb: string; basis: string; source?: string }) => {
+  if (t.verb === 'concurrent_changed') return 'changed concurrently in another session';
+  if (t.source === 'kernel-runtime') return 'observed in live session';
+  if (t.source === 'script-ast') return 'named in script AST';
+  if (t.source === 'kernel-static') return 'named in notebook code';
+  if (t.basis === 'observed') return 'seen on disk';
+  if (t.basis === 'named') return 'named in command';
+  return '';
+};
+// A command's output opens at its end, where its result or error is.
+export const atEnd = (element: HTMLElement | null) => { if (element) element.scrollTop = element.scrollHeight; };
+// The Agent's answer in a sentence or two, as plain text.
+export const gist = (markdown?: string) => markdown ? markdown.replace(/```[\s\S]*?```/g, ' ').replace(/[#>*_`|]+/g, ' ').replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/\s+/g, ' ').trim().slice(0, 220) : '';
+export const took = (node: WorkNode) => node.end > node.start ? span(node.end - node.start) : '';
+export const dayOf = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+export const daysOf = (start: number, end: number) => !start ? '' : dayOf(start) === dayOf(end) ? dayOf(start) : dayOf(start) + ' – ' + (new Date(start).getMonth() === new Date(end).getMonth() && new Date(start).getFullYear() === new Date(end).getFullYear() ? new Date(end).getDate() : dayOf(end));
+// A line of work by name. One the notes do not name, held in several conversations, is named
+// after the first of them and says how many more there are.
+export const lineName = (node: WorkNode) => node.level === 'line' && !node.section && (node.conversations?.length ?? 0) > 1 ? `${node.title} and ${node.conversations!.length - 1} more` : node.title;
+
+// What is chosen: a piece of work at any level, one conversation of a line of work, a file as one
+// line of work stands to it, or a statement of the notes.
+export type Target = { kind: 'work'; node: WorkNode } | { kind: 'talk'; talk: Talk } | { kind: 'claim'; claim: Claim } | { kind: 'file'; path: string; line: string };
+export const talkId = (conversationId: string) => 't:' + conversationId;
+export function targetOf(layers: WorkLayers, id: string | null): Target | null {
+  if (!id) return null;
+  const node = layers.nodes.get(id);
+  if (node && node.level !== 'talk') return { kind: 'work', node };
+  if (id.startsWith('t:')) {
+    for (const line of layers.nodes.get(layers.root)!.children) {
+      const talk = talksOf(layers, line).find(t => (t.nodeId ?? talkId(t.id)) === id || talkId(t.id) === id);
+      if (talk) return { kind: 'talk', talk };
+    }
+    return node ? { kind: 'work', node } : null;
+  }
+  const claim = layers.claims.find(c => c.id === id);
+  if (claim) return { kind: 'claim', claim };
+  const cut = id.indexOf('|');
+  return cut > 0 && layers.nodes.has(id.slice(0, cut)) ? { kind: 'file', line: id.slice(0, cut), path: id.slice(cut + 1) } : null;
+}
+
+export interface View { x: number; y: number; k: number }
+export const zoomLimits = { min: 0.2, max: 2 };
+// Below this zoom a card's text is too small to read; the graph opens no smaller than this.
+export const readable = 0.76;
+// An open line frame spans 4 columns; allow fitting it horizontally down to this readable scale.
+export const frameReadable = 0.54;
+// A graph too tall for one screen opens across the page from its top down to this zoom.
+export const pageAt = 0.66;
+// The whole graph is shown at once down to this zoom, where a card is still its name.
+export const wholeAt = 0.3;
+
+export interface SearchMatch {
+  id: string;
+  revealId: string;
+  kind: 'line' | 'talk' | 'ask' | 'activity' | 'step' | 'file' | 'claim';
+  title: string;
+  snippet: string;
+  lineTitle?: string;
+}
+
+export const searchKindLabel: Record<SearchMatch['kind'], string> = {
+  line: 'Line',
+  talk: 'Talk',
+  ask: 'Message',
+  activity: 'Activity',
+  step: 'Step',
+  file: 'File',
+  claim: 'Claim',
+};

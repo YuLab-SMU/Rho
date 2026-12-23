@@ -1,0 +1,264 @@
+import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
+import type { GraphNode, FileKind } from '../src/work-graph.js';
+import { useState, useEffect, type ReactNode, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import { type Preview, readPreview } from './previews.js';
+import { plural, lineName, daysOf, took, askEnd, outcomes, levelLabel, workIcon, gist, fileLabel, fileIcon, grounds, type View } from './graph-text.js';
+import type { Item, Wire, Scene } from '../src/layers-layout.js';
+import { type WorkLayers, type WorkNode, talksOf, lineFiles, type Claim } from '../src/work-layers.js';
+import { brandOf, BrandMark } from './brand-marks.js';
+import { Icon } from './icons.js';
+import { clock } from './timeline-kinds.js';
+import type { Holds } from '../src/file-describer.js';
+
+function CardPreview({ client, snapshot, node, shown }: { client: BrowserClient; snapshot: WorkspaceSnapshot; node: GraphNode; shown: boolean }) {
+  // A file that changes again is previewed again; until then the card keeps what it read.
+  const version = node.resource?.id + '@' + node.resource?.version;
+  const [read, setRead] = useState<{ version: string; preview: Preview } | null>(null);
+  const preview = read?.preview ?? null;
+  useEffect(() => {
+    if (!shown || !node.resource || read?.version === version) return;
+    let live = true;
+    readPreview(client, snapshot, { path: node.path!, bytes: node.bytes, modifiedAt: node.modifiedAt, resource: node.resource ? { ...node.resource, kind: snapshot.resources.find(r => r.id === node.resource!.id)?.kind ?? 'file' } : undefined }).then(value => { if (live) setRead({ version, preview: value }); });
+    return () => { live = false; };
+  }, [shown, version]);
+  if (!preview) return <span className="graph-preview loading" aria-hidden="true" />;
+  if (preview.kind === 'image') return <span className="graph-preview image"><img src={preview.url} alt="" /></span>;
+  return <span className="graph-preview none">{preview.kind === 'table' ? plural(preview.total, 'row') + ' × ' + plural(preview.width, 'column') : preview.note}</span>;
+}
+
+export function GraphHead({ counts, modes, omitted = 0, reading, children }: { modes?: ReactNode; counts: { lines: number; talks: number; asks: number; steps: number; claims: number; stale?: number; typed: number } | null; omitted?: number; reading?: { read: number; of: number } | null; children?: ReactNode }) {
+  return <header className="graph-head">
+    <div className="graph-heading">
+      <h1 id="graph-title" className={modes ? 'visually-hidden' : undefined}>Graph</h1>{modes}
+      <p>{counts ? [plural(counts.lines, 'line'), counts.talks > 0 ? plural(counts.talks, 'conversation') : '', plural(counts.steps, 'step'), counts.claims > 0 ? plural(counts.claims, 'claim') : ''].filter(Boolean).join(' · ') : 'Work graph across lines, files and claims'}
+        {reading ? ` · Reading ${reading.read + 1}/${reading.of}…` : ''}{omitted > 0 ? ` · ${omitted} omitted` : ''}</p>
+    </div>
+    {children && <div className="graph-tools">{children}</div>}
+  </header>;
+}
+
+export const place = (item: Item): CSSProperties => ({ left: item.x, top: item.y, width: item.width, height: item.height });
+interface CardProps { item: Item; selected: boolean; dimmed: boolean; later: boolean; onSelect: () => void; onHover?: (on: boolean) => void }
+const Flag = ({ text, waiting }: { text: string; waiting: boolean }) => <span className={'graph-flag' + (waiting ? ' waiting' : '')}><span className="pulse-dot" aria-hidden="true" />{waiting ? 'Needs your choice' : text}</span>;
+// What a line of work comes to, in the few words its card and its frame both carry.
+export function lineFacts(layers: WorkLayers, node: WorkNode) {
+  const claims = layers.claims.filter(c => c.line === node.id), findings = claims.filter(c => c.kind === 'finding').length, choices = claims.length - findings;
+  const stale = claims.filter(c => c.trace?.files.some(f => f.later)).length;
+  const lineAsks = talksOf(layers, node.id).flatMap(t => t.asks);
+  const made = lineFiles(layers, node.id).made.length;
+  const asks = lineAsks.filter(ask => !ask.terminal && !ask.person).length;
+  return [asks ? plural(asks, 'message') : '', plural(node.steps, 'step'), made ? plural(made, 'file') + ' made' : '', findings ? plural(findings, 'finding') : '', choices ? plural(choices, 'choice') : '', stale ? stale + ' stale' : '', node.failed ? node.failed + ' failed' : ''].filter(Boolean);
+}
+
+interface LineReplayBeat { caption: string; isFailed: boolean; action: string; touchedPath: string | null; lineDone: number; lineTotal: number; at: number }
+
+export function LineCard({ item, node, layers, figure, client, snapshot, near, selected, dimmed, later, flag, waiting, hasIn, hasOut, replay, replaySoft, onSelect, onHover, onToggle }: CardProps & { node: WorkNode; layers: WorkLayers; figure?: GraphNode; client: BrowserClient; snapshot: WorkspaceSnapshot; near: boolean; flag: string | null; waiting: boolean;
+  hasIn: boolean; hasOut: boolean; replay: LineReplayBeat | null; replaySoft: boolean; onToggle: () => void }) {
+  const talks = talksOf(layers, node.id), brand = node.agents?.length === 1 ? brandOf(node.agents[0]!) : null;
+  const claims = layers.claims.filter(c => c.line === node.id);
+  const staleCount = claims.filter(c => c.trace?.files.some(f => f.later)).length;
+  const madeCount = lineFiles(layers, node.id).made.length;
+  const name = lineName(node);
+  const compactMeta = [
+    daysOf(node.start, node.end),
+    talks.length > 1 ? plural(talks.length, 'talk') : '',
+    madeCount ? plural(madeCount, 'file') : '',
+    claims.length ? plural(claims.length, 'claim') : '',
+    node.failed ? node.failed + ' failed' : '',
+  ].filter(Boolean);
+  const replayPct = replay ? Math.min(100, Math.round((replay.lineDone / replay.lineTotal) * 100)) : 0;
+  return <div className={'graph-node lg-line' + (node.quiet ? ' quiet' : '') + (item.brief ? ' brief' : '') + (staleCount > 0 ? ' has-stale' : '') + (node.failed > 0 ? ' has-failed' : '') + (replay ? ' replay-active' : '') + (replay?.isFailed ? ' replay-bad' : '') + (replaySoft ? ' replay-soft' : '')}
+    data-node={item.id} data-kind="line" style={{ left: item.x, top: item.y, width: item.width, minHeight: item.height }} data-selected={selected || undefined} data-dimmed={dimmed || undefined} data-later={later || undefined} data-live={flag ? '' : undefined}
+    onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
+    {hasIn && <span className="lg-port in" aria-hidden="true" />}
+    {hasOut && <span className="lg-port out" aria-hidden="true" />}
+    <button className="lg-main" aria-pressed={selected} aria-label={`${node.quiet ? 'Conversation' : 'Line of work'}: ${name}. ${compactMeta.join(', ')}`} onClick={onSelect} onDoubleClick={onToggle}>
+      <span className="lg-line-head">{brand && <BrandMark brand={brand} size={13} />}<strong className="graph-node-title" title={name}>{name}</strong></span>
+      <span className="lg-line-meta">{compactMeta.map(f => <span key={f} className={/failed/.test(f) ? 'bad' : ''}>{f}</span>)}</span>
+      {staleCount > 0 && <span className="lg-stale-strip"><Icon name="info" size={11} stroke={2} />{plural(staleCount, 'stale claim')} · file updated</span>}
+      {flag && <span className={'lg-live' + (waiting ? ' waiting' : '')}><span className="pulse-dot" aria-hidden="true" />{waiting ? 'Needs your choice' : flag}</span>}
+      {!figure && !node.quiet && !item.brief && node.said && node.said !== node.title && <span className="lg-said">{node.said}</span>}
+      {figure && <CardPreview client={client} snapshot={snapshot} node={figure} shown={near && !later} />}
+      {replay && <span className={'lg-replay-ticker' + (replay.isFailed ? ' bad' : '')}>
+        <span className="lg-replay-row">
+          <span className="pulse-dot" aria-hidden="true" />
+          <span className="lg-replay-text" title={replay.caption}>{replay.caption}</span>
+          <small>{replay.lineDone}/{replay.lineTotal}</small>
+        </span>
+        <span className="lg-replay-bar"><i style={{ width: replayPct + '%' }} /></span>
+      </span>}
+    </button>
+    <button className="lg-toggle" aria-expanded={false} aria-label={'Open ' + name} title="Expand line on canvas" onClick={onToggle}><Icon name="chevron" size={14} /></button>
+  </div>;
+}
+
+export function Frame({ item, viewport, node, layers, hasIn, hasOut, replayActive, replaySoft, selected, dimmed, onSelect, onToggle }: { item: Item; viewport?: { x: number; width: number }; node: WorkNode; layers: WorkLayers; hasIn: boolean; hasOut: boolean; replayActive: boolean; replaySoft: boolean; selected: boolean; dimmed: boolean; flag: string | null; onSelect: () => void; onToggle: () => void }) {
+  const start = viewport ? Math.max(0, viewport.x - item.x) : 0;
+  const end = viewport ? Math.min(item.width, viewport.x + viewport.width - item.x) : item.width;
+  const header = viewport && end > start ? { marginLeft: start, width: end - start } : undefined;
+  return <div className={'lg-frame' + (replayActive ? ' replay-active' : '') + (replaySoft ? ' replay-soft' : '')} data-node={item.id} data-kind="frame" style={place(item)} data-selected={selected || undefined} data-dimmed={dimmed || undefined}>
+    {hasIn && <span className="lg-port in" aria-hidden="true" />}
+    {hasOut && <span className="lg-port out" aria-hidden="true" />}
+    <div className="lg-frame-head" style={header} data-compact={header && header.width < 840 || undefined}>
+      <button className="lg-toggle open" aria-expanded aria-label={'Close ' + lineName(node)} title="Collapse line" onClick={onToggle}><Icon name="chevron" size={14} /></button>
+      <button className="lg-main" aria-pressed={selected} aria-label={`Line of work: ${lineName(node)}`} onClick={onSelect} onDoubleClick={onToggle}>
+        <strong title={lineName(node)}>{lineName(node)}</strong><span className="lg-facts">{lineFacts(layers, node).map(f => <span key={f} className={/failed|stale/.test(f) ? 'bad' : ''}>{f}</span>)}</span>
+      </button>
+    </div>
+  </div>;
+}
+
+// A message, an activity or a step in the work column. A message and an activity open in place.
+export function WorkRow({ item, node, selected, dimmed, later, current, flag, waiting, onSelect, onHover, onToggle }: CardProps & { node: WorkNode; current: boolean; flag: string | null; waiting: boolean; onToggle: () => void }) {
+  const can = node.level !== 'step' && node.children.length > 0;
+  const bad = node.level === 'step' ? node.failed > 0 : node.level === 'ask' && node.state === 'failed';
+  const meta = node.level === 'talk' ? [node.agent, plural(node.children.length, node.terminal ? 'command' : 'message'), plural(node.steps, 'step')].filter(Boolean).join(' · ')
+    : node.level === 'ask' ? [node.agent, plural(node.steps, 'step'), took(node), askEnd(node)].filter(Boolean).join(' · ')
+    : node.level === 'activity' ? [plural(node.steps, 'step'), node.rounds && node.rounds > 1 ? node.rounds + ' rounds' : '', node.failed ? node.failed + ' failed' : ''].filter(Boolean).join(' · ')
+    : [node.outcome && node.outcome !== 'returned' && node.outcome !== 'said' ? (outcomes[node.outcome] ?? node.outcome) : '', clock(node.end, true)].filter(Boolean).join(' · ');
+  return <div className={'graph-node lg-row level-' + node.level + (item.open ? ' open' : '') + (node.level === 'activity' && node.said ? ' narrated' : '') + (node.kind ? ' kind-' + node.kind : '') + (node.action ? ' action-' + node.action : '')} data-node={item.id} data-kind={node.level} style={place(item)}
+    data-selected={selected || undefined} data-dimmed={dimmed || undefined} data-later={later || undefined} data-current={current || undefined} data-bad={bad || undefined} data-live={flag ? '' : undefined}
+    onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
+    {flag && <Flag text={flag} waiting={waiting} />}
+    {can && <button className={'lg-toggle' + (item.open ? ' open' : '')} aria-expanded={!!item.open} aria-label={(item.open ? 'Close ' : 'Open ') + node.title} title={item.open ? 'Close' : node.level === 'talk' ? 'Show its messages' : node.level === 'ask' ? 'Show its activities' : 'Show its steps'} onClick={onToggle}><Icon name="chevron" size={13} /></button>}
+    <button className="lg-main" aria-pressed={selected} aria-label={`${node.person ? 'Notebook work' : levelLabel[node.level]}: ${node.title}. ${meta}`} onClick={onSelect} onDoubleClick={can ? onToggle : undefined}>
+      <span className="graph-node-icon"><Icon name={workIcon(node)} size={node.level === 'step' ? 12 : 14} stroke={1.8} /></span>
+      <span className="lg-text"><strong className="lg-title" title={node.level === 'ask' ? node.text : node.said ?? node.record?.detail ?? node.title}>{node.level === 'activity' && node.said ? node.said : node.title}</strong>
+        {node.level === 'activity' && node.said && <span className="lg-note">{clock(node.start, true)} · {node.title}</span>}
+        {node.level === 'ask' && !item.open && node.answer && <span className="lg-answer">{gist(node.answer)}</span>}</span>
+      <span className="lg-meta">{meta}</span>
+    </button>
+  </div>;
+}
+
+export function FileCard({ item, artifact, category, holds, from, client, snapshot, near, selected, dimmed, later, replayHit, onSelect, onHover }: CardProps & { artifact?: GraphNode; category: FileKind; holds?: Holds; from?: string; client: BrowserClient; snapshot: WorkspaceSnapshot; near: boolean; replayHit?: boolean }) {
+  const name = item.ref.split('/').at(-1)!, folder = item.ref.includes('/') ? item.ref.split('/').slice(0, -1).join('/') : '';
+  const note = item.unrecorded ? 'No recorded step of this line touched it' : from ? 'From ' + from : item.existing ? 'Was here before; changed' : holds?.text ?? folder;
+  return <button className={'graph-node lg-file tone-' + (category ?? 'other') + (item.figure ? ' figure' : '') + (replayHit ? ' replay-hit' : '')} data-node={item.id} data-kind="file" style={place(item)} aria-pressed={selected} aria-label={`${fileLabel(category)}: ${item.ref}. ${note}`}
+    data-dimmed={dimmed || undefined} data-later={later || undefined} data-missing={item.unrecorded || (artifact && !artifact.exists) || undefined} onClick={onSelect}
+    onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
+    <span className="graph-node-icon"><Icon name={fileIcon(category)} size={14} stroke={1.8} /></span>
+    <span className="lg-text"><strong className="lg-title" title={item.ref}>{name}</strong><span className="lg-note" title={holds?.text}>{note}</span></span>
+    {item.figure && artifact && <CardPreview client={client} snapshot={snapshot} node={artifact} shown={near && !later} />}
+  </button>;
+}
+
+export function ClaimCard({ item, claim, selected, dimmed, later, onSelect, onHover }: CardProps & { claim: Claim }) {
+  const staleFile = claim.trace?.files.find(f => f.later);
+  const staleBy = staleFile?.changedByStep;
+  const stale = staleBy ? 'Stale · changed by ' + staleBy.title : staleFile?.later === 'unverified' ? 'Evidence unavailable · verify source' : staleFile?.later === 'kept' ? 'Stale · newer file version kept' : staleFile?.later === 'written' ? 'Stale · file changed since' : '';
+  const note = stale || grounds[claim.ground];
+  return <button className={'graph-node lg-claim kind-' + claim.kind + (stale ? ' stale' : '') + (note ? ' has-note' : '')} data-node={item.id} data-kind={claim.kind} style={place(item)} aria-pressed={selected} aria-label={`${claim.kind === 'finding' ? 'Finding' : 'Choice'}: ${claim.text}${note ? '. ' + note : ''}`}
+    data-dimmed={dimmed || undefined} data-later={later || undefined} data-ground={claim.ground} onClick={onSelect}
+    onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
+    <span className="graph-node-icon"><Icon name={stale ? 'info' : claim.kind === 'finding' ? 'check' : 'updown'} size={13} stroke={1.9} /></span>
+    <span className="lg-text"><span className="lg-claim-text" title={claim.text}>{claim.text}</span>{note && <span className="lg-note warn" title={note}>{note}</span>}</span>
+  </button>;
+}
+
+// Format inter-line flow badge with the real shared artifact filename, sized to fit cleanly inside its span.
+function flowPillLabel(w: Wire, maxChars: number): string {
+  if (w.kind !== 'flow' || !w.paths?.length) return w.label;
+  const base = (p: string) => p.split('/').at(-1) ?? p;
+  const first = base(w.paths[0]!);
+  const suffix = w.paths.length > 1 ? ` +${w.paths.length - 1}` : '';
+  const avail = Math.max(8, maxChars - suffix.length);
+  const clipped = first.length > avail ? first.slice(0, avail - 1) + '…' : first;
+  return clipped + suffix;
+}
+
+// Evaluate a point on a cubic Bezier curve at parameter t in [0, 1].
+function cubicAt(t: number, p0: number, p1: number, p2: number, p3: number): number {
+  const m = 1 - t;
+  return m * m * m * p0 + 3 * m * m * t * p1 + 3 * m * t * t * p2 + t * t * t * p3;
+}
+
+// The lines between what is on screen: inter-line flows (rendered behind frames) and intra-frame
+// file/work/claim connections (rendered inside frames).
+export function Wires({ layer, muted, scene, items, on, flowing, focusing, labels, dim, later, live }: { layer: 'flow' | 'inner'; muted: boolean; scene: Scene; items: Map<string, Item>; on: (w: Wire) => boolean; flowing: (w: Wire) => boolean; focusing: boolean; labels: boolean; dim: (id: string) => boolean; later: (w: Wire) => boolean; live: string | null }) {
+  const subset = scene.wires.filter(w => layer === 'flow' ? w.kind === 'flow' : w.kind !== 'flow');
+  if (!subset.length) return null;
+  const few = subset.length <= 14;
+  const arrowId = 'graph-arrow-' + layer, arrowOnId = 'graph-arrow-on-' + layer;
+  return <svg className={'graph-edges layer-' + layer + (muted ? ' muted' : '')} width={scene.width} height={scene.height} aria-hidden="true" style={{ overflow: 'visible' }}>
+    <defs>
+      <marker id={arrowId} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" className="arrow" /></marker>
+      <marker id={arrowOnId} viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path d="M0 1 9 5 0 9z" className="arrow on" /></marker>
+    </defs>
+    {subset.map((w, idx) => {
+      const a = items.get(w.from), b = items.get(w.to);
+      if (!a || !b || later(w)) return null;
+      const below = w.kind === 'flow' && b.y >= a.y + a.height;
+      const forward = !below && a.x + a.width <= b.x, back = !below && b.x + b.width <= a.x;
+      const left = Math.min(a.x, b.x), right = Math.max(a.x, b.x);
+      const over = w.kind === 'flow' && (forward || back) && scene.items.some(i => (i.kind === 'line' || i.kind === 'frame') && i !== a && i !== b && i.x > left && i.x < right && i.y < Math.max(a.y + a.height, b.y + b.height) && i.y + i.height > Math.min(a.y, b.y));
+      const lit = on(w), activeFlow = flowing(w), off = (focusing && !lit) || dim(w.from) || dim(w.to);
+      const pillText = flowPillLabel(w, over ? 26 : 16);
+      const pillTitle = w.paths?.join('\n') ?? w.label;
+      if (over) {
+        const top = Math.min(a.y, b.y), lift = forward ? 48 : 72;
+        const xa = forward ? a.x + a.width - 42 : a.x + 64, xb = forward ? b.x + 42 : b.x + b.width - 64;
+        const mx = cubicAt(0.5, xa, xa, xb, xb), my = cubicAt(0.5, a.y, top - lift, top - lift, b.y - 2);
+        const pillW = Math.max(64, pillText.length * 6.4 + 16);
+        return <g key={w.id} data-label={w.label} data-kind={w.kind} className={'graph-edge ' + w.basis + ' wire-' + w.kind + (lit ? ' on' : '') + (activeFlow ? ' flowing' : '') + (off ? ' off' : '')}>
+          <path d={`M${xa} ${a.y} C${xa} ${top - lift} ${xb} ${top - lift} ${xb} ${b.y - 2}`} markerEnd={lit ? `url(#${arrowOnId})` : `url(#${arrowId})`} />
+          {labels && !off && (!muted || lit) && <g className="edge-pill" transform={`translate(${mx}, ${my})`}>
+            <title>{pillTitle}</title>
+            <rect x={-pillW / 2} y={-10} width={pillW} height={20} rx={10} />
+            <text x={0} y={3.5} textAnchor="middle">{pillText}</text>
+          </g>}
+        </g>;
+      }
+      const level = (i: Item) => w.kind === 'flow' ? i.y + Math.min(i.height / 2, back ? 52 : 34) : i.y + i.height / 2;
+      const x1 = forward ? a.x + a.width : back ? a.x : a.x + a.width / 2, y1 = forward || back ? level(a) : a.y + a.height;
+      const x2 = forward ? b.x : back ? b.x + b.width : b.x + b.width / 2, y2 = forward || back ? level(b) : b.y;
+      const bend = Math.max(36, Math.abs(x2 - x1) * 0.45) * (back ? -1 : 1);
+      const cx1 = forward || back ? x1 + bend : x1, cy1 = forward || back ? y1 : y1 + Math.min(60, (y2 - y1) * 0.8);
+      const cx2 = forward || back ? x2 - bend : x2, cy2 = forward || back ? y2 : y2 - Math.min(60, (y2 - y1) * 0.8);
+      const ex = forward ? x2 - 2 : back ? x2 + 2 : x2, ey = forward || back ? y2 : y2 - 2;
+      const d = `M${x1} ${y1} C${cx1} ${cy1} ${cx2} ${cy2} ${ex} ${ey}`;
+      const show = labels && !off && ((w.kind === 'flow' && (!muted || lit)) || lit || (few && !focusing && w.kind !== 'rests'));
+      const tPos = w.kind === 'flow' ? 0.5 : (idx % 2 === 0 ? 0.44 : 0.56);
+      const mx = cubicAt(tPos, x1, cx1, cx2, ex), my = cubicAt(tPos, y1, cy1, cy2, ey);
+      const pillW = Math.min(126, Math.max(54, pillText.length * 6.3 + 16));
+      return <g key={w.id} data-label={w.label} data-kind={w.kind} className={'graph-edge ' + w.basis + ' wire-' + w.kind + (lit ? ' on' : '') + (activeFlow ? ' flowing' : '') + (off ? ' off' : '') + (live && (w.to === live || w.from === live) ? ' live' : '')}>
+        <path d={d} markerEnd={lit ? `url(#${arrowOnId})` : `url(#${arrowId})`} />
+        {show && (w.kind === 'flow'
+          ? <g className="edge-pill" transform={`translate(${mx}, ${my})`}>
+              <title>{pillTitle}</title>
+              <rect x={-pillW / 2} y={-10} width={pillW} height={20} rx={10} />
+              <text x={0} y={3.5} textAnchor="middle">{pillText}</text>
+            </g>
+          : <text x={mx} y={my - 5} textAnchor="middle">{w.label}</text>)}
+      </g>;
+    })}
+  </svg>;
+}
+
+// The whole graph in small, with the part on screen outlined. Appears briefly only while panning/zooming an oversized canvas.
+export function MiniMap({ scene, view, canvas, dim, live, moves, onMove }: { scene: Scene; view: View; canvas: { current: HTMLDivElement | null }; dim: (id: string) => boolean; live: string | null; moves: number; onMove: (view: View) => void }) {
+  const [awake, setAwake] = useState(false);
+  useEffect(() => { if (!moves) return; setAwake(true); const timer = setTimeout(() => setAwake(false), 1200); return () => clearTimeout(timer); }, [moves]);
+  const box = canvas.current?.getBoundingClientRect();
+  if (!awake || !box || !scene.width) return null;
+  const inside = view.x >= 0 && view.y >= 0 && view.x + scene.width * view.k <= box.width && view.y + scene.height * view.k <= box.height;
+  if (inside) return null;
+  const width = 188, height = Math.max(64, Math.min(120, width * scene.height / scene.width)), scale = Math.min((width - 12) / scene.width, (height - 12) / scene.height);
+  const ox = (width - scene.width * scale) / 2, oy = (height - scene.height * scale) / 2;
+  const frame = { x: ox + -view.x / view.k * scale, y: oy + -view.y / view.k * scale, w: box.width / view.k * scale, h: box.height / view.k * scale };
+  function move(event: ReactPointerEvent<SVGSVGElement>) {
+    const element = event.currentTarget, rect = element.getBoundingClientRect();
+    element.setPointerCapture(event.pointerId);
+    const go = (clientX: number, clientY: number) => { const gx = (clientX - rect.left - ox) / scale, gy = (clientY - rect.top - oy) / scale; onMove({ ...view, x: box!.width / 2 - gx * view.k, y: box!.height / 2 - gy * view.k }); };
+    go(event.clientX, event.clientY);
+    const drag = (e: PointerEvent) => go(e.clientX, e.clientY);
+    const stop = () => { element.removeEventListener('pointermove', drag); element.removeEventListener('pointerup', stop); };
+    element.addEventListener('pointermove', drag); element.addEventListener('pointerup', stop);
+  }
+  return <div className={'graph-map' + (awake ? ' awake' : '')} aria-hidden="true">
+    <svg width={width} height={height} onPointerDown={move}>
+      {scene.items.filter(i => i.kind !== 'label').map(i => <rect key={i.id} className={'map-' + i.kind + (dim(i.id) ? ' off' : '') + (live === i.id ? ' live' : '')} x={ox + i.x * scale} y={oy + i.y * scale} width={Math.max(2, i.width * scale)} height={Math.max(1.5, i.height * scale)} rx={1.5} />)}
+      <rect className="graph-map-frame" x={frame.x} y={frame.y} width={frame.w} height={frame.h} rx={3} />
+    </svg>
+  </div>;
+}

@@ -1,53 +1,56 @@
-import { refreshKey } from '../src/observation.js';
-const Reviews = lazy(() => import('./review.js'));
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
-import { createRoot } from 'react-dom/client';
-import { AnimatePresence, motion, MotionConfig } from 'motion/react';
-import { BrowserApiError, BrowserClient, type BrowserConnection, type BrowserProcessReport, type ProjectSummary, type WorkspaceSnapshot } from '../src/browser.js';
-import { Home, projectName as name, trapTab } from './home.js';
-import { storeAgentTab, storedAgentTab, type AgentTab } from './agent-tab.js';
-import { TableText, type TextRequest } from './table-text.js';
-import { PanelContext, type PanelDraft } from './studio-panel.js';
-import type { UiLocation } from '../src/ui-context.js';
-import { fileIcon, ProjectNavigation, sourceLabels, type PlaceRow, type Section, type SourceRow } from './project.js';
-import { sourceItems, tablePath, sourceRowOrder, useProjectFiles, type SourceItem } from './sources.js';
-import { savedForm, saveForm, useLiveValues, type Prepared } from '@rho-workspace/plugin-kernel/ui-light';
-import { ExternalConversationsContext, useExternalConversations } from './external-conversations.js';
-import { workAgent, workSessions } from '../src/external-work.js';
-import { setPendingExtensionSource } from './extensions.js';
-import type { InstalledExtension } from '../src/extensions.js';
-import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
-import { useAgentSessionsNow, type AgentNow } from './agent-now.js';
-import { ConnectTrigger, ExternalAgentsSection, useConnectSummary } from './connection-status.js';
-import { buildStudioAgents, collectLiveSubLoci, resolveWorkspacePresences, type RunningSessionNow } from '../src/studio-agents.js';
-import { StudioCollabContext, type IntentPreviewItem, type StudioCollabValue } from './studio-collab.js';
-import { studioViewId } from './process-context.js';
-import { projectNotesPath } from '../src/project-notes.js';
-import { useProjectNotes } from './use-project-notes.js';
-import { compositionName, customConversationTitle, defaultWorkspace, fileKey, openExtensionInWorkspace, openInWorkspace, processComposition, processConversation, renameComposition, renameConversationTitle, subscribeCustomNames } from './canvas.js';
-import { Icon, type IconName } from './icons.js';
-import { pathIcon } from './agent-work.js';
-import { boundResource } from './executions.js';
-import { addFigureTable, addNewNotebook, addNewTerminal, addNotebook, addProjectNotebook, addObject, addSessionView, addTool, canExplore, createWorkspace, loadTable, notebookNames, notebookOn, scriptLanguage, scriptPrepared, sessionTitles, sessionViewOn, toolOn, type Language, type SessionView, type Tool } from './explore.js';
-import { StudioToolsContext, useServerSources, type StudioTools } from './studio-tools-context.js';
-import type { FilePlacement, ResourceTarget, ServerFileTarget } from './canvas.js';
-import type { Command, CommandGroup } from './commands.js';
-import { pluginPresentation } from '../src/plugin-presentation.js';
-import { ProjectList, ProjectSwitcher, listedProjects, useProjectStates } from './project-list.js';
-import { isDocumentImeCancelBlocked, isImeComposing, shortcut, useImeGuard } from './platform.js';
-import { ShellContext, shellServices } from './shell-services.js';
-import { comparisonSource, staleTable, requestTableCompare } from './table-compare-link.js';
-import type { FigureAsk, FigureTableDataset } from '@rho-workspace/plugin-figures/ui';
-import { ActionButton, AnchoredPopover, easings, HoldButton, RollingNumber, springs } from './ui/index.js';
-import { initTheme, themeModes, themePresets, useTheme } from './theme.js';
-import { useVisualLensSync } from './visual-lens.js';
-import type { VisualPage } from '../src/visual/types.js';
-import type { RoutedAction, WindowCoordinator } from './window-coordinator.js';
 import './theme.css';
 import './ui/ui.css';
 import './themes.css';
 import './plugins.css';
 import './access.css';
+import { lazy, useState, useMemo, useEffect, useRef, useCallback, Suspense } from 'react';
+import { initTheme, useTheme, themeModes, themePresets } from './theme.js';
+import { AnchoredPopover, RollingNumber, springs, easings, ActionButton, HoldButton } from './ui/index.js';
+import { type BrowserConnection, BrowserClient, type BrowserProcessReport, type ProjectSummary, type WorkspaceSnapshot, BrowserApiError } from '../src/browser.js';
+import { localConnection, type Phase, type Place, parseAddress, accessEnded, humanError, projectKey, address, type HashAddress, sessionKey, clock, until, validHashPages, restoreSession } from './shell-address.js';
+import { type TextRequest, TableText } from './table-text.js';
+import { type PanelDraft, PanelContext } from './studio-panel.js';
+import type { FigureAsk, FigureTableDataset } from '@rho-workspace/plugin-figures/ui';
+import { type AgentTab, storedAgentTab, storeAgentTab } from './agent-tab.js';
+import { type FilePlacement, defaultWorkspace, processComposition, processConversation, type ResourceTarget, type ServerFileTarget, openInWorkspace, openExtensionInWorkspace, subscribeCustomNames, compositionName, customConversationTitle, fileKey, renameComposition, renameConversationTitle } from './canvas.js';
+import { type Section, type SourceRow, sourceLabels, type PlaceRow, fileIcon, ProjectNavigation } from './project.js';
+import { usePageNavigation, useShellWindows } from './shell-windows.js';
+import type { RoutedAction } from './window-coordinator.js';
+import type { CommandGroup, Command } from './commands.js';
+import { type Prepared, savedForm, useLiveValues, saveForm } from '@rho-workspace/plugin-kernel/ui-light';
+import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
+import { refreshKey } from '../src/observation.js';
+import { projectName as name, Home } from './home.js';
+import { isImeComposing, useImeGuard, shortcut, isDocumentImeCancelBlocked } from './platform.js';
+import { studioViewId } from './process-context.js';
+import { type Language, addProjectNotebook, addNewNotebook, notebookNames, type Tool, toolOn, addTool, canExplore, createWorkspace, addNotebook, addNewTerminal, type SessionView, addSessionView, sessionTitles, scriptLanguage, scriptPrepared, loadTable, addObject, addFigureTable, notebookOn, sessionViewOn } from './explore.js';
+import { type SourceItem, tablePath, useProjectFiles, sourceRowOrder, sourceItems } from './sources.js';
+import { setPendingExtensionSource } from './extensions.js';
+import type { InstalledExtension } from '../src/extensions.js';
+import { workSessions, workAgent } from '../src/external-work.js';
+import { useExternalConversations, ExternalConversationsContext } from './external-conversations.js';
+import { useServerSources, type StudioTools, StudioToolsContext } from './studio-tools-context.js';
+import { useAgentSessionsNow } from './agent-now.js';
+import { useConnectSummary, ExternalAgentsSection, ConnectTrigger } from './connection-status.js';
+import { type RunningSessionNow, buildStudioAgents, collectLiveSubLoci, resolveWorkspacePresences } from '../src/studio-agents.js';
+import { type IntentPreviewItem, type StudioCollabValue, StudioCollabContext } from './studio-collab.js';
+import { projectNotesPath } from '../src/project-notes.js';
+import { useProjectNotes } from './use-project-notes.js';
+import { pluginPresentation } from '../src/plugin-presentation.js';
+import { type IconName, Icon } from './icons.js';
+import { pathIcon } from './agent-work.js';
+import { shellServices, ShellContext } from './shell-services.js';
+import { staleTable, comparisonSource, requestTableCompare } from './table-compare-link.js';
+import { listedProjects, useProjectStates, ProjectSwitcher, ProjectList } from './project-list.js';
+import { boundResource } from './executions.js';
+import type { UiLocation } from '../src/ui-context.js';
+import { Loading, StudioEmpty, SidePanel, Overlay } from './shell-layout.js';
+import type { VisualPage } from '../src/visual/types.js';
+import { useVisualLensSync } from './visual-lens.js';
+import { motion, AnimatePresence, MotionConfig } from 'motion/react';
+import { createRoot } from 'react-dom/client';
+
+const Reviews = lazy(() => import('./review.js'));
 
 initTheme();
 
@@ -73,100 +76,12 @@ const ProcessesPage = lazy(() => import('./processes.js').then(module => ({ defa
 const PageAdd = lazy(() => import('./page-add.js').then(module => ({ default: module.PageAdd })));
 const StudioAgentsBar = lazy(() => import('./studio-agents-bar.js').then(module => ({ default: module.StudioAgentsBar })));
 const ThemeSwitcher = lazy(() => import('./theme-switcher.js').then(module => ({ default: module.ThemeSwitcher })));
-
-const sessionKey = 'rho.browser.session.v1', projectKey = 'rho.browser.project.v1';
-const validHashPages = new Set(['overview', 'studio', 'graph', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins', 'processes']);
-interface HashAddress {
-  project: string | null;
-  page: string | null;
-  workspace: string | null;
-  conversation: string | null;
-  panel: 'none' | 'agent' | 'notes' | null;
-  replayAt: number | null;
-  chrome: 'full' | 'stage' | 'companion';
-  win: string | null;
-  views: string[] | null;
-  view: string | null;
-  note: string | null;
-  lines: string | null;
-}
-function parseAddress(hash = location.hash): HashAddress {
-  const params = new URLSearchParams(hash.startsWith('#') ? hash.slice(1) : hash);
-  const rawPage = params.get('page');
-  const rawPanel = params.get('panel');
-  const rawReplayAt = params.get('replayAt');
-  const rawWorkspace = params.get('workspace');
-  const rawChrome = params.get('chrome');
-  const rawWin = params.get('win');
-  const rawViews = params.get('views');
-  const rawView = params.get('view');
-  const rawNote = params.get('note');
-  const rawLines = params.get('lines');
-  const parsedViews = rawViews
-    ? rawViews.split(',').map(s => s.trim()).filter(s => /^[A-Za-z0-9._:@-]{1,128}$/.test(s)).slice(0, 32)
-    : null;
-  return {
-    project: params.get('project'),
-    page: rawPage && validHashPages.has(rawPage) ? rawPage : null,
-    workspace: rawWorkspace && /^[A-Za-z0-9._:@-]{1,128}$/.test(rawWorkspace) ? rawWorkspace : null,
-    conversation: params.get('conversation'),
-    panel: rawPanel === 'none' || rawPanel === 'agent' || rawPanel === 'notes' ? rawPanel : null,
-    replayAt: rawReplayAt !== null && /^\d+$/.test(rawReplayAt) ? Number(rawReplayAt) : null,
-    chrome: rawChrome === 'companion' ? 'companion' : rawChrome === 'stage' ? 'stage' : 'full',
-    win: rawWin && /^[A-Za-z0-9._-]{4,64}$/.test(rawWin) ? rawWin : null,
-    views: parsedViews && parsedViews.length ? parsedViews : null,
-    view: rawView && /^[A-Za-z0-9._:@-]{1,128}$/.test(rawView) ? rawView : null,
-    note: rawNote && /^[A-Za-z0-9._:@-]{1,128}$/.test(rawNote) ? rawNote : null,
-    lines: rawLines && /^[1-9][0-9]{0,5}(?:-[1-9][0-9]{0,5})?$/.test(rawLines) ? rawLines : null,
-  };
-}
-// Addresses identify retained records, never credentials or an instruction to run work.
-function address(projectId?: string | null, conversationId?: string | null, conversationStudio = false) {
-  const url = new URL(location.href);
-  const fragment = new URLSearchParams(url.hash.slice(1));
-  if (projectId) fragment.set('project', projectId);
-  else {
-    fragment.delete('project'); fragment.delete('page'); fragment.delete('workspace');
-    fragment.delete('panel'); fragment.delete('replayAt');
-  }
-  if (conversationStudio) {
-    fragment.set('page', 'studio');
-    for (const field of ['workspace', 'view', 'replayAt']) fragment.delete(field);
-  }
-  if (projectId && conversationId) fragment.set('conversation', conversationId); else fragment.delete('conversation');
-  url.hash = fragment.toString();
-  history.replaceState(null, '', url.pathname + url.search + url.hash);
-}
 // Opening this page on this machine is the access: the service answers a same-origin request as
 // the local person, so there is no link, code or credential to carry. A narrower, expiring link
 // stays available for a shared or subfolder-scoped tab; only then does the fragment hold a code,
 // which no request or Referer carries.
 const linked = new URLSearchParams(location.hash.slice(1)), linkCode = linked.get('pair');
 if (linkCode !== null) { linked.delete('pair'); history.replaceState(null, '', location.pathname + location.search + (linked.size ? '#' + linked.toString() : '')); }
-// The service records that person as `browser:local`; naming it here lets owners tell their own
-// changes and undo from another tab's.
-const localConnection: BrowserConnection = { url: location.origin, principalId: 'browser:local' };
-function restoreSession(): BrowserConnection | null {
-  try {
-    const saved = JSON.parse(sessionStorage.getItem(sessionKey) ?? 'null');
-    return saved && saved.url === location.origin && /^[a-f0-9]{64}$/.test(saved.token) && Date.parse(saved.expiresAt) > Date.now() && Array.isArray(saved.methods) ? saved : null;
-  } catch { return null; }
-}
-function humanError(error: unknown) {
-  // A request that never reached the service says so, not in the browser's own words.
-  if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) return 'Rho did not answer at this address.';
-  return error instanceof Error ? error.message : 'The request could not be confirmed. Reconnect to inspect the owner state.';
-}
-// Only a rejected credential ends this tab's access; scope and network failures keep it.
-function accessEnded(error: unknown) { const e = error as { kind?: string; error?: { kind?: string } } | null; return (e?.error?.kind ?? e?.kind) === 'unauthorized'; }
-function clock(date: Date, seconds = false) { return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}), hourCycle: 'h23' }); }
-function until(iso: string) {
-  const at = new Date(iso), next = new Date(), today = next.toDateString(); next.setDate(next.getDate() + 1);
-  return (at.toDateString() === today ? 'Today' : at.toDateString() === next.toDateString() ? 'Tomorrow' : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(at.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })) + ' at ' + clock(at);
-}
-type Phase = 'connecting' | 'live' | 'offline';
-// Where the person was in a project: switching back from the projects list returns there.
-interface Place { screen: 'project' | 'plugins'; overview: boolean; section: Section; category: SourceRow; shownFile: { row: SourceRow; key: string } | null; compositionId: string; pluginId: string }
 function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | null; linkNotice?: string }) {
   // The narrowed link this tab uses, if any. Without one the tab is simply the local person.
   const [link, setLink] = useState(initialLink);
@@ -239,15 +154,11 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const stopFollowing = useCallback(() => setFollowing(false), []);
   const [replayTimeline, setReplayTimeline] = useState(false);
   const pendingReplayAt = useRef<{ process: string; at: number } | null>(null);
-  const [chrome, setChrome] = useState<'full' | 'stage' | 'companion'>(() => parseAddress().chrome);
-  const [companionWindowId, setCompanionWindowId] = useState<string | null>(() => parseAddress().win);
-  const [companionViews, setCompanionViews] = useState<string[] | null>(() => parseAddress().views);
-  const [windowLayoutKey, setWindowLayoutKey] = useState('');
-  const windowCoordinatorRef = useRef<WindowCoordinator | null>(null);
-  const [deepLinkFocus, setDeepLinkFocus] = useState<{ view: string | null; note: string | null; lines: string | null }>(() => {
-    const parsed = parseAddress();
-    return { view: parsed.view, note: parsed.note, lines: parsed.lines };
-  });
+  const {
+    chrome, companionChrome, stageChrome, companionWindowId, companionViews, windowCoordinatorRef,
+    companionOpenBtnRef, companionMenuOpen, setCompanionMenuOpen, windowLayoutKey, setWindowLayoutKey,
+    deepLinkFocus, setDeepLinkFocus, applyWindow, exitCompanionWindow,
+  } = useShellWindows();
   const [stepsSlot, setStepsSlot] = useState<HTMLDivElement | null>(null);
   // The layout commands the workspace offers for its focused view.
   const [layoutCommands, setLayoutCommands] = useState<CommandGroup | null>(null);
@@ -294,9 +205,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   }
   function applyAddress(target: HashAddress, list: ProjectSummary[], initial: boolean) {
     fileNavigation.current++;
-    setChrome(target.chrome);
-    setCompanionWindowId(target.win);
-    setCompanionViews(target.views);
+    applyWindow(target);
     if (target.page === 'processes' && !link) {
       setFollowing(false);
       setScreen('processes');
@@ -1467,27 +1376,6 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const placeName = screen === 'processes' ? 'Processes' : !project || !inProject ? 'Projects' : elsewhere && (screen === 'plugins' || section === 'file') ? elsewhere.label
     : section === 'rho-skills' ? 'Rho Skills' : studioOpen ? (shownProcess ? 'Studio' : compositionName(composition?.compositionId ?? compositionId, project.id)) : name(project);
   const followingHere = following && shownId === followTarget.current;
-  const companionChrome = chrome === 'companion';
-  const stageChrome = chrome === 'stage' || companionChrome;
-  const companionOpenBtnRef = useRef<HTMLButtonElement>(null);
-  const [companionMenuOpen, setCompanionMenuOpen] = useState(false);
-  function exitCompanionWindow() {
-    windowCoordinatorRef.current?.releaseNow();
-    if (typeof window !== 'undefined' && window.opener && !window.opener.closed) {
-      try { window.opener.focus(); } catch {}
-      try { window.close(); } catch {}
-    }
-    const url = new URL(location.href);
-    const fragment = new URLSearchParams(url.hash.slice(1));
-    fragment.delete('chrome');
-    fragment.delete('win');
-    fragment.delete('views');
-    url.hash = fragment.toString();
-    history.replaceState(null, '', url.pathname + url.search + url.hash);
-    setChrome('full');
-    setCompanionWindowId(null);
-    setCompanionViews(null);
-  }
   function handleRoutedAction(action: RoutedAction) {
     if (action.type === 'draft-agent') draftAgent.current(action.projectId, action.message);
     if (action.type === 'ask-agent') {
@@ -1497,45 +1385,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     }
   }
   const appPage = screen === 'processes' ? 'processes' : studioOpen ? 'studio' : screen === 'plugins' ? 'plugins' : screen === 'home' ? 'home' : section;
-  const placeOrder = ['home', 'overview', 'studio', 'graph', 'console', 'notebook', 'skills', 'review', 'plugins', 'processes'];
-  const currentPlaceIdx = Math.max(0, placeOrder.indexOf(appPage));
-  const prevPlaceIdx = useRef(currentPlaceIdx);
-  const pageDir = currentPlaceIdx === prevPlaceIdx.current ? 0 : currentPlaceIdx > prevPlaceIdx.current ? 1 : -1;
-  useEffect(() => { prevPlaceIdx.current = currentPlaceIdx; }, [currentPlaceIdx]);
-  // Read-only visual deep-link focus: scroll a requested view, sticky note or editor line range into view
-  // without mutating compositions or documents.
-  useEffect(() => {
-    if (phase !== 'live' || (!deepLinkFocus.view && !deepLinkFocus.note && !deepLinkFocus.lines)) return;
-    const timer = window.setTimeout(() => {
-      const scope = deepLinkFocus.view
-        ? document.querySelector<HTMLElement>(`[data-rho-view-id="${deepLinkFocus.view.replace(/"/g, '\\"')}"]`)
-        : document.getElementById('main');
-      if (deepLinkFocus.view && scope) {
-        scope.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-      }
-      if (deepLinkFocus.note) {
-        const escaped = deepLinkFocus.note.replace(/"/g, '\\"');
-        const noteEl = document.querySelector<HTMLElement>(`[data-annotation-id="${escaped}"], [data-note-id="${escaped}"]`);
-        if (noteEl) {
-          noteEl.scrollIntoView({ block: 'center', inline: 'nearest' });
-          if (noteEl.classList.contains('rho-sticky-pin') && !noteEl.classList.contains('is-open')) {
-            noteEl.click();
-          }
-        }
-      }
-      if (deepLinkFocus.lines) {
-        const startLine = Number(deepLinkFocus.lines.split('-')[0]);
-        const editorRoot = (scope ?? document).querySelector<HTMLElement>('.cm-editor');
-        const scroller = editorRoot?.querySelector<HTMLElement>('.cm-scroller');
-        if (scroller && Number.isFinite(startLine) && startLine > 1) {
-          const lineEl = editorRoot?.querySelector<HTMLElement>('.cm-line');
-          const lineHeight = lineEl ? Math.max(16, lineEl.getBoundingClientRect().height) : 20;
-          scroller.scrollTop = Math.max(0, (startLine - 2) * lineHeight);
-        }
-      }
-    }, 120);
-    return () => window.clearTimeout(timer);
-  }, [phase, appPage, shownId, composition?.version, deepLinkFocus]);
+  const pageDir = usePageNavigation(phase, appPage, shownId, composition?.version, deepLinkFocus);
   const visualPage: VisualPage = validHashPages.has(appPage) ? (appPage as VisualPage) : 'overview';
   useVisualLensSync({
     enabled: !link && phase === 'live' && !!project && !project.missingRoot && screen !== 'home',
@@ -1829,81 +1679,6 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       <h2 id="disconnect-title">Use this machine's access?</h2><p id="disconnect-body">This tab stops using its link and keeps working as this machine. Open projects, unsaved edits and running work are unchanged.</p><div className="dialog-actions"><button onClick={() => setConfirming(false)}>Cancel</button><button className="danger" onClick={() => useLocalAccess('This tab now uses this machine.')}>Use this machine</button></div>
     </dialog>
   </div></StudioCollabContext.Provider></StudioToolsContext.Provider></PanelContext.Provider></ShellContext.Provider></ExternalConversationsContext.Provider>;
-}
-// The newest thing the Agent reported doing, in the words the Agent panel uses.
-// Paths inside the project read as the project names them.
-function doing(now: AgentNow, root?: string) {
-  if (!now.latest) return 'Answering';
-  let text = [now.latest.verb, now.latest.target].filter(Boolean).join(' ');
-  if (root) text = text.split(root.replace(/\/+$/, '') + '/').join('').split(root.replace(/\/+$/, '')).join('.');
-  return text;
-}
-// A workspace before anything is open in it says what will appear there.
-function StudioEmpty({ root, agent, operatingCount = 0, operatingNames = [], following, onAgent, onFiles, add }: { root: string; agent: AgentNow | null; operatingCount?: number; operatingNames?: readonly string[]; following: boolean; onAgent: () => void; onFiles: () => void; add?: ReactNode }) {
-  const working = !!agent?.running || operatingCount > 0;
-  // A workspace the person may arrange offers its views, as an empty one does.
-  if (add && !working) return <div className="studio-empty page-empty rho-grid-crosshair"><span className="empty-symbol"><Icon name="layout" size={26} stroke={1.5} /></span><h2>This workspace is empty</h2><p>Put the Notebook here to work in the live R and Python sessions, or a project file to look at it beside them.</p>{add}</div>;
-  const heading = operatingCount > 1
-    ? `${operatingCount} Agents are working`
-    : agent?.running
-      ? `${agent.agent} is working`
-      : operatingCount === 1
-        ? `${operatingNames[0]} is working`
-        : 'Nothing open in this workspace yet';
-  const body = operatingCount > 1
-    ? `Active now: ${operatingNames.join(', ')}. Click any Agent above to open its files or conversation here.`
-    : agent?.running
-      ? (following ? `Files it reads or changes open here as it goes. Now: ${doing(agent, root)}.` : `Now: ${doing(agent, root)}.`)
-      : operatingCount === 1
-        ? 'Click the active Agent above to inspect its recent calls or open files here.'
-        : 'Files the Agent reads or changes open here while you follow it. You can also open files from Sources.';
-  return <div className="studio-empty rho-grid-crosshair">
-    <span className="empty-symbol">{working ? <span className="pulse-dot large" aria-hidden="true" /> : <Icon name="layout" size={26} stroke={1.5} />}</span>
-    <h2>{heading}</h2>
-    <p>{body}</p>
-    <div className="empty-actions"><button className={working ? undefined : 'primary'} onClick={onAgent}><Icon name="prompt" size={17} stroke={1.6} /><span>{working ? 'Show conversation' : 'Ask Agent'}</span></button><button onClick={onFiles}><Icon name="table" size={17} stroke={1.6} /><span>Browse data</span></button></div>
-  </div>;
-}
-function Loading({ text }: { text: string }) { return <div className="loading-state" role="status"><span className="loading-dot" /><span>{text}</span></div>; }
-
-// The Agent panel's width, set by dragging its edge or with the arrow keys on it. It is this
-// viewer's own preference, kept in this browser only.
-const panelWidths = { min: 280, max: 760, initial: 344, step: 24 };
-const panelKey = 'rho.agentPanel.width.v1';
-function readWidth() { try { const value = Number(localStorage.getItem(panelKey)); return value >= panelWidths.min ? value : panelWidths.initial; } catch { return panelWidths.initial; } }
-function SidePanel({ label, children }: { label: string; children: ReactNode }) {
-  const [width, setWidth] = useState(readWidth);
-  const widest = () => Math.max(panelWidths.min, Math.min(panelWidths.max, Math.round(innerWidth * 0.6)));
-  const set = (value: number) => { const next = Math.round(Math.min(widest(), Math.max(panelWidths.min, value))); setWidth(next); try { localStorage.setItem(panelKey, String(next)); } catch {} };
-  function drag(event: ReactPointerEvent<HTMLDivElement>) {
-    const handle = event.currentTarget, start = event.clientX, from = width;
-    handle.setPointerCapture(event.pointerId); document.body.dataset.resizing = 'col';
-    const move = (e: PointerEvent) => set(from + start - e.clientX);
-    const stop = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', stop); handle.removeEventListener('pointercancel', stop); delete document.body.dataset.resizing; };
-    handle.addEventListener('pointermove', move); handle.addEventListener('pointerup', stop); handle.addEventListener('pointercancel', stop);
-  }
-  const shown = Math.min(width, widest());
-  return <motion.aside className="inspector-pane side-panel" aria-label={label} style={{ flexBasis: shown, width: shown }} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} transition={{ duration: 0.2, ease: easings.outExpo }}>
-    <div className="panel-resizer" role="separator" aria-orientation="vertical" aria-label={'Resize ' + label} tabIndex={0} aria-valuemin={panelWidths.min} aria-valuemax={widest()} aria-valuenow={shown}
-      onPointerDown={drag} onDoubleClick={() => set(panelWidths.initial)}
-      onKeyDown={event => { const step = event.key === 'ArrowLeft' ? panelWidths.step : event.key === 'ArrowRight' ? -panelWidths.step : 0; if (step) { event.preventDefault(); set(shown + step); } }} />
-    <div className="side-panel-body">{children}</div>
-  </motion.aside>;
-}
-
-// A modal overlay below 768. Focus stays inside; Escape, the backdrop or its own button closes it,
-// and focus returns to the button that opened it.
-function Overlay({ className, label, returnFocus, onClose, children }: { className: string; label: string; returnFocus: RefObject<HTMLElement | null>; onClose: () => void; children: ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  useLayoutEffect(() => {
-    const dialog = ref.current!; dialog.showModal();
-    // Portalled owner content follows a different React ancestor. Trap actual DOM keys
-    // so its last focusable control stays inside this modal too.
-    dialog.addEventListener('keydown', trapTab);
-    return () => { dialog.removeEventListener('keydown', trapTab); if (dialog.open) dialog.close(); returnFocus.current?.focus(); };
-  }, []);
-  return <dialog ref={ref} className={className} aria-label={label} onClose={onClose}
-    onClick={e => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>{children}</dialog>;
 }
 // Resolve the tab's identity before mounting any project readers. A temporary
 // local client could otherwise fetch a broader catalog while pairing is pending.

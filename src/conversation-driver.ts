@@ -1,0 +1,322 @@
+import path from 'node:path';
+import * as fs from 'node:fs/promises';
+import type { ConversationsPorts } from './conversations.js';
+import type { Project } from './state.js';
+import type { Conversation, Turn, Live, Backend, Step, Permission } from './conversation-types.js';
+import { now, requireThat, Fault } from '@rho-workspace/plugin-contracts';
+import { disk, compare, hasNativeSessionChanged } from './conversation-files.js';
+import { fileURLToPath } from 'node:url';
+import type { SessionObservation, ConversationEvent, AgentConversation } from '@rho-workspace/plugin-agent/conversation';
+import { generic } from './agent-commands.js';
+import { staticNotesInstructions, notesInstructions, projectPathsInstructions } from './project-notes.js';
+import { resolveClaudePreferred } from './agent-preferences.js';
+import { projectPath, commandFiles } from './work-graph.js';
+import { isIgnoredProjectPath } from './project-ignore.js';
+import { type TurnEvidence, privateEvidencePath } from './evidence-capture.js';
+import { cut, lostSession, earlierQuestions } from './conversation-context.js';
+import { toolActivity, displayCommand } from './conversation-presentation.js';
+import { uiContextPrompt } from './ui-context.js';
+
+export function launch(this: ConversationsPorts, project: Project, c: Conversation, turn: Turn) {
+  const key = project.id + '/' + c.id + '/' + turn.id, controller = new AbortController();
+  const live: Live = { project, conversation: c, turn, controller, done: Promise.resolve(), stop: (reason, by) => {
+    if (turn.stop) return;
+    turn.stop = { requestedAt: now(), by, reason };
+    controller.abort(); this.cancelPermissions(project, c);
+  } };
+  if (this.ports.capture) turn.evidence = { records: [], omitted: 0, bytes: 0, snapshots: 0 };
+  this.live.set(key, live);
+  live.done = this.run(live).catch(() => { turn.problem ??= 'Rho lost track of this message. Received steps were kept; it was not sent again.'; })
+    .finally(async () => {
+      if (turn.state === 'running') turn.state = 'unknown';
+      turn.endedAt ??= now();
+      if (live.before) {
+        const after = await disk(project.root, this.limits.maxComparedFiles).catch(() => null);
+        if (after) {
+          turn.files = compare(live.before, after, this.limits.maxChangedFiles);
+          for (const file of turn.files.changed) if (file.change !== 'removed') this.capture(live, file.path, 'turn-end');
+          await live.describing; await this.describe(live, true);
+        }
+      }
+      await Promise.all(live.captures ?? []);
+      this.cancelPermissions(project, c);
+      const pending = this.flushes.get(project.id + '/' + c.id); if (pending) { clearTimeout(pending); this.flushes.delete(project.id + '/' + c.id); this.textOnly.delete(project.id + '/' + c.id); }
+      if (c.acpSessionId && (c.client === 'claude-code' || c.client === 'codex') && this.ports.nativeSession) {
+        const snapped = await this.ports.nativeSession(project, c.client, c.acpSessionId).catch(() => null);
+        if (snapped && typeof snapped.bytes === 'number') {
+          c.nativeWatermark = {
+            bytes: snapped.bytes,
+            ...(typeof snapped.turns === 'number' ? { turns: snapped.turns } : {}),
+            lastAt: snapped.lastAt,
+          };
+        }
+      }
+      await this.serial(project.id, async () => {
+        await this.write(project, c);
+        this.live.delete(key);
+      }).catch(() => { this.live.delete(key); });
+      const settle = Promise.resolve(this.ports.turnSettled?.(project, c.id)).catch(() => {});
+      this.settling.add(settle);
+      try { await settle; } finally { this.settling.delete(settle); }
+      const entry = this.drivers.get(project.id + '/' + c.id);
+      if (entry) { entry.timer = setTimeout(() => void this.serial('driver-pool', async () => {
+        if ([...this.live.values()].some(x => x.project.id === project.id && x.conversation.id === c.id)) return;
+        if (this.drivers.get(project.id + '/' + c.id) === entry) await this.retire(project.id + '/' + c.id);
+      }).catch(() => {}), this.limits.idleMs); entry.timer.unref(); }
+    });
+}
+export async function changedElsewhere(this: ConversationsPorts, project: Project, c: Conversation) {
+  if (!c.acpSessionId || (c.client !== 'claude-code' && c.client !== 'codex')) return false;
+  const previous = c.turns.at(-2), found = await this.ports.nativeSession?.(project, c.client, c.acpSessionId).catch(() => null);
+  return hasNativeSessionChanged(c.nativeWatermark, found, previous?.endedAt);
+}
+export async function driver(this: ConversationsPorts, project: Project, c: Conversation) {
+  return this.serial('driver-pool', async () => {
+    const key = project.id + '/' + c.id, old = this.drivers.get(key);
+    if (old?.timer) clearTimeout(old.timer);
+    // An open connection keeps the session as it last saw it. When the session went on in
+    // another window since, it is opened again from the Agent's own record.
+    if (old?.driver.connected && !await this.changedElsewhere(project, c)) return old.driver;
+    if (old) await this.retire(key);
+    if (this.drivers.size >= this.limits.maxConnections) {
+      const idle = [...this.drivers].find(([k]) => ![...this.live.values()].some(x => x.project.id + '/' + x.conversation.id === k));
+      requireThat(idle, 'limit', 'All Agent connections are busy. Wait for one to finish.', { limit: 'maxConnections' });
+      await this.retire(idle[0]);
+    }
+    const grant = await this.ports.grant(project, c); c.principal = grant.principal;
+    const bareSession = process.env.RHO_DISABLE_NOTES_INSTRUCTIONS === '1';
+    const workGraphEnabled = process.env.RHO_DISABLE_WORK_GRAPH !== '1';
+    const preseededContracts = (!bareSession && process.env.RHO_DISABLE_MCP_PRESEED !== '1')
+      ? (await this.ports.preseedContracts?.(project, grant.principal).catch(() => ({})) ?? {})
+      : {};
+    const claudeInlineDigest = c.backend === 'claude-acp' && workGraphEnabled && process.env.RHO_DISABLE_WORK_DIGEST !== '1';
+    const mcpEnv = [
+      { name: 'RHO_AGENT_CONNECTION', value: grant.file },
+      ...(!workGraphEnabled ? [{ name: 'RHO_DISABLE_WORK_GRAPH', value: '1' }] : []),
+      ...(claudeInlineDigest ? [{ name: 'RHO_MCP_OMIT_INSTRUCTIONS', value: '1' }] : []),
+    ];
+    const mcpServers = [{ name: 'rho', command: process.execPath, args: [fileURLToPath(import.meta.resolve('@rho-workspace/plugin-agent/mcp'))], env: mcpEnv }];
+    const { ClaudeAcpConversation, CodexAcpConversation, ClaudeCliConversation, GenericAcpConversation } = await import('@rho-workspace/plugin-agent/conversation');
+    const observed = { observation: c.observation, observe: (observation: SessionObservation) => {
+      requireThat(observation.sessionId === c.acpSessionId, 'conflict', 'The observed Agent session differs from the retained identity.');
+      requireThat(Buffer.byteLength(JSON.stringify(observation)) <= this.limits.maxObservationBytes, 'limit', 'The session projection exceeded maxObservationBytes; prior observations were kept.');
+      const config = observation.config, learned = config && config.at !== c.observation?.config?.at && config.origin === 'initial' && !c.config && (c.backend === 'claude-acp' || c.backend === 'codex-acp' || generic(c.backend));
+      c.observation = observation; this.schedule(project, c);
+      for (const live of this.live.values()) if (live.project.id === project.id && live.conversation.id === c.id) {
+        for (const tool of observation.tools ?? []) if (tool.origin !== 'history' && Date.parse(tool.at) >= Date.parse(live.turn.sentAt)) for (const location of tool.locations ?? []) this.capture(live, location.path, 'tool:' + tool.id + ':' + tool.outcome);
+      }
+      // A first session opened without the person's choices shows what the Agent offers by default.
+      if (learned) void this.offer(c.backend as Backend, { at: config.at, source: 'conversation', adapter: c.adapter ?? null, options: config.options, omitted: config.omitted }).catch(() => {});
+    } };
+    // Every session started here is told about the project's shared notes and its section.
+    // Claude-ACP keeps `systemPrompt` byte-identical across sessions (`staticNotesInstructions`)
+    // and receives its dynamic `<rho_work_state_digest>` as a trailing Turn-1 `user` block in `run()`
+    // (avoiding `role: "system"` hoisting above `# Environment` and `tools` on prefix-cached gateways).
+    const digestBlock = process.env.RHO_DISABLE_WORK_DIGEST === '1' || !workGraphEnabled || c.backend === 'claude-acp'
+      ? ''
+      : (await this.ports.workDigest?.(project, preseededContracts).catch(() => '') ?? '');
+    const notesBlock = bareSession
+      ? ''
+      : claudeInlineDigest
+        ? staticNotesInstructions({ notebook: !!this.ports.notebook?.(), workGraph: workGraphEnabled })
+        : notesInstructions(c.id, { notebook: !!this.ports.notebook?.(), workGraph: workGraphEnabled, preseededContracts });
+    const pathsBlock = claudeInlineDigest
+      ? ''
+      : projectPathsInstructions(project, { workGraph: workGraphEnabled, bare: bareSession });
+    const instructions = [notesBlock, pathsBlock, digestBlock].filter(Boolean).join('\n\n');
+    const hasUiContext = Boolean(c.turns.at(-1)?.uiContext);
+    const common = { cwd: project.root, mcpServers, limits: this.limits, sessionId: c.acpSessionId, ...(!c.acpSessionId && c.forkFrom ? { forkFrom: c.forkFrom } : {}), config: c.config, instructions, ...observed };
+    // A conversation started before Rho kept its ACP command uses the one named at this start.
+    const command = generic(c.backend) ? c.acpCommand ?? (c.backend === 'acp' ? this.config.acpCommand : undefined) : undefined;
+    requireThat(!generic(c.backend) || command, 'unavailable', 'This conversation\'s ACP Agent was named when Rho started, and this start names none. Start Rho with the same --acp-command to continue it.');
+    const claudePreferred = resolveClaudePreferred({ env: { ...process.env, ...this.config.claudeAcp?.env }, cwd: project.root });
+    const driver = c.backend === 'codex-acp'
+      ? new CodexAcpConversation({ ...this.config.codexAcp, ...common, codex: this.config.codex })
+      : c.backend === 'claude-acp'
+        ? new ClaudeAcpConversation({
+            preferred: claudePreferred,
+            ...this.config.claudeAcp,
+            env: { ...this.config.claudeAcp?.env, RHO_CONVERSATION_ID: c.id },
+            ...common,
+            claude: this.binary,
+            plugins: [...this.config.claudeAcp?.plugins ?? [], ...await this.ports.claudePlugins?.(project, { hasUiContext }) ?? []],
+          })
+        : command
+          ? new GenericAcpConversation({ ...common, command })
+          : new ClaudeCliConversation({ cwd: project.root, binary: this.binary, sessionId: c.nativeSessionId!, confirmed: c.confirmed, projectName: project.name ?? path.basename(project.root), mcpServers, limits: this.limits, instructions });
+    this.drivers.set(key, { driver, project, conversation: c }); return driver;
+  });
+}
+// A message keeps the versions of its files it saw. Seeing the same bytes again adds nothing:
+// a step that finds a file exactly as an earlier capture of this message kept it leaves no
+// record and spends no budget, and a write's file that does not exist yet is not looked for.
+// A quarter of the record, snapshot and byte budget waits for the files the message changed,
+// captured when it ends, so a script rewritten many times cannot crowd out its results.
+// Looking is bounded too: at most four times the record budget of attempts per message.
+export function capture(this: ConversationsPorts, live: Live, reported: string, phase: string) {
+  const file = projectPath(reported, live.project), evidence = live.turn.evidence;
+  if (!file || isIgnoredProjectPath(file) || !evidence || !this.ports.capture || !/\.(?:R|r|Rmd|qmd|py|md|txt|json|csv|tsv|png|jpe?g|svg|pdf|sql|sh|js|mjs|cjs|ts|tsx|jsx|css|html|yaml|yml|toml)$/.test(file)) return;
+  const key = phase + ':' + file, tried = live.tried ??= new Set<string>();
+  // A step is reported again with each update; once looked at, it is not looked at again.
+  if (tried.has(key) || evidence.records.some(r => r.key === key)) return;
+  tried.add(key);
+  const final = phase === 'turn-end', files = Math.min(this.limits.maxCaptureFiles, 64);
+  // A capture of this file still waiting its turn will read it no earlier than now.
+  if (!final && evidence.records.some(r => r.path === file && r.state === 'pending')) return;
+  const reserve = final ? 0 : Math.floor(files / 4), reserveBytes = final ? 0 : Math.floor(this.limits.maxCaptureBytes / 4);
+  if (!final) live.attempts = (live.attempts ?? 0) + 1;
+  if (evidence.records.length >= files - reserve || (!final && live.attempts! > files * 4)) { evidence.omitted++; return; }
+  const record: TurnEvidence['records'][number] = { key, path: file, phase, requestedAt: now(), state: 'pending', snapshots: [] };
+  evidence.records.push(record);
+  if(privateEvidencePath(file)){record.state='unavailable';record.reason='Known connection or credential location excluded from automatic evidence.';this.schedule(live.project,live.conversation);return;}
+  // Persist the pending observation before acquiring bytes. Read/reconnect never runs this.
+  const lanes = live.captures ??= [], lane = 0;
+  lanes[lane] = (lanes[lane] ?? Promise.resolve()).then(async () => {
+    await this.serial(live.project.id, () => this.write(live.project, live.conversation));
+    const drop = () => { evidence.records.splice(evidence.records.indexOf(record), 1); };
+    // The file as the last capture of this message saw it, by size and modification time.
+    const seen = live.seen ??= new Map<string, string>();
+    const stat = file.startsWith('@') ? null : await fs.stat(path.join(live.project.root, file)).catch(() => undefined);
+    if (stat === undefined && phase.endsWith(':requested')) { drop(); this.schedule(live.project, live.conversation); return; }
+    const shape = stat ? stat.size + ':' + stat.mtimeMs : '';
+    if (shape && seen.get(file) === shape) { drop(); this.schedule(live.project, live.conversation); return; }
+    if (evidence.bytes >= this.limits.maxCaptureBytes - reserveBytes || evidence.snapshots >= this.limits.maxCaptureFiles - reserve) { record.state = 'unavailable'; record.reason = 'The turn snapshot budget was reached.'; return; }
+    try {
+      const captured = await this.ports.capture!(live.project, file, Math.min(this.limits.maxSnapshotBytes, this.limits.maxCaptureBytes - reserveBytes - evidence.bytes), this.limits.maxCaptureFiles - reserve - evidence.snapshots);
+      const kept = new Set(evidence.records.filter(r => r !== record).flatMap(r => r.snapshots.map(s => s.resource.id + '@' + s.resource.version)));
+      const fresh = captured.snapshots.filter(s => !kept.has(s.resource.id + '@' + s.resource.version));
+      // Only a file with no unsaved buffer beside it is known by its size and time alone.
+      if (shape && captured.snapshots.length && captured.snapshots.every(s => s.source.kind === 'disk')) seen.set(file, shape);
+      if (captured.snapshots.length && !fresh.length) { drop(); this.schedule(live.project, live.conversation); return; }
+      record.snapshots = captured.snapshots; record.reason = captured.reason;
+      record.state = captured.snapshots.length ? 'captured' : 'unavailable';
+      evidence.bytes += fresh.reduce((n, r) => n + r.bytes, 0); evidence.snapshots += fresh.length;
+    } catch (error) { record.state = 'unavailable'; record.reason = error instanceof Fault ? error.message : 'The file could not be captured; earlier snapshots are kept.'; }
+    this.schedule(live.project, live.conversation);
+  }).catch(() => { record.state = 'interrupted'; record.reason = 'The capture could not be confirmed.'; });
+}
+export function observe(this: ConversationsPorts, live: Live, event: ConversationEvent) {
+  const { project, conversation: c, turn } = live;
+  if (event.type === 'started') { turn.pid = event.pid; turn.startedAt ??= now(); }
+  if (event.type === 'model') turn.model = event.model;
+  if (event.type === 'retry') {
+    if (!turn.retry && !event.retry) return;
+    turn.retry = event.retry;
+  }
+  if (event.type === 'limit') live.stop(event.reason, 'rho');
+  if (event.type === 'step') {
+    const incoming = event.step;
+    const existing = incoming.kind === 'tool' && incoming.id ? turn.steps.find(s => s.kind === 'tool' && s.id === incoming.id)
+      : event.append && turn.steps.at(-1)?.kind === 'text' && turn.steps.at(-1)?.id === incoming.id ? turn.steps.at(-1) : undefined;
+    // A tool step starts with the Agent's last description of it before any result: an Agent
+    // reports a call while the model is still writing its input, so that time is not part of
+    // how long it ran. Progress reports describe nothing and do not move it.
+    const describing = (incoming.detail !== undefined || incoming.title !== undefined) && !incoming.output && !existing?.output && (incoming.outcome ?? 'requested') === 'requested' && (existing?.outcome ?? 'requested') === 'requested';
+    const startedAt = describing ? incoming.at : existing?.startedAt ?? existing?.at ?? incoming.at;
+    const next: Step = { ...existing, ...incoming, ...(incoming.kind === 'tool' ? { startedAt } : {}) };
+    if (incoming.text !== undefined) Object.assign(next, cut((event.append && existing ? existing.text ?? '' : '') + incoming.text, this.limits.maxTextBytes));
+    const size = Buffer.byteLength(JSON.stringify({ steps: turn.steps, permissions: turn.permissions })) - (existing ? Buffer.byteLength(JSON.stringify(existing)) : 0);
+    const fits = (step: Step) => size + Buffer.byteLength(JSON.stringify(step)) <= this.limits.maxTurnBytes;
+    // A command's printed output is the first thing given up when the message is full.
+    const kept = fits(next) ? next : next.output && fits({ ...next, output: undefined }) ? { ...next, output: undefined } : null;
+    if (incoming.kind === 'tool') {
+      const action = toolActivity(incoming as any, null, project.root);
+      if (action.targetKind === 'path' && (action.location || incoming.detail)) this.capture(live, action.location ?? incoming.detail!, 'step:' + incoming.id + ':' + incoming.outcome);
+      // A command's files are captured however its row reads (an install names its packages).
+      if (action.action === 'execute' && incoming.detail) for (const file of commandFiles(displayCommand(incoming.detail), project)) this.capture(live, file, 'command:' + incoming.id + ':' + incoming.outcome);
+    }
+    const offset = existing?.text?.length ?? 0;
+    if (!kept) turn.omitted++;
+    else if (existing) Object.assign(existing, kept); else turn.steps.push(kept);
+    if (kept?.kind === 'text' && kept.text && !kept.cut && this.ports.delta?.(project, {
+      projectId: project.id, conversationId: c.id, turnId: turn.id, index: turn.steps.length - 1,
+      at: kept.at, id: kept.id, offset, text: kept.text.slice(offset),
+    })) {
+      this.schedule(project, c, true);
+      return;
+    }
+  }
+  this.schedule(project, c);
+}
+export async function run(this: ConversationsPorts, live: Live) {
+  const { project, conversation: c, turn, controller } = live;
+  if (turn.stop) { turn.state = 'stopped'; return; }
+  live.before = await disk(project.root, this.limits.maxComparedFiles).catch(() => null);
+  let driver: AgentConversation;
+  try { driver = await this.driver(project, c); }
+  catch (e) { turn.state = 'failed'; turn.problem = e instanceof Fault ? e.message : 'Rho could not connect this conversation to the project.'; return; }
+  const wall = this.limits.turnWallMs === undefined ? undefined : setTimeout(() => live.stop('wall-limit', 'rho'), this.limits.turnWallMs); wall?.unref();
+  const ticking = setInterval(() => void this.describe(live), this.describing.everyMs); ticking.unref();
+  try {
+    let attached = false;
+    const send = (utterance: string) => driver.run({ text: utterance, signal: controller.signal,
+      session: identity => this.serial(project.id, async () => {
+        requireThat(!identity.acpSessionId || !c.acpSessionId || identity.acpSessionId === c.acpSessionId, 'conflict', 'The original ACP session identity changed.');
+        requireThat(!identity.nativeSessionId || !c.nativeSessionId || identity.nativeSessionId === c.nativeSessionId, 'conflict', 'The original native session identity changed.');
+        Object.assign(c, identity); c.confirmed = true; await this.write(project, c); attached = true;
+      }),
+      event: event => this.observe(live, event),
+      permission: async request => {
+        let resolve!: (choice: string | null) => void;
+        const answer = new Promise<string | null>(r => { resolve = r; }), key = project.id + '/' + c.id + '/' + request.id;
+        await this.serial(project.id, async () => {
+          if (controller.signal.aborted) { resolve(null); return; }
+          const permission: Permission = { ...request, state: 'pending' };
+          requireThat((turn.permissions?.length ?? 0) < this.limits.maxPermissions && Buffer.byteLength(JSON.stringify({ steps: turn.steps, permissions: [...(turn.permissions ?? []), permission] })) < this.limits.maxTurnBytes, 'limit', 'This message has reached its retained permission limit.');
+          (turn.permissions ??= []).push(permission); this.permissions.set(key, { permission, resolve });
+          await this.write(project, c);
+        });
+        try { return await answer; } finally { this.permissions.delete(key); }
+      }
+    });
+    const isFreshClaudeSession = c.backend === 'claude-acp'
+      && !c.acpSessionId
+      && process.env.RHO_CLAUDE_SESSION_START_HOOK !== '1'
+      && process.env.RHO_DISABLE_WORK_GRAPH !== '1'
+      && process.env.RHO_DISABLE_WORK_DIGEST !== '1';
+    let turn1DigestSuffix = '';
+    if (isFreshClaudeSession) {
+      const rawDigest = (await this.ports.workDigest?.(project).catch(() => '') ?? '').trim();
+      const safeConv = c.id.replace(/[^A-Za-z0-9_.:-]/g, '').slice(0, 128);
+      if (rawDigest) {
+        turn1DigestSuffix = '\n\n' + rawDigest.replace(/^<rho_work_state_digest\b/, `<rho_work_state_digest session="${safeConv}"`);
+      } else if (process.env.RHO_DISABLE_NOTES_INSTRUCTIONS !== '1') {
+        const pName = project.name ?? path.basename(project.root);
+        turn1DigestSuffix = `\n\n<rho_session_context session="${safeConv}" project="${pName}" root="${project.root}">\nNo prior work lines or open notes yet; treat .rho/ as private host state and do not inspect it (only .rho/scratch/ is writable for temp files).\n</rho_session_context>`;
+      }
+    }
+    const baseUtterance = turn.text + uiContextPrompt(turn.uiContext) + (turn.continuationOf ? '\n\nOriginal task:\n' + c.turns[0].text : '') + (turn.contexts?.length ? '\n\nRead these exact frozen review contexts with context.read before responding: ' + turn.contexts.join(', ') + '. Reply with annotation.reply and explicit result resource versions.' : '') + turn1DigestSuffix;
+    const utterance = turn.contextSeed ? turn.contextSeed + '\n\n' + baseUtterance : baseUtterance;
+    // The Agent's session ended with its process: after Rho restarts, and on a machine that
+    // never ran the session a project was copied from. The messages Rho kept are the record, so
+    // the message runs in a new session told what was said before. Nothing is resent as a new
+    // request, and the turn names the session it replaced. An Agent reports a session it no
+    // longer has as a failed completion rather than a thrown request, so both are read alike.
+    const stale = (completion: { state?: string | null; problem?: string | null }) =>
+      !!c.acpSessionId && !attached && !controller.signal.aborted && completion.state === 'failed' && lostSession(completion.problem ?? '');
+    const again = async () => {
+      const earlier = c.acpSessionId!;
+      await this.retire(project.id + '/' + c.id);
+      c.acpSessionId = undefined; delete c.observation;
+      turn.continued = { at: now(), earlier }; turn.problem = null; this.schedule(project, c);
+      driver = await this.driver(project, c);
+      return send(earlierQuestions(c.turns.filter(t => t.id !== turn.id), this.limits, this.limits.maxContinuationBytes, { conversationId: c.id }) + '\n\n' + utterance);
+    };
+    let completion;
+    try {
+      completion = await send(utterance);
+      if (stale(completion)) completion = await again();
+      else if (attached && completion.state === 'failed' && lostSession(completion.problem ?? '')) {
+        completion = { ...completion, state: 'unknown', problem: 'The Agent reported that its session was unavailable after this message was sent. The outcome is unknown; the message was not sent again.' };
+      }
+    } catch (error) {
+      if (!c.acpSessionId || attached || !lostSession(error) || controller.signal.aborted) throw error;
+      completion = await again();
+    }
+    Object.assign(turn, completion); turn.retry = null; turn.endedAt = now();
+  } finally {
+    clearTimeout(wall); clearInterval(ticking);
+    // Readers can see the driver's final state while file snapshots are still pending.
+    for (const step of turn.steps) if (step.kind === 'tool' && step.outcome === 'requested') step.outcome = 'unknown';
+  }
+}
