@@ -53,7 +53,18 @@ try {
   const core = packed.core.artifacts[report.platform];
   assert.ok(core, 'The package carries no Core for ' + report.platform);
   assert.equal(sha(await fs.readFile(path.join(pkg, core.path))), core.sha256);
-  for (const item of packed.plugins.packages) assert.equal((await fs.lstat(path.join(pkg, 'node_modules', item.package))).isSymbolicLink(), false, item.package + ' is linked, not installed');
+  const app = JSON.parse(await fs.readFile(path.join(pkg, 'package.json'), 'utf8'));
+  for (const name of ['preview', 'restore']) {
+    await assert.rejects(fs.stat(path.join(pkg, 'dist/storage', name + '.js')), { code: 'ENOENT' });
+  }
+  const vendor = await fs.readdir(path.join(pkg, 'vendor'));
+  assert.ok(!vendor.some(name => name.endsWith('.tgz')), 'Duplicate plugin archive in vendor');
+  for (const item of packed.plugins.packages) {
+    const plugin = path.join(pkg, 'node_modules', item.package);
+    assert.equal((await fs.lstat(plugin)).isSymbolicLink(), false, item.package + ' is linked, not installed');
+    assert.equal(app.dependencies[item.package], item.version);
+    assert.equal(JSON.parse(await fs.readFile(path.join(plugin, 'package.json'), 'utf8')).version, item.version);
+  }
   check('This platform\'s Core and every plugin are installed', { core: core.path, plugins: packed.plugins.packages.length });
 
   const bin = path.join(install, 'node_modules/.bin', windows ? 'rho.cmd' : 'rho');

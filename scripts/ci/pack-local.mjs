@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { pruneBundled } from './prune-bundled.mjs';
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const { values } = parseArgs({ options: { core: { type: 'string', multiple: true }, 'core-source': { type: 'string' }, 'core-composition': { type: 'string' }, plugins: { type: 'string' }, destination: { type: 'string' }, 'allow-dirty': { type: 'boolean', default: false }, 'select-plugins': { type: 'string' } } });
+const { values } = parseArgs({ options: { core: { type: 'string', multiple: true }, 'core-source': { type: 'string' }, 'core-composition': { type: 'string' }, plugins: { type: 'string' }, destination: { type: 'string' }, 'platform-candidates': { type: 'boolean', default: false }, 'allow-dirty': { type: 'boolean', default: false }, 'select-plugins': { type: 'string' } } });
 if (!values.core?.length || !values['core-source']) throw new Error('Select --core [PLATFORM=]BINARY, once per platform, and --core-source REPOSITORY. The builds must already have completed.');
 const pluginRoot = path.resolve(values.plugins ?? path.join(root, '../Rho-plugins'));
 const coreRoot = path.resolve(values['core-source']);
@@ -95,6 +95,10 @@ const manifest = JSON.parse(await fs.readFile(path.join(root, 'package.json'), '
 for (const entry of manifest.files.filter(p => p !== 'vendor')) {
   try { await fs.cp(path.join(root, entry), path.join(stage, entry), { recursive: true }); } catch (e) { if (e.code !== 'ENOENT') throw e; }
 }
+// Keep migration commands confined to source rehearsals until the
+// compatibility guard has shipped in an earlier stable release.
+for (const name of ['preview', 'restore']) for (const ext of ['js', 'd.ts'])
+  await fs.rm(path.join(stage, 'dist/storage', name + '.' + ext), { force: true });
 // npm shows the package's README on its page; it is not among `files`, so it is copied here.
 await fs.copyFile(path.join(root, 'README.md'), path.join(stage, 'README.md'));
 await fs.mkdir(path.join(stage, 'vendor'));
@@ -118,6 +122,15 @@ await fs.writeFile(path.join(stage, 'package.json'), JSON.stringify(manifest, nu
 // Agent clients are the person's own installation (--claude/--codex, RHO_CLAUDE/RHO_CODEX or
 // PATH). The adapters' native clients are optional platform packages and stay out.
 run('npm', ['install', '--omit=dev', '--omit=optional', '--ignore-scripts', '--no-audit', '--no-fund'], stage);
+// npm installed the selected, hashed plugin inputs into the bundle. Keep
+// their identities in the composition without shipping a second copy.
+for (const item of pluginPacks.packages) {
+  const installed = JSON.parse(await fs.readFile(path.join(stage, 'node_modules', item.package, 'package.json'), 'utf8'));
+  if (installed.name !== item.package || installed.version !== item.version) throw new Error('Mismatched bundled plugin ' + item.package);
+  manifest.dependencies[item.package] = item.version;
+  await fs.unlink(path.join(stage, 'vendor', item.filename));
+}
+await fs.writeFile(path.join(stage, 'package.json'), JSON.stringify(manifest, null, 2) + '\n');
 // Third-party packages keep the files Node loads, their licenses and the declarations Rho's own
 // declarations reach; each further file slows an installation on Windows (prune-bundled.mjs).
 const pruned = await pruneBundled(stage);
@@ -136,6 +149,7 @@ for (const [id, dependency] of [['tables', 'csv-parse'], ['agent', '@modelcontex
 }
 if (result.files.some(f => /(^|\/)node_modules\/(@openai\/codex-|@anthropic-ai\/claude-agent-sdk-)[^/]+\//.test(f.path))) throw new Error('A native Agent client entered the package.');
 if (result.files.some(f => f.path.endsWith('.node'))) throw new Error('A native Node addon entered the platform-neutral package.');
+if (result.files.some(f => f.path.startsWith('vendor/') && f.path.endsWith('.tgz'))) throw new Error('The package contains duplicate plugin archives.');
 const firstParty = file => !file.startsWith('node_modules/') || file.startsWith('node_modules/@rho-workspace/');
 // The project Rho ships (assets/example/) is an ordinary project with its own R scripts; besides it only
 // the Notebook's runner and the R file its sessions source to describe plots enter.
@@ -145,4 +159,8 @@ const artifact = path.join(destination, result.filename);
 const report = { ...composition, artifact: { filename: result.filename, bytes: result.size, sha256: sha(await fs.readFile(artifact)), integrity: result.integrity, files: result.entryCount } };
 await fs.writeFile(path.join(destination, 'composition.json'), JSON.stringify(report, null, 2) + '\n');
 await fs.writeFile(path.join(destination, 'SHA256SUMS'), report.artifact.sha256 + '  ' + result.filename + '\n');
+if (values['platform-candidates']) {
+  const { packPlatforms } = await import('./platform-candidates.mjs');
+  await packPlatforms({ stage, destination, composition, manifest, run });
+}
 process.stdout.write(JSON.stringify({ artifact, manifest: path.join(destination, 'composition.json'), sha256: report.artifact.sha256, files: result.entryCount }) + '\n');

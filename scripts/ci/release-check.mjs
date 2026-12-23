@@ -26,6 +26,11 @@ assert.equal(c.application.commit, commit, 'the candidate was packed from this c
 assert.ok(c.build?.run?.endsWith('/actions/runs/' + run), `the candidate was packed by run ${run}, not ${c.build?.run}`);
 assert.deepEqual(c.platforms, ['darwin-arm64', 'linux-arm64', 'linux-x64', 'win32-x64']);
 for (const platform of c.platforms) {
+  const artifact = c.core.artifacts[platform];
+  assert.equal(artifact.package, undefined, 'release requires the offline candidate');
+  assert.equal(artifact.path, 'vendor/core/' + platform + '/' + (platform === 'win32-x64' ? 'rho-core.exe' : 'rho-core'));
+  const core = execFileSync('tar', ['-xOzf', path.join(dir, c.artifact.filename), 'package/' + artifact.path], { maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(createHash('sha256').update(core).digest('hex'), artifact.sha256, 'release contains the selected ' + platform + ' Core');
   const report = JSON.parse(fs.readFileSync(path.join(reports, `install-${platform}.json`), 'utf8'));
   assert.equal(report.passed, true, platform + ' installation passed');
   assert.equal(report.artifact.sha256, digest, platform + ' installed this tarball');

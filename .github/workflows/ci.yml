@@ -323,13 +323,15 @@ jobs:
         run: |
           for version in 24.15.0 26; do
             npm exec --yes --package="node@$version" -- node --test \
-              test/{sqlite,work-graph-v2,graph-ledger,graph-scripts,session-continuity,wp24a-agent-continuation,scale-50k-bfs,project-format}.test.mjs \
+              test/{sqlite,work-graph-v2,graph-ledger,graph-scripts,session-continuity,wp24a-agent-continuation,scale-50k-bfs,project-format,record-store,storage-preview}.test.mjs \
               ../Rho-plugins/test/{native-sessions,acp-strict-compliance}.test.mjs
           done
       - name: Measure project activity, conversation history, Notebook and cold Graph
         if: runner.os == 'Linux'
         working-directory: Rho
-        run: npm run check:costs
+        run: |
+          npm run check:costs
+          node scripts/ci/storage-costs.mjs
       - name: Upload verification evidence
         if: always() && runner.os == 'Linux'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -625,7 +627,10 @@ jobs:
           node scripts/ci/pack-local.mjs \
             --core darwin-arm64="$C/rho-core-darwin-arm64" --core linux-arm64="$C/rho-core-linux-arm64" \
             --core linux-x64="$C/rho-core-linux-x64" --core win32-x64="$C/rho-core-win32-x64.exe" \
-            --core-source ../Rho-core --plugins ../Rho-plugins --destination "$RUNNER_TEMP/candidate"
+            --core-source ../Rho-core --plugins ../Rho-plugins --destination "$RUNNER_TEMP/candidate" --platform-candidates
+      - name: Rehearse optional Core packages against the local registry
+        working-directory: Rho
+        run: node scripts/ci/platform-install-check.mjs "$RUNNER_TEMP/candidate"
       - name: Check the composition
         run: |
           node - "$RUNNER_TEMP/candidate/composition.json" <<'EOF'

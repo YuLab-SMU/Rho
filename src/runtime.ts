@@ -2,7 +2,28 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { constants } from 'node:fs';
+import { createRequire } from 'node:module';
 import { Fault, requireThat } from '@rho-workspace/plugin-contracts';
+
+async function platformBinary(platform: string, artifact: { package: string; version: string }) {
+  const name = '@rho-workspace/core-' + platform;
+  requireThat(artifact.package === name && typeof artifact.version === 'string', 'condition', 'Invalid Core package selection.');
+  let manifest;
+  try {
+    const file = createRequire(import.meta.url).resolve(name + '/package.json');
+    const metadata = JSON.parse(await fs.readFile(file, 'utf8'));
+    manifest = { directory: path.dirname(file), metadata };
+  }
+  catch {
+    throw new Fault('unavailable', 'Missing ' + name + '. Install with optional dependencies, use the offline package or select --core.');
+  }
+  const { metadata, directory } = manifest;
+  const [os, cpu] = platform.split('-');
+  requireThat(metadata.name === name && metadata.version === artifact.version &&
+    metadata.os?.length === 1 && metadata.os[0] === os && metadata.cpu?.length === 1 && metadata.cpu[0] === cpu,
+    'condition', 'Installed Core package identity does not match this application.');
+  return path.join(directory, os === 'win32' ? 'rho-core.exe' : 'rho-core');
+}
 export async function executable(name: string, selected?: string) {
   // A Windows program is a file with its extension (Rscript.exe, rho-core.exe), and what the
   // person names may leave it out.
@@ -16,18 +37,21 @@ export async function executable(name: string, selected?: string) {
 export async function runtime(core?: string, rscript?: string) {
   let bundled: string | undefined;
   if (!core && !process.env.RHO_CORE_BINARY) {
-    try {
-      const manifest = JSON.parse(await fs.readFile(new URL('../vendor/composition.json', import.meta.url), 'utf8'));
-      // A package carries one Core per platform, each under vendor/core/PLATFORM/.
+    const source = await fs.readFile(new URL('../vendor/composition.json', import.meta.url), 'utf8')
+      .catch(e => { if (e.code !== 'ENOENT') throw e; });
+    if (source !== undefined) {
+      const manifest = JSON.parse(source);
       const platform = process.platform + '-' + process.arch, packed = manifest.core?.artifacts ?? {};
       const artifact = Object.hasOwn(packed, platform) ? packed[platform] : undefined;
       requireThat(artifact, 'condition', `This installation has no Core for ${platform}; it carries ${Object.keys(packed).join(', ') || 'none'}. Select a Core with --core ABSOLUTE_PATH or RHO_CORE_BINARY.`, { platform, packed: Object.keys(packed) });
-      requireThat(typeof artifact.path === 'string' && artifact.path === 'vendor/core/' + platform + '/' + path.posix.basename(artifact.path), 'condition', 'Installed Core artifact path is invalid.');
-      const p = fileURLToPath(new URL('../' + artifact.path, import.meta.url));
+      const split = manifest.distribution === 'platform-candidate';
+      requireThat(split ? !artifact.path : !artifact.package && artifact.path === 'vendor/core/' + platform + '/' + (process.platform === 'win32' ? 'rho-core.exe' : 'rho-core'), 'condition', 'Installed Core artifact path is invalid.');
+      const p = split ? await platformBinary(platform, artifact) : fileURLToPath(new URL('../' + artifact.path, import.meta.url));
       const { digest } = await import('@rho-workspace/plugin-contracts');
-      requireThat(digest(await fs.readFile(p)) === artifact.sha256, 'condition', 'Installed Core artifact digest failed verification.');
+      const bytes = await fs.readFile(p).catch(() => undefined);
+      requireThat(bytes && digest(bytes) === artifact.sha256, 'condition', 'Installed Core artifact digest failed verification.');
       bundled = p;
-    } catch (e: any) { if (e.code !== 'ENOENT') throw e; }
+    }
   }
   const selection = rscript ?? process.env.RHO_RSCRIPT;
   let selectedRscript: string;
