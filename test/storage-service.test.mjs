@@ -296,3 +296,51 @@ test('restore switches all owner metadata once after writing verified files', as
   });
   await target.run(async ({ call }) => assert.equal((await call('document.read', { documentId: id })).content, 'first'));
 });
+
+test('a missing or failing record store cannot split project history or acknowledge a partial change', async t => {
+  const f = await fixture(t);
+  const id = 'c-0123456789abcdef';
+  await f.run(async ({ service, records }) => {
+    const p = service.state.projects.find(project => project.id === f.projectId);
+    const chat = service.conversations;
+    const at = new Date().toISOString();
+    const c = { format: 2, id, version: 0, createdAt: at, updatedAt: at, title: '回归',
+      changeId: 'same', requestDigest: 'original', principal: 'browser:local', client: 'browser',
+      turns: [{ id: 'one', sentAt: at, state: 'running', text: 'keep', steps: [] }] };
+    const initial = structuredClone(c);
+    const revision = records.store.revision();
+    service.plugins.records.delete(p.id);
+    try {
+      for (const operation of [
+        () => chat.write(p, c), () => chat.list(p), () => chat.read(p, { conversationId: id }),
+        () => chat.livingOrphans(p), () => chat.reconcileAfterProcessLoss([p]),
+        () => service.projectActivity(p), () => service.events(p),
+      ]) await assert.rejects(operation(), { kind: 'storage' });
+      assert.throws(() => service.hosts.kernelFor(p), { kind: 'storage' });
+    } finally { service.plugins.records.set(p.id, records); }
+    const write = records.conversations.write;
+    records.conversations.write = async () => { throw Error('writer unavailable'); };
+    try { await assert.rejects(chat.write(p, c), /writer unavailable/); }
+    finally { records.conversations.write = write; }
+    assert.deepEqual(c, initial);
+    assert.deepEqual(records.store.revision(), revision);
+    assert.equal(records.conversations.load(id), null);
+    assert.deepEqual(records.conversations.index().conversations, []);
+    await chat.write(p, c);
+    assert.equal(c.version, 1);
+    assert.equal(records.conversations.index().conversations[0].state, 'running');
+    assert.equal(records.events().events.filter(e => e.subject === id).length, 1);
+  });
+  await f.run(async ({ records, call }) => {
+    const page = await call('conversation.read', { conversationId: id, turnId: 'one' });
+    assert.equal(page.turns[0].state, 'unknown');
+    assert.equal(page.turns[0].text, 'keep');
+    assert.equal(records.conversations.load(id).version, 2);
+    assert.equal(records.conversations.index().conversations[0].state, 'unknown');
+    assert.equal(records.events().events.filter(e => e.subject === id).length, 2);
+    for (const name of ['conversations', 'activity.json', 'events.json', 'operations']) {
+      await assert.rejects(fs.stat(path.join(f.lab.root, '.rho/db/state', name)), { code: 'ENOENT' });
+    }
+    await assert.rejects(fs.stat(path.join(f.home, 'starts')), { code: 'ENOENT' });
+  });
+});

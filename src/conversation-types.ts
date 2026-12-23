@@ -159,11 +159,9 @@ export interface Live { project: Project; conversation: Conversation; turn: Turn
   // figures are no longer sent as images.
   describer?: string; noImages?: string }
 export interface ConversationPorts {
-  records?(project: Project): import('./storage/conversation.js').ConversationRecords | undefined;
+  records(project: Project): import('./storage/conversation.js').ConversationRecords;
   // The project's Agent grant for this conversation, written to a private connection file.
   grant(project: Project, conversation: { id: string; title: string; client: string }): Promise<{ file: string; principal: string }>;
-  directory(project: Project): Promise<string>;
-  changed(project: Project, conversationId: string, textOnly?: boolean): Promise<void>;
   delta?(project: Project, change: ConversationDelta): boolean;
   turnSettled?(project: Project, conversationId: string): Promise<void>;
   // Local Claude Code plugin directories a Claude session loads: skills and hooks of the selected plugins.

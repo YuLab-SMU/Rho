@@ -1,5 +1,60 @@
 # Project access and the cost of observation
 
+## One record store per open project
+
+On 2026-12-23 we opened disposable projects on macOS arm64 with Node
+22.22.3. Without a record provider, the conversation owner still wrote
+a conversation and its list as two JSON files. A standalone Notebook
+writer could create a second index and history beside a migrated project.
+
+The service now requires the project's record store for conversations,
+requests, activity, events and the Notebook index. Recovery updates a
+turn, its summary and notification in one commit. A lost binding stops
+the write before any old files appear. [A disconnected writer](../../test/storage-service.test.mjs)
+left the version, list and event cursor unchanged. After reconnection and
+restart, an interrupted turn kept its text and changed to unknown once.
+No Agent started. The [cache test](../../test/record-store.test.mjs) also
+caught five bytes still counted after close. Close now resets both the
+rows and the counter. The 8 MiB default, version checks and
+[ordering for reads with side effects](#waiting-for-a-writer) remain.
+
+[Kernel 0.5.34](https://github.com/YuLab-SMU/Rho-plugins/commit/e9c8c071856413344be27e90d44a941fd30585bd)
+uses the host index throughout a project session. An independent file
+owner still needs checksummed generations to detect a mixed backup or
+finish an interrupted rename. It uses the shared file primitive only in
+standalone mode. The project marker blocks that mode and a migration
+directory blocks new standalone writes. Legacy readers remain available
+for inventory, explicit export, rollback and offline artifact audit.
+Output pages, checkpoints and ordinary project files stay on disk.
+The live service has no switch back to JSON. This change keeps format 4.
+
+The [storage measurement](../../scripts/ci/storage-costs.mjs) now seeds
+history through a real legacy export. An identical answer added 575,384
+WAL bytes after either 199,057 or 2,384,036 bytes of history. For 490
+Python cells the first and last groups of 49 averaged 39,482 and 44,701
+WAL bytes per cell. These are log bytes between checkpoints. The 0.5.32
+reader opened a separate export and recovered both conversations, a
+sealed output and the last cell.
+
+| Browser check | Observed before packaging |
+| --- | --- |
+| 60 document reads | 41 requests, 422,322 bytes, zero request-thread file syncs |
+| Same streamed answer after four and 48 turns | 70,140 and 205,232 bytes received |
+| Reads while a cold graph took 2,247 ms | At most 9 ms in that project and 10 ms in another |
+| First page of a 5,200,012-byte table | 6 ms maximum timer gap |
+
+The [replay](../../scripts/ci/upgrade-replay.mjs) used installed or
+unpacked npm versions 0.5.32 through 0.5.36 against the local source
+candidate. Each retry kept the project, session, cell and command IDs.
+Each output file changed once. A different input with the same ID was
+rejected. [Upgrade and rollback](../../scripts/ci/upgrade-evidence.mjs)
+from both 0.5.32 and 0.5.33 preserved R output identity, a draft, undo
+and a checkpoint. The 0.5.33 guard refused the SQLite project.
+An unchanged project rolled back in place. After edits, a separate
+inline export opened in the older reader. Four forced exits recovered
+as not run, unknown, done and done in dispatch order. Process exits
+do not simulate a physical power cut or a live cloud synchronization race.
+
 ## Observation after a second caller acts
 
 On 2026-12-23 the [0.5.34 build](https://github.com/YuLab-SMU/Rho/actions/runs/51308653164)

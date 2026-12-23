@@ -28,8 +28,7 @@ export class ProjectRuntime {
 
   constructor(private host: ServicePorts, readonly p: Project, readonly limits: string) {
     const config = host.config;
-    const records = host.plugins.records.get(p.id);
-    if (records) bindRecords(p, records);
+    bindRecords(p, host.plugins.recordsFor(p.id));
     host.plugins.sourceFolders.set(p.id, p.sources ?? []);
     this.capabilities = new Capabilities(host.plugins, p);
     this.routing = new TaskRouting(p, config.capabilityLimits?.maxReceipts, config.maxRetainedMetadataBytes);
@@ -42,7 +41,7 @@ export class ProjectRuntime {
     const workspace = new Workspace(p, owners, config.workspace, config.interactions, host.extensions);
     return {
       owners, workspace,
-      requests: new Requests(p, host.bridge, (type, subject) => host.emit(p, type, subject), config, owners, host.plugins.records.get(p.id)?.operations),
+      requests: new Requests(p, host.bridge, config, owners, host.plugins.recordsFor(p.id).operations),
       interactions: new Interactions(p, owners, config.interactions),
       presentation: new Presentation(p, workspace, config.presentationWitness, config.visibility),
     };

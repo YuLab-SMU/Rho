@@ -201,6 +201,12 @@ export class Plugins {
   }
   sourceFolders = new Map<string, import('./state.js').SourceFolder[]>();
   readonly records = new Map<string, import('./storage/layout.js').RecordLayout>();
+  recordsFor(id: string, minimum = 1) {
+    const layout = this.records.get(id);
+    requireThat(layout && layout.projectId === id && layout.store.format >= minimum, 'storage',
+      'Open the project with its record store before accessing saved work.');
+    return layout;
+  }
   private resident = new Map<string, ProjectPlugins>();
   retain(root: string, id: string) {
     const owners = new ProjectPlugins(this, root, id);

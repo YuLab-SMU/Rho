@@ -146,7 +146,7 @@ test('Notebook and request identity survive migration, retries and old-format ex
     const run = { principal, projectId, operationId, core: { requestId: id }, execution: 'completed',
       requestDigest: digest(canonical({ kind: 'action.submit', ...intent })), plan: { code: '1' }, acceptedAt: 'today' };
     await records.save(run, 'operation.accepted');
-    const requests = new Requests({ id: projectId, root: lab.root }, {}, async () => {}, {}, {}, records);
+    const requests = new Requests({ id: projectId, root: lab.root }, {}, {}, {}, records);
     assert.equal((await requests.submit({ id: principal }, intent)).core.requestId, id);
     assert.equal(store.receipt('rho', 'operation:' + id).result.requestId, id);
     await assert.rejects(requests.submit({ id: principal }, { ...intent, input: { x: 1 } }), { kind: 'conflict' });

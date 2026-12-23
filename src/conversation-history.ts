@@ -1,39 +1,29 @@
-import path from 'node:path';
-import * as fs from 'node:fs/promises';
 import type { ConversationsPorts } from './conversations.js';
 import type { Project } from './state.js';
-import { readJson, requireThat, Fault, now } from '@rho-workspace/plugin-contracts';
-import type { Index, Conversation, Summary, Turn } from './conversation-types.js';
+import { requireThat, now } from '@rho-workspace/plugin-contracts';
+import type { Conversation, Summary, Turn } from './conversation-types.js';
 import { identity, agentTitleOf } from './conversation-context.js';
 import { agentTurnLimit } from './conversation-presentation.js';
-import { writeConversationJson, isSameProcessAlive } from './conversation-files.js';
+import { isSameProcessAlive } from './conversation-files.js';
 import { buildWorkGraph } from './work-graph.js';
 import type { SessionObservation } from '@rho-workspace/plugin-agent/conversation';
 
-export async function folder(this: ConversationsPorts, project: Project) {
-  const directory = path.join(await this.ports.directory(project), 'conversations');
-  await fs.mkdir(directory, { recursive: true, mode: 0o700 }); return directory;
+function savedRecords(owner: ConversationsPorts, project: Project) {
+  const records = owner.ports.records(project);
+  requireThat(records, 'storage', 'Open the project with its conversation records.');
+  return records;
 }
 export async function index(this: ConversationsPorts, project: Project) {
-  return this.ports.records?.(project)?.index() ?? readJson<Index>(path.join(await this.folder(project), 'index.json'), { format: 1, conversations: [] });
+  return savedRecords(this, project).index();
 }
 export async function load(this: ConversationsPorts, project: Project, id: string): Promise<Conversation> {
   requireThat(identity.test(id), 'not_found', 'No conversation has that identity in this project.');
   for (const live of this.live.values()) if (live.project.id === project.id && live.conversation.id === id) return live.conversation;
   const retained = this.drivers.get(project.id + '/' + id);
   if (retained) return retained.conversation;
-  const records = this.ports.records?.(project);
-  if (records) {
-    const saved = records.load(id);
-    requireThat(saved && saved.id === id, 'not_found', 'No conversation has that identity in this project.');
-    return saved;
-  }
-  const file = path.join(await this.folder(project), id + '.json');
-  const stat = await fs.stat(file).catch((e: any) => { if (e.code === 'ENOENT') throw new Fault('not_found', 'No conversation has that identity in this project.'); throw e; });
-  requireThat(stat.size <= this.limits.maxRecordBytes + 1048576, 'limit', 'This conversation record is larger than Rho reads; it is kept as it is.', { limit: 'maxRecordBytes' });
-  const value = await readJson<Conversation>(file);
-  requireThat([1, 2].includes(value?.format) && value.id === id && Array.isArray(value.turns), 'storage', 'This conversation record is unreadable; it is kept as it is.');
-  return value;
+  const saved = savedRecords(this, project).load(id);
+  requireThat(saved && saved.id === id, 'not_found', 'No conversation has that identity in this project.');
+  return saved;
 }
 export function summary(this: ConversationsPorts, c: Conversation): Summary {
   const last = c.turns.at(-1), usage = c.observation?.usage;
@@ -46,8 +36,7 @@ export function summary(this: ConversationsPorts, c: Conversation): Summary {
 }
 export async function write(this: ConversationsPorts, project: Project, c: Conversation, indexChanged = c.turns.length - 1, textOnly = false) {
   this.barrier.assertWritable(project.id);
-  const records = this.ports.records?.(project);
-  const directory = records ? null : await this.folder(project);
+  const records = savedRecords(this, project);
   const previous = { version: c.version, updatedAt: c.updatedAt };
   c.version++; c.updatedAt = now();
   // Readers of a live turn see its version before the asynchronous write finishes.
@@ -59,21 +48,14 @@ export async function write(this: ConversationsPorts, project: Project, c: Conve
   this.recent.delete(key);
   this.recent.set(key, changes.slice(-128));
   if (this.recent.size > this.limits.maxConversations) this.recent.delete(this.recent.keys().next().value!);
-  if (records) {
-    try { await records.write(c, indexChanged, this.summary(c), textOnly); }
-    catch (err) {
-      // A failed write cannot advance the next expected version. Reset the
-      // suffix cache so a reader that saw provisional text resynchronizes.
-      this.recent.delete(key);
-      if (c.version === previous.version + 1) Object.assign(c, previous);
-      throw err;
-    }
-  } else {
-    await writeConversationJson(path.join(directory!, c.id + '.json'), c);
-    const index = await this.index(project);
-    await writeConversationJson(path.join(directory!, 'index.json'), { ...index, conversations: [...index.conversations.filter(x => x.conversationId !== c.id), this.summary(c)] });
+  try { await records.write(c, indexChanged, this.summary(c), textOnly); }
+  catch (err) {
+    // A failed write cannot advance the next expected version. Reset the
+    // suffix cache so a reader that saw provisional text resynchronizes.
+    this.recent.delete(key);
+    if (c.version === previous.version + 1) Object.assign(c, previous);
+    throw err;
   }
-  if (!records) await this.ports.changed(project, c.id, textOnly).catch(() => {});
 }
 export function schedule(this: ConversationsPorts, project: Project, c: Conversation, delta = false) {
   const key = project.id + '/' + c.id;
@@ -95,26 +77,15 @@ export async function reconcileAfterProcessLoss(this: ConversationsPorts, projec
   let conversationsConverged = 0;
   let turnsConverged = 0;
   for (const project of projects) {
-    const records = this.ports.records?.(project);
-    let dir = '';
-    if (!records) try {
-      const base = await this.ports.directory(project);
-      dir = path.join(base, 'conversations');
-      await fs.access(path.join(dir, 'index.json'));
-    } catch {
-      continue;
-    }
+    const records = savedRecords(this, project);
     projectsChecked++;
     await this.serial(project.id, async () => {
-      const idx = records?.index() ?? await readJson<Index>(path.join(dir, 'index.json'), { format: 1, conversations: [] });
-      let indexDirty = false;
-      const nextSummaries: Summary[] = [];
+      const idx = records.index();
       for (const s of idx.conversations) {
         const isLive = [...this.live.values()].some(l => l.project.id === project.id && l.conversation.id === s.conversationId);
-        if (isLive) { nextSummaries.push(s); continue; }
-        const file = path.join(dir, s.conversationId + '.json');
-        const conv = records ? records.load(s.conversationId) : await readJson<Conversation | null>(file, null).catch(() => null);
-        if (!conv || !Array.isArray(conv.turns)) { nextSummaries.push(s); continue; }
+        if (isLive) continue;
+        const conv = records.load(s.conversationId);
+        if (!conv || !Array.isArray(conv.turns)) continue;
         let convChanged = false;
         const nextTurns = conv.turns.map(t => {
           const hasGhostRunning = t.state === 'running';
@@ -138,17 +109,9 @@ export async function reconcileAfterProcessLoss(this: ConversationsPorts, projec
           conv.turns = nextTurns;
           conv.version++;
           conv.updatedAt = now();
-          if (records) await records.write(conv, 0, this.summary(conv));
-          else await writeConversationJson(file, conv);
-          nextSummaries.push(this.summary(conv));
+          await records.write(conv, 0, this.summary(conv));
           conversationsConverged++;
-          indexDirty = true;
-        } else {
-          nextSummaries.push(s);
         }
-      }
-      if (indexDirty && !records) {
-        await writeConversationJson(path.join(dir, 'index.json'), { ...idx, conversations: nextSummaries });
       }
     }).catch(() => {});
   }
@@ -157,21 +120,14 @@ export async function reconcileAfterProcessLoss(this: ConversationsPorts, projec
 // Cold scan for orphaned Agent subprocesses that survived a prior service SIGKILL/restart
 // (state converged to 'unknown' or left 'running' on disk with a still-alive matching PID).
 export async function livingOrphans(this: ConversationsPorts, project: Project): Promise<Array<{ conversationId: string; turnId: string; pid: number; startedAt: string | null }>> {
-  let dir = '';
-  const records = this.ports.records?.(project);
-  if (!records) try {
-    dir = path.join(await this.ports.directory(project), 'conversations');
-    await fs.access(path.join(dir, 'index.json'));
-  } catch {
-    return [];
-  }
-  const idx = records?.index() ?? await readJson<Index>(path.join(dir, 'index.json'), { format: 1, conversations: [] }).catch(() => ({ format: 1 as const, conversations: [] }));
+  const records = savedRecords(this, project);
+  const idx = records.index();
   const activeIds = new Set(this.answering(project.id).map(a => a.conversationId));
   const found: Array<{ conversationId: string; turnId: string; pid: number; startedAt: string | null }> = [];
   for (const s of idx.conversations) {
     if (activeIds.has(s.conversationId)) continue;
     if (s.state !== 'running' && s.state !== 'unknown') continue;
-    const conv = records ? records.load(s.conversationId) : await readJson<Conversation | null>(path.join(dir, s.conversationId + '.json'), null).catch(() => null);
+    const conv = records.load(s.conversationId);
     const last = conv?.turns?.at(-1);
     if (last && (last.state === 'running' || last.state === 'unknown') && typeof last.pid === 'number' && isSameProcessAlive(last.pid, last.startedAt)) {
       found.push({ conversationId: s.conversationId, turnId: last.id, pid: last.pid, startedAt: last.startedAt });
@@ -212,9 +168,7 @@ export async function relist(this: ConversationsPorts, project: Project) {
   const conversations = await Promise.all(index.conversations.map(async s => s.listed === 2 ? s
     : await this.load(project, s.conversationId).then(c => this.summary(c), () => ({ ...s, listed: 2 as const }))));
   const next = { ...index, conversations };
-  const records = this.ports.records?.(project);
-  if (records) await records.replaceIndex(next);
-  else await writeConversationJson(path.join(await this.folder(project), 'index.json'), next);
+  await savedRecords(this, project).replaceIndex(next);
   return next;
 }
 export async function reviewEvidence(this: ConversationsPorts, project: Project, annotationId: string) {
@@ -266,16 +220,10 @@ export async function deleteConversation(this: ConversationsPorts, project: Proj
     const c = await this.load(project, input.conversationId);
     requireThat(c.trashedAt, 'conflict', 'Move the conversation to the trash before deleting it.');
     requireThat(!this.drivers.has(project.id + '/' + c.id), 'conflict', 'Rho is still closing this conversation\'s Agent. Try again in a moment.');
-    const records = this.ports.records?.(project), index = await this.index(project);
+    const records = savedRecords(this, project), index = records.index();
     const deleted = [...(index.deleted ?? []), { conversationId: c.id, changeId: c.changeId, requestDigest: c.requestDigest, deletedAt: now(), deletedBy: by }].slice(-this.limits.maxDeleted);
     const next = { ...index, conversations: index.conversations.filter(x => x.conversationId !== c.id), deleted };
-    if (records) await records.delete(c.id, next);
-    else {
-      const directory = await this.folder(project);
-      await writeConversationJson(path.join(directory, 'index.json'), next);
-      await fs.rm(path.join(directory, c.id + '.json'), { force: true });
-    }
-    if (!records) await this.ports.changed(project, c.id).catch(() => {});
+    await records.delete(c.id, next);
     return { conversationId: c.id, deleted: true as const };
   });
 }
@@ -294,16 +242,9 @@ export async function read(this: ConversationsPorts, project: Project, input: { 
     }
     return [start, end];
   };
-  const page = this.ports.records?.(project)?.page(id, range, turnId);
-  const c = page?.c ?? await this.load(project, id);
-  let [start, end] = page ? [page.start, page.end] : range(c.version, c.turns.length);
-  if (!page && turnId !== undefined) {
-    start = c.turns.findIndex(t => t.id === turnId);
-    requireThat(start >= 0, 'not_found', 'No message has that identity in this conversation.');
-    end = start + 1;
-  }
-  const turns = page?.summary ? c.turns : c.turns.slice(start, end);
-  return { conversation: this.listed(project, page?.summary ?? this.summary(c)), observation: this.sessionObservation(project, c),
+  const { c, start, end, summary } = savedRecords(this, project).page(id, range, turnId);
+  const turns = summary ? c.turns : c.turns.slice(start, end);
+  return { conversation: this.listed(project, summary ?? this.summary(c)), observation: this.sessionObservation(project, c),
     config: c.config ?? {}, first: start, turns: turns.map(t => this.view(project, c, t)) };
 }
 export function sessionObservation(this: ConversationsPorts, project: Project, c: Conversation): SessionObservation | null {

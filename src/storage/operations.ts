@@ -11,9 +11,8 @@ export class OperationRecords {
   constructor(private store: ProjectStore, private notify?: (cursor: number) => void) {
     this.records = store.owner('rho');
   }
-  names() { return this.store.ids('rho', 'operation').map(id => id + '.json'); }
-  read(file: string, fallback?: null): Operation | null {
-    const id = file.replace(/\.json$/, '');
+  names() { return this.store.ids('rho', 'operation'); }
+  read(id: string, fallback?: null): Operation | null {
     const row = this.records.read('operation', id);
     if (!row) {
       if (fallback === null) return null;

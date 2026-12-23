@@ -2,13 +2,9 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
-import { atomicJson } from '@rho-workspace/plugin-contracts';
 import { createHash } from 'node:crypto';
 import type { Disk, Turn, FileChange, Conversation } from './conversation-types.js';
 import { isIgnoredProjectEntry } from './project-ignore.js';
-
-const isTransientWinWriteError = (error: unknown) =>
-  process.platform === 'win32' && ['EPERM', 'EBUSY', 'EACCES'].includes((error as NodeJS.ErrnoException)?.code ?? '');
 
 // Cross-platform process-liveness check for orphaned Agent subprocesses across service restarts.
 // Filters Linux zombie (`Z`) states and compares OS process start time against `turnStartedAt`
@@ -54,17 +50,6 @@ export function isSameProcessAlive(pid: number, turnStartedAt?: string | null): 
   return true;
 }
 
-export async function writeConversationJson(file: string, value: unknown) {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      await atomicJson(file, value);
-      return;
-    } catch (error) {
-      if (!isTransientWinWriteError(error) || attempt >= 5) throw error;
-      await new Promise(resolve => setTimeout(resolve, 15 * (2 ** attempt)));
-    }
-  }
-}
 // A file's first bytes and the digest of all of it, the version they belong to.
 export async function readHead(file: string, maxBytes: number, maxDigestBytes: number) {
   const handle = await fs.open(file, 'r').catch(() => null);

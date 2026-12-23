@@ -47,7 +47,7 @@ export async function auditArtifacts(root: string, projectId: string, repair = f
       if (!repair || run.binding) continue;
       for (const r of batch.resources) ids.add(r.id);
       requireThat(ids.size <= files.limits.maxResources, 'limit', 'No room for the full historical binding.', { limit: 'maxResources' });
-      const current = layout ? layout.operations!.read(path.basename(file))! : await readJson<Operation>(file);
+      const current = layout ? layout.operations!.read(path.basename(file, '.json'))! : await readJson<Operation>(file);
       requireThat(JSON.stringify(run) === JSON.stringify(current), 'condition', 'The operation changed during the audit.');
       current.binding = bindArtifacts(current, batch);
       if (layout) await layout.operations!.save(current, 'operation.observed');

@@ -10,6 +10,10 @@ const unwrap = (data: Uint8Array, name: string) => name.endsWith('.base') ? Buff
 export const checksum = (data: Uint8Array, name: string) => digest(canonical(unwrap(data, name)));
 export const journal = (name: string) => name.startsWith('plugins/kernel/history');
 
+type ActivityEntry = Parameters<ProjectStore['activity']>[0] & {
+  cursor: number; operationId?: string; [key: string]: unknown;
+};
+
 export class RecordLayout {
   readonly conversations;
   readonly operations;
@@ -53,7 +57,7 @@ export class RecordLayout {
   activity = {
     read: () => this.store.snapshot(() => ({
       cursor: this.store.revision().activity,
-      entries: this.rho.list('activity').map(row => row.body as Record<string, unknown>),
+      entries: this.rho.list('activity').map(row => row.body as ActivityEntry),
     })),
     append: async (entry: Parameters<ProjectStore['activity']>[0]) => {
       const result = committed(await this.store.activity(entry));

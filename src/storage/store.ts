@@ -216,6 +216,7 @@ export class ProjectStore {
   async close() {
     if (this.db?.isOpen) this.db.close();
     this.cache.clear();
+    this.used = 0;
     if (this.closed || !this.worker) return;
     const ended = new Promise<void>(resolve => this.worker.once('exit', () => resolve()));
     const closing = this.run<void>({ op: 'close' });

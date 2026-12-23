@@ -11,27 +11,21 @@ import { BrowserClient } from '../../dist/browser.js';
 import { RhoClient } from '../../dist/client.js';
 import { digest } from '@rho-workspace/plugin-contracts';
 import { Conversations } from '../../dist/conversations.js';
-import { exportLegacy } from '../../dist/storage/migration.js';
+import { exportLegacy, openRecords, upgrade } from '../../dist/storage/migration.js';
 import { standIn } from '../../test/support/stand-in.mjs';
 import { measureWrites } from './foundation-metrics.mjs';
 import { reply } from './reply-stream.mjs';
 
 const old = process.argv[2];
-const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'rho-activity-')));
-await fs.mkdir(path.join(root, '.rho/rho'), { recursive: true });
+const parent = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'rho-activity-')));
+const root = path.join(parent, 'project');
 const project = { root, name: 'rehearsal', id: digest(root).slice(0, 32) };
 const db = path.join(root, '.rho/db/records.sqlite');
 const wal = async () => (await fs.stat(db + '-wal')).size;
-const claude = await standIn(path.join(root, 'agent.mjs'), reply, { exe: true });
-const ports = {
-  directory: async () => path.join(root, '.rho/rho'),
-  grant: async () => ({ principal: 'agent:reader', file: path.join(root, 'reader.json') }),
-  changed: async () => {},
-};
-const conversations = extra => new Conversations({ ...ports, ...extra }, claude, {}, { backend: 'claude-cli' });
-async function finished(owner, id) {
+const claude = await standIn(path.join(parent, 'agent.mjs'), reply, { exe: true });
+async function finished(owner, id, target = project) {
   for (let n = 0; n < 300; n++) {
-    const turn = (await owner.read(project, { conversationId: id, limit: 1 })).turns.at(-1);
+    const turn = (await owner.read(target, { conversationId: id, limit: 1 })).turns.at(-1);
     if (turn.state !== 'running') { assert.equal(turn.state, 'completed', turn.problem); return turn; }
     await sleep(100);
   }
@@ -40,15 +34,27 @@ async function finished(owner, id) {
 const inputs = [];
 async function prepare() {
   const dir = path.join(root, '.rho/rho/conversations');
-  const seed = conversations();
+  // Start from an actual exported legacy project. Production conversations
+  // cannot be switched to a separate file writer just to generate fixtures.
+  const source = { ...project, root: path.join(parent, 'source') };
+  await fs.mkdir(path.join(source.root, '.rho/rho'), { recursive: true });
+  await upgrade(source);
+  const session = await openRecords(source);
+  const seed = new Conversations({
+    records: () => session.layout.conversations,
+    grant: async () => ({ principal: 'agent:reader', file: path.join(parent, 'reader.json') }),
+  }, claude, {}, { backend: 'claude-cli' });
   try {
     for (const count of [4, 48]) {
-      const first = await seed.start(project, 'browser:local', { changeId: 'first-' + count, text: 'Start' });
+      const first = await seed.start(source, 'browser:local', { changeId: 'first-' + count, text: 'Start' });
       const id = first.conversation.conversationId;
-      await finished(seed, id);
+      await finished(seed, id, source);
       inputs.push({ id, count });
     }
-  } finally { await seed.close(); }
+  } finally {
+    try { await seed.close(); } finally { await session.close(); }
+  }
+  await exportLegacy(source, root);
   const read = async name => JSON.parse(await fs.readFile(path.join(dir, name + '.json'), 'utf8'));
   const index = await read('index');
   for (const input of inputs) {
@@ -154,4 +160,4 @@ try {
   const copy = await exportLegacy({ root });
   try { if (old) await oldReader(copy); }
   finally { await fs.rm(copy, { recursive: true, force: true }); }
-} finally { await fs.rm(root, { recursive: true, force: true }); }
+} finally { await fs.rm(parent, { recursive: true, force: true }); }

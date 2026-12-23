@@ -4,9 +4,11 @@ Updated 2026-12-23.
 
 ## Current focus
 
+- **[Project storage cleanup](records/FOUNDATION-COSTS.md#one-record-store-per-open-project)**. A disconnected store now stops conversation, request and Notebook writes. Kernel 0.5.34 in Plugins `e9c8c07` keeps standalone recovery separate. On macOS, retrying requests saved by five npm versions preserved identities and wrote each output once. The last storage cleanup is in source after 0.5.36.
+
 - **[Late Sessions response](records/STUDIO-DISCLOSURES.md#late-sessions-response)**. The [0.5.36 candidate](https://github.com/YuLab-SMU/Rho/actions/runs/51361899203) passed the Windows and Linux installation checks. Linux and local Chrome reproduced a late view change that hid the conversation steps. All 15 focused checks passed after the fix. The installation reports now also record the registry archives in each fresh npm cache.
 
-- **[Application publishing](RELEASE.md#ci-and-npm-publication)**. The npm owner verified all five GitHub publisher bindings for `YuLab-SMU/Rho`, `release.yml` and the `npm` environment. Both jobs use OIDC. All four Core release tests passed. The [first slim candidate](https://github.com/YuLab-SMU/Rho/actions/runs/51360142600) passed the five Linux and Windows installations. The workflow change triggers a fresh matrix including macOS before tagging.
+- **[Application publishing](RELEASE.md#ci-and-npm-publication)**. The [0.5.36 build](https://github.com/YuLab-SMU/Rho/actions/runs/51365079545) passed CI. The [release](https://github.com/YuLab-SMU/Rho/actions/runs/51377131296) used GitHub OIDC for the slim application after the four platform packages were available. Six native installation reports each recorded a single matching Core archive. The offline package retains all four binaries.
 
 - **[Studio menus on Windows](records/STUDIO-DISCLOSURES.md)**. The tab strip’s **More tools** now stays open until a choice is made. **Answered** exposes clickable conversation steps, including when the title bar wraps. All 15 focused checks passed locally. The published 0.5.35 package still has both defects.
 

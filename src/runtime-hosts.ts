@@ -78,7 +78,7 @@ export class RuntimeHosts {
   async readKernel(p: Project, limit?: number, cellId?: string) {
     const existing = this.kernels.get(p.id);
     if (existing) return existing.read(limit, cellId);
-    return this.plugins.need('kernel').readKernelSnapshotCold(p.root, limit, cellId, this.plugins.records.get(p.id)?.notebookRecords);
+    return this.plugins.need('kernel').readKernelSnapshotCold(p.root, limit, cellId, this.plugins.recordsFor(p.id, 2).notebookRecords);
   }
 
   async readKernelEvents(p: Project, limit?: number) {
@@ -125,23 +125,23 @@ export class RuntimeHosts {
     let host = this.kernels.get(p.id);
     if (!host) {
       const { KernelHost } = this.plugins.need('kernel');
-      const layout = this.plugins.records.get(p.id);
+      const layout = this.plugins.recordsFor(p.id, 2);
       let pending: NodeJS.Timeout | undefined;
       const changed = () => {
         if (pending || this.callbacks.isClosing()) return;
         // A completed index save already announced this burst. Send a
         // separate progress signal only if the output is still pending.
-        const cursor = layout?.lastNotebookEvent;
+        const cursor = layout.lastNotebookEvent;
         pending = setTimeout(() => {
           pending = undefined;
           void this.callbacks.serial(p.id, async () => {
-            if (layout?.lastNotebookEvent === cursor) await this.callbacks.emit(p, 'kernel.changed', p.id, localBrowserId);
+            if (layout.lastNotebookEvent === cursor) await this.callbacks.emit(p, 'kernel.changed', p.id, localBrowserId);
           }).catch(() => {});
         }, 250);
       };
       const figures = this.plugins.optional('figures');
       const ephemeral = this.config.ephemeralState ?? isEphemeralStatePath(this.config.stateDir);
-      const records = layout?.notebookRecords;
+      const records = layout.notebookRecords;
       host = new KernelHost(p.root, { metadata: metadata(p, 'kernel'),
         records,
         limits: this.config.kernel,

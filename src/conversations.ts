@@ -1,4 +1,4 @@
-import { folder, index, load, summary, write, schedule, reconcileAfterProcessLoss, livingOrphans, liveTurn, view, reply, listed, list, relist, reviewEvidence, trash, restore, deleteConversation, read, sessionObservation, work } from './conversation-history.js';
+import { index, load, summary, write, schedule, reconcileAfterProcessLoss, livingOrphans, liveTurn, view, reply, listed, list, relist, reviewEvidence, trash, restore, deleteConversation, read, sessionObservation, work } from './conversation-history.js';
 import { start, owns, notHeld, send } from './conversation-send.js';
 import { configure, choices, offers, readSettings, settingsView, commandOf, agents, acpBackendForProducer, harness, settings, updateSettings, check, inspect, offer, addAgent, addOnce, newName, removeAgent } from './conversation-settings.js';
 import { launch, changedElsewhere, driver, capture, observe, run } from './conversation-driver.js';
@@ -44,7 +44,6 @@ export class Conversations {
       get driver() { return host.driver.bind(host); },
       get drivers() { return host.drivers; },
       get flushes() { return host.flushes; },
-      get folder() { return host.folder.bind(host); },
       get holderLookups() { return host.holderLookups; },
       get index() { return host.index.bind(host); },
       get inspect() { return host.inspect.bind(host); },
@@ -118,7 +117,6 @@ export class Conversations {
     // still fence and drain `conv:<projectId>` before writing restored files.
     return this.barrier.serial('conv:' + key, run);
   }
-  private folder = folder.bind(this.operations);
   private index = index.bind(this.operations);
   private load = load.bind(this.operations);
   private summary = summary.bind(this.operations);

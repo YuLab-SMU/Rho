@@ -319,28 +319,26 @@ export class RhoService {
     this.workGraph = new ComputeService(config, projectId => this.filesChanged(projectId), id => this.plugins.records.get(id));
     this.state = new State(config.root, config.stateDir, async (p, nonce) => {
       const records = await this.openRecords(p, nonce);
-      if (records) {
-        records.onEvent = (cursor, textOnly) => {
-          try {
-            const event = records.event(cursor);
-            if (event.type === 'workspace.restored') this.runtimes.invalidate(p.id);
-            this.deliver(p, event, textOnly);
-          } catch { this.interruptObservers(p); }
-        };
-        this.plugins.records.set(p.id, records);
-      }
+      records.onEvent = (cursor, textOnly) => {
+        try {
+          const event = records.event(cursor);
+          if (event.type === 'workspace.restored') this.runtimes.invalidate(p.id);
+          this.deliver(p, event, textOnly);
+        } catch { this.interruptObservers(p); }
+      };
+      this.plugins.records.set(p.id, records);
       try {
         this.runtimes.get(p);
         if (this.deferred.has(p.id)) {
           await this.reconcileAgentGrants([p]);
-          await this.conversations.reconcileAfterProcessLoss([p]);
+          if (records.store.format >= 3) await this.conversations.reconcileAfterProcessLoss([p]);
           await this.hosts.reattachSupervisedProjects([p]);
           this.deferred.delete(p.id);
         }
       }
       catch (error) {
         this.plugins.records.delete(p.id);
-        await records?.store.close();
+        await records.store.close();
         throw error;
       }
     }, this.checkFormat.bind(this));
@@ -367,10 +365,7 @@ export class RhoService {
       isClosing: () => this.closing,
     });
     this.conversations = new Conversations({
-      records: project => {
-        const records = this.plugins.records.get(project.id);
-        return records && records.store.format >= 3 ? records.conversations : undefined;
-      },
+      records: project => this.plugins.recordsFor(project.id, 3).conversations,
       barrier: this.barrier,
       // The same project grant `rho --grant` gives, under this conversation's own principal.
       grant: async (project, conversation) => {
@@ -378,7 +373,6 @@ export class RhoService {
         await this.agentConnection(project.id, session, file, undefined, undefined, 'layered-business', { label: (conversation.client === 'codex' ? 'Codex' : conversation.client === 'acp' ? 'ACP agent' : 'Claude Code') + ' in Rho', conversationId: conversation.id });
         return { file, principal: 'agent:' + digest(project.id + ':' + session).slice(0, 32) };
       },
-      directory: project => this.dataDir(project),
       notebook: () => this.plugins.availableIds().includes('kernel'),
       hasLiveBrowser: (projectId: string) => this.visualLens.sessions.latest(projectId).status.connected,
       // start/send already holds the service's project serializer while this
@@ -502,7 +496,6 @@ export class RhoService {
         return (res.hasPriorWork || hasPathContext || res.observationIssues?.length) ? res.digest : '';
       },
       delta: (project, change) => this.sendDelta(project, change),
-      changed: async (project, conversationId, textOnly) => { void this.serial(project.id, () => this.emit(project, 'conversation.changed', conversationId, localBrowserId, textOnly)).catch(() => {}); },
       turnSettled: async (project) => { await this.workGraph.syncProject(project, this.graphPorts(project)).catch(() => {}); },
       nativeSession: async (project, producer, sessionId) => (await import('@rho-workspace/plugin-agent/native-sessions')).nativeSession(project.root, producer, sessionId),
       // The person's own Claude Code when one is named, with no tools and in an empty folder of
@@ -603,7 +596,7 @@ export class RhoService {
       } catch { this.deferred.add(project.id); } // Explicit open reports the error.
     }
     await this.reconcileAgentGrants(compatible);
-    await this.conversations.reconcileAfterProcessLoss(compatible);
+    await this.conversations.reconcileAfterProcessLoss(compatible.filter(p => this.plugins.recordsFor(p.id).store.format >= 3));
     await this.hosts.reattachSupervisedProjects(compatible);
     for (const journal of await listRestoreJournals(this.state.directory).catch(() => [] as RestoreJournalRecord[])) {
       this.tornRestores.set(journal.projectId, journal);
@@ -1010,14 +1003,14 @@ export class RhoService {
     const agent = this.plugins.project(p.root, p.id).agent;
     if (!agent) return { cursor: 0, retainedFrom: 1, entries: [] };
     const granted = new Set(this.state.principals.filter(x => x.projectId === p.id && x.kind !== 'browser').map(x => x.id));
-    const all = this.plugins.records.get(p.id)?.activity.read() ?? await readJson<any>(path.join(await this.dataDir(p), 'activity.json'), { cursor: 0, entries: [] });
-    return { cursor: all.cursor, retainedFrom: all.entries[0]?.cursor ?? all.cursor + 1, entries: all.entries.filter((e: any) => granted.has(e.principal)) };
+    const all = this.plugins.recordsFor(p.id).activity.read();
+    return { cursor: all.cursor, retainedFrom: all.entries[0]?.cursor ?? all.cursor + 1, entries: all.entries.filter(e => granted.has(e.principal)) };
   }
   // The Agent sessions with access to this project, as a person needs them: which session,
   // what it may call, its latest recorded call, and whether its access has ended.
   private agentSummaries(p: Project, activity: Awaited<ReturnType<RhoService['projectActivity']>>) {
     return this.state.principals.filter(x => x.projectId === p.id && x.kind !== 'browser' && x.id !== 'operator').map(x => {
-      const last = activity.entries.filter((e: any) => e.principal === x.id).at(-1);
+      const last = activity.entries.filter(e => e.principal === x.id).at(-1);
       return { principal: x.id, label: x.label ?? null, profile: x.profile ?? null, methods: x.methods, expiresAt: x.expiresAt ?? null, ended: !!x.expiresAt && Date.parse(x.expiresAt) <= Date.now(), conversationId: x.conversationId ?? null, client: x.client ?? null, added: x.added ?? null,
         last: last ? { at: String(last.at), method: String(last.method), outcome: last.outcome === 'rejected' ? 'rejected' as const : 'returned' as const, ...(last.operationId ? { operationId: String(last.operationId) } : {}) } : null };
     });
@@ -1154,7 +1147,7 @@ export class RhoService {
     }
     return hits;
   }
-  private async events(p: Project) { return this.plugins.records.get(p.id)?.events() ?? readJson<any>(path.join(await this.dataDir(p), 'events.json'), { cursor: 0, events: [] }); }
+  private async events(p: Project) { return this.plugins.recordsFor(p.id).events(); }
   // Live text has no journal identity. Only opted-in local browser streams
   // can receive it. Other subscribers and catch-up reads use durable events.
   private sendDelta(p: Project, change: import('./observation.js').ConversationDelta) {
@@ -1179,20 +1172,15 @@ export class RhoService {
     if (type === 'capability.changed' || type === 'workspace.restored' || type === 'project.sources.changed')
       this.runtimes.invalidate(p.id);
     if (stageEvent(p, { type, subject, principal })) return;
-    let event: any;
     try {
-      const records = this.plugins.records.get(p.id);
-      if (records) return this.deliver(p, await records.append({ type, subject, principal }), textOnly);
-      const retained = await this.events(p); event = { cursor: ++retained.cursor, type, subject, projectId: p.id, at: now(), ...(principal ? { principal } : {}) };
-      retained.events.push(event); retained.events = retained.events.slice(-(this.config.eventRetention ?? 256));
-      await atomicJson(path.join(await this.dataDir(p), 'events.json'), retained);
+      const event = await this.plugins.recordsFor(p.id).append({ type, subject, principal });
+      this.deliver(p, event, textOnly);
     }
     catch {
       // Durable owner state is not rolled back by failure of its invalidation
       // channel. Interrupt all project observers so they must resnapshot.
       return this.interruptObservers(p);
     }
-    this.deliver(p, event, textOnly);
   }
   private interruptObservers(p: Project) {
     for (const s of this.subscribers) if (s.projectId === p.id) {

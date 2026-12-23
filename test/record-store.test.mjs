@@ -163,3 +163,24 @@ test('service metadata swaps multiple owners with one receipt and rejects a stal
   assert.equal(store.events('p').length, 1);
   assert.equal(store.receipt('rho', 'restore:second'), undefined);
 });
+
+test('the record byte budget evicts older rows, bypasses oversized values and resets on close', async t => {
+  const limit = Buffer.byteLength(JSON.stringify('中文'));
+  const { open } = await fixture(t, { cachedBytes: limit });
+  const store = await open({ create: true });
+  const notes = store.owner('rho');
+  const values = [row('a', '中文'), row('b', 'second'), row('large', '中文。')];
+  assert.equal((await notes.commit({ changes: values })).state, 'committed');
+  for (const name of ['a', 'b', 'large']) {
+    assert.equal(notes.read('note', name).body, values.find(item => item.id === name).body);
+    assert.equal(store.used, limit);
+    assert.deepEqual([...store.cache.values()].map(item => item.row.id), [name === 'a' ? 'a' : 'b']);
+  }
+  const old = notes.read('note', 'b');
+  await notes.commit({ changes: [row('b', 'new', old.version)] });
+  assert.equal(notes.read('note', 'b').body, 'new');
+  assert.equal(store.used, Buffer.byteLength(JSON.stringify('new')));
+  await store.close();
+  assert.equal(store.cache.size, 0);
+  assert.equal(store.used, 0);
+});
