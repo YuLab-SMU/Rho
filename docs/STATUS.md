@@ -4,6 +4,8 @@ Updated 2026-12-23.
 
 ## Current focus
 
+- **0.5.35 candidate**. [CI on 4e97045d](https://github.com/YuLab-SMU/Rho/actions/runs/51338041119) passed on Linux and Windows. The [preceding run](https://github.com/YuLab-SMU/Rho/actions/runs/51333270278) also covered macOS. The local suites passed 1,139 tests with 16 platform skips. All 14 recovery cases and three consecutive performance checks passed. This patch preserves the 0.5.34 project format and the single offline package with four Core binaries.
+
 - **[Cross-client observation](records/FOUNDATION-COSTS.md#what-chrome-showed)**. A completed operation and a verified artifact now update Console even when a second tab has an older response in flight. A local buffer opened in another tab and an external disk edit also reached Chrome. Repeated observations did not produce extra notifications.
 
 - **[SQLite project storage](records/FOUNDATION-COSTS.md#sqlite-projects-in-0534)**. The [0.5.34 release](https://github.com/YuLab-SMU/Rho/actions/runs/51319312789) followed the 0.5.33 reader guard and [14 passing jobs](https://github.com/YuLab-SMU/Rho/actions/runs/51308653164). We replayed both 0.5.32 and 0.5.33 writers. Use [rollback or a current legacy export](../README.md#upgrading-an-existing-notebook) according to whether the state changed.

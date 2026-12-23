@@ -28,7 +28,7 @@ You do not need Claude Code, Codex, or any AI Agent to start using Rho on your o
 
 ## Upgrading an existing Notebook
 
-Rho 0.5.34 uses SQLite for project records. **Opening a local project for
+Rho 0.5.34 and later use SQLite for project records. **Opening a local project for
 the first time upgrades it automatically.** Before switching, finish your
 work, stop the earlier service and back up the whole project (including
 `.rho`) and its matching service state. Pause cloud sync. Keep the project
@@ -36,7 +36,7 @@ on a confirmed local volume and attach network data with `project.source.add`.
 Use a supported Node build with SQLite 3.51.3 or later, or the fixed
 3.50.7 or 3.44.6 branch.
 
-Use the 0.5.34 CLI to inspect or migrate a stopped project. Replace `PROJECT`
+Use the CLI from 0.5.34 or later to inspect or migrate a stopped project. Replace `PROJECT`
 with its path. Choose new sibling folders for copies.
 
 ```sh
