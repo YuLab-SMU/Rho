@@ -183,3 +183,112 @@ These are local timings. The cost script records them alongside the byte and
 request budgets. The previous Linux CI job failed a package observation and
 two browser waits in the server panel. The same tests passed on this Mac.
 The Linux cause is still open.
+
+## Isolated record storage
+
+On 2026-12-23 we used temporary projects on macOS arm64 with Plugins
+`2a3e7a42` and Core `19b7ed71`. The service still uses the file layout by
+default. A stable npm release containing the future-format guard has to
+precede any format switch by at least one release. The offline install
+excludes the migration and restore rehearsal modules.
+
+[The rehearsal](../../scripts/ci/storage-preview.mjs) creates its own
+directory and verifies its identity before every operation. After building,
+run `node scripts/ci/storage-preview.mjs create`. Use the returned directory
+with `plan`, `upgrade`, `check`, `rollback` or `export`. Choose a final layout
+from 1 through 4 for the plan and upgrade. Layout 1 holds events and
+activity. Layout 2 adds the Notebook index and a barrier for older writers.
+Layout 3 adds conversations. Layout 4 adds managed requests and the
+[metadata inventory](../../src/storage/layout.ts). The migration keeps
+originals and verifies each selected record after reopening. Once the store
+has new commits, export to a fresh folder to retain those changes. The
+old reader needs inline cell outputs. A first check with small outputs
+missed this. We added a sealed 8 KiB output and verified it with 0.5.32.
+
+[Writer checks](../../test/record-store.test.mjs) and
+[migration checks](../../test/storage-preview.test.mjs) passed on Node
+22.22.3, 24.15.0 and 26.5.0. These cover five writer exits, six migration
+interruptions, four rollback interruptions, competing leases, missing WAL,
+corruption, full database, version conflicts and receipt replay. A real
+workspace archive restored the document buffer and a verified CSV. A stop
+after the files left metadata unchanged. A stop after the database commit
+recovered the same report with no second metadata swap.
+
+With the activity adapter, 60 HTTP Agent document reads produced 60 events
+and 60 activity entries. There were zero main-thread FileHandle syncs
+within the project. Only read activity uses relaxed SQLite synchronization.
+A power loss could lose recent observations. The default file layout still
+performs four syncs per read.
+
+The [write workload](../../scripts/ci/storage-costs.mjs) measured WAL
+growth between explicit checkpoints. It excludes writes to the main
+database at checkpoint, filesystem overhead and child processes. The file
+replacement measurements above count different work.
+
+| Workload | WAL bytes |
+| --- | ---: |
+| 1,800-byte answer after 199,057 bytes of history | 1,178,352 |
+| Same answer after 2,384,036 bytes | 1,174,232 |
+| First 49 small Python cells, mean per cell | 77,524 |
+| Remaining nine blocks of 49, range of means | 99,469–106,784 |
+| Final block, mean per cell | 106,112 |
+
+A separate installation of 0.5.32 read both complete conversations, the
+sealed output and cell 490 from a legacy export. The ordinary
+[upgrade replay](../../scripts/ci/upgrade-replay.mjs) and
+[evidence replay](../../scripts/ci/upgrade-evidence.mjs) preserved the
+original requests, draft and undo, checkpoint and CSV identity.
+
+The writer bounds pending jobs, transaction size, record size, database
+size, cache and history. [Store limits](../../src/storage/policy.ts) also
+set the WAL checkpoint threshold and daily backup retention. An overfull
+queue rejects new jobs. A delayed checkpoint leaves the WAL in place.
+The stopped reader checks for a live journal before using immutable mode.
+Opening a rehearsal on a network or unknown volume fails before migration.
+
+The HTTP exercise selects layout 1. The later layouts exercise the owners
+and migration in isolation. Connecting every live metadata writer, removing
+file transactions and releasing remaining reads from the project queue
+depend on the format cutover. Process exits do not establish power-loss
+behavior. Real sync clients, network mounts and third-party Windows locks
+still need host tests.
+
+## Module ownership and installation
+
+The [preceding CI run](https://github.com/YuLab-SMU/Rho/actions/runs/51263156378)
+passed on Windows and macOS. Linux reported a missing blob while switching
+media in Chrome. The view now releases the previous URL after retiring its
+image. The same browser episode passed three times locally. The earlier
+Linux package and panel failures did not recur in that run.
+
+Kernel now separates session launch, reattachment, queued work, runner
+output and remote places. Conversation history, delivery, preferences and
+commands have separate modules. The shell owns navigation and window
+state. Graph separates canvas, inspector, filters and search in the browser,
+and collection, grouping and read projections in the service. A ksh burst
+reached the read deadline in the full component suite. Sharing saves that
+had yet to start serialization preserved the deadline and the next disk
+acknowledgement. The component rerun passed 391 tests with 12 skips.
+
+The single-file offline candidate installed with an empty cache. It
+retains all four Core binaries and one installed copy of each selected
+plugin. The first local candidate measured 23.72 MB. With four selected
+binaries, add `--platform-candidates` to the `npm run pack:local --`
+arguments to prepare a private
+application and four private Core packages under `platforms/`. Run
+`node scripts/ci/platform-install-check.mjs CANDIDATE_DIRECTORY` to
+repeat the empty-cache tests against the local registry.
+
+| npm target | Application plus selected Core, MB |
+| --- | ---: |
+| macOS arm64 | 17.74 |
+| Linux arm64 | 17.82 |
+| Linux x64 | 17.89 |
+| Windows x64 | 17.34 |
+
+The local registry saw exactly one Core download per installation. The
+native macOS run also checked missing, damaged and mismatched packages.
+The other targets exercised npm selection and digest checks on this Mac.
+The rehearsal writes proposed GitHub publisher bindings to
+`platforms/candidates.json`. We made no changes to package names or
+trust settings on npm. The release check requires the four embedded binaries.
