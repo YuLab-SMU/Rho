@@ -1,5 +1,106 @@
 # Project access and the cost of observation
 
+## Observation after a second caller acts
+
+On 2026-12-23 the [0.5.34 build](https://github.com/YuLab-SMU/Rho/actions/runs/51308653164)
+passed all 14 selected jobs and the [release](https://github.com/YuLab-SMU/Rho/actions/runs/51319312789)
+shipped the SQLite layout. The checks below used subsequent source with
+the same Core and Plugins. We did not publish a new package.
+
+### What Chrome showed
+
+A second client could confirm a completed R run while Console still
+showed it as active. Checking the CSV could also leave the view saying
+that its bytes were unchecked. A separate timing test held the first
+response to a new tab across the check. The tab kept waiting on that
+old response after it had already received a newer notification.
+
+The [Console test](../../test/managed-observation.test.mjs) starts real
+R, waits for the active row, releases the script and observes the
+original request from another client. The operation and its notification
+now commit together. The browser shares pending reads only at the same
+observation cursor. Both tabs showed the finished run and verified bytes
+without a reload. The domain check stayed unchecked. An identical
+observation caused no second notification. The [concurrent reads](../../test/reconcile.test.mjs)
+also retained one identity and one terminal notification.
+
+The [Chrome comparison](../../test/incremental-observation.test.mjs)
+checks the merged state after an Agent edits a document, another tab
+opens a new file, the disk changes and an Agent compares two table
+columns. Reopening an unchanged local buffer left the cursor alone.
+The [figure test](../../test/figures.test.mjs) checked that the person's
+incremental response included an Agent's selection. Injected events
+still exercise the complete consumer matrix and gap recovery.
+
+### Waiting for a writer
+
+Of 56 project reads under format 4, 46 observe committed data, seven
+may reconcile native records and one lists resources. The catalog
+lookup joins the project writer only when it can register artifacts.
+The two remaining reads acknowledge a context or annotation. Those
+receipts and notifications commit in one batch. Submission, cancellation,
+observation and verification share an ordering key for the project.
+Console commands have their own key. Restore drains admitted reads.
+
+The [service check](../../test/storage-service.test.mjs) paused an edit
+after staging it. The document, partial snapshot, runs, conversation
+list, catalog, Console, notes, file overview, extension list, graph and
+action list returned before the edit was released. The visible draft
+remained at version 1. Reading request names now selects only IDs.
+
+### Cost on the development Mac
+
+The [cost script](../../scripts/ci/foundation-costs.mjs) ran with Chrome,
+Node 22.22.3 and temporary projects on macOS arm64. The same scripted
+1,800-character answer followed either four or 48 prior turns.
+
+| Episode | Observation |
+| --- | --- |
+| 60 Agent reads | 41 browser requests, 420,786 bytes and zero request-thread file syncs |
+| Short and long conversations | 70,272 and 200,527 bytes received, 482,112 and 527,176 WAL bytes |
+| 490 Python cells | 20,930,976 WAL bytes, averaging 34,478 for the first 49 and 44,894 for the last 49 |
+| Cold graph, 2,146 ms to finish | Longest document reads of 11 ms in that project and 10 ms in another |
+| First page of a 5,200,012-byte CSV | 6 ms maximum timer gap |
+
+WAL growth excludes checkpoint writes and daily backups. Timing varies
+with host load. The screenshots showed a rejected read and recovery,
+visible final text in the conversation and the latest answer on Overview.
+
+### Storage on other hosts
+
+We ran a disposable arm64 Linux guest with Debian kernel 6.1, Node
+22.24.0, SQLite 3.54.1 and a 128 MiB ext4 disk. The only network
+interface in use was loopback.
+
+- We stopped the VM without guest shutdown after acknowledgements 20,
+  40 and 60. Each boot checked the text, receipt and event for every
+  committed change. Filling the disk then produced the space limit.
+  After freeing space and reopening, all 60 sets remained. The refused
+  change left no row, receipt or event. This covers guest power loss.
+  It cannot establish what a physical controller does on power loss.
+- Samba served a writable SMB 3.0 mount. Preflight refused a new folder
+  and a legacy project there before creating a lease. The old event file
+  and both folder inventories were unchanged.
+- Two Syncthing 1.19.2 processes transferred a stopped project's checked
+  backup. Both roots triggered the sync warning. We compared all 16
+  entries and every file's bytes, ran `rho storage check` and reopened
+  a separate local copy with the unsaved Unicode draft intact. Copying
+  a live database and its log independently remains unsafe.
+- The [Windows test](../../test/storage-production.test.mjs) uses a
+  separate PowerShell process to deny file sharing, then releases the
+  handle and checks the original database, marker and draft. It runs
+  on Windows only.
+
+The [upgrade replay](../../scripts/ci/upgrade-replay.mjs) and
+[evidence check](../../scripts/ci/upgrade-evidence.mjs) used installed
+0.5.32 and 0.5.33 writers. The first 0.5.32 replay exposed a missing
+historical artifact binding. The audit repaired that binding once.
+Pass the installed 0.5.33 folder as the third argument to the evidence
+check for a 0.5.32 source. Only 0.5.33 tests refusal of the new format.
+The original writer reads the legacy export. We checked rollback before
+new changes, stale evidence, draft undo, checkpoint recovery and one
+execution of each retained cell.
+
 ## SQLite projects in 0.5.34
 
 The [0.5.33 CI run](https://github.com/YuLab-SMU/Rho/actions/runs/51290183518)
@@ -327,11 +428,11 @@ scripted reply after 48 prior turns used 45 requests and 95,649 decoded
 bytes including events. The view displayed part 9 during delivery and
 part 39 on completion.
 
-The operation definitions select 40 observations that may bypass the
+At this rehearsal, 40 observations could bypass the
 project queue under layout 4. Restore drains active observations. Calls
 that reconcile work, change files or acknowledge requests keep their
-owner checks. For 36 operations the service stages related metadata
-and events, verifies versions and submits one transaction. The [writer](../../src/storage/store.ts)
+owner checks. For 36 operations the service staged related metadata
+and events, verified versions and submitted one transaction. The [writer](../../src/storage/store.ts)
 also checks cached row versions before reuse. Graph and table workers open
 read-only connections. A proposed claims update goes through the service
 writer and requires the version the worker observed.
@@ -402,8 +503,8 @@ transaction sizes, database and cache bytes, history and daily backups.
 A full queue refuses new writes. A pinned reader delayed a checkpoint and
 the WAL cleared once the reader released it. A stopped reader checks for
 a live journal before using immutable mode. Network or unknown volumes
-block rehearsal before migration. Power loss, real sync clients, network
-mounts and external Windows locks still need host tests. The guarded cutover is described above.
+block rehearsal before migration. Later [host checks](#storage-on-other-hosts)
+exercised VM power loss, a real sync client and a network mount.
 
 ## Module ownership and installation
 

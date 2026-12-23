@@ -91,7 +91,12 @@ ggplot(res, aes(log2FoldChange, -log10(padj))) + geom_point()` });
   const rows = await agent.call('figure.read', { projectId: p.id, cellId, plot: 1, selection: kept.selection.selectionId, limit: 500 });
   assert.equal(rows.rows.length, strong.matched.total);
   const top = rows.rows.sort((a, b) => a.values.padj - b.values.padj).slice(0, 3).map(r => r.mark);
+  const beforeSelection = await call('observation.snapshot');
   const pointed = await agent.call('figure.select', { projectId: p.id, cellId, plot: 1, marks: top, note: 'The three smallest padj', changeId: 'top-3' });
+  const patch = await call('observation.snapshot', { after: beforeSelection.cursor, knownCatalogDigest: beforeSelection.catalogDigest });
+  assert.equal(patch.refresh, 'parts');
+  assert.ok(patch.changes.includes('figure.changed'));
+  assert.ok(!('documents' in patch || 'catalog' in patch));
   assert.match(pointed.selection.by, /^agent:/);
   const notifications = (await inspect(p.root, records => records.events())).events;
   assert.deepEqual(notifications.filter(e => e.type === 'figure.changed').slice(-2).map(e => e.principal),

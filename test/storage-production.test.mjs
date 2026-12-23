@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
@@ -44,6 +45,44 @@ function blocked(action, root, to) {
   assert.ok(result.status > 0 && result.stderr, result.stdout);
 }
 const json = async file => JSON.parse(await fs.readFile(file, 'utf8'));
+
+test('a project nested in a Syncthing folder warns before relying on a live copy', async t => {
+  const { home, root } = await fixture(t);
+  const { storageWarnings } = await import('../dist/storage/warnings.js');
+  await fs.mkdir(path.join(home, '.stfolder'));
+  const warnings = (await storageWarnings(root)).filter(row => row.id === 'project-sync');
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0].remedy, /rho storage backup/);
+  assert.deepEqual(await fs.readdir(root), ['draft.md']);
+});
+
+if (process.platform === 'win32') test('an external Windows file lock refuses open and leaves the original draft recoverable', { timeout: 90000 }, async t => {
+  const { root, old, db, visit } = await fixture(t);
+  let documentId;
+  await visit(root, async call => {
+    documentId = (await call('document.open', { path: 'draft.md' })).id;
+    await call('document.edit', { documentId, expectedVersion: 1, edits: [{ from: 0, to: 0, insert: '雪 ' }], undoGroup: 'lock' });
+  });
+  const file = path.join(db, 'records.sqlite');
+  const bytes = await fs.readFile(file), marker = await fs.readFile(old);
+  const holder = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
+    '$ErrorActionPreference = "Stop"; $file = [IO.File]::Open($env:RHO_TEST_LOCK, "Open", "Read", "None"); ' +
+    'try { [Console]::WriteLine("locked"); [Console]::ReadLine() | Out-Null } finally { $file.Dispose() }'],
+  { env: { ...process.env, RHO_TEST_LOCK: file }, windowsHide: true });
+  const done = once(holder, 'close');
+  try {
+    const ready = await Promise.race([once(holder.stdout, 'data', { signal: AbortSignal.timeout(15000) }), done]);
+    assert.equal(String(ready[0]).trim(), 'locked');
+    blocked('check', root);
+    await assert.rejects(visit(root));
+  } finally {
+    holder.stdin.end('\n');
+    await done;
+  }
+  assert.deepEqual(await fs.readFile(file), bytes);
+  assert.deepEqual(await fs.readFile(old), marker);
+  await visit(root, async call => assert.equal((await call('document.read', { documentId })).content, '雪 first'));
+});
 
 test('the shipping service creates a sealed store, preserves drafts in backup and exports later edits', async t => {
   const { root, home, old, db, visit } = await fixture(t);

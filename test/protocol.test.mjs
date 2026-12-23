@@ -4,6 +4,8 @@ import * as fs from 'node:fs/promises';
 import { Ajv } from 'ajv';
 import { protocol, operations, responses, errorEnvelope, responseEnvelope } from '../dist/protocol.js';
 import { baseProtocol } from '../dist/protocol-base.js';
+import { handlers } from '../dist/operations/handlers.js';
+import { operationRules } from '../dist/operations/definitions.js';
 import { publishedMethods, protocolArtifacts } from '../scripts/build/protocol-artifact.mjs';
 test('the published artifact is exactly the one served contract, regenerated from source', async () => {
   // The artifact is derived, so the on-disk bytes are checked against its generator
@@ -146,4 +148,17 @@ test('the journal publishes every literal event name used by its producers', asy
     'conversation.changed', 'workspace.restored']) assert.ok(emitted.has(event), event);
   assert.ok(emitted.has('operation.observed') && emitted.has('figure.changed') && emitted.has('document.changed'));
   assert.deepEqual([...emitted].filter(type => !protocol.eventTypes.includes(type)), []);
+});
+
+test('each handler declares its own direct notifications and every public event has a producer', () => {
+  const rules = Object.values(operationRules);
+  const declared = new Set(rules.flatMap(rule => rule.events));
+  assert.deepEqual(protocol.eventTypes.filter(type => !declared.has(type)), []);
+  for (const [name, handler] of Object.entries(handlers)) {
+    // Some handlers serve a family of methods. Their individual branches
+    // and events from downstream owners are exercised at the API boundary.
+    const events = new Set(rules.filter(rule => rule.handler === name).flatMap(rule => rule.events));
+    for (const [, type] of handler.toString().matchAll(/\bemit\(\s*\w+,\s*['"]([\w.-]+)['"]/g))
+      assert.ok(events.has(type), name + ' emitted undeclared ' + type);
+  }
 });

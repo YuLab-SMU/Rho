@@ -7,20 +7,24 @@ import { producerOf, type RunFacts } from '../src/execution-facts.js';
 // and a bounded age keeps a stale "running" from standing in for a fresh read.
 const maxAgeMs = 4000;
 const cache = new Map<string, { at: number; runs: RunFacts[] }>();
-const inFlight = new Map<string, Promise<RunFacts[]>>();
+const inFlight = new Map<string, { cursor?: number; work: Promise<RunFacts[]> }>();
 
 export function forgetRuns(projectId?: string) {
   if (projectId) cache.delete(projectId); else cache.clear();
   if (projectId) inFlight.delete(projectId); else inFlight.clear();
 }
 
-async function read(client: BrowserClient, projectId: string): Promise<RunFacts[]> {
+async function read(client: BrowserClient, projectId: string, cursor?: number): Promise<RunFacts[]> {
   const pending = inFlight.get(projectId);
-  if (pending) return pending;
+  // A response already in transit may describe the state before the event.
+  if (pending && pending.cursor === cursor) return pending.work;
   const work = client.call('project.runs', { projectId, limit: 50 }, AbortSignal.timeout(30000))
-    .then(result => { cache.set(projectId, { at: Date.now(), runs: result.runs }); return result.runs; })
-    .finally(() => { inFlight.delete(projectId); });
-  inFlight.set(projectId, work);
+    .then(result => {
+      if (inFlight.get(projectId)?.work === work) cache.set(projectId, { at: Date.now(), runs: result.runs });
+      return result.runs;
+    })
+    .finally(() => { if (inFlight.get(projectId)?.work === work) inFlight.delete(projectId); });
+  inFlight.set(projectId, { cursor, work });
   return work;
 }
 
@@ -33,7 +37,7 @@ export function useRuns(client: BrowserClient, projectId: string | undefined, ob
     let live = true;
     const held = cache.get(projectId);
     if (held && observationCursor === undefined && Date.now() - held.at < maxAgeMs) { setRuns(held.runs); return; }
-    read(client, projectId).then(next => { if (live) { setRuns(next); setProblem(''); } }, (error: unknown) => {
+    read(client, projectId, observationCursor).then(next => { if (live) { setRuns(next); setProblem(''); } }, (error: unknown) => {
       // The last read stays on screen; the failure is named instead of hidden.
       if (live) setProblem(error instanceof Error ? error.message : 'The executions could not be read.');
     });

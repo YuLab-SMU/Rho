@@ -32,6 +32,9 @@ export function stageEvent(p: Project, event: Change) {
   return true;
 }
 export function storesMetadata(p: Project) { return active.get(p)?.store.format === 4; }
+export function hasStagedChanges(p: Project) {
+  return Boolean(batchFor(active.get(p))?.pending.size);
+}
 
 // Handlers in the project queue prepare plain data. No database lock spans
 // an await. A rejected handler discards the staged set, including its events.

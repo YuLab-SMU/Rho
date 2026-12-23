@@ -34,7 +34,7 @@ export class RecordLayout {
     this.rho = store.owner('rho');
     this.conversations = new ConversationRecords(this.rho, (cursor, textOnly) => this.onEvent?.(cursor, textOnly),
       read => store.snapshot(read));
-    if (store.format >= 4) this.operations = new OperationRecords(this.rho, cursor => this.onEvent?.(cursor));
+    if (store.format >= 4) this.operations = new OperationRecords(store, cursor => this.onEvent?.(cursor));
     this.kernel = new KernelRecordIndex(store.owner('kernel'));
   }
   onEvent?: (cursor: number, textOnly?: boolean) => void;

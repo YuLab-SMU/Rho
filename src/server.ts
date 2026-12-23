@@ -4,7 +4,7 @@ import { metadata, stageEvent } from './storage/metadata.js';
 import { ComputeService } from './compute/service.js';
 import { computeLimits } from './compute/pool.js';
 import { ProjectRuntimes } from './project-runtime.js';
-import { grantedMethods, operationRule, operationRules } from './operations/definitions.js';
+import { grantedMethods, operationRule, operationRules, recordAccess } from './operations/definitions.js';
 import { executeOperation } from './operations/router.js';
 import { serviceLimits, projectRemovalLimits, layeredGrantLimits } from './operations/limits.js';
 export { serviceLimits, projectRemovalLimits, layeredGrantLimits, runContextLimits } from './operations/limits.js';
@@ -886,7 +886,7 @@ export class RhoService {
           requireThat(!request.body.path, 'invalid', 'The file overview starts at the project root.');
           // One HTTP response, still one confined observation per folder. Let
           // edits interleave, recheck access each time and stop on disconnect.
-          value = await walkProjectFiles(folder => this.serial(projectId, async () => {
+          value = await walkProjectFiles(folder => this.observeRecords(projectId, async () => {
             requireThat(!res.destroyed, 'unavailable', 'The browser stopped reading the file list.');
             return await this.dispatch({ method: 'project.entries', body: { projectId, ...(folder ? { path: folder } : {}) } },
               principal, contractRef) as Awaited<ReturnType<typeof handleProjectEntries>>;
@@ -901,33 +901,22 @@ export class RhoService {
           // drain or reject concurrent writers mechanically.
           const runOperation = () => this.dispatch(request, principal, contractRef);
           try { value = readOnly && rule.queue !== 'compute' ? await runOperation() : await this.barrier.trackInFlight(projectId, runOperation); }
-          catch (e) { await this.serial(projectId, () => this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage')); throw e; }
+          catch (e) { await this.observeRecords(projectId, () => this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage')); throw e; }
           const result = value;
-          await this.serial(projectId, () => this.recordActivity(principal, method, body, result));
-        } else if (projectId && 'records' in rule && rule.records === 'observe' &&
-            this.plugins.records.get(projectId)?.store.format === 4 && !this.barrier.isRestoring(projectId)) {
-          // Each owner returns a committed version. The restore fence drains
-          // active reads, including their low-durability activity receipt.
-          value = await this.barrier.trackInFlight(projectId, async () => {
+          await this.observeRecords(projectId, () => this.recordActivity(principal, method, body, result));
+        } else if (projectId && rule.queue === 'project') {
+          const { concurrent } = recordAccess(rule, request.body);
+          const execute = async () => {
+            if (!readOnly && !isRestore) this.barrier.assertWritable(projectId, arrivalEpoch);
             let result;
             try { result = await this.dispatch(request, principal, contractRef); }
-            catch (error) {
-              await this.recordActivity(principal, method, body, undefined, error instanceof Fault ? error.kind : 'storage');
-              throw error;
+            catch (e) {
+              await this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage'); throw e;
             }
             await this.recordActivity(principal, method, body, result);
             return result;
-          });
-        } else if (projectId && rule.queue === 'project') {
-          value = await this.serial(projectId, async () => {
-            if (!readOnly && !isRestore) this.barrier.assertWritable(projectId, arrivalEpoch);
-            try {
-              const result = await this.dispatch(request, principal, contractRef);
-              await this.recordActivity(principal, method, body, result); return result;
-            } catch (e) {
-              await this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage'); throw e;
-            }
-          });
+          };
+          value = concurrent ? await this.observeRecords(projectId, execute) : await this.serial(projectId, execute);
         } else value = await this.dispatch(request, principal, contractRef);
       } finally {
         if (isRestore) this.barrier.endRestore(projectId);
@@ -948,6 +937,13 @@ export class RhoService {
     try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch { throw new Fault('invalid', 'Request is not valid JSON.'); }
   }
   private json(res: http.ServerResponse, status: number, data: unknown) { if (!res.destroyed) { res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' }); res.end(JSON.stringify(data)); } }
+  private observeRecords<T>(projectId: string, execute: () => Promise<T>) {
+    // A restore drains active reads including their activity receipts. A
+    // read arriving during restore waits for the new set of records.
+    if (this.plugins.records.get(projectId)?.store.format !== 4 || this.barrier.isRestoring(projectId))
+      return this.serial(projectId, execute);
+    return this.barrier.trackInFlight(projectId, execute);
+  }
   private serial<T>(key: string, execute: () => Promise<T>) {
     return this.barrier.serial(key, execute, { maxQueue: this.config.maxQueue ?? serviceLimits.maxQueue });
   }
@@ -956,7 +952,7 @@ export class RhoService {
     const p = await this.state.project(body.projectId, principal), agent = this.plugins.project(p.root, p.id).agent;
     if (!agent) return;
     await agent.recordActivity(principal.id, method, body, result, errorKind);
-    // Reads change no owner state, so this is the only event a browser gets for them.
+    // For pure reads this is the only event a browser gets.
     // The same project-scoped metadata is public in observation.snapshot. A
     // principal-only invalidation would hide reads from every browser subscriber.
     if (!this.plugins.records.has(p.id)) await this.emit(p, 'activity.changed', method);
@@ -1092,6 +1088,14 @@ export class RhoService {
     };
   }
   async dispatch(request: OperationRequest, principal: Principal, contractRef?: string): Promise<unknown> {
+    const body = request.body;
+    const { order } = recordAccess(operationRules[request.method], body);
+    if (order && 'projectId' in body && typeof body.projectId === 'string' && this.plugins.records.get(body.projectId)?.store.format === 4) {
+      return this.serial(order + ':' + body.projectId, () => this.authorizedDispatch(request, principal, contractRef));
+    }
+    return this.authorizedDispatch(request, principal, contractRef);
+  }
+  private async authorizedDispatch(request: OperationRequest, principal: Principal, contractRef?: string): Promise<unknown> {
     const { method } = request;
     requireThat(this.state.principals.some(current => current.id === principal.id && current.tokenHash === principal.tokenHash && current.methods.includes(method) && (!current.expiresAt || Date.parse(current.expiresAt) > Date.now())), 'unauthorized', 'Session authorization expired or was revoked before this operation.');
     return executeOperation(this.ports, { method, b: request.body, principal, contractRef });

@@ -39,9 +39,12 @@ export interface OperationRule extends Pick<OperationDeclaration, 'effect'> {
   paired: boolean;
   operator: boolean;
   queue: 'service' | 'project' | 'owner' | 'compute' | 'direct';
-  // Only for the metadata layout. Observations never reconcile or record
-  // acknowledgements. Batched handlers have no intervening external effects.
-  records?: 'observe' | 'batch';
+  // Keep native observations in order with submissions, cancellation and
+  // evidence writes even when they run outside the project writer queue.
+  order?: 'operations' | 'console';
+  // A catalog read with an operation ID can also register artifacts.
+  // A batched read records an acknowledgement with its notification.
+  records?: 'observe' | 'reconcile' | 'catalog' | 'batch';
   activity: boolean;
   events: readonly string[];
 }
@@ -80,6 +83,11 @@ export const operationRules = {
 export function operationRule(name: string): OperationRule | undefined {
   return Object.hasOwn(operationRules, name) ? operationRules[name as RhoMethod] : undefined;
 }
+export function recordAccess(rule: OperationRule, body: object) {
+  if (rule.records === 'catalog' && !('operationId' in body && body.operationId))
+    return { concurrent: true, order: undefined };
+  return { concurrent: rule.records === 'observe' || rule.records === 'reconcile', order: rule.order };
+}
 export function grantedMethods(role: 'operator' | 'local' | 'paired') {
   return Object.keys(operationRules).filter(m => operationRule(m)![role]);
 }
@@ -88,6 +96,13 @@ export function checkDefinitions(methods: string[], events: readonly string[]) {
   for (const name of methods) {
     const rule = operationRule(name);
     if (!rule) throw Error('Missing operation definition for ' + name);
+    if (rule.queue === 'project' && rule.effect === 'read' && !rule.records)
+      throw Error('Missing record access for ' + name);
+    if (rule.events.some(event => event.startsWith('operation.')) && rule.order !== 'operations')
+      throw Error('Unordered operation update ' + name);
+    if ((rule.records === 'reconcile' || rule.records === 'catalog') &&
+        (rule.order !== 'operations' || rule.effect !== 'read' || rule.queue !== 'project' || !rule.events.includes('operation.observed')))
+      throw Error('Unsafe record reconciliation ' + name);
     if (rule.records === 'observe' && (rule.effect !== 'read' || rule.events.length || rule.queue !== 'project'))
       throw Error('Unsafe concurrent observation ' + name);
     if (rule.records === 'batch' && rule.queue !== 'project') throw Error('Expected a project handler for ' + name);

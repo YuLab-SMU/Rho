@@ -1,6 +1,8 @@
 import { metadata } from './storage/metadata.js';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import type { OperationEvent, OperationRecords } from './storage/operations.js';
 import { bindArtifacts, checkedOutputs, committedOutputs, type ArtifactBinding } from './artifact-bindings.js';
 import { runEvidence, type RunEvidence } from './run-evidence.js';
 import { publicResource, atomicJson, canonical, confined, digest, now, readJson, requireThat } from '@rho-workspace/plugin-contracts';
@@ -23,7 +25,7 @@ export const publicOperation = ({ binding, ...run }: Operation) => ({ ...run, re
 export const requestLimits = { maxConcurrentActions: 2, maxOperations: 256, maxLogPageBytes: 65536, maxCodeBytes: 1024 * 1024, maxReconciled: 8 };
 export class Requests {
   limits: typeof requestLimits;
-  constructor(public project: Project, public bridge: CoreBridge, public emit: (type: string, subject: string) => Promise<void>, limits: Partial<typeof requestLimits>, public owners: ProjectPlugins, private records?: import('./storage/operations.js').OperationRecords) { this.limits = { ...requestLimits, ...Object.fromEntries(Object.entries(limits).filter(([k, v]) => k in requestLimits && v !== undefined)) }; }
+  constructor(public project: Project, public bridge: CoreBridge, public emit: (type: string, subject: string) => Promise<void>, limits: Partial<typeof requestLimits>, public owners: ProjectPlugins, private records?: OperationRecords) { this.limits = { ...requestLimits, ...Object.fromEntries(Object.entries(limits).filter(([k, v]) => k in requestLimits && v !== undefined)) }; }
   private async directory() { return this.records ? '' : metadata(this.project).directory(this.project.root, 'operations'); }
   private key(principal: Principal, operationId: string) { return digest(canonical([principal.id, this.project.id, operationId])); }
   private async file(principal: Principal, operationId: string) { return path.join(await this.directory(), this.key(principal, operationId) + '.json'); }
@@ -35,10 +37,10 @@ export class Requests {
   private async read(file: string, fallback?: null) {
     return this.records ? this.records.read(file, fallback) : readJson<Operation | null>(file, fallback);
   }
-  private async persist(run: Operation, event?: string) {
-    if (this.records) return this.records.save(run, event === 'operation.accepted', event);
+  private async persist(run: Operation, event: OperationEvent) {
+    if (this.records) return this.records.save(run, event);
     await atomicJson(await this.file({ id: run.principal } as Principal, run.operationId), run);
-    if (event) await this.emit(event, run.operationId);
+    await this.emit(event, run.operationId);
   }
   private isTerminal(run: Operation) {
     return ['completed', 'failed'].includes(run.execution) || Boolean(run.native?.terminal) || Boolean(run.native?.status?.Finished);
@@ -172,10 +174,11 @@ export class Requests {
         } catch { /* Stale crashed-Host socket or unavailable Core leaves candidate counted as active. */ }
       }
       if (observed.exitCode === 0 && observed.reply?.ok) {
-        const before = run.execution, beforeTerminal = Boolean(run.native?.terminal);
+        const before = run.execution, beforeTerminal = Boolean(run.native?.terminal), beforeDelivery = run.delivery;
         this.apply(run, observed, false);
         if (run.delivery !== 'answered') run.delivery = 'answered';
-        if (run.execution !== before || Boolean(run.native?.terminal) !== beforeTerminal) await this.persist(run);
+        if (run.execution !== before || Boolean(run.native?.terminal) !== beforeTerminal || run.delivery !== beforeDelivery)
+          await this.persist(run, 'operation.observed');
         if (!run.native?.terminal) active++;
       } else {
         active++;
@@ -201,7 +204,7 @@ export class Requests {
     }
     // Persist uncertainty BEFORE sending. A crash at either side of the CLI
     // boundary can only lead to lookup/retry of these exact bytes and identity.
-    run.delivery = 'sending'; await this.persist(run);
+    run.delivery = 'sending'; await this.persist(run, 'operation.delivery');
     const result = await this.bridge.call(this.project.root, 'submit', run.core.caller, run.core.requestId, ['--executor', 'r', '--workdir', '.', '--code-file', '-', '--', ...run.plan.args], run.plan.code);
     this.apply(run, result, true); await this.persist(run, 'operation.delivery'); return run;
   }
@@ -235,10 +238,12 @@ export class Requests {
     if ([3, 4].includes(result.exitCode)) {
       return confirmedTerminal ? { ...run, lastCli: result } : { ...run, lastCli: result, execution: 'unknown' };
     }
+    const before = { ...run };
     this.apply(run, result, false);
     if (result.exitCode === 0 && result.reply?.ok && run.delivery !== 'answered') run.delivery = 'answered';
     if (run.action.startsWith('requirements.prepare:') && run.execution === 'completed' && run.plan.source.requirements && this.owners.assembly.optional('requirements')) run.checks = await this.owners.assembly.need('requirements').checkRequirements(this.project.root, run.plan.source.requirements, this.bridge.rscript);
-    await this.persist(run); return run;
+    if (!isDeepStrictEqual(before, run)) await this.persist(run, 'operation.observed');
+    return run;
   }
   // An Agent cancels what it submitted. A person's tab whose pairing includes this project
   // may stop any of its runs; the submitter stays the
@@ -282,7 +287,7 @@ export class Requests {
     const before = canonical([original.integrity, original.domain]);
     if (original.integrity.state !== 'verified') original.integrity = facts.integrity;
     if (original.domain.state === 'unchecked') original.domain = facts.domain;
-    if (before !== canonical([original.integrity, original.domain])) await this.persist(original);
+    if (before !== canonical([original.integrity, original.domain])) await this.persist(original, 'operation.observed');
     return facts;
   }
   async check(principal: Principal, operationId: string) {
@@ -322,7 +327,7 @@ export class Requests {
         if (evidence && (!latest.evidence || evidence.report !== 'unknown' || evidence.observation)) latest.evidence = evidence;
       }
       if (JSON.stringify(latest) !== before) {
-        try { await this.persist(latest); }
+        try { await this.persist(latest, 'operation.observed'); }
         catch (error) {
           // A directory flush or reply can fail after rename. Check the exact record
           // under the same identity and retry the flush before acknowledging it.

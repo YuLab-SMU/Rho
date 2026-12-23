@@ -4,6 +4,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { RhoService } from '../dist/server.js';
+import { operationRules } from '../dist/operations/definitions.js';
 import { CheckedClient as RhoClient } from './checked-client.mjs';
 import { digest } from '@rho-workspace/plugin-contracts';
 import { standIn } from './support/stand-in.mjs';
@@ -58,9 +59,23 @@ test('a finished run reads as finished without an explicit observe', stand, asyn
   try {
     const submitted = await submit(f.agent, f.p.id, f.project);
     assert.equal(submitted.execution, 'active');
-    // No observe call: the next read sees the finished run.
-    const read = await f.agent.call('action.lookup', { projectId: f.p.id, operationId: 'run-1' });
-    assert.equal(read.execution, 'completed');
+    // Each read can discover the same terminal result. They must not race
+    // the version check, duplicate the notification or change the identity.
+    const records = f.service.plugins.records.get(f.p.id);
+    const cursor = records.store.revision().cursor;
+    const input = { projectId: f.p.id, operationId: 'run-1' };
+    const [first, second, snapshot] = await Promise.all([
+      f.agent.call('action.lookup', input), f.agent.call('action.lookup', input),
+      f.agent.call('observation.snapshot', { projectId: f.p.id, parts: ['operations'] }),
+    ]);
+    for (const read of [first, second, snapshot.operations[0]]) {
+      assert.equal(read.execution, 'completed');
+      assert.deepEqual(read.core, submitted.core);
+    }
+    const changes = records.store.events(f.p.id, cursor).filter(e => e.type.startsWith('operation.'));
+    assert.deepEqual(changes.map(e => e.type), ['operation.observed']);
+    for (const method of ['action.lookup', 'observation.snapshot'])
+      assert.ok(operationRules[method].events.includes(changes[0].type));
   } finally { await f.cleanup(); }
 });
 

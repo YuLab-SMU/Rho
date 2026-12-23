@@ -1,6 +1,6 @@
 // Exercise a previous writer and a candidate installation with R and Python.
 // Run with no Core override. Each service owns its temporary project.
-// node scripts/ci/upgrade-evidence.mjs PREVIOUS_PACKAGE CANDIDATE_PACKAGE
+// node scripts/ci/upgrade-evidence.mjs PREVIOUS_PACKAGE CANDIDATE_PACKAGE [GUARDED_READER]
 import assert from 'node:assert/strict';
 import { execFileSync, fork } from 'node:child_process';
 import { once } from 'node:events';
@@ -11,7 +11,7 @@ import path from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { pathToFileURL } from 'node:url';
 
-const [from, to] = process.argv.slice(2);
+const [from, to, guardedReader] = process.argv.slice(2);
 assert.ok(from && to, 'Pass the previous and candidate installation directories.');
 const hash = (data) => createHash('sha256').update(data).digest('hex');
 async function load(dir) {
@@ -29,6 +29,10 @@ async function load(dir) {
 assert.ok(!process.env.RHO_CORE_BINARY, 'Unset RHO_CORE_BINARY to check the selected installations.');
 const old = await load(from),
   next = await load(to);
+// 0.5.32 can create the input and read the legacy export. Only the
+// intervening release can safely exercise refusal on the new layout.
+const guard = guardedReader ? await load(guardedReader) : old;
+assert.equal(guard.version, '0.5.33', 'Use the released 0.5.33 reader to check format refusal.');
 const base = await fs.realpath(
   await fs.mkdtemp(path.join(process.platform === 'win32' ? tmpdir() : '/tmp', 'rho-replay-')),
 );
@@ -167,7 +171,8 @@ try {
   const report = await auditArtifacts(folder, id);
   assert.deepEqual(report.consistent, [before.request]);
   assert.deepEqual(await fs.readFile(index), legacy);
-  assert.deepEqual((await auditArtifacts(folder, id, true)).repaired, legacyProjection ? [before.request] : []);
+  const needsBinding = legacyProjection || old.version === '0.5.32';
+  assert.deepEqual((await auditArtifacts(folder, id, true)).repaired, needsBinding ? [before.request] : []);
   assert.deepEqual((await auditArtifacts(folder, id, true)).repaired, []);
   const migrate = action => JSON.parse(execFileSync(process.execPath,
     [path.resolve(to, 'dist/cli.js'), 'storage', action, folder], { encoding: 'utf8' }));
@@ -211,8 +216,8 @@ try {
   const audit = await auditArtifacts(folder, id);
   assert.deepEqual(audit.consistent, [before.request]);
   const beforeRefusal = storage('check');
-  await assert.rejects(visit(old, () => assert.fail('old service opened format 4')), /Upgrade Rho/i);
-  assert.throws(() => execFileSync(process.execPath, [path.resolve(from, 'dist/cli.js'),
+  await assert.rejects(visit(guard, () => assert.fail('old service opened format 4')), /Upgrade Rho/i);
+  assert.throws(() => execFileSync(process.execPath, [path.resolve(guardedReader ?? from, 'dist/cli.js'),
     'graph', 'read', folder, '--state-dir', stateDir, '--json'], { stdio: 'pipe' }), /Upgrade Rho/i);
   assert.deepEqual(storage('check'), beforeRefusal);
   assert.throws(() => execFileSync(process.execPath, [path.resolve(to, 'dist/cli.js'),
@@ -351,13 +356,14 @@ try {
   console.log(
     JSON.stringify({
       from: old.version,
+      guardedReader: guard.version,
       to: next.version,
       exitResults,
       verifiedCSV: true,
       firstBindingStale: true,
       draftAndUndo: true,
       checkpoint: true,
-      previousReaderRefusedSQLite: true,
+      guardedReaderRefusedSQLite: true,
       unchangedRollback: true,
       inlineRollback: true,
       originalAndNewCellsOnce: true,

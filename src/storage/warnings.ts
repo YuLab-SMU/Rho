@@ -23,9 +23,20 @@ export async function unsafeReader(search = process.env.PATH ?? '') {
   }
 }
 
+// A Syncthing folder can have any name. Probe only its standard marker
+// on the path to this project. Never follow a link or read sync settings.
+async function synchronized(root: string) {
+  if (cloudPath(root)) return true;
+  for (let dir = path.resolve(root); ; dir = path.dirname(dir)) {
+    const marker = await fs.lstat(path.join(dir, '.stfolder')).catch(() => undefined);
+    if (marker?.isDirectory() || marker?.isFile()) return true;
+    if (dir === path.dirname(dir)) return false;
+  }
+}
+
 export async function storageWarnings(root: string) {
   const warnings = [];
-  if (cloudPath(root)) warnings.push({ id: 'project-sync', detail: 'This project may be synchronized while open.',
+  if (await synchronized(root)) warnings.push({ id: 'project-sync', detail: 'This project may be synchronized while open.',
     remedy: 'Pause sync and use rho storage backup after stopping the service.' });
   const old = await unsafeReader();
   if (old) warnings.push({ id: 'project-reader', detail: 'Rho ' + old + ' on PATH can silently omit project records.',

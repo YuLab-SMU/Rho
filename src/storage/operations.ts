@@ -1,11 +1,17 @@
-import { canonical, digest, requireThat, type ProjectRecords } from '@rho-workspace/plugin-contracts';
+import { canonical, digest, requireThat } from '@rho-workspace/plugin-contracts';
+import type { ProjectStore } from './store.js';
 import type { Operation } from '../requests.js';
 import { committed } from './conversation.js';
 
+export type OperationEvent = 'operation.accepted' | 'operation.delivery' | 'operation.observed' | 'operation.cancel-requested';
+
 export class OperationRecords {
   private versions = new WeakMap<Operation, { version: number; identity: string }>();
-  constructor(private records: ProjectRecords, private notify?: (cursor: number) => void) {}
-  names() { return this.records.list('operation').map(row => row.id + '.json'); }
+  private records;
+  constructor(private store: ProjectStore, private notify?: (cursor: number) => void) {
+    this.records = store.owner('rho');
+  }
+  names() { return this.store.ids('rho', 'operation').map(id => id + '.json'); }
   read(file: string, fallback?: null): Operation | null {
     const id = file.replace(/\.json$/, '');
     const row = this.records.read('operation', id);
@@ -20,20 +26,21 @@ export class OperationRecords {
     this.versions.set(run, { version: row.version, identity: canonical(run.core) });
     return run;
   }
-  async save(run: Operation, accepting: boolean, event = accepting ? 'operation.accepted' : '') {
+  async save(run: Operation, event: OperationEvent) {
+    const accepting = event === 'operation.accepted';
     const id = digest(canonical([run.principal, run.projectId, run.operationId]));
     const prior = this.versions.get(run);
     const expected = accepting ? null : prior?.version;
     requireThat((accepting ? id === run.core.requestId : prior?.identity === canonical(run.core)) && expected !== undefined, 'stale', 'Observe the original request before saving.');
     const result = await this.records.commit({
       changes: [{ kind: 'operation', id, expected, body: run }],
-      events: event ? [{ type: event, subject: run.operationId }] : [],
+      events: [{ type: event, subject: run.operationId }],
       ...(accepting ? {
         receipt: { changeId: 'operation:' + id, digest: run.requestDigest, result: run.core },
       } : {}),
     });
     const saved = committed(result);
     this.versions.set(run, { version: saved.version, identity: canonical(run.core) });
-    if (event) this.notify?.(saved.cursor);
+    this.notify?.(saved.cursor);
   }
 }

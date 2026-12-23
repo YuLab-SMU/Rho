@@ -205,7 +205,7 @@ test('the shared draft, its base, feedback, references and table survive the ser
 
 test('record observations do not wait for an unrelated queued writer and see only committed drafts', async t => {
   const f = await fixture(t);
-  await f.run(async ({ admin, records, service }) => {
+  await f.run(async ({ admin, call, records, service }) => {
     const projectId = f.projectId;
     const doc = await admin.call('document.open', { projectId, path: 'draft.md' });
     const agent = new RhoClient(await service.agentConnection(projectId, 'reader', path.join(f.home, 'reader.json')));
@@ -233,6 +233,21 @@ test('record observations do not wait for an unrelated queued writer and see onl
       assert.equal(read?.content, 'first');
       assert.equal(records.store.revision().activity, before.activity + 1);
       assert.equal(records.store.revision().cursor, before.cursor + 1);
+      const observations = await Promise.race([
+        Promise.all([
+          call('observation.snapshot', { parts: ['documents', 'operations'] }),
+          call('project.runs'), call('conversation.list'), call('resource.list'),
+          call('console.list'), call('console.events'), call('notes.branches'),
+          call('project.entries', { overview: true }), call('extension.list'), call('project.graph.read', { claimsOnly: true }),
+          admin.call('action.list', { projectId }),
+        ]),
+        wait(4000, null, { ref: false }),
+      ]);
+      assert.ok(observations, 'a read queued behind an unrelated draft edit');
+      const [snapshot, runs] = observations;
+      assert.equal(snapshot.documents.find(d => d.id === doc.id).version, 1);
+      assert.deepEqual(snapshot.operations, []);
+      assert.deepEqual(runs.runs, []);
     } finally { proceed(); }
     const changed = await update;
     assert.equal(changed.content, 'changed first');

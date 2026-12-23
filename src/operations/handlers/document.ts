@@ -1,13 +1,16 @@
 import { requireThat } from '@rho-workspace/plugin-contracts';
 import { localBrowserId } from '../../browser-access.js';
+import { hasStagedChanges } from '../../storage/metadata.js';
 import { type ServicePorts, type ProjectCall } from '../context.js';
 
 export async function documentOpen(this: ServicePorts, { principal, b, p, owners, capabilities }: ProjectCall) {
   const d = owners.need('documents');
-  let result;
   const serverIO = remoteDocumentIO(this, principal, p, capabilities);
-  result = await d.open(b.path, principal.id, b.server, serverIO);
-  if (b.server || principal.id.startsWith('agent:')) await this.emit(p, 'document.changed', result.id);
+  const result = await d.open(b.path, principal.id, b.server, serverIO);
+  // A local tab may have created the shared buffer or adopted an external
+  // edit. Reopening an unchanged buffer must not wake the other tabs.
+  if (b.server || principal.id.startsWith('agent:') || hasStagedChanges(p))
+    await this.emit(p, 'document.changed', result.id);
 
   return result;
 }

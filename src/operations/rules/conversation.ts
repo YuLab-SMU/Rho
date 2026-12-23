@@ -10,7 +10,7 @@ export const conversation = {
   'conversation.delete': { handler: 'conversationDelete', stage: 'project', agent: 'never', local: true, paired: false, operator: true,
     queue: 'project', effect: 'file', activity: true, events: ['conversation.changed'] },
   'conversation.list': { handler: 'conversationList', stage: 'project', agent: 'never', local: true, paired: false, operator: true,
-    queue: 'project', effect: 'read', activity: true, events: [] },
+    queue: 'project', records: 'observe', effect: 'read', activity: true, events: [] },
   'conversation.permission': { handler: 'conversationPermission', stage: 'project', agent: 'never', local: true, paired: false, operator: true,
     queue: 'project', effect: 'native', activity: true, events: ['conversation.changed'] },
   'conversation.read': { handler: 'conversationRead', stage: 'project', agent: 'never', local: true, paired: false, operator: true,

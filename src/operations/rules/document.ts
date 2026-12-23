@@ -8,7 +8,7 @@ export const document = {
   'document.history': { handler: 'documentHistory', stage: 'available', agent: 'default', local: true, paired: true, operator: true,
     queue: 'project', records: 'observe', effect: 'read', activity: true, events: [] },
   'document.open': { handler: 'documentOpen', stage: 'available', agent: 'default', local: true, paired: true, operator: true,
-    queue: 'project', effect: 'document', activity: true, events: ['document.changed'] },
+    queue: 'project', records: 'batch', effect: 'document', activity: true, events: ['document.changed'] },
   'document.read': { handler: 'documentRead', stage: 'available', agent: 'default', local: true, paired: true, operator: true,
     queue: 'project', records: 'observe', effect: 'read', activity: true, events: [] },
   'document.revert': { handler: 'documentRevert', stage: 'available', agent: 'default', local: true, paired: true, operator: true,

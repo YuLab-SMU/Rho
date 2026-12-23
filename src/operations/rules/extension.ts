@@ -8,7 +8,7 @@ export const extension = {
   'extension.install': { handler: 'manageExtensions', stage: 'service', agent: 'never', local: true, paired: false, operator: true,
     queue: 'service', effect: 'native', activity: true, events: [] },
   'extension.list': { handler: 'callExtension', stage: 'project', agent: 'default', local: true, paired: false, operator: true,
-    queue: 'project', effect: 'read', activity: true, events: [] },
+    queue: 'project', records: 'observe', effect: 'read', activity: true, events: [] },
   'extension.manage': { handler: 'manageExtensions', stage: 'service', agent: 'never', local: true, paired: false, operator: true,
     queue: 'service', effect: 'native', activity: true, events: [] },
   'extension.market.change': { handler: 'manageExtensions', stage: 'service', agent: 'never', local: true, paired: false, operator: true,

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import { digest } from '@rho-workspace/plugin-contracts';
 import { RhoService } from '../dist/server.js';
 import { CheckedClient } from './checked-client.mjs';
 import { BrowserClient } from '../dist/browser.js';
@@ -117,6 +118,34 @@ test('Chrome observes each declared invalidation, reconnect and gap and converge
       }, full);
     };
     let previous = await compare();
+    const localPath = 'sibling.md';
+    await person.call('document.open', { projectId, path: localPath });
+    await page.waitForFunction(name => window.state.documents.some(d => d.path === name), localPath);
+    const opened = await compare();
+    assert.ok(refreshKey(opened, 'document.changed') > refreshKey(previous, 'document.changed'));
+    await person.call('document.open', { projectId, path: localPath });
+    assert.equal((await compare()).cursor, opened.cursor);
+    await fs.writeFile(path.join(p.root, localPath), 'on disk');
+    const adopted = await person.call('document.open', { projectId, path: localPath });
+    assert.equal(adopted.content, 'on disk');
+    assert.ok(refreshKey(await compare(), 'document.changed') > refreshKey(opened, 'document.changed'));
+
+    const csv = 'id,x,y\n001,2,3\n';
+    await fs.writeFile(path.join(p.root, 'input.csv'), csv);
+    const table = await agent.call('resource.register', { expectedDigest: digest(csv), declaration: {
+      path: 'input.csv', kind: 'table', format: { encoding: 'csv', key: { column: 'id', namespace: 'samples' },
+        columns: ['id', 'x', 'y'].map(name => ({ name, type: name === 'id' ? 'string' : 'number', nullValues: [] })) },
+    } });
+    const ref = { id: table.id, version: table.version };
+    const registered = await compare();
+    const result = await agent.call('data.compare', { left: ref, right: ref, options: {
+      leftKey: 'id', rightKey: 'id', leftNamespace: 'samples', rightNamespace: 'samples',
+      mapping: 'equal-string', join: 'inner', leftField: 'x', rightField: 'y',
+    } });
+    previous = await compare();
+    assert.ok(refreshKey(previous, 'resource.changed') > refreshKey(registered, 'resource.changed'));
+    assert.equal(refreshKey(previous, 'document.changed'), refreshKey(registered, 'document.changed'));
+    assert.ok(await page.evaluate(id => window.state.resources.some(item => item.id === id), result.id));
     for (const type of protocol.eventTypes.filter(t => t !== 'conversation.delta')) {
       await service.emit(p, type, 'fixture');
       const current = await compare();

@@ -50,7 +50,7 @@ export async function auditArtifacts(root: string, projectId: string, repair = f
       const current = layout ? layout.operations!.read(path.basename(file))! : await readJson<Operation>(file);
       requireThat(JSON.stringify(run) === JSON.stringify(current), 'condition', 'The operation changed during the audit.');
       current.binding = bindArtifacts(current, batch);
-      if (layout) await layout.operations!.save(current, false, 'operation.observed');
+      if (layout) await layout.operations!.save(current, 'operation.observed');
       else await atomicJson(file, current);
       report.repaired.push(id);
     }
