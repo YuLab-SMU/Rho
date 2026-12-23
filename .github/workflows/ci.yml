@@ -627,23 +627,29 @@ jobs:
           node scripts/ci/pack-local.mjs \
             --core darwin-arm64="$C/rho-core-darwin-arm64" --core linux-arm64="$C/rho-core-linux-arm64" \
             --core linux-x64="$C/rho-core-linux-x64" --core win32-x64="$C/rho-core-win32-x64.exe" \
-            --core-source ../Rho-core --plugins ../Rho-plugins --destination "$RUNNER_TEMP/candidate" --platform-candidates
+            --core-source ../Rho-core --plugins ../Rho-plugins --destination "$RUNNER_TEMP/candidate" --platform-release
       - name: Rehearse optional Core packages against the local registry
         working-directory: Rho
         run: node scripts/ci/platform-install-check.mjs "$RUNNER_TEMP/candidate"
       - name: Check the composition
         run: |
-          node - "$RUNNER_TEMP/candidate/composition.json" <<'EOF'
+          node - "$RUNNER_TEMP/candidate/npm/composition.json" <<'EOF'
           const c = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8')), assert = require('assert/strict');
           assert.deepEqual(c.platforms, ['darwin-arm64', 'linux-arm64', 'linux-x64', 'win32-x64']);
           for (const p of ['linux-arm64', 'linux-x64']) assert.equal(c.core.artifacts[p].linkage, 'static', p);
           for (const owner of ['application', 'plugins', 'core']) assert.equal(c[owner].localOverride, null, owner);
           assert.equal(c.application.commit, process.env.GITHUB_SHA);
+          assert.equal(c.distribution, 'npm-platform');
           console.log(c.artifact.filename, c.artifact.bytes, 'bytes', c.artifact.sha256);
           EOF
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: candidate
+          if-no-files-found: error
+          path: ${{ runner.temp }}/candidate/npm/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: offline
           if-no-files-found: error
           path: |
             ${{ runner.temp }}/candidate/*.tgz
@@ -651,7 +657,7 @@ jobs:
             ${{ runner.temp }}/candidate/SHA256SUMS
 
   # Linux x64/arm64 and Windows x64 on Node 22, plus Linux x64 on Node 24 & 26.
-  # darwin-arm64 runs the exact same hermetic ci-install-check.mjs inside test-darwin above.
+  # darwin-arm64 runs the same ci-install-check.mjs inside test-darwin above.
   install:
     name: Install ${{ matrix.report }}
     needs: [scope, pack]
@@ -669,7 +675,7 @@ jobs:
           - { platform: linux-x64, os: ubuntu-24.04, report: linux-x64-node26, node: '26' }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { path: Rho, sparse-checkout: "components.json\nscripts/ci/ci-install-check.mjs", sparse-checkout-cone-mode: false, persist-credentials: false }
+        with: { path: Rho, sparse-checkout: "components.json\nscripts/ci/ci-install-check.mjs\nscripts/ci/platform-candidates.mjs", sparse-checkout-cone-mode: false, persist-credentials: false }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ needs.scope.outputs.plugins }}', path: Rho-plugins, sparse-checkout: examples/ordinary-r-project, persist-credentials: false }
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0

@@ -640,3 +640,19 @@ publishers for `YuLab-SMU/Rho`, `release.yml` and environment `npm`.
 The first upload used the bootstrap credential. The [next trusted
 publication](../RELEASE.md#core-packages-by-platform) must validate each
 binding within two days. Check for expiration before using it.
+
+## Core 0.5.36 on npm
+
+All four bindings were used on December 23. The [Core publication](https://github.com/YuLab-SMU/Rho/actions/runs/51357686755)
+ran with GitHub OIDC and no npm token. It reused the reviewed Core binaries
+from 0.5.35. The new version identifies their npm packages. Each registry
+signature and provenance record verified against `release.yml` on `main`
+at `d9caec86`. The published tarballs matched the four CI artifacts.
+
+Before releasing the application, we installed a private test application
+with each of the four registry packages using separate empty caches on
+macOS. Each install contained the expected Core alone. The local 0.5.36
+application build then passed launcher, recovery and ordinary R project
+acceptance with both the npm Core and the offline binaries. The release
+check requires a native install report for each platform and fetches the
+four binary packages again before publishing the application.

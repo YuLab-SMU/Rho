@@ -1,8 +1,8 @@
 // The installed check CI runs on each platform. The candidate tarball is checked against the
-// SHA256SUMS and composition packed beside it, installed offline with an empty npm cache outside
-// every checkout, and started from its own launcher, which must select its vendored Core and copy
+// SHA256SUMS and composition packed beside it, installed with an empty npm cache outside
+// every checkout, and started from its own launcher, which must select the matching Core and copy
 // in the project Rho ships. The packaged recovery and ordinary-project acceptances then run from
-// the installation. No registry is involved.
+// the installation. Only the platform distribution fetches Core from the public registry.
 //   node scripts/ci/ci-install-check.mjs CANDIDATE_DIRECTORY ORDINARY_PROJECT [REPORT_FILE]
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs/promises';
@@ -11,6 +11,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
+import { registryTarball } from './platform-candidates.mjs';
 const [candidate, ordinary, reportFile] = process.argv.slice(2).map(p => p && path.resolve(p));
 assert.ok(candidate && ordinary, 'Select the candidate directory and the ordinary project directory.');
 const windows = process.platform === 'win32';
@@ -45,15 +46,42 @@ try {
   const install = path.join(root, 'installation'), cache = path.join(root, 'empty npm cache');
   await fs.mkdir(install); await fs.mkdir(cache);
   let started = Date.now();
-  run('npm', ['install', '--prefix', install, '--omit=dev', '--ignore-scripts', '--offline', '--cache', cache, '--no-audit', '--no-fund', tarball], { cwd: root });
-  check('Installed offline with an empty npm cache', { ms: Date.now() - started, files: composition.artifact.files });
+  const split = composition.distribution === 'npm-platform';
+  const config = path.join(root, 'npmrc');
+  await fs.writeFile(config, '@rho-workspace:registry=https://registry.npmjs.org/\n');
+  const source = split ? ['--registry=https://registry.npmjs.org/', '--include=optional'] : ['--offline'];
+  run('npm', ['install', '--prefix', install, '--userconfig', config, '--omit=dev', '--ignore-scripts', ...source, '--cache', cache, '--no-audit', '--no-fund', tarball], { cwd: root });
+  check(split ? 'Installed with registry Core and an empty npm cache' : 'Installed offline with an empty npm cache', { ms: Date.now() - started, files: composition.artifact.files });
 
   const pkg = path.join(install, 'node_modules/@rho-workspace/rho');
   const packed = JSON.parse(await fs.readFile(path.join(pkg, 'vendor/composition.json'), 'utf8'));
+  assert.equal(packed.distribution, composition.distribution);
+  assert.deepEqual(packed.core, composition.core);
   const core = packed.core.artifacts[report.platform];
   assert.ok(core, 'The package carries no Core for ' + report.platform);
-  assert.equal(sha(await fs.readFile(path.join(pkg, core.path))), core.sha256);
   const app = JSON.parse(await fs.readFile(path.join(pkg, 'package.json'), 'utf8'));
+  let coreFile;
+  if (split) {
+    const name = '@rho-workspace/core-' + report.platform;
+    assert.equal(core.package, name);
+    assert.equal(core.version, app.version);
+    assert.equal(app.optionalDependencies[name], core.version);
+    assert.deepEqual((await fs.readdir(path.dirname(pkg))).sort(), ['core-' + report.platform, 'rho']);
+    await assert.rejects(fs.stat(path.join(pkg, 'vendor/core')), { code: 'ENOENT' });
+    const dir = path.join(install, 'node_modules', name);
+    const meta = JSON.parse(await fs.readFile(path.join(dir, 'package.json'), 'utf8'));
+    assert.deepEqual([meta.name, meta.version, meta.os, meta.cpu, meta.rhoCoreCommit],
+      [name, app.version, [process.platform], [process.arch], packed.core.commit]);
+    const lock = JSON.parse(await fs.readFile(path.join(install, 'package-lock.json'), 'utf8'));
+    const entry = lock.packages['node_modules/' + name];
+    assert.equal(entry?.resolved, registryTarball(name, core.version));
+    assert.equal(entry.integrity, core.integrity);
+    coreFile = path.join(dir, windows ? 'rho-core.exe' : 'rho-core');
+    report.core = { name, version: core.version, resolved: entry.resolved, integrity: entry.integrity, sha256: core.sha256 };
+  } else {
+    coreFile = path.join(pkg, core.path);
+  }
+  assert.equal(sha(await fs.readFile(coreFile)), core.sha256);
   for (const name of ['preview', 'restore', 'rehearsal']) {
     await assert.rejects(fs.stat(path.join(pkg, 'dist/storage', name + '.js')), { code: 'ENOENT' });
   }
@@ -65,7 +93,7 @@ try {
     assert.equal(app.dependencies[item.package], item.version);
     assert.equal(JSON.parse(await fs.readFile(path.join(plugin, 'package.json'), 'utf8')).version, item.version);
   }
-  check('This platform\'s Core and every plugin are installed', { core: core.path, plugins: packed.plugins.packages.length });
+  check('This platform\'s Core and every plugin are installed', { core: core.package ?? core.path, plugins: packed.plugins.packages.length });
 
   const bin = path.join(install, 'node_modules/.bin', windows ? 'rho.cmd' : 'rho');
   const usage = windows ? run('"' + bin + '" --help', [], { cwd: root, shell: true }) : run(bin, ['--help'], { cwd: root });
@@ -86,7 +114,7 @@ try {
     launcher.stdout.on('data', look);
     exited.then(({ code }) => { clearTimeout(timer); reject(new Error('The launcher exited ' + code + ': ' + stderr)); });
   });
-  assert.equal(await fs.realpath(ready.startup.core), await fs.realpath(path.join(pkg, core.path)));
+  assert.equal(await fs.realpath(ready.startup.core), await fs.realpath(coreFile));
   assert.ok(['127.0.0.1', 'localhost'].includes(new URL(ready.url).hostname), 'The service binds loopback only');
   const example = JSON.parse(await fs.readFile(path.join(pkg, 'assets/example/example.json'), 'utf8'));
   const { RhoClient } = await import(pathToFileURL(path.join(pkg, 'dist/client.js')).href);

@@ -189,11 +189,13 @@ release or signing was performed. CI now packs one tarball for all four platform
 more than documentation; the pages the package ships and the Status and ledger a test reads count.
 `components.json` selects the Core and Plugins commits. CI builds the four Cores from that Core
 commit (macOS arm64; static musl Linux x64 and arm64; MSVC Windows x64), reusing a Core commit it
-has already built, runs Rho's suite on macOS
-arm64, Linux x64 and Windows x64, and packs one candidate with all four Cores. Each of the four
-platforms installs it offline with an empty npm cache and runs `scripts/ci/ci-install-check.mjs`: the
-launcher with its own Core and the shipped project, then the packaged recovery and ordinary-project
-acceptances. The composition names the run that packed it. What the first runs found is in the
+has already built, and runs Rho's suite on macOS arm64, Linux x64 and Windows x64.
+From 0.5.36, the `candidate` artifact contains the application with four exact
+optional dependencies. The separate `offline` artifact retains all four binaries.
+Each platform runs `scripts/ci/ci-install-check.mjs` with an empty npm cache,
+checks its public Core package and starts the launcher with the shipped project.
+It then runs recovery and ordinary-project acceptance. The composition names the
+run that packed it. What the first runs found is in the
 [CI episode](records/CI-EPISODE.md).
 
 The package is `@rho-workspace/rho`; the source checkout stays private and the staged package is
@@ -202,7 +204,9 @@ public. A `v*` tag naming the version in `package.json` runs
 `main` for the tagged commit and builds nothing; only when no such run kept its candidate (a
 documentation-only commit, or past GitHub's artifact retention) does it run CI first.
 [`release-check.mjs`](../scripts/ci/release-check.mjs) verifies the digest, that run and commit, the four
-installation reports, the name and the tag's version. Then `npm publish --provenance` runs with the
+installation reports, the name and the tag's version. It checks the packaged manifest against the
+sidecar and downloads every public Core archive again to verify its integrity and binary digest.
+Missing or different bytes stop publication. Then `npm publish --provenance` runs with the
 repository secret `NPM_TOKEN`. The separate Core job uses GitHub OIDC exclusively.
 Build and test jobs receive no publication credential. The
 [Harness adapter](DEEPSEEK-HARNESS.md#plugin-settings-and-updates) used it for its first
@@ -351,7 +355,8 @@ selects the version of the four Core packages. The
 [preparation job](../scripts/ci/core-release.mjs) checks these against the npm
 archive and verifies the selected Core commit and each executable before packaging.
 Each public package contains its binary, license and manifest. The application
-used to test the four exact optional dependencies stays private.
+used to rehearse Core publication stays private. CI packs the actual application
+separately from the selected application commit.
 
 1. To inspect the packages locally, run
    `node scripts/ci/core-release.mjs OUT local VERIFIED_RHO.tgz` with a new output
@@ -368,7 +373,8 @@ used to test the four exact optional dependencies stays private.
 3. Once npm serves all four, run
    `node scripts/ci/platform-install-check.mjs OUT --published`.
    Check the selected package, npm integrity, binary digest and installed tree
-   for each target before considering a change to the application distribution.
+   for each target before advancing the application version. The matching
+   application must pass native CI installs before tagging the release commit.
 4. For each registered package, an npm owner can bind the GitHub publisher with
    [npm trust](https://docs.npmjs.com/cli/v11/commands/npm-trust/).
    Use `npm trust github PACKAGE --repository YuLab-SMU/Rho --file release.yml --environment npm --allow-publish`

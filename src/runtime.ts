@@ -44,7 +44,7 @@ export async function runtime(core?: string, rscript?: string) {
       const platform = process.platform + '-' + process.arch, packed = manifest.core?.artifacts ?? {};
       const artifact = Object.hasOwn(packed, platform) ? packed[platform] : undefined;
       requireThat(artifact, 'condition', `This installation has no Core for ${platform}; it carries ${Object.keys(packed).join(', ') || 'none'}. Select a Core with --core ABSOLUTE_PATH or RHO_CORE_BINARY.`, { platform, packed: Object.keys(packed) });
-      const split = manifest.distribution === 'platform-candidate';
+      const split = manifest.distribution === 'platform-candidate' || manifest.distribution === 'npm-platform';
       requireThat(split ? !artifact.path : !artifact.package && artifact.path === 'vendor/core/' + platform + '/' + (process.platform === 'win32' ? 'rho-core.exe' : 'rho-core'), 'condition', 'Installed Core artifact path is invalid.');
       const p = split ? await platformBinary(platform, artifact) : fileURLToPath(new URL('../' + artifact.path, import.meta.url));
       const { digest } = await import('@rho-workspace/plugin-contracts');
@@ -70,7 +70,7 @@ export async function runtime(core?: string, rscript?: string) {
   catch (e) {
     if (!(e instanceof Fault && e.kind === 'unavailable')) throw e;
     if (!chosen) return { coreBinary: undefined, rscript: selectedRscript };
-    requireThat(false, 'unavailable', 'The Core binary is unavailable. Select it with --core ABSOLUTE_PATH or RHO_CORE_BINARY; a packed install supplies vendor/core/PLATFORM/rho-core, and a source checkout does not.', { executable: 'rho-core', remedy: '--core, RHO_CORE_BINARY or the packaged vendor/core/PLATFORM/rho-core' });
+    requireThat(false, 'unavailable', 'The Core binary is unavailable. Install Rho with optional dependencies or select it with --core ABSOLUTE_PATH or RHO_CORE_BINARY.', { executable: 'rho-core', remedy: '--core, RHO_CORE_BINARY or the matching platform package' });
   }
   return { coreBinary, rscript: selectedRscript };
 }

@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { parseArgs } from 'node:util';
 import { pruneBundled } from './prune-bundled.mjs';
 const root = fileURLToPath(new URL('../..', import.meta.url));
-const { values } = parseArgs({ options: { core: { type: 'string', multiple: true }, 'core-source': { type: 'string' }, 'core-composition': { type: 'string' }, plugins: { type: 'string' }, destination: { type: 'string' }, 'platform-candidates': { type: 'boolean', default: false }, 'allow-dirty': { type: 'boolean', default: false }, 'select-plugins': { type: 'string' } } });
+const { values } = parseArgs({ options: { core: { type: 'string', multiple: true }, 'core-source': { type: 'string' }, 'core-composition': { type: 'string' }, plugins: { type: 'string' }, destination: { type: 'string' }, 'platform-candidates': { type: 'boolean', default: false }, 'platform-release': { type: 'boolean', default: false }, 'allow-dirty': { type: 'boolean', default: false }, 'select-plugins': { type: 'string' } } });
 if (!values.core?.length || !values['core-source']) throw new Error('Select --core [PLATFORM=]BINARY, once per platform, and --core-source REPOSITORY. The builds must already have completed.');
 const pluginRoot = path.resolve(values.plugins ?? path.join(root, '../Rho-plugins'));
 const coreRoot = path.resolve(values['core-source']);
@@ -158,8 +158,9 @@ const artifact = path.join(destination, result.filename);
 const report = { ...composition, artifact: { filename: result.filename, bytes: result.size, sha256: sha(await fs.readFile(artifact)), integrity: result.integrity, files: result.entryCount } };
 await fs.writeFile(path.join(destination, 'composition.json'), JSON.stringify(report, null, 2) + '\n');
 await fs.writeFile(path.join(destination, 'SHA256SUMS'), report.artifact.sha256 + '  ' + result.filename + '\n');
-if (values['platform-candidates']) {
+if (values['platform-candidates'] || values['platform-release']) {
   const { packPlatforms } = await import('./platform-candidates.mjs');
-  await packPlatforms({ stage, destination, composition, manifest, run });
+  const release = values['platform-release'];
+  await packPlatforms({ stage, destination, composition, manifest, run, publicCore: release, publicApplication: release });
 }
 process.stdout.write(JSON.stringify({ artifact, manifest: path.join(destination, 'composition.json'), sha256: report.artifact.sha256, files: result.entryCount }) + '\n');

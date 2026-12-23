@@ -8,6 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import path from 'node:path';
+import { checkPlatformRelease, platforms } from './platform-candidates.mjs';
 
 const [dir, reports] = process.argv.slice(2);
 const { GITHUB_SHA: commit, CANDIDATE_RUN: run, RELEASE_TAG: tag } = process.env;
@@ -24,20 +25,31 @@ const digest = sha256(c.artifact.filename);
 assert.equal(c.artifact.sha256, digest, 'the composition names this tarball');
 assert.equal(c.application.commit, commit, 'the candidate was packed from this commit');
 assert.ok(c.build?.run?.endsWith('/actions/runs/' + run), `the candidate was packed by run ${run}, not ${c.build?.run}`);
-assert.deepEqual(c.platforms, ['darwin-arm64', 'linux-arm64', 'linux-x64', 'win32-x64']);
-for (const platform of c.platforms) {
-  const artifact = c.core.artifacts[platform];
-  assert.equal(artifact.package, undefined, 'release requires the offline candidate');
-  assert.equal(artifact.path, 'vendor/core/' + platform + '/' + (platform === 'win32-x64' ? 'rho-core.exe' : 'rho-core'));
-  const core = execFileSync('tar', ['-xOzf', path.join(dir, c.artifact.filename), 'package/' + artifact.path], { maxBuffer: 64 * 1024 * 1024 });
-  assert.equal(createHash('sha256').update(core).digest('hex'), artifact.sha256, 'release contains the selected ' + platform + ' Core');
-  const report = JSON.parse(fs.readFileSync(path.join(reports, `install-${platform}.json`), 'utf8'));
-  assert.equal(report.passed, true, platform + ' installation passed');
-  assert.equal(report.artifact.sha256, digest, platform + ' installed this tarball');
-}
-const m = JSON.parse(execFileSync('tar', ['-xOzf', path.join(dir, c.artifact.filename), 'package/package.json'], { encoding: 'utf8' }));
-assert.equal(m.name, '@rho-workspace/rho'); assert.equal(m.private, undefined);
+const tarball = path.join(dir, c.artifact.filename);
+const readPacked = file => JSON.parse(execFileSync('tar', ['-xOzf', tarball, 'package/' + file], { encoding: 'utf8' }));
+const m = readPacked('package.json');
+const { artifact, ...packed } = c;
+assert.equal(artifact.filename, 'rho-workspace-rho-' + m.version + '.tgz');
+assert.deepEqual(readPacked('vendor/composition.json'), packed);
+const paths = execFileSync('tar', ['-tzf', tarball], { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+assert.doesNotMatch(paths, /^package\/(vendor\/core\/|.*node_modules\/@rho-workspace\/core-|.*\.tgz$)/m);
 if (tag) assert.equal('v' + m.version, tag, 'the tag names this version');
+const installs = Object.fromEntries(platforms.map(platform => [platform,
+  JSON.parse(fs.readFileSync(path.join(reports, `install-${platform}.json`), 'utf8'))]));
+checkPlatformRelease(m, c, installs);
+// The package may have been withdrawn after CI. Check public availability
+// again at promotion, before any publication credential is in scope.
+for (const platform of platforms) {
+  const core = installs[platform].core;
+  const response = await fetch(core.resolved, { redirect: 'error', signal: AbortSignal.timeout(90000) });
+  assert.equal(response.status, 200, core.name + ' must be downloadable');
+  const bytes = Buffer.from(await response.arrayBuffer());
+  assert.equal('sha512-' + createHash('sha512').update(bytes).digest('base64'), core.integrity);
+  const file = platform === 'win32-x64' ? 'rho-core.exe' : 'rho-core';
+  const binary = execFileSync('tar', ['-xOzf', '-', 'package/' + file], { input: bytes, maxBuffer: 64 * 1024 * 1024 });
+  assert.equal(createHash('sha256').update(binary).digest('hex'), core.sha256);
+  console.error(core.name + '@' + core.version + ' verified');
+}
 console.error(`${c.artifact.filename} ${digest}: commit ${commit}, run ${run}, installed on ${c.platforms.join(', ')}`);
 console.log('tarball=' + c.artifact.filename);
 console.log('version=' + m.version);

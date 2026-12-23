@@ -19,6 +19,9 @@ You do not need Claude Code, Codex, or any AI Agent to start using Rho on your o
 2. **Install Rho**:
    - macOS / Linux: `npm install -g @rho-workspace/rho`
    - Windows PowerShell: `npm.cmd install -g @rho-workspace/rho`
+   - From 0.5.36, npm selects one Core for your Node platform and architecture
+     (macOS arm64, Linux arm64 or x64, Windows x64). If your npm settings omit
+     optional dependencies, add `--include=optional` to the install command.
 3. **Open a project folder** (or run `rho` with no arguments to try the bundled `City bike-share demand` example):
    - macOS / Linux: `rho open /path/to/your/project`
    - Windows PowerShell: `rho.cmd open C:\path\to\your\project`

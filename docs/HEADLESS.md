@@ -37,8 +37,9 @@ The selected baseline is macOS arm64, Node 22.22.3 (engine range
 26.13.0), npm 10.9.8, Python 3 with `fcntl`, and Rscript 4.5.2. Windows x64
 was checked with Node 22.23.4 and Rscript 4.5.1; its writer lock needs no Python, and
 there `rho.cmd` starts Rho, and Ctrl+Break on its console or `rho --stop` stops it in order.
-The unsigned npm package `@rho-workspace/rho` contains Plugins and one digest-checked Core
-binary for each of macOS arm64, Linux x64 and arm64 and Windows x64; CI installs it on each.
+From 0.5.36, `@rho-workspace/rho` bundles Plugins and selects an exact Core package through
+npm optional dependencies. Keep them enabled with `--include=optional`. CI installs the matching
+Core on macOS arm64, Linux x64 and arm64, and Windows x64.
 R and any project-selected packages are external prerequisites, and so are the Agent
 clients: conversations drive the person's installed Claude Code or Codex.
 The service, documents, declared files and saved resource readers work without R.
@@ -147,10 +148,11 @@ prints the granted tools' input schemas. Work done this way is the Agent session
 `--port`, `--rscript`, `--core`, `--plugins` and `--limits` are explicit
 operator selections; `RHO_RSCRIPT`, `RHO_CORE_BINARY` and `RHO_PYTHON` select
 equivalent runtimes. A Core override is outside bundled digest verification.
-A source checkout has no bundled Core: packaging supplies one per platform under
-`vendor/core/PLATFORM/`, and startup selects this machine's (`darwin-arm64`,
-`linux-x64`, `linux-arm64`, `win32-x64`) by its recorded digest. A package without this platform's
-Core refuses to start and names the platforms it carries. Without a Core
+A source checkout has no bundled Core. The npm launcher resolves
+`@rho-workspace/core-PLATFORM` and checks the name, version, operating system,
+architecture and binary digest before startup. Offline archives keep the same
+executables under `vendor/core/PLATFORM/`. A missing or incompatible platform
+package stops startup and identifies the problem. In a source checkout without a Core
 binary on PATH, the workspace and native Agent tools still start. Explicit managed
 operations and Host activity require `--core`/`RHO_CORE_BINARY` or a bundled Core.
 An explicitly selected missing binary or invalid bundled artifact still fails
@@ -616,7 +618,11 @@ a Windows installation far more than its bytes. Notebook's R and Python runners 
 inputs. Each Core's own header (Mach-O, ELF or PE and its machine) must match its
 platform, and the composition records whether a Linux Core is statically linked. Every
 other file is platform-neutral JavaScript: a native Node addon (`.node`) fails packing.
-The packer writes `SHA256SUMS` beside the tarball and composition. `--select-plugins documents,files` builds a reduced artifact
+The packer writes `SHA256SUMS` beside the offline tarball and composition.
+With all four binaries, `--platform-release` also writes the npm package under
+`npm/`. Pass that subdirectory to `ci-install-check.mjs` to test a fresh
+registry Core installation. Use the parent directory for an offline check.
+`--select-plugins documents,files` builds a reduced artifact
 with other capability packages physically absent. A separate
 `--select-plugins files,r` artifact exercises exported object reads with no editor
 or dependency checker installed. `test/plugin-presentation.test.mjs` and
@@ -639,7 +645,7 @@ records them among Core's build inputs. Then run
 `target/x86_64-pc-windows-msvc/debug/rho-core.exe`. A Core built on another machine is
 not CI's: it names that machine's Cargo registry folder, under the builder's user
 folder, 78 times. To carry the accepted Cores instead, take CI's `core-PLATFORM`
-artifacts or the published package's `vendor/core/PLATFORM/` binaries, and add
+artifacts or the offline archive's `vendor/core/PLATFORM/` binaries, and add
 `--core-composition` with the composition that records them (the package's
 `vendor/composition.json`); the packer refuses a binary whose digest it does not record. On Windows, `npm ci` in Rho-plugins also
 unpacks the Agent adapters' optional platform clients (Codex 462 MiB, the Claude Agent

@@ -15,25 +15,59 @@ export function registryTarball(name, version) {
   return 'https://registry.npmjs.org/' + name + '/-/' + name.split('/')[1] + '-' + version + '.tgz';
 }
 
-// The application stays private here. Only the separate Core promotion
-// from a pinned offline release may prepare public binary packages.
-export async function packPlatforms({ stage, destination, composition, manifest, run, publicCore = false }) {
+export function checkPlatformRelease(manifest, composition, reports) {
+  assert.equal(manifest.name, '@rho-workspace/rho');
+  assert.equal(manifest.private, undefined);
+  assert.equal(manifest.publishConfig?.access, 'public');
+  assert.equal(composition.distribution, 'npm-platform');
+  assert.deepEqual(composition.platforms, platforms);
+  assert.deepEqual(manifest.optionalDependencies, Object.fromEntries(
+    platforms.map(platform => ['@rho-workspace/core-' + platform, manifest.version])));
+  for (const owner of ['application', 'plugins', 'core']) assert.equal(composition[owner].localOverride, null);
+  for (const platform of platforms) {
+    const name = '@rho-workspace/core-' + platform;
+    const version = manifest.version;
+    const { package: id, path: embedded, version: selected, integrity, sha256 } = composition.core.artifacts[platform];
+    assert.equal(embedded, undefined);
+    assert.deepEqual([id, selected], [name, version]);
+    assert.match(integrity, /^sha512-[A-Za-z0-9+/]{86}==$/);
+    assert.match(sha256, /^[a-f0-9]{64}$/);
+    const report = reports[platform];
+    assert.equal(report?.passed, true, platform + ' installation required');
+    assert.equal(report.platform, platform);
+    assert.equal(report.artifact.sha256, composition.artifact.sha256);
+    assert.deepEqual(report.core, { name, version, integrity, sha256, resolved: registryTarball(name, version) });
+  }
+}
+
+// Private rehearsal, Core promotion, and the application release all use
+// the same binaries and optional dependency selection.
+export async function packPlatforms({ stage, destination, composition, manifest, run, publicCore = false, publicApplication = false }) {
+  if (publicApplication) {
+    assert.ok(publicCore);
+    assert.equal(manifest.private, undefined);
+    assert.equal(manifest.name, '@rho-workspace/rho');
+    assert.equal(manifest.publishConfig.access, 'public');
+  }
   const dir = path.join(destination, 'platforms');
   assert.deepEqual(composition.platforms, platforms);
   await fs.mkdir(dir);
   const pack = async (cwd, metadata, binary) => {
     await write(path.join(cwd, 'package.json'), metadata);
     const [packed] = JSON.parse(run('npm', ['pack', '--json', '--ignore-scripts', '--pack-destination', dir], cwd));
-    assert.ok(!packed.files.some(f => f.path.startsWith('vendor/core/') || f.path.endsWith('.tgz')));
+    assert.ok(!packed.files.some(f => f.path.startsWith('vendor/core/') || f.path.includes('node_modules/@rho-workspace/core-') || f.path.endsWith('.tgz')));
     if (binary) assert.deepEqual(packed.files.map(f => f.path).sort(), ['LICENSE', 'package.json', binary]);
     const bytes = await fs.readFile(path.join(dir, packed.filename));
-    return { filename: packed.filename, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), integrity: packed.integrity };
+    return { filename: packed.filename, bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), integrity: packed.integrity, files: packed.files.length };
   };
   const { version, repository, license } = manifest;
-  const main = { ...manifest, private: true, optionalDependencies: {} };
-  delete main.publishConfig;
+  const main = { ...manifest, optionalDependencies: {} };
+  if (!publicApplication) {
+    main.private = true;
+    delete main.publishConfig;
+  }
   const scoped = structuredClone(composition);
-  scoped.distribution = 'platform-candidate';
+  scoped.distribution = publicApplication ? 'npm-platform' : 'platform-candidate';
   const packages = {};
   for (const platform of platforms) {
     const [os, cpu] = platform.split('-');
@@ -55,19 +89,26 @@ export async function packPlatforms({ stage, destination, composition, manifest,
       ...(publicCore ? { publishConfig: { access: 'public' } } : { private: true }),
     };
     packages[platform] = { metadata, ...await pack(part, metadata, binary) };
-    scoped.core.artifacts[platform] = { ...artifact, package: name, version };
+    scoped.core.artifacts[platform] = { ...artifact, package: name, version, integrity: packages[platform].integrity };
     main.optionalDependencies[name] = version;
   }
   const slim = path.join(dir, 'application');
   await fs.cp(stage, slim, { recursive: true, filter: file => file !== path.join(stage, 'vendor/core') });
   await write(path.join(slim, 'vendor/composition.json'), scoped);
   const application = await pack(slim, main);
+  if (publicApplication) {
+    const release = path.join(destination, 'npm');
+    await fs.mkdir(release);
+    await fs.copyFile(path.join(dir, application.filename), path.join(release, application.filename));
+    await write(path.join(release, 'composition.json'), { ...scoped, artifact: application });
+    await fs.writeFile(path.join(release, 'SHA256SUMS'), application.sha256 + '  ' + application.filename + '\n');
+  }
   // Offline description of the intended trust bindings. No registry changes
   // or credentials are needed to assemble or exercise these packages.
   const publisher = {
     type: 'github', claims: { repository: 'YuLab-SMU/Rho', workflow_ref: { file: 'release.yml' }, environment: 'npm' },
     packages: Object.keys(main.optionalDependencies), configured: false,
   };
-  await write(path.join(dir, 'candidates.json'), { packages, application, publisher });
+  await write(path.join(dir, 'candidates.json'), { packages, application, publisher, publicApplication });
   return packages;
 }

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { checkOffline, checkSelection, needsPublish } from '../scripts/ci/core-release.mjs';
-import { platforms, registryTarball } from '../scripts/ci/platform-candidates.mjs';
+import { checkPlatformRelease, platforms, registryTarball } from '../scripts/ci/platform-candidates.mjs';
 
 test('npm registry URLs use unscoped tarball filenames and exact release versions', () => {
   assert.equal(registryTarball('@rho-workspace/rho', '0.5.35'),
@@ -53,4 +53,41 @@ test('trusted Core publication requires registered names and skips identical byt
     dist.integrity = 'different';
     assert.throws(() => needsPublish(item, registered));
   }
+});
+
+test('application release requires the same public Core version and a matching install on every target', () => {
+  const version = '0.5.36';
+  const app = { name: '@rho-workspace/rho', version, publishConfig: { access: 'public' }, optionalDependencies: {} };
+  const composition = {
+    platforms, distribution: 'npm-platform', artifact: { sha256: 'app' },
+    application: { localOverride: null }, plugins: { localOverride: null }, core: { localOverride: null, artifacts: {} },
+  };
+  const reports = {};
+  for (const platform of platforms) {
+    const name = '@rho-workspace/core-' + platform;
+    const sha256 = createHash('sha256').update(platform).digest('hex');
+    const integrity = 'sha512-' + createHash('sha512').update(platform).digest('base64');
+    app.optionalDependencies[name] = version;
+    composition.core.artifacts[platform] = { package: name, version, integrity, sha256 };
+    reports[platform] = { passed: true, platform, artifact: { sha256: 'app' },
+      core: { name, version, integrity, sha256, resolved: registryTarball(name, version) } };
+  }
+  checkPlatformRelease(app, composition, reports);
+  for (const platform of platforms) {
+    const invalid = change => {
+      const copy = structuredClone([app, composition, reports]);
+      change(copy[0], copy[1].core.artifacts[platform], copy[2][platform], copy[2]);
+      assert.throws(() => checkPlatformRelease(...copy));
+    };
+    invalid((a, c) => { a.optionalDependencies[c.package] = '^' + version; });
+    invalid((a, c) => { c.path = 'vendor/core/' + platform + '/rho-core'; });
+    invalid((a, c, r, all) => { delete all[platform]; });
+    invalid((a, c, r) => { r.passed = false; });
+    invalid((a, c, r) => { r.artifact.sha256 = 'other'; });
+    invalid((a, c, r) => { r.core.integrity = 'other'; });
+    invalid((a, c, r) => { r.core.resolved = 'file:local.tgz'; });
+    invalid((a, c, r) => { r.core.version = '0.5.35'; });
+  }
+  assert.throws(() => checkPlatformRelease({ ...app, private: true }, composition, reports));
+  assert.throws(() => checkPlatformRelease(app, { ...composition, distribution: 'platform-candidate' }, reports));
 });
