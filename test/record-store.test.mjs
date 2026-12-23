@@ -102,6 +102,21 @@ for (const stopAt of ['row', 'event', 'receipt', 'before-commit', 'after-commit'
   });
 }
 
+test('a checkpointed WAL shrinks on reuse so old space does not trigger another checkpoint on every read', async t => {
+  const { open, file } = await fixture(t, { checkpointPages: 128 });
+  const store = await open({ create: true });
+  const owner = store.owner('rho');
+  const bytes = 'a'.repeat(192 * 1024);
+  assert.equal((await owner.commit({ changes: [row('large', bytes)] })).state, 'committed');
+  assert.ok((await fs.stat(file + '-wal')).size >= 128 * 1024);
+  assert.equal((await owner.commit(batch)).state, 'committed');
+  assert.ok((await fs.stat(file + '-wal')).size < 128 * 1024);
+  await store.close();
+  const next = await open();
+  assert.equal(next.owner('rho').read('note', 'large').body, bytes);
+  assert.deepEqual(next.receipt('rho', 'once').result, { ok: true });
+});
+
 test('corruption and a disappeared live WAL never create an empty replacement', async t => {
   const { open, file } = await fixture(t);
   const store = await open({ create: true });

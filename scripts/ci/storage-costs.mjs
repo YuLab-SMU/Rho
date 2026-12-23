@@ -68,7 +68,7 @@ async function cost() {
   const home = await fs.mkdtemp(path.join(path.dirname(root), 'rho-activity-'));
   const service = new RhoService({ root, example: false, stateDir: path.join(home, '.service'), claude, agentBackend: 'claude-cli',
     keepSessions: true, kernel: { outputBatchCells: 1 }, python: process.env.RHO_PYTHON,
-    rscript: '/missing', coreBinary: '/missing', storage: { checkpointPages: 8192, walBytes: 64 * 1024 * 1024 } });
+    rscript: '/missing', coreBinary: '/missing' });
   try {
     await service.start();
     const admin = new RhoClient({ url: service.url, token: service.adminToken });

@@ -212,7 +212,7 @@ async function notebook(service, person) {
 
 try {
   const claude = await standIn(path.join(root, 'agent.mjs'), reply, { exe: true });
-  const config = { root, storage: { checkpointPages: 8192, walBytes: 64 * 1024 * 1024 }, stateDir: path.join(root, '.service'), coreBinary: '/missing', rscript: '/missing', claude, agentBackend: 'claude-cli' };
+  const config = { root, stateDir: path.join(root, '.service'), coreBinary: '/missing', rscript: '/missing', claude, agentBackend: 'claude-cli' };
   const initial = await new RhoService(config).start();
   const histories = [];
   try {

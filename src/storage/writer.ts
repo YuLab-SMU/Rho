@@ -23,6 +23,11 @@ else verify(db, format, identity);
 requireThat(db.prepare('PRAGMA journal_mode=WAL').get()?.journal_mode === 'wal', 'storage', 'WAL is unavailable on this volume.');
 db.exec('PRAGMA synchronous=FULL; PRAGMA fullfsync=ON; PRAGMA wal_autocheckpoint=' + limits.checkpointPages);
 const pageSize = Number(db.prepare('PRAGMA page_size').get()!.page_size);
+// The WAL can retain its old length after checkpoint. On reuse, shrink
+// that spare space below the read-activity trigger. Active frames and
+// pinned snapshots remain under SQLite's control.
+const checkpointBytes = limits.checkpointPages * pageSize;
+db.exec('PRAGMA journal_size_limit=' + Math.floor(Math.min(limits.walBytes, checkpointBytes) / 2));
 db.exec('PRAGMA max_page_count=' + Math.max(1, Math.floor(limits.databaseBytes / pageSize)));
 if (create) transaction(db, () => {
   db.exec('PRAGMA application_id=' + applicationId + '; PRAGMA user_version=' + format);
@@ -170,7 +175,7 @@ output.on('message', ({ id, job }: { id: number; job: WriterJob }) => {
     output.postMessage({ id, value });
     if (job.op === 'commit') {
       const bytes = statSync(file + '-wal', { throwIfNoEntry: false })?.size ?? 0;
-      if (bytes >= limits.walBytes || job.activity?.read && bytes >= limits.checkpointPages * pageSize) {
+      if (bytes >= limits.walBytes || job.activity?.read && bytes >= checkpointBytes) {
         const row = db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get()!;
         if (row.busy || row.log !== row.checkpointed) output.postMessage({ warning: 'A reader is delaying WAL checkpoint.' });
         else if (bytes >= limits.walBytes) db.exec('PRAGMA wal_checkpoint(TRUNCATE)');

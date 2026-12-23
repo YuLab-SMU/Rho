@@ -4,7 +4,7 @@ import { nodeSqlite, sqliteFeatures } from '../sqlite.js';
 
 export const storeLimits = {
   pending: 64, recordBytes: 16 * 1024 * 1024, transactionBytes: 64 * 1024 * 1024,
-  databaseBytes: 1024 * 1024 * 1024, walBytes: 16 * 1024 * 1024, checkpointPages: 256, retainEvents: 256,
+  databaseBytes: 1024 * 1024 * 1024, walBytes: 16 * 1024 * 1024, checkpointPages: 8192, retainEvents: 256,
   retainActivity: 256, backupDays: 7, cachedBytes: 8 * 1024 * 1024,
 };
 export type StoreLimits = typeof storeLimits;

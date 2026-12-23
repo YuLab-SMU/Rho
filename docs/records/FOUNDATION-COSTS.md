@@ -34,8 +34,8 @@ The [browser workload](../../scripts/ci/foundation-costs.mjs) sends the
 same scripted 1,800 characters over 40 steps. It checks visible progress
 and the final answer. Pages of 1 KiB reduced the cost of small independent
 index updates compared with the 2 and 4 KiB trials. We measured WAL growth
-between explicit checkpoints with automatic checkpointing delayed to avoid
-reuse. Browser bytes include decoded events and responses.
+between explicit checkpoints. Each sample fits within the current
+8,192-page automatic checkpoint interval. Browser bytes include decoded events and responses.
 
 | Existing conversation | Bytes received by Chrome | WAL bytes |
 | --- | ---: | ---: |
@@ -62,6 +62,33 @@ the document, the sealed output and cell 490 from the export. These figures
 cover steady work. Initial import and a daily backup can scale with the
 database. Earlier JSON measurements counted application writes and cannot
 give an exact physical savings ratio.
+
+### Default checkpoints and Windows operation reads
+
+The [first candidate](https://github.com/YuLab-SMU/Rho/actions/runs/51305686619)
+passed six offline installations. Its Windows suite found that a budget
+test still read the old operations directory. A Unix directory error had
+made that check pass without looking at any operations. The
+[updated test](../../test/run-evidence.test.mjs) first requires both
+matching operations from the service's record source, then applies each
+zero budget. All 20 local tests in that file passed.
+
+With the default Notebook batching, one 8 KiB output stays inline on macOS.
+We checked the inline bytes and the last cell after every 49 small Python
+cells. With 256-page checkpoints the process wrote 76,947,456 bytes over
+490 cells. A separate sweep at 1,024, 2,048 and 8,192 pages gave 56.0,
+51.0 and 47.6 MB. The latter run had the lowest total and kept the journal
+below the 16 MiB checkpoint trigger. The default is now 8,192 pages.
+Resetting a WAL also releases spare capacity so its old length cannot
+repeatedly trigger checkpoints after read activity. A
+[reopen check](../../test/record-store.test.mjs) recovered both a large
+record and a receipt after reuse.
+
+Repeating the full workload with that default gave 48,406,528 process
+bytes including the final checkpoint. The first and last groups averaged
+86,183 and 116,025 bytes per cell. The 0.5.32 reader recovered the inline
+output and cell 490. The CI workloads use the production checkpoint
+settings and also exercise early output sealing.
 
 An online project needs a local volume. The service warns about recognized
 sync folders and npm readers older than 0.5.33 on PATH. Leave sync paused

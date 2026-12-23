@@ -267,10 +267,18 @@ test('a cold handoff follows checked bytes across expression edits, retries, rep
   assert.equal((await limited(query)).execution, undefined, 'no cross-grant cache leak');
   assert.equal((await review({ ...query, before: b.acceptedAt })).execution, undefined);
   assert.equal((await review({ ...query, path: b.plan.completion })).execution, undefined);
+  // Exercise the same operation source as graph.read. A filesystem probe
+  // under the format marker can fail before reaching the budget on Unix.
+  const records = service.plugins.project(project.root, project.id).metadata('rho');
+  const support = limits => executionSupport(project, query.path, new Set(['result.csv', 'data.csv', 'analysis.R']), limits, records);
+  const full = await support(executionLimits);
+  assert.equal(full.truncated, false);
+  assert.deepEqual(full.matches.map(m => m.operationId).sort(), ['b', 'c']);
   for (const limit of ['operations', 'sourceBytes', 'operationBytes', 'matches', 'inputs']) {
-    const partial = await executionSupport(project, query.path, new Set(['result.csv', 'data.csv', 'analysis.R']), { ...executionLimits, [limit]: 0 });
+    const partial = await support({ ...executionLimits, [limit]: 0 });
     assert.equal(partial.truncated, true, limit);
     if (limit !== 'inputs') assert.deepEqual(partial.matches, []);
+    else assert.deepEqual(partial.matches.map(m => m.operationId).sort(), ['b', 'c']);
   }
   await save('result.csv', table + 'changed');
   assert.deepEqual((await review(query)).execution.matches, []);
