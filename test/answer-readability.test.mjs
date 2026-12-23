@@ -231,10 +231,38 @@ test('Episode 2 ("Can a person read the answer?"): stale Project notes badges, 1
     await page.waitForSelector('.media-static-badge', { timeout: 10000 });
     const staticBadge = await page.locator('.media-static-badge').textContent();
     assert.match(staticBadge ?? '', /Static image.*not row-bound/i);
+    const picture = 'figure img[alt*="monthly_bar_external.png"]';
+    await page.locator(picture).evaluate(image => image.decode());
     if (shotDir) await page.screenshot({ path: path.join(shotDir, '05-static-png-1440.png') });
 
-    // 7. Wait for the rendered page, then check both ways to use the original PDF.
+    // Leave the next figure as soon as it mounts, before Chrome has fetched its blob.
+    // Removing the DOM node alone does not cancel the browser's queued image load.
     await page.locator('button:has-text("Overview")').first().click();
+    const png = page.locator('button:has-text("monthly_bar_external.png")').first();
+    await png.waitFor();
+    await page.evaluate(selector => {
+      const observer = new MutationObserver(() => {
+        const image = document.querySelector(selector);
+        if (!image) return;
+        observer.disconnect();
+        const revoke = URL.revokeObjectURL;
+        const url = image.src;
+        URL.revokeObjectURL = function (value) {
+          if (value === url) {
+            window.figureReleased = image.complete ? 'settled' : 'pending';
+            URL.revokeObjectURL = revoke;
+          }
+          revoke.call(URL, value);
+        };
+        Array.from(document.querySelectorAll('button')).find(button => button.innerText.includes('Overview')).click();
+      });
+      observer.observe(document.body, { subtree: true, childList: true });
+    }, picture);
+    await png.click();
+    await page.waitForFunction(() => window.figureReleased, null, { timeout: 10000 });
+    assert.equal(await page.evaluate(() => window.figureReleased), 'settled', 'the detached figure still needs its URL until the read settles');
+
+    // 7. Wait for the rendered page, then check both ways to use the original PDF.
     await page.waitForSelector('button:has-text("qc_report.pdf")', { timeout: 10000 });
     await page.locator('button:has-text("qc_report.pdf")').first().click();
     const viewer = page.locator('.rho-pdf[data-rho-view-state="ready"]');

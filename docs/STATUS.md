@@ -8,7 +8,9 @@ Updated 2026-12-23.
 
 - **[SQLite project storage](records/FOUNDATION-COSTS.md#sqlite-projects-in-0534)**. The [0.5.34 release](https://github.com/YuLab-SMU/Rho/actions/runs/51319312789) followed the 0.5.33 reader guard and [14 passing jobs](https://github.com/YuLab-SMU/Rho/actions/runs/51308653164). We replayed both 0.5.32 and 0.5.33 writers. Use [rollback or a current legacy export](../README.md#upgrading-an-existing-notebook) according to whether the state changed.
 
-- **[Host checks](records/FOUNDATION-COSTS.md#storage-on-other-hosts)**. Three Linux guest power cuts and a full ext4 disk preserved 60 acknowledged changes. SMB preflight left both folders unchanged. Two Syncthing instances transferred a stopped backup and the restored copy retained the draft. The Windows platform suite now includes an external file lock. Physical power loss and hot folder synchronization have no safety guarantee.
+- **[Host checks](records/FOUNDATION-COSTS.md#storage-on-other-hosts)**. Three Linux guest power cuts and a full ext4 disk preserved 60 acknowledged changes. SMB preflight left both folders unchanged. Two Syncthing instances transferred a stopped backup and the restored copy retained the draft. Windows CI passed the external file lock test. Physical power loss and hot folder synchronization have no safety guarantee.
+
+- **[Switching media](records/FOUNDATION-COSTS.md#switching-media)**. [CI on 8f142360](https://github.com/YuLab-SMU/Rho/actions/runs/51329942797) passed on Windows. Linux Chrome lost an image during navigation. Plugins `042fa14` keeps the address valid until the browser finishes reading the image. The rapid switch passed on macOS and Linux.
 
 - **[Read and write costs](records/FOUNDATION-COSTS.md#cost-on-the-development-mac)**. Long history used 200,527 browser bytes and 527,176 WAL bytes for the same reply. Sixty reads needed 41 requests and no request-thread file syncs. The longest document read during a cold graph build was 11 ms. [Record access](records/FOUNDATION-COSTS.md#waiting-for-a-writer) allows ordinary reads to proceed during an unrelated staged edit. Acknowledgements and artifact registration retain their write checks.
 

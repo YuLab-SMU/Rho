@@ -4,8 +4,9 @@
 
 On 2026-12-23 the [0.5.34 build](https://github.com/YuLab-SMU/Rho/actions/runs/51308653164)
 passed all 14 selected jobs and the [release](https://github.com/YuLab-SMU/Rho/actions/runs/51319312789)
-shipped the SQLite layout. The checks below used subsequent source with
-the same Core and Plugins. We did not publish a new package.
+shipped the SQLite layout. The observation and storage checks used
+subsequent application source with the same Core and Plugins. The media
+check below changed the Plugins selection. We did not publish a new package.
 
 ### What Chrome showed
 
@@ -102,8 +103,8 @@ interface in use was loopback.
   independently remains unsafe.
 - The [Windows test](../../test/storage-production.test.mjs) uses a
   separate PowerShell process to deny file sharing, then releases the
-  handle and checks the original database, marker and draft. It runs
-  on Windows only.
+  handle and checks the original database, marker and draft. It passed
+  in the [Windows job](https://github.com/YuLab-SMU/Rho/actions/runs/51329942797/job/158574354848).
 
 The [upgrade replay](../../scripts/ci/upgrade-replay.mjs) and
 [evidence check](../../scripts/ci/upgrade-evidence.mjs) used installed
@@ -114,6 +115,22 @@ check for a 0.5.32 source. Only 0.5.33 tests refusal of the new format.
 The original writer reads the legacy export. We checked rollback before
 new changes, stale evidence, draft undo, checkpoint recovery and one
 execution of each retained cell.
+
+### Switching media
+
+The [Linux job](https://github.com/YuLab-SMU/Rho/actions/runs/51329942797/job/158574354829)
+on `8f142360` failed the zero-error check when navigating from a PNG to
+a PDF. A local trace showed a second PNG request when the previous tab
+briefly reopened. Chrome was still loading the detached image when the
+component revoked its URL. The earlier fix only retired the DOM element.
+
+The [browser regression](../../test/answer-readability.test.mjs) returns
+to Overview as soon as the figure appears. Chrome on macOS and Chromium
+on Linux both caught early release. Plugins `042fa14` waits for pending
+image decoding to finish or fail. Both runs then released the URL,
+downloaded the original PDF bytes and reported no console errors.
+The component tests also checked cancellation, an unused URL and an
+already loaded image.
 
 ## SQLite projects in 0.5.34
 
