@@ -8,7 +8,7 @@ import {
   confined,
   digest,
   requireThat,
-  stateDirectory
+  fileMetadata
 } from '@rho-workspace/plugin-contracts';
 import type { Resource } from '@rho-workspace/plugin-contracts';
 export const evidenceExportLimits = {
@@ -56,7 +56,7 @@ export class EvidenceExporter {
   constructor(
     private root: string,
     private sources: Sources,
-    limits: Partial<typeof evidenceExportLimits> = {}
+    limits: Partial<typeof evidenceExportLimits> = {}, private metadata = fileMetadata
   ) {
     this.limits = { ...evidenceExportLimits, ...limits };
     for (const [key, value] of Object.entries(this.limits))
@@ -203,17 +203,9 @@ export class EvidenceExporter {
       'invalid',
       'Invalid export identity.'
     );
-    const directory = await stateDirectory(
-        this.root,
-        '.rho/rho/evidence-exports'
-      ),
+    const directory = await this.metadata.directory(this.root, 'evidence-exports'),
       receiptPath = path.join(directory, input.exportId + '.json');
-    const original = await fs
-      .readFile(receiptPath, 'utf8')
-      .then(JSON.parse, (e: any) => {
-        if (e.code === 'ENOENT') return null;
-        throw e;
-      });
+    const original = await this.metadata.readJson<any>(receiptPath, null);
     const requestDigest = digest(canonical(input));
     if (original) {
       requireThat(
@@ -245,7 +237,7 @@ export class EvidenceExporter {
         manifestDigest: original.manifestDigest,
         gaps: manifest.selection.gaps
       };
-      await atomicJson(receiptPath, { ...original, state: 'complete', result });
+      await this.metadata.atomicJson(receiptPath, { ...original, state: 'complete', result });
       return result;
     }
     const selection = await this.preview(input.annotationId);
@@ -256,7 +248,7 @@ export class EvidenceExporter {
     );
     const destination = 'exports/' + input.exportId,
       target = await confined(this.root, destination, true);
-    await atomicJson(receiptPath, {
+    await this.metadata.atomicJson(receiptPath, {
       requestDigest,
       destination,
       selectionDigest: selection.digest,
@@ -340,7 +332,7 @@ export class EvidenceExporter {
       'limit',
       'Package including its manifest exceeds 512 MiB.'
     );
-    await atomicJson(receiptPath, {
+    await this.metadata.atomicJson(receiptPath, {
       requestDigest,
       destination,
       selectionDigest: selection.digest,
@@ -355,7 +347,7 @@ export class EvidenceExporter {
       manifestDigest: digest(manifestBytes),
       gaps: exportedSelection.gaps
     };
-    await atomicJson(receiptPath, {
+    await this.metadata.atomicJson(receiptPath, {
       requestDigest,
       destination,
       selectionDigest: selection.digest,

@@ -1,3 +1,4 @@
+import { fileMetadata, type MetadataFiles } from '@rho-workspace/plugin-contracts';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import { watch, type FSWatcher } from 'node:fs';
@@ -83,6 +84,9 @@ export type GraphProjectRef = PathScope & {
 };
 
 export interface LiveProjectPorts {
+  metadata?: MetadataFiles;
+  consoleMetadata?: MetadataFiles;
+  claims?: import('./claims-ledger.js').ClaimRecords;
   currentEpoch?: () => boolean;
   lease?: string;
   agentEnabled?: boolean;
@@ -166,15 +170,15 @@ async function readJsonSafe<T>(filePath: string, fallback: T): Promise<T> {
 
 // Pure cold disk inspection of `.rho/rho/operations/*.json` without waking or contacting any Core Host.
 // Surfaces unconfirmed or `unknown` managed operations in `<rho_work_state_digest>` and `overview`.
-export async function readColdManagedOperations(projectRoot: string, issues?: string[]): Promise<PendingManagedOperation[]> {
+export async function readColdManagedOperations(projectRoot: string, issues?: string[], metadata = fileMetadata): Promise<PendingManagedOperation[]> {
   const warn = () => {
     const message = 'Some operation records could not be read.';
     if (issues && !issues.includes(message)) issues.push(message);
   };
   let opsDir: string, names: string[];
   try {
-    opsDir = await confined(projectRoot, '.rho/rho/operations', true);
-    names = (await fs.readdir(opsDir)).filter(n => /^[a-f0-9]{64}\.json$/.test(n)).sort();
+    opsDir = await confined(projectRoot, metadata.rho + '/operations', true);
+    names = (await metadata.names(opsDir)).filter(n => /^[a-f0-9]{64}\.json$/.test(n)).sort();
   } catch (error: any) {
     if (error.code !== 'ENOENT') warn();
     return [];
@@ -182,7 +186,7 @@ export async function readColdManagedOperations(projectRoot: string, issues?: st
   if (!names.length) return [];
   const pending: PendingManagedOperation[] = [];
   for (const name of names) {
-    const op = await confined(opsDir, name).then(file => readJsonSafe<any>(file, null), () => null);
+    const op = await confined(projectRoot, metadata.rho + '/operations/' + name, true).then(file => metadata.readJson<any>(file, null)).catch(() => null);
     if (!op || typeof op.operationId !== 'string') { warn(); continue; }
     const confirmedTerminal = ['completed', 'failed'].includes(op.execution)
       || Boolean(op.native?.terminal)
@@ -452,8 +456,8 @@ export async function walkProjectFiles(project: PathScope, listings?: Map<string
   return { files: results, filesTruncated, truncatedDirs };
 }
 
-async function statColdRhoConversations(projectRoot: string): Promise<{ names: string[]; sig: string }> {
-  const convDir = path.join(projectRoot, '.rho', 'rho', 'conversations');
+async function statColdRhoConversations(projectRoot: string, directory = '.rho/rho'): Promise<{ names: string[]; sig: string }> {
+  const convDir = path.join(projectRoot, directory, 'conversations');
   let names: string[];
   try {
     names = (await fs.readdir(convDir)).filter(n => n.startsWith('c-') && n.endsWith('.json')).sort();
@@ -468,8 +472,8 @@ async function statColdRhoConversations(projectRoot: string): Promise<{ names: s
   return { names, sig: parts.join('|') };
 }
 
-async function readColdRhoConversations(projectRoot: string, names?: string[]): Promise<GraphConversation[]> {
-  const convDir = path.join(projectRoot, '.rho', 'rho', 'conversations');
+async function readColdRhoConversations(projectRoot: string, names?: string[], directory = '.rho/rho'): Promise<GraphConversation[]> {
+  const convDir = path.join(projectRoot, directory, 'conversations');
   let convNames = names;
   if (!convNames) {
     try {
@@ -508,16 +512,16 @@ export class WorkLayersService {
     this.nativeSources = options.nativeSources ?? {};
   }
 
-  private getEntry(projectId: string, projectRoot: string): ProjectCacheEntry {
+  private getEntry(projectId: string, projectRoot: string, directory = '.rho/rho'): ProjectCacheEntry {
     let entry = this.entries.get(projectId);
-    if (entry && entry.ledger.filePath !== path.join(projectRoot, '.rho', 'rho', 'claims-ledger.json')) {
+    if (entry && entry.ledger.filePath !== path.join(projectRoot, directory, 'claims-ledger.json')) {
       this.closeProject(projectId);
       entry = undefined;
     }
     if (!entry) {
       entry = {
         store: new WorkGraphSqliteStore(projectRoot),
-        ledger: new ClaimsLedgerStore(projectRoot, this.options.ledgerLimits),
+        ledger: new ClaimsLedgerStore(projectRoot, this.options.ledgerLimits, directory),
         listings: new Map(),
         watch: new ProjectWatch(projectId, this.options),
         fileHashCache: new Map(),
@@ -598,7 +602,7 @@ export class WorkLayersService {
     canPublish: boolean,
   ): Promise<{ hot: HotWorkGraph; projection: ProjectGraphProjection; store: WorkGraphSqliteStore; l2Hit: boolean }> {
     const nowMs = Date.now();
-    const entry = this.getEntry(project.id, project.root);
+    const entry = this.getEntry(project.id, project.root, ports.metadata?.rho);
     const store = entry.store;
 
     // 1. Read Rho-owned conversations (live in-memory or stat-cached cold JSON)
@@ -606,11 +610,11 @@ export class WorkLayersService {
     if (ports.readConversations) {
       ownedConvs = await ports.readConversations();
     } else {
-      const { names, sig } = await statColdRhoConversations(project.root);
+      const { names, sig } = await statColdRhoConversations(project.root, ports.metadata?.rho);
       if (sig === entry.coldConvStatSig && (sig === '' || entry.coldConvs.length > 0)) {
         ownedConvs = entry.coldConvs;
       } else {
-        ownedConvs = await readColdRhoConversations(project.root, names);
+        ownedConvs = await readColdRhoConversations(project.root, names, ports.metadata?.rho);
         entry.coldConvStatSig = sig;
         entry.coldConvs = ownedConvs;
       }
@@ -754,7 +758,7 @@ export class WorkLayersService {
 
     // 3. Read project files, notes buffer/file, kernel cells, and terminal commands
     const current = () => this.entries.get(project.id) === entry && (ports.currentEpoch?.() ?? true);
-    const snapshot = () => entry.ledger.snapshot(limit => store.legacyClaims(limit));
+    const snapshot = () => entry.ledger.snapshot(limit => store.legacyClaims(limit), ports.claims);
     const ledger = snapshot();
     const sameLedger = () => current() && snapshot().token === ledger.token;
     const paths = project.sources?.length ? new ProjectPaths(project.root, project.sources.map(s => ({ id: s.id, root: s.root, name: s.id }))) : undefined;
@@ -784,7 +788,7 @@ export class WorkLayersService {
     const openNotes = ports.readOpenNotes
       ? await ports.readOpenNotes()
       : await readOpenAnnotationSummaries(project.root);
-    const pendingOperations = await readColdManagedOperations(project.root, observationIssues);
+    const pendingOperations = await readColdManagedOperations(project.root, observationIssues, ports.metadata);
 
     // Check fast L2 fingerprint before rebuilding graphology + MiniSearch!
     const cursorSig = store.listCursors().map(c => `${c.sourceKey}:${c.inode}:${c.byteOffset}`).sort().join('|');
@@ -1156,7 +1160,7 @@ export class WorkLayersService {
         return !!bytes && createHash('sha256').update(bytes).digest('hex') === expected;
       });
       if (!stable.every(Boolean) || !await unchanged() ||
-          !ports.readConversations && (await statColdRhoConversations(project.root)).sig !== entry.coldConvStatSig) {
+          !ports.readConversations && (await statColdRhoConversations(project.root, ports.metadata?.rho)).sig !== entry.coldConvStatSig) {
         this.invalidate(project.id);
         if (retries <= 0 || !current()) throw new Fault('conflict', 'Inputs changed during graph computation. Read again.');
         return this.syncOnce(project, ports, retries - 1, canPublish);
@@ -1242,7 +1246,7 @@ export class WorkLayersService {
       if (target && projection.files.some(f => f.path === target)) {
         const { executionSupport, executionLimits } = await import('./execution.js');
         const execution = await executionSupport(project, target, new Set(projection.files.map(f => f.path)),
-          { ...executionLimits, ...ports.execution });
+          { ...executionLimits, ...ports.execution }, ports.metadata);
         return { ...result, execution };
       }
     }

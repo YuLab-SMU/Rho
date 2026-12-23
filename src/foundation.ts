@@ -654,7 +654,7 @@ export async function doctorFoundation(paths = foundationPaths(), options: { sca
   }
   if (secretFiles.length) checks.push(check('secrets', secretFiles.some(item => item.state === 'fail') ? 'fail' : 'ok', `${secretFiles.length} secret-file input(s) were checked.`, secretFiles.some(item => item.state === 'fail') ? 'Use a 0600 secret file and do not put its value on the command line.' : undefined, secretFiles));
   const temp = await temporaryReport(paths);
-  const tempState = temp.entries > defaultFoundationBudgets.tempMaxEntries || temp.bytes > defaultFoundationBudgets.tempMaxBytes ? 'fail' : temp.entries > 0 ? 'warn' : 'ok';
+  const tempState = temp.entries >= defaultFoundationBudgets.tempMaxEntries || temp.bytes >= defaultFoundationBudgets.tempMaxBytes ? 'fail' : temp.entries > 0 || temp.external.length > 0 ? 'warn' : 'ok';
   const doctorSampleLimit = 100;
   const tempDetail = {
     ...temp,
@@ -813,10 +813,13 @@ export async function refreshInstalledRhoSkills(paths = foundationPaths(), optio
 const processAlive = (pid: number) => { try { process.kill(pid, 0); if (process.platform === 'linux') { const stat = readFileSync(`/proc/${pid}/stat`, 'utf8'); if (/\)\s+Z(?:\s|$)/.test(stat)) return false; } return true; } catch (error) { return (error as NodeJS.ErrnoException).code === 'EPERM'; } };
 
 export async function temporaryDirectory(paths: FoundationPaths, operation: string, owner: string, ttlMs = defaultFoundationBudgets.tempTtlMs) {
-  const current = await temporaryReport(paths);
+  // The shared temporary folder contains unrelated directories with the
+  // same prefix. Only the registry managed by this installation consumes
+  // its allocation budget. Doctor still reports external candidates.
+  const current = await registeredTemporary(paths);
   if (current.entries >= defaultFoundationBudgets.tempMaxEntries || current.bytes >= defaultFoundationBudgets.tempMaxBytes) {
     await pruneTemporary(paths);
-    const afterPrune = await temporaryReport(paths);
+    const afterPrune = await registeredTemporary(paths);
     if (afterPrune.entries >= defaultFoundationBudgets.tempMaxEntries || afterPrune.bytes >= defaultFoundationBudgets.tempMaxBytes)
       throw Object.assign(new Error(`Rho temporary-resource budget is full (${afterPrune.entries} entries, ${afterPrune.bytes} bytes). Existing output was retained; run rho cache prune or remove a pinned item.`), { kind: 'limit', limit: 'temporary' });
   }
@@ -843,18 +846,24 @@ export async function createTemporaryHome(paths: FoundationPaths, operation: str
   return { directory, home, copied, skipped };
 }
 
-export async function temporaryReport(paths: FoundationPaths) {
+async function registeredTemporary(paths: FoundationPaths) {
   const root = path.join(paths.cache, 'temporary');
   const entries = await walk(root, { maxEntries: defaultFoundationBudgets.doctorMaxEntries, maxDepth: 3, maxMs: defaultFoundationBudgets.doctorMaxMs, startedAt: Date.now() });
+  return { path: root, entries: entries.filter(entry => entry.kind === 'directory').length,
+    bytes: entries.reduce((sum, entry) => sum + entry.bytes, 0), files: entries };
+}
+
+export async function temporaryReport(paths: FoundationPaths) {
+  const registered = await registeredTemporary(paths);
   const systemTemp = process.env.TMPDIR ?? process.env.TMP ?? process.env.TEMP ?? os.tmpdir();
-  const external = [] as typeof entries;
+  const external = [] as typeof registered.files;
   const externalNames = (await fs.readdir(systemTemp, { withFileTypes: true }).catch(() => [])).filter(entry => entry.name.startsWith('rho-'));
   const externalTruncated = externalNames.length > defaultFoundationBudgets.doctorMaxEntries;
   for (const name of externalNames.slice(0, defaultFoundationBudgets.doctorMaxEntries)) {
     const stat = await fs.lstat(path.join(systemTemp, name.name)).catch(() => null);
     if (stat) external.push({ path: path.join(systemTemp, name.name), kind: name.isDirectory() ? 'directory' : 'file', bytes: name.isFile() ? stat.size : 0, mtimeMs: stat.mtimeMs });
   }
-  return { path: root, entries: entries.filter(entry => entry.kind === 'directory').length + external.filter(entry => entry.kind === 'directory').length, bytes: entries.reduce((sum, entry) => sum + entry.bytes, 0) + external.reduce((sum, entry) => sum + entry.bytes, 0), files: entries, external, ...(externalTruncated ? { externalTruncated: true } : {}) };
+  return { ...registered, external, ...(externalTruncated ? { externalTruncated: true } : {}) };
 }
 
 export async function cacheReport(paths: FoundationPaths) {

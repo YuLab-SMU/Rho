@@ -8,5 +8,5 @@ export const session = {
   'session.grant': { handler: 'sessionGrant', stage: 'project', agent: 'never', local: false, paired: false, operator: true,
     queue: 'project', effect: 'metadata', activity: true, events: ['activity.changed'] },
   'session.instructions': { handler: 'sessionInstructions', stage: 'project', agent: 'never', local: true, paired: false, operator: true,
-    queue: 'project', effect: 'read', activity: true, events: [] },
+    queue: 'project', records: 'observe', effect: 'read', activity: true, events: [] },
 } as const;

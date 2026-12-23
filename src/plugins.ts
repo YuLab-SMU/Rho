@@ -1,6 +1,6 @@
+import { ownerMetadata } from './storage/metadata.js';
 import { projectCatalog } from './artifact-bindings.js';
 import * as fs from 'node:fs/promises';
-import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { confined, readJson, requireThat, type PluginDescriptor, type Resource } from '@rho-workspace/plugin-contracts';
 import type { Documents, documentLimits } from '@rho-workspace/plugin-documents';
@@ -215,22 +215,24 @@ export class Plugins {
 }
 export class ProjectPlugins {
   documents?: Documents; files?: Files; tables?: Tables; charts?: Charts; media?: Media; objects?: Objects; agent?: AgentContext; annotations?: Annotations;
+  metadata(owner: string) { return ownerMetadata(this.root, this.assembly.records.get(this.projectId), owner); }
   constructor(public assembly: Plugins, public root: string, public projectId: string) {
     const c = assembly.config;
     const documents = assembly.optional('documents'), files = assembly.optional('files'), tables = assembly.optional('tables'), charts = assembly.optional('charts'), media = assembly.optional('media'), r = assembly.optional('r'), agent = assembly.optional('agent'), annotations = assembly.optional('annotations');
     const sources = assembly.sourceFolders.get(projectId), paths = sources?.length && files ? new files.ProjectPaths(root, sources) : undefined;
-    if (documents) this.documents = new documents.Documents(root, { maxBufferBytes: 4 * 1024 * 1024, ...c.documents }, paths);
+    if (documents) this.documents = new documents.Documents(root, { maxBufferBytes: 4 * 1024 * 1024, ...c.documents }, paths, this.metadata('documents'));
     if (files) {
       const validators: DeclarationValidator[] = [tables?.declarationValidator, media?.declarationValidator, r?.declarationValidator].filter((v): v is DeclarationValidator => !!v);
       this.files = new files.Files(root, projectId, only(files.fileLimits, c.resources), validators, paths,
-        (rows, issues) => projectCatalog(root, projectId, rows, c, issues), assembly.pageVerifier ??= new files.PageVerifier());
+        (rows, issues) => projectCatalog(root, projectId, rows, c, issues, this.metadata('rho')),
+        assembly.pageVerifier ??= new files.PageVerifier(), this.metadata('files'));
     }
     if (tables && this.files) this.tables = new tables.Tables(this.files, only(tables.tableLimits, c.resources));
     if (charts && this.tables) this.charts = new charts.Charts(this.tables, only(charts.chartLimits, c.resources));
     if (media && this.files) this.media = new media.Media(this.files);
     if (r && this.files) this.objects = new r.Objects(this.files);
-    if (annotations) this.annotations = new annotations.Annotations(root, this, c.annotations);
-    if (agent) this.agent = new agent.AgentContext(root, projectId, this, only(agent.agentLimits, c), assembly.records.get(projectId)?.activity);
+    if (annotations) this.annotations = new annotations.Annotations(root, this, c.annotations, this.metadata('annotations'));
+    if (agent) this.agent = new agent.AgentContext(root, projectId, this, only(agent.agentLimits, c), assembly.records.get(projectId)?.activity, this.metadata('agent'));
   }
   need<K extends 'documents' | 'files' | 'tables' | 'charts' | 'media' | 'objects' | 'agent' | 'annotations'>(id: K): NonNullable<ProjectPlugins[K]> {
     const owner = this[id];
@@ -247,25 +249,25 @@ export class ProjectPlugins {
     if (this.documents) return this.documents.list();
     const dir = await confined(this.root, '.rho/plugins/documents', true);
     let names: string[];
-    try { names = (await fs.readdir(dir)).filter(n => /^[a-f0-9]{64}\.json$/.test(n)); }
+    try { names = (await this.metadata('documents').names(dir)).filter(n => /^[a-f0-9]{64}\.json$/.test(n)); }
     catch (e: any) { if (e.code === 'ENOENT') return []; throw e; }
     const maximum = this.assembly.config.maxRetainedMetadataBytes ?? 32 * 1024 * 1024;
     const maxDocuments = this.assembly.config.documents?.maxDocuments ?? 64;
     requireThat(names.length <= maxDocuments, 'limit', 'Retained document metadata exceeds the observation limit.', { limit: 'maxDocuments', maximum: maxDocuments });
     let total = 0;
     return Promise.all(names.map(async n => {
-      const file = await confined(this.root, '.rho/plugins/documents/' + n);
-      total += (await fs.stat(file)).size;
+      const file = await confined(this.root, '.rho/plugins/documents/' + n, true);
+      total += (await this.metadata('documents').stat(file)).size;
       requireThat(total <= maximum, 'limit', 'Retained document metadata is too large; owner records are preserved.', { limit: 'maxRetainedMetadataBytes', maximum });
-      return readJson<any>(file);
+      return this.metadata('documents').readJson<any>(file);
     }));
   }
   async retainedAnnotations() {
     if (this.annotations) return this.annotations.list();
     const file = await confined(this.root, '.rho/plugins/annotations/state.json', true);
-    try { requireThat((await fs.stat(file)).size <= (this.assembly.config.annotations?.maxAnnotationBytes ?? 32 * 1024 * 1024), 'limit', 'Retained annotation metadata exceeds the byte budget.'); }
+    try { requireThat((await this.metadata('annotations').stat(file)).size <= (this.assembly.config.annotations?.maxAnnotationBytes ?? 32 * 1024 * 1024), 'limit', 'Retained annotation metadata exceeds the byte budget.'); }
     catch (e: any) { if (e.code === 'ENOENT') return []; throw e; }
-    return (await readJson<any[]>(file)).map(thread => ({ ...thread, sourceStatus: { state: 'owner-unavailable', snapshot: 'retained' } }));
+    return (await this.metadata('annotations').readJson<any[]>(file)).map(thread => ({ ...thread, sourceStatus: { state: 'owner-unavailable', snapshot: 'retained' } }));
   }
   async retainedResources(issues?: string[]): Promise<Resource[]> {
     if (this.files && issues) {
@@ -278,11 +280,11 @@ export class ProjectPlugins {
     if (this.files) return this.files.list();
     const maximum = this.assembly.config.maxRetainedMetadataBytes ?? 32 * 1024 * 1024;
     const file = await confined(this.root, '.rho/plugins/resources.json', true);
-    try { requireThat((await fs.stat(file)).size <= maximum, 'limit', 'Retained resource metadata is too large.', { limit: 'maxRetainedMetadataBytes', maximum }); }
-    catch (e: any) { if (e.code === 'ENOENT') return projectCatalog(this.root, this.projectId, [], this.assembly.config, issues); throw e; }
-    const resources = await readJson<Resource[]>(file);
+    try { requireThat((await this.metadata('files').stat(file)).size <= maximum, 'limit', 'Retained resource metadata is too large.', { limit: 'maxRetainedMetadataBytes', maximum }); }
+    catch (e: any) { if (e.code === 'ENOENT') return projectCatalog(this.root, this.projectId, [], this.assembly.config, issues, this.metadata('rho')); throw e; }
+    const resources = await this.metadata('files').readJson<Resource[]>(file);
     const maximumResources = this.assembly.config.resources?.maxResources ?? 1024;
     requireThat(resources.length <= maximumResources, 'limit', 'Retained resource metadata exceeds the observation count limit.', { limit: 'maxResources', maximum: maximumResources });
-    return projectCatalog(this.root, this.projectId, resources, this.assembly.config, issues);
+    return projectCatalog(this.root, this.projectId, resources, this.assembly.config, issues, this.metadata('rho'));
   }
 }

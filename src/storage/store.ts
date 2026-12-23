@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import type { DatabaseSync } from 'node:sqlite';
-import { Fault, canonical, digest, requireThat, type ProjectRecords, type StoredRecord, type StoreResult } from '@rho-workspace/plugin-contracts';
+import { Fault, canonical, confined, digest, requireThat, type ProjectRecords, type StoredRecord, type StoreResult } from '@rho-workspace/plugin-contracts';
 import { operationRule } from '../operations/definitions.js';
 import { reader, requireWal, recovery, storeLimits, type StoreLimits, type WriterJob } from './policy.js';
 
@@ -23,6 +23,7 @@ export class ProjectStore {
   private readonly limits;
   private dirty: string;
   warning?: string;
+  get format() { return this.options.format; }
   private constructor(private options: Options) {
     this.limits = { ...storeLimits, ...options.limits };
     this.dirty = options.file + '.open';
@@ -35,6 +36,18 @@ export class ProjectStore {
     const instance = new ProjectStore(options);
     await instance.start();
     return instance;
+  }
+  // Compute workers hold only a short-lived query-only connection. Never
+  // start a writer, recover a runtime or create a missing store on a read.
+  static async observe(root: string, format: number) {
+    const file = await confined(root, '.rho/db/records.sqlite');
+    for (const suffix of ['', '-wal', '-shm', '-journal']) {
+      const stat = await fs.lstat(file + suffix).catch(e => { if (!suffix || e.code !== 'ENOENT') throw e; });
+      requireThat(!stat || stat.isFile() && stat.nlink === 1, 'scope', recovery);
+    }
+    const view = new ProjectStore({ file, format, nonce: '' });
+    view.db = reader(file, format);
+    return view;
   }
   private async start() {
     const { file, format, create, nonce, stopAt } = this.options;
@@ -87,6 +100,7 @@ export class ProjectStore {
     } catch (e) { this.db?.close(); await worker.terminate(); throw e; }
   }
   private async run<T>(job: WriterJob): Promise<T> {
+    requireThat(this.worker, 'scope', 'The record view is read-only.');
     requireThat(!this.closed, 'unavailable', 'Reopen the project store.');
     requireThat(job.op === 'close' || this.pending.size < this.limits.pending, 'limit',
       'The project writer queue is full. Pending changes will complete.', { limit: 'pending' });
@@ -125,6 +139,10 @@ export class ProjectStore {
     this.used += bytes;
     return structuredClone(row);
   }
+  ids(owner: string, kind: string) {
+    return this.db.prepare('SELECT id FROM record WHERE owner=? AND kind=? ORDER BY seq')
+      .all(owner, kind).map(row => String(row.id));
+  }
   owner(owner: string): ProjectRecords {
     requireThat(/^[a-z][a-z0-9-]{0,63}$/.test(owner), 'invalid', 'Expected a registered record owner.');
     return {
@@ -139,6 +157,17 @@ export class ProjectStore {
       },
       commit: batch => this.run<StoreResult>({ op: 'commit', owner, batch }),
     };
+  }
+  // The application, never a plugin, combines scoped changes and the
+  // corresponding invalidations into one durable writer job.
+  publishMetadata(updates: { owner: string; name: string; expected: number | null; body: unknown }[],
+      events: { type: string; subject: string; principal?: string }[]) {
+    requireThat(this.options.format === 4, 'invalid', 'Expected metadata records.');
+    return this.run<StoreResult>({
+      op: 'commit', owner: 'rho',
+      metadata: updates.map(({ owner, name, expected, body }) => ({ owner, change: { kind: 'metadata', id: name, expected, body } })),
+      batch: { changes: [], events },
+    });
   }
   // A restore can touch multiple metadata owners. The service supplies
   // all versions captured before staging files. Plugins have no such port.
@@ -186,7 +215,7 @@ export class ProjectStore {
   async close() {
     if (this.db?.isOpen) this.db.close();
     this.cache.clear();
-    if (this.closed) return;
+    if (this.closed || !this.worker) return;
     const ended = new Promise<void>(resolve => this.worker.once('exit', () => resolve()));
     const closing = this.run<void>({ op: 'close' });
     this.closed = true;

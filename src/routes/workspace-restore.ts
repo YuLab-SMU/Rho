@@ -1,3 +1,4 @@
+import { metadata, storesMetadata } from '../storage/metadata.js';
 import { requireThat } from '@rho-workspace/plugin-contracts';
 import type { Principal, Project } from '../state.js';
 import type { PreparedRestore, Workspace } from '../workspace.js';
@@ -123,7 +124,7 @@ export async function handleWorkspaceRestore(ctx: WorkspaceRestoreContext, b: an
           s => s.connected || (Number.isFinite(Date.parse(s.heartbeatAt)) && nowMs - Date.parse(s.heartbeatAt) < Math.max(quiescentWindowMs, 15_000)),
         );
         const livingOrphans = await conversations.livingOrphans(p).catch(() => []);
-        const pendingManagedOps = await readColdManagedOperations(p.root).catch(() => []);
+        const pendingManagedOps = await readColdManagedOperations(p.root, undefined, metadata(p));
 
         if (heldExternalSessions.length || connectedExternalAcp.length || livingOrphans.length || pendingManagedOps.length) {
           const parts: string[] = [];
@@ -186,7 +187,7 @@ export async function handleWorkspaceRestore(ctx: WorkspaceRestoreContext, b: an
         const dirty = await workspace.inspectDirtyDocuments(prepared.workspace.documents ?? []);
         if (dirty.blockers.length) {
           requireThat(b.dirtyDocumentsPolicy === 'stash-and-reset', 'conflict',
-            `Workspace restore refused while ${dirty.blockers.length} document(s) have unsaved changes or unacknowledged disk divergence (${dirty.blockers.map(d => d.path).join(', ')}). Save or reconcile them first, or retry with dirtyDocumentsPolicy: "stash-and-reset" to preserve a backup under .rho/rho/pre-restore/ before restoring.`,
+            `Workspace restore refused while ${dirty.blockers.length} document(s) have unsaved changes or unacknowledged disk divergence (${dirty.blockers.map(d => d.path).join(', ')}). Save or reconcile them first, or retry with dirtyDocumentsPolicy: "stash-and-reset" to preserve a backup under ${metadata(p).rho}/pre-restore/ before restoring.`,
             {
               reason: 'dirty_documents_present',
               action: 'dirtyDocumentsPolicy',
@@ -298,6 +299,7 @@ export async function handleWorkspaceRestore(ctx: WorkspaceRestoreContext, b: an
             // Quarantine pre-restore checkpoint files under `.rho/rho/pre-restore/<restoreId>/` and discard active slots.
             if (checkpointScopes.size > 0) {
               const stashed = await stashPreRestoreArtifacts(p.root, restoreId, {
+                directory: metadata(p).rho,
                 archiveSource: b.source,
                 workspaceEpoch: nextEpoch,
                 dirtyDocuments: dirty.records,
@@ -336,6 +338,7 @@ export async function handleWorkspaceRestore(ctx: WorkspaceRestoreContext, b: an
         if (dirty.records.length) {
           if (!preRestoreBackup) {
             const stashed = await stashPreRestoreArtifacts(p.root, restoreId, {
+              directory: metadata(p).rho,
               archiveSource: b.source,
               workspaceEpoch: nextEpoch,
               dirtyDocuments: dirty.records,
@@ -370,7 +373,7 @@ export async function handleWorkspaceRestore(ctx: WorkspaceRestoreContext, b: an
     tornRestores.delete(p.id);
     workGraph.invalidate(p.id);
     visualLens?.clearProject(p.id);
-    await emit(p, 'workspace.restored', p.id);
+    if (!storesMetadata(p)) await emit(p, 'workspace.restored', p.id);
     return result;
   } finally {
     await releaseRestoreLock();

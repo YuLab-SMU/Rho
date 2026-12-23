@@ -39,6 +39,9 @@ export interface OperationRule extends Pick<OperationDeclaration, 'effect'> {
   paired: boolean;
   operator: boolean;
   queue: 'service' | 'project' | 'owner' | 'compute' | 'direct';
+  // Only for the metadata layout. Observations never reconcile or record
+  // acknowledgements. Batched handlers have no intervening external effects.
+  records?: 'observe' | 'batch';
   activity: boolean;
   events: readonly string[];
 }
@@ -85,6 +88,9 @@ export function checkDefinitions(methods: string[], events: readonly string[]) {
   for (const name of methods) {
     const rule = operationRule(name);
     if (!rule) throw Error('Missing operation definition for ' + name);
+    if (rule.records === 'observe' && (rule.effect !== 'read' || rule.events.length || rule.queue !== 'project'))
+      throw Error('Unsafe concurrent observation ' + name);
+    if (rule.records === 'batch' && rule.queue !== 'project') throw Error('Expected a project handler for ' + name);
     for (const event of rule.events) if (!events.includes(event)) throw Error('Unknown event ' + event + ' on ' + name);
   }
   for (const name of Object.keys(operationRules)) if (!methods.includes(name)) throw Error('Unknown operation definition for ' + name);

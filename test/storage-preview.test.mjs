@@ -7,6 +7,8 @@ import { canonical, digest } from '@rho-workspace/plugin-contracts';
 import { KernelHost } from '@rho-workspace/plugin-kernel';
 import { checkProjectFormat } from '../dist/project-format.js';
 import { createSandbox, plan, upgrade, openRecords, inspectRecords, exportLegacy, rollback } from '../dist/storage/preview.js';
+import { ProjectStore } from '../dist/storage/store.js';
+import { ownerMetadata } from '../dist/storage/metadata.js';
 import { OperationRecords } from '../dist/storage/operations.js';
 import { Requests } from '../dist/requests.js';
 
@@ -30,6 +32,53 @@ async function setup(t) {
   await put('rho/workspace.json', { preserve: true });
   return lab;
 }
+test('opening a rehearsal rejects missing files and competing legacy activity', async t => {
+  const lab = await setup(t);
+  await upgrade(lab, 2);
+  const state = path.join(lab.root, '.rho/db/state');
+  await fs.rename(state, state + '-saved');
+  await assert.rejects(openRecords(lab), { kind: 'storage' });
+  await assert.rejects(fs.stat(state), { code: 'ENOENT' });
+
+  const first = await setup(t);
+  await upgrade(first, 1);
+  await fs.writeFile(path.join(first.root, '.rho/rho/activity.json'), '[]');
+  await assert.rejects(openRecords(first), { kind: 'conflict' });
+});
+
+test('unmigrated state changes prevent rollback even when the store version is unchanged', async t => {
+  const lab = await setup(t);
+  await upgrade(lab, 4);
+  const dir = path.join(lab.root, '.rho/db');
+  await fs.writeFile(path.join(dir, 'state/workspace.json'), '{"change":2}');
+  await assert.rejects(rollback(lab), { kind: 'conflict' });
+  await assert.rejects(fs.stat(path.join(dir, 'rollback.json')), { code: 'ENOENT' });
+  const exported = await exportLegacy(lab);
+  cleanup(t, exported);
+  assert.equal(await fs.readFile(path.join(exported, '.rho/rho/workspace.json'), 'utf8'), '{"change":2}');
+  assert.equal(await fs.readFile(path.join(dir, 'original/rho/workspace.json'), 'utf8'), '{"preserve":true}');
+});
+
+test('owner boundaries and the compute reader reject writes outside their scope', async t => {
+  const lab = await setup(t);
+  await upgrade(lab, 4);
+  const session = await openRecords(lab);
+  try {
+    const files = ownerMetadata(lab.root, session.layout, 'documents');
+    const file = path.join(lab.root, '.rho/db/state/task-map.json');
+    await assert.rejects(files.readJson(file), { kind: 'scope' });
+    await assert.rejects(files.atomicJson(file, { id: 'changed' }), { kind: 'scope' });
+    const view = await ProjectStore.observe(lab.root, 4);
+    try {
+      const rho = view.owner('rho');
+      const row = rho.read('metadata', 'rho/task-map.json');
+      assert.equal(row.body.id, 'original');
+      await assert.rejects(rho.commit({ changes: [{ ...row, expected: row.version, body: null }] }), { kind: 'scope' });
+    } finally { await view.close(); }
+    assert.deepEqual(session.layout.value('rho/task-map.json'), { id: 'original' });
+  } finally { await session.close(); }
+});
+
 for (const point of ['planned', 'loaded', 'verified', 'published', 'moved', 'marker']) {
   test('resume interrupted migration after ' + point + ' and restore exact originals', async t => {
     const lab = await setup(t);

@@ -1,3 +1,4 @@
+import { metadata } from '../storage/metadata.js';
 import { mergeText, span, type DocumentState } from '@rho-workspace/plugin-documents';
 import { canonical, digest, Fault, requireThat } from '@rho-workspace/plugin-contracts';
 import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
@@ -145,8 +146,8 @@ export async function handleNotesAppend(ctx: NotesAppendContext, b: any) {
   }
   workGraph.invalidate(p.id);
   const [openNotes, pendingOps] = await Promise.all([
-    readOpenAnnotationSummaries(p.root).catch(() => []),
-    readColdManagedOperations(p.root).catch(() => []),
+    readOpenAnnotationSummaries(p.root, metadata(p, 'annotations')).catch(() => []),
+    readColdManagedOperations(p.root, undefined, metadata(p)).catch(() => []),
   ]);
   const lines = finalDoc.content ? finalDoc.content.replace(/\r\n/g, '\n').split('\n').length : 0;
   return {

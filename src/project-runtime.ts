@@ -1,5 +1,5 @@
+import { bindRecords, metadata } from './storage/metadata.js';
 import path from 'node:path';
-import { readJson } from '@rho-workspace/plugin-contracts';
 import { Capabilities } from './capabilities.js';
 import { Discovery } from './discovery.js';
 import { Interactions } from './interactions.js';
@@ -28,6 +28,8 @@ export class ProjectRuntime {
 
   constructor(private host: ServicePorts, readonly p: Project, readonly limits: string) {
     const config = host.config;
+    const records = host.plugins.records.get(p.id);
+    if (records) bindRecords(p, records);
     host.plugins.sourceFolders.set(p.id, p.sources ?? []);
     this.capabilities = new Capabilities(host.plugins, p);
     this.routing = new TaskRouting(p, config.capabilityLimits?.maxReceipts, config.maxRetainedMetadataBytes);
@@ -40,7 +42,7 @@ export class ProjectRuntime {
     const workspace = new Workspace(p, owners, config.workspace, config.interactions, host.extensions);
     return {
       owners, workspace,
-      requests: new Requests(p, host.bridge, (type, subject) => host.emit(p, type, subject), config, owners),
+      requests: new Requests(p, host.bridge, (type, subject) => host.emit(p, type, subject), config, owners, host.plugins.records.get(p.id)?.operations),
       interactions: new Interactions(p, owners, config.interactions),
       presentation: new Presentation(p, workspace, config.presentationWitness, config.visibility),
     };
@@ -63,7 +65,7 @@ export class ProjectRuntime {
   }
 
   async discovery(principal: Principal) {
-    const bindings = await readJson<any[]>(path.join(await this.host.dataDir(this.p), 'bindings.json'), []);
+    const bindings = await metadata(this.p).readJson<any[]>(path.join(await this.host.dataDir(this.p), 'bindings.json'), []);
     return new Discovery(this.host.plugins, this.p, principal, await this.routing.read(), bindings, this.capabilities);
   }
 }

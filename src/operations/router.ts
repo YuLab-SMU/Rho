@@ -1,5 +1,6 @@
 import { requireThat } from '@rho-workspace/plugin-contracts';
 import { localBrowserId } from '../browser-access.js';
+import { transactMetadata } from '../storage/metadata.js';
 import { operationRules } from './definitions.js';
 import { handlers } from './handlers.js';
 import type { ProjectCall, ServiceCall, ServicePorts } from './context.js';
@@ -21,7 +22,8 @@ export async function executeOperation(host: ServicePorts, call: ServiceCall): P
   const runtime = host.runtimes.get(p);
   const { capabilities, routing, taskMap } = runtime;
   const ctx: ProjectCall = { ...call, p, capabilities, routing, taskMap, ...runtime.base };
-  const run = () => handlers[rule.handler].call(host, ctx);
+  const invoke = () => handlers[rule.handler].call(host, ctx);
+  const run = () => 'records' in rule && rule.records === 'batch' ? transactMetadata(p, invoke) : invoke();
 
   if (rule.stage === 'project') return run();
   if (contractRef || method === 'capability.index' || method === 'capability.resolve') {

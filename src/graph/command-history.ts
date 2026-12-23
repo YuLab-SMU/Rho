@@ -15,7 +15,7 @@ export async function commandHistory(root: string, ports: LiveProjectPorts, name
   const issues: string[] = [];
   let terminal: ReturnType<typeof terminalFacts> = [], commands: ReturnType<typeof consoleFacts> = [];
   try {
-    const records = await ports.readTerminalCommands?.() ?? await owner?.readTerminalCommandsCold(root);
+    const records = await ports.readTerminalCommands?.() ?? await owner?.readTerminalCommandsCold(root, ports.consoleMetadata);
     if (!Array.isArray(records)) throw Error('missing terminal owner');
     if (records.length > terminalLimit) issues.push('Terminal history truncated at ' + terminalLimit + ' commands.');
     const selected = records.slice(-terminalLimit).map(c => {
@@ -29,7 +29,7 @@ export async function commandHistory(root: string, ports: LiveProjectPorts, name
     terminal = terminalFacts(selected, name);
   } catch { issues.push('Terminal history unavailable.'); }
   try {
-    const records = await ports.readConsoleCommands?.() ?? await owner?.readConsoleCommandsCold(root);
+    const records = await ports.readConsoleCommands?.() ?? await owner?.readConsoleCommandsCold(root, ports.consoleMetadata);
     if (!Array.isArray(records)) throw Error('missing console owner');
     if (records.length > consoleLimit) issues.push('Console history truncated at ' + consoleLimit + ' commands.');
     commands = consoleFacts(records.slice(-consoleLimit), name);

@@ -1,6 +1,5 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { atomicJson, canonical, confined, digest, now, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
+import { metadata } from './storage/metadata.js';
+import { canonical, confined, digest, now, requireThat } from '@rho-workspace/plugin-contracts';
 import type { Project } from './state.js';
 import type { Workspace } from './workspace.js';
 export const presentationWitnessLimits = { maxRecords: 256, maxBytes: 4194304, maxConfigurations: 32 };
@@ -17,18 +16,18 @@ export class Presentation {
     this.witnessLimits = { ...presentationWitnessLimits, ...witnessLimits };
     this.limits = { ...visibilityLimits, ...limits };
   }
-  private async file(name: string) { await stateDirectory(this.project.root, '.rho/rho'); return confined(this.project.root, '.rho/rho/' + name + '.json', true); }
+  private async file(name: string) { await metadata(this.project).directory(this.project.root); return confined(this.project.root, metadata(this.project).rho + '/' + name + '.json', true); }
   private async load(name: string, maximum: number, fallback: any) {
     const file = await this.file(name);
-    try { requireThat((await fs.stat(file)).size <= maximum, 'limit', name + ' exceeds its configured byte limit.'); }
+    try { requireThat((await metadata(this.project).stat(file)).size <= maximum, 'limit', name + ' exceeds its configured byte limit.'); }
     catch (e: any) { if (e.code !== 'ENOENT') throw e; }
-    const state = await readJson<any>(file, fallback);
+    const state = await metadata(this.project).readJson<any>(file, fallback);
     requireThat(state?.format === 1, 'storage', 'Unsupported presentation state; preserve the original file.');
     return state;
   }
   private async save(name: string, state: any, maximum: number) {
     requireThat(bytes(state) <= maximum, 'limit', name + ' storage is full; keep composition and previous observations.');
-    await atomicJson(await this.file(name), state);
+    await metadata(this.project).atomicJson(await this.file(name), state);
   }
   async state() {
     const state = await this.load('presentation', this.witnessLimits.maxBytes, { format: 1, policy: null, intents: [] });
@@ -55,7 +54,7 @@ export class Presentation {
     }
     if (!state.policy) {
       try {
-        await fs.access(await this.file('visibility'));
+        await metadata(this.project).stat(await this.file('visibility'));
         const retained = await this.observations();
         requireThat(retained.cursor === 0 && !retained.records.length && !Object.keys(retained.indexes).length, 'storage', 'Unpaired display history must be reconciled; never reset its first facts.');
       } catch (e: any) {

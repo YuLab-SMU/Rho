@@ -1,5 +1,6 @@
+import { metadata } from './storage/metadata.js';
 import path from 'node:path';
-import { atomicJson, canonical, digest, now, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
+import { canonical, digest, now, requireThat } from '@rho-workspace/plugin-contracts';
 import type { Project } from './state.js';
 export const compositionLimits = { maxNodes: 256, maxUndo: 32, maxReceipts: 256, maxBytes: 32 * 1024 * 1024 };
 const format = 'rho.composition/1';
@@ -9,7 +10,7 @@ export class Compositions {
   constructor(public project: Project, public validateViews: (views: any[], retained: any[]) => Promise<any>, limits: Partial<typeof compositionLimits> = {}) { this.limits = { ...compositionLimits, ...limits }; }
   private async file(id: string) {
     requireThat(identity(id), 'invalid', 'Invalid composition identity.');
-    return path.join(await stateDirectory(this.project.root, '.rho/rho/compositions'), digest(id) + '.json');
+    return path.join(await metadata(this.project).directory(this.project.root, 'compositions'), digest(id) + '.json');
   }
   validate(c: any) {
     requireThat(c.format === format && Array.isArray(c.nodes) && c.nodes.length > 0 && c.nodes.length <= this.limits.maxNodes, 'invalid', 'Choose a bounded structured composition.');
@@ -58,11 +59,11 @@ export class Compositions {
       }
     }
   }
-  async read(id: string) { return readJson<any>(await this.file(id)); }
+  async read(id: string) { return metadata(this.project).readJson<any>(await this.file(id)); }
   async transact(body: any, author: string, kind: 'apply' | 'undo' | 'protect' | 'delete' = 'apply') {
     requireThat(identity(body.changeId) && Number.isSafeInteger(body.expectedVersion) && body.expectedVersion >= 0, 'invalid', 'Conditional version and stable changeId are required.');
     const file = await this.file(body.compositionId);
-    const current = await readJson<any>(file, null);
+    const current = await metadata(this.project).readJson<any>(file, null);
     const requestDigest = digest(canonical({ kind, body, author }));
     const old = current?.receipts?.find((r: any) => r.changeId === body.changeId);
     if (old) {
@@ -139,6 +140,6 @@ export class Compositions {
     const receipts = [...(current?.receipts ?? []), receipt].slice(-this.limits.maxReceipts);
     const result = { format, compositionId: body.compositionId, rootId: next.rootId, nodes: next.nodes, views, availability, ...(next.deleted ? { deleted: true } : {}), version: receipt.version, author, acknowledgedAt: receipt.at, history, receipts, retainedFromVersion: receipts[0].version, undoRetainedFromVersion: history[0]?.version ?? receipt.version, receipt };
     requireThat(Buffer.byteLength(JSON.stringify(result) + '\n') <= this.limits.maxBytes, 'limit', 'Composition byte budget reached; existing state is preserved.', { limit: 'maxBytes', maximum: this.limits.maxBytes });
-    await atomicJson(file, result); return result;
+    await metadata(this.project).atomicJson(file, result); return result;
   }
 }

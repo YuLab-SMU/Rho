@@ -1,8 +1,9 @@
+import { metadata } from './storage/metadata.js';
 import { operationRule } from './operations/definitions.js';
 import { readFileSync } from 'node:fs';
 import { parseSkillFile } from '@rho-workspace/plugin-contracts';
 import * as path from 'node:path';
-import { SkillDeclaration, atomicJson, canonical, digest, now, readJson, requireThat, stateDirectory, type PluginDescriptor } from '@rho-workspace/plugin-contracts';
+import { SkillDeclaration, canonical, digest, now, requireThat, type PluginDescriptor } from '@rho-workspace/plugin-contracts';
 import { operations } from './protocol.js';
 import { screenCheckSkill } from './screen-check-skill.js';
 import { studioLayoutSkill } from './studio-layout-skill.js';
@@ -162,7 +163,7 @@ export class Capabilities {
   constructor(public plugins: Plugins, public project: Project) { this.limits = { ...capabilityLimits, ...plugins.config.capabilityLimits }; }
 
   private async file() {
-    return path.join(await stateDirectory(this.project.root, '.rho/rho'), 'capabilities.json');
+    return path.join(await metadata(this.project).directory(this.project.root), 'capabilities.json');
   }
 
   async state(): Promise<CapabilityState> {
@@ -173,7 +174,7 @@ export class Capabilities {
       enabled: this.plugins.availableIds(),
       receipts: [],
     };
-    const state = await readJson<CapabilityState>(file, fallback);
+    const state = await metadata(this.project).readJson<CapabilityState>(file, fallback);
     requireThat(state.schemaVersion === 1 && Number.isSafeInteger(state.version) && state.version >= 0 && Array.isArray(state.enabled) && Array.isArray(state.receipts), 'condition', 'Project capability state is not a supported version.');
     requireThat(new Set(state.enabled).size === state.enabled.length && state.enabled.every(id => this.plugins.isKnown(id)), 'condition', 'Project capability state contains an unknown plugin.');
     requireThat(state.receipts.length <= this.limits.maxReceipts, 'limit', 'Project capability receipt history exceeds its retention boundary.', { limit: 'maxReceipts', retained: this.limits.maxReceipts });
@@ -196,7 +197,7 @@ export class Capabilities {
     requireThat(input.enabled.every(id => this.plugins.availabilityFor(id as PluginId)?.selected), 'scope', 'Project configuration cannot expand the service plugin allowlist.');
     const receipt: CapabilityReceipt = { requestDigest, changeId: input.changeId, author, version: current.version + 1, enabled: [...input.enabled] as PluginId[], at: now() };
     const next: CapabilityState = { ...current, version: receipt.version, enabled: receipt.enabled, receipts: [...current.receipts, receipt].slice(-this.limits.maxReceipts) };
-    await atomicJson(file, next);
+    await metadata(this.project).atomicJson(file, next);
     return { version: next.version, enabled: next.enabled, receipt };
   }
 

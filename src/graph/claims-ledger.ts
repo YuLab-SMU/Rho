@@ -15,7 +15,11 @@ export interface ClaimLedgerBackend {
 type Rows = readonly ClaimLedgerRow[];
 type Snapshot = { token: string; rows: Rows; missing?: boolean; issue?: string };
 type Proposal = { bytes?: string; issue?: string };
-type Writer = { observeOnly?: boolean; ownsProject?: () => boolean };
+export type ClaimRecords = {
+  read(): { version: number; body: unknown } | null;
+  publish(expected: number | null, body: unknown): Promise<boolean>;
+};
+type Writer = { claims?: ClaimRecords; observeOnly?: boolean; ownsProject?: () => boolean };
 const hash = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 const semanticKey = (rows: Rows) => JSON.stringify([...rows].sort((a, b) => a.anchorHash.localeCompare(b.anchorHash))
   .map(({ updatedAt: _ignored, ...row }) => row));
@@ -53,8 +57,8 @@ export class ClaimsLedgerStore {
   private readonly maxEntries: number;
   private readonly maxBytes: number;
   private readonly maxReadMs: number;
-  constructor(private readonly root: string, limits: LedgerLimits = {}) {
-    this.filePath = path.join(root, '.rho', 'rho', 'claims-ledger.json');
+  constructor(private readonly root: string, limits: LedgerLimits = {}, private readonly directory = '.rho/rho') {
+    this.filePath = path.join(root, directory, 'claims-ledger.json');
     this.maxEntries = limits.maxEntries ?? MAX_CLAIMS_LEDGER_ENTRIES;
     this.maxBytes = limits.maxBytes ?? 16 * 1024 * 1024;
     this.maxReadMs = limits.maxReadMs ?? 250;
@@ -62,34 +66,43 @@ export class ClaimsLedgerStore {
 
   // Inspect every generation, even across equal-length replacements with restored mtimes.
   // Never consult disposable history when an authoritative file exists but cannot be read.
-  snapshot(legacy: (limit: number) => Rows): Snapshot {
+  snapshot(legacy: (limit: number) => Rows, records?: ClaimRecords): Snapshot {
     const end = performance.now() + this.maxReadMs;
     let fd: number | undefined;
     try {
-      for (const item of [path.join(this.root, '.rho'), path.dirname(this.filePath), this.filePath]) {
-        const stat = fs.lstatSync(item, { throwIfNoEntry: false });
-        if (!stat) {
-          const rows = legacy(this.maxEntries + 1);
-          if (rows.length > this.maxEntries || Buffer.byteLength(JSON.stringify(rows)) > this.maxBytes) return unknown('legacy limit');
-          if (!rows.every(validRow)) return unknown('invalid legacy rows');
-          if (performance.now() >= end) return unknown('read deadline');
-          return { missing: true, rows, token: 'missing-' + hash(JSON.stringify(rows)) };
-        }
-        if (item === this.filePath ? !stat.isFile() : !stat.isDirectory()) return unknown('unsafe path');
-      }
-      fd = fs.openSync(this.filePath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
-      const size = fs.fstatSync(fd).size;
-      if (size > this.maxBytes) return unknown('byte limit');
-      const raw = Buffer.alloc(size + 1);
-      let used = 0;
-      while (used < raw.length) {
+      const missing = (): Snapshot => {
+        const rows = legacy(this.maxEntries + 1);
+        if (rows.length > this.maxEntries || Buffer.byteLength(JSON.stringify(rows)) > this.maxBytes) return unknown('legacy limit');
+        if (!rows.every(validRow)) return unknown('invalid legacy rows');
         if (performance.now() >= end) return unknown('read deadline');
-        const n = fs.readSync(fd, raw, used, Math.min(raw.length - used, 65536), null);
-        if (!n) break;
-        used += n;
+        return { missing: true, rows, token: 'missing-' + hash(JSON.stringify(rows)) };
+      };
+      const record = records?.read();
+      let bytes: Buffer;
+      if (records) {
+        if (!record) return missing();
+        bytes = Buffer.from(JSON.stringify(record.body));
+        if (bytes.length > this.maxBytes) return unknown('byte limit');
+      } else {
+        for (const item of [path.join(this.root, '.rho'), path.dirname(this.filePath), this.filePath]) {
+          const stat = fs.lstatSync(item, { throwIfNoEntry: false });
+          if (!stat) return missing();
+          if (item === this.filePath ? !stat.isFile() : !stat.isDirectory()) return unknown('unsafe path');
+        }
+        fd = fs.openSync(this.filePath, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
+        const size = fs.fstatSync(fd).size;
+        if (size > this.maxBytes) return unknown('byte limit');
+        const raw = Buffer.alloc(size + 1);
+        let used = 0;
+        while (used < raw.length) {
+          if (performance.now() >= end) return unknown('read deadline');
+          const n = fs.readSync(fd, raw, used, Math.min(raw.length - used, 65536), null);
+          if (!n) break;
+          used += n;
+        }
+        if (used !== size) return unknown('length changed');
+        bytes = raw.subarray(0, size);
       }
-      if (used !== size) return unknown('length changed');
-      const bytes = raw.subarray(0, size);
       const data = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
       if (!object(data) || !Number.isInteger(data.schemaVersion)) return unknown('corrupt');
       if (data.schemaVersion !== CLAIMS_LEDGER_SCHEMA_VERSION) return unknown('unsupported version');
@@ -98,7 +111,7 @@ export class ClaimsLedgerStore {
       if (!Array.isArray(rows) || !Number.isFinite(data.updatedAt) || !rows.every(validRow) ||
           new Set(rows.map(r => r.anchorHash)).size !== rows.length) return unknown('corrupt');
       if (performance.now() >= end) return unknown('read deadline');
-      return { token: hash(bytes), rows };
+      return { token: record ? 'record-' + record.version : hash(bytes), rows };
     } catch (error) {
       return unknown(error instanceof SyntaxError || error instanceof TypeError ? 'corrupt' : 'unreadable');
     } finally { if (fd !== undefined) fs.closeSync(fd); }
@@ -152,7 +165,13 @@ export class ClaimsLedgerStore {
       if (!writer.ownsProject) release = await lease(directory, { recover: false });
       const owns = writer.ownsProject ?? release!.owns;
       if (!owns() || !sameLedger()) return 'conflict';
-      const dir = await stateDirectory(this.root, '.rho/rho');
+      if (writer.claims) {
+        if (!await unchanged() || !owns()) return 'conflict';
+        const expected = writer.claims.read()?.version ?? null;
+        if (!sameLedger()) return 'conflict';
+        return await writer.claims.publish(expected, JSON.parse(bytes)) ? 'published' : 'conflict';
+      }
+      const dir = await stateDirectory(this.root, this.directory);
       if (!localVolume(dir)) return uncommitted;
       const file = path.join(dir, '.' + randomUUID() + '.tmp');
       const fd = fs.openSync(file, 'wx', 0o600);

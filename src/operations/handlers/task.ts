@@ -1,5 +1,6 @@
+import { metadata } from '../../storage/metadata.js';
 import path from 'node:path';
-import { readJson, requireThat } from '@rho-workspace/plugin-contracts';
+import { requireThat } from '@rho-workspace/plugin-contracts';
 import { type ServicePorts, type ProjectCall } from '../context.js';
 
 export async function taskRoutingPut(this: ServicePorts, { principal, b, p, owners, routing, capabilities, selection }: ProjectCall) {
@@ -9,9 +10,9 @@ export async function taskRoutingPut(this: ServicePorts, { principal, b, p, owne
     'unavailable',
     'Enable the selected Agent entry before assigning native task routing.',
   );
-  const bindings = await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), []);
+  const bindings = await metadata(p).readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), []);
   owners.need('agent');
-  if (!(await routing.read())) await new (this.plugins.need('agent').NativeActivity)(p.root, p.id, this.config.agentNativeActivity).initialize();
+  if (!(await routing.read())) await new (this.plugins.need('agent').NativeActivity)(p.root, p.id, this.config.agentNativeActivity, metadata(p, 'agent')).initialize();
   const result = await routing.put(b, principal.id, bindings);
   await this.emit(p, 'task.routing.changed', b.taskId);
   return result;

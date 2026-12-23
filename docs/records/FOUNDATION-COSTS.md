@@ -186,72 +186,109 @@ The Linux cause is still open.
 
 ## Isolated record storage
 
-On 2026-12-23 we used temporary projects on macOS arm64 with Plugins
-`2a3e7a42` and Core `19b7ed71`. The service still uses the file layout by
-default. A stable npm release containing the future-format guard has to
-precede any format switch by at least one release. The offline install
-excludes the migration and restore rehearsal modules.
+The [previous CI run](https://github.com/YuLab-SMU/Rho/actions/runs/51269504998)
+passed all eight jobs across Linux, Windows and macOS. We then exercised
+the HTTP service on temporary projects on macOS arm64 with Plugins
+`432558c5` and Core `19b7ed71`. The installed service keeps its file
+layout. A stable npm release with the format guard must precede any switch
+by at least one release. The offline package excludes the migration,
+restore rehearsal and [test service](../../src/storage/rehearsal.ts).
+No HTTP request or environment setting selects them.
 
-[The rehearsal](../../scripts/ci/storage-preview.mjs) creates its own
-directory and verifies its identity before every operation. After building,
-run `node scripts/ci/storage-preview.mjs create`. Use the returned directory
-with `plan`, `upgrade`, `check`, `rollback` or `export`. Choose a final layout
-from 1 through 4 for the plan and upgrade. Layout 1 holds events and
-activity. Layout 2 adds the Notebook index and a barrier for older writers.
-Layout 3 adds conversations. Layout 4 adds managed requests and the
-[metadata inventory](../../src/storage/layout.ts). The migration keeps
-originals and verifies each selected record after reopening. Once the store
-has new commits, export to a fresh folder to retain those changes. The
-old reader needs inline cell outputs. A first check with small outputs
-missed this. We added a sealed 8 KiB output and verified it with 0.5.32.
+After building, run `node scripts/ci/storage-preview.mjs create`. Supply
+the returned directory to `plan`, `upgrade`, `check`, `rollback` or `export`
+in the same script. Plan and upgrade accept a layout number from 1 to 4.
+The [migration](../../src/storage/preview.ts) checks the directory identity,
+project lease, local volume and source digests. It reads back each record
+after reopening the database. An older writer, missing state directory
+or interrupted rollback stops the service from opening conflicting records.
 
-[Writer checks](../../test/record-store.test.mjs) and
-[migration checks](../../test/storage-preview.test.mjs) passed on Node
-22.22.3, 24.15.0 and 26.5.0. These cover five writer exits, six migration
-interruptions, four rollback interruptions, competing leases, missing WAL,
-corruption, full database, version conflicts and receipt replay. A real
-workspace archive restored the document buffer and a verified CSV. A stop
-after the files left metadata unchanged. A stop after the database commit
-recovered the same report with no second metadata swap.
+| Layout | Records added | Recovery check |
+| --- | --- | --- |
+| 1 | Activity and events | Reject competing activity written by an old client |
+| 2 | Notebook index | Keep output pages as files and block older writers |
+| 3 | Conversation headers and turns | Read a committed page while the last turn is still saving |
+| 4 | Requests and [owner metadata](../../src/storage/schema.ts) | Reopen the original request with its evidence and receipt |
 
-With the activity adapter, 60 HTTP Agent document reads produced 60 events
-and 60 activity entries. There were zero main-thread FileHandle syncs
-within the project. Only read activity uses relaxed SQLite synchronization.
-A power loss could lose recent observations. The default file layout still
-performs four syncs per read.
+Each layout retained the same unsaved edit, completed conversation and
+Python cell through restart and export. A workspace update could change
+a file without advancing the database version. Rollback now also compares
+the remaining files with the preserved originals. If either side changed,
+export a new legacy copy to preserve current work.
 
-The [write workload](../../scripts/ci/storage-costs.mjs) measured WAL
-growth between explicit checkpoints. It excludes writes to the main
-database at checkpoint, filesystem overhead and child processes. The file
-replacement measurements above count different work.
+### Service observations
+
+The [service tests](../../test/storage-service.test.mjs) paused edits
+before commit. An unrelated read returned the previous draft without
+waiting. Aborting the write left the draft and event cursor unchanged.
+A live conversation could report completion before its final write.
+Pausing that write now leaves the HTTP response at the committed version.
+Live text still arrives on the event stream. In Chrome, a 1,800-byte
+scripted reply after 48 prior turns used 45 requests and 95,649 decoded
+bytes including events. The view displayed part 9 during delivery and
+part 39 on completion.
+
+The operation definitions select 40 observations that may bypass the
+project queue under layout 4. Restore drains active observations. Calls
+that reconcile work, change files or acknowledge requests keep their
+owner checks. For 36 operations the service stages related metadata
+and events, verifies versions and submits one transaction. The [writer](../../src/storage/store.ts)
+also checks cached row versions before reuse. Graph and table workers open
+read-only connections. A proposed claims update goes through the service
+writer and requires the version the worker observed.
+
+A workspace archive restored the document buffer and a verified CSV.
+Failure after staging files or preparing individual owners left metadata
+unchanged. The restore journal preserves the next recovery action.
+A stop after publishing the records recovered the same report. An
+[execution replay](../../test/run-evidence.test.mjs) with R and Core
+reopened the original request, catalog and graph evidence. The counter in
+the project confirmed a single execution. The Console test likewise kept
+one command through removal, reopening and concurrent retries.
+
+### Costs and recovery limits
+
+Run `node scripts/ci/storage-costs.mjs` with the installed 0.5.32 package
+directory as an optional argument to check the legacy export. The
+[workload](../../scripts/ci/storage-costs.mjs) sends HTTP requests and
+measures WAL growth between explicit checkpoints. It excludes writes to
+the main database at checkpoint, filesystem amplification and child I/O.
+File replacement measurements elsewhere on this page count different work.
 
 | Workload | WAL bytes |
 | --- | ---: |
-| 1,800-byte answer after 199,057 bytes of history | 1,178,352 |
-| Same answer after 2,384,036 bytes | 1,174,232 |
-| First 49 small Python cells, mean per cell | 77,524 |
-| Remaining nine blocks of 49, range of means | 99,469–106,784 |
-| Final block, mean per cell | 106,112 |
+| 1,800-byte answer after 199,053 bytes of history | 1,194,832 |
+| Same answer after 2,387,252 bytes | 1,174,232 |
+| First 49 small Python cells, mean per cell | 78,617 |
+| Remaining nine blocks of 49, range of means | 100,142–108,298 |
+| Final block, mean per cell | 107,121 |
 
-A separate installation of 0.5.32 read both complete conversations, the
-sealed output and cell 490 from a legacy export. The ordinary
-[upgrade replay](../../scripts/ci/upgrade-replay.mjs) and
-[evidence replay](../../scripts/ci/upgrade-evidence.mjs) preserved the
-original requests, draft and undo, checkpoint and CSV identity.
+Sixty Agent document reads retained all 60 activities with zero main-thread
+file syncs in the project. Only read activity uses relaxed synchronization.
+A power cut can lose recent observations. The default file layout still
+performs four syncs per read. A separate 0.5.32 installation read both
+complete conversations, an 8 KiB sealed output, cell 490 and the document
+from a legacy export. The [upgrade replay](../../scripts/ci/upgrade-replay.mjs)
+and [evidence replay](../../scripts/ci/upgrade-evidence.mjs) separately
+exercise installed versions on ordinary projects.
 
-The writer bounds pending jobs, transaction size, record size, database
-size, cache and history. [Store limits](../../src/storage/policy.ts) also
-set the WAL checkpoint threshold and daily backup retention. An overfull
-queue rejects new jobs. A delayed checkpoint leaves the WAL in place.
-The stopped reader checks for a live journal before using immutable mode.
-Opening a rehearsal on a network or unknown volume fails before migration.
+The [writer checks](../../test/record-store.test.mjs) and
+[migration checks](../../test/storage-preview.test.mjs) include five writer
+exits, six migration interruptions, four rollback interruptions, competing
+leases, lost WAL, corruption, a full database and receipt replay. Twelve
+forced process exits recovered all 180 acknowledged transactions. An exit
+immediately after an HTTP cell response preserved the checkpoint and the
+original result without running the code again. Focused checks passed on
+Node 22.22.3, 24.15.0 and 26.5.0.
 
-The HTTP exercise selects layout 1. The later layouts exercise the owners
-and migration in isolation. Connecting every live metadata writer, removing
-file transactions and releasing remaining reads from the project queue
-depend on the format cutover. Process exits do not establish power-loss
-behavior. Real sync clients, network mounts and third-party Windows locks
-still need host tests.
+[Limits](../../src/storage/policy.ts) bound pending jobs, record and
+transaction sizes, database and cache bytes, history and daily backups.
+A full queue refuses new writes. A pinned reader delayed a checkpoint and
+the WAL cleared once the reader released it. A stopped reader checks for
+a live journal before using immutable mode. Network or unknown volumes
+block rehearsal before migration. Power loss, real sync clients, network
+mounts and external Windows locks still need host tests. Keep legacy
+transactions for the installed format until the guarded cutover.
 
 ## Module ownership and installation
 

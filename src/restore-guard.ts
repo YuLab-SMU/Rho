@@ -188,12 +188,13 @@ export async function stashPreRestoreArtifacts(
   input: {
     archiveSource: string;
     workspaceEpoch: number;
+    directory?: string;
     dirtyDocuments?: Array<{ id: string; path: string; version: number; revision?: number; content: string; dirty: boolean; author?: string; pendingSave?: unknown }>;
     checkpointDirs?: string[];
   },
 ): Promise<{ backupRelativePath: string; stashedDocuments: number; stashedCheckpoints: number }> {
   const safeRestore = restoreId.replace(/[^A-Za-z0-9._-]/g, '_');
-  const backupRelativePath = `.rho/rho/pre-restore/${safeRestore}`;
+  const backupRelativePath = `${input.directory ?? '.rho/rho'}/pre-restore/${safeRestore}`;
   const backupDir = await stateDirectory(projectRoot, backupRelativePath);
   let stashedDocuments = 0;
   let stashedCheckpoints = 0;

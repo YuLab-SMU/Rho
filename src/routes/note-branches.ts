@@ -1,5 +1,5 @@
-import fs from 'node:fs/promises';
-import { atomicJson, canonical, confined, digest, now, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
+import { metadata } from '../storage/metadata.js';
+import { canonical, confined, digest, now, requireThat } from '@rho-workspace/plugin-contracts';
 import type { DocumentState } from '@rho-workspace/plugin-documents';
 import type { NotesBranchesOutput, NotesMergeInput, NotesMergeOutput, NotesProposeInput, NotesProposeOutput } from '../contracts/contract.generated.js';
 import type { ProjectPlugins } from '../plugins.js';
@@ -169,16 +169,16 @@ export async function handleNoteBranches(project: Project, principal: Principal,
   method: 'notes.branches' | 'notes.propose' | 'notes.merge', input: NotesProposeInput | NotesMergeInput,
   config: Partial<typeof noteBranchLimits> = {}) {
   const limits = { ...noteBranchLimits, ...config };
-  const file = await confined(project.root, '.rho/rho/notes-branches.json', true);
+  const file = await confined(project.root, metadata(project).rho + '/notes-branches.json', true);
   const check = (size: number) => requireThat(size <= limits.maxBytes, 'limit',
     'The notes review history exceeds maxBytes. Existing proposals and decisions are retained.', { limit: 'maxBytes', maximum: limits.maxBytes });
-  try { check((await fs.stat(file)).size); } catch (e: any) { if (e.code !== 'ENOENT') throw e; }
-  const journal = await readJson<Journal>(file, { format: 1, open: null, history: [] });
+  try { check((await metadata(project).stat(file)).size); } catch (e: any) { if (e.code !== 'ENOENT') throw e; }
+  const journal = await metadata(project).readJson<Journal>(file, { format: 1, open: null, history: [] });
   requireThat(journal.format === 1 && Array.isArray(journal.history), 'storage', 'Cannot read the notes reviews.');
   const persist = async (reserve = 0) => {
     check(Buffer.byteLength(JSON.stringify(journal)) + 1 + reserve);
-    await stateDirectory(project.root, '.rho/rho');
-    await atomicJson(file, journal);
+    await metadata(project).directory(project.root);
+    await metadata(project).atomicJson(file, journal);
   };
   const docs = owners.need('documents');
   const existing = async () => {

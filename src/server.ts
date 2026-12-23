@@ -1,3 +1,4 @@
+import { metadata, stageEvent } from './storage/metadata.js';
 import { ComputeService } from './compute/service.js';
 import { computeLimits } from './compute/pool.js';
 import { ProjectRuntimes } from './project-runtime.js';
@@ -18,7 +19,7 @@ import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { Ajv } from 'ajv';
-import { atomicJson, canonical, digest, Fault, now, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
+import { atomicJson, canonical, digest, Fault, now, readJson, requireThat } from '@rho-workspace/plugin-contracts';
 import { Plugins, selectedPluginVersions, type PluginConfig } from './plugins.js';
 import { operations } from './protocol.js';
 import { CoreBridge } from './bridge.js';
@@ -141,7 +142,7 @@ export class RhoService {
   visualLens = new VisualLensService();
   private feedback(project: Project, owners = this.plugins.project(project.root, project.id)) {
     const agent = owners.need('agent');
-    return new (this.plugins.need('agent').FeedbackDelivery)(project.root, project.id, { agent, annotations: owners.annotations, binding: async (id: string) => (await readJson<any[]>(path.join(await this.dataDir(project), 'bindings.json'), [])).find(b => b.id === id) }, this.config.agentDelivery);
+    return new (this.plugins.need('agent').FeedbackDelivery)(project.root, project.id, { agent, annotations: owners.annotations, binding: async (id: string) => (await metadata(project).readJson<any[]>(path.join(await this.dataDir(project), 'bindings.json'), [])).find(b => b.id === id) }, this.config.agentDelivery, metadata(project, 'agent'));
   }
   async configureFeedback(projectId: string, options: { draftPath?: string; relatedDocumentId?: string | null } = {}) {
     const project = await this.state.project(projectId, this.state.principals.find(p => p.id === 'operator')!);
@@ -215,7 +216,7 @@ export class RhoService {
       const route = await this.runtimes.get(project).routing.read();
       const display = this.runtimes.get(project).base.presentation;
       if (!(await display.state()).policy) {
-        const history = await new (this.plugins.need('agent').NativeActivity)(project.root, project.id, this.config.agentNativeActivity).read({ after: 0, cursor: null, limit: 1, maxBytes: 65536 });
+        const history = await new (this.plugins.need('agent').NativeActivity)(project.root, project.id, this.config.agentNativeActivity, metadata(project, 'agent')).read({ after: 0, cursor: null, limit: 1, maxBytes: 65536 });
         requireThat(history.cursor === 0, 'condition', 'Initial presentation setup must precede native observations; missing prior display state requires reconciliation, never resetting first facts.');
       }
       return display.configure(policy, route);
@@ -248,7 +249,7 @@ export class RhoService {
       requireThat(route, 'condition', 'Choose a native task before consuming its output.');
       const capabilities = this.runtimes.get(project).capabilities, selected = await capabilities.state();
       requireThat(await capabilities.isAvailable('binding.activity', selected) && await capabilities.isAvailable('resource.register', selected) && await capabilities.isAvailable('data.page', selected), 'unavailable', 'Selected output owners are unavailable; activity remains retained.');
-      const native = new (this.plugins.need('agent').NativeActivity)(project.root, project.id, this.config.agentNativeActivity);
+      const native = new (this.plugins.need('agent').NativeActivity)(project.root, project.id, this.config.agentNativeActivity, metadata(project, 'agent'));
       let cursor = null, record: any;
       do {
         const page = await native.read({ after: 0, cursor, limit: 100, maxBytes: 65536 });
@@ -293,6 +294,7 @@ export class RhoService {
   }
   // Only a source rehearsal subclass supplies a store. No flag or project
   // file enables migration. The normal service keeps the legacy readers.
+  protected checkFormat?(root: string): Promise<void>;
   protected openRecords?(p: Project, nonce: string): Promise<import('./storage/layout.js').RecordLayout>;
 
   constructor(public config: ServiceConfig) {
@@ -301,11 +303,17 @@ export class RhoService {
     }
     this.extensions = new Extensions(path.join(config.stateDir, 'plugins'), config.extensions);
     this.plugins = new Plugins(config);
-    this.workGraph = new ComputeService(config, projectId => this.filesChanged(projectId));
+    this.workGraph = new ComputeService(config, projectId => this.filesChanged(projectId), id => this.plugins.records.get(id));
     this.state = new State(config.root, config.stateDir, async (p, nonce) => {
       const records = await this.openRecords?.(p, nonce);
       if (records) {
-        records.onActivity = cursor => this.deliver(p, records.event(cursor));
+        records.onEvent = (cursor, textOnly) => {
+          try {
+            const event = records.event(cursor);
+            if (event.type === 'workspace.restored') this.runtimes.invalidate(p.id);
+            this.deliver(p, event, textOnly);
+          } catch { this.interruptObservers(p); }
+        };
         this.plugins.records.set(p.id, records);
       }
       try { this.runtimes.get(p); }
@@ -314,7 +322,7 @@ export class RhoService {
         await records?.store.close();
         throw error;
       }
-    });
+    }, this.checkFormat?.bind(this));
     this.bridge = new CoreBridge(config.coreBinary, config.rscript, event => {
       if (!this.config.processRegistry) return;
       if (event.action === 'unregister') return void this.config.processRegistry.unregister(event.pid).catch(() => {});
@@ -338,6 +346,10 @@ export class RhoService {
       isClosing: () => this.closing,
     });
     this.conversations = new Conversations({
+      records: project => {
+        const records = this.plugins.records.get(project.id);
+        return records && records.store.format >= 3 ? records.conversations : undefined;
+      },
       barrier: this.barrier,
       // The same project grant `rho --grant` gives, under this conversation's own principal.
       grant: async (project, conversation) => {
@@ -440,10 +452,10 @@ export class RhoService {
       preseedContracts: async (project, principalId) => {
         const principal = this.state.principals.find(p => p.id === principalId);
         if (!principal) return {};
-        const openNotes = await readOpenAnnotationSummaries(project.root).catch(() => []);
+        const openNotes = await readOpenAnnotationSummaries(project.root, metadata(project, 'annotations')).catch(() => []);
         const hasBoundTableNote = openNotes.some(n => n.resource && n.anchorKind === 'table');
-        const pendingOps = await readColdManagedOperations(project.root).catch(() => []);
-        const hasAnyManagedOps = pendingOps.length > 0 || await fs.readdir(path.join(project.root, '.rho', 'rho', 'operations'))
+        const pendingOps = await readColdManagedOperations(project.root, undefined, metadata(project)).catch(() => []);
+        const hasAnyManagedOps = pendingOps.length > 0 || await metadata(project).names(path.join(project.root, metadata(project).rho, 'operations'))
           .then(list => list.some(n => n.endsWith('.json'))).catch(() => false);
         const targetMethods = [
           'visual.read',
@@ -456,7 +468,7 @@ export class RhoService {
         if (!targetMethods.length) return {};
         const routing = this.runtimes.get(project).routing;
         const route = await routing.read().catch(() => null);
-        const bindings = await readJson<any[]>(path.join(await this.dataDir(project), 'bindings.json'), []).catch(() => []);
+        const bindings = await metadata(project).readJson<any[]>(path.join(await this.dataDir(project), 'bindings.json'), []).catch(() => []);
         return preseedProjectContracts(
           new Discovery(this.plugins, project, principal, route, bindings),
           this.state.directory,
@@ -557,7 +569,8 @@ export class RhoService {
     // with the grant it already has. Default layered-business grants also inherit newly added
     // capabilities (such as graph.read and read-only skill.list/skill.read) without rotating tokens.
     if (earlierUrl && earlierUrl !== this.url) await this.followAddress(earlierUrl);
-    const compatible = await recoverableProjects(this.state.projects);
+    const compatible = await recoverableProjects(this.state.projects, this.checkFormat?.bind(this));
+    if (this.checkFormat) for (const project of compatible) await this.state.acquire(project);
     await this.reconcileAgentGrants(compatible);
     await this.conversations.reconcileAfterProcessLoss(compatible);
     await this.hosts.reattachSupervisedProjects(compatible);
@@ -567,6 +580,8 @@ export class RhoService {
     return this;
     } catch (e) {
       if (this.server.listening) await new Promise<void>(resolve => this.server.close(() => resolve()));
+      for (const layout of this.plugins.records.values()) await layout.store.close().catch(() => {});
+      this.plugins.records.clear();
       await this.state.close(); throw e;
     }
   }
@@ -789,12 +804,12 @@ export class RhoService {
           requireThat(record?.submission.delivery?.adapterRegistrationId === body.registrationId && record.submission.delivery.externalSessionId === body.externalSessionId, 'scope', 'Worker step belongs to another original target.');
           value = await this.stepFeedback(project.id, body.submissionId);
         } else value = await this.serial(project.id, async () => {
-          const bindings = await readJson<any[]>(path.join(await this.dataDir(project), 'bindings.json'), []);
+          const bindings = await metadata(project).readJson<any[]>(path.join(await this.dataDir(project), 'bindings.json'), []);
           const binding = bindings.find(b => b.principal === adapter.principal && b.externalSessionId === adapter.externalSessionId && b.attachment?.adapterRegistrationId === adapter.registrationId);
           requireThat(binding, 'scope', 'Original feedback binding is unavailable.');
           const delivery = this.feedback(project);
           if (mode === 'feedback.emitted') return delivery.emitted(body.deliveryId, binding.id, body.externalSessionId, body.nativeToolUseId);
-          const native = new (this.plugins.need('agent').NativeActivity)(project.root, project.id, this.config.agentNativeActivity);
+          const native = new (this.plugins.need('agent').NativeActivity)(project.root, project.id, this.config.agentNativeActivity, metadata(project, 'agent'));
           let cursor = null, known = false;
           do { const page = await native.read({ after: 0, cursor, limit: 100, maxBytes: 65536 }); known = page.entries.some((e: any) => e.bindingId === binding.id && e.event.kind === 'tool.requested' && e.event.nativeToolUseId === body.nativeToolUseId); cursor = page.next; } while (!known && cursor);
           requireThat(known, 'condition', 'Hook boundary has no retained original native tool request.');
@@ -863,6 +878,20 @@ export class RhoService {
           catch (e) { await this.serial(projectId, () => this.recordActivity(principal, method, body, undefined, e instanceof Fault ? e.kind : 'storage')); throw e; }
           const result = value;
           await this.serial(projectId, () => this.recordActivity(principal, method, body, result));
+        } else if (projectId && 'records' in rule && rule.records === 'observe' &&
+            this.plugins.records.get(projectId)?.store.format === 4 && !this.barrier.isRestoring(projectId)) {
+          // Each owner returns a committed version. The restore fence drains
+          // active reads, including their low-durability activity receipt.
+          value = await this.barrier.trackInFlight(projectId, async () => {
+            let result;
+            try { result = await this.dispatch(request, principal, contractRef); }
+            catch (error) {
+              await this.recordActivity(principal, method, body, undefined, error instanceof Fault ? error.kind : 'storage');
+              throw error;
+            }
+            await this.recordActivity(principal, method, body, result);
+            return result;
+          });
         } else if (projectId && rule.queue === 'project') {
           value = await this.serial(projectId, async () => {
             if (!readOnly && !isRestore) this.barrier.assertWritable(projectId, arrivalEpoch);
@@ -966,7 +995,7 @@ export class RhoService {
         last: last ? { at: String(last.at), method: String(last.method), outcome: last.outcome === 'rejected' ? 'rejected' as const : 'returned' as const, ...(last.operationId ? { operationId: String(last.operationId) } : {}) } : null };
     });
   }
-  private async dataDir(p: Project) { return stateDirectory(p.root, '.rho/rho'); }
+  private async dataDir(p: Project) { return metadata(p).directory(p.root); }
   private runningIn(p: Project, commandsRead = projectRemovalLimits.commandsRead) {
     return this.hosts.runningIn(p, this.conversations.answering(p.id), commandsRead);
   }
@@ -1114,6 +1143,7 @@ export class RhoService {
     if (type === 'capability.changed' || type === 'project.sources.changed') this.workGraph.invalidate(p.id);
     if (type === 'capability.changed' || type === 'workspace.restored' || type === 'project.sources.changed')
       this.runtimes.invalidate(p.id);
+    if (stageEvent(p, { type, subject, principal })) return;
     let event: any;
     try {
       const records = this.plugins.records.get(p.id);
@@ -1125,12 +1155,16 @@ export class RhoService {
     catch {
       // Durable owner state is not rolled back by failure of its invalidation
       // channel. Interrupt all project observers so they must resnapshot.
-      for (const s of this.subscribers) if (s.projectId === p.id) {
-        s.response.end('event: gap\ndata: {"kind":"event_gap","continuation":"Read observation.snapshot"}\n\n'); this.subscribers.delete(s);
-      }
-      return;
+      return this.interruptObservers(p);
     }
     this.deliver(p, event, textOnly);
+  }
+  private interruptObservers(p: Project) {
+    for (const s of this.subscribers) if (s.projectId === p.id) {
+      this.subscribers.delete(s);
+      try { s.response.end('event: gap\ndata: {"kind":"event_gap","continuation":"Read observation.snapshot"}\n\n'); }
+      catch { s.response.destroy(); }
+    }
   }
   private deliver(p: Project, event: any, textOnly = false) {
     const { principal, type } = event;
@@ -1199,7 +1233,7 @@ export class RhoService {
     // With keepSessions, local supervised sessions keep running across a service restart unless
     // stopSessions asks to save idle checkpoints and end them (for example on uninstall).
     const stopSessions = options.stopSessions ?? !this.config.keepSessions;
-    const candidates = stopSessions && this.config.keepSessions ? await recoverableProjects(this.state.projects) : this.state.projects;
+    const candidates = stopSessions && this.config.keepSessions ? await recoverableProjects(this.state.projects, this.checkFormat?.bind(this)) : this.state.projects;
     await cleanup.attempt(() => this.hosts.closeAll(candidates, stopSessions));
     await cleanup.attempt(() => this.visualLens.close());
     await cleanup.attempt(() => this.workGraph.close());

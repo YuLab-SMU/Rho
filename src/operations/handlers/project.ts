@@ -1,3 +1,4 @@
+import { metadata } from '../../storage/metadata.js';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { confined, Fault, requireThat } from '@rho-workspace/plugin-contracts';
@@ -250,7 +251,7 @@ export async function projectEntries(this: ServicePorts, { b, p }: ProjectCall) 
 export async function projectPaths(this: ServicePorts, { p }: ProjectCall) {
   const kernel = this.plugins.optional('kernel');
   return describeProjectPaths(p, {
-    readPlaces: kernel?.readKernelPlacesCold ? (root) => kernel.readKernelPlacesCold(root) : undefined,
+    readPlaces: kernel?.readKernelPlacesCold ? (root) => kernel.readKernelPlacesCold(root, metadata(p, 'kernel')) : undefined,
   });
 }
 

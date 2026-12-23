@@ -1,8 +1,9 @@
+import { metadata } from './storage/metadata.js';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { bindArtifacts, checkedOutputs, committedOutputs, type ArtifactBinding } from './artifact-bindings.js';
 import { runEvidence, type RunEvidence } from './run-evidence.js';
-import { publicResource, atomicJson, canonical, confined, digest, now, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
+import { publicResource, atomicJson, canonical, confined, digest, now, readJson, requireThat } from '@rho-workspace/plugin-contracts';
 import type { ActionPlan } from '@rho-workspace/plugin-contracts';
 import { Ajv } from 'ajv';
 import { isNativeTime } from './native-time.js';
@@ -23,7 +24,7 @@ export const requestLimits = { maxConcurrentActions: 2, maxOperations: 256, maxL
 export class Requests {
   limits: typeof requestLimits;
   constructor(public project: Project, public bridge: CoreBridge, public emit: (type: string, subject: string) => Promise<void>, limits: Partial<typeof requestLimits>, public owners: ProjectPlugins, private records?: import('./storage/operations.js').OperationRecords) { this.limits = { ...requestLimits, ...Object.fromEntries(Object.entries(limits).filter(([k, v]) => k in requestLimits && v !== undefined)) }; }
-  private async directory() { return this.records ? '' : stateDirectory(this.project.root, '.rho/rho/operations'); }
+  private async directory() { return this.records ? '' : metadata(this.project).directory(this.project.root, 'operations'); }
   private key(principal: Principal, operationId: string) { return digest(canonical([principal.id, this.project.id, operationId])); }
   private async file(principal: Principal, operationId: string) { return path.join(await this.directory(), this.key(principal, operationId) + '.json'); }
   private async names(directory: string) {
@@ -34,9 +35,11 @@ export class Requests {
   private async read(file: string, fallback?: null) {
     return this.records ? this.records.read(file, fallback) : readJson<Operation | null>(file, fallback);
   }
-  private async persist(run: Operation, accepting = false) {
-    if (this.records) return this.records.save(run, accepting);
-    await atomicJson(await this.file({ id: run.principal } as Principal, run.operationId), run); }
+  private async persist(run: Operation, event?: string) {
+    if (this.records) return this.records.save(run, event === 'operation.accepted', event);
+    await atomicJson(await this.file({ id: run.principal } as Principal, run.operationId), run);
+    if (event) await this.emit(event, run.operationId);
+  }
   private isTerminal(run: Operation) {
     return ['completed', 'failed'].includes(run.execution) || Boolean(run.native?.terminal) || Boolean(run.native?.status?.Finished);
   }
@@ -87,7 +90,7 @@ export class Requests {
     this.apply(run, result, false);
     if (run.delivery !== 'answered') run.delivery = 'answered';
     if (run.execution !== before || Boolean(run.native?.terminal) !== beforeTerminal || run.delivery !== beforeDelivery) {
-      await this.persist(run); await this.emit('operation.observed', run.operationId);
+      await this.persist(run, 'operation.observed');
     }
     return run;
   }
@@ -187,8 +190,7 @@ export class Requests {
     const plan = preparationAction ? await provider.preparation(this.project.root, requirements, this.bridge.rscript) : await this.owners.assembly.need('r').planExecution(this.project.root, body.input, core.requestId, checks.environment, this.owners.need('files'), this.owners.documents, this.owners.assembly.config.r);
     requireThat(Buffer.byteLength(plan.code) <= this.limits.maxCodeBytes, 'limit', 'Script snapshot exceeds the selected code byte limit.', { limit: 'maxCodeBytes', maximum: this.limits.maxCodeBytes });
     const run: Operation = { operationId: body.operationId, principal: principal.id, projectId: this.project.id, requestDigest, request, action: preparationAction ? 'requirements.prepare:' + action.id : action.id, actionVersion: action.version, acceptedAt: now(), core, delivery: 'not-sent', execution: 'unobserved', native: null, integrity: { state: 'unchecked' }, domain: { state: 'unchecked' }, interpretation: { state: 'absent' }, plan, checks, ...(body.repairOf ? { repairOf: body.repairOf } : {}) };
-    await this.persist(run, true); // Durable service acknowledgement precedes ANY Core submit.
-    await this.emit('operation.accepted', run.operationId);
+    await this.persist(run, 'operation.accepted'); // Durable service acknowledgement precedes ANY Core submit.
     return this.deliver(run, true);
   }
   private async deliver(run: Operation, mayStartHost: boolean) {
@@ -201,8 +203,7 @@ export class Requests {
     // boundary can only lead to lookup/retry of these exact bytes and identity.
     run.delivery = 'sending'; await this.persist(run);
     const result = await this.bridge.call(this.project.root, 'submit', run.core.caller, run.core.requestId, ['--executor', 'r', '--workdir', '.', '--code-file', '-', '--', ...run.plan.args], run.plan.code);
-    this.apply(run, result, true); await this.persist(run);
-    await this.emit('operation.delivery', run.operationId); return run;
+    this.apply(run, result, true); await this.persist(run, 'operation.delivery'); return run;
   }
   private apply(run: Operation, result: CliResult, submission: boolean) {
     const confirmedTerminal = ['completed', 'failed'].includes(run.execution) || Boolean(run.native?.status?.Finished);
@@ -248,10 +249,10 @@ export class Requests {
     run.cancellation = { requestedAt: now(), requestedBy: principal.id, cli: result, confirmation: 'Observe the original native status; request acknowledgement is not confirmed stop.' };
     const confirmedTerminal = ['completed', 'failed'].includes(run.execution) || Boolean(run.native?.status?.Finished);
     if ([3, 4].includes(result.exitCode)) {
-      await this.persist(run); await this.emit('operation.cancel-requested', operationId);
+      await this.persist(run, 'operation.cancel-requested');
       return confirmedTerminal ? { ...run, lastCli: result } : { ...run, lastCli: result, execution: 'unknown' };
     }
-    this.apply(run, result, false); await this.persist(run); await this.emit('operation.cancel-requested', operationId); return run;
+    this.apply(run, result, false); await this.persist(run, 'operation.cancel-requested'); return run;
   }
   async output(principal: Principal, operationId: string, stream: string, offset: number, maxBytes = 65536) {
     requireThat(maxBytes <= this.limits.maxLogPageBytes, 'limit', 'Log page exceeds the retained read budget.', { limit: 'maxLogPageBytes', maximum: this.limits.maxLogPageBytes });

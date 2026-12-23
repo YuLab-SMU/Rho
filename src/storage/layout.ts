@@ -1,42 +1,43 @@
 import { canonical, digest, requireThat } from '@rho-workspace/plugin-contracts';
 import { KernelRecordIndex } from '@rho-workspace/plugin-kernel';
+import { OperationRecords } from './operations.js';
 import { ConversationRecords, committed } from './conversation.js';
 import type { ProjectStore } from './store.js';
 
-export const stages = [1, 2, 3, 4] as const;
-export type Format = typeof stages[number];
-export const notebook = 'plugins/kernel/state.json';
-export const activity = 'rho/activity.json', events = 'rho/events.json', index = 'rho/conversations/index.json';
-const conversation = /^rho\/conversations\/([a-zA-Z0-9_-]+)\.json$/;
-const operation = /^rho\/operations\/([0-9a-f]{64})\.json$/;
-export function stageOf(name: string) {
-  if (name === events || name === activity) return 1;
-  if (name === notebook || /^plugins\/kernel\/history(?:\.pending)?\.json$/.test(name)) return 2;
-  if (conversation.test(name)) return 3;
-  if (/^rho\/(bindings|previews|selection|capabilities|interactions|task-map|task-routing|presentation|visibility|notes-branches|claims-ledger|feedback|presentation-witness)\.json$/.test(name)
-    || /^rho\/(contexts|compositions|operations|evidence-exports)\/[\w.-]+\.json$/.test(name)
-    || /^plugins\/(documents\/[\w-]+\.(?:base|json)|annotations\/state\.json|(?:resources|pending-snapshots)\.json|console\/(?:commands|receipts|terminal-commands|retired)\.json|kernel\/(?:places|inspected-figures)\.json|skills\/changes\.json|figures\/[\w-]+\/f-[\w-]+\.json|agent\/(?:delivery|native)\.json)$/.test(name)) return 4;
-  return Infinity;
-}
-export function ownerOf(name: string) {
-  if (name.startsWith('rho/')) return 'rho';
-  const segment = name.split('/')[1];
-  return segment.endsWith('.json') ? 'files' : segment;
-}
+import { activity, conversation, events, index, notebook, operation, ownerOf, stageOf, type Format } from './schema.js';
+export { activity, events, index, notebook, ownerOf, stageOf, stages, type Format } from './schema.js';
 const unwrap = (data: Uint8Array, name: string) => name.endsWith('.base') ? Buffer.from(data).toString('base64') : JSON.parse(Buffer.from(data).toString('utf8'));
 export const checksum = (data: Uint8Array, name: string) => digest(canonical(unwrap(data, name)));
 export const journal = (name: string) => name.startsWith('plugins/kernel/history');
 
 export class RecordLayout {
   readonly conversations;
+  readonly operations;
+  private notebookCursor = 0;
+  get lastNotebookEvent() { return this.notebookCursor; }
+  get notebookRecords() {
+    if (this.store.format < 2) return;
+    const port = this.store.owner('kernel');
+    return { ...port, commit: async (batch: Parameters<typeof port.commit>[0]) => {
+      const result = await port.commit({ ...batch, events: batch.events?.map(event =>
+        ({ ...event, subject: this.projectId, principal: 'browser:local' })) });
+      if (result.state === 'committed' && batch.events?.length) {
+        this.notebookCursor = result.cursor;
+        this.onEvent?.(result.cursor);
+      }
+      return result;
+    } };
+  }
   readonly kernel;
   private rho;
   constructor(readonly store: ProjectStore, readonly projectId: string) {
     this.rho = store.owner('rho');
-    this.conversations = new ConversationRecords(this.rho);
+    this.conversations = new ConversationRecords(this.rho, (cursor, textOnly) => this.onEvent?.(cursor, textOnly),
+      read => store.snapshot(read));
+    if (store.format >= 4) this.operations = new OperationRecords(this.rho, cursor => this.onEvent?.(cursor));
     this.kernel = new KernelRecordIndex(store.owner('kernel'));
   }
-  onActivity?: (cursor: number) => void;
+  onEvent?: (cursor: number, textOnly?: boolean) => void;
   events() {
     return this.store.snapshot(() => ({ cursor: this.store.revision().cursor, events: this.store.events(this.projectId) }));
   }
@@ -56,7 +57,7 @@ export class RecordLayout {
     })),
     append: async (entry: Parameters<ProjectStore['activity']>[0]) => {
       const result = committed(await this.store.activity(entry));
-      this.onActivity?.(result.cursor);
+      this.onEvent?.(result.cursor);
       return result;
     },
   };

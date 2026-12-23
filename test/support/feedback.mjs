@@ -4,8 +4,8 @@ import { canonical, digest } from '@rho-workspace/plugin-contracts';
 import { RhoClient } from '../../dist/client.js';
 export const feedbackCaps = { inputMode: 'post-tool-boundary', inboxLookup: true, inboxDeduplication: 'retained-original-delivery', hookEmissionDeduplication: 'no-reemit-after-attempt', modelConsumptionAck: false, nativeExecutionDeduplication: false };
 export const feedbackQuery = { after: 0, cursor: null, limit: 100, maxBytes: 65536 };
-export async function feedbackFixture(root, service, suffix = 'A') {
-  const admin = new RhoClient({ url: service.url, token: service.adminToken }), project = await admin.call('project.create', { name: 'Feedback-' + suffix });
+export async function feedbackFixture(root, service, suffix = 'A', existing) {
+  const admin = new RhoClient({ url: service.url, token: service.adminToken }), project = existing ?? await admin.call('project.create', { name: 'Feedback-' + suffix });
   const call = (method, body = {}) => admin.call(method, { projectId: project.id, ...body });
   const original = 'student_id,score\nSTU-008,180\n'; await fs.writeFile(path.join(project.root, 'original.csv'), original);
   const resource = await call('resource.register', { expectedDigest: digest(original), declaration: { path: 'original.csv', kind: 'table', format: { encoding: 'csv', columns: [{ name: 'student_id', type: 'string', nullValues: [] }, { name: 'score', type: 'number', nullValues: [] }], key: { column: 'student_id', namespace: 'class-' + suffix } } } });

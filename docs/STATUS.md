@@ -4,7 +4,9 @@ Updated 2026-12-23.
 
 ## Current focus
 
-- **[Record storage rehearsal](records/FOUNDATION-COSTS.md#isolated-record-storage)** (2026-12-23, Plugins `2a3e7a42`). A 1,800-byte reply grew the WAL by about 1.18 MB at both history sizes. Notebook write costs levelled out near 106 KB per cell. Sixty HTTP document reads used zero main-thread file syncs with the activity adapter. The service keeps its current file layout until a stable release has shipped the guard. Live metadata conversion, file transaction cleanup, queue changes and physical fault tests remain open.
+- **[Record storage rehearsal](records/FOUNDATION-COSTS.md#isolated-record-storage)** (2026-12-23, Plugins `432558c5`). All four layouts kept a draft, turn and Python execution through an HTTP restart and legacy export. After 48 turns, Chrome received 95,649 bytes. The same answer grew the WAL by 1.19 MB with short history and 1.17 MB with long history. The last 49 Python cells averaged 107 KB each. Sixty Agent reads made zero main-thread file syncs in the rehearsal. [Previous CI](https://github.com/YuLab-SMU/Rho/actions/runs/51269504998) passed all eight jobs. The installed service retains file storage and its transactions. A stable release with the guard must precede cutover. Power and external storage faults still need host tests.
+
+- **[Read and recovery checks](records/FOUNDATION-COSTS.md#service-observations)**. The isolated service now reads committed conversation pages, keeps draft and base changes together, and rejects rollback when ordinary state files changed. An interrupted final write no longer presents the turn as complete. Temporary allocation counts only files in Rho's cache. Doctor lists other temporary candidates separately. Full test runs use distinct temporary directories.
 
 - **[Module ownership and installation](records/FOUNDATION-COSTS.md#module-ownership-and-installation)**. The offline bundle kept all four Core binaries and removed duplicate plugin archives. Four local npm target checks selected one Core each, for 17.34–17.89 MB total. The split packages remain private rehearsals. No npm publication or trust setup took place.
 

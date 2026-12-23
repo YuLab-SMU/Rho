@@ -58,13 +58,13 @@ export async function write(this: ConversationsPorts, project: Project, c: Conve
   this.recent.delete(key);
   this.recent.set(key, changes.slice(-128));
   if (this.recent.size > this.limits.maxConversations) this.recent.delete(this.recent.keys().next().value!);
-  if (records) await records.write(c, indexChanged, this.summary(c));
+  if (records) await records.write(c, indexChanged, this.summary(c), textOnly);
   else {
     await writeConversationJson(path.join(directory!, c.id + '.json'), c);
     const index = await this.index(project);
     await writeConversationJson(path.join(directory!, 'index.json'), { ...index, conversations: [...index.conversations.filter(x => x.conversationId !== c.id), this.summary(c)] });
   }
-  await this.ports.changed(project, c.id, textOnly).catch(() => {});
+  if (!records) await this.ports.changed(project, c.id, textOnly).catch(() => {});
 }
 export function schedule(this: ConversationsPorts, project: Project, c: Conversation, delta = false) {
   const key = project.id + '/' + c.id;
@@ -177,7 +177,10 @@ export function liveTurn(this: ConversationsPorts, project: Project, c: Conversa
 export function view(this: ConversationsPorts, project: Project, c: Conversation, turn: Turn) {
   const lost = turn.descriptions?.some(d => d.state === 'describing' && !this.writing.has(project.id + '/' + c.id + '/' + turn.id + '/' + d.path));
   if (lost) turn = { ...turn, descriptions: turn.descriptions!.map(d => d.state === 'describing' && !this.writing.has(project.id + '/' + c.id + '/' + turn.id + '/' + d.path) ? { ...d, state: 'unknown' as const, reason: 'Rho stopped before the description arrived.' } : d) };
-  if (turn.state !== 'running' || this.liveTurn(project, c, turn)) return !this.liveTurn(project,c,turn) && turn.evidence?.records.some(r => r.state === 'pending') ? { ...turn, evidence: { ...turn.evidence, records: turn.evidence.records.map(r => r.state === 'pending' ? { ...r, state: 'interrupted' as const, reason: 'Rho stopped before the capture was confirmed.' } : r) } } : turn;
+  // Read-only snapshots contain copies. Commands still require the exact
+  // driver object through liveTurn before they can affect a running turn.
+  const active = this.live.has(project.id + '/' + c.id + '/' + turn.id);
+  if (turn.state !== 'running' || active) return !active && turn.evidence?.records.some(r => r.state === 'pending') ? { ...turn, evidence: { ...turn.evidence, records: turn.evidence.records.map(r => r.state === 'pending' ? { ...r, state: 'interrupted' as const, reason: 'Rho stopped before the capture was confirmed.' } : r) } } : turn;
   return { ...turn, permissions: turn.permissions?.map(p => p.state === 'pending' ? { ...p, state: 'cancelled' as const } : p), evidence: turn.evidence ? { ...turn.evidence, records: turn.evidence.records.map(r => r.state === 'pending' ? { ...r, state: 'interrupted' as const, reason: 'Rho stopped before this capture was confirmed.' } : r) } : undefined, state: 'unknown' as const, problem: turn.problem ?? 'Rho stopped before this message was answered. Steps after the last one shown are not known, and the message was not sent again.' };
 }
 export function reply(this: ConversationsPorts, project: Project, c: Conversation, turn: Turn) { return { conversation: this.listed(project, this.summary(c)), turn: this.view(project, c, turn) }; }
@@ -263,26 +266,36 @@ export async function deleteConversation(this: ConversationsPorts, project: Proj
       await writeConversationJson(path.join(directory, 'index.json'), next);
       await fs.rm(path.join(directory, c.id + '.json'), { force: true });
     }
-    await this.ports.changed(project, c.id).catch(() => {});
+    if (!records) await this.ports.changed(project, c.id).catch(() => {});
     return { conversationId: c.id, deleted: true as const };
   });
 }
 export async function read(this: ConversationsPorts, project: Project, input: { conversationId: string; turnId?: string; afterVersion?: number; before?: number; limit?: number }) {
-  const c = await this.load(project, input.conversationId);
-  let end = Math.min(input.before ?? c.turns.length, c.turns.length), start = Math.max(0, end - (input.limit ?? 50));
-  if (input.turnId !== undefined) {
-    requireThat(input.before === undefined && input.afterVersion === undefined && input.limit === undefined, 'invalid', 'Choose one turn or a page.');
-    start = c.turns.findIndex(t => t.id === input.turnId);
+  const { conversationId: id, turnId, afterVersion: after, before, limit } = input;
+  requireThat(identity.test(id), 'not_found', 'No conversation has that identity in this project.');
+  if (turnId !== undefined) requireThat(before === undefined && after === undefined && limit === undefined, 'invalid', 'Choose one turn or a page.');
+  const range = (version: number, count: number): [number, number] => {
+    const end = Math.min(before ?? count, count);
+    let start = Math.max(0, end - (limit ?? 50));
+    if (after !== undefined && before === undefined) {
+      const changes = this.recent.get(project.id + '/' + id)?.filter(change => change.version > after && change.version <= version);
+      if (changes?.length && changes[0].version === after + 1 && changes.at(-1)!.version === version)
+        start = Math.max(start, Math.min(...changes.map(change => change.index)));
+      else if (after === version) start = Math.max(start, end - 1);
+    }
+    return [start, end];
+  };
+  const page = this.ports.records?.(project)?.page(id, range, turnId);
+  const c = page?.c ?? await this.load(project, id);
+  let [start, end] = page ? [page.start, page.end] : range(c.version, c.turns.length);
+  if (!page && turnId !== undefined) {
+    start = c.turns.findIndex(t => t.id === turnId);
     requireThat(start >= 0, 'not_found', 'No message has that identity in this conversation.');
     end = start + 1;
-  } else if (input.afterVersion !== undefined && input.before === undefined) {
-    const after = input.afterVersion;
-    const changes = this.recent.get(project.id + '/' + c.id)?.filter(change => change.version > after);
-    if (changes?.length && changes[0].version === after + 1 && changes.at(-1)!.version === c.version)
-      start = Math.max(start, Math.min(...changes.map(change => change.index)));
-    else if (after === c.version) start = Math.max(start, end - 1);
   }
-  return { conversation: this.listed(project, this.summary(c)), observation: this.sessionObservation(project, c), config: c.config ?? {}, first: start, turns: c.turns.slice(start, end).map(t => this.view(project, c, t)) };
+  const turns = page?.summary ? c.turns : c.turns.slice(start, end);
+  return { conversation: this.listed(project, page?.summary ?? this.summary(c)), observation: this.sessionObservation(project, c),
+    config: c.config ?? {}, first: start, turns: turns.map(t => this.view(project, c, t)) };
 }
 export function sessionObservation(this: ConversationsPorts, project: Project, c: Conversation): SessionObservation | null {
   return c.observation ? { ...c.observation, connected: !!this.drivers.get(project.id + '/' + c.id)?.driver.connected } : null;

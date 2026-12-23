@@ -1,3 +1,4 @@
+import { metadata } from '../../storage/metadata.js';
 import { CaptureError } from '../../capture/index.js';
 import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
 import { Fault, requireThat } from '@rho-workspace/plugin-contracts';
@@ -16,7 +17,7 @@ export async function visualRead(this: ServicePorts, { principal, b, p }: Projec
     let scanContext: import('../../visual/scan.js').AgentScanContext | undefined;
     if (isScan) {
       const [openNotes, synced] = await Promise.all([
-        readOpenAnnotationSummaries(p.root).catch(() => []),
+        readOpenAnnotationSummaries(p.root, metadata(p, 'annotations')).catch(() => []),
         this.workGraph.syncProject(p, this.graphPorts(p, principal)).catch(() => null),
       ]);
       scanContext = {

@@ -16,11 +16,11 @@ export async function checkProjectFormat(root: string) {
 
 // Registered folders may have been upgraded while this service was stopped.
 // Keep them listed, but skip background recovery until a compatible reader opens them.
-export async function recoverableProjects<T extends { root: string }>(projects: T[]) {
+export async function recoverableProjects<T extends { root: string }>(projects: T[], check = checkProjectFormat) {
   const compatible: T[] = [];
   for (const project of projects) {
     try {
-      await checkProjectFormat(project.root);
+      await check(project.root);
       compatible.push(project);
     } catch { /* An explicit open reports the condition to the caller. */ }
   }

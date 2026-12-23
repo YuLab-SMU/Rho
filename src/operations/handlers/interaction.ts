@@ -1,5 +1,6 @@
+import { metadata } from '../../storage/metadata.js';
 import path from 'node:path';
-import { atomicJson, now } from '@rho-workspace/plugin-contracts';
+import { now } from '@rho-workspace/plugin-contracts';
 import { type ServicePorts, type ProjectCall } from '../context.js';
 
 export async function interactionSelectionRead(this: ServicePorts, { principal, b, interactions }: ProjectCall) {
@@ -16,7 +17,7 @@ export async function selectionSet(this: ServicePorts, { b, p, owners }: Project
   owners.need('tables');
   const data = await this.workGraph.table(p, 'selection', b);
   const selection = { resource: b.resource, entities: [...new Set(b.entities)], namespace: data.namespace, at: now() };
-  await atomicJson(path.join(await this.dataDir(p), 'selection.json'), selection);
+  await metadata(p).atomicJson(path.join(await this.dataDir(p), 'selection.json'), selection);
   await this.emit(p, 'selection.changed', b.resource.id);
   return selection;
 }

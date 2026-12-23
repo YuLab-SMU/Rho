@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { atomicBytes, atomicJson, confined, digest, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
 import { exportInlineKernelState } from '@rho-workspace/plugin-kernel';
 import { lease } from '../state.js';
@@ -94,6 +94,34 @@ export async function plan(sandbox: Sandbox, format: Format = 4) {
   const release = await lease(dir);
   try { return await planFor(sandbox.root, dir, format); } finally { await release(); }
 }
+// These files (workspace, restore journal, earlier format records) can
+// change without advancing the database revision. Recheck on resume, too.
+async function verifyUnmigrated(original: string, state: string, format: Format) {
+  async function inventory(root: string, excludeImported: boolean) {
+    const files: string[] = [];
+    async function walk(dir: string) {
+      requireThat((await fs.lstat(dir)).isDirectory(), 'scope', 'Expected a private state directory.');
+      for (const name of await fs.readdir(dir)) {
+        const file = await confined(dir, name);
+        const info = await fs.lstat(file);
+        if (info.isDirectory()) { await walk(file); continue; }
+        requireThat(info.isFile() && info.nlink === 1, 'scope', 'Expected private state files.');
+        const relative = path.relative(root, file).split(path.sep).join('/');
+        if (excludeImported && stageOf('rho/' + relative) <= format) continue;
+        const hash = createHash('sha256');
+        const handle = await fs.open(file, 'r');
+        try {
+          for await (const part of handle.createReadStream({ autoClose: false })) hash.update(part);
+        } finally { await handle.close(); }
+        files.push(JSON.stringify([relative, hash.digest('hex')]));
+      }
+    }
+    await walk(root);
+    return files.sort().join('\n');
+  }
+  requireThat(await inventory(original, true) === await inventory(state, false),
+    'conflict', 'Project files changed after migration. Keep both copies and export the current state.');
+}
 export type Point = 'planned' | 'loaded' | 'verified' | 'published' | 'moved' | 'marker';
 export async function upgrade(sandbox: Sandbox, format: Format = 4, reached: (point: Point) => void = () => {}) {
   const { dir, db, legacy } = await location(sandbox);
@@ -175,6 +203,19 @@ export async function upgrade(sandbox: Sandbox, format: Format = 4, reached: (po
       const target = await confined(retained, row.name, true);
       if (!await exists(target)) await move(await confined(dir, row.name), target);
     }
+    // Keep ordinary files and not-yet-migrated records writable without
+    // touching the rollback copy or replacing the old reader's stop marker.
+    if (format >= 2 && !await exists(await confined(db, 'state', true))) {
+      const stage = await confined(db, 'state-' + randomUUID(), true);
+      await fs.cp(oldRoot, stage, { recursive: true, force: false, errorOnExist: true,
+        filter: async file => {
+          const stat = await fs.lstat(file);
+          requireThat(stat.isFile() || stat.isDirectory(), 'scope', 'Only ordinary state can enter a rehearsal.');
+          return stageOf('rho/' + path.relative(oldRoot, file).split(path.sep).join('/')) > format;
+        } });
+      await move(stage, path.join(db, 'state'));
+    }
+    if (format >= 2) await verifyUnmigrated(oldRoot, await confined(db, 'state'), format);
     reached('moved');
     if (format >= 2 && !await exists(legacy)) await atomicJson(legacy, { format, preview: sandbox.token });
     reached('marker');
@@ -183,13 +224,19 @@ export async function upgrade(sandbox: Sandbox, format: Format = 4, reached: (po
   } finally { await release(); }
 }
 
-async function checked(sandbox: Sandbox) {
+export async function checked(sandbox: Sandbox) {
   const { dir, db, legacy } = await location(sandbox);
   const entry = await readJson<Plan>(await confined(db, 'migration.json'));
   const finished = await readJson<Plan>(await confined(db, 'complete.json'));
   requireThat(!await exists(path.join(db, 'rollback.json')), 'conflict', 'Finish the interrupted rollback before opening records.');
   requireThat(stages.includes(entry.format) && entry.format === finished.format && entry.version === finished.version &&
+    entry.projectId === digest(sandbox.root).slice(0, 32) && Number.isSafeInteger(entry.version) &&
     (entry.format === 1 || (await readJson<Plan>(legacy)).format === entry.format), 'storage', 'Finish migration before opening this project.');
+  const state = entry.format === 1 ? legacy : await confined(db, 'state', true);
+  requireThat((await exists(state))?.isDirectory(), 'storage', 'Missing project files. Keep the originals and recover from backup.');
+  if (entry.format === 1) for (const file of [events, activity]) {
+    requireThat(!await exists(await confined(dir, file, true)), 'conflict', 'An older writer created records. Keep both copies.');
+  }
   return { entry, dir, db };
 }
 
@@ -256,7 +303,7 @@ export async function materialize(sandbox: Sandbox, session: Awaited<ReturnType<
     await copy(root, target, name => ['.preview', '.rho/db', '.rho/service.lock', '.rho/rho'].includes(name) ||
       name.startsWith('.rho/service.lock.') || name === '.rho/plugins/kernel/leases' || name === '.rho/plugins/kernel/remote-leases');
     const dir = await stateDirectory(target, '.rho');
-    const source = await confined(root, entry.format >= 2 ? '.rho/db/original/rho' : '.rho/rho');
+    const source = await confined(root, entry.format >= 2 ? '.rho/db/state' : '.rho/rho');
     await copy(source, path.join(dir, 'rho'), name => stageOf('rho/' + name) <= entry.format);
     for (const name of layout.names(entry.format)) {
       const data = layout.value(name);
@@ -267,8 +314,6 @@ export async function materialize(sandbox: Sandbox, session: Awaited<ReturnType<
       else await atomicJson(file, data);
       layout.verify(name, await fs.readFile(file));
     }
-    const report = await confined(root, '.rho/db/restore-report.json', true);
-    if (await exists(report)) await atomicJson(await confined(dir, 'rho/restore-report.json', true), await readJson(report));
     // The published reader expects a cell array. Rehydrate sealed pages
     // on the copy only and leave the source's history and blobs intact.
     const full = await exportInlineKernelState(target);
@@ -318,6 +363,10 @@ export async function rollback(sandbox: Sandbox, reached: (point: 'intent' | 'fi
       await checkSource(held ? original : dir, row);
       if (held && (entry.format === 1 || !row.name.startsWith('rho/')))
         requireThat(!await exists(await confined(dir, row.name, true)), 'conflict', 'An older writer created records. Keep both copies.');
+    }
+    if (entry.format >= 2) {
+      const held = await confined(original, 'rho', true);
+      await verifyUnmigrated(await exists(held) ? held : legacy, await confined(db, 'state'), entry.format);
     }
     if (!pending) await atomicJson(journal, { signature });
     reached('intent');

@@ -1,3 +1,4 @@
+import { metadata } from './storage/metadata.js';
 import path from 'node:path';
 import { Shutdown } from './shutdown.js';
 import type { ConsoleRunner, TerminalHost } from '@rho-workspace/plugin-console';
@@ -40,7 +41,7 @@ export class RuntimeHosts {
   existingConsole(projectId: string): ConsoleRunner | undefined { return this.consoles.get(projectId); }
 
   readPlaces(p: Project) {
-    return this.kernels.get(p.id)?.places() ?? this.plugins.need('kernel').readKernelPlacesCold(p.root);
+    return this.kernels.get(p.id)?.places() ?? this.plugins.need('kernel').readKernelPlacesCold(p.root, metadata(p, 'kernel'));
   }
 
   async hasLiveKernelLease(p: Project): Promise<boolean> {
@@ -77,7 +78,7 @@ export class RuntimeHosts {
   async readKernel(p: Project, limit?: number, cellId?: string) {
     const existing = this.kernels.get(p.id);
     if (existing) return existing.read(limit, cellId);
-    return this.plugins.need('kernel').readKernelSnapshotCold(p.root, limit, cellId);
+    return this.plugins.need('kernel').readKernelSnapshotCold(p.root, limit, cellId, this.plugins.records.get(p.id)?.notebookRecords);
   }
 
   async readKernelEvents(p: Project, limit?: number) {
@@ -96,7 +97,7 @@ export class RuntimeHosts {
           void this.callbacks.serial(p.id, () => this.callbacks.emit(p, 'console.changed', p.id, localBrowserId)).catch(() => {});
         }, 250);
       };
-      runner = new ConsoleRunner(p.root, { limits: this.config.console, onChange: changed });
+      runner = new ConsoleRunner(p.root, { metadata: metadata(p, 'console'), limits: this.config.console, onChange: changed });
       this.consoles.set(p.id, runner);
     }
     return runner;
@@ -114,7 +115,7 @@ export class RuntimeHosts {
           void this.callbacks.serial(p.id, () => this.callbacks.emit(p, 'console.changed', p.id, localBrowserId)).catch(() => {});
         }, 250);
       };
-      host = new TerminalHost(p.root, { limits: this.config.terminal, python: this.config.python, shell: this.config.terminalShell, onChange: changed });
+      host = new TerminalHost(p.root, { metadata: metadata(p, 'console'), limits: this.config.terminal, python: this.config.python, shell: this.config.terminalShell, onChange: changed });
       this.terminals.set(p.id, host);
     }
     return host;
@@ -124,17 +125,25 @@ export class RuntimeHosts {
     let host = this.kernels.get(p.id);
     if (!host) {
       const { KernelHost } = this.plugins.need('kernel');
+      const layout = this.plugins.records.get(p.id);
       let pending: NodeJS.Timeout | undefined;
       const changed = () => {
         if (pending || this.callbacks.isClosing()) return;
+        // A completed index save already announced this burst. Send a
+        // separate progress signal only if the output is still pending.
+        const cursor = layout?.lastNotebookEvent;
         pending = setTimeout(() => {
           pending = undefined;
-          void this.callbacks.serial(p.id, () => this.callbacks.emit(p, 'kernel.changed', p.id, localBrowserId)).catch(() => {});
+          void this.callbacks.serial(p.id, async () => {
+            if (layout?.lastNotebookEvent === cursor) await this.callbacks.emit(p, 'kernel.changed', p.id, localBrowserId);
+          }).catch(() => {});
         }, 250);
       };
       const figures = this.plugins.optional('figures');
       const ephemeral = this.config.ephemeralState ?? isEphemeralStatePath(this.config.stateDir);
-      host = new KernelHost(p.root, {
+      const records = layout?.notebookRecords;
+      host = new KernelHost(p.root, { metadata: metadata(p, 'kernel'),
+        records,
         limits: this.config.kernel,
         rscript: this.bridge.rscript,
         python: this.config.python,
@@ -180,7 +189,7 @@ export class RuntimeHosts {
       host = new Figures(p.root, {
         record: (cellId, plot) => this.kernelFor(p).figureRecord(cellId, plot),
         saved: (sha256, page) => this.kernelFor(p).savedFigure(sha256, page),
-      });
+      }, {}, metadata(p, 'figures'));
       this.figures.set(p.id, host);
     }
     return host;
@@ -197,7 +206,7 @@ export class RuntimeHosts {
           }, 0);
         }
       };
-      host = new SkillsHost(p.root, { limits: this.config.skills, onChange: changed });
+      host = new SkillsHost(p.root, { metadata: metadata(p, 'skills'), limits: this.config.skills, onChange: changed });
       this.skillHosts.set(p.id, host);
     }
     return host;

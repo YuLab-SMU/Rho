@@ -98,7 +98,7 @@ export class State {
   private folderSelections: FolderSelection[] = [];
   private releases: (() => Promise<void>)[] = [];
   private principalWrites: Promise<void> = Promise.resolve();
-  constructor(public root: string, public directory: string, private onAcquired?: (project: Project, nonce: string) => void | Promise<void>) {}
+  constructor(public root: string, public directory: string, private onAcquired?: (project: Project, nonce: string) => void | Promise<void>, private checkFormat = checkProjectFormat) {}
   async init() {
     this.root = await fs.realpath(this.root);
     await fs.mkdir(this.directory, { recursive: true, mode: 0o700 });
@@ -449,7 +449,7 @@ export class State {
   private projectLeases = new Map<string, () => boolean>();
   hasProjectLease(id: string) { return this.projectLeases.get(id)?.() === true; }
   private acquired = new Map<string, Promise<void>>();
-  private acquire(project: Project) {
+  acquire(project: Project) {
     const existing = this.acquired.get(project.id);
     if (existing) return existing;
     const pending = this.acquireProject(project).catch(error => {
@@ -460,7 +460,7 @@ export class State {
     return pending;
   }
   private async acquireProject(project: Project) {
-    await checkProjectFormat(project.root);
+    await this.checkFormat(project.root);
     const directory = await stateDirectory(project.root, '.rho');
     const release = await lease(directory);
     this.projectLeases.set(project.id, release.owns);

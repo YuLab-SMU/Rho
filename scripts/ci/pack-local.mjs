@@ -97,7 +97,7 @@ for (const entry of manifest.files.filter(p => p !== 'vendor')) {
 }
 // Keep migration commands confined to source rehearsals until the
 // compatibility guard has shipped in an earlier stable release.
-for (const name of ['preview', 'restore']) for (const ext of ['js', 'd.ts'])
+for (const name of ['preview', 'restore', 'rehearsal']) for (const ext of ['js', 'd.ts'])
   await fs.rm(path.join(stage, 'dist/storage', name + '.' + ext), { force: true });
 // npm shows the package's README on its page; it is not among `files`, so it is copied here.
 await fs.copyFile(path.join(root, 'README.md'), path.join(stage, 'README.md'));

@@ -6,5 +6,5 @@ export const notes = {
   'notes.merge': { handler: 'branchNotes', stage: 'available', agent: 'explicit', local: true, paired: true, operator: true,
     queue: 'project', effect: 'document', activity: true, events: ['notes.changed'] },
   'notes.propose': { handler: 'branchNotes', stage: 'available', agent: 'default', local: true, paired: true, operator: true,
-    queue: 'project', effect: 'metadata', activity: true, events: ['notes.changed'] },
+    queue: 'project', records: 'batch', effect: 'metadata', activity: true, events: ['notes.changed'] },
 } as const;

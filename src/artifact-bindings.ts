@@ -1,6 +1,6 @@
-import * as fs from 'node:fs/promises';
+import { fileMetadata } from '@rho-workspace/plugin-contracts';
 import path from 'node:path';
-import { canonical, confined, digest, readJson, requireThat, type Resource } from '@rho-workspace/plugin-contracts';
+import { canonical, confined, digest, requireThat, type Resource } from '@rho-workspace/plugin-contracts';
 import type { VerifiedBatch } from '@rho-workspace/plugin-files';
 import type { Operation } from './requests.js';
 import { inventoryOf, type CheckedFile } from './run-evidence.js';
@@ -65,9 +65,9 @@ export type CatalogLimits = { maxRetainedMetadataBytes?: number; maxOperations?:
 // A diagnostic sink selects a partial observation. Audit, repair, allocation
 // and snapshot reclamation omit the sink and must see the complete catalog.
 export async function* verifiedOperations(root: string, projectId: string, limits: CatalogLimits,
-    damaged?: (requestId: string) => void) {
-  const folder = await confined(root, '.rho/rho/operations', true);
-  const names = (await fs.readdir(folder).catch(e => {
+    damaged?: (requestId: string) => void, metadata = fileMetadata) {
+  const folder = await confined(root, metadata.rho + '/operations', true);
+  const names = (await metadata.names(folder).catch(e => {
     if (e.code === 'ENOENT') return [] as string[];
     throw e;
   })).filter(name => /^[a-f0-9]{64}\.json$/.test(name));
@@ -77,10 +77,10 @@ export async function* verifiedOperations(root: string, projectId: string, limit
   for (const name of names) {
     let file: string, run: Operation;
     try {
-      file = await confined(folder, name);
-      const stat = await fs.stat(file);
-      requireThat(stat.isFile() && stat.size <= maxMetadata, 'limit', 'Operation metadata exceeds the catalog read limit.', { limit: 'maxRetainedMetadataBytes', maximum: maxMetadata });
-      run = await readJson<Operation>(file);
+      file = await confined(root, metadata.rho + '/operations/' + name, true);
+      const stat = await metadata.stat(file);
+      requireThat((!('isFile' in stat) || stat.isFile()) && stat.size <= maxMetadata, 'limit', 'Operation metadata exceeds the catalog read limit.', { limit: 'maxRetainedMetadataBytes', maximum: maxMetadata });
+      run = await metadata.readJson<Operation>(file);
       requireThat(run?.projectId === projectId && typeof run.operationId === 'string',
         'condition', 'Damaged operation record.');
       if (run.integrity?.state !== 'verified') continue;
@@ -98,7 +98,7 @@ export async function* verifiedOperations(root: string, projectId: string, limit
   }
 }
 
-export async function projectCatalog(root: string, projectId: string, ordinary: Resource[], limits: CatalogLimits, issues?: string[]) {
+export async function projectCatalog(root: string, projectId: string, ordinary: Resource[], limits: CatalogLimits, issues?: string[], metadata = fileMetadata) {
   const rows = new Map(ordinary.map(r => [r.id, r]));
   const maxResources = limits.resources?.maxResources ?? 1024;
   const hide = (id: string) => {
@@ -111,7 +111,7 @@ export async function projectCatalog(root: string, projectId: string, ordinary: 
     // Do not disclose unrelated caller or request identities.
     issues!.push('Some managed output records are unavailable. Unconfirmed bindings were withheld.');
   };
-  for await (const { run } of verifiedOperations(root, projectId, limits, issues ? damaged : undefined)) {
+  for await (const { run } of verifiedOperations(root, projectId, limits, issues ? damaged : undefined, metadata)) {
     const prior = hide(run.core.requestId);
     try {
       const outputs = await checkedOutputs(root, run, limits.resources?.maxReadBytes ?? 65536);

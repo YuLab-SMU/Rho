@@ -1,17 +1,16 @@
-import fs from 'node:fs/promises';
-import path from 'node:path';
-import { atomicJson, canonical, confined, digest, now, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
+import { metadata } from './storage/metadata.js';
+import { canonical, confined, digest, now, requireThat } from '@rho-workspace/plugin-contracts';
 import type { Project } from './state.js';
 
 // Assignment metadata only. The existing service project lease/serializer owns
 // writes; no execution scheduler or new project isolation boundary is created.
 export class TaskRouting {
   constructor(public project: Project, public maxReceipts = 256, public maxBytes = 32 * 1024 * 1024) {}
-  private async file() { await stateDirectory(this.project.root, '.rho/rho'); return confined(this.project.root, '.rho/rho/task-routing.json', true); }
+  private async file() { await metadata(this.project).directory(this.project.root); return confined(this.project.root, metadata(this.project).rho + '/task-routing.json', true); }
   private async state() {
     const file = await this.file();
-    try { requireThat((await fs.stat(file)).size <= this.maxBytes, 'limit', 'Task routing exceeds maxRetainedMetadataBytes.'); } catch (e: any) { if (e.code !== 'ENOENT') throw e; }
-    const state = await readJson<any>(file, { current: null, receipts: [] });
+    try { requireThat((await metadata(this.project).stat(file)).size <= this.maxBytes, 'limit', 'Task routing exceeds maxRetainedMetadataBytes.'); } catch (e: any) { if (e.code !== 'ENOENT') throw e; }
+    const state = await metadata(this.project).readJson<any>(file, { current: null, receipts: [] });
     requireThat(Array.isArray(state.receipts) && (state.current === null || state.current.projectId === this.project.id), 'storage', 'Task routing is not readable.');
     requireThat(state.receipts.length <= this.maxReceipts, 'limit', 'Task routing receipt history exceeds maxReceipts.');
     return state;
@@ -25,7 +24,7 @@ export class TaskRouting {
     if (state.feedback) { requireThat(state.feedback.taskId === state.current.taskId && Object.entries(configuration).every(([key, value]) => canonical(state.feedback[key]) === canonical(value)), 'conflict', 'Feedback activation belongs to a different task or draft configuration.'); return; }
     const next = { ...state, feedback: { taskId: state.current.taskId, profile: 'rho.feedback/1', at: now(), ...configuration } };
     requireThat(Buffer.byteLength(JSON.stringify(next) + '\n') <= this.maxBytes, 'limit', 'Routing metadata is full; feedback selection is not acknowledged.');
-    await atomicJson(await this.file(), next);
+    await metadata(this.project).atomicJson(await this.file(), next);
   }
   async put(body: any, author: string, bindings: any[]) {
     const state = await this.state(), requestDigest = digest(canonical({ body, author }));
@@ -48,7 +47,7 @@ export class TaskRouting {
     const receipt = { changeId: body.changeId, requestDigest, author, version: current.version, at: now() };
     const next = { ...state, presenterGeneration: generation, current, receipts: [...state.receipts, receipt].slice(-this.maxReceipts) };
     requireThat(Buffer.byteLength(JSON.stringify(next) + '\n') <= this.maxBytes, 'limit', 'Routing storage is full; the current assignment is preserved.');
-    await atomicJson(await this.file(), next);
+    await metadata(this.project).atomicJson(await this.file(), next);
     return { current, receipt };
   }
 }

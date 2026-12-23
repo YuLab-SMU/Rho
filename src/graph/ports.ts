@@ -1,3 +1,5 @@
+import { ownerMetadata } from '../storage/metadata.js';
+import type { RecordLayout } from '../storage/layout.js';
 import { readAnnotationThreadCold, readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
 import { peekDocument } from '@rho-workspace/plugin-documents';
 import { ProjectPaths, readCapturedText } from '@rho-workspace/plugin-files';
@@ -18,6 +20,7 @@ import { extractPersonPerspective } from '../perspective.js';
 import type { VisualLensService } from '../visual/service.js';
 
 export interface UnifiedGraphPortsOptions {
+  layout?: RecordLayout;
   // Optional live RhoService collaborators. When omitted (cold CLI), every port reads
   // the exact same owner-published cold state without waking any Host, kernel or Agent.
   plugins?: Plugins;
@@ -37,6 +40,8 @@ export function createProjectGraphPorts(
 ): LiveProjectPorts {
   const { plugins, hosts, conversations, principals, visualLens, readColdAgentLabels } = options;
   const projectObj = project as Project;
+  const layout = options.layout ?? plugins?.records.get(project.id);
+  const annotations = ownerMetadata(project.root, layout, 'annotations');
 
   return {
     ...(visualLens ? {
@@ -74,6 +79,17 @@ export function createProjectGraphPorts(
       },
     } : {}),
 
+    ...(!conversations && layout && layout.store.format >= 3 ? {
+      readConversations: async () => layout.store.snapshot(() =>
+        layout.store.ids('rho', 'conversation').sort().map(id => {
+          const c = layout.conversations.load(id)!;
+          const sessionId = c.acpSessionId ?? c.nativeSessionId ?? null;
+          return { id, title: c.observation?.info?.title?.trim() || c.title || id,
+            agent: workAgent(c.client ?? 'claude-code'), principal: c.principal ?? null,
+            sessionId, producer: sessionProducer({ client: c.client, sessionId, origin: c.origin }),
+            trashed: !!c.trashedAt, turns: c.trashedAt ? [] : c.turns, observation: c.observation ?? null };
+        })),
+    } : {}),
     readNotesBuffer: async () => {
       if (plugins) {
         const owners = plugins.project(project.root, project.id);
@@ -82,7 +98,7 @@ export function createProjectGraphPorts(
         }
       }
       const paths = project.sources?.length ? new ProjectPaths(project.root, project.sources.map(s => ({ id: s.id, root: s.root, name: s.id }))) : undefined;
-      return peekDocument(project.root, projectNotesPath, { paths });
+      return peekDocument(project.root, projectNotesPath, { paths, metadata: ownerMetadata(project.root, layout, 'documents') });
     },
 
     readKernelCells: async () => {
@@ -92,7 +108,7 @@ export function createProjectGraphPorts(
       if (existing) {
         return (await existing.retainedCells()).cells;
       }
-      return (await readKernelHistory(project.root)).cells;
+      return (await readKernelHistory(project.root, layout?.notebookRecords)).cells;
     },
 
     commandLimits: { terminal: plugins?.config.terminal?.maxCommands,
@@ -114,9 +130,9 @@ export function createProjectGraphPorts(
       return turns;
     },
 
-    readOpenNotes: async () => readOpenAnnotationSummaries(project.root),
+    readOpenNotes: async () => readOpenAnnotationSummaries(project.root, annotations),
 
-    readOpenNoteThread: async (annotationId) => readAnnotationThreadCold(project.root, annotationId),
+    readOpenNoteThread: async (annotationId) => readAnnotationThreadCold(project.root, annotationId, annotations),
 
     readCapturedNotesText: async (resource) => readCapturedText(project.root, resource),
 

@@ -2,7 +2,8 @@ import { Worker } from 'node:worker_threads';
 import { Fault, requireThat } from '@rho-workspace/plugin-contracts';
 
 export const computeLimits = { maxComputeWorkers: 2, maxComputeQueue: 32 };
-type Job = { key: string; message: unknown; resolve: (value: any) => void; reject: (error: Error) => void };
+type Publish = (expected: number | null, body: unknown) => Promise<boolean>;
+type Job = { publish?: Publish; key: string; message: unknown; resolve: (value: any) => void; reject: (error: Error) => void };
 type Slot = { worker?: Worker; active?: Job };
 
 // Keep a project's derived state in one worker. Different projects can run
@@ -28,14 +29,14 @@ export class ComputePool {
     for (const slot of this.assigned.values()) load.set(slot, load.get(slot)! + 1);
     return this.slots.reduce((a,b) => load.get(a)! <= load.get(b)! ? a : b);
   }
-  async run<T>(key: string, message: unknown): Promise<T> {
+  async run<T>(key: string, message: unknown, publish?: Publish): Promise<T> {
     requireThat(!this.closed, 'unavailable', 'Compute workers are closing.');
     const slot = this.choose(key);
     requireThat(!slot.active || this.queue.length < this.limits.maxComputeQueue, 'limit',
       'The compute queue is full. Retry the read later.', { limit: 'maxComputeQueue', ...this.limits });
     this.assigned.set(key, slot);
     return new Promise<T>((resolve, reject) => {
-      const job = { key, message, resolve, reject };
+      const job = { key, message, resolve, reject, publish };
       if (slot.active) this.queue.push(job);
       else this.start(slot, job);
     });
@@ -58,6 +59,15 @@ export class ComputePool {
           if (msg.changed) { this.changed(msg.changed); return; }
           const task = slot.active;
           if (!task) return;
+          if (msg.claims) {
+            const { id, expected, body } = msg.claims;
+            const reply = (written: boolean) => {
+              if (slot.active === task) worker.postMessage({ published: id, written });
+            };
+            if (!task.publish) reply(false);
+            else void task.publish(expected, body).then(reply, () => reply(false));
+            return;
+          }
           if (msg.error) task.reject(new Fault(msg.error.kind, msg.error.message, msg.error.details));
           else task.resolve(msg.value);
           this.next(slot);

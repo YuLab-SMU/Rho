@@ -1,5 +1,6 @@
+import { metadata } from '../../storage/metadata.js';
 import path from 'node:path';
-import { canonical, readJson, requireThat } from '@rho-workspace/plugin-contracts';
+import { canonical, requireThat } from '@rho-workspace/plugin-contracts';
 import { type ServicePorts, type ProjectCall } from '../context.js';
 
 export async function bindingActivity(this: ServicePorts, { method, principal, b, p, owners, routing }: ProjectCall) {
@@ -7,9 +8,9 @@ export async function bindingActivity(this: ServicePorts, { method, principal, b
     owners.need('agent');
     const route = await routing.read();
     requireThat(route?.taskId === b.taskId, 'scope', 'Native activity belongs to the configured task.');
-    const native = new (this.plugins.need('agent').NativeActivity)(p.root, p.id, this.config.agentNativeActivity);
+    const native = new (this.plugins.need('agent').NativeActivity)(p.root, p.id, this.config.agentNativeActivity, metadata(p, 'agent'));
     if (method === 'binding.activity') {
-      const participants = await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), []);
+      const participants = await metadata(p).readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), []);
       requireThat(
         principal.id === 'operator' ||
           route.participants.some((x: any) =>
@@ -26,7 +27,7 @@ export async function bindingActivity(this: ServicePorts, { method, principal, b
       'unauthorized',
       'Only the registered native adapter may append these observations.',
     );
-    const binding = (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).find((x) => x.id === b.bindingId);
+    const binding = (await metadata(p).readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).find((x) => x.id === b.bindingId);
     requireThat(
       binding?.principal === registration.principal &&
         binding.externalSessionId === registration.externalSessionId &&

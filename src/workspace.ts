@@ -1,8 +1,9 @@
+import { metadata, transactMetadata } from './storage/metadata.js';
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { Ajv } from 'ajv';
 import { isNativeTime } from './native-time.js';
-import { atomicBytes, atomicJson, canonical, confined, digest, now, readJson, requireThat, stateDirectory, type Resource } from '@rho-workspace/plugin-contracts';
+import { atomicBytes, atomicJson, canonical, confined, digest, now, readJson, requireThat, type Resource } from '@rho-workspace/plugin-contracts';
 import type { ProjectPlugins } from './plugins.js';
 import type { Extensions } from './extensions.js';
 import type { DocumentState } from '@rho-workspace/plugin-documents';
@@ -77,18 +78,18 @@ export interface WorkspaceRestoreOptions {
 export class Workspace {
   limits: typeof workspaceLimits;
   constructor(public project: Project, public owners: ProjectPlugins, limits: Partial<typeof workspaceLimits> = {}, public interactions: Partial<typeof interactionLimits> = {}, public extensions?: Extensions) { this.limits = { ...workspaceLimits, ...limits }; }
-  private async directory() { return stateDirectory(this.project.root, '.rho/rho/compositions'); }
+  private async directory() { return metadata(this.project).directory(this.project.root, 'compositions'); }
   private async file(id: string) { return path.join(await this.directory(), digest(id) + '.json'); }
   async compositions(includeDeleted = false) {
     const d = await this.directory();
-    const retained = await Promise.all((await fs.readdir(d)).filter(f => /^[a-f0-9]{64}\.json$/.test(f)).map(f => readJson<any>(path.join(d, f))));
+    const retained = await Promise.all((await metadata(this.project).names(d)).filter(f => /^[a-f0-9]{64}\.json$/.test(f)).map(f => metadata(this.project).readJson<any>(path.join(d, f))));
     return includeDeleted ? retained : retained.filter(c => !c.deleted);
   }
-  async read(id: string) { return readJson<any>(await this.file(id)); }
+  async read(id: string) { return metadata(this.project).readJson<any>(await this.file(id)); }
   structured(trustedPresentation?: { authorBindingId: string; basisWitnessId: string }, retainedNotes: any[] = []) { return new Compositions(this.project, (views, retained) => this.validateViews(views, retained, trustedPresentation, retainedNotes), this.limits); }
   async apply(body: any, author: string, kind: 'apply' | 'undo' | 'protect' | 'delete' = 'apply', trustedPresentation?: { authorBindingId: string; basisWitnessId: string }) {
     // Existing receipt must remain readable even at the composition count limit.
-    const current = await readJson<any>(await this.file(body.compositionId), null);
+    const current = await metadata(this.project).readJson<any>(await this.file(body.compositionId), null);
     requireThat(current || (await this.compositions(true)).length < this.limits.maxCompositions, 'limit', 'Composition retention limit reached. Reuse a retained layout identity to keep its history.');
     const retainedNotes = kind === 'undo' ? (current?.history ?? []).flatMap((h: any) => h.snapshot.nodes.filter((n: any) => n.kind === 'view' && n.component === 'rho.agent-note')) : [];
     return this.structured(trustedPresentation, retainedNotes).transact(body, author, kind);
@@ -158,14 +159,14 @@ export class Workspace {
   }
   async put(body: any) {
     const file = await this.file(body.compositionId);
-    const current = await readJson<any>(file, null);
+    const current = await metadata(this.project).readJson<any>(file, null);
     requireThat((current?.version ?? 0) === body.expectedVersion, 'stale', 'Composition version changed.', { actualVersion: current?.version ?? 0 });
     requireThat(new Set(body.views.map((v: any) => v.id)).size === body.views.length, 'invalid', 'View identities must be unique in a composition.');
     requireThat(current || (await this.compositions(true)).length < this.limits.maxCompositions, 'limit', 'Composition retention limit reached.', { limit: 'maxCompositions', maximum: this.limits.maxCompositions });
     requireThat(current?.format !== 'rho.composition/1', 'condition', 'Structured compositions require composition.apply; legacy put cannot bypass protection.');
     const availability = await this.validateViews(body.views, current?.views ?? []);
     const result = { compositionId: body.compositionId, version: (current?.version ?? 0) + 1, views: body.views, layout: body.layout, availability, acknowledgedAt: now() };
-    await atomicJson(file, result); return result;
+    await metadata(this.project).atomicJson(file, result); return result;
   }
   async closeView(compositionId: string, viewId: string, expectedVersion: number, changeId?: string, author = 'operator') {
     const c = await this.read(compositionId);
@@ -174,22 +175,22 @@ export class Workspace {
     requireThat(c.views.some((v: any) => v.id === viewId), 'not_found', 'View is not present in this composition.');
     const result = { ...c, version: c.version + 1, views: c.views.filter((v: any) => v.id !== viewId), availability: { ...c.availability }, acknowledgedAt: now() };
     delete result.availability[viewId];
-    await atomicJson(await this.file(compositionId), result); return result;
+    await metadata(this.project).atomicJson(await this.file(compositionId), result); return result;
   }
   async collaborationState() {
-    const directory = await stateDirectory(this.project.root, '.rho/rho');
-    const capabilityFile = await readJson<any>(path.join(directory, 'capabilities.json'), null);
+    const directory = await metadata(this.project).directory(this.project.root);
+    const capabilityFile = await metadata(this.project).readJson<any>(path.join(directory, 'capabilities.json'), null);
     const annotations = (await this.owners.retainedAnnotations()).map(({ sourceStatus, ...thread }: any) => thread);
-    const contextDir = await confined(this.project.root, '.rho/rho/contexts', true);
-    const names = await fs.readdir(contextDir).catch(e => { if (e.code === 'ENOENT') return []; throw e; });
+    const contextDir = await confined(this.project.root, metadata(this.project).rho + '/contexts', true);
+    const names = await metadata(this.project).names(contextDir).catch(e => { if (e.code === 'ENOENT') return []; throw e; });
     requireThat(names.length <= (this.owners.assembly.config.maxContexts ?? 128), 'limit', 'Context retention budget exceeded.');
     let bytes = 0;
     const contexts = [];
     for (const name of names.filter(n => /^[a-f0-9]{64}\.json$/.test(n))) {
-      const file = await confined(contextDir, name);
-      bytes += (await fs.stat(file)).size;
+      const file = await confined(contextDir, name, true);
+      bytes += (await metadata(this.project).stat(file)).size;
       requireThat(bytes <= this.limits.maxMetadataBytes, 'limit', 'Context export byte budget exceeded.');
-      contexts.push({ contextId: name.slice(0, -5), context: await readJson(file) });
+      contexts.push({ contextId: name.slice(0, -5), context: await metadata(this.project).readJson(file) });
     }
     return { capabilities: capabilityFile ?? await new Capabilities(this.owners.assembly, this.project).state(), interactions: await new Interactions(this.project, this.owners).list('', true), annotations, contexts, configured: !!capabilityFile };
   }
@@ -198,9 +199,9 @@ export class Workspace {
     const collaboration = await this.collaborationState();
     const compositions = await this.compositions(true);
     requireThat(format === 3 || !(collaboration.configured || collaboration.interactions.length || collaboration.annotations.length || collaboration.contexts.length || compositions.some(c => c.format)), 'condition', 'Archive format 3 is required to preserve collaboration state; older formats would be lossy.');
-    const workspace = { ...(format === 3 ? { capabilities: collaboration.capabilities, interactions: collaboration.interactions, annotations: collaboration.annotations, contexts: collaboration.contexts } : {}), schemaVersion: format, sourceProjectId: this.project.id, acknowledgedAt: now(), documents: await this.owners.retainedDocuments(), resources: (await this.owners.retainedResources()).map(({ storage, ...r }) => r), compositions, selection: await readJson(path.join(await stateDirectory(this.project.root, '.rho/rho'), 'selection.json'), null) };
+    const workspace = { ...(format === 3 ? { capabilities: collaboration.capabilities, interactions: collaboration.interactions, annotations: collaboration.annotations, contexts: collaboration.contexts } : {}), schemaVersion: format, sourceProjectId: this.project.id, acknowledgedAt: now(), documents: await this.owners.retainedDocuments(), resources: (await this.owners.retainedResources()).map(({ storage, ...r }) => r), compositions, selection: await metadata(this.project).readJson(path.join(await metadata(this.project).directory(this.project.root), 'selection.json'), null) };
     requireThat(Buffer.byteLength(JSON.stringify(workspace)) <= this.limits.maxMetadataBytes, 'limit', 'Workspace metadata exceeds the export byte budget; acknowledged owner state is retained.', { limit: 'maxMetadataBytes', maximum: this.limits.maxMetadataBytes });
-    await atomicJson(path.join(await stateDirectory(this.project.root, '.rho/rho'), 'workspace.json'), workspace);
+    await metadata(this.project).atomicJson(path.join(await metadata(this.project).directory(this.project.root), 'workspace.json'), workspace);
     return workspace;
   }
   async export(destination: string, format = 2) {
@@ -280,7 +281,7 @@ export class Workspace {
     let newCompCount = 0;
     const compositionPlan: Array<{ composition: any; current: any | null; conflict: boolean }> = [];
     for (const composition of workspace.compositions) {
-      const current = await readJson<any>(await this.file(composition.compositionId), null);
+      const current = await metadata(this.project).readJson<any>(await this.file(composition.compositionId), null);
       const conflict = Boolean(current && canonical(stripAvailability(current)) !== canonical(stripAvailability(composition)));
       if (!current && !conflict && !existingCompIds.has(composition.compositionId)) {
         existingCompIds.add(composition.compositionId);
@@ -292,8 +293,8 @@ export class Workspace {
 
     let preparedAnnotations: { state: any[]; report: any[]; preExistingRetained?: number } | null = null;
     let preparedInteractions: { state: any; report: any[] } | null = null;
-    const contextDir = await confined(this.project.root, '.rho/rho/contexts', true);
-    const existingContextNames = await fs.readdir(contextDir).catch((e: any) => (e.code === 'ENOENT' ? [] as string[] : Promise.reject(e)));
+    const contextDir = await confined(this.project.root, metadata(this.project).rho + '/contexts', true);
+    const existingContextNames = await metadata(this.project).names(contextDir).catch((e: any) => (e.code === 'ENOENT' ? [] as string[] : Promise.reject(e)));
     const existingContextIds = new Set(existingContextNames.filter(n => /^[a-f0-9]{64}\.json$/.test(n)).map(n => n.slice(0, -5)));
     if (workspace.schemaVersion === 3) {
       const imported = workspace.capabilities;
@@ -378,18 +379,27 @@ export class Workspace {
     if (!documentIds.length) return;
     const targets = new Set(documentIds);
     const dir = await confined(this.project.root, '.rho/plugins/documents', true);
-    const names = await fs.readdir(dir).catch((e: any) => (e.code === 'ENOENT' ? [] as string[] : Promise.reject(e)));
+    const documents = metadata(this.project, 'documents');
+    const names = await documents.names(dir).catch((e: any) => (e.code === 'ENOENT' ? [] as string[] : Promise.reject(e)));
     for (const name of names) {
       if (!/^[a-f0-9]{64}\.json$/.test(name)) continue;
-      const file = await confined(dir, name);
-      const doc = await readJson<any>(file, null).catch(() => null);
+      const file = await confined(dir, name, true);
+      const doc = await documents.readJson<any>(file, null);
       if (doc && targets.has(doc.id)) {
-        await fs.rm(file, { force: true });
+        await documents.remove(file);
+        if (documents.handles(file)) await documents.remove(file.slice(0, -5) + '.base');
       }
     }
   }
 
   async restore(source: string, author: string, options: WorkspaceRestoreOptions = {}) {
+    const report = await transactMetadata(this.project, () => this.applyArchive(source, author, options), true);
+    await atomicJson(path.join(await metadata(this.project).directory(this.project.root), 'restore-report.json'), report);
+    if (options.stateDir) await clearRestoreJournal(options.stateDir, this.project.id);
+    return report;
+  }
+
+  private async applyArchive(source: string, author: string, options: WorkspaceRestoreOptions) {
     // Phase 0: Pure read-only archive, digest, schema and quota preflight BEFORE any gate or runtime stop.
     const prepared = options.preflight ?? await this.preflightRestore(source);
 
@@ -414,7 +424,7 @@ export class Workspace {
         requireThat(
           options.dirtyDocumentsPolicy === 'stash-and-reset',
           'conflict',
-          `Workspace restore refused while ${dirty.blockers.length} document(s) have unsaved changes or disk divergence (${dirty.blockers.map(d => d.path).join(', ')}). Save or resolve them first, or retry with dirtyDocumentsPolicy: "stash-and-reset" to archive them under .rho/rho/pre-restore/ before restoring.`,
+          `Workspace restore refused while ${dirty.blockers.length} document(s) have unsaved changes or disk divergence (${dirty.blockers.map(d => d.path).join(', ')}). Save or resolve them first, or retry with dirtyDocumentsPolicy: "stash-and-reset" to archive them under ${metadata(this.project).rho}/pre-restore/ before restoring.`,
           {
             reason: 'dirty_documents_present',
             action: 'dirtyDocumentsPolicy',
@@ -423,6 +433,7 @@ export class Workspace {
         );
         const restoreId = `epoch-${effectiveEpoch ?? 0}-${Date.now()}`;
         const stashed = await stashPreRestoreArtifacts(this.project.root, restoreId, {
+          directory: metadata(this.project).rho,
           archiveSource: source,
           workspaceEpoch: effectiveEpoch ?? 0,
           dirtyDocuments: dirty.records,
@@ -483,50 +494,48 @@ export class Workspace {
       // Restore references even if a UI entry is missing. Reading or restoring
       // this intent never submits scientific work.
       const availability = Object.fromEntries(composition.views.map((v: any) => [v.id, v.component === actionFormComponent.id ? { state: 'entry-installed', visibility: 'unobserved' } : this.owners.assembly.viewAvailability(v.component, v.version)]));
-      await atomicJson(await this.file(composition.compositionId), { ...composition, availability });
+      await metadata(this.project).atomicJson(await this.file(composition.compositionId), { ...composition, availability });
       report.compositions.push({ compositionId: composition.compositionId, state: 'unavailable', views: composition.views.length });
     }
     if (options.faultInjectAfter === 'compositions') throw new Error('Injected crash after compositions restore.');
     if (workspace.selection) {
-      const file = path.join(await stateDirectory(this.project.root, '.rho/rho'), 'selection.json');
-      const current = await readJson<any>(file, null);
+      const file = path.join(await metadata(this.project).directory(this.project.root), 'selection.json');
+      const current = await metadata(this.project).readJson<any>(file, null);
       if (current && canonical(current) !== canonical(workspace.selection)) report.selection = { state: 'conflict' };
       else {
         try {
           const table = await this.owners.need('tables').rows(workspace.selection.resource);
           requireThat(table.entityKey && workspace.selection.entities.every((id: string) => table.rows.some(r => r[table.entityKey!] === id)), 'stale', 'Restored selection references absent entities.');
-          await atomicJson(file, workspace.selection); report.selection = { state: 'available' };
+          await metadata(this.project).atomicJson(file, workspace.selection); report.selection = { state: 'available' };
         } catch { report.selection = { state: 'unavailable', reference: workspace.selection, reason: 'Referenced resource or entities are unavailable; intent is retained in this report.' }; }
       }
     }
     if (workspace.schemaVersion === 3) {
-      const rhoDir = await stateDirectory(this.project.root, '.rho/rho');
+      const rhoDir = await metadata(this.project).directory(this.project.root);
       const imported = workspace.capabilities;
-      const existing = await readJson<any>(path.join(rhoDir, 'capabilities.json'), null);
+      const existing = await metadata(this.project).readJson<any>(path.join(rhoDir, 'capabilities.json'), null);
       report.capabilities = { state: existing && canonical(existing) !== canonical(imported) ? 'conflict' : 'available', missing: imported.enabled.filter((id: string) => !this.owners.assembly.descriptor(id)) };
-      if (report.capabilities.state === 'available') await atomicJson(path.join(rhoDir, 'capabilities.json'), imported);
+      if (report.capabilities.state === 'available') await metadata(this.project).atomicJson(path.join(rhoDir, 'capabilities.json'), imported);
       // Importing selection never imports credentials, grants, bindings or tasks.
       // Private caller selections are deliberately absent from format 3.
       report.interactions = preparedInteractions!.report;
-      await atomicJson(path.join(rhoDir, 'interactions.json'), preparedInteractions!.state);
+      await metadata(this.project).atomicJson(path.join(rhoDir, 'interactions.json'), preparedInteractions!.state);
       report.annotations = this.owners.annotations && preparedAnnotations
         ? (typeof (this.owners.annotations as any).commitRestore === 'function'
             ? await (this.owners.annotations as any).commitRestore(preparedAnnotations)
             : await this.owners.annotations.restore(workspace.annotations))
         : workspace.annotations.map((t: any) => ({ annotationId: t.annotationId, state: 'unavailable', owner: 'annotations' }));
       report.contexts = [];
-      const writableContextDir = await stateDirectory(this.project.root, '.rho/rho/contexts');
+      const writableContextDir = await metadata(this.project).directory(this.project.root, 'contexts');
       for (const item of workspace.contexts) {
-        const file = path.join(writableContextDir, item.contextId + '.json'), old = await readJson<any>(file, null);
+        const file = path.join(writableContextDir, item.contextId + '.json'), old = await metadata(this.project).readJson<any>(file, null);
         const state = !this.owners.agent ? 'unavailable' : old && canonical(old) !== canonical(item.context) ? 'conflict' : 'available';
         if (state === 'available' && !old) {
-          await atomicJson(file, item.context);
+          await metadata(this.project).atomicJson(file, item.context);
         }
         report.contexts.push({ contextId: item.contextId, state });
       }
     }
-    await atomicJson(path.join(await stateDirectory(this.project.root, '.rho/rho'), 'restore-report.json'), report);
-    if (options.stateDir) await clearRestoreJournal(options.stateDir, this.project.id);
     return report;
   }
 }

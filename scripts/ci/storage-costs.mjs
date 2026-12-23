@@ -5,11 +5,12 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { KernelHost } from '@rho-workspace/plugin-kernel';
-import { AgentContext } from '@rho-workspace/plugin-agent';
+import { rehearsal } from '../../dist/storage/rehearsal.js';
+import { BrowserClient } from '../../dist/browser.js';
+import { RhoClient } from '../../dist/client.js';
 import { digest } from '@rho-workspace/plugin-contracts';
 import { Conversations } from '../../dist/conversations.js';
-import { createSandbox, exportLegacy, openRecords, upgrade } from '../../dist/storage/preview.js';
+import { createSandbox, exportLegacy, upgrade } from '../../dist/storage/preview.js';
 import { standIn } from '../../test/support/stand-in.mjs';
 import { measureWrites } from './foundation-metrics.mjs';
 import { reply } from './reply-stream.mjs';
@@ -62,30 +63,40 @@ async function prepare() {
   await fs.writeFile(path.join(dir, 'index.json'), JSON.stringify(index));
 }
 async function cost() {
-  const { store, layout, close } = await openRecords(lab, { checkpointPages: 8192, walBytes: 64 * 1024 * 1024 });
-  const chat = conversations({ records: () => layout.conversations });
-  const host = new KernelHost(root, { records: store.owner('kernel'), keepSessions: true, limits: { outputBatchCells: 1 } });
-  const agent = new AgentContext(root, project.id, {}, {}, layout.activity);
+  const home = await fs.mkdtemp(path.join(path.dirname(root), 'rho-activity-'));
+  const service = rehearsal(lab, { root, stateDir: path.join(home, '.service'), claude, agentBackend: 'claude-cli',
+    keepSessions: true, kernel: { outputBatchCells: 1 }, python: process.env.RHO_PYTHON,
+    rscript: '/missing', coreBinary: '/missing' }, { checkpointPages: 8192, walBytes: 64 * 1024 * 1024 });
   try {
+    await service.start();
+    const admin = new RhoClient({ url: service.url, token: service.adminToken });
+    const { id: projectId } = await admin.call('project.open', { path: root });
+    const browser = new BrowserClient({ url: service.url });
+    const call = (name, body) => browser.call(name, { projectId, ...body });
+    const chat = { read: (_, body) => call('conversation.read', body) };
+    const layout = service.plugins.records.get(projectId), store = layout.store;
+    const agent = new RhoClient(await service.agentConnection(projectId, 'reader', path.join(home, 'reader.json')));
+    await fs.writeFile(path.join(root, 'sample.md'), 'keep');
+    const { id: documentId } = await admin.call('document.open', { projectId, path: 'sample.md' });
     const reads = await measureWrites(root, async () => {
-      for (let i = 0; i < 60; ++i) await agent.recordActivity('agent:reader', 'document.read', { documentId: 'sample' }, { version: 1 });
+      for (let i = 0; i < 60; ++i) assert.equal((await agent.call('document.read', { projectId, documentId })).content, 'keep');
     }, { writerThread: true });
     assert.equal(reads.syncs, 0);
-    assert.equal((await agent.activity('agent:reader')).entries.length, 60);
+    assert.equal(layout.activity.read().entries.filter(row => row.documentId === documentId).length, 60);
     console.log('Activity', reads);
     for (const input of inputs) {
       const { id, count } = input;
       assert.equal((await chat.read(project, { conversationId: id })).turns.length, count);
       await store.checkpoint();
-      await chat.send(project, 'browser:local', { conversationId: id, changeId: 'answer', text: 'Continue' });
+      await call('conversation.send', { conversationId: id, changeId: 'answer', text: 'Continue' });
       const last = await finished(chat, id);
       assert.equal(last.steps.map(s => s.text).join('').length, 1800);
       input.wal = await wal();
       console.log('Conversation', input.historyBytes, input.wal);
     }
     assert.ok(Math.max(...inputs.map(i => i.wal)) <= 1.25 * Math.min(...inputs.map(i => i.wal)));
-    const run = i => host.run({ language: 'python', code: 'print(1)', changeId: 'cell-' + i, by: 'operator', waitMs: 30000 });
-    const large = await host.run({ language: 'python', code: 'print("x" * 8192)', changeId: 'paged', by: 'operator', waitMs: 30000 });
+    const run = i => call('kernel.run', { language: 'python', code: 'print(1)', changeId: 'cell-' + i, waitMs: 30000 });
+    const large = await call('kernel.run', { language: 'python', code: 'print("x" * 8192)', changeId: 'paged', waitMs: 30000 });
     assert.equal(large.cell.state, 'done');
     assert.equal(layout.kernel.read().cells.format, 2);
     assert.equal((await run(0)).cell.state, 'done');
@@ -101,7 +112,10 @@ async function cost() {
     }
     console.log('WAL bytes per cell by block', averages);
     assert.ok(averages.at(-1) <= 1.4 * averages[0]);
-  } finally { await host.close({ detach: false }); await chat.close(); await close(); }
+  } finally {
+    try { await service.close({ stopSessions: true }); }
+    finally { await fs.rm(home, { recursive: true, force: true }); }
+  }
 }
 async function oldReader(copy) {
   const load = file => import(pathToFileURL(path.resolve(old, 'dist', file + '.js')));
@@ -126,6 +140,8 @@ async function oldReader(copy) {
         assert.equal(turns.length, count + 1);
         assert.equal(turns.at(-1).steps.map(s => s.text).join('').length, 1800);
       }
+      const draft = await client.call('document.open', { projectId, path: 'sample.md' });
+      assert.equal(draft.content, 'keep');
       console.log('Legacy reader verified both conversations, a sealed output and cell-490.');
     } finally { await service.close({ stopSessions: true }); }
   } finally { await fs.rm(container, { recursive: true, force: true }); }

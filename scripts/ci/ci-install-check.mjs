@@ -54,7 +54,7 @@ try {
   assert.ok(core, 'The package carries no Core for ' + report.platform);
   assert.equal(sha(await fs.readFile(path.join(pkg, core.path))), core.sha256);
   const app = JSON.parse(await fs.readFile(path.join(pkg, 'package.json'), 'utf8'));
-  for (const name of ['preview', 'restore']) {
+  for (const name of ['preview', 'restore', 'rehearsal']) {
     await assert.rejects(fs.stat(path.join(pkg, 'dist/storage', name + '.js')), { code: 'ENOENT' });
   }
   const vendor = await fs.readdir(path.join(pkg, 'vendor'));

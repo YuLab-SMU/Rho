@@ -323,7 +323,7 @@ jobs:
         run: |
           for version in 24.15.0 26; do
             npm exec --yes --package="node@$version" -- node --test \
-              test/{sqlite,work-graph-v2,graph-ledger,graph-scripts,session-continuity,wp24a-agent-continuation,scale-50k-bfs,project-format,record-store,storage-preview}.test.mjs \
+              test/{sqlite,work-graph-v2,graph-ledger,graph-scripts,session-continuity,wp24a-agent-continuation,scale-50k-bfs,project-format,record-store,storage-preview,storage-service}.test.mjs \
               ../Rho-plugins/test/{native-sessions,acp-strict-compliance}.test.mjs
           done
       - name: Measure project activity, conversation history, Notebook and cold Graph

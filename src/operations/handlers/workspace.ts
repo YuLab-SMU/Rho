@@ -1,5 +1,6 @@
+import { metadata } from '../../storage/metadata.js';
 import path from 'node:path';
-import { readJson, requireThat } from '@rho-workspace/plugin-contracts';
+import { requireThat } from '@rho-workspace/plugin-contracts';
 import { handleWorkspaceRestore } from '../../routes/workspace-restore.js';
 import { localBrowserId } from '../../browser-access.js';
 import { type ServicePorts, type ProjectCall } from '../context.js';
@@ -9,7 +10,7 @@ import { isReadOnlyApiMethod } from '../definitions.js';
 export async function presentation(this: ServicePorts, { method, principal, b, p, routing, capabilities, presentation: displayOwner }: ProjectCall) {
   await capabilities.assertAvailable(method, principal);
   const route = await routing.read(),
-    binding = (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).find((x) => x.id === route?.presenter?.bindingId);
+    binding = (await metadata(p).readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).find((x) => x.id === route?.presenter?.bindingId);
   requireThat(
     principal.profile === 'layered-presentation' &&
       binding?.principal === principal.id &&

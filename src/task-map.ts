@@ -1,5 +1,6 @@
+import { metadata } from './storage/metadata.js';
 import path from 'node:path';
-import { atomicJson, canonical, digest, readJson, requireThat, stateDirectory } from '@rho-workspace/plugin-contracts';
+import { canonical, digest, requireThat } from '@rho-workspace/plugin-contracts';
 import type { Project } from './state.js';
 import { emptyTaskMap, type PresentationRecord, type TaskMapState } from './task-frame.js';
 import type { RhoInput } from './contracts/contract.generated.js';
@@ -14,10 +15,10 @@ const summary = (p: PresentationRecord) => ({ form: p.form, params: p.params, au
 export class TaskMap {
   limits: typeof taskMapLimits;
   constructor(public project: Project, limits: Partial<typeof taskMapLimits> = {}, private clock: () => number = Date.now) { this.limits = { ...taskMapLimits, ...limits }; }
-  private async file() { return path.join(await stateDirectory(this.project.root, '.rho/rho'), 'task-map.json'); }
+  private async file() { return path.join(await metadata(this.project).directory(this.project.root), 'task-map.json'); }
   // Observation only: reading starts, resumes or reruns nothing.
   async read(): Promise<TaskMapState> {
-    const state = await readJson<TaskMapState>(await this.file(), emptyTaskMap());
+    const state = await metadata(this.project).readJson<TaskMapState>(await this.file(), emptyTaskMap());
     requireThat(state.format === 'rho.task-map/1', 'condition', 'Task map state is not a supported version.');
     return { ...state, limits: { agentFormIntervalMs: this.limits.agentFormIntervalMs } };
   }
@@ -37,7 +38,7 @@ export class TaskMap {
     const receipt = { changeId: b.changeId, requestDigest, kind, author, version: current.version + 1, at, outcome };
     next.version = receipt.version; next.receipts = [...next.receipts, receipt].slice(-this.limits.maxReceipts); next.retainedFromVersion = next.receipts[0].version;
     requireThat(Buffer.byteLength(JSON.stringify(next)) <= this.limits.maxBytes, 'limit', 'Task map byte budget reached; the current map is preserved.', { limit: 'maxBytes', maximum: this.limits.maxBytes });
-    await atomicJson(file, next);
+    await metadata(this.project).atomicJson(file, next);
     return { ...next, limits: { agentFormIntervalMs: this.limits.agentFormIntervalMs }, receipt };
   }
   private target(s: TaskMapState, id: string) {

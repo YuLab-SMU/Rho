@@ -1,4 +1,4 @@
-import { availableParallelism } from 'node:os';
+import { availableParallelism, tmpdir } from 'node:os';
 // Keep test evidence with the builds that produced it. Local verification runs
 // both complete suites. CI labels the selected plugin subset separately.
 import { execFileSync, spawn } from 'node:child_process';
@@ -31,15 +31,21 @@ async function check(cwd, args) {
   // Browser, R, live shells and compute threads share the same host. Bound
   // competing suites without lengthening any assertion or skipping tests.
   args = ['--test-concurrency=' + Math.max(1, Math.min(4, availableParallelism() - 1)), ...args];
-  const child = spawn(process.execPath, ['--test', '--test-reporter=tap', ...args], { cwd, stdio: ['ignore', 'pipe', 'inherit'] });
-  let tail = '';
-  child.stdout.setEncoding('utf8');
-  child.stdout.on('data', chunk => { process.stdout.write(chunk); tail = (tail + chunk).slice(-8192); });
-  const code = await new Promise((resolve, reject) => {
-    child.once('error', reject);
-    child.once('close', resolve);
-  });
-  return { command: 'node --test --test-reporter=tap ' + args.join(' '), checkedAt: new Date().toISOString(), ...summarize(tail, code) };
+  const scratch = await fs.mkdtemp(path.join(process.platform === 'darwin' ? '/tmp' : tmpdir(), 'rv-'));
+  try {
+    const env = { ...process.env, TMPDIR: scratch, TEMP: scratch, TMP: scratch };
+    const child = spawn(process.execPath, ['--test', '--test-reporter=tap', ...args], { cwd, env, stdio: ['ignore', 'pipe', 'inherit'] });
+    let tail = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', chunk => { process.stdout.write(chunk); tail = (tail + chunk).slice(-8192); });
+    const code = await new Promise((resolve, reject) => {
+      child.once('error', reject);
+      child.once('close', resolve);
+    });
+    return { command: 'node --test --test-reporter=tap ' + args.join(' '), checkedAt: new Date().toISOString(), ...summarize(tail, code) };
+  } finally {
+    await fs.rm(scratch, { recursive: true, force: true, maxRetries: 5 });
+  }
 }
 
 async function verify() {

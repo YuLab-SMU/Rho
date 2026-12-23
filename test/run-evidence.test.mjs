@@ -7,6 +7,8 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout } from 'node:timers/promises';
 import { canonical, digest } from '@rho-workspace/plugin-contracts';
+import { rehearsal } from '../dist/storage/rehearsal.js';
+import { createSandbox, upgrade, exportLegacy } from '../dist/storage/preview.js';
 import { RhoService } from '../dist/server.js';
 import { runtime } from '../dist/runtime.js';
 import { readObservation } from '../dist/run-observation.js';
@@ -139,13 +141,18 @@ writeLines(sprintf('{"schemaVersion":1,"complete":true,"artifacts":[%s]}',item),
 cat(sprintf('RHO_EVIDENCE_V1 {"runtime":{"name":"R","version":"%s","platform":"%s"},"inputs":[{"argument":2,"sha256":"%s"}],"outputs":[%s]}\n',as.character(getRversion()),R.version$platform,unname(tools::sha256sum(a[3])),item))
 `;
 
-async function fixture(t) {
+async function fixture(t, lab) {
   const root = await fs.realpath(await fs.mkdtemp(path.join(tmpdir(), 'rho-ev-')));
   const stateDir = path.join(root, 'state'), config = { root, stateDir, example: false, ...await runtime() };
-  let service = await new RhoService(config).start();
-  t.after(async () => { await service.close({ stopSessions: true }); await fs.rm(root, { recursive: true, force: true }); });
+  const start = options => (lab ? rehearsal(lab, { ...options, root: lab.root }) : new RhoService(options)).start();
+  let service = await start(config);
+  t.after(async () => {
+    if (service.server.listening) await service.close({ stopSessions: true });
+    await fs.rm(root, { recursive: true, force: true });
+    if (lab) await fs.rm(lab.root, { recursive: true, force: true });
+  });
   const admin = new CheckedClient({ url: service.url, token: service.adminToken });
-  const project = await admin.call('project.create', { name: 'p' });
+  const project = lab ? await admin.call('project.open', { path: lab.root }) : await admin.call('project.create', { name: 'p' });
   const call = (method, input = {}) => admin.call(method, { projectId: project.id, ...input });
   const save = (file, data) => fs.writeFile(path.join(project.root, file), data);
   const read = file => fs.readFile(path.join(project.root, file), 'utf8');
@@ -185,7 +192,7 @@ async function fixture(t) {
   }
   async function restart() {
     await service.close({ stopSessions: true });
-    service = await new RhoService({ ...config, coreBinary: '/missing' }).start();
+    service = await start({ ...config, coreBinary: '/missing' });
     return service;
   }
   return { project, call, save, read, submit, original, restart };
@@ -633,4 +640,38 @@ test('a same-length replacement between checks cannot inherit an earlier verific
   const client = new CheckedClient({ url: service.url, token: service.adminToken });
   const cold = await client.call('resource.list', { projectId: project.id, ...op });
   assert.deepEqual(cold, listed);
+});
+
+test('one managed request retains its receipt, checked catalog and Graph evidence across a record-store restart',
+  { timeout: 90000 }, async t => {
+  const lab = await createSandbox();
+  await upgrade(lab);
+  const { project, submit, read, save, restart } = await fixture(t, lab);
+  const run = await submit('only', script);
+  const table = await read(run.plan.output + '/result.csv');
+  await save('result.csv', table);
+  const service = await restart();
+  try {
+    const records = service.plugins.records.get(project.id);
+    const receipt = records.store.receipt('rho', 'operation:' + run.core.requestId);
+    assert.equal(receipt.result.requestId, run.core.requestId);
+    const events = records.events().events.filter(event => event.subject === run.operationId);
+    assert.equal(events.filter(event => event.type === 'operation.accepted').length, 1);
+    assert.equal(events.filter(event => event.type === 'operation.delivery').length, 1);
+    const client = new CheckedClient({ url: service.url, token: service.adminToken });
+    const lookup = await client.call('action.lookup', { projectId: project.id, operationId: 'only' });
+    assert.equal(lookup.core.requestId, run.core.requestId);
+    assert.deepEqual(lookup.evidence, run.evidence);
+    const graph = await client.call('graph.read', { projectId: project.id, mode: 'support', path: 'result.csv' });
+    assert.deepEqual(graph.execution.matches.map(m => m.operationId), ['only']);
+    const resources = await client.call('resource.list', { projectId: project.id });
+    assert.ok(JSON.stringify(resources).includes(digest(table)));
+    assert.equal(await read('count.txt'), 'x');
+  } finally { await service.close({ stopSessions: true }); }
+  const copy = await exportLegacy(lab);
+  try {
+    const record = JSON.parse(await fs.readFile(path.join(copy, '.rho/rho/operations', run.core.requestId + '.json')));
+    assert.equal(record.core.requestId, run.core.requestId);
+    assert.deepEqual(record.evidence, run.evidence);
+  } finally { await fs.rm(copy, { recursive: true, force: true }); }
 });

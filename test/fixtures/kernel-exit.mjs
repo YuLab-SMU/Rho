@@ -11,15 +11,27 @@ const load = name => import(installation ? pathToFileURL(path.resolve(installati
 const { RhoService } = await load('server');
 const { BrowserClient } = await load('browser');
 const { RhoClient } = await load('client');
-const service = await new RhoService({ root, stateDir: path.join(root, '.service'), example: false,
+const lab = phase === 'records' ? JSON.parse(writer) : undefined;
+const config = { root: lab?.root ?? root, stateDir: path.join(root, '.service'), example: false,
   ...(phase.startsWith('page-') ? { kernel: { outputBatchCells: 1 } } : {}),
-  keepSessions: true, ephemeralState: false, port: 0, python: process.env.RHO_PYTHON }).start();
+  keepSessions: true, ephemeralState: false, port: 0, python: process.env.RHO_PYTHON };
+const service = await (lab ? (await load('storage/rehearsal')).rehearsal(lab, config) : new RhoService(config)).start();
 const admin = new RhoClient({ url: service.url, token: service.adminToken });
 const person = new BrowserClient({ url: service.url });
-const p = await admin.call('project.open', { path: 'case' });
+const p = await admin.call('project.open', { path: lab?.root ?? 'case' });
 const run = (changeId, code) => person.call('kernel.run', { projectId: p.id, language: 'python', code, changeId, waitMs: 15000 });
 await run('warm', 'v = 1');
-await person.call('kernel.checkpoint', { projectId: p.id, language: 'python', changeId: 'warm-save' });
+const { checkpoint } = await person.call('kernel.checkpoint', { projectId: p.id, language: 'python', changeId: 'warm-save' });
+
+if (lab) {
+  const { cell } = await run('once', code);
+  if (cell.state !== 'done') {
+    await service.close({ stopSessions: true });
+    process.exit(1);
+  }
+  await new Promise(resolve => process.send({ cellId: cell.cellId, sessionId: cell.sessionId, checkpoint }, resolve));
+  process.exit(42);
+}
 
 const file = path.join(p.root, '.rho/plugins/kernel/state.json');
 const rename = fs.rename;

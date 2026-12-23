@@ -14,7 +14,8 @@ type Result<F extends (...args: any[]) => unknown> = Awaited<ReturnType<F>>;
 export class ComputeService {
   readonly pool;
   private epochs = new Map<string, Int32Array>();
-  constructor(private config: Options, changed: (id: string) => void) {
+  constructor(private config: Options, changed: (id: string) => void,
+    private records?: (projectId: string) => import('../storage/layout.js').RecordLayout | undefined) {
     this.pool = new ComputePool(config, changed);
   }
   private epoch(id: string) {
@@ -44,8 +45,9 @@ export class ComputeService {
       ports.readTerminalCommands?.(), ports.readConsoleCommands?.(), ports.readAgentLabels?.(), ports.liveCells?.(),
     ]);
     requireThat(current(), 'conflict', 'Project changed before the graph read. Read again.');
+    const layout = this.records?.(project.id);
     const value = await this.pool.run<T>(project.id, {
-      op, project, epoch, start, input,
+      op, project, epoch, start, input, format: layout?.store.format,
       live: {
         terminal, consoleCommands, labels, kernel, turns: ports.liveTurns?.(),
         commandLimits: ports.commandLimits, execution: ports.execution,
@@ -53,6 +55,12 @@ export class ComputeService {
         lease: ports.ownsProject?.() ? ports.lease : undefined,
         observeOnly: ports.observeOnly || !ports.ownsProject?.(),
       },
+    }, async (expected, body) => {
+      if (layout?.store.format !== 4 || !current() || !ports.ownsProject?.() || ports.observeOnly) return false;
+      const result = await layout.store.owner('rho').commit({ changes: [
+        { kind: 'metadata', id: 'rho/claims-ledger.json', expected, body },
+      ] });
+      return result.state === 'committed';
     });
     if (!current()) throw new Fault('conflict', 'Project changed during the graph read. Read again.');
     return value;
@@ -77,7 +85,7 @@ export class ComputeService {
   table(project: Project, op: 'selection', input: unknown): Promise<{ namespace?: string }>;
   async table(project: Project, task: string, input: unknown) {
     const epoch = this.epoch(project.id), start = Atomics.load(epoch, 0);
-    const value = await this.pool.run<any>(project.id, { op: 'table', task, project, input, resources: this.config.resources });
+    const value = await this.pool.run<any>(project.id, { op: 'table', task, project, input, format: this.records?.(project.id)?.store.format, resources: this.config.resources });
     requireThat(start === Atomics.load(epoch, 0), 'conflict', 'Project changed during the table read. Read again.');
     return value;
   }

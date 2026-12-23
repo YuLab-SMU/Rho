@@ -27,7 +27,7 @@ export async function restorePreview(sandbox: Sandbox, source: string, changeId:
     requireThat(!pending || pending.archiveSource === identity, 'conflict', 'Finish the interrupted restore with the original archive and identity.');
     const receipt = store.receipt('rho', 'restore:' + changeId);
     const finish = async (report: unknown) => {
-      await atomicJson(await confined(journal, 'restore-report.json', true), report);
+      await atomicJson(await confined(journal, 'state/restore-report.json', true), report);
       await clearRestoreJournal(journal, id);
       return report;
     };

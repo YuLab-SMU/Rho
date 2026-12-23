@@ -1,7 +1,8 @@
+import { metadata } from '../../storage/metadata.js';
 import { catalogDigest, changedParts, onlyReadActivity } from '../../snapshot-refresh.js';
 import { evidenceExportLimits } from '../../evidence-export.js';
 import path from 'node:path';
-import { publicResource, readJson } from '@rho-workspace/plugin-contracts';
+import { publicResource } from '@rho-workspace/plugin-contracts';
 import { publicOperation, requestLimits } from '../../requests.js';
 import { localBrowserId } from '../../browser-access.js';
 import { type ServicePorts, type ProjectCall } from '../context.js';
@@ -81,9 +82,9 @@ export async function observationSnapshot(
   if (wants('previews')) result.previews = (await owners.agent?.activePreviews()) ?? [];
   if (wants('contexts')) result.contexts = (await owners.agent?.contextStates(principal.id)) ?? [];
   if (wants('conversations')) result.conversations = principal.id === localBrowserId ? await this.conversations.list(p) : [];
-  if (wants('selection')) result.selection = await readJson(path.join(await this.dataDir(p), 'selection.json'), null);
+  if (wants('selection')) result.selection = await metadata(p).readJson(path.join(await this.dataDir(p), 'selection.json'), null);
   if (wants('bindings'))
-    result.bindings = (await readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).filter((x) => x.principal === principal.id);
+    result.bindings = (await metadata(p).readJson<any[]>(path.join(await this.dataDir(p), 'bindings.json'), [])).filter((x) => x.principal === principal.id);
   if (wants('host')) result.host = await this.bridge.capability(p.root);
   if (wants('limits'))
     result.limits = {

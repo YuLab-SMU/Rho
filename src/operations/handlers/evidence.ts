@@ -1,3 +1,4 @@
+import { metadata } from '../../storage/metadata.js';
 import { EvidenceExporter } from '../../evidence-export.js';
 import { requireThat } from '@rho-workspace/plugin-contracts';
 import { localBrowserId } from '../../browser-access.js';
@@ -14,7 +15,7 @@ export async function evidence(this: ServicePorts, { method, principal, b, p, ow
       observations: (id) => this.conversations.reviewEvidence(p, id),
       ...(owners.tables ? { table: (ref: any) => owners.need('tables').page(ref, 0, 200) } : {}),
     },
-    this.config.evidence,
+    this.config.evidence, metadata(p),
   );
   return method === 'evidence.preview' ? exporter.preview(b.annotationId) : exporter.export(b);
 }

@@ -1,3 +1,6 @@
+import { ProjectStore } from '../storage/store.js';
+import { RecordLayout } from '../storage/layout.js';
+import { ownerMetadata } from '../storage/metadata.js';
 import { parentPort } from 'node:worker_threads';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -11,11 +14,12 @@ const output = parentPort!;
 const graph = new WorkLayersService({ onFilesChanged: changed => output.postMessage({ changed }) });
 let tables: Plugins | undefined;
 
-async function table({ project, task, input: b, resources }: any) {
+async function table({ project, task, input: b, resources }: any, layout?: RecordLayout) {
   if (!tables) {
     const { Plugins } = await import('../plugins.js');
     tables = await new Plugins({ plugins: ['files', 'tables', 'charts'], resources }).load();
   }
+  if (layout) tables.records.set(project.id, layout);
   tables.sourceFolders.set(project.id, project.sources ?? []);
   const owner = tables.project(project.root, project.id), files = owner.need('files');
   if (task === 'declaration') {
@@ -50,10 +54,28 @@ function projectView(projection: ProjectGraphProjection, b: any) {
   return { ...projection, turnOrder, turns: projection.turns.filter((_, i) => !known.has(turnOrder[i])) };
 }
 
-async function compute(job: any) {
-  if (job.op === 'table') return table(job);
+let serial = 0;
+const pending = new Map<number, (ok: boolean) => void>();
+function publish(expected: number | null, body: unknown) {
+  return new Promise<boolean>(resolve => {
+    const id = ++serial;
+    pending.set(id, resolve);
+    output.postMessage({ claims: { id, expected, body } });
+  });
+}
+
+async function compute(job: any, layout?: RecordLayout) {
+  if (job.op === 'table') return table(job, layout);
   const { project, live, input, epoch, start } = job;
-  const ports = createProjectGraphPorts(project);
+  const ports = createProjectGraphPorts(project, { layout });
+  if (layout) {
+    ports.metadata = ownerMetadata(project.root, layout, 'rho');
+    ports.consoleMetadata = ownerMetadata(project.root, layout, 'console');
+    if (layout.store.format >= 4) {
+      const reader = layout.store.owner('rho');
+      ports.claims = { read: () => reader.read('metadata', 'rho/claims-ledger.json'), publish };
+    }
+  }
   ports.currentEpoch = () => Atomics.load(epoch, 0) === start;
   ports.ownsProject = () => {
     if (!live.lease || !ports.currentEpoch!()) return false;
@@ -70,7 +92,7 @@ async function compute(job: any) {
   if (live.consoleCommands) ports.readConsoleCommands = async () => live.consoleCommands;
   if (live.turns?.length) ports.liveTurns = () => live.turns;
   if (live.kernel?.length) ports.readKernelCells = async () => {
-    const cells = new Map((await readKernelHistory(project.root)).cells.map(cell => [cell.cellId, cell]));
+    const cells = new Map((await readKernelHistory(project.root, layout?.notebookRecords)).cells.map(cell => [cell.cellId, cell]));
     for (const cell of live.kernel) cells.set(cell.cellId, cell);
     return [...cells.values()];
   };
@@ -85,6 +107,11 @@ async function compute(job: any) {
 // SQLite handle during use. Epoch changes are visible immediately.
 let tail = Promise.resolve();
 output.on('message', job => {
+  if (job.published) {
+    pending.get(job.published)?.(job.written);
+    pending.delete(job.published);
+    return;
+  }
   tail = tail.then(async () => {
     if (job.close) {
       graph.close();
@@ -96,7 +123,18 @@ output.on('message', job => {
       else graph.invalidate(job.invalidate);
       return;
     }
-    try { output.postMessage({ value: await compute(job) }); }
+    try {
+      const store = job.format ? await ProjectStore.observe(job.project.root, job.format) : undefined;
+      let value;
+      try { value = await compute(job, store && new RecordLayout(store, job.project.id)); }
+      finally {
+        if (store) {
+          tables?.records.delete(job.project.id);
+          await store.close();
+        }
+      }
+      output.postMessage({ value });
+    }
     catch (e) {
       const error = e instanceof Fault ? e : new Fault('storage', 'Project inputs could not be read. Check the original files before retrying.');
       output.postMessage({ error: { kind: error.kind, message: error.message, details: error.details } });

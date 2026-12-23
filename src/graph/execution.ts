@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { canonical, confined, digest } from '@rho-workspace/plugin-contracts';
+import { canonical, confined, digest, fileMetadata } from '@rho-workspace/plugin-contracts';
 import { ProjectPaths } from '@rho-workspace/plugin-files';
 import type { Operation } from '../requests.js';
 import { committedOutputs } from '../artifact-bindings.js';
@@ -20,11 +20,17 @@ type Match = ExecutionSupport['matches'][number];
 // This join reads only retained application records and visible project files.
 // It never contacts a Host. Identical bytes can come from several runs or a copy.
 export async function executionSupport(project: GraphProjectRef, target: string, visible: Set<string>,
-  limits = executionLimits): Promise<ExecutionSupport> {
+  limits = executionLimits, metadata = fileMetadata): Promise<ExecutionSupport> {
   const result: ExecutionSupport = { path: target, sha256: null, producer: 'unconfirmed', matches: [], truncated: false };
   const paths = new ProjectPaths(project.root, (project.sources ?? []).map(s => ({ ...s, name: s.id })));
   const remaining = { operationBytes: limits.operationBytes, sourceBytes: limits.sourceBytes };
   async function bounded(file: string, budget: keyof typeof remaining) {
+    if (budget === 'operationBytes' && metadata.handles(file)) {
+      const bytes = Buffer.from(JSON.stringify(await metadata.readJson(file)));
+      if (bytes.length > remaining[budget]) { result.truncated = true; return null; }
+      remaining[budget] -= bytes.length;
+      return bytes;
+    }
     const stat = await fs.lstat(file);
     if (!stat.isFile() || stat.size > remaining[budget]) { result.truncated = true; return null; }
     remaining[budget] -= stat.size;
@@ -63,8 +69,8 @@ export async function executionSupport(project: GraphProjectRef, target: string,
 
   let folder, names;
   try {
-    folder = await confined(project.root, '.rho/rho/operations');
-    names = (await fs.readdir(folder)).filter(n => /^[a-f0-9]{64}\.json$/.test(n)).sort();
+    folder = await confined(project.root, metadata.rho + '/operations', true);
+    names = (await metadata.names(folder)).filter(n => /^[a-f0-9]{64}\.json$/.test(n)).sort();
   } catch (e: any) {
     result.truncated = e.code !== 'ENOENT';
     return result;

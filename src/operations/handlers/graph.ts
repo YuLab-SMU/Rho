@@ -1,3 +1,4 @@
+import { metadata } from '../../storage/metadata.js';
 import { readOpenAnnotationSummaries } from '@rho-workspace/plugin-annotations';
 import { localBrowserId } from '../../browser-access.js';
 import { readColdManagedOperations } from '../../graph/service.js';
@@ -15,8 +16,8 @@ export async function graphRead(this: ServicePorts, { principal, b, p }: Project
   const result = await this.workGraph.read(p, b, ports);
   if (principal.id.startsWith('agent:')) {
     const [openNotes, pendingOps] = await Promise.all([
-      readOpenAnnotationSummaries(p.root).catch(() => []),
-      readColdManagedOperations(p.root).catch(() => []),
+      readOpenAnnotationSummaries(p.root, metadata(p, 'annotations')).catch(() => []),
+      readColdManagedOperations(p.root, undefined, metadata(p)).catch(() => []),
     ]);
     if (openNotes.length || pendingOps.length) {
       return { ...result, continuity: { openStickyNotes: openNotes.length, pendingManagedOps: pendingOps.length } };
