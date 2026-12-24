@@ -52,6 +52,7 @@ function adopt(state: LiveWorkspace) {
 }
 function projectMove(state: LiveWorkspace, since: number) {
   const moves = state.expression.moves.slice(since);
+  if (moves.some(m => m.rule === 'agent-beside')) { adopt(state); return; }
   if (moves.some(m => m.rule === 'agent-layout' || m.rule === 'accept')) adopt(state);
   const current = state.expression.views.find(v => v.id === state.expression.active);
   if (!current || !moves.length) return;
@@ -79,12 +80,32 @@ function projectMove(state: LiveWorkspace, since: number) {
     if (state.layout.views.some(v => v.id === id)) state.active = id;
   }
 }
-export function advanceLive(state: LiveWorkspace, snapshot: WorkspaceSnapshot, runs: RunSummary[], composition: CompositionSummary, now: number, map?: TaskMap | null) {
+// Verify the actual tree on this screen. An Agent title or a claimed "append" is insufficient.
+// Only the WorkBuddy connector's single balanced result split can bypass a working suggestion.
+function sideResult(state: LiveWorkspace, snapshot: WorkspaceSnapshot, next: CompositionSummary) {
+  const old = state.layout;
+  if (state.preview || !old.rootId || !old.nodes || !next.nodes || old.compositionId !== next.compositionId ||
+      old.compositionId.startsWith('conversation-') || next.version !== old.version + 1 ||
+      !snapshot.agents?.some(a => a.principal === next.author && a.label === 'workbuddy' && !a.ended && !a.conversationId)) return false;
+  if (old.views.length < 1 || old.views.length >= liveLimits.maxViews || next.views.length !== old.views.length + 1 ||
+      !same(next.views.slice(0, -1), old.views) || next.nodes.length !== old.nodes.length + 2 ||
+      next.nodes.some(n => n.kind === 'view' && n.protected) || !old.nodes.every(n => same(n, next.nodes!.find(v => v.id === n.id)))) return false;
+  const root = next.nodes.find(n => n.id === next.rootId), added = next.views.at(-1)!;
+  const weights = root?.kind === 'group' && root.presentation?.mode === 'split' && root.presentation.weights;
+  return root?.kind === 'group' && root.children.length === 2 && root.children.includes(old.rootId) &&
+    root.children.includes(added.id) && weights && weights.length === 2 && weights.every(w => w >= 40 && w <= 60) &&
+    ['rho.plots', 'rho.media', 'rho.variables', 'rho.object'].includes(added.component);
+}
+export function advanceLive(state: LiveWorkspace, snapshot: WorkspaceSnapshot, runs: RunSummary[], composition: CompositionSummary, now: number, map?: TaskMap | null, editing = false) {
   const live = snapshotTrace(snapshot, runs, composition, state.index, map), since = state.expression.moves.length;
   state.latest = structuredClone(composition); state.refs = live.refs; state.names = live.names; state.trace = live.trace;
   state.available = ownerViews(snapshot);
   state.gap ||= live.gap;
-  for (const fact of live.trace.facts) observeExpression(state.expression, live.trace, fact, now);
+  for (const fact of live.trace.facts) {
+    const effect = fact.effect;
+    const beside = effect?.kind === 'layout' && !editing && state.expression.attention === 'working' && sideResult(state, snapshot, composition);
+    observeExpression(state.expression, live.trace, beside ? { ...fact, effect: { ...effect, replace: false, beside } } : fact, now);
+  }
   state.evidence.push(...live.trace.facts); state.evidence = state.evidence.slice(-liveLimits.maxEvidence);
   projectMove(state, since);
   // A non-Agent composition is a direct person's/operator's saved layout, not an

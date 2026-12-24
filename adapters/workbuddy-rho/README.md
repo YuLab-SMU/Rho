@@ -1,76 +1,111 @@
 # Rho for WorkBuddy
 
-A WorkBuddy connector, `rho-workspace`, submitted through WorkBuddy's open platform
-(<https://open.workbuddy.cn/>). When a person connects it, WorkBuddy installs
-`@rho-workspace/rho` with its own Node, and its Agent gets the Rho Skill in [connector/skills/rho](connector/skills/rho/SKILL.md):
-open a local or `ssh://` remote folder with `rho open`, tell the person Rho is a page in their
-browser, work through Rho's tools with `rho tool` (plus cold `rho graph`, `rho visual`, `rho capture`),
-and fetch live version-matched docs directly from the installed binary via `rho skills list|get` so
-WorkBuddy stays aligned across future Rho updates. Nothing of Rho runs in WorkBuddy's cloud; there is no account.
+With the connector enabled, ask a data question in WorkBuddy. Its [Skill](connector/skills/rho/SKILL.md)
+directs the Agent to use the current Studio, draw in the shared project Notebook and check
+the visible result before replying. A chart request leaves the table and the plot together.
+The person can open the producing cell in Studio or continue in WorkBuddy. The chat stays in
+WorkBuddy. The Agent should respect a request to keep the answer in chat or use another tool.
 
-## Why a CLI connector with a Skill
+## Local development
 
-Observed behavior with WorkBuddy before this package:
+The local entry pairs a custom MCP connector with a companion Skill. The packaged CLI
+connector carries its own Skill. Use one installation at a time. Disconnecting the
+marketplace connector leaves projects and running sessions in place.
 
-- WorkBuddy's Agent wrote Rho's MCP server into `~/.workbuddy/mcp.json` three times. WorkBuddy runs
-  a server added there only after the person approves it, and a new grant changes its arguments, so
-  it needs approving again; none was approved, and no conversation had Rho's tools.
-- Rho's MCP server needs the path of a project's grant file in its arguments. A connector's
-  `mcp.json` cannot hold a per-machine path or a placeholder in `args`.
-- `rho tool` gives the same MCP tools and canonical Skills from the shell, in the conversation, under one
-  grant per project. A CLI connector installs `rho` and carries the Skill that says so (and points to
-  zero-daemon `rho skills` for anti-drift doc lookups as Rho evolves).
+1. Build this checkout and run `node adapters/workbuddy-rho/build.mjs`. The report gives the
+   package, local Skill and zip paths. The local connector uses this checkout's `dist/cli.js`
+   and the running Rho service. Use the matching web build for automatic side results.
+2. Install the generated `work/workbuddy-rho/local/rho-studio-local` folder as a local
+   WorkBuddy Skill under `~/.workbuddy/skills/`. Refresh this copy after rebuilding.
+3. Add `rho-studio-local` in WorkBuddy's custom connector settings. Merge this entry into
+   the existing configuration and leave other entries intact. Substitute absolute paths.
+   For an isolated Rho service, append `"--state-dir", "/absolute/state/directory"` to
+   `args` for each additional registry. The default registry is checked last.
 
-## Files
-
-| File | What it is |
-| --- | --- |
-| [connector-meta.json](connector/connector-meta.json) | Name, descriptions and examples in Chinese and English, `source` `rho-workspace`, `type` `cli`, and the connector's own `version` |
-| [cli.json](connector/cli.json) | `init` installs `@rho-workspace/rho@latest` with a Node WorkBuddy provides in Rho's own range (22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x); `versionCheck` reinstalls below `0.5.20`; `status` is `rho --version` (Rho has no sign-in, so an installed `rho` is a connected one); `unAuth` changes nothing |
-| [icon.svg](connector/icon.svg) | Rho's icon |
-| [skills/rho/SKILL.md](connector/skills/rho/SKILL.md) | The Skill for WorkBuddy (with `rho skills list\|get` anti-drift lookup). The build bundles the references and operation Skills of [skills/rho](../../skills/rho) beside it, so they follow Rho's own |
-
-`connector-meta.json`'s `version` is the connector's; Rho's version is `cli.json`'s
-`versionCheck.minVersion` and what npm serves as `latest`.
-
-## Build
-
-```sh
-node adapters/workbuddy-rho/build.mjs            # → work/workbuddy-rho/rho-workspace/ and rho-workspace-1.1.0.zip
+```json
+{
+  "mcpServers": {
+    "rho-studio-local": {
+      "command": "/absolute/path/to/node",
+      "args": ["/absolute/path/to/Rho/adapters/workbuddy-rho/dev.mjs"]
+    }
+  }
+}
 ```
 
-It checks the fields WorkBuddy's connector page requires, that `runtime.version` is Rho's
-`engines.node`, that this checkout's Rho is at least `minVersion`, that `statusMatch` matches what
-`rho --version` prints, that every link in the Skill reaches a packaged file, and that no file
-names this machine's home folder or holds a credential. The zip has the folder `rho-workspace/` at
-its root. `test/workbuddy-connector.test.mjs` runs the same build.
+4. Enable that connector and start a new task in the project folder. After changing the
+   connector process, toggle only that service. The companion Skill tells the Agent to
+   skip it when the task does not expose `rho_studio`. Tool choice still depends on WorkBuddy.
 
-## Submit
+[The local entry](dev.mjs) exposes a single presentation tool over stdio. Both builds call
+[the same Studio helper](connector/skills/rho/scripts/studio.mjs). It requires the exact
+registered project root and a running service. It uses `rho tool --as workbuddy` and returns
+the matching command for the Agent to run a cell from its own shell. It accepts no code,
+starts no runtime and never resubmits a cell. Keep project grants out of connector settings.
 
-The minimum Rho version in `cli.json` (`0.5.20`) must be on npm first: `versionCheck` asks for it,
-and the Skill uses `rho open` (including `ssh://`), `rho graph`, `rho visual`, `rho capture`,
-`rho skills`, `rho paths`, `rho upgrade` and `rho tool`. Then, at <https://open.workbuddy.cn/>:
-open the **连接器** (connector) entry (`rho-workspace`), update the form from `connector-meta.json`,
-upload the new zip (`rho-workspace-1.1.0.zip`), and submit it for review. After approval it is
-published by pressing **发布**. If the platform cannot parse the zip, write to
-`openworkbuddy@tencent.com`, as its pages say; a zip whose root holds the files themselves is the
-other layout to try.
+## What the helper checks
 
-Notes for the reviewer, from what the package does:
+- It reads Visual Lens and the saved composition. It reuses the matching view or wraps the
+  existing tree in a split with a single conditional write. An empty Studio gets the project
+  Notebook and Plots for a chart. A saved figure uses an exact captured resource version.
+- In a working tab the browser compares the actual old tree, the new root, bindings and active
+  Agent. Only one balanced WorkBuddy result split can appear directly beside a held view.
+  Existing suggestions, editing, selections, pins, absence and the normal pacing limit still
+  defer changes. Replacements stay proposals. The helper leaves protected layouts and
+  conversation workspaces alone.
+- A check reads the returned view ID without writing a layout. After the initial observation
+  it makes at most three extra live reads for a missing pane or figure, then can check the
+  link headlessly. Each CLI reply has a 1 MiB limit and a 30 second timeout. An incomplete
+  reply stops that operation. Inspect the saved layout before retrying a write.
+- `liveTab` says whether the workspace was already visible. A live display claim needs
+  `observed.source=live`, the matching version and a ready pane. For charts compare the
+  figure signal and summary with the cell. A headless check proves only what the link can show.
+  The connector cannot validate a statistical interpretation.
 
-- **No `auth`.** Rho has no account. It is a local service on this machine that binds to loopback;
-  a project's access is a grant file Rho writes on this machine. `status` is `rho --version`.
-- **`unAuth` changes nothing.** There is no sign-in to clear. Disconnecting leaves Rho, a running
-  service and the person's folders as they are; `rho --stop` stops the service.
-- **What it installs.** `npm install -g @rho-workspace/rho@latest`, a public package with npm
-  provenance, built from <https://github.com/YuLab-SMU/Rho> (AGPL-3.0-only). It carries a
-  native Core for macOS arm64, Linux x64 and arm64, and Windows x64. R cells need R on the
-  machine; Python cells need Python.
-- **Network.** Installation fetches the package from the npm registry. Rho serves its page on
-  `127.0.0.1` only; there is no Rho server that project data goes to. Its Agent panel drives the
-  Agent client the person already has, which reaches that client's own model provider.
+## Desktop trial
 
-## Update
+On 2026-12-23, WorkBuddy 5.13.2 with Hy4 flash received the same ordinary first message in
+fresh tasks with an open Studio and a 110-row CSV copy with replacement IDs.
 
-Change the files, raise `version` in `connector-meta.json`, build, and submit again. A Rho release
-that the Skill depends on raises `minVersion` with it.
+> 帮我看看这批患者的年龄分布，画张图。
+
+The MCP tool alone lost the first task to the spreadsheet assistant. With the companion
+Skill, WorkBuddy saved a plot view, but the held table left it behind **Open update**.
+After the narrow split change, the plot appeared in the original tab. WorkBuddy then used
+`present_files` and put its image editor in front. The Skill and tool now reserve that step
+for explicit exports or attachments.
+
+In the final task WorkBuddy called the connector, drew one Python histogram, checked the
+live pane and returned a Studio link. The single selected preview showed the CSV beside
+Plots after the reply, with **Show the cell** available. The input was unchanged. Independent
+counts agreed with all ten bars. The Agent called the distribution slightly right-skewed
+despite a negative third standardized moment. The task checked presentation, and that
+interpretation was incorrect. A separate empty workspace check returned a headless link
+and reused the same plot on a second call. The helper also opened a saved PNG as
+`rho.media`. Episode 2 reproduced the prior CI failure where narrow panes hid the
+static image badge. The toolbar now drops the image dimensions first and keeps the
+static label visible. The browser check passed after the fix.
+
+The desktop trial did not test an unopened
+project, other models or the marketplace installation of this candidate.
+
+## CLI connector package
+
+[Metadata](connector/connector-meta.json) describes `rho-workspace` 1.2.0.
+[CLI configuration](connector/cli.json) installs `@rho-workspace/rho@latest` with a supported
+Node, checks for at least 0.5.37 and uses `rho --version` for status and disconnect.
+The minimum covers the tested command set. An older browser build can still offer **Open
+update**. The package includes the [icon](connector/icon.svg), Skill, helper, and the
+references and operations from [Rho's canonical Skill](../../skills/rho/SKILL.md).
+
+The [builder](build.mjs) validates metadata, Node and CLI versions, packaged links and
+possible local secrets. With `zip` installed it writes `work/workbuddy-rho/rho-workspace-1.2.0.zip`
+with a single `rho-workspace/` root. Run `node --test test/workbuddy-connector.test.mjs`
+against a built checkout. The local service configuration stays outside the zip.
+
+## Submission
+
+Distribution is separate from local testing. Before submission verify that npm provides
+the required CLI and web behavior. Use the [WorkBuddy open platform](https://open.workbuddy.cn/)
+to update the connector metadata and submit the zip for review. Publishing after approval
+is a separate action. No marketplace submission is part of the build.

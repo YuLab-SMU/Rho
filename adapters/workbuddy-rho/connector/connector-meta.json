@@ -2,20 +2,20 @@
   "name": "Rho",
   "name_zh": "Rho 数据分析工作区",
   "name_en": "Rho",
-  "description": "A local data-analysis workspace in your browser. You and WorkBuddy share one R/Python project: a live Notebook (local or over SSH), files, interactive figures, tables, sticky notes, a layered work graph and shared notes on one page. WorkBuddy opens your folder in Rho and runs the analysis as Notebook cells you can watch and steer, with figures whose points you can select.",
-  "description_zh": "在本机浏览器里打开的数据分析工作区。你和 WorkBuddy 共用同一个 R/Python 项目：实时 Notebook（支持本机与 SSH 远程服务器）、文件、交互图表、表格、便签、工作图谱与共享笔记都在同一页面。WorkBuddy 把你的文件夹在 Rho 里打开，把分析作为 Notebook 单元运行，你能看着每一步、随时介入，还能直接选中图上的点。",
-  "description_en": "A local data-analysis workspace in your browser. You and WorkBuddy share one R/Python project: a live Notebook (local or over SSH), files, interactive figures, tables, sticky notes, a layered work graph and shared notes on one page. WorkBuddy opens your folder in Rho and runs the analysis as Notebook cells you can watch and steer, with figures whose points you can select.",
+  "description": "With Rho enabled, WorkBuddy shows your analysis in the shared Rho Studio by default. Ask for a chart, explore a table or revise a figure. See the result beside your work, follow R or Python in the project notebook and keep using the same workspace, locally or over SSH.",
+  "description_zh": "启用后，直接说要分析什么、画什么图，WorkBuddy 会主动在 Rho Studio 里展示结果。你可以对照原表看图、查看 R 或 Python 的运行过程、选点再追问，也可以在同一个工作区里继续修改。支持本机与 SSH 远程项目。",
+  "description_en": "With Rho enabled, WorkBuddy shows your analysis in the shared Rho Studio by default. Ask for a chart, explore a table or revise a figure. See the result beside your work, follow R or Python in the project notebook and keep using the same workspace, locally or over SSH.",
   "source": "rho-workspace",
   "type": "cli",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "examples_zh": [
-    "用 Rho 打开这个项目文件夹",
+    "帮我看看这批患者的年龄分布，画张图。",
     "在 Rho 的 Notebook 里画这份差异表达结果的火山图，我要自己选感兴趣的基因",
     "用 Rho 梳理这个项目之前的分析记录，检查笔记里的结论有没有过期，再继续做下游分析",
     "把这份 CSV 在 Rho 里做一次完整分析：清洗、统计、画图，留好脚本和说明"
   ],
   "examples_en": [
-    "Open this project folder in Rho",
+    "Show me the patients’ age distribution in a chart.",
     "Draw a volcano plot of these differential expression results in Rho's Notebook so I can pick the genes I care about",
     "Check this project's work graph in Rho for prior runs and stale claims, then continue the downstream analysis",
     "Analyse this CSV in Rho from cleaning to statistics and figures, and keep the scripts and notes"

@@ -1443,7 +1443,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     tabIdOverride: companionChrome ? companionWindowId : null,
     note: deepLinkFocus.note,
     lines: deepLinkFocus.lines,
-    revisionKey: `${appPage}:${shownId}:${composition?.version ?? 0}:${side ?? 'none'}:${replay.at ?? 'now'}:${chrome}:${companionWindowId ?? ''}:${windowLayoutKey}:${deepLinkFocus.view ?? ''}:${deepLinkFocus.note ?? ''}:${deepLinkFocus.lines ?? ''}`,
+    revisionKey: `${appPage}:${shownId}:${studioOpen ? refreshKey(snapshot, 'kernel.changed') : ''}:${composition?.version ?? 0}:${side ?? 'none'}:${replay.at ?? 'now'}:${chrome}:${companionWindowId ?? ''}:${windowLayoutKey}:${deepLinkFocus.view ?? ''}:${deepLinkFocus.note ?? ''}:${deepLinkFocus.lines ?? ''}`,
   });
   return <ExternalConversationsContext.Provider value={snapshot && !link ? { projectId: snapshot.project.id, value: externalConversations } : null}><ShellContext.Provider value={shell}><PanelContext.Provider value={setPanelDraft}><StudioToolsContext.Provider value={studioTools}><StudioCollabContext.Provider value={studioCollab}><div className="application"
     data-rho-phase={phase} data-rho-screen={screen} data-rho-page={appPage} data-rho-project-id={project?.id ?? ''}

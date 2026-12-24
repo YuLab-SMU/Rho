@@ -482,8 +482,8 @@ function Media(props: UiViewProps) {
       {props.active && props.headerTarget && (size || canAnnotate || (!isBoundFigure && binding !== null)) && createPortal(
         <span className="media-controls">
           {!isPdf && !isBoundFigure && (
-            <span className="media-static-badge" title="No matching figure data was found for this image">
-              Static image · not row-bound
+            <span className="media-static-badge" title="Static image · not row-bound. No matching figure data was found for this image">
+              Static image<span> · not row-bound</span>
             </span>
           )}
           {!isPdf && !isBoundFigure && mediaPath && props.shell?.openPath &&

@@ -73,6 +73,25 @@ try {
   await fs.rm(zip, { force: true });
   execFileSync('zip', ['-X', '-r', '-q', zip, meta.source, '-x', '*/.*'], { cwd: out });
 } catch (error) { if (error.code !== 'ENOENT') throw error; zip = null; }
-const report = { connector: { source: meta.source, version: meta.version, rho: rho.version, minRho: cli.versionCheck.minVersion }, folder: target, files: regular,
+// WorkBuddy's custom MCP entry does not load the CLI connector's Skill. For local
+// development, pair it with a Skill that is inert when the local tool is disabled.
+const local = path.join(out, 'local', 'rho-studio-local');
+await fs.rm(local, { recursive: true, force: true });
+await fs.mkdir(local, { recursive: true });
+await fs.cp(path.join(target, 'skills/rho'), local, { recursive: true });
+const localSkill = skill.replace(/^name: rho$/m, 'name: rho-studio-local')
+  .replace(/^description: /m, 'description: 仅在 rho-studio-local 连接器提供 rho_studio 工具时启用。处理 CSV 数据分析、画图、统计和分布时先用此技能。')
+  .replace('## Show the work by default', `## Local connector
+
+Use this Skill only when the **rho-studio-local** connector exposes **rho_studio** in
+this task. If disabled, skip this Skill entirely. Never enable it on the person's behalf.
+Here the tool replaces the shell helper commands below. Call it first with the absolute
+project folder and kind. Use the returned notebookCommand to run cells. Check with the
+same tool, passing project, workspace and check set to viewId. Do not start a separate
+service when the tool already found the project.
+
+## Show the work by default`);
+await fs.writeFile(path.join(local, 'SKILL.md'), localSkill);
+const report = { connector: { source: meta.source, version: meta.version, rho: rho.version, minRho: cli.versionCheck.minVersion }, folder: target, local, files: regular,
   ...(zip ? { zip, sha256: createHash('sha256').update(await fs.readFile(zip)).digest('hex') } : {}) };
 process.stdout.write(JSON.stringify(report, null, 2) + '\n');

@@ -5,7 +5,7 @@
 // screen to show anything. It works, and the work moves the screen through six rules:
 //   Respond  a fact updates its object wherever the object appears;
 //   Focus    the Agent's attention is read from what it last opened, wrote, ran or read;
-//   Compose  an Agent layout change applies only while the person follows;
+//   Compose  only following permits a refocus. A verified side result can keep the active view;
 //   Connect  source version, run and artifact version are linked by the facts alone;
 //   Reveal   catalog reads, rejected calls, retries and earlier runs wait behind their object;
 //   Revisit  a person coming back gets a digest of what changed, never a replay.
@@ -36,7 +36,7 @@ export type Effect =
   | { kind: 'output'; run: number; stream: 'stdout' | 'stderr' | null }
   | { kind: 'verified'; run: number; artifacts: string[] }
   | { kind: 'read'; artifact: string | null; run: number | null }
-  | { kind: 'layout'; replace: boolean; views: ArtifactRef[] }
+  | { kind: 'layout'; replace: boolean; views: ArtifactRef[]; beside?: boolean }
   | { kind: 'items'; question: string | null; items: DeclaredItem[] | null }
   | { kind: 'ask'; question: string; text: string; target: string; version: string; run: number | null; rows: string[]; document: { source: string; version: number } | null }
   | { kind: 'fetched'; question: string }
@@ -141,7 +141,7 @@ export type DigestLine =
   | { kind: 'question'; object: string; state: QuestionState['state'] }
   | { kind: 'suggestion'; id: string }
   | { kind: 'items'; count: number };
-export interface Move { seq: number; by: 'agent' | 'person'; view: string | null; rule: 'agent-focus' | 'agent-layout' | 'catch-up' | 'person' | 'accept' }
+export interface Move { seq: number; by: 'agent' | 'person'; view: string | null; rule: 'agent-focus' | 'agent-layout' | 'agent-beside' | 'catch-up' | 'person' | 'accept' }
 export interface Screen {
   step: number;
   time: string | null;
@@ -301,7 +301,7 @@ function agent(s: Work, trace: Trace, f: Fact) {
       a.touchedAt = f.seq;
       return at(a.id, e.run);
     }
-    case 'layout': return byAgent ? compose(s, f, e.views, e.replace) : settle(s);
+    case 'layout': return byAgent ? compose(s, f, e.views, e.replace, e.beside) : settle(s);
     case 'items': if (e.question !== null) s.question = e.question; if (e.items) s.items = e.items; return settle(s);
     case 'ask':
       add<QuestionState>(s, { id: e.question, kind: 'question', name: e.text, author: f.actor, target: e.target, version: e.version, run: e.run, rows: [...(e.rows ?? [])], document: e.document, state: 'prepared', fetchedBy: null, fetchedAt: null, changedAt: f.seq, touchedAt: f.seq, hidden: 0 });
@@ -371,8 +371,13 @@ function show(s: Work, object: string, run: number | null, by: View['openedBy'],
 
 // Compose: applied while following (and paced); otherwise one pending suggestion per
 // author, merged rather than stacked. A pinned active view always turns it into a suggestion.
-function compose(s: Work, f: Fact, views: ArtifactRef[], replace: boolean) {
+function compose(s: Work, f: Fact, views: ArtifactRef[], replace: boolean, beside = false) {
   const pinned = s.views.some(v => v.pinned && v.id === s.active);
+  // A side result takes a pace slot without taking focus or accepting an earlier proposal.
+  if (beside && !replace && s.attention === 'working' && !s.pending && !s.suggestions.length &&
+      !s.views.some(v => v.pinned || v.selection.length) && !paced(s, f)) {
+    return moved(s, f, 'agent', 'agent-beside');
+  }
   if (s.attention === 'following' && !pinned) {
     if (paced(s, f)) { s.pending = { kind: 'layout', views, replace }; return; }
     return arrange(s, f, views, replace);

@@ -39,16 +39,17 @@ export function useLive(snapshot: WorkspaceSnapshot, composition: CompositionSum
   };
   useEffect(() => {
     if (!runs) return;
+    const editing = !!document.activeElement?.closest('input, textarea, [contenteditable="true"], [role="textbox"], .cm-editor');
     if (!state.current) {
       try { const raw = sessionStorage.getItem(key); if (raw && raw.length <= liveLimits.maxCheckpointBytes) { const old = JSON.parse(raw); if (old.format === 1 && old.layout?.compositionId === composition.compositionId) state.current = old; } } catch { /* The owner snapshot stays the baseline. */ }
-      if (state.current) { advanceLive(state.current, snapshot, runs, composition, Date.now(), map); actLive(state.current, { kind: 'return' }); }
+      if (state.current) { advanceLive(state.current, snapshot, runs, composition, Date.now(), map, editing); actLive(state.current, { kind: 'return' }); }
       else state.current = startLive(snapshot, runs, composition, map);
       // A view the person chose before the records were read is the one held, not the first.
       const recent = !derived && !touched.current && recentViews.get(key);
       if (recent && state.current.layout.views.some(v => v.id === recent)) holdView(state.current, recent);
       if (touched.current) holdView(state.current, chosen.current && state.current.layout.views.some(v => v.id === chosen.current) ? chosen.current : state.current.active);
       if (document.hidden) actLive(state.current, { kind: 'leave' });
-    } else { const before = state.current.active; advanceLive(state.current, snapshot, runs, composition, Date.now(), map); if (state.current.active !== before) movedBy.current = 'owners'; }
+    } else { const before = state.current.active; advanceLive(state.current, snapshot, runs, composition, Date.now(), map, editing); if (state.current.active !== before) movedBy.current = 'owners'; }
     if (derived) { state.current.layout = structuredClone(composition); state.current.held = {}; }
     save(); render(n => n + 1);
   }, [snapshot, composition, runs, map]);

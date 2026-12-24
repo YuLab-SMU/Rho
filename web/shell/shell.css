@@ -72,9 +72,10 @@
 @keyframes shell-toolbar-in { from { opacity: 0; translate: 0 -4px; } }
 .shell-view-header { display: contents; }
 @container (max-width: 640px) {
-  .shell-header-slot .media-static-badge { display: none; }
+  .shell-header-slot .media-static-badge ~ .media-size { display: none; }
 }
 @container (max-width: 520px) {
+  .shell-header-slot .media-static-badge > span { display: none; }
   .shell-header-slot { padding: 2px 8px; gap: 3px 4px; }
 }
 @container (max-width: 460px) {

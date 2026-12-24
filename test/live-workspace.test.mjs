@@ -113,3 +113,44 @@ test('actual document reads create one owner preview without requiring a declare
   assert.equal(state.layout.views.some(v => v.id === 'source:d1'), false);
   assert.equal(state.layout.views.filter(v => v.id.startsWith('source:')).length, 1);
 });
+
+test('WorkBuddy can add a passive result beside a held table without changing attention', () => {
+  const plot = { id: 'plot', component: 'rho.plots', version: '1', props: { notebook: null }, bindings: {} };
+  const first = composition(), next = composition(2);
+  next.views.push(plot);
+  next.rootId = 'split';
+  next.nodes.unshift({ kind: 'group', id: 'split', children: ['root', 'plot'], presentation: { mode: 'split', axis: 'horizontal', weights: [45, 55] } });
+  next.nodes.push({ ...plot, kind: 'view' });
+  const trial = (adjust = () => {}, editing = false) => {
+    const seen = snapshot({ agents: [{ principal: next.author, label: 'workbuddy', ended: false, conversationId: null }] });
+    const state = startLive(seen, [run()], first), update = structuredClone(next);
+    holdView(state, 'table');
+    adjust(state, update, seen.agents[0]);
+    advanceLive(state, seen, [run()], update, 12000, null, editing);
+    assert.equal(state.active, 'table');
+    assert.equal(state.expression.suggestions.length, state.layout.version === 2 ? 0 : 1);
+    assert.deepEqual(state.held.table, first.views[0]);
+    return state;
+  };
+  const shown = trial();
+  assert.deepEqual(shown.layout, next);
+  assert.equal(shown.expression.attention, 'working');
+  assert.equal(shown.expression.lastMove, 12000);
+  assert.equal(shown.expression.moves.at(-1).rule, 'agent-beside');
+  assert.deepEqual(trial(undefined, true).layout, first);
+  for (const adjust of [
+    s => actLive(s, { kind: 'leave' }),
+    s => { s.expression.lastMove = 11999; },
+    s => { s.expression.views[0].pinned = true; },
+    s => { s.expression.views[0].selection = ['chosen']; },
+    s => { s.preview = 'table'; },
+    (_, c) => { c.nodes[2].protected = true; },
+    (_, c) => { c.nodes[2].bindings.data = nextRef; },
+    (_, c) => { c.nodes[0].presentation.weights = [1, 99]; },
+    (_, c) => { c.views[1].component = 'rho.terminal'; },
+    (_, c) => { c.version++; },
+    (_, c, a) => { a.label = 'other'; },
+    (_, c, a) => { a.ended = true; },
+    (_, c, a) => { a.conversationId = 'conversation'; },
+  ]) assert.deepEqual(trial(adjust).layout, first, String(adjust));
+});
