@@ -38,6 +38,7 @@ const coreAgents: ReadonlyArray<{ id: string; name: string; aliases: ReadonlyArr
   { id: 'claude-code', name: 'Claude Code', aliases: ['claude-code', 'claudecode', 'claude-acp', 'claude-agent-acp', 'claude-cli'] },
   { id: 'codex', name: 'Codex', aliases: ['codex', 'codex-acp', 'codex-cli', 'codex-mcp-client'] },
   { id: 'antigravity', name: 'Antigravity', aliases: ['antigravity', 'agy'] },
+  { id: 'workbuddy', name: 'WorkBuddy', aliases: ['workbuddy', 'work-buddy'] },
   { id: 'opencode', name: 'OpenCode', aliases: ['opencode', 'open-code'] },
   { id: 'deepseek-harness', name: 'DeepSeek Harness', aliases: ['deepseek-harness', 'dsh', 'dsh-mcp-client'] },
   { id: 'hermes', name: 'Hermes Agent', aliases: ['hermes', 'hermes-agent'] },

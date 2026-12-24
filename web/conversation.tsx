@@ -483,7 +483,7 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
     client.call('agent.sessions.read', { projectId, session: target, limit: 50 }).then(value => { if (current) setOutside({ id: target, turns: value.turns, earlier: value.first > 0 || value.session.omittedTurns > 0 }); },
       () => { if (current) setOutside(kept => kept?.id === target ? kept : null); });
     return () => { current = false; };
-  }, [session?.id, session?.sourceCursor, session?.lastAt]);
+  }, [session?.id, session?.sourceCursor, session?.lastAt, session?.state]);
   useEffect(() => { setCopy(false); setHandoff(false); }, [openId]);
   useConversationDelta(client, projectId, openId, read, setRead);
   // The open conversation is read again whenever its recorded version changes.

@@ -426,7 +426,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     const page = manual?.find(c => c.compositionId === last) ?? manual?.[0];
     const target = conversation ?? (!page && conversations[0]?.conversationId);
     if (target && project) {
-      address(project.id, target, true);
+      address(project.id, target, {});
       const view = inspection?.conversationId === target && inspection.path ? studioViewId(inspection.path) : undefined;
       if (agentOpen && target !== selected) setSelectedConversation(target);
       layout(processComposition(target), view);
@@ -701,6 +701,12 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   function showProcess(id: string) {
     const conversationId = processConversation(id);
     layout(id);
+    // Keep an explicit sidebar choice across reloads, even when a connector
+    // originally opened a particular workspace with its side panel hidden.
+    if (project) {
+      const panel = conversationId && !narrow && !notesOpen ? 'agent' : side ?? 'none';
+      address(project.id, conversationId ?? (agentOpen ? panelConversation : null), { workspace: conversationId ? undefined : id, panel });
+    }
     if (conversationId && !narrow) { setSelectedConversation(conversationId); if (!notesOpen) setAgentOpen(true); setContext(false); }
   }
   // Following shows the work as it happens: in Studio, in that conversation's own Studio; from
@@ -1320,7 +1326,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
           onNewTask={pick(() => talk())} onNewLayout={arrangeable ? pick(newWorkspace) : undefined} onCloseLayout={arrangeable ? closeWorkspace : undefined}
           onRenameLayout={arrangeable ? (id, nextTitle) => renameComposition(project.id, id, nextTitle) : undefined}
           onRenameSession={!link ? (cid, nextTitle) => renameConversationTitle(project.id, cid, nextTitle) : undefined}
-          onLayout={id => pick(() => processConversation(id) ? showProcess(id) : layout(id))()}
+          onLayout={id => pick(() => showProcess(id))()}
           onSection={next => pick(() => go(next))()} onSources={next => pick(() => showSources(next))()} onFile={(row, item) => pick(() => showFile(row, item))()} onVariables={pick(showVariables)} values={readsValues ? values : null} onValue={(language, valueName, notebook) => pick(() => openObject(language, valueName, notebook))()} onAddSource={() => void addSource()} />)}
     </div>
     <div className="navigation-footer">
@@ -1403,7 +1409,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
         removePanel={sent => setPanelDraft(current => current === sent ? null : current)}
         notesTitles={notes.titles} attachment={figureAsk} onDetach={() => setFigureAsk(null)} selectedId={selectedConversation} onSelected={() => setSelectedConversation(null)} onOpen={id => address(snapshot.project.id, id)} onSent={() => { if (!studioOpen) follow(undefined, false); }} onStarted={id => {
           if (shownProcess || (studioOpen && !composition?.views.length)) {
-            address(snapshot.project.id, id, true);
+            address(snapshot.project.id, id, {});
             follow(id, true);
           }
         }}

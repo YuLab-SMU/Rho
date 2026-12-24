@@ -959,7 +959,7 @@ export class RhoService {
   // only principals whose grant names this project, only the fields the activity record
   // keeps. A grant is the scope; an Agent need not have opened a binding.
   // Every Agent session in the project folder, wherever it was started: Harness conversations Rho
-  // observes and the sessions Claude Code, Codex and Antigravity keep in their own files. Each names
+  // observes and the sessions native clients keep in their own files. Each names
   // the Agent Rho continues it with (when supported) and the Rho conversation that already continues it. Reads files only.
   private async agentSessions(p: Project, options: { includeSubagents?: boolean } = {}) {
     const agent = this.plugins.optional('agent');
@@ -985,9 +985,9 @@ export class RhoService {
         : s.producer === 'opencode' ? (opencodeTarget?.backend ?? null)
         : s.producer === 'antigravity' ? (antigravityTarget?.backend ?? null)
         : null;
-      // Harness, OpenCode and Antigravity report active runs without per-PID lock files;
+      // These clients report active runs without per-PID lock files;
       // a turn Rho itself is running is Rho's, otherwise mark as held elsewhere.
-      const activeElsewhere = (s.producer === 'dsh' || s.producer === 'opencode' || s.producer === 'antigravity')
+      const activeElsewhere = (s.producer === 'dsh' || s.producer === 'opencode' || s.producer === 'antigravity' || s.producer === 'workbuddy')
         && s.state === 'running' && conversation?.state !== 'running' && !s.open;
       const open = activeElsewhere
         ? { where: s.where ?? (s.producer === 'dsh' ? 'DeepSeek Harness' : s.producer === 'opencode' ? 'OpenCode' : 'Antigravity') }

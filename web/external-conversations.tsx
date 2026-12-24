@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
+import { workAgent } from '../src/external-work.js';
 import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
 import { openInWorkspace } from './canvas.js';
@@ -31,7 +32,7 @@ export function useExternalConversations(client: BrowserClient, projectId: strin
   return supplied ?? (value.projectId === projectId ? { sessions: value.sessions, omitted: value.omitted, problem } : { sessions: [], omitted: 0, problem: '' });
 }
 // The Agent a session belongs to, in a person's words and marks.
-export const sessionAgent = (summary: Pick<ExternalSummary, 'producer'>) => summary.producer === 'dsh' ? 'DeepSeek Harness' : summary.producer === 'codex' ? 'Codex' : summary.producer === 'claude-code' ? 'Claude Code' : summary.producer === 'antigravity' ? 'Antigravity' : summary.producer === 'opencode' ? 'OpenCode' : summary.producer;
+export const sessionAgent = (summary: Pick<ExternalSummary, 'producer'>) => workAgent(summary.producer);
 export const sessionWhere = (summary: Pick<ExternalSummary, 'producer' | 'where'>) => summary.where ?? (summary.producer === 'dsh' ? 'DeepSeek Harness' : summary.producer === 'antigravity' ? 'Antigravity' : summary.producer === 'opencode' ? 'OpenCode' : 'another window');
 type Result = RhoOutput<'agent.sessions.read'>['turns'][number]['results'][number];
 export function ExternalResult({ result, client, snapshot, onPath, onOpened }: { result: Result; client: BrowserClient; snapshot: WorkspaceSnapshot; onPath: (path: string) => void; onOpened: (compositionId: string, viewId?: string) => void }) {

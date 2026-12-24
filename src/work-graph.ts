@@ -205,7 +205,7 @@ export function buildWorkGraph(input: GraphInput): WorkGraph {
       const isLive = running && index === activities.length - 1 && activity.outcome === 'requested';
       if (activity.action === 'execute') {
         // A command is drawn from the start of its window, so what it made follows it in a replay.
-        const command = activity.step.detail ?? activity.target ?? 'a command', from = window.from, step = activity.step;
+        const command = activity.step.detail || activity.target || 'a command', from = window.from, step = activity.step;
         const run: GraphNode = { id: 'r:' + turn.id + ':' + index, kind: 'run', title: shortCommand(displayCommand(command)), command: displayCommand(command), ran: command, ...(step.purpose ? { purpose: step.purpose } : {}), at: from, turn: turn.id, outcome: activity.outcome,
           end: commandEnd(step), durationMs: stepDuration(step), ...(step.output ? { output: { text: step.output.text, lines: step.output.lines, cut: step.output.cut } } : {}), ...(step.terminal ? { terminal: step.terminal } : {}), events: [] };
         run.stepIndex = stepIndices.get(step);

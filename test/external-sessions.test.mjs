@@ -42,3 +42,81 @@ test('project conversation read links native calls and exact results without sta
     await assert.rejects(call('agent.sessions.read', { session: '../outside' }));
   } finally { await service.close(); await fs.rm(root, { recursive: true, force: true }); }
 });
+
+test('Conversations discovers a WorkBuddy prompt, follows the answer and reopens the same thread', async t => {
+  const { launchCaptureBrowser } = await import('../dist/capture/browser.js');
+  const launched = await launchCaptureBrowser().catch(() => null);
+  if (!launched) return t.skip('No local Chromium/Chrome binary available');
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-buddy-ui-')));
+  const previous = process.env.WORKBUDDY_HOME;
+  process.env.WORKBUDDY_HOME = path.join(dir, 'buddy');
+  let service;
+  try {
+    const root = path.join(dir, 'projects');
+    for (const folder of ['one', 'two']) await fs.mkdir(path.join(root, folder), { recursive: true });
+    service = await new RhoService({ root, stateDir: path.join(dir, 'service'), coreBinary: '/missing', rscript: '/missing' }).start();
+    const admin = new CheckedClient({ url: service.url, token: service.adminToken }), person = new BrowserClient({ url: service.url });
+    const project = await admin.call('project.open', { path: 'one' }), other = await admin.call('project.open', { path: 'two' });
+    const projectId = project.id, sessionId = '10111213-abcd-4567-abcd-000000000001';
+    await admin.call('composition.apply', { projectId, compositionId: 'workspace', expectedVersion: 0, changeId: 'initial-plots',
+      operations: [{ op: 'replace', rootId: 'group', nodes: [{ kind: 'group', id: 'group', children: ['plots'] },
+        { kind: 'view', id: 'plots', component: 'rho.plots', version: '1', props: { title: 'Plots', notebook: null }, bindings: {} }] }] });
+    const slug = project.root.replace(/^[/\\]+/, '').replace(/[^\p{L}\p{N}_-]/gu, '-');
+    const bucket = path.join(process.env.WORKBUDDY_HOME, 'projects', slug);
+    await fs.mkdir(bucket, { recursive: true });
+    const append = (...rows) => fs.appendFile(path.join(bucket, sessionId + '.jsonl'), rows.map((row, i) =>
+      JSON.stringify({ cwd: project.root, sessionId, timestamp: Date.now() + i, ...row }) + '\n').join(''));
+    const page = await launched.browser.newPage({ viewport: { width: 1320, height: 860 }, reducedMotion: 'reduce' });
+    await page.goto(service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=none');
+    const sidebar = page.getByRole('region', { name: 'Conversations', exact: true });
+    await sidebar.getByText('No conversations yet').waitFor({ timeout: 15000 });
+    const prompt = '画张分布图。', answer = '直方图已生成。';
+    await append({ type: 'message', id: 'u1', role: 'user', content: [
+      { type: 'input_text', text: '<system-reminder>private injection</system-reminder>' },
+      { type: 'input_text', text: '<user_query>' + prompt + '</user_query>' }] });
+    const link = sidebar.getByRole('button', { name: prompt });
+    const [s] = (await person.call('agent.sessions.list', { projectId })).sessions;
+    assert.equal(s.producer, 'workbuddy');
+    assert.equal(s.inputOwner, 'external');
+    assert.equal(s.open?.where, 'WorkBuddy');
+    assert.equal(s.continueWith, null);
+    await link.click({ timeout: 15000 });
+    const messages = page.getByRole('list', { name: 'Messages', exact: true });
+    await messages.getByText(prompt, { exact: true }).waitFor({ timeout: 15000 });
+    assert.deepEqual((await person.call('agent.sessions.list', { projectId: other.id })).sessions, []);
+    await assert.rejects(person.call('agent.sessions.read', { projectId: other.id, session: s.id }));
+    await append({ type: 'function_call', name: 'Bash', callId: 'local', arguments: 'private argument' },
+      { type: 'function_call_result', callId: 'local', status: 'completed', output: 'private result' },
+      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: answer }] },
+      { type: 'acp-terminal-state', stopReason: 'end_turn' });
+    const reply = page.getByRole('region', { name: 'WorkBuddy answer' }).getByText(answer);
+    await messages.getByText(answer, { exact: true }).waitFor({ timeout: 15000 });
+    await reply.waitFor({ timeout: 15000 });
+    await page.getByText('Bash · Command text unavailable', { exact: true }).first().waitFor({ timeout: 5000 });
+    assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('conversation'), s.id);
+    await page.reload();
+    await reply.waitFor({ timeout: 15000 });
+    assert.equal(await link.count(), 1);
+    await page.getByRole('button', { name: 'Workspace', exact: true }).click({ timeout: 5000 });
+    const address = new URLSearchParams(new URL(page.url()).hash.slice(1));
+    assert.equal(address.get('workspace'), 'workspace');
+    assert.equal(address.get('conversation'), s.id);
+    assert.equal(address.get('panel'), 'agent');
+    await page.reload();
+    await messages.getByText(answer, { exact: true }).waitFor({ timeout: 15000 });
+    await page.getByRole('tab', { name: 'Plots', exact: true }).waitFor({ timeout: 5000 });
+    const read = await person.call('agent.sessions.read', { projectId, session: s.id });
+    assert.equal(read.turns[0].prompt, prompt);
+    assert.equal(read.turns[0].reply, answer);
+    assert.equal(read.turns[0].state, 'completed');
+    assert.doesNotMatch(JSON.stringify(read), /private (argument|result|injection)/);
+    assert.equal((await person.call('conversation.list', { projectId })).conversations.length, 0);
+    await assert.rejects(fs.stat(path.join(project.root, '.rho/host.sock')), { code: 'ENOENT' });
+  } finally {
+    if (previous === undefined) delete process.env.WORKBUDDY_HOME;
+    else process.env.WORKBUDDY_HOME = previous;
+    await launched.browser.close();
+    await service?.close();
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

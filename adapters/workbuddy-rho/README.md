@@ -3,8 +3,24 @@
 With the connector enabled, ask a data question in WorkBuddy. Its [Skill](connector/skills/rho/SKILL.md)
 directs the Agent to use the current Studio, draw in the shared project Notebook and check
 the visible result before replying. A chart request leaves the table and the plot together.
-The person can open the producing cell in Studio or continue in WorkBuddy. The chat stays in
-WorkBuddy. The Agent should respect a request to keep the answer in chat or use another tool.
+The person can open the producing cell in Studio or continue in WorkBuddy. The Agent
+should respect a request to keep the answer in chat or use another tool.
+
+## Finding the conversation
+
+Open the same project folder in both apps. Rho lists matching local WorkBuddy tasks
+under **Conversations** using the first question as the title. Select it to see the
+question, public updates, tool steps and reply. Select **Workspace** to keep that
+conversation beside the table and plot on desktop. Reloading restores the selection.
+Continue the original thread in WorkBuddy. Sending from Rho starts a separate copy
+with the selected Agent.
+
+Rho reads WorkBuddy desktop history separately from connector activity. The service
+needs access to the local `~/.workbuddy/projects` directory. Set `WORKBUDDY_HOME`
+to the data directory that contains `projects` if it lives elsewhere. Session IDs
+and working folders must match. Tool arguments, raw output and automatically
+attached context are excluded. If WorkBuddy has no matching local record, tool
+activity alone cannot reconstruct the conversation.
 
 ## Local development
 
@@ -86,8 +102,18 @@ and reused the same plot on a second call. The helper also opened a saved PNG as
 static image badge. The toolbar now drops the image dimensions first and keeps the
 static label visible. The browser check passed after the fix.
 
-The desktop trial did not test an unopened
-project, other models or the marketplace installation of this candidate.
+On 2026-12-24 we found that the trial had verified the chart while **Conversations**
+was still empty. The local reader now finds the existing question and answer in both
+projects without resending. The original task has 38 tool steps after a cancelled
+attempt was replaced. The later task has 15. The embedded WorkBuddy preview showed
+the first question in the sidebar. In the browser, refreshing initially opened the
+previous workspace and hid the conversation. After correcting the URL, both the
+timeline and the table with the plot reopened with the selected conversation.
+A [browser regression](../../test/external-sessions.test.mjs) starts with no history,
+appends the prompt and answer separately, and checks project isolation and reload.
+
+The desktop trial did not test an unopened project, other models or the marketplace
+installation of this candidate.
 
 ## CLI connector package
 

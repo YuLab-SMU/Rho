@@ -1,8 +1,10 @@
 # Rho status
 
-Updated 2026-12-23.
+Updated 2026-12-24.
 
 ## Current focus
+
+- **[WorkBuddy conversations](https://github.com/YuLab-SMU/Rho/blob/main/adapters/workbuddy-rho/README.md#finding-the-conversation)** (2026-12-24, local development). The connector trial missed an empty sidebar. Rho selects Plugins `0b79cd1` to read existing WorkBuddy desktop history for the same folder. Both trial projects recovered their original question and reply. The embedded preview showed the question. In a browser, the conversation reopened beside the table and plot after refresh. WorkBuddy retains the original thread. The 61 application checks and 15 component checks passed. The [preceding CI run](https://github.com/YuLab-SMU/Rho/actions/runs/51506333735) passed.
 
 - **WorkBuddy Studio connector 1.2.0, local development** (2026-12-23). After disconnecting the marketplace connector, a local presentation tool plus a companion Skill handled an ordinary chart request in WorkBuddy 5.13.2 with Hy4 flash. The original Studio stayed selected with the 110-row CSV beside a Python histogram. A verified, paced result split keeps a held view in place. The Agent checked the live pane, but its skew interpretation was incorrect. [Desktop trial and limits](https://github.com/YuLab-SMU/Rho/blob/main/adapters/workbuddy-rho/README.md#desktop-trial). The preceding [main CI run](https://github.com/YuLab-SMU/Rho/actions/runs/51482825078) failed the Linux Episode 2 browser test. Reproduced locally and kept the static image indicator visible on narrow split panes. The web build and 42 local checks including Episode 2 passed. No marketplace submission.
 

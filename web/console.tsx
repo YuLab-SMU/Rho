@@ -44,7 +44,7 @@ function commandPlaceholder(paths: Iterable<string>): string {
   return 'python3 analysis.py';
 }
 function QuietRun({ runs, root, onPath, onRunAgain }: { runs: GraphNode[]; root: string; onPath: (path: string) => void; onRunAgain?: (command: string, from: string) => void }) {
-  const named = runs.flatMap(run => run.purpose ? [run.purpose] : briefOf(inProject(run.command!, root)).split(' → ')).filter((word, i, all) => all.indexOf(word) === i);
+  const named = runs.flatMap(run => run.tool ? [run.tool] : run.purpose ? [run.purpose] : briefOf(inProject(run.command!, root)).split(' → ')).filter((word, i, all) => all.indexOf(word) === i);
   const took = runs.reduce((sum, run) => sum + (run.durationMs ?? 0), 0);
   return <li className="console-command console-quiet-row"><details>
     <summary>
@@ -104,12 +104,12 @@ function Changed({ files, onPath }: { files: Array<{ path: string; name: string 
 }
 
 function Command({ node, changed, root, onPath, open, onRunAgain }: { node: GraphNode; changed: GraphNode[]; root: string; onPath: (path: string) => void; open?: boolean; onRunAgain?: (command: string, from: string) => void }) {
-  const command = node.ran ?? node.command!, shown = inProject(node.command!, root);
+  const command = node.ran ?? node.command!, shown = node.tool ? node.tool + ' · Command text unavailable' : inProject(node.command!, root);
   const running = node.outcome === 'requested', problem = troubled(node);
   // A clean exit is the usual ending and goes unsaid; anything else is said.
   const ending = running ? 'Running' : node.outcome === 'rejected' ? 'Refused' : node.outcome === 'unknown' ? 'Outcome unknown' : problem ? node.end ?? 'Failed' : null;
   const took = node.durationMs ? durationText(node.durationMs) : '';
-  const again = onRunAgain && !running && (whole(command)
+  const again = onRunAgain && !node.tool && !running && (whole(command)
     ? <button className="text-button console-again" onClick={() => onRunAgain(command, 'the Agent\'s command at ' + clock(node.at))}>Edit command</button>
     : <span className="console-note">Only its first line was recorded, so it cannot run again from here.</span>);
   return <li className={'console-command' + (changed.length ? ' made' : '') + (problem ? ' problem' : '')}>

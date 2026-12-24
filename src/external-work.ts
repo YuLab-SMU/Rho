@@ -11,7 +11,7 @@ export interface WorkSession {
   origin?: { producer: string; where: string; mode?: 'native' | 'context-fork' } | null;
   owned?: Owned; external?: Summary;
 }
-export const workAgent = (name: string) => name === 'dsh' ? 'DeepSeek Harness' : name === 'codex' ? 'Codex' : name === 'claude-code' ? 'Claude Code' : name === 'antigravity' ? 'Antigravity' : name === 'opencode' ? 'OpenCode' : name === 'acp' ? 'Agent' : name;
+export const workAgent = (name: string) => name === 'dsh' ? 'DeepSeek Harness' : name === 'codex' ? 'Codex' : name === 'claude-code' ? 'Claude Code' : name === 'antigravity' ? 'Antigravity' : name === 'opencode' ? 'OpenCode' : name === 'workbuddy' ? 'WorkBuddy' : name === 'acp' ? 'Agent' : name;
 
 /** Canonical Agent display/icon name for a Rho-owned conversation across Sidebar, Agent page, and Switcher. */
 export function conversationAgentName(c: { client: string; backend?: string | null; adapter?: { name: string } | null; origin?: { producer: string } | null }): string {

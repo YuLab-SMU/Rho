@@ -48,7 +48,7 @@ export function parseAddress(hash = location.hash): HashAddress {
   };
 }
 // Addresses identify retained records, never credentials or an instruction to run work.
-export function address(projectId?: string | null, conversationId?: string | null, conversationStudio = false) {
+export function address(projectId?: string | null, conversationId?: string | null, studio?: { workspace?: string; panel?: HashAddress['panel'] }) {
   const url = new URL(location.href);
   const fragment = new URLSearchParams(url.hash.slice(1));
   if (projectId) fragment.set('project', projectId);
@@ -56,9 +56,11 @@ export function address(projectId?: string | null, conversationId?: string | nul
     fragment.delete('project'); fragment.delete('page'); fragment.delete('workspace');
     fragment.delete('panel'); fragment.delete('replayAt');
   }
-  if (conversationStudio) {
+  if (studio) {
     fragment.set('page', 'studio');
-    for (const field of ['workspace', 'view', 'replayAt']) fragment.delete(field);
+    for (const field of ['workspace', 'view', 'replayAt', 'note', 'lines']) fragment.delete(field);
+    if (studio.workspace) fragment.set('workspace', studio.workspace);
+    if (studio.panel) fragment.set('panel', studio.panel);
   }
   if (projectId && conversationId) fragment.set('conversation', conversationId); else fragment.delete('conversation');
   url.hash = fragment.toString();
