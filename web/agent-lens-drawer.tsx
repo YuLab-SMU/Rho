@@ -46,7 +46,7 @@ const styles = `
   color: var(--color-muted, #5a6a63);
 }
 .rho-agent-lens-pre {
-  margin: 0;
+  margin: 6px 0 0;
   padding: 9px 10px;
   border-radius: 8px;
   border: 1px solid var(--color-divider, #e4ebe7);
@@ -55,9 +55,38 @@ const styles = `
   font-size: 11px;
   line-height: 1.45;
   white-space: pre-wrap;
+  overflow-wrap: anywhere;
   word-break: break-word;
-  max-height: 220px;
-  overflow-y: auto;
+  max-height: 240px;
+  overflow: auto;
+}
+.rho-agent-lens-details {
+  border: 1px solid var(--color-divider, #e4ebe7);
+  border-radius: 8px;
+  padding: 7px 10px;
+  background: var(--color-surface-subtle, #f6f9f7);
+}
+.rho-agent-lens-details summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 550;
+  color: var(--color-ink, #1e2925);
+  user-select: none;
+}
+.rho-agent-lens-details summary small {
+  font-weight: 400;
+  color: var(--color-muted, #5a6a63);
+}
+.rho-agent-lens-raw-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 6px;
 }
 .rho-agent-lens-grid {
   display: grid;
@@ -81,9 +110,9 @@ const styles = `
 .rho-agent-lens-warn {
   padding: 7px 9px;
   border-radius: 8px;
-  border: 1px solid rgba(217, 119, 6, 0.35);
-  background: rgba(254, 243, 199, 0.45);
-  color: #78350f;
+  border: 1px solid var(--color-amber-line, rgba(217, 119, 6, 0.35));
+  background: var(--color-amber-soft, rgba(254, 243, 199, 0.45));
+  color: var(--color-amber-text, #78350f);
   font-size: 11.5px;
 }
 .rho-agent-lens-scan-bar {
@@ -115,6 +144,7 @@ export function AgentLensDrawer({
   onClose: () => void;
 }) {
   const [scanPreset, setScanPreset] = useState<'delta' | 'integrity' | 'gallery'>('delta');
+  const [copiedDigest, setCopiedDigest] = useState(false);
   const [scanState, setScanState] = useState<{ loading: boolean; error: string; dataUrl: string | null; summary: string }>({
     loading: false,
     error: '',
@@ -207,8 +237,30 @@ export function AgentLensDrawer({
         )}
 
         <section className="rho-agent-lens-sec">
-          <h4>Current default work digest</h4>
-          <pre className="rho-agent-lens-pre">{agentDigest || '(No work digest available.)'}</pre>
+          <h4>Work state context</h4>
+          <details className="rho-agent-lens-details">
+            <summary>
+              <span>Raw prompt block</span>
+              <small>{agentDigest ? `${agentDigest.length.toLocaleString('en-US')} chars` : 'Empty'}</small>
+            </summary>
+            {agentDigest && (
+              <div className="rho-agent-lens-raw-bar">
+                <button
+                  type="button"
+                  className="small-button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(agentDigest).then(() => {
+                      setCopiedDigest(true);
+                      setTimeout(() => setCopiedDigest(false), 1600);
+                    }, () => undefined);
+                  }}
+                >
+                  {copiedDigest ? 'Copied' : 'Copy digest'}
+                </button>
+              </div>
+            )}
+            <pre className="rho-agent-lens-pre">{agentDigest || '(No work digest available.)'}</pre>
+          </details>
         </section>
 
         {(leg?.intactK.length ?? 0) > 0 && (

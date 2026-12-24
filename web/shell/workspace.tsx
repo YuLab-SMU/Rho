@@ -48,7 +48,7 @@ function TabName({ name }: { name: string }) {
   const dot = name.lastIndexOf('.'), ext = dot > 0 && name.length - dot <= 6 && !/\s/.test(name.slice(dot)) ? name.slice(dot) : '';
   return <span className="shell-tab-name" title={name}><span className="shell-tab-stem">{ext ? name.slice(0, dot) : name}</span>{ext && <span className="shell-tab-ext">{ext}</span>}</span>;
 }
-export const workspaceLimits = { minSplitPx: 640, readingColumnPx: 260 };
+export const workspaceLimits = { minSplitPx: 640, readingColumnPx: 280 };
 // The workspace shell: the owner's composition tree drawn as
 // splits and tab groups, owner views mounted within the rendering budget, and a slot for
 // what Rho adds above the work. It decides nothing about attention; useLive does.
@@ -150,9 +150,15 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   useLayoutEffect(() => {
     const element = stage.current;
     if (!element) return;
-    const observer = new ResizeObserver(([entry]) => { if (entry.contentRect.width) setStageWidth(Math.floor(entry.contentRect.width)); });
+    let raf = 0;
+    const observer = new ResizeObserver(([entry]) => {
+      const next = Math.floor(entry.contentRect.width);
+      if (!next) return;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => setStageWidth(prev => prev === next ? prev : next));
+    });
     observer.observe(element);
-    return () => observer.disconnect();
+    return () => { cancelAnimationFrame(raf); observer.disconnect(); };
   }, []);
   // Which view each tab group shows, and which view has the person's (or the Agent's) focus.
   const [selected, setSelected] = useState<Record<string, string>>({});
@@ -257,7 +263,11 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     process?.holdView?.(id);
     show(id);
   };
-  const { flow, tabGroup, toolbar } = useWindowLayout(layout, snapshot, order, focused, selectWindow, process, windowMode === 'primary');
+  const splitControl = crowded && canSplit ? <div className="segmented" role="group" aria-label="Workspace layout">
+    <button type="button" aria-pressed={narrow} onClick={() => setSplitChoice('')}>Tabs</button>
+    <button type="button" aria-pressed={!narrow} onClick={() => { setMaximized(null); setSplitChoice(arrangement); }}>Split view</button>
+  </div> : null;
+  const { flow, tabGroup, toolbar } = useWindowLayout(layout, snapshot, order, focused, selectWindow, process, windowMode === 'primary', splitControl);
   const visible = flow ? flow.rows.filter(r => r.near && !r.folded && byId.has(r.id)).map(r => r.id)
     : narrow ? (focused ? [focused] : []) : alone ? [shown(alone)] : groups.map(shown);
   // Divider positions the person set in this tab, until the owner's layout changes.
@@ -1287,12 +1297,9 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     )}
     <Digest live={live} />
     {toolbar}
-    {!flow && crowded && canSplit && <div className="shell-reading">
+    {!toolbar && !flow && crowded && canSplit && <div className="shell-reading">
       <strong>{focused && title(byId.get(focused)!)}</strong>
-      <div role="group" aria-label="Workspace layout">
-        <button aria-pressed={narrow} onClick={() => setSplitChoice('')}>Tabs</button>
-        <button aria-pressed={!narrow} onClick={() => { setMaximized(null); setSplitChoice(arrangement); }}>Split view</button>
-      </div>
+      {splitControl}
     </div>}
     <DndContext sensors={sensors} onDragStart={onDndStart} onDragMove={onDndMove} onDragEnd={onDndEnd} onDragCancel={onDndCancel}>
     <div ref={stage} className="shell-stage rho-grid-surface" onKeyDownCapture={event => { live.hold(focused); if (!event.metaKey && !event.ctrlKey && event.key.length === 1) onPersonMoved?.(); }} onCompositionStartCapture={() => live.hold(focused)}>

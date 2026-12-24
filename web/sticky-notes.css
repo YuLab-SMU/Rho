@@ -499,7 +499,7 @@ button.rho-quick-note:hover { background: var(--color-surface); border-color: va
 }
 
 .rho-postit-link.accent {
-  color: #b45309;
+  color: var(--postit-link-accent, #b45309);
 }
 
 .rho-postit.agent .rho-postit-link.accent {
@@ -830,6 +830,14 @@ button.rho-quick-note:hover { background: var(--color-surface); border-color: va
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  background: var(--color-canvas);
+}
+
+.rho-media-stage img {
+  border: 1px solid var(--color-hairline);
+  border-radius: 6px;
+  background: #ffffff;
+  box-shadow: var(--color-shadow-sm);
 }
 
 .rho-media-overlay {
@@ -994,8 +1002,8 @@ button.rho-quick-note:hover { background: var(--color-surface); border-color: va
 }
 
 .rho-table-context-item:hover {
-  background: #fffbeb;
-  color: #78350f;
+  background: var(--color-hover);
+  color: var(--color-ink);
 }
 
 .rho-table-selection-float {
@@ -1069,25 +1077,26 @@ button.rho-quick-note:hover { background: var(--color-surface); border-color: va
   font: inherit;
   font-size: 10.5px;
   font-weight: 550;
-  padding: 2px 7px;
+  padding: 2px 8px;
+  min-height: 22px;
   border-radius: 999px;
-  border: 1px solid rgba(120, 72, 12, 0.22);
-  background: rgba(255, 255, 255, 0.6);
-  color: var(--postit-muted, #6b5b3e);
+  border: 1px solid var(--postit-chip-border, rgba(120, 72, 12, 0.24));
+  background: var(--postit-chip-bg, rgba(255, 255, 255, 0.72));
+  color: var(--postit-chip-ink, var(--postit-muted, #6b5b3e));
   cursor: pointer;
   transition: background 0.12s, border-color 0.12s, color 0.12s;
 }
 
 .rho-postit-stance-chip:hover {
-  background: rgba(255, 255, 255, 0.92);
+  background: var(--postit-chip-hover-bg, rgba(255, 255, 255, 0.94));
   color: var(--postit-ink, #2c2416);
 }
 
 .rho-postit-stance-chip.suggested {
   border-style: dashed;
   border-color: #d97706;
-  background: rgba(251, 191, 36, 0.16);
-  color: #92400e;
+  background: rgba(251, 191, 36, 0.18);
+  color: var(--postit-suggested-ink, #92400e);
 }
 
 .rho-postit-stance-chip.active {

@@ -64,7 +64,7 @@ export function useAnchoredFloating({
   floatingRef,
   placement = 'bottom-start',
   sideOffset = 6,
-  padding = 8,
+  padding = 12,
   matchWidth = false,
   maxHeightCap = 520,
 }: {
@@ -101,14 +101,17 @@ export function useAnchoredFloating({
         middleware: [
           offset(sideOffset),
           flip({ padding }),
-          shift({ padding }),
+          shift({ padding, crossAxis: true }),
           size({
             padding,
-            apply({ availableHeight, rects, elements }) {
-              const capped = Math.max(120, Math.min(maxHeightCap, Math.floor(availableHeight)));
-              elements.floating.style.maxHeight = `${capped}px`;
+            apply({ availableWidth, availableHeight, rects, elements }) {
+              const cappedH = Math.max(120, Math.min(maxHeightCap, Math.floor(availableHeight)));
+              elements.floating.style.maxHeight = `${cappedH}px`;
+              const viewportW = typeof document !== 'undefined' ? document.documentElement.clientWidth : availableWidth + padding * 2;
+              const cappedW = Math.max(200, Math.floor(Math.min(availableWidth, viewportW - padding * 2)));
+              elements.floating.style.maxWidth = `${cappedW}px`;
               if (matchWidth && rects.reference.width > 0) {
-                elements.floating.style.minWidth = `${Math.round(rects.reference.width)}px`;
+                elements.floating.style.minWidth = `${Math.round(Math.min(rects.reference.width, cappedW))}px`;
               }
             },
           }),
@@ -118,10 +121,14 @@ export function useAnchoredFloating({
         const anchorRect = anchor.getBoundingClientRect();
         const popW = floatingRef.current.offsetWidth;
         const popH = floatingRef.current.offsetHeight;
-        const origin = computeTransformOrigin(actual, anchorRect, x, y, popW, popH);
+        const vw = typeof document !== 'undefined' ? document.documentElement.clientWidth : window.innerWidth;
+        const vh = typeof document !== 'undefined' ? document.documentElement.clientHeight : window.innerHeight;
+        const clampedX = Math.max(padding, Math.min(Math.max(padding, vw - popW - padding), Math.round(x)));
+        const clampedY = Math.max(padding, Math.min(Math.max(padding, vh - popH - padding), Math.round(y)));
+        const origin = computeTransformOrigin(actual, anchorRect, clampedX, clampedY, popW, popH);
         setPos({
-          x: Math.round(x),
-          y: Math.round(y),
+          x: clampedX,
+          y: clampedY,
           placement: actual,
           transformOrigin: origin,
           ready: true,

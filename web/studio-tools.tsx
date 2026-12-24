@@ -69,10 +69,23 @@ type Listing = { entries: Entry[]; truncated: boolean; total: number } | { probl
 
 function FileName({ name }: { name: string }) {
   const dot = name.lastIndexOf('.');
-  if (dot <= 0 || dot >= name.length - 1 || name.length - dot > 8) {
-    return <span className="files-name">{name}</span>;
+  const hasExt = dot > 0 && dot < name.length - 1 && name.length - dot <= 8;
+  const stem = hasExt ? name.slice(0, dot) : name;
+  const ext = hasExt ? name.slice(dot) : '';
+  // Apple Finder-style middle truncation for long scientific filenames (e.g. cohort/SRR IDs)
+  // keeps both the leading stage/prefix and trailing unique sample suffix visible in narrow panes.
+  if (stem.length > 20) {
+    const tailLen = Math.min(8, Math.floor(stem.length / 3));
+    return (
+      <span className="files-name">
+        <span className="files-stem">{stem.slice(0, stem.length - tailLen)}</span>
+        <span className="files-tail">{stem.slice(stem.length - tailLen)}</span>
+        {ext && <span className="files-ext">{ext}</span>}
+      </span>
+    );
   }
-  return <span className="files-name"><span className="files-stem">{name.slice(0, dot)}</span><span className="files-ext">{name.slice(dot)}</span></span>;
+  if (!hasExt) return <span className="files-name">{name}</span>;
+  return <span className="files-name"><span className="files-stem">{stem}</span><span className="files-ext">{ext}</span></span>;
 }
 
 const shortGroupLabel: Record<SourceRow, string> = {

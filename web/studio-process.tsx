@@ -161,10 +161,10 @@ type WorkspaceProps = Omit<ComponentProps<typeof Workspace>, 'composition' | 'sn
 // parts of the work in a chip above, and its time down the side beside the conversation. What it
 // shows is derived from the conversation's record at the moment chosen; once the person moves
 // something, the arrangement is theirs and is saved.
-export function ProcessStudio({ client, snapshot, files, conversationId, initialView, notesText = '', showTimeline = false, at, playing, speed, onAt, onPlaying, onSpeed, stepsTarget, agentNow, studioAgents = [], following, workspace }: {
+export function ProcessStudio({ client, snapshot, files, conversationId, initialView, notesText = '', showTimeline = false, at, playing, speed, onAt, onPlaying, onSpeed, stepsTarget, outputsTarget = null, modesTarget = null, agentNow, studioAgents = [], following, workspace }: {
   client: BrowserClient; snapshot: WorkspaceSnapshot; files: ProjectFiles; conversationId: string; initialView?: string; notesText?: string; showTimeline?: boolean;
   at: number | null; playing: boolean; speed: number; onAt: (at: number | null) => void; onPlaying: (playing: boolean) => void; onSpeed: (speed: number) => void;
-  stepsTarget: HTMLElement | null; agentNow: AgentNow | null; studioAgents?: readonly StudioAgentItem[]; following: boolean; workspace: WorkspaceProps;
+  stepsTarget: HTMLElement | null; outputsTarget?: HTMLElement | null; modesTarget?: HTMLElement | null; agentNow: AgentNow | null; studioAgents?: readonly StudioAgentItem[]; following: boolean; workspace: WorkspaceProps;
 }) {
   const projectId = snapshot.project.id, compositionId = processComposition(conversationId);
   const { turns: recorded, problem, loading, summary } = useConversation(client, snapshot, conversationId);
@@ -483,26 +483,31 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
   const capturesPending = at === null && candidates.some(f => capturable(f.path) && !kept(f) && !(captureKey(f) in captured));
   const outputs = shown.filter(f => (f.role === 'result' || f.role === 'report') && (capturable(f.path) || textual(f.path)));
   const unavailable = !byTime && requested && !views.has(chosen!) && !capturesPending && !docsPending;
+  const hasHeaderControls = !!outputs.length || !!replay || !!composition || !!saved?.rootId;
+  const outputSelect = !!outputs.length ? (
+    <select className="studio-output-select" aria-label="Inspect an output" title={`Inspect an output (${outputs.length})`} value="" onChange={e => pick(e.target.value)}>
+      <option value="" disabled>{outputs.length} {outputs.length === 1 ? 'output' : 'outputs'}…</option>
+      {fileStacks(outputs, file => file.path).map(({ items, suffix }) => {
+        const options = items.map(file => <option key={file.path} value={viewId(file.path)}>{file.path}</option>);
+        return items.length === 1 ? options[0] : <optgroup key={items[0].path}
+          label={items.length + ' ' + suffix.toUpperCase() + ' files'}>{options}</optgroup>;
+      })}
+    </select>
+  ) : null;
+  const modeSwitch = hasHeaderControls ? (
+    <WindowModes mode={mode} tabs={!saved?.rootId} change={value => {
+      pause();
+      setMode(value);
+      if (value === 'time' && chosen) setJump(prev => prev?.id === chosen ? prev : { id: chosen });
+    }} />
+  ) : null;
+  const portaledControls = !!(outputsTarget && modesTarget);
   return <ProcessContext.Provider value={process}>
     <div className="process-studio" data-rho-view-state={loading || docsPending || capturesPending ? 'loading' : 'ready'}>
       <div ref={stage} className="process-stage">
-        {(!!outputs.length || !!replay || !!composition || !!saved?.rootId) && <div className="studio-output-slot"><div className="studio-output-picker">
-          {!!outputs.length && <>
-            <span>{outputs.length} {outputs.length === 1 ? 'output' : 'outputs'}</span>
-            <select aria-label="Inspect an output" value="" onChange={e => pick(e.target.value)}>
-              <option value="" disabled>Inspect an output…</option>
-              {fileStacks(outputs, file => file.path).map(({ items, suffix }) => {
-                const options = items.map(file => <option key={file.path} value={viewId(file.path)}>{file.path}</option>);
-                return items.length === 1 ? options[0] : <optgroup key={items[0].path}
-                  label={items.length + ' ' + suffix.toUpperCase() + ' files'}>{options}</optgroup>;
-              })}
-            </select>
-          </>}
-          <WindowModes mode={mode} tabs={!saved?.rootId} change={value => {
-            pause();
-            setMode(value);
-            if (value === 'time' && chosen) setJump(prev => prev?.id === chosen ? prev : { id: chosen });
-          }} />
+        {!portaledControls && hasHeaderControls && <div className="studio-output-slot"><div className="studio-output-picker">
+          {outputSelect}
+          {modeSwitch}
         </div></div>}
         {missing && !loading && <p role="status" className="inline-error">The requested file is no longer listed in this conversation. Choose another output or check Files.</p>}
         {unavailable && <p role="status" className="inline-error">{requested.title} {at === null ? 'is unavailable in this layout. Check Files or reopen a closed view.' : 'has no available view at this point in the replay.'}</p>}
@@ -521,6 +526,8 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
       {showTimeline && moments.length > 0 && <SideTimeline steps={events} marks={marks} spans={[...whole.turns, ...marks.map(m => ({ start: m.at, end: m.end }))]} at={at} playing={playing} speed={speed} running={running}
         onAt={next => { onPlaying(false); onAt(next); }} onPlay={() => onPlaying(!playing)} onSpeed={() => onSpeed(speed === 4 ? 1 : speed * 2)} />}
     </div>
+    {outputsTarget && outputSelect && createPortal(outputSelect, outputsTarget)}
+    {modesTarget && modeSwitch && createPortal(modeSwitch, modesTarget)}
     {stepsTarget && createPortal(<StepsChip turns={turns} then={shownTurns} root={snapshot.project.root} at={at} onAt={next => { onPlaying(false); onAt(next); }} />, stepsTarget)}
   </ProcessContext.Provider>;
 }

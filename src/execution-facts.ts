@@ -121,7 +121,8 @@ export function results(resources: ResourceFacts[], runs: RunFacts[]): ResultRow
   const byOperation = byId(runs);
   const groups = new Map<string, ResourceFacts[]>();
   for (const resource of resources) {
-    const name = shortPath(resource.path);
+    const original = (resource.provenance as { originalPath?: string } | undefined)?.originalPath;
+    const name = shortPath(original ?? resource.path);
     groups.set(name, [...groups.get(name) ?? [], resource]);
   }
   const rows: ResultRow[] = [];

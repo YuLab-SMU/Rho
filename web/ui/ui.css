@@ -169,8 +169,7 @@ button:active:not(:disabled):not(.project-row):not(.nav-row):not(.nav-file):not(
 /* ---------------------------------------------------------------------------
  * 8. Smooth hover-reveal list actions (accessible on focus-within & touch)
  * --------------------------------------------------------------------------- */
-.nav-close,
-.project-row-remove {
+.nav-close {
   transform: translateY(-50%) scale(0.88);
   transition:
     opacity var(--dur-fast) var(--ease-out-expo),
@@ -179,10 +178,23 @@ button:active:not(:disabled):not(.project-row):not(.nav-row):not(.nav-file):not(
     color var(--dur-fast) var(--ease-out-expo);
 }
 
-.nav-closing.closable:is(:hover, :focus-within) > .nav-close,
-.project-row-line.removable:is(:hover, :focus-within) > .project-row-remove {
+.project-row-remove {
+  transform: scale(0.92);
+  transition:
+    opacity var(--dur-fast) var(--ease-out-expo),
+    transform var(--dur-fast) var(--ease-out-expo),
+    background-color var(--dur-fast) var(--ease-out-expo),
+    color var(--dur-fast) var(--ease-out-expo);
+}
+
+.nav-closing.closable:is(:hover, :focus-within) > .nav-close {
   opacity: 1;
   transform: translateY(-50%) scale(1);
+}
+
+.project-row-line.removable:is(:hover, :focus-within) > .project-row-remove {
+  opacity: 1;
+  transform: scale(1);
 }
 
 .conv-actions-reveal {
@@ -220,10 +232,13 @@ button:active:not(:disabled):not(.project-row):not(.nav-row):not(.nav-file):not(
 }
 
 @media (hover: none) {
-  .nav-close,
-  .project-row-remove {
+  .nav-close {
     opacity: 1;
     transform: translateY(-50%) scale(1);
+  }
+  .project-row-remove {
+    opacity: 1;
+    transform: scale(1);
   }
   .conv-actions-reveal,
   .plugin-prompts li button {

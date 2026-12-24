@@ -544,6 +544,32 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   }
   useEffect(() => { if (seeking && items.has(seeking)) { const p = items.get(seeking)!, box = canvas.current?.getBoundingClientRect(), v = viewNow.current; if (box) glide({ k: Math.max(v.k, readable), x: box.width / 2 - (p.x + p.width / 2) * Math.max(v.k, readable), y: box.height / 2 - (p.y + p.height / 2) * Math.max(v.k, readable) }); setSeeking(null); } }, [seeking, items]);
 
+  // Apple HIG Inspectors: when opening the right-hand inspector on a canvas node (especially in
+  // the right-hand Made / Concluded columns), pan smoothly if the node sits behind or near the
+  // inspector edge so the inspected object stays visible beside its details.
+  useEffect(() => {
+    if (!selected || seeking) return;
+    const id = selected;
+    const raf = requestAnimationFrame(() => {
+      const p = items.get(id), box = canvas.current?.getBoundingClientRect();
+      if (!p || !box || box.width < 200) return;
+      const v = viewNow.current;
+      const left = p.x * v.k + v.x, right = (p.x + p.width) * v.k + v.x;
+      const top = p.y * v.k + v.y, bottom = (p.y + p.height) * v.k + v.y;
+      const pad = 28;
+      if (right > box.width - pad || left < pad || bottom > box.height - pad || top < pad) {
+        const nextX = right > box.width - pad
+          ? box.width / 2 - (p.x + p.width / 2) * v.k
+          : left < pad ? pad - p.x * v.k : v.x;
+        const nextY = (bottom > box.height - pad || top < pad)
+          ? box.height / 2 - (p.y + p.height / 2) * v.k
+          : v.y;
+        glide({ k: v.k, x: nextX, y: nextY });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [selected]);
+
   // Spotlight Replay camera: smoothly track the executing line or step so the person never loses visual focus.
   useEffect(() => {
     if (cursor === null || !replayInfo) return;
@@ -919,8 +945,8 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
             {keyOpen && <div className="graph-key-list" role="dialog" aria-label="Edge legend">
               <span><i className="line flow" />Shared file across lines</span>
               <span><i className="line reported" />Reported by Agent</span>
-              <span><i className="line named" />Named in command / script AST</span>
-              <span><i className="line observed" />Observed at runtime or on disk</span>
+              <span title="Statically referenced in a shell command or parsed script AST"><i className="line named" />Referenced in code or command</span>
+              <span title="Observed via runtime file I/O hooks or filesystem changes"><i className="line observed" />Read or written during run</span>
               {layers.claims.length > 0 && <span><i className="line declared" />Written in project notes</span>}
             </div>}
             <div className="graph-zoom" role="group" aria-label="Zoom and legend">

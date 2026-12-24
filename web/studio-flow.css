@@ -1,14 +1,21 @@
 .studio-layout-modes {
-  display: flex; flex: none; gap: 2px; padding: 3px; margin: 5px 0 5px auto;
-  background: var(--color-surface-subtle); border-radius: 8px;
+  display: inline-flex; flex: none; gap: 1px; padding: 2px; margin: 0;
+  background: var(--color-well); border: 1px solid var(--color-hairline); border-radius: 7px;
 }
-.studio-layout-modes button, .flow-heading button, .flow-files button {
+.studio-layout-modes button {
+  color: var(--color-muted); font-size: 11.5px; font-weight: 500; padding: 1px 8px;
+  background: transparent; border: 0; border-radius: 5px; min-height: 22px; line-height: 1.4;
+}
+.flow-heading button, .flow-files button {
   color: var(--color-muted); font-size: 12px; padding: 4px 8px;
   border: 0; border-radius: 5px; min-height: 24px; line-height: 1.4;
 }
+.studio-layout-modes button:hover:not([aria-pressed=true]) {
+  background: transparent; color: var(--color-ink);
+}
 .studio-layout-modes button[aria-pressed=true] {
   background: var(--color-surface); color: var(--color-ink); font-weight: 600;
-  box-shadow: 0 1px 3px var(--color-hairline-strong);
+  box-shadow: 0 0 0 1px var(--color-hairline), var(--color-shadow-sm);
 }
 
 .studio-flow {
@@ -80,7 +87,7 @@
   border-top: 1px solid var(--color-hairline);
 }
 .flow-files button { text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.flow-heading button:hover:enabled, .flow-files button:hover, .studio-layout-modes button:hover {
+.flow-heading button:hover:enabled, .flow-files button:hover {
   background: var(--color-accent-soft); color: var(--color-accent-strong);
 }
 .flow-body:not([hidden]) {

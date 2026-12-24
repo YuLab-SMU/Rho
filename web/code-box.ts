@@ -50,6 +50,7 @@ export const codeBox: Make = async (parent, options) => {
     '&.cm-focused': { outline: 'none' },
     '.cm-scroller': { fontFamily: 'inherit', lineHeight: 'inherit', overflow: 'auto' },
     '.cm-content': { padding: '0', caretColor: 'var(--color-ink)' },
+    '.cm-lineWrapping': { overflowWrap: 'break-word', wordBreak: 'normal' },
     '.cm-line': { padding: '0' },
     '.cm-placeholder': { color: 'var(--color-meta)' },
     '.cm-cursor': { borderLeftColor: 'var(--color-ink)' },

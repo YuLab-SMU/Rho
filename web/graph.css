@@ -183,7 +183,7 @@
 .graph-key-list .line.observed { border-top: 2px dotted var(--color-edge-observed); }
 .graph-key-list .line.declared { border-top: 1.6px solid var(--color-edge-declared); }
 
-.graph-inspector { display: flex; flex-direction: column; flex: 0 0 400px; min-width: 0; border-left: 1px solid var(--color-hairline); background: var(--color-surface); }
+.graph-inspector { display: flex; flex-direction: column; flex: 0 0 360px; min-width: 0; border-left: 1px solid var(--color-hairline); background: var(--color-surface); }
 .graph-inspector-head { display: flex; align-items: flex-start; gap: 10px; padding: 14px 12px 12px 16px; border-bottom: 1px solid var(--color-hairline); }
 .graph-inspector-head > div { flex: 1; min-width: 0; }
 .graph-inspector-head small { color: var(--color-meta); font-size: 11.5px; font-weight: 600; }
@@ -384,10 +384,10 @@ button.tl-name:hover, button.tl-name:active { background: transparent; color: va
 /* The meaning layer: what the notes say, above or instead of what the Agent did. A statement
    reads as a sentence; a file reads by what it holds, its name below; the meta line says who
    wrote it. Declared edges are drawn in the notes' clay. */
-.graph-layers { display: inline-flex; border: 1px solid var(--color-control-border); border-radius: 8px; overflow: hidden; }
-.graph-layers button { min-height: 30px; padding: 4px 11px; border: 0; border-radius: 0; background: var(--color-surface); color: var(--color-muted); font-size: 12.5px; font-weight: 500; }
-.graph-layers button + button { border-left: 1px solid var(--color-control-border); }
-.graph-layers button[aria-pressed=true] { background: var(--color-selected); color: var(--color-ink); font-weight: 600; }
+.graph-layers { display: inline-flex; gap: 1px; padding: 2px; border: 1px solid var(--color-hairline); border-radius: 8px; background: var(--color-well); }
+.graph-layers button { min-height: 26px; padding: 2px 10px; border: 0; border-radius: 6px; background: transparent; color: var(--color-muted); font-size: 12.5px; font-weight: 500; }
+.graph-layers button:hover { color: var(--color-ink); }
+.graph-layers button[aria-pressed=true] { background: var(--color-surface); color: var(--color-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--color-hairline), var(--color-shadow-sm); }
 .graph-node.meaning .meaning-text { -webkit-line-clamp: 3; font-weight: 550; }
 .graph-node.meaning.kind-finding .meaning-text, .graph-node.meaning.kind-choice .meaning-text { -webkit-line-clamp: 3; font-size: 13.5px; font-weight: 500; line-height: 1.4; }
 .graph-node.meaning.kind-file .meaning-text { -webkit-line-clamp: 2; font-size: 13.5px; }
@@ -596,7 +596,7 @@ button.tl-name:hover, button.tl-name:active { background: transparent; color: va
 
 /* The message stays readable regardless of the map zoom. */
 .graph-page { container: graph-page / inline-size; }
-.graph-updates { flex: none; max-height: min(34vh, 330px); overflow: auto; padding: 9px 17px 11px; border-bottom: 1px solid var(--color-hairline); font-size: 12px; background: var(--color-surface); color: var(--color-muted); }
+.graph-updates { flex: none; max-height: min(34vh, 330px); overflow: auto; padding: 6px 14px 7px; border-bottom: 1px solid var(--color-hairline); font-size: 12px; background: var(--color-surface); color: var(--color-muted); }
 .gu-bar, .gu-controls, .gu-controls label, .gu-context, .gu-files { display: flex; align-items: center; gap: 8px; }
 .gu-bar { flex-wrap: wrap; gap: 3px 10px; }
 .gu-bar strong { color: var(--color-accent); display: inline-flex; align-items: center; gap: 7px; }
@@ -604,17 +604,17 @@ button.tl-name:hover, button.tl-name:active { background: transparent; color: va
 .gu-controls label { flex-direction: row; position: relative; gap: 4px; padding: 3px; }
 .gu-controls label:focus-within { outline: 2px solid var(--color-accent); }
 .gu-controls label svg, .gu-text svg { transform: rotate(90deg); }
-.gu-bar select { color: var(--color-muted); font: inherit; border: 1px solid var(--color-control-border); border-radius: 6px; background: var(--color-surface); padding: 3px; cursor: pointer; }
+.gu-bar select { color: var(--color-muted); font: inherit; border: 1px solid var(--color-control-border); border-radius: 6px; background: var(--color-surface); padding: 2px 4px; cursor: pointer; }
 .gu-controls select { position: absolute; inset: 0; width: 100%; opacity: 0; }
-.gu-text { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; width: 100%; border: 0; background: none; padding: 4px 0 0; text-align: left; font-size: 14px; line-height: 1.55; color: var(--color-ink); cursor: pointer; }
-.gu-text span { white-space: pre-wrap; overflow-wrap: anywhere; }
-.gu-text[aria-expanded=false] span { display: block; max-height: 3.1em; overflow: hidden; }
+.gu-text { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; border: 0; background: none; padding: 3px 0 0; min-height: 24px; text-align: left; font-size: 13px; line-height: 1.45; color: var(--color-ink); cursor: pointer; }
+.gu-text span { min-width: 0; overflow-wrap: anywhere; }
+.gu-text[aria-expanded=false] span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gu-text[aria-expanded=true] { color: var(--color-accent); font-size: 12px; }
 .gu-text[aria-expanded=true] svg { transform: rotate(-90deg); }
-.graph-updates .turn-text, .gu-verbatim { margin-top: 6px; overflow-wrap: anywhere; line-height: 1.55; font-size: 14px; }
+.graph-updates .turn-text, .gu-verbatim { margin-top: 6px; overflow-wrap: anywhere; line-height: 1.55; font-size: 13.5px; }
 .gu-verbatim { white-space: pre-wrap; }
-.gu-text svg { flex: none; margin-top: 4px; color: var(--color-meta); }
-.gu-files, .gu-context { margin-top: 6px; flex-wrap: wrap; }
+.gu-text svg { flex: none; color: var(--color-meta); }
+.gu-files, .gu-context { margin-top: 4px; flex-wrap: wrap; }
 .gu-files button, .gu-context button { padding: 2px 6px; background: var(--color-well); border: 0; border-radius: 5px; color: var(--color-accent); font: inherit; overflow-wrap: anywhere; }
 .gu-files button:hover, .gu-context button:hover { text-decoration: underline; }
 .lg-bundle.output { background: var(--color-surface); border-style: solid; border-color: var(--color-control-border); box-shadow: 0 3px 0 -1px var(--color-well), 0 4px 0 -1px var(--color-control-border), 0 7px 0 -2px var(--color-well), 0 8px 0 -2px var(--color-control-border); }

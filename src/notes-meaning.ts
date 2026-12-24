@@ -498,6 +498,11 @@ function describedAs(statement: Statement, path: string) {
   if (after) return plainText(after[1]!);
   // A multi-file prose paragraph under Data & method describes the whole pipeline, not a single file.
   if (statement.kind === 'method' && statement.links.length > 1) return '';
+  // A bare list of linked files (e.g., "[a.py](a.py), [b.json](b.json)") names files without describing the first one.
+  if (statement.links.length > 1) {
+    const remainder = withoutPaths(statement.text, statement.links).replace(/^[\s,;:—–-]+|[\s,;:—–-]+$/g, '');
+    if (remainder.length < 3) return '';
+  }
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const fullPattern = new RegExp(`(?<![\\w./-])${esc(path)}(?![\\w./-])`);
   const basePattern = new RegExp(`(?<![\\w./-])${esc(path.split('/').at(-1)!)}(?![\\w./-])`);
@@ -505,7 +510,7 @@ function describedAs(statement: Statement, path: string) {
     ? statement.text.replace(fullPattern, '')
     : statement.text.replace(basePattern, ''))
     .replace(/\s{2,}/g, ' ')
-    .replace(/^[\s:—–-]+|[\s:—–-]+$/g, '');
+    .replace(/^[\s,;:—–-]+|[\s,;:—–-]+$/g, '');
   return stripped.length >= 3 ? stripped : '';
 }
 

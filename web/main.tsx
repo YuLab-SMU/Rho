@@ -160,6 +160,8 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     deepLinkFocus, setDeepLinkFocus, applyWindow, exitCompanionWindow,
   } = useShellWindows();
   const [stepsSlot, setStepsSlot] = useState<HTMLDivElement | null>(null);
+  const [outputsSlot, setOutputsSlot] = useState<HTMLDivElement | null>(null);
+  const [modesSlot, setModesSlot] = useState<HTMLDivElement | null>(null);
   // The layout commands the workspace offers for its focused view.
   const [layoutCommands, setLayoutCommands] = useState<CommandGroup | null>(null);
   // Code waiting for a Notebook's line, kept while the person moves to the page it opens on.
@@ -336,9 +338,21 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   }, [client, project?.id, canListExtensions, screen]);
   useEffect(() => {
     const media = matchMedia('(max-width: 767px)');
-    function change() { setNarrow(media.matches); setNavigation(!media.matches); }
-    change(); media.addEventListener('change', change);
-    return () => media.removeEventListener('change', change);
+    let prev: boolean | null = null;
+    function change() {
+      const isNarrow = media.matches || window.innerWidth <= 767;
+      if (isNarrow === prev) return;
+      prev = isNarrow;
+      setNarrow(isNarrow);
+      setNavigation(!isNarrow);
+    }
+    change();
+    media.addEventListener('change', change);
+    window.addEventListener('resize', change);
+    return () => {
+      media.removeEventListener('change', change);
+      window.removeEventListener('resize', change);
+    };
   }, []);
   // Between 768 and 1023 a layout needs the width: the project navigation folds away while one
   // is open and comes back with the Overview. On medium widths (<= 1120px), opening the right
@@ -470,10 +484,26 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     return openInWorkspace(client, snapshot, workspace, target, into).then(placed => {
       if (!placed) {
         const semFig = /\.rds$/i.test(path) ? installedExtensions.find(e => e.id === 'yulab.semantic-figures' && e.enabled) : undefined;
+        const workbook = /\.(xlsx|xls|ods)$/i.test(path);
         if (semFig && arrangeable) {
           setNotice(path + ' · Open saved R figure/tree objects in Semantic figures.', snapshot.project.id, {
             label: 'Open Semantic figures',
             run: () => { setNotice(''); void openPluginInStudio(semFig.id, undefined, path); },
+          });
+        } else if (workbook && arrangeable && sessions) {
+          const file = path.split('/').at(-1) ?? path;
+          setNotice(path + ' · Spreadsheet workbook — load it in the Notebook to inspect its sheets and rows.', snapshot.project.id, {
+            label: 'Load in Python',
+            run: () => {
+              setNotice('');
+              setPrepared({
+                key: crypto.randomUUID(),
+                language: 'python',
+                code: `import pandas as pd\ndf = pd.read_excel(${JSON.stringify(path)})\ndf.head()`,
+                note: `Prepared to read ${file} with pandas. Check the sheet name if needed, then press Run.`,
+              });
+              notebookOnPage(workspace, into);
+            },
           });
         } else {
           setNotice(path + ' · Rho has no built-in viewer for this file type yet.', snapshot.project.id);
@@ -596,9 +626,18 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     client!.call('project.restore', { projectId: removed.project.id })
       .then(() => client!.call('project.list', {})).then(setProjects, e => setNotice(name(removed.project) + ' could not be listed again. ' + ((e as { error?: { message?: string } }).error?.message ?? humanError(e)), 'global'));
   }
-  // The Notebook on a page of the person's own: beside what is there, or brought forward.
+  // The Notebook on a page of the person's own: reuse the active Project notebook when the
+  // project already has live or saved Project-notebook sessions/variables and no notebook is open
+  // on this page yet; otherwise create or focus the page's notebook.
   function notebookOnPage(page: string, into?: string) {
     if (!snapshot) return;
+    const comp = snapshot.compositions.find(c => c.compositionId === page);
+    const hasNotebookOnPage = !!comp?.views.some(v => v.component === 'rho.notebook');
+    const hasProjectSession = values.sessions.some(s => !s.notebook && (s.state !== 'ended' || s.variables.length > 0 || s.variablesOmitted > 0));
+    if (!hasNotebookOnPage && hasProjectSession) {
+      addProjectNotebook(client!, snapshot.project.id, page).then(id => layout(page, id), error => setNotice('The Notebook could not be added. ' + (error instanceof Error ? error.message : '')));
+      return;
+    }
     addNotebook(client!, snapshot.project.id, page, null, into).then(placed => layout(page, placed.id), error => setNotice('The Notebook could not be added. ' + (error instanceof Error ? error.message : '')));
   }
   // Another notebook on a page that has one: its own cells, in the same sessions.
@@ -1544,15 +1583,14 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                     own +, views move by dragging their tabs, and the Agent's work is in the Graph.
                     A conversation's Studio names the conversation and the part of its work shown. */}
                 {shownProcess && <div className="studio-bar">
-                  <span className="studio-mode-badge" title="Read-only replay and files for this Agent conversation">Conversation</span>
-                  <h2 className="studio-title" title={shownTitle + (!link ? ' · Double-click to rename' : '')}
+                  <h2 className="studio-title" title={'Conversation · ' + shownTitle + (!link ? ' · Double-click to rename' : '')}
                     onDoubleClick={!link ? () => { studioTitleCancelled.current = false; studioTitleInput.current = null; setEditingStudioTitle(shownTitle); } : undefined}>
                     {shownSession ? (
                       <span className="studio-title-mark" aria-hidden="true">
-                        <ProviderMark name={shownSession.agent} size={16} />
+                        <ProviderMark name={shownSession.agent} size={15} />
                         {(shownSession.state === 'running' || agentSessions.all.some(a => a.running && a.conversationId === shownProcess)) && <span className="pulse-dot" />}
                       </span>
-                    ) : <Icon name="chat" size={15} />}
+                    ) : <Icon name="chat" size={14} />}
                     {editingStudioTitle !== null ? <input ref={el => { if (el && studioTitleInput.current !== el) { studioTitleInput.current = el; el.focus(); el.select(); } }} className="studio-title-input" value={editingStudioTitle} maxLength={80} aria-label={'Rename ' + shownTitle}
                       onChange={e => setEditingStudioTitle(e.target.value)}
                       onCompositionStart={studioTitleIme.onCompositionStart}
@@ -1565,13 +1603,15 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                         else if (studioTitleIme.isEscape(e)) { e.preventDefault(); studioTitleCancelled.current = true; setEditingStudioTitle(null); studioTitleInput.current = null; }
                       }} /> : <span>{shownTitle}</span>}
                   </h2>
+                  <div ref={setOutputsSlot} className="studio-bar-slot" />
                   <div ref={setStepsSlot} className="steps-slot" />
                   <div className="studio-bar-actions">
                     <button className={'small-button studio-quick' + (replayTimeline || replay.at !== null || replay.playing ? ' active' : '')} aria-pressed={replayTimeline || replay.at !== null || replay.playing} title="Show or hide step-by-step replay timeline" onClick={() => {
                       const hide = replayTimeline || replay.at !== null || replay.playing;
                       if (hide) setReplay(r => ({ ...r, at: null, playing: false }));
                       setReplayTimeline(!hide);
-                    }}><Icon name="restore" size={14} /><span>Replay</span></button>
+                    }}><Icon name="restore" size={13} /><span>Replay</span></button>
+                    <div ref={setModesSlot} className="studio-bar-slot" />
                   </div>
                 </div>}
                 {companionChrome && project && <header className="companion-bar" data-rho-companion-bar="true" aria-label="Companion window">
@@ -1625,7 +1665,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                 {shownProcess ? <Suspense fallback={<Loading text="Opening the conversation's Studio…" />}><ProcessStudio key={snapshot.project.id + shownProcess} client={client!} snapshot={snapshot} files={files} conversationId={shownProcess} initialView={typeof openView === 'string' ? openView : undefined} notesText={notes.text}
                     showTimeline={replayTimeline || replay.at !== null || replay.playing}
                     at={replay.at} playing={replay.playing} speed={replay.speed} onAt={seekStudio} onPlaying={playing => setReplay(r => ({ ...r, playing }))} onSpeed={speed => setReplay(r => ({ ...r, speed }))}
-                    stepsTarget={stepsSlot} agentNow={agentSessions.all.find(a => a.conversationId === shownProcess) ?? agentNow} studioAgents={studioAgents.items} following={followingHere}
+                    stepsTarget={stepsSlot} outputsTarget={outputsSlot} modesTarget={modesSlot} agentNow={agentSessions.all.find(a => a.conversationId === shownProcess) ?? agentNow} studioAgents={studioAgents.items} following={followingHere}
                     workspace={{ onAbout: about, contextTarget: context ? contextSlot : null, principalId: connection.principalId, feedbackContextActive: feedbackContext, onShowContext: () => { setFeedbackContext(true); setContext(true); setAgentOpen(false); }, onCommands: setLayoutCommands, agentTarget: agentOpen ? agentSlot : null, onShowAgent: () => setAgentOpen(true), onPersonMoved: stopFollowing, onConversation: openConversation, onExplore: exploreFile, onObject: openObject, prepared, onPrepare: setPrepared }} /></Suspense>
                 : composition ? <Suspense fallback={<Loading text="Opening workspace…" />}><Workspace key={snapshot.project.id + composition.compositionId} composition={composition} snapshot={snapshot} client={client!} onAbout={about} contextTarget={context ? contextSlot : null} principalId={connection.principalId} feedbackContextActive={feedbackContext} onShowContext={() => { setFeedbackContext(true); setContext(true); setAgentOpen(false); }} openView={openView} onCommands={setLayoutCommands} agentTarget={agentOpen ? agentSlot : null} onShowAgent={() => setAgentOpen(true)}
                     presences={presences} onPersonMoved={() => setFollowing(false)} following={followingHere && openFollowed}

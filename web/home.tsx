@@ -23,16 +23,15 @@ export function shortFolder(full: string, dropTitle?: string) {
   const home = short.startsWith('~'), parts = short.split(/[\\/]/).filter(Boolean), rest = home ? parts.slice(1) : parts;
   if (dropTitle && rest.length > 1 && rest.at(-1)?.toLocaleLowerCase() === dropTitle.toLocaleLowerCase()) rest.pop();
   const tail = rest.length > 2 ? rest.slice(-2) : rest;
-  const text = home ? '~/' + tail.join('/') : (short.startsWith('/') ? (rest.length > 2 ? '…/' : '/') : '') + tail.join('/');
+  const text = home ? (rest.length > 2 ? '~/…/' : '~/') + tail.join('/') : (short.startsWith('/') ? (rest.length > 2 ? '…/' : '/') : '') + tail.join('/');
   return text || short;
 }
 // The folder where a project's files and results live, honestly distinguishing managed workspaces
 // from real project folders and attached external source folders. The complete paths stay in the tooltip.
 export function place(project: ProjectSummary) {
   const sources = (project.sources ?? []).filter(s => s.root !== project.root);
-  const title = projectName(project);
   if (project.workspace) {
-    const srcText = sources.length > 1 ? `${sources.length} source folders` : sources[0] ? shortFolder(sources[0].root, title) : '';
+    const srcText = sources.length > 1 ? `${sources.length} source folders` : sources[0] ? shortFolder(sources[0].root) : '';
     const text = srcText ? `Managed workspace · ${srcText}` : 'Managed workspace';
     const full = [
       `Working folder (outputs & notes): ${project.root}`,
@@ -40,7 +39,7 @@ export function place(project: ProjectSummary) {
     ].join('\n');
     return { text, full };
   }
-  const base = shortFolder(project.root, title);
+  const base = shortFolder(project.root);
   if (!sources.length) return { text: base, full: project.root };
   const extra = `+${sources.length} source ${sources.length === 1 ? 'folder' : 'folders'}`;
   const full = [

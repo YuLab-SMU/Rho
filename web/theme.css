@@ -87,6 +87,7 @@
   -webkit-font-smoothing: antialiased;
 }
 * { box-sizing: border-box; }
+::-webkit-scrollbar-corner { background: transparent; }
 body { margin: 0; }
 button, input, select, textarea { font: inherit; color: inherit; }
 button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 34px; padding: 6px 12px; border: 1px solid var(--color-control-border); border-radius: 7px; background: var(--color-surface); font-weight: 500; cursor: pointer; }
@@ -130,7 +131,7 @@ dd { margin: 0; overflow-wrap: anywhere; }
 /* The frame: a sidebar that says where the person is (the projects, the open project's tasks and
    files), tabs for the project's places above the work, the work itself as one panel, and the
    Agent beside it. The sidebar and the tabs' bar share one ground; what is worked on stands on it. */
-.application { height: 100dvh; min-width: 320px; display: flex; flex-direction: column; background: var(--color-chrome); }
+.application { height: 100dvh; min-width: 320px; max-width: 100vw; overflow-x: hidden; display: flex; flex-direction: column; background: var(--color-chrome); }
 .application[data-rho-chrome="stage"] { background: var(--color-canvas); }
 .application[data-rho-chrome="stage"] .app-content { padding: 0; }
 .application[data-rho-chrome="stage"] .main { border-radius: 0; border: 0; }
@@ -293,16 +294,17 @@ div.nav-files-note > .nav-more { display: block; margin: 4px 0 0 -8px; }
 /* Studio. A conversation's Studio has a bar with its title, its steps and following the Agent;
    a workspace has none. Both are listed under Studio in the sidebar. */
 .studio-main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; }
-.studio-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 14px; min-height: 46px; border-bottom: 1px solid var(--color-hairline); background: var(--color-surface); }
+.studio-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 3px 12px; min-height: 36px; border-bottom: 1px solid var(--color-hairline); background: var(--color-surface-subtle); }
 .studio-mode-badge { flex: none; padding: 2px 7px; border-radius: 999px; background: var(--color-accent-soft); color: var(--color-accent-strong); font-size: 11px; font-weight: 600; letter-spacing: .01em; }
-.studio-title { display: flex; align-items: center; gap: 7px; flex: 1 1 140px; min-width: 96px; margin: 0; font-size: 14px; font-weight: 650; color: var(--color-ink); }
+.studio-title { display: flex; align-items: center; gap: 7px; flex: 1 1 140px; min-width: 96px; margin: 0; font-size: 13px; font-weight: 600; color: var(--color-ink); }
 .studio-title-mark { position: relative; display: inline-flex; flex: none; align-items: center; justify-content: center; }
 .studio-title-mark .pulse-dot { position: absolute; right: -2px; bottom: -2px; width: 6px; height: 6px; box-shadow: 0 0 0 1.5px var(--color-surface); }
 .studio-title > span:not(.pulse-dot):not(.studio-title-mark) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .studio-title > svg { flex: none; color: var(--color-accent); }
-/* The title and steps balance cleanly on the left so neither crushes the other. */
+/* The title and inline conversation controls share one compact bar without wasting vertical space. */
 .studio-bar > .steps-slot { flex: 0 1 auto; min-width: 0; max-width: 100%; }
-.studio-bar > :is(.studio-title, .steps-slot):not(:has(+ .steps-slot)) { margin-right: auto; }
+.studio-bar-slot { display: contents; }
+.studio-bar > .studio-title { margin-right: auto; }
 .follow-toggle { flex: none; min-height: 32px; padding: 4px 12px; border-radius: 999px; font-size: 12.5px; gap: 7px; }
 .follow-toggle.on { border-color: var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent-strong); }
 .canvas-note { display: flex; align-items: center; gap: 12px; padding: 8px 16px; background: var(--color-well); border-bottom: 1px solid var(--color-hairline); color: var(--color-muted); font-size: 12.5px; }
@@ -465,8 +467,8 @@ div.nav-files-note > .nav-more { display: block; margin: 4px 0 0 -8px; }
 .project-heading > span { font-size: 12px; color: var(--color-meta); }
 .app-content { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 /* Project destinations stay on one line as the navigation and conversation panels change. */
-.topbar { flex: 0 0 49px; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; border-bottom: 1px solid var(--color-hairline); background: var(--color-surface); container-type: inline-size; }
-.topbar > .icon-button { width: 30px; height: 30px; min-height: 30px; border-radius: 7px; color: var(--color-meta); }
+.topbar { flex: 0 0 42px; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; border-bottom: 1px solid var(--color-hairline); background: var(--color-surface); container-type: inline-size; }
+.topbar > .icon-button { width: 28px; height: 28px; min-height: 28px; border-radius: 7px; color: var(--color-meta); }
 .topbar > .icon-button:hover { background: var(--color-chrome-hover); color: var(--color-ink); }
 .topbar > .icon-button[aria-expanded=true] { background: transparent; color: var(--color-meta); }
 /* Keep primary place tabs intact on desktop; collapse labels only on narrow topbars. */
@@ -508,12 +510,12 @@ div.nav-files-note > .nav-more { display: block; margin: 4px 0 0 -8px; }
 .capture-export-note { margin: 6px 2px 2px; padding: 6px 6px 0; border-top: 1px solid var(--color-divider); font-size: 11.5px; color: var(--color-meta); line-height: 1.45; }
 .offline-bar.capture-export-bar { background: var(--color-verified-soft); color: var(--color-verified-text); }
 .offline-bar.capture-export-bar code { font-size: 12px; color: var(--color-ink); }
-.studio-bar-actions { display: flex; flex: none; align-items: center; gap: 6px; margin-left: auto; }
-.studio-quick { gap: 5px; border-color: var(--color-hairline); background: var(--color-well); color: var(--color-ink); }
+.studio-bar-actions { display: flex; flex: none; align-items: center; gap: 6px; }
+.studio-quick { min-height: 26px; height: 26px; padding: 2px 8px; gap: 5px; font-size: 12px; border-color: var(--color-hairline); background: var(--color-surface); color: var(--color-ink); }
 .studio-quick:hover { border-color: var(--color-hairline-strong); background: var(--color-hover); }
 .studio-quick.active { border-color: var(--color-accent); background: var(--color-accent-soft); color: var(--color-accent-strong); }
 .studio-quick > svg { color: var(--color-accent); }
-.command-trigger { width: 30px; height: 30px; min-height: 30px; border-radius: 7px; color: var(--color-meta); }
+.command-trigger { width: 28px; height: 28px; min-height: 28px; border-radius: 7px; color: var(--color-meta); }
 .command-trigger:hover { background: var(--color-chrome-hover); color: var(--color-ink); }
 kbd { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; padding: 1px 5px; border: 1px solid var(--color-hairline); border-radius: 4px; font: 11px/1.5 var(--font-ui); color: var(--color-meta); }
 .connection { display: flex; align-items: center; gap: 7px; white-space: nowrap; font-size: 12px; color: var(--color-meta); }
@@ -521,11 +523,11 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .live .status-dot, .status-dot.live { background: var(--color-verified); }
 .offline .status-dot { background: var(--color-amber); }
 /* The way to the Agent panel: subtle accent pill when closed, filled accent when open. */
-.agent-toggle { flex: none; gap: 6px; min-height: 30px; padding: 4px 12px 4px 10px; border: 1px solid var(--color-accent-line); border-radius: 8px; background: var(--color-accent-soft); color: var(--color-accent-strong); font-size: 12.5px; font-weight: 600; }
+.agent-toggle { flex: none; gap: 6px; min-height: 28px; padding: 3px 11px 3px 9px; border: 1px solid var(--color-accent-line); border-radius: 8px; background: var(--color-accent-soft); color: var(--color-accent-strong); font-size: 12.5px; font-weight: 600; }
 .agent-toggle:hover { border-color: var(--color-accent); background: var(--color-selected); }
 .agent-toggle[aria-expanded=true] { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-on-accent); box-shadow: var(--color-shadow-sm); }
 .agent-toggle[aria-expanded=true]:hover { border-color: var(--color-accent-hover); background: var(--color-accent-hover); }
-.side-toggle { flex: none; gap: 6px; min-height: 30px; padding: 4px 10px 4px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--color-muted); font-size: 12.5px; font-weight: 500; }
+.side-toggle { flex: none; gap: 6px; min-height: 28px; padding: 3px 9px 3px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--color-muted); font-size: 12.5px; font-weight: 500; }
 .side-toggle > svg { color: var(--color-meta); }
 .side-toggle:hover { background: var(--color-chrome-hover); color: var(--color-ink); }
 .side-toggle[aria-expanded=true] { background: var(--color-surface); color: var(--color-ink); box-shadow: 0 0 0 1px var(--color-hairline), var(--color-shadow-sm); }
@@ -565,9 +567,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 .project-row-line:last-child { border-bottom: 0; }
 .project-row-line > .project-row { flex: 1; min-width: 0; border-bottom: 0; background: transparent; }
 /* Keep remove in its own slot beside the chevron so clicking to open never swaps hit targets with Remove. */
-.project-row-remove { flex: none; margin-right: 10px; width: 30px; height: 30px; min-height: 30px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--color-meta); opacity: 0.25; transition: opacity 120ms ease, background 120ms ease, color 120ms ease; }
+.project-row-remove { flex: none; margin: 0 12px 0 4px; width: 30px; height: 30px; min-height: 30px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--color-meta); opacity: 0; transition: opacity 120ms ease, background 120ms ease, color 120ms ease; }
 .project-row-line.removable:is(:hover, :focus-within) > .project-row-remove, .project-row-remove:focus-visible { opacity: 1; }
-.project-row-remove:hover { background: var(--color-hover); color: var(--color-ink); }
+.project-row-remove:hover { background: var(--color-hover); color: var(--color-failed); }
 .project-row-remove:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; color: var(--color-ink); }
 @media (hover: none) { .project-row-remove { opacity: 1; } }
 .project-row:last-child { border-bottom: 0; }
@@ -1001,7 +1003,8 @@ dialog::backdrop { background: var(--color-backdrop); }
 .sheet-footer { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding: 14px 24px; border-top: 1px solid var(--color-hairline); background: var(--color-canvas); border-radius: 0 0 16px 16px; }
 .sheet-hint { flex: 1; min-width: 0; color: var(--color-meta); font-size: 12px; }
 .drawer, .context-sheet { padding: 0; margin: 0; position: fixed; top: 0; bottom: 0; max-height: 100dvh; height: 100dvh; border-radius: 0; }
-.drawer { width: min(310px, 90vw); padding: 12px 10px 10px; background: var(--color-chrome, #eff2f0); }
+.drawer { left: 0; right: auto; width: min(310px, 88vw); max-width: 88vw; padding: 12px 10px 10px; border: 0; border-right: 1px solid var(--color-hairline); background: var(--color-chrome, #eff2f0); }
+.drawer .nav-places { padding-bottom: 10px; margin-bottom: 6px; border-bottom: 1px solid var(--color-hairline); }
 .drawer[open] { display: flex; flex-direction: column; }
 .drawer-close { position: absolute; right: 10px; top: 13px; }
 .drawer-nav { display: flex; flex: 1; flex-direction: column; min-height: 0; }
@@ -1027,7 +1030,14 @@ dialog::backdrop { background: var(--color-backdrop); }
   .app-body > .project-nav { display: none; }
   /* No room for a frame: the work takes the whole window under its bar. */
   .app-content, .app-content.beside-nav { padding: 0; }
-  .topbar { padding: 0 10px; gap: 8px; flex-basis: 50px; border-bottom: 1px solid var(--color-hairline); background: var(--color-surface); }
+  .topbar { padding: 0 8px; gap: 6px; flex-basis: 52px; border-bottom: 1px solid var(--color-hairline); background: var(--color-surface); }
+  .topbar > .icon-button { width: 44px; height: 44px; min-height: 44px; }
+  .topbar-actions .side-toggle, .topbar-actions .agent-toggle { min-height: 40px; min-width: 40px; }
+  .drawer-close { width: 44px; height: 44px; min-height: 44px; top: 8px; right: 8px; }
+  .drawer .side-head { padding-right: 48px; }
+  .drawer .nav-row { min-height: 44px; }
+  .drawer .nav-fold { width: 40px; height: 40px; min-height: 40px; }
+  .project-row-remove { width: 44px; height: 44px; min-height: 44px; margin-right: 6px; }
   .content-row { gap: 0; }
   .main { border: 0; border-radius: 0; }
   .topbar-actions { gap: 6px; }

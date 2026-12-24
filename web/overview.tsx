@@ -13,7 +13,7 @@ import { notebookNames } from './explore.js';
 import { Icon, type IconName } from './icons.js';
 import { availability, fileIcon, resourceIcon, size, sourceLabels, type Entry, type Section, type SourceRow } from './project.js';
 import { compositionName, openReportPair, processConversation } from './canvas.js';
-import { walkLimits, type ProjectFiles, type SourceItem } from './sources.js';
+import { isResult, walkLimits, type ProjectFiles, type SourceItem } from './sources.js';
 import { RunView } from './shell/facts.js';
 import { AgentActivity } from './agent-activity.js';
 import { AgentPage } from './agent-manage.js';
@@ -180,8 +180,8 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
     if ('id' in binding && 'version' in binding) places.set(binding.id + '@' + binding.version, { compositionId: composition.compositionId, viewId: view.id });
     if ('documentId' in binding && 'kind' in binding && binding.kind === 'live-document') documents.set(String(binding.documentId), { compositionId: composition.compositionId, viewId: view.id });
   }
-  // A file snapshot taken to show a file is a view of that file, not a result of the work.
-  const artifacts = results(snapshot.resources.filter(r => (r.provenance as { source?: string } | undefined)?.source !== 'current-filesystem-observation'), runs ?? []);
+  // A file snapshot taken to show or capture a file is an observation of that file, not a produced result.
+  const artifacts = results(snapshot.resources.filter(isResult), runs ?? []);
   const orderedRuns = [...(runs ?? [])].sort((a, b) => b.acceptedAt.localeCompare(a.acceptedAt));
   // Results and figures, newest first, as the sidebar lists them.
   const modified = new Map((files?.files ?? []).map(f => [f.path, f.modifiedAt] as const));

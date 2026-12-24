@@ -26,11 +26,9 @@ export function projectMarks(projects: ProjectSummary[]) {
   }
   return marks;
 }
-// The projects the sidebar lists: the most recently opened, kept in the order the service lists
-// them so a project does not move under the pointer when another one is opened.
+// The projects the sidebar lists: the most recently opened, matching the Home list order.
 export function listedProjects(projects: ProjectSummary[]) {
-  const recent = new Set([...projects].sort((a, b) => b.openedAt.localeCompare(a.openedAt)).slice(0, listLimits.maxProjects).map(p => p.id));
-  return projects.filter(p => recent.has(p.id));
+  return [...projects].sort((a, b) => b.openedAt.localeCompare(a.openedAt)).slice(0, listLimits.maxProjects);
 }
 // Whether each project's Agent is answering, from its conversations started in Rho: one bounded
 // read per project while the page is visible. Reading starts nothing; a project whose list

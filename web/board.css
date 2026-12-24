@@ -78,13 +78,27 @@ button.board-live { min-height: 0; padding: 0; font-size: inherit; }
 .board-why code, .board-results-why code { font-family: var(--font-mono); font-size: 11px; color: var(--color-muted); }
 .answer-board figure { margin: 0; }
 .board-figure { display: block; width: 100%; height: auto; max-height: 520px; object-fit: contain; border-radius: 6px; background: var(--color-well); }
-.board-figure.loading, .board-table.loading, .board-outline.loading, .board-text.loading { display: block; height: 160px; border-radius: 6px; background: var(--color-well); }
+.board-figure.loading, .board-table.loading, .board-outline.loading, .board-text.loading {
+  display: block; height: 140px; border-radius: 6px;
+  background: linear-gradient(90deg, var(--color-well) 25%, var(--color-hover) 50%, var(--color-well) 75%);
+  background-size: 200% 100%;
+  animation: board-shimmer 1.6s ease-in-out infinite;
+}
+@keyframes board-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
 .board-figure.none { display: flex; align-items: center; justify-content: center; height: 120px; color: var(--color-meta); font-size: 12px; }
-.board-table-wrap { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.board-table-scroll { overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; background: linear-gradient(to right, var(--color-surface) 24%, transparent), linear-gradient(to left, var(--color-surface) 24%, transparent), radial-gradient(farthest-side at 0 50%, rgba(15, 23, 20, .11), transparent), radial-gradient(farthest-side at 100% 50%, rgba(15, 23, 20, .11), transparent); background-position: left center, right center, left center, right center; background-repeat: no-repeat; background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%; background-attachment: local, local, scroll, scroll; }
+.board-table-wrap { position: relative; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.board-table-wrap.overflows-x::after {
+  content: ''; position: absolute; top: 0; right: 0; bottom: 26px; width: 22px; pointer-events: none;
+  background: linear-gradient(to left, var(--color-surface), transparent);
+}
+.board-table-scroll { overflow-x: auto; scrollbar-width: thin; padding-bottom: 2px; background: linear-gradient(to right, var(--color-surface) 24%, transparent), linear-gradient(to left, var(--color-surface) 24%, transparent), radial-gradient(farthest-side at 0 50%, color-mix(in srgb, var(--color-ink) 18%, transparent), transparent), radial-gradient(farthest-side at 100% 50%, color-mix(in srgb, var(--color-ink) 18%, transparent), transparent); background-position: left center, right center, left center, right center; background-repeat: no-repeat; background-size: 20px 100%, 20px 100%, 10px 100%, 10px 100%; background-attachment: local, local, scroll, scroll; }
 .board-table { border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; width: max-content; min-width: 100%; }
 .board-table th { position: sticky; top: 0; padding: 5px 12px 5px 0; text-align: left; font-weight: 600; color: var(--color-muted); border-bottom: 1px solid var(--color-hairline); white-space: nowrap; max-width: 18ch; overflow: hidden; text-overflow: ellipsis; background: var(--color-surface); }
 .board-table td { padding: 4px 12px 4px 0; border-bottom: 1px solid var(--color-divider); white-space: nowrap; }
+.board-table th:last-child, .board-table td:last-child { padding-right: 18px; }
 .board-table th.num, .board-table td.num { text-align: right; font-variant-numeric: tabular-nums; padding-left: 8px; }
 .board-table-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 .board-table-open { min-height: 0; padding: 1px 4px; font-size: 11.5px; font-weight: 500; color: var(--color-accent-strong); gap: 3px; }
@@ -156,3 +170,7 @@ button.board-live { min-height: 0; padding: 0; font-size: inherit; }
 /* What the notes say a file holds, in the Agent's or the person's words. */
 .board-holds { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; margin: 2px 0 0; color: var(--color-ink); font-size: 12.5px; line-height: 1.4; }
 .board-choices { display: flex; flex-direction: column; }
+@media (max-width: 767px), (pointer: coarse) {
+  .board-turn-step { width: 38px; height: 38px; min-height: 38px; }
+  .board-turn-trigger { min-height: 38px; padding: 4px 10px; }
+}

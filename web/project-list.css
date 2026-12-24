@@ -32,7 +32,7 @@
 .project-switcher-action { flex: none; display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 30px; padding: 4px 8px; border: 0; border-radius: 7px; background: transparent; color: var(--color-accent-strong); font-size: 12.5px; font-weight: 500; text-align: left; }
 .project-switcher-action:hover { background: var(--color-hover); }
 
-.topbar > .project-switcher { flex: 0 1 185px; min-width: 98px; margin: 0; }
+.topbar > .project-switcher { flex: 0 1 clamp(185px, 24cqw, 320px); min-width: 112px; margin: 0; }
 .topbar:has(> .project-switcher) .topbar-actions { flex: 0 0 auto; }
 .topbar .project-switcher-trigger { min-height: 30px; padding: 3px 5px; border-color: transparent; box-shadow: none; }
 @media (max-width: 1210px) {

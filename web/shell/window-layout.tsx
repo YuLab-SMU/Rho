@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CompositionSummary, WorkspaceSnapshot } from '../../src/browser.js';
 import { fileStacks } from '../../src/shell-layout.js';
 import { boundResource } from '../executions.js';
@@ -11,7 +11,7 @@ import { title } from './owner.js';
 // No layout writes. Views stay with their pane, their owner and their
 // window. Only the list of visible tabs and the slots they occupy change.
 export function useWindowLayout(layout: CompositionSummary, snapshot: WorkspaceSnapshot, order: string[],
-  focused: string, select: (id: string) => void, process: Process | null, primary: boolean) {
+  focused: string, select: (id: string) => void, process: Process | null, primary: boolean, extraControls?: ReactNode) {
   const [time, setTime] = useState(false);
   const manual = primary && !process;
   const byTime = manual && time && !!order.length;
@@ -72,9 +72,12 @@ export function useWindowLayout(layout: CompositionSummary, snapshot: WorkspaceS
     };
     return { tabs, picker };
   };
-  const toolbar = manual && order.length > 0 && <div className="studio-output-picker workspace-modes">
-    <span>{order.length} {order.length === 1 ? 'window' : 'windows'}{byTime && ' · Session order'}</span>
-    <WindowModes mode={byTime ? 'time' : 'split'} change={value => setTime(value === 'time')} />
+  const toolbar = manual && (order.length > 1 || !!extraControls) && <div className="studio-output-picker workspace-modes">
+    <span>{order.length} {order.length === 1 ? 'view' : 'views'}{byTime && ' · Session order'}</span>
+    <div className="workspace-modes-controls">
+      {extraControls}
+      {order.length > 1 && <WindowModes mode={byTime ? 'time' : 'split'} change={value => setTime(value === 'time')} />}
+    </div>
   </div>;
   return { flow, tabGroup, toolbar };
 }

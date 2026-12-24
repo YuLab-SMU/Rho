@@ -26,7 +26,7 @@
 /* Which part of the work this is: a line in the Studio bar, the parts on demand. */
 .steps-slot { flex: 0 1 auto; min-width: 0; display: flex; }
 .steps-chip { position: relative; min-width: 0; max-width: 520px; }
-.steps-chip > summary { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 4px 12px; border: 1px solid var(--color-control-border); border-radius: 999px; background: var(--color-surface); cursor: pointer; list-style: none; font-size: 12.5px; }
+.steps-chip > summary { display: flex; align-items: center; gap: 6px; min-height: 26px; padding: 2px 10px; border: 1px solid var(--color-hairline); border-radius: 999px; background: var(--color-surface); cursor: pointer; list-style: none; font-size: 12px; }
 .steps-chip > summary::-webkit-details-marker { display: none; }
 .steps-chip[open] > summary { border-color: var(--color-accent); }
 .steps-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--color-meta); }
@@ -262,5 +262,9 @@
   to { grid-template-rows: 1fr; opacity: 1; }
 }
 .studio-output-picker { display: flex; align-items: center; gap: 10px; min-height: 0; min-width: 0; overflow: clip; padding: 0 12px; box-shadow: inset 0 -1px var(--color-hairline); font-size: 12px; color: var(--color-muted); }
+.studio-output-picker.workspace-modes { min-height: 28px; padding: 2px 12px; background: var(--color-surface-subtle); }
+.workspace-modes-controls { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
 .studio-output-picker span, .studio-output-picker button { white-space: nowrap; }
-.studio-output-picker select { min-width: 0; flex: 1; max-width: 440px; margin: 6px auto 6px 0; color: var(--color-ink); font: inherit; background: var(--color-surface); border: 1px solid var(--color-control-border); border-radius: 6px; padding: 4px 6px; }
+.studio-output-picker select { min-width: 0; flex: 1; max-width: 440px; margin: 4px auto 4px 0; color: var(--color-ink); font: inherit; background: var(--color-surface); border: 1px solid var(--color-control-border); border-radius: 6px; padding: 3px 6px; }
+.studio-output-select { flex: 0 1 156px; min-width: 108px; max-width: 180px; height: 26px; min-height: 26px; padding: 0 8px; border: 1px solid var(--color-hairline); border-radius: 6px; background: var(--color-surface); color: var(--color-muted); font-size: 12px; cursor: pointer; text-overflow: ellipsis; }
+.studio-output-select:hover, .studio-output-select:focus-visible { border-color: var(--color-hairline-strong); color: var(--color-ink); }

@@ -16,8 +16,8 @@
 @container (max-width: 360px) {
   .files-filters { display: none; }
   .tool-files .tool-bar { flex-wrap: wrap; }
-  .files-type-select { display: block; min-width: 0; flex: 1; }
-  .files-type-select select { display: block; width: 100%; min-width: 0; height: 28px; padding: 0 4px; border: 1px solid var(--color-hairline); border-radius: 6px; font-size: 12px; color: var(--color-ink); background: var(--color-surface); }
+  .files-type-select { display: flex; flex-direction: row; align-items: center; min-width: 96px; flex: 1 1 96px; gap: 0; }
+  .files-type-select select { display: block; width: 100%; min-width: 0; height: 28px; padding: 0 20px 0 7px; border: 1px solid var(--color-hairline); border-radius: 6px; font-size: 12px; color: var(--color-ink); background: var(--color-surface); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 @container (max-width: 300px) {
   .tool-files .tool-search { flex-basis: 100%; }
@@ -48,7 +48,8 @@
 .files-twisty { display: inline-flex; flex: none; width: 11px; color: var(--color-meta); transition: transform .12s; }
 .files-twisty.open { transform: rotate(90deg); }
 .files-name { display: inline-flex; align-items: baseline; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.files-stem { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-stem { flex: 0 1 auto; min-width: 3ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.files-tail { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .files-ext { flex: none; }
 .files-name small { margin-left: 8px; color: var(--color-meta); font-size: 11.5px; }
 .files-size, .files-when { flex: none; color: var(--color-meta); font-size: 11.5px; font-variant-numeric: tabular-nums; text-align: right; }
@@ -56,8 +57,8 @@
 .files-when { width: 52px; }
 .files-note { padding: 4px 8px; color: var(--color-meta); font-size: 12px; }
 /* A narrow pane keeps the names; sizes go first, then dates. */
-@container (max-width: 300px) { .files-when { display: none; } }
-@container (max-width: 230px) { .files-size { display: none; } }
+@container (max-width: 310px) { .files-when { display: none; } }
+@container (max-width: 268px) { .files-size { display: none; } }
 .kind-folder { display: flex; align-items: center; gap: 6px; margin: 8px 0 2px; padding: 0 8px; color: var(--color-meta); font-size: 11.5px; font-weight: 600; }
 .kind-list > section:first-child > .kind-folder { margin-top: 2px; }
 

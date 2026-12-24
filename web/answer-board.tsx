@@ -81,18 +81,22 @@ function Table({ client, snapshot, node, rows, onOpen }: { client: BrowserClient
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const check = () => setOverflowsX(el.scrollWidth > el.clientWidth + 2);
+    let raf = 0;
+    const check = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => setOverflowsX(el.scrollWidth > el.clientWidth + 2));
+    };
     check();
-    if (typeof ResizeObserver === 'undefined') return;
+    if (typeof ResizeObserver === 'undefined') return () => cancelAnimationFrame(raf);
     const ro = new ResizeObserver(check);
     ro.observe(el);
-    return () => ro.disconnect();
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); };
   }, [page]);
   if (page === undefined) return <span className="board-table loading" aria-hidden="true" />;
   if (!page) return <p className="board-note">This table could not be read.</p>;
   const shown = page.rows.slice(0, rows), clipped = page.total > shown.length || page.width > page.columns.length;
   const numericCols = new Set(page.columns.filter(c => isNumericBoardCol(c, shown)));
-  return <div className="board-table-wrap">
+  return <div className={'board-table-wrap' + (overflowsX ? ' overflows-x' : '')}>
     <div ref={scrollRef} className="board-table-scroll"><table className="board-table"><thead><tr>{page.columns.map(c => <th key={c} className={numericCols.has(c) ? 'num' : undefined} title={c}>{c}</th>)}</tr></thead>
       <tbody>{shown.map((row, i) => <tr key={i}>{page.columns.map(c => <td key={c} className={numericCols.has(c) ? 'num' : undefined} title={row[c] === null || row[c] === undefined ? '' : String(row[c])}>{cellText(row[c])}</td>)}</tr>)}</tbody></table></div>
     <div className="board-table-foot"><small>{page.total > shown.length ? `First ${shown.length} of ${page.total.toLocaleString('en-US')} rows` : `${page.total.toLocaleString('en-US')} ${page.total === 1 ? 'row' : 'rows'}`}{page.width > page.columns.length ? ` · ${page.columns.length} of ${page.width} columns loaded (scroll →)` : ` · ${page.width} ${page.width === 1 ? 'column' : 'columns'}${overflowsX ? ' (scroll →)' : ''}`}</small>

@@ -416,9 +416,16 @@
   --postit-rule: rgba(245, 208, 97, 0.18);
   --postit-btn-bg: #d98c24;
   --postit-btn-fg: #191003;
+  --postit-link-accent: #fbbf24;
+  --postit-chip-bg: rgba(255, 255, 255, 0.09);
+  --postit-chip-hover-bg: rgba(255, 255, 255, 0.17);
+  --postit-chip-border: rgba(245, 208, 97, 0.34);
+  --postit-chip-ink: #f3dfb0;
+  --postit-suggested-ink: #fcd34d;
   --postit-shadow: 0 18px 40px -8px rgba(0, 0, 0, 0.62), 0 4px 12px -2px rgba(0, 0, 0, 0.42);
 }
 
+:root[data-rho-scheme="dark"] .rho-postit.agent,
 :root[data-rho-scheme="dark"] .rho-postit.is-agent {
   --postit-bg: linear-gradient(180deg, #1d233a 0%, #181d30 34px, #15192a 100%);
   --postit-strip: rgba(148, 168, 255, 0.14);
@@ -428,6 +435,12 @@
   --postit-rule: rgba(148, 168, 255, 0.18);
   --postit-btn-bg: #7183ef;
   --postit-btn-fg: #0b0e1e;
+  --postit-link-accent: #a5b4fc;
+  --postit-chip-bg: rgba(255, 255, 255, 0.08);
+  --postit-chip-hover-bg: rgba(255, 255, 255, 0.16);
+  --postit-chip-border: rgba(165, 180, 252, 0.32);
+  --postit-chip-ink: #d5ddff;
+  --postit-suggested-ink: #a5b4fc;
 }
 
 /* Plugin Table collaboration pills & sticky pins in dark mode */
