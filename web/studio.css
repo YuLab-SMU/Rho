@@ -263,8 +263,14 @@
 }
 .studio-output-picker { display: flex; align-items: center; gap: 10px; min-height: 0; min-width: 0; overflow: clip; padding: 0 12px; box-shadow: inset 0 -1px var(--color-hairline); font-size: 12px; color: var(--color-muted); }
 .studio-output-picker.workspace-modes { min-height: 28px; padding: 2px 12px; background: var(--color-surface-subtle); }
-.workspace-modes-controls { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; }
+.workspace-modes-controls { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
 .studio-output-picker span, .studio-output-picker button { white-space: nowrap; }
 .studio-output-picker select { min-width: 0; flex: 1; max-width: 440px; margin: 4px auto 4px 0; color: var(--color-ink); font: inherit; background: var(--color-surface); border: 1px solid var(--color-control-border); border-radius: 6px; padding: 3px 6px; }
 .studio-output-select { flex: 0 1 156px; min-width: 108px; max-width: 180px; height: 26px; min-height: 26px; padding: 0 8px; border: 1px solid var(--color-hairline); border-radius: 6px; background: var(--color-surface); color: var(--color-muted); font-size: 12px; cursor: pointer; text-overflow: ellipsis; }
 .studio-output-select:hover, .studio-output-select:focus-visible { border-color: var(--color-hairline-strong); color: var(--color-ink); }
+
+/* Keep each disclosure and its timestamp inside the scrollable pane. */
+.command-pane .command-pane-list { padding: 3px 10px; }
+.command-pane .console-command summary { margin: 0; padding-inline: 2px; }
+.command-pane .console-detail { min-width: 0; }
+.command-pane .console-ran { max-height: none; }

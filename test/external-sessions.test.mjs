@@ -59,13 +59,15 @@ test('Conversations discovers a WorkBuddy prompt, follows the answer and reopens
     const project = await admin.call('project.open', { path: 'one' }), other = await admin.call('project.open', { path: 'two' });
     const projectId = project.id, sessionId = '10111213-abcd-4567-abcd-000000000001';
     await admin.call('composition.apply', { projectId, compositionId: 'workspace', expectedVersion: 0, changeId: 'initial-plots',
-      operations: [{ op: 'replace', rootId: 'group', nodes: [{ kind: 'group', id: 'group', children: ['plots'] },
+      operations: [{ op: 'replace', rootId: 'group', nodes: [{ kind: 'group', id: 'group', children: ['files', 'plots'] },
+        { kind: 'view', id: 'files', component: 'rho.files', version: '1', props: { title: 'Files' }, bindings: {} },
         { kind: 'view', id: 'plots', component: 'rho.plots', version: '1', props: { title: 'Plots', notebook: null }, bindings: {} }] }] });
     const slug = project.root.replace(/^[/\\]+/, '').replace(/[^\p{L}\p{N}_-]/gu, '-');
     const bucket = path.join(process.env.WORKBUDDY_HOME, 'projects', slug);
     await fs.mkdir(bucket, { recursive: true });
-    const append = (...rows) => fs.appendFile(path.join(bucket, sessionId + '.jsonl'), rows.map((row, i) =>
-      JSON.stringify({ cwd: project.root, sessionId, timestamp: Date.now() + i, ...row }) + '\n').join(''));
+    let eventAt = Date.now() - 60000;
+    const append = (...rows) => fs.appendFile(path.join(bucket, sessionId + '.jsonl'), rows.map(row =>
+      JSON.stringify({ cwd: project.root, sessionId, timestamp: eventAt += 2000, ...row }) + '\n').join(''));
     const page = await launched.browser.newPage({ viewport: { width: 1320, height: 860 }, reducedMotion: 'reduce' });
     await page.goto(service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=none');
     const sidebar = page.getByRole('region', { name: 'Conversations', exact: true });
@@ -87,29 +89,89 @@ test('Conversations discovers a WorkBuddy prompt, follows the answer and reopens
     await assert.rejects(person.call('agent.sessions.read', { projectId: other.id, session: s.id }));
     await append({ type: 'function_call', name: 'Bash', callId: 'local', arguments: 'private argument' },
       { type: 'function_call_result', callId: 'local', status: 'completed', output: 'private result' },
+      { type: 'function_call', name: 'Bash', callId: 'first', arguments: JSON.stringify({ command: 'echo first', description: 'Check first' }) },
+      { type: 'function_call_result', callId: 'first', status: 'completed', output: 'private result' },
+      { type: 'function_call', name: 'Bash', callId: 'second', arguments: { command: 'echo second', description: 'Check second' } },
+      { type: 'function_call_result', callId: 'second', status: 'completed', output: 'private result' },
       { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: answer }] },
       { type: 'acp-terminal-state', stopReason: 'end_turn' });
     const reply = page.getByRole('region', { name: 'WorkBuddy answer' }).getByText(answer);
     await messages.getByText(answer, { exact: true }).waitFor({ timeout: 15000 });
     await reply.waitFor({ timeout: 15000 });
-    await page.getByText('Bash · Command text unavailable', { exact: true }).first().waitFor({ timeout: 5000 });
+    const flow = page.locator('.studio-flow'), commands = flow.locator('.console-command');
+    await flow.getByText('Check first', { exact: true }).click({ timeout: 5000 });
+    assert.equal(await commands.count(), 2);
+    assert.equal(await commands.first().locator('.console-ran').innerText(), 'echo first');
+    assert.doesNotMatch(await flow.innerText(), /private (argument|result)|No output was reported/);
+    await page.getByRole('button', { name: 'Oldest first', exact: true }).click();
+    assert.match(await flow.locator('.flow-message').first().innerText(), /直方图已生成/);
+    assert.match(await commands.first().innerText(), /echo second/);
+    const reset = page.getByRole('button', { name: 'Reset time range' });
+    const draft = flow.locator('.console-prompt textarea');
+    await draft.fill('keep this unsent draft');
+    await page.getByRole('slider', { name: 'Range start' }).press('End');
+    assert.equal(await flow.locator('.flow-window').count(), 0);
+    assert.equal(await flow.locator('.flow-message').count(), 1);
+    await reply.waitFor({ timeout: 5000 });
+    await reset.click();
+    assert.equal(await draft.inputValue({ timeout: 5000 }), 'keep this unsent draft');
+    await draft.fill('');
+    await page.getByRole('slider', { name: 'Range start' }).press('ArrowRight');
+    await page.getByRole('slider', { name: 'Range start' }).press('ArrowRight');
+    assert.equal(await commands.count(), 1);
+    assert.match(await commands.first().innerText(), /echo second/);
+    await reset.click();
+    await page.getByRole('slider', { name: 'Range end' }).press('Home');
+    assert.equal(await flow.locator('.flow-window').count(), 0);
+    assert.equal(await flow.locator('.flow-message').count(), 1);
+    await flow.getByText(prompt, { exact: true }).waitFor({ timeout: 5000 });
+    await reset.click();
+    await page.getByRole('button', { name: 'Open Commands in Studio' }).click({ timeout: 5000 });
+    await page.getByRole('tab', { name: 'Commands', exact: true }).waitFor({ timeout: 5000 });
+    assert.equal(await flow.count(), 0);
+    await page.getByRole('button', { name: 'By time', exact: true }).click();
+    await reply.waitFor({ timeout: 5000 });
     assert.equal(new URLSearchParams(new URL(page.url()).hash.slice(1)).get('conversation'), s.id);
     await page.reload();
     await reply.waitFor({ timeout: 15000 });
     assert.equal(await link.count(), 1);
-    await page.getByRole('button', { name: 'Workspace', exact: true }).click({ timeout: 5000 });
+    await page.getByRole('combobox', { name: 'Open a window in Studio' }).selectOption({ label: 'Plots' }, { timeout: 5000 });
     const address = new URLSearchParams(new URL(page.url()).hash.slice(1));
     assert.equal(address.get('workspace'), 'workspace');
+    assert.equal(address.get('view'), 'plots');
     assert.equal(address.get('conversation'), s.id);
     assert.equal(address.get('panel'), 'agent');
     await page.reload();
     await messages.getByText(answer, { exact: true }).waitFor({ timeout: 15000 });
-    await page.getByRole('tab', { name: 'Plots', exact: true }).waitFor({ timeout: 5000 });
+    await page.getByRole('tab', { name: 'Plots', exact: true, selected: true }).waitFor({ timeout: 5000 });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole('dialog', { name: 'Agent panel' }).waitFor({ timeout: 5000 });
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'By time', exact: true }).click({ timeout: 5000 });
+    await page.getByRole('button', { name: 'Oldest first', exact: true }).click({ timeout: 5000 });
+    assert.match(await flow.locator('.flow-title').first().innerText(), /Plots/);
+    await page.getByRole('button', { name: 'Open Files in Studio' }).click({ timeout: 5000 });
+    await page.getByRole('tab', { name: 'Files', exact: true, selected: true }).waitFor({ timeout: 5000 });
+    await page.setViewportSize({ width: 1320, height: 860 });
     const read = await person.call('agent.sessions.read', { projectId, session: s.id });
     assert.equal(read.turns[0].prompt, prompt);
     assert.equal(read.turns[0].reply, answer);
     assert.equal(read.turns[0].state, 'completed');
     assert.doesNotMatch(JSON.stringify(read), /private (argument|result|injection)/);
+    // A long session initially shows its last eight turns. The first question and commands
+    // can still be read, even if the file version stays unchanged during the paged read.
+    await append(...Array.from({ length: 9 }, (_, i) => [
+      { type: 'message', role: 'user', id: 'later' + i, content: [{ type: 'input_text', text: '<user_query>后续 ' + i + '</user_query>' }] },
+      { type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '完成 ' + i }] },
+      { type: 'acp-terminal-state', stopReason: 'end_turn' },
+    ]).flat());
+    await link.click({ timeout: 5000 });
+    await flow.getByText('完成 8', { exact: true }).waitFor({ timeout: 15000 });
+    assert.equal(await flow.getByText(prompt, { exact: true }).count(), 0);
+    await page.getByRole('button', { name: 'Load earlier' }).click({ timeout: 5000 });
+    await flow.getByText(prompt, { exact: true }).waitFor({ timeout: 5000 });
+    await flow.getByText('Check first', { exact: true }).waitFor({ timeout: 5000 });
+    assert.equal(await flow.locator('.flow-message').count(), 20);
     assert.equal((await person.call('conversation.list', { projectId })).conversations.length, 0);
     await assert.rejects(fs.stat(path.join(project.root, '.rho/host.sock')), { code: 'ENOENT' });
   } finally {

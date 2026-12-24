@@ -29,6 +29,10 @@ export interface Flow {
   opening: (file: StudioFile) => boolean;
   following: boolean;
   rows: WindowRow[];
+  newest?: boolean;
+  from?: number;
+  to?: number;
+  openInStudio?: (id: string) => void;
   jump?: { id: string };
   available: Set<string>;
   status: (file: StudioFile) => string;
@@ -79,6 +83,7 @@ function reveal(list: HTMLElement, row: Element) {
 
 export function StudioFlow({ flow, render, headerRef }: { flow: Flow; render: TabRender; headerRef: HeaderRef }) {
   const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (root.current) root.current.scrollTop = 0; }, [flow.newest, flow.from, flow.to]);
   const keys = JSON.stringify(flow.rows.map(row => row.key));
   // Observe the windows, not the files inside them. A large stack costs
   // one view; distant rows need no document reads or disk captures.
@@ -104,13 +109,13 @@ export function StudioFlow({ flow, render, headerRef }: { flow: Flow; render: Ta
     reveal(list, row);
   }, [flow.jump, target?.key, target?.folded]);
   const latest = flow.messages.at(-1);
-  const lastKey = latest && latest.at >= (flow.rows.at(-1)?.first ?? 0) ? latest.key : undefined;
+  const lastKey = latest && flow.rows.every(row => row.first <= latest.at) ? latest.key : undefined;
   useLayoutEffect(() => {
-    const list = root.current, last = list?.lastElementChild;
+    const list = root.current, last = flow.newest ? list?.firstElementChild : list?.lastElementChild;
     if (flow.following && lastKey && list && last?.matches('.flow-message')) reveal(list, last);
-  }, [flow.following, lastKey, latest?.answer]);
+  }, [flow.following, flow.newest, lastKey, latest?.answer]);
   const entries = [...flow.rows, ...flow.messages].sort((a, b) =>
-    ('at' in a ? a.at : a.first) - ('at' in b ? b.at : b.first) || Number('at' in b) - Number('at' in a));
+    (flow.newest ? -1 : 1) * (('at' in a ? a.at : a.first) - ('at' in b ? b.at : b.first)) || Number('at' in b) - Number('at' in a));
   return <div ref={root} className="studio-flow" role="region" aria-label="Windows by first appearance"
     onWheel={flow.pause} onTouchMove={flow.pause} onPointerDown={flow.pause} onKeyDownCapture={flow.pause}>
     {entries.map(row => 'at' in row
@@ -204,6 +209,10 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
           <span>{index + 1} / {count}</span>
           <button aria-label="Next file in stack" disabled={index + 1 === count} onClick={() => pick(row.files[index + 1]!)}><Icon name="chevron" size={14}/></button>
         </div>}
+        {flow.openInStudio && <button className="flow-open-studio" type="button" title="Open in Studio"
+          aria-label={'Open ' + title + ' in Studio'} onClick={() => flow.openInStudio?.(row.id)}>
+          <Icon name="layout" size={14}/><span>Open in Studio</span>
+        </button>}
       </div>
       {brief && <div className="flow-brief"><VisitLines lines={brief.lines} /></div>}
       {stack && list && <div id={base + '-files'} className="flow-files" onKeyDown={e => {

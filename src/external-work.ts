@@ -64,6 +64,10 @@ export function workCards(sessions: readonly WorkRead[], boarded: boolean): Arra
 }
 
 const json = (text: string): Record<string, any> | null => { try { const v = JSON.parse(text); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch { return null; } };
+export function commandDetail(tool: { name: string; detail: string }) {
+  const input = tool.name === 'Bash' && tool.detail.startsWith('{') ? json(tool.detail) : null;
+  return typeof input?.command === 'string' ? { command: input.command, purpose: typeof input.purpose === 'string' ? input.purpose : '' } : null;
+}
 const bytes = (text: string) => new TextEncoder().encode(text).length;
 const rhoCall = (name: string) => name === 'kernel.run' || /^mcp__?[\w.-]+__?rho_call$/.test(name);
 export function externalTurnAt(turn: Read['turns'][number], at: number | null): Read['turns'][number] | null {

@@ -18,9 +18,27 @@ with the selected Agent.
 Rho reads WorkBuddy desktop history separately from connector activity. The service
 needs access to the local `~/.workbuddy/projects` directory. Set `WORKBUDDY_HOME`
 to the data directory that contains `projects` if it lives elsewhere. Session IDs
-and working folders must match. Tool arguments, raw output and automatically
-attached context are excluded. If WorkBuddy has no matching local record, tool
+and working folders must match. For Bash, Rho reads the command and optional
+description. It excludes other arguments, raw output and automatically attached
+context. If WorkBuddy has no matching local record, tool
 activity alone cannot reconstruct the conversation.
+
+### Moving through Studio
+
+- In **By time**, click **Oldest first** to put the newest entries first. Drag
+  either end of the range or use the arrow keys to move between seconds with
+  recorded activity. **Reset time range** restores the full interval. Select
+  **Load earlier** when more than the latest eight turns are available.
+- The range selects messages, commands and windows by when they appeared.
+  A file window shows its current contents. Use **Replay** to inspect the
+  retained history. Workspaces with only session order support reversing that
+  order without assigning times to windows.
+- Expand a command to read the full line. Steps with missing, oversized or
+  potentially sensitive command text stay in the activity record. Review any
+  command before reusing it. The filter cannot detect every secret.
+- Use **Open in Studio** on a card, shown as a layout icon in narrow panes.
+  **Windows** also lists windows by name. Select **Plots** in the project
+  workspace to see the chart or **clinical.csv** to inspect the table.
 
 ## Local development
 
@@ -111,6 +129,13 @@ previous workspace and hid the conversation. After correcting the URL, both the
 timeline and the table with the plot reopened with the selected conversation.
 A [browser regression](../../test/external-sessions.test.mjs) starts with no history,
 appends the prompt and answer separately, and checks project isolation and reload.
+
+The timeline initially showed five empty command rows. The reader had discarded
+the Bash input along with the other arguments. Rereading the same records exposed
+all five commands in the chart task and 25 in the original task. In the chart
+task, dragging the left handle narrowed five commands to three. Reset restored
+the list. Selecting **Windows** and **Plots** opened the original histogram.
+The Notebook cell IDs, change IDs and states stayed the same in both projects.
 
 The desktop trial did not test an unopened project, other models or the marketplace
 installation of this candidate.

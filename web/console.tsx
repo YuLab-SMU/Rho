@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { terminalName } from './terminal-turns.js';
 import { CommandLine, CommandRecord, TerminalCommandRecord, useCommandLine, useCommands, useTerminalCommands, type ConsoleCommand, type TerminalCommand } from '@rho-workspace/plugin-console/ui';
-import { buildWorkGraph, type GraphNode, type WorkGraph } from '../src/work-graph.js';
+import { buildWorkGraph, consoleRun, type GraphNode, type WorkGraph } from '../src/work-graph.js';
 import { briefOf, durationText, inProject, several } from '../src/conversation-presentation.js';
 import { executionWord, type RunFacts } from '../src/execution-facts.js';
 import { useTurns } from './work-turns.js';
@@ -71,9 +71,9 @@ function heldBy(all: Ran[], r: Ran, at: number) {
 function commandItems(graph: WorkGraph, runs: GraphNode[]): Item[] {
   const byId = new Map(graph.nodes.map(n => [n.id, n]));
   const out: Item[] = [];
-  for (const run of [...runs].sort((a, b) => a.at - b.at)) {
+  for (const run of runs.filter(consoleRun).sort((a, b) => a.at - b.at)) {
     const changed = graph.edges.filter(e => e.from === run.id && e.label === 'changed while it ran').map(e => byId.get(e.to)).filter((n): n is GraphNode => !!n && !!n.category);
-    if (!changed.length && run.outcome !== 'requested' && clean(run)) {
+    if (!changed.length && run.outcome !== 'requested' && clean(run) && (!run.purpose || run.output)) {
       const last = out.at(-1);
       if (last?.quiet) { last.quiet.push(run); continue; }
       out.push({ at: run.at, key: 'quiet-' + run.id, quiet: [run] });
@@ -120,11 +120,11 @@ function Command({ node, changed, root, onPath, open, onRunAgain }: { node: Grap
           {node.purpose ? <><span className="console-purpose">{node.purpose}</span><code>{shown}</code></>
             : several(shown) ? <><code className="alone">{briefOf(shown)}</code><code>{shown}</code></> : <code className="alone">{shown}</code>}
         </span>
-        <span className={'console-end' + (running ? ' running' : problem ? ' problem' : '')}>{[ending, took].filter(Boolean).join(' · ')}</span>
+        <span className={'console-end' + (running ? ' running' : problem ? ' problem' : '')}>{[ending, took].filter(Boolean).join(' · ')}<Icon name="chevron" size={12}/></span>
       </summary>
       <div className="console-detail">
-        {(shown.includes('\n') || shown.length > 90 || command !== node.command) && <pre className="console-ran">{inProject(command, root)}</pre>}
-        {node.output?.text ? <pre className="console-output" ref={e => { if (e && running) e.scrollTop = e.scrollHeight; }}>{node.output.text}{node.output.cut ? '\n…' : ''}</pre> : <p className="console-note">{running ? 'Running…' : 'No output was reported.'}</p>}
+        {!node.tool && <pre className="console-ran">{command}</pre>}
+        {node.output?.text ? <pre className="console-output" ref={e => { if (e && running) e.scrollTop = e.scrollHeight; }}>{node.output.text}{node.output.cut ? '\n…' : ''}</pre> : running ? <p className="console-note">Running…</p> : null}
         {again && <div className="console-actions">{again}</div>}
       </div>
     </details>
@@ -134,7 +134,7 @@ function Command({ node, changed, root, onPath, open, onRunAgain }: { node: Grap
 
 function Message({ graph, turn, root, onPath, onConversation, focused, onRunAgain }: { graph: WorkGraph; turn: WorkGraph['turns'][number]; root: string; onPath: (path: string) => void; onConversation: (id: string) => void; focused: boolean; onRunAgain?: (command: string, from: string) => void }) {
   const question = graph.nodes.find(n => n.id === 'q:' + turn.id);
-  const runs = graph.nodes.filter(n => n.kind === 'run' && n.turn === turn.id);
+  const runs = graph.nodes.filter(n => consoleRun(n) && n.turn === turn.id);
   const items = commandItems(graph, runs);
   const changed = new Set(items.flatMap(item => (item.changed ?? []).map(file => file.path)));
   const failed = runs.filter(troubled).length;
@@ -171,7 +171,7 @@ export function ConsolePage({ client, snapshot, files, focusTurn, onPath, onConv
   useEffect(() => { if (mine || typed) files.refresh(); }, [finished]);
   // What changed on disk between a command's start and end: seen, not claimed.
   const changedDuring = (r: Ran) => files.files.filter(f => f.category && f.modifiedAt && heldBy([...mine ?? [], ...typed ?? []], r, Date.parse(f.modifiedAt))).slice(0, 8);
-  const messages = [...graph.turns].sort((a, b) => b.start - a.start).filter(t => graph.nodes.some(n => n.kind === 'run' && n.turn === t.id));
+  const messages = [...graph.turns].sort((a, b) => b.start - a.start).filter(t => graph.nodes.some(n => consoleRun(n) && n.turn === t.id));
   // One story, newest first: each message's commands, and the commands the person ran and the
   // commands typed in the terminals between them.
   type Block = { kind: 'message'; at: number; turn: WorkGraph['turns'][number] } | { kind: 'mine'; at: number; records: ConsoleCommand[] } | { kind: 'terminal'; at: number; typed: TerminalCommand[] };
@@ -248,11 +248,12 @@ export function CommandPane({ client, snapshot }: { client: BrowserClient; snaps
   const list = useRef<HTMLOListElement>(null), atEnd = useRef(true);
   const line = useCommandLine(client, projectId, { onRan: () => { atEnd.current = true; void read(); } });
   const graph = process?.graph, at = process?.at ?? null;
+  const { from = -Infinity, to = Infinity, newest = false } = process?.flow ?? {};
   const items = useMemo(() => {
     if (!graph || !process) return [];
     const turns = graph.turns.filter(t => t.conversationId === process.conversationId);
     const since = Math.min(...turns.map(t => t.start));
-    const out = commandItems(graph, graph.nodes.filter(n => n.kind === 'run' && turns.some(t => t.id === n.turn)));
+    const out = commandItems(graph, graph.nodes.filter(n => n.kind === 'run' && n.at >= from && n.at <= to && turns.some(t => t.id === n.turn)));
     for (const record of mine ?? []) {
       const started = Date.parse(record.startedAt);
       if (started >= since && (at === null || started <= at)) out.push({ at: started, key: record.commandId, mine: record });
@@ -261,16 +262,20 @@ export function CommandPane({ client, snapshot }: { client: BrowserClient; snaps
       const started = Date.parse(command.startedAt);
       if (started >= since && (at === null || started <= at)) out.push({ at: started, key: command.commandId, typed: command });
     }
-    return out.sort((a, b) => a.at - b.at);
-  }, [graph, mine, typed, at, process?.conversationId]);
-  useEffect(() => { const element = list.current; if (element && atEnd.current) element.scrollTop = element.scrollHeight; }, [items]);
+    const ordered = out.filter(item => item.at >= from && item.at <= to).sort((a, b) => a.at - b.at);
+    if (newest) for (const item of ordered) item.quiet?.reverse();
+    return newest ? ordered.reverse() : ordered;
+  }, [graph, mine, typed, at, process?.conversationId, from, to, newest]);
+  const startAtTop = newest || (!!process?.flow && !process.flow.working);
+  useEffect(() => { atEnd.current = true; }, [newest, from, to]);
+  useEffect(() => { const element = list.current; if (element && atEnd.current) element.scrollTop = startAtTop ? 0 : element.scrollHeight; }, [items, startAtTop]);
   const finished = (mine ?? []).filter(r => r.state !== 'running').length;
   useEffect(() => { if (mine) void read(); }, [finished]);
   const showPath = (path: string) => process?.showPath(path);
   const changedDuring = (r: Ran) => (process?.files ?? []).filter(f => f.versions.some(v => heldBy([...mine ?? [], ...typed ?? []], r, v.at))).map(f => ({ path: f.path, name: f.title }));
   if (!process) return <p className="console-note">Commands show in a conversation's Studio.</p>;
   return <div className="command-pane">
-    <ol ref={list} className="console-list command-pane-list" onScroll={event => { const e = event.currentTarget; atEnd.current = e.scrollHeight - e.scrollTop - e.clientHeight < 24; }}>
+    <ol ref={list} className="console-list command-pane-list" onScroll={event => { const e = event.currentTarget; atEnd.current = startAtTop ? e.scrollTop < 24 : e.scrollHeight - e.scrollTop - e.clientHeight < 24; }}>
       {!items.length && <li className="console-note">No commands yet. The commands the Agent runs in this conversation appear here, and you can run your own below.</li>}
       {items.map(item => item.typed ? <Typed key={item.key} command={item.typed} who={who} changed={changedDuring(item.typed)} onPath={showPath} client={client} projectId={projectId} />
         : !item.mine ? <ItemRow key={item.key} item={item} root={snapshot.project.root} onPath={showPath} onRunAgain={at === null && !off ? line.prepare : undefined} />

@@ -20,7 +20,7 @@ import { spendAmount, spendBasis, spendOf } from './holds.js';
 import type { Spend } from '../src/file-describer.js';
 import { stepFocus, useOutside } from './ui/index.js';
 import { turnAt } from '../src/replay.js';
-import { conversationAgentName, externalTurnAt, workAgent } from '../src/external-work.js';
+import { commandDetail, conversationAgentName, externalTurnAt, workAgent } from '../src/external-work.js';
 import { clock as clockAt } from './timeline-kinds.js';
 import { sessionAgent, sessionWhere, type ExternalSummary, type SessionTurn } from './external-conversations.js';
 import { customConversationTitle, processConversation } from './canvas.js';
@@ -271,13 +271,16 @@ function OutsideTurn({ turn, where, projectRoot, onPath }: { turn: SessionTurn; 
       <summary><span className="turn-work-label">{turn.state === 'running' ? 'Working' : 'Worked'}</span><span className="turn-work-said">{[tools.length ? tools.length + (tools.length === 1 ? ' step' : ' steps') : '', failed ? failed + ' failed' : '', turn.omittedTools ? turn.omittedTools + ' not shown' : ''].filter(Boolean).join(' · ')}</span></summary>
       <div className="turn-work-body">
         {said > 0 && turn.messages.map((message, i) => <div key={'m' + i} className="turn-text-block"><AgentMarkdown text={message.text} streaming={false} /></div>)}
-        {tools.length > 0 && <ul className="activity-list">{tools.map(tool => <li key={tool.id} className="activity-row" data-outcome={tool.outcome}>
+        {tools.length > 0 && <ul className="activity-list">{tools.map(tool => {
+          const shell = commandDetail(tool), detail = shell?.command ?? tool.detail;
+          return <li key={tool.id} className="activity-row" data-outcome={tool.outcome}>
           <details><summary><span className={'activity-icon ' + tool.outcome} aria-hidden="true"><Icon name={/^(Bash|Command|exec|run_command)/i.test(tool.name) ? 'prompt' : /Read|View/i.test(tool.name) ? 'file' : /Edit|Write|Replace/i.test(tool.name) ? 'pencil' : /Grep|Glob|Search|Find/i.test(tool.name) ? 'search' : 'tool'} size={13} /></span>
-            <span className="activity-verb">{tool.name.replace(/^mcp__([^_]+)__/, '$1 · ')}</span>{tool.detail && <span className="activity-target text" title={tool.detail}>{showDetail(tool.detail)}</span>}
+            <span className="activity-verb">{tool.name.replace(/^mcp__([^_]+)__/, '$1 · ')}</span>{detail && <span className="activity-target text" title={detail}>{shell?.purpose || showDetail(detail)}</span>}
             {tool.outcome === 'failed' && <span className="activity-flag">{tool.exitCode ? 'exit ' + tool.exitCode : 'failed'}</span>}{tool.outcome === 'unknown' && <span className="activity-flag unknown">unknown</span>}</summary>
-            <dl className="activity-details">{tool.detail && <><dt>Input</dt><dd><code>{tool.detail}</code></dd></>}
+            <dl className="activity-details">{detail && <><dt>Input</dt><dd><code>{detail}</code></dd></>}
               {tool.output && <><dt className="activity-printed">Returned</dt><dd className="activity-printed"><pre className="activity-output">{tool.output}</pre></dd></>}</dl>
-          </details></li>)}</ul>}
+          </details></li>;
+        })}</ul>}
       </div>
     </details>}
     {turn.results.length > 0 && <ul className="outside-results">{turn.results.map((result, i) => <li key={i}><button className="text-button" onClick={() => onPath?.(result.path)}>{result.path}</button>{result.version && <small>version {result.version.slice(0, 12)} recorded</small>}</li>)}</ul>}

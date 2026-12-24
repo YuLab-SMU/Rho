@@ -13,8 +13,8 @@ import { terminalName } from './terminal-turns.js';
 // One read model for the Graph, Console, answer board and a session's Studio.
 // Reading a native session observes its record; it does not continue it or send a message.
 // The answer board and the Console read the newest sessions and their last messages. The Graph
-// reads every session whole (`everything`), a few sessions at a time and each in pages, since
-// it stands for all the work; the protected resource is the service, which answers at most
+// reads every session whole (`everything`). Studio can request the same paged read for
+// just the selected session. The protected resource is the service, which answers at most
 // `pageTurns` messages a call and `sessionsAtOnce` sessions at once.
 export const turnLimits = { conversations: 6, turns: 8, pageTurns: 50, sessionsAtOnce: 4 };
 export function useTurns(client: BrowserClient, snapshot: WorkspaceSnapshot, onlyId?: string, everything = false) {
@@ -22,7 +22,7 @@ export function useTurns(client: BrowserClient, snapshot: WorkspaceSnapshot, onl
   const outside = useExternalConversations(client, !notebookOnly && snapshot.catalog.operations.some(o => o.method === 'agent.sessions.list' && o.authorized) ? snapshot.project.id : null);
   const all = useMemo(() => workSessions(snapshot.conversations ?? [], outside.sessions), [snapshot.conversations, outside.sessions]);
   const list = useMemo(() => notebookOnly ? [] : onlyId ? all.filter(s => s.id === onlyId) : everything ? all : all.slice(0, turnLimits.conversations), [all, onlyId, everything, notebookOnly]);
-  const [reads, setReads] = useState<Record<string, { project: string; version: string; turns: GraphTurn[]; omitted: number; page?: ConversationPage }>>({});
+  const [reads, setReads] = useState<Record<string, { project: string; version: string; turns: GraphTurn[]; omitted: number; earlier: boolean; page?: ConversationPage }>>({});
   const [notebookRead, setNotebookRead] = useState<{ project: string; id: string; cells: RhoOutput<'kernel.read'>['cells']; omitted: number; loading: boolean; problem: string }>({
     project: '', id: '', cells: [], omitted: 0, loading: notebookOnly, problem: '',
   });
@@ -58,7 +58,10 @@ export function useTurns(client: BrowserClient, snapshot: WorkspaceSnapshot, onl
     const readDue = async () => {
       if (!live || busy) return;
       const { list, project } = wanted.current;
-      const due = list.filter(s => readsRef.current[s.id]?.project !== project.id || readsRef.current[s.id]?.version !== s.version);
+      const due = list.filter(s => {
+        const previous = readsRef.current[s.id];
+        return previous?.project !== project.id || previous.version !== s.version || (everything && previous.earlier);
+      });
       if (!due.length) return;
       busy = true;
       // A whole session is read newest page first until its first message.
@@ -74,21 +77,21 @@ export function useTurns(client: BrowserClient, snapshot: WorkspaceSnapshot, onl
           if (s.external) {
             let session: RhoOutput<'agent.sessions.read'> | undefined;
             const read = await pages(async before => { session = await client.call('agent.sessions.read', { projectId: project.id, session: s.id, limit, ...(before !== undefined ? { before } : {}) }); return { first: session.first, turns: externalWork(session, project) }; });
-            return { s, turns: read.turns, omitted: read.first + session!.session.omittedTurns };
+            return { s, turns: read.turns, earlier: read.first > 0, omitted: read.first + session!.session.omittedTurns };
           }
           if (!everything) {
             const old = readsRef.current[s.id];
             const page = await readWindow(client, project.id, s.id, limit, old?.project === project.id ? old.page : null);
-            return { s, page, omitted: page.first, turns: page.turns.map(turn => ({ conversationId: s.id, conversationTitle: s.title, agent: s.agent, turn, observation: page.observation })) };
+            return { s, page, earlier: page.first > 0, omitted: page.first, turns: page.turns.map(turn => ({ conversationId: s.id, conversationTitle: s.title, agent: s.agent, turn, observation: page.observation })) };
           }
           let observation: GraphTurn['observation'];
           const read = await pages(async before => { const page = await client.call('conversation.read', { projectId: project.id, conversationId: s.id, limit, ...(before !== undefined ? { before } : {}) }); observation ??= page.observation; return page; });
-          return { s, turns: read.turns.map(turn => ({ conversationId: s.id, conversationTitle: s.title, agent: s.agent, turn, observation })), omitted: read.first };
+          return { s, turns: read.turns.map(turn => ({ conversationId: s.id, conversationTitle: s.title, agent: s.agent, turn, observation })), earlier: read.first > 0, omitted: read.first };
         }));
         if (!live) break;
         failed ||= results.some(r => r.status === 'rejected');
         const next = { ...readsRef.current };
-        for (const r of results) if (r.status === 'fulfilled') { const { s, turns, omitted } = r.value; next[s.id] = { project: project.id, version: s.version, turns, omitted, page: 'page' in r.value ? r.value.page : undefined }; }
+        for (const r of results) if (r.status === 'fulfilled') { const { s, turns, earlier, omitted } = r.value; next[s.id] = { project: project.id, version: s.version, turns, earlier, omitted, page: 'page' in r.value ? r.value.page : undefined }; }
         readsRef.current = next; setReads(next);
       }
       busy = false;
@@ -122,12 +125,12 @@ export function useTurns(client: BrowserClient, snapshot: WorkspaceSnapshot, onl
       version: String(refreshKey(snapshot, 'kernel.changed')),
     }] : [];
     const loading = notebookRead.loading || notebookRead.project !== project.id || notebookRead.id !== onlyId;
-    return { turns: notebookTurns, sessions, problem: notebookRead.problem, loading, omitted: notebookRead.omitted, read: loading ? 0 : 1 };
+    return { turns: notebookTurns, sessions, problem: notebookRead.problem, loading, earlier: false, omitted: notebookRead.omitted, read: loading ? 0 : 1 };
   }
 
   const turns = useMemo(() => list.flatMap(s => cached(s)?.turns ?? []), [list, reads, project.id]);
   const omitted = list.reduce((n, s) => n + (cached(s)?.omitted ?? 0), 0) + (onlyId ? 0 : Math.max(0, all.length - list.length) + outside.omitted);
-  return { turns, sessions: list, problem: problem || outside.problem, loading: list.length > 0 && !list.some(cached), omitted,
+  return { turns, sessions: list, problem: problem || outside.problem, loading: list.length > 0 && !list.some(cached), omitted, earlier: list.some(s => cached(s)?.earlier),
     // How many of the sessions have been read so far.
     read: list.filter(cached).length };
 }

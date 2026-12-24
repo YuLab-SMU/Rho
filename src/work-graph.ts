@@ -134,6 +134,8 @@ const settleMs = 2500;
 
 const time = (iso?: string | null) => { const value = iso ? Date.parse(iso) : NaN; return Number.isFinite(value) ? value : null; };
 const firstLine = (text: string, max = 140) => { const line = text.trim().split('\n').find(l => l.trim())?.trim() ?? ''; return line.length > max ? line.slice(0, max - 1).trimEnd() + '…' : line; };
+// An observed tool name by itself belongs in the steps, not in an editable console.
+export const consoleRun = (node: GraphNode) => node.kind === 'run' && (!node.tool || !!node.output?.text || !!node.operation);
 export const shortCommand = (command: string, max = 72) => { const text = command.replace(/\s+/g, ' ').trim(); return text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text; };
 
 export function buildWorkGraph(input: GraphInput): WorkGraph {

@@ -7,12 +7,15 @@ import { StackPicker, WindowModes } from '../file-stack.js';
 import { useFlowRows, type Flow, type FlowRow } from '../studio-flow.js';
 import { studioViewId, type Process } from '../process-context.js';
 import { title } from './owner.js';
+import { TimeOrder, WindowPicker } from '../studio-time.js';
 
 // No layout writes. Views stay with their pane, their owner and their
 // window. Only the list of visible tabs and the slots they occupy change.
 export function useWindowLayout(layout: CompositionSummary, snapshot: WorkspaceSnapshot, order: string[],
   focused: string, select: (id: string) => void, process: Process | null, primary: boolean, extraControls?: ReactNode) {
   const [time, setTime] = useState(false);
+  const [newest, setNewest] = useState(false);
+  const openInStudio = (id: string) => { select(id); setTime(false); };
   const manual = primary && !process;
   const byTime = manual && time && !!order.length;
   const views = useMemo(() => new Map(layout.views.map(v => [v.id, v])), [layout.views]);
@@ -47,7 +50,7 @@ export function useWindowLayout(layout: CompositionSummary, snapshot: WorkspaceS
   const jump = useMemo(() => manual && focused ? { id: focused } : undefined, [manual, focused]);
   const windows = useFlowRows(rows, jump);
   const flow: Flow | undefined = process?.flow ?? (byTime ? {
-    ...windows, messages: [], activity: { cell: [], command: [] }, working: false,
+    ...windows, newest, openInStudio, messages: [], activity: { cell: [], command: [] }, working: false,
     opening: () => false, following: false, available: new Set(order),
     status: () => '', pick: select, pause: () => {},
   } : undefined);
@@ -76,6 +79,9 @@ export function useWindowLayout(layout: CompositionSummary, snapshot: WorkspaceS
     <span>{order.length} {order.length === 1 ? 'view' : 'views'}{byTime && ' · Session order'}</span>
     <div className="workspace-modes-controls">
       {extraControls}
+      {byTime && <TimeOrder newest={newest} toggle={() => setNewest(!newest)} />}
+      {order.length > 1 && <WindowPicker groups={[{ label: 'Workspace', open: openInStudio,
+        views: order.map(id => ({ id, label: title(views.get(id)!) })) }]}/>}
       {order.length > 1 && <WindowModes mode={byTime ? 'time' : 'split'} change={value => setTime(value === 'time')} />}
     </div>
   </div>;

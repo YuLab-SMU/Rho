@@ -1669,6 +1669,10 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                   onOpenConnect={toggleConnect}
                 /></Suspense>}
                 {shownProcess ? <Suspense fallback={<Loading text="Opening the conversation's Studio…" />}><ProcessStudio key={snapshot.project.id + shownProcess} client={client!} snapshot={snapshot} files={files} conversationId={shownProcess} initialView={typeof openView === 'string' ? openView : undefined} notesText={notes.text}
+                    onWorkspaceView={(workspace, view) => {
+                      layout(workspace, view);
+                      address(snapshot.project.id, shownProcess, { workspace, view, panel: side ?? 'none' });
+                    }}
                     showTimeline={replayTimeline || replay.at !== null || replay.playing}
                     at={replay.at} playing={replay.playing} speed={replay.speed} onAt={seekStudio} onPlaying={playing => setReplay(r => ({ ...r, playing }))} onSpeed={speed => setReplay(r => ({ ...r, speed }))}
                     stepsTarget={stepsSlot} outputsTarget={outputsSlot} modesTarget={modesSlot} agentNow={agentSessions.all.find(a => a.conversationId === shownProcess) ?? agentNow} studioAgents={studioAgents.items} following={followingHere}

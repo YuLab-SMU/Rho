@@ -26,6 +26,8 @@
 .console-quiet-row .console-purpose, .console-quiet-row code.alone { color: var(--color-muted); }
 .console-quiet-row > details > .console-list { margin: 0 0 6px 4.6em; padding-left: 12px; }
 .console-end { color: var(--color-meta); font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.console-end svg { vertical-align: middle; margin-left: 4px; }
+.console-command details[open] > summary .console-end svg { transform: rotate(90deg); }
 .console-end.problem, .console-end.failed { color: var(--color-failed); font-weight: 600; }
 .console-end.running, .console-end.active { color: var(--color-accent); font-weight: 600; }
 .console-detail { display: flex; flex-direction: column; gap: 6px; margin: 0 0 10px calc(4.6em + 12px); }

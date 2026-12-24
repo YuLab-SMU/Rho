@@ -95,7 +95,8 @@
   resize: vertical; min-height: 155px; overflow: hidden; border-top: 1px solid var(--color-hairline); border-radius: 0 0 10px 10px;
 }
 .flow-body:is([data-kind=code], [data-kind=report], [data-kind=studio-session]) { height: clamp(345px, 52vh, 600px); }
-.flow-body:is([data-kind=table], [data-kind=studio-console]) { height: clamp(202px, 26vh, 315px); }
+.flow-body[data-kind=table] { height: clamp(202px, 26vh, 315px); }
+.flow-body[data-kind=studio-console] { height: clamp(254px, 35vh, 364px); }
 .flow-body[data-kind=json] { height: clamp(164px, 22vh, 270px); }
 .flow-body > .shell-panel { animation: flow-arrive var(--dur-normal) var(--ease-out-expo); }
 .flow-status { margin: auto; padding: 12px; font-size: 13px; color: var(--color-muted); }
@@ -170,4 +171,14 @@
   .studio-flow > [data-activity=running]::after {
     animation: studio-working .85s linear infinite;
   }
+}
+
+.flow-heading button.flow-open-studio {
+  display: inline-flex; align-items: center; gap: 5px; margin-left: auto;
+  flex: none; color: var(--color-accent-strong); white-space: nowrap;
+}
+.flow-stack + button.flow-open-studio { margin-left: 2px; }
+@container flow (max-width: 600px) {
+  button.flow-open-studio span { display: none; }
+  .flow-heading button.flow-open-studio { padding-inline: 5px; }
 }
