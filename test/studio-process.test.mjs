@@ -4,7 +4,19 @@ import { buildWorkGraph } from '../dist/work-graph.js';
 import { turnAt, turnsAt } from '../dist/replay.js';
 import { chapters, studioMessages } from '../dist/studio-chapters.js';
 import { fileStacks } from '../dist/shell-layout.js';
-import { studioAt, studioFiles, studioIds, studioMerge, studioRows, studioTree } from '../dist/studio-layout.js';
+import { studioAt, studioFiles, studioIds, studioMerge, studioPlotRows, studioRows, studioTree } from '../dist/studio-layout.js';
+
+test('plot cards use the recorded cell and plot numbers, including multiple outputs at the same time', () => {
+  const cell = { cellId: 'first', purpose: '比较两组', notebook: 'test', endedAt: '2026-01-03T14:15:00Z',
+    outputs: [{ kind: 'stdout', text: 'report' }, { kind: 'plot', plot: 1 }, { kind: 'plot', plot: 3 }] };
+  const cells = [cell, { ...cell, cellId: 'another' }, { ...cell, cellId: 'text', outputs: [{ kind: 'stdout', text: 'plot' }] }];
+  assert.deepEqual(studioPlotRows(cells, new Set()), []);
+  const plots = studioPlotRows(cells, new Set(['first', 'text', 'missing']));
+  assert.deepEqual(plots.map(row => row.key), ['plot:first:1', 'plot:first:3']);
+  assert.equal(plots[1].plot.label, '比较两组 · Plot 3');
+  assert.equal(plots[1].plot.notebook, 'test');
+  assert.equal(plots[1].first, Date.parse(cell.endedAt));
+});
 
 test('file stacks keep folder, extension and view identity, including separated siblings', () => {
   const files = ['a/1.csv', 'b/1.csv', 'a/tab.tsv', 'a/2.CSV', 'a/1.csv', 'a/a.rho.html', 'a/b.rho.html', 'Notebook', 'Files'];

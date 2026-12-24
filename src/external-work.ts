@@ -95,6 +95,10 @@ export function externalWork(read: Read, project: PathScope & { id: string }): G
     const steps: ConversationStep[] = t.tools.map(tool => {
       const input = json(tool.detail), cell = cellOf(tool.name, input, tool.output);
       if (cell) cells.push(cell);
+      // A shell invocation remains a Bash step. The matching CLI receipt can also
+      // identify its Notebook output without inventing a second kernel operation.
+      if (read.session.producer === 'workbuddy' && tool.name === 'Bash' && tool.outcome === 'returned'
+        && typeof input?.kernelCellId === 'string' && /^k-[a-f0-9]{16}$/.test(input.kernelCellId)) cells.push(input.kernelCellId);
       const fileTool = /^(?:read|read_file|view_file|read_image|view_image|write|write_file|write_to_file|edit|edit_file|replace_file_content|multi_replace_file_content|apply_patch)$/i.test(tool.name);
       const candidate = input?.file_path ?? input?.path ?? input?.Path ?? input?.TargetFile ?? input?.AbsolutePath ?? input?.FilePath ?? (fileTool ? tool.paths[0] : null);
       const location = typeof candidate === 'string' ? projectPath(candidate, project) : null;

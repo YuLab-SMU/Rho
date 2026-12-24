@@ -1,7 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { visitSummary, type ReplayUse } from '../src/studio-replay.js';
 import type { StudioMessage } from '../src/studio-chapters.js';
-import { studioIds, type StudioFile, type StudioRow } from '../src/studio-layout.js';
+import { studioIds, type StudioFile, type StudioRow, type StudioPlot } from '../src/studio-layout.js';
 import { studioViewId } from './process-context.js';
 import { MarkdownBlocks } from './markdown.js';
 import { markdownBlocks } from '../src/agent-markdown.js';
@@ -33,6 +33,7 @@ export interface Flow {
   from?: number;
   to?: number;
   openInStudio?: (id: string) => void;
+  previewPlot?: (plot: StudioPlot) => ReactNode;
   jump?: { id: string };
   available: Set<string>;
   status: (file: StudioFile) => string;
@@ -176,11 +177,11 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
   const count = row.files.length, stack = count > 1;
   const index = row.file ? row.files.indexOf(row.file) : 0;
   const panel = !!row.file && isStudioPanel(row.file.path);
-  const uses = row.file ? undefined : row.id === studioIds.console ? flow.activity.command : flow.activity.cell;
+  const uses = row.file || row.plot ? undefined : row.id === studioIds.console ? flow.activity.command : flow.activity.cell;
   const brief = row.folded && uses?.length ? visitSummary(uses) : undefined;
   const opening = row.near && !row.folded && !ready && row.file && flow.opening(row.file);
   const busy = opening || flow.busy === row.id || (flow.working && uses?.some(u => u.status === 'running'));
-  const title = row.file?.title ?? (row.id === studioIds.console ? 'Commands' : 'Notebook');
+  const title = row.plot?.label ?? row.file?.title ?? (row.id === studioIds.console ? 'Commands' : 'Notebook');
   const pick = (file: Sheet) => {
     if (list) button.current?.focus({ preventScroll: true });
     setList(false);
@@ -195,7 +196,7 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
         <button className="flow-title" aria-expanded={!row.folded} aria-controls={base}
           title={row.file?.path ?? title} onClick={() => { setList(false); flow.fold(row.key); }}>
           <Icon name="chevron" size={13} />
-          <span id={base + '-name'}>{ready ? render.title(row.id) : title}</span>
+          <span id={base + '-name'}>{row.plot ? <><Icon name="chart" size={15}/><span className="flow-plot-label">{title}</span></> : ready ? render.title(row.id) : title}</span>
         </button>
         {brief && <VisitCounts totals={brief.totals} open={false} />}
         {panel && <span className="flow-interactive"><Icon name="layout" size={13}/>Interactive</span>}
@@ -221,12 +222,18 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
         {row.files.map(file => <button key={sheetId(file)} title={file.path} aria-pressed={file === row.file}
           onClick={() => pick(file)}>{file.title}</button>)}
       </div>}
-      <div className="flow-body" id={base} hidden={row.folded} data-kind={panel ? 'panel' : row.file && tablePath(row.file.path) ? 'table' : row.suffix === 'json' ? 'json' : row.file?.role ?? row.id}>
+      {row.plot ? <div className="flow-plot" id={base} hidden={row.folded}>
+        <button type="button" title="Open plot in Studio" aria-label={'Open plot in Studio · ' + title}
+          onClick={() => flow.openInStudio?.(row.id)}
+          style={{ aspectRatio: row.plot.width && row.plot.height ? row.plot.width + '/' + row.plot.height : '4/3' }}>
+          {row.near && !row.folded && flow.previewPlot?.(row.plot)}
+        </button>
+      </div> : <div className="flow-body" id={base} hidden={row.folded} data-kind={panel ? 'panel' : row.file && tablePath(row.file.path) ? 'table' : row.suffix === 'json' ? 'json' : row.file?.role ?? row.id}>
         {ready && !row.folded ? <>
           {!panel && <div className="shell-header-slot" ref={headerRef('time:' + row.id)} />}
           <Slot role="group" key={row.id} container={render.container(row.id)} id={base + '-panel'} labelledBy={base + '-name'} />
         </> : row.near && row.file && !row.folded && <span className="flow-status" role="status">{flow.status(row.file)}</span>}
-      </div>
+      </div>}
     </div>
   </section>;
 }

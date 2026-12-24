@@ -17,7 +17,7 @@ import { type Section, type SourceRow, sourceLabels, type PlaceRow, fileIcon, Pr
 import { usePageNavigation, useShellWindows } from './shell-windows.js';
 import type { RoutedAction } from './window-coordinator.js';
 import type { CommandGroup, Command } from './commands.js';
-import { type Prepared, savedForm, useLiveValues, saveForm } from '@rho-workspace/plugin-kernel/ui-light';
+import { type Prepared, askPlot, showNotebook as selectNotebook, savedForm, useLiveValues, saveForm } from '@rho-workspace/plugin-kernel/ui-light';
 import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
 import { refreshKey } from '../src/observation.js';
 import { projectName as name, Home } from './home.js';
@@ -1672,6 +1672,25 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                     onWorkspaceView={(workspace, view) => {
                       layout(workspace, view);
                       address(snapshot.project.id, shownProcess, { workspace, view, panel: side ?? 'none' });
+                    }}
+                    onPlot={plot => {
+                      const projectId = snapshot.project.id, shared = sharedWorkspace();
+                      const pages = snapshot.compositions.filter(c => !processConversation(c.compositionId));
+                      const targets = pages.flatMap(c => c.views.filter(v => v.component === 'rho.plots'
+                        && (!('notebook' in v.props) || v.props.notebook === plot.notebook))
+                        .map(v => ({ workspace: c.compositionId, view: v.id })));
+                      const existing = targets.find(t => t.workspace === shared) ?? targets[0];
+                      const open = (workspace: string, view: string) => {
+                        if (shellNow.current.snapshot?.project.id !== projectId) return;
+                        selectNotebook(plot.notebook);
+                        askPlot(plot.cellId, plot.plot, { projectId, viewId: view });
+                        layout(workspace, view);
+                        address(projectId, shownProcess, { workspace, view, panel: side ?? 'none' });
+                      };
+                      if (existing) open(existing.workspace, existing.view);
+                      else if (arrangeable) void addSessionView(client!, projectId, shared, 'plots').then(
+                        view => open(shared, view), error => setNotice('Plots could not be opened. ' + error.message));
+                      else setNotice('No Plots window is available in this workspace.');
                     }}
                     showTimeline={replayTimeline || replay.at !== null || replay.playing}
                     at={replay.at} playing={replay.playing} speed={replay.speed} onAt={seekStudio} onPlaying={playing => setReplay(r => ({ ...r, playing }))} onSpeed={speed => setReplay(r => ({ ...r, speed }))}

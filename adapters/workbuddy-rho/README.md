@@ -19,8 +19,9 @@ Rho reads WorkBuddy desktop history separately from connector activity. The serv
 needs access to the local `~/.workbuddy/projects` directory. Set `WORKBUDDY_HOME`
 to the data directory that contains `projects` if it lives elsewhere. Session IDs
 and working folders must match. For Bash, Rho reads the command and optional
-description. It excludes other arguments, raw output and automatically attached
-context. If WorkBuddy has no matching local record, tool
+description. For a completed Rho Notebook command it also reads the cell ID
+from the reply. It excludes other arguments, raw output and automatically
+attached context. If WorkBuddy has no matching local record, tool
 activity alone cannot reconstruct the conversation.
 
 ### Moving through Studio
@@ -36,6 +37,13 @@ activity alone cannot reconstruct the conversation.
 - Expand a command to read the full line. Steps with missing, oversized or
   potentially sensitive command text stay in the activity record. Review any
   command before reusing it. The filter cannot detect every secret.
+- In **By time**, a Notebook plot appears when its cell finishes. Click the
+  image or **Open in Studio** to see that exact output in **Plots**. Studio
+  opens a Plots window if needed. A saved image remains available after the
+  session ends. Viewing it does not run the code again.
+- The timeline checks the latest 500 Notebook cells for outputs linked to this
+  conversation. It skips unlinked plots, even if they were created at the
+  same time. These previews are separate from **Replay**.
 - Use **Open in Studio** on a card, shown as a layout icon in narrow panes.
   **Windows** also lists windows by name. Select **Plots** in the project
   workspace to see the chart or **clinical.csv** to inspect the table.
@@ -136,6 +144,15 @@ all five commands in the chart task and 25 in the original task. In the chart
 task, dragging the left handle narrowed five commands to three. Reset restored
 the list. Selecting **Windows** and **Plots** opened the original histogram.
 The Notebook cell IDs, change IDs and states stayed the same in both projects.
+
+The histogram was missing from **By time** because filtering Bash output also
+discarded the Notebook cell ID. Reading that ID from the saved reply restored
+the chart between the plotting update and the answer. We checked the preview
+at 390, 697 and 1360 pixels wide. Clicking it opened the existing Plots window.
+In a separate project, two of three charts belonged to the conversation.
+Only those two appeared. Selecting the older plot opened a new Plots window
+with the original image. After the interpreter stopped, the same image bytes
+were still available and the interpreter stayed stopped.
 
 The desktop trial did not test an unopened project, other models or the marketplace
 installation of this candidate.

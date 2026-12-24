@@ -4,10 +4,92 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { RhoService } from '../dist/server.js';
 import { BrowserClient } from '../dist/browser.js';
 import { CheckedClient } from './checked-client.mjs';
 import { observeDshSession } from '@rho-workspace/plugin-agent/dsh-session';
+
+test('By time opens the exact WorkBuddy plot even after newer plots in the shared Notebook', async t => {
+  const python = process.env.RHO_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+  if (spawnSync(python, ['-c', 'import matplotlib']).status !== 0) return t.skip('Needs matplotlib');
+  const { launchCaptureBrowser } = await import('../dist/capture/browser.js');
+  const launched = await launchCaptureBrowser().catch(() => null);
+  if (!launched) return t.skip('No local Chromium/Chrome binary available');
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-buddy-plot-')));
+  const previous = process.env.WORKBUDDY_HOME;
+  process.env.WORKBUDDY_HOME = path.join(dir, 'buddy');
+  let service;
+  try {
+    const root = path.join(dir, 'projects');
+    await fs.mkdir(path.join(root, 'one'), { recursive: true });
+    service = await new RhoService({ root, stateDir: path.join(dir, 'state'), python, coreBinary: '/missing', rscript: '/missing' }).start();
+    const admin = new CheckedClient({ url: service.url, token: service.adminToken }), reader = new BrowserClient({ url: service.url });
+    const project = await admin.call('project.open', { path: 'one' }), projectId = project.id;
+    const grant = path.join(dir, 'agent.json');
+    await service.agentConnection(projectId, 'workbuddy', grant, undefined, undefined, 'layered-business');
+    const agent = new CheckedClient(JSON.parse(await fs.readFile(grant, 'utf8')));
+    const sessionId = '10111213-abcd-4567-abcd-000000000002';
+    const rows = [], add = row => rows.push(JSON.stringify({ cwd: project.root, sessionId, timestamp: Date.now(), ...row }));
+    add({ type: 'message', id: 'u', role: 'user', timestamp: Date.now() - 10000, content: [{ type: 'input_text', text: '<user_query>画两张图</user_query>' }] });
+    const drawn = [];
+    for (const [i, purpose] of ['First curve', 'Second curve', 'Other task'].entries()) {
+      const callId = 'plot-' + i;
+      if (i < 2) add({ type: 'function_call', name: 'Bash', callId, arguments: { command: 'rho tool kernel_run - --as workbuddy' } });
+      const { cell } = await agent.call('kernel.run', { projectId, changeId: callId, language: 'python', purpose, waitMs: 30000,
+        code: 'import matplotlib.pyplot as plt\nplt.figure()\nplt.plot([0, ' + (i + 1) + ', 0])\nplt.title("' + purpose + '")\nplt.show()' });
+      assert.equal(cell.state, 'done');
+      assert.equal(cell.outputs.filter(o => o.kind === 'plot').length, 1);
+      drawn.push(cell.cellId);
+      if (i < 2) add({ type: 'function_call_result', callId, status: 'completed', output: { type: 'text',
+        text: 'Stdout: ' + JSON.stringify({ apiVersion: '2.0', ok: true, value: { cellId: cell.cellId, language: cell.language, state: cell.state } }) } });
+    }
+    add({ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: '两张图已画好。' }] });
+    add({ type: 'acp-terminal-state', stopReason: 'end_turn' });
+    const bucket = path.join(process.env.WORKBUDDY_HOME, 'projects', project.root.replace(/^[/\\]+/, '').replace(/[^\p{L}\p{N}_-]/gu, '-'));
+    await fs.mkdir(bucket, { recursive: true });
+    await fs.writeFile(path.join(bucket, sessionId + '.jsonl'), rows.join('\n') + '\n');
+    const [s] = (await reader.call('agent.sessions.list', { projectId })).sessions;
+    const page = await launched.browser.newPage({ viewport: { width: 697, height: 820 }, reducedMotion: 'reduce' });
+    page.setDefaultTimeout(10000);
+    const timeline = service.url + '/#project=' + projectId + '&page=studio&panel=none&conversation=' + s.id;
+    await page.goto(timeline);
+    const plots = page.getByRole('button', { name: /^Open plot in Studio/ });
+    await plots.first().scrollIntoViewIfNeeded();
+    const preview = plots.first().getByRole('img', { name: 'First curve' });
+    await preview.waitFor();
+    assert.equal(await plots.count(), 2);
+    const data = (await reader.call('kernel.plot', { projectId, cellId: drawn[0], plot: 1 })).data;
+    assert.ok((await preview.getAttribute('src')).endsWith(',' + data));
+    await page.getByRole('slider', { name: 'Range end' }).press('Home');
+    assert.equal(await plots.count(), 0);
+    await page.getByRole('button', { name: 'Reset time range' }).click();
+    await page.getByRole('button', { name: 'Oldest first' }).click();
+    await plots.first().getByRole('img', { name: 'Second curve' }).waitFor();
+    await plots.last().scrollIntoViewIfNeeded();
+    await plots.last().getByRole('img', { name: 'First curve' }).click();
+    await page.getByRole('tab', { name: /^Plots/, selected: true }).waitFor();
+    await page.locator('.nb-plots-from').filter({ hasText: 'First curve' }).waitFor();
+    const notebook = await reader.call('kernel.read', { projectId });
+    assert.deepEqual(notebook.cells.map(c => c.cellId), drawn);
+    // Stop only this disposable interpreter. Its older plot remains selectable.
+    await reader.call('kernel.stop', { projectId, sessionId: notebook.cells[0].sessionId });
+    await page.goto(timeline);
+    await page.reload();
+    await plots.first().scrollIntoViewIfNeeded();
+    await preview.click();
+    const retained = page.getByRole('img', { name: 'Saved plot' });
+    await retained.waitFor();
+    assert.ok((await retained.getAttribute('src')).endsWith(',' + data));
+    assert.ok((await reader.call('kernel.read', { projectId })).sessions.every(s => s.state === 'ended'));
+  } finally {
+    if (previous === undefined) delete process.env.WORKBUDDY_HOME;
+    else process.env.WORKBUDDY_HOME = previous;
+    await launched.browser.close();
+    await service?.close({ stopSessions: true });
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
 
 test('project conversation read links native calls and exact results without starting execution or granting Agent history access', async () => {
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-outside-')));

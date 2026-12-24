@@ -2,6 +2,7 @@ import { answerBoard, boardLimits } from './answer-board.js';
 import type { GraphNode, WorkGraph } from './work-graph.js';
 import type { LayoutNode, LayoutTree } from './shell-layout.js';
 import { projectNotesPath } from './project-notes.js';
+import type { RhoOutput } from './contracts/contract.generated.js';
 
 // Studio can show a conversation by first appearance or arrange it by role.
 // The roles are the answer board's: the data it read, the
@@ -81,7 +82,27 @@ export function studioAt(files: StudioFile[], at: number | null): StudioFile[] {
   return files.filter(f => f.first <= at).map(f => ({ ...f, versions: f.versions.filter(v => v.at <= at) }));
 }
 
-export interface StudioRow { key: string; first: number; files: StudioFile[]; suffix: string }
+export interface StudioPlot {
+  cellId: string; plot: number; notebook: string | null; label: string; width?: number; height?: number;
+}
+export interface StudioRow { key: string; first: number; files: StudioFile[]; suffix: string; plot?: StudioPlot }
+
+// Only a cell explicitly linked to this conversation can supply a plot.
+// An unrelated cell can have the same author, title and time.
+export function studioPlotRows(cells: RhoOutput<'kernel.read'>['cells'], ids: ReadonlySet<string>): StudioRow[] {
+  return cells.flatMap(cell => {
+    if (!ids.has(cell.cellId)) return [];
+    const first = Date.parse(cell.endedAt ?? cell.startedAt ?? cell.queuedAt);
+    if (!Number.isFinite(first)) return [];
+    const outputs = cell.outputs.filter(o => o.kind === 'plot' && o.plot != null && o.plot > 0);
+    return outputs.map(o => {
+      const label = (cell.purpose || (cell.language === 'python' ? 'Python' : 'R') + ' cell ' + cell.number)
+        + (outputs.length > 1 ? ' · Plot ' + o.plot : '');
+      return { key: 'plot:' + cell.cellId + ':' + o.plot, first, files: [], suffix: '',
+        plot: { cellId: cell.cellId, plot: o.plot!, notebook: cell.notebook ?? null, label, width: o.width, height: o.height } };
+    });
+  });
+}
 
 // A window enters once. Later versions and reads stay in its original place.
 // Adjacency is for display only. A common observation does not establish authorship.

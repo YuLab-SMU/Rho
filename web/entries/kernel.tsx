@@ -45,9 +45,9 @@ function Variables({ viewId, view, client, snapshot, headerTarget }: UiViewProps
   const toolbar = headerTarget ? (controls: ReactNode) => createPortal(controls, headerTarget, 'vars-' + viewId) : undefined;
   return <VariablesPane client={client} snapshot={snapshot} notebooks={page?.notebookNames} notebook={notebookProp(view.props.notebook)} toolbar={toolbar} onObject={page?.openValue} onCell={page?.showCell && ((cellId, book) => page.showCell!(cellId, book ?? null))} onSessions={page?.showSessions} />;
 }
-function Plots({ view, client, snapshot, shell }: UiViewProps) {
+function Plots({ viewId, view, client, snapshot, shell }: UiViewProps) {
   const page = useContext(WorkspaceViewsContext);
-  return <PlotsPane client={client} snapshot={snapshot} shell={shell} notebooks={page?.notebookNames} notebook={notebookProp(view.props.notebook)} onCell={page?.showCell && ((cellId, book) => page.showCell!(cellId, book ?? null))} />;
+  return <PlotsPane viewId={viewId} client={client} snapshot={snapshot} shell={shell} notebooks={page?.notebookNames} notebook={notebookProp(view.props.notebook)} onCell={page?.showCell && ((cellId, book) => page.showCell!(cellId, book ?? null))} />;
 }
 function Sessions({ client, snapshot }: UiViewProps) {
   const page = useContext(WorkspaceViewsContext);

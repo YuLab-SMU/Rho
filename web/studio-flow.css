@@ -97,6 +97,14 @@
 .flow-body:is([data-kind=code], [data-kind=report], [data-kind=studio-session]) { height: clamp(345px, 52vh, 600px); }
 .flow-body[data-kind=table] { height: clamp(202px, 26vh, 315px); }
 .flow-body[data-kind=studio-console] { height: clamp(254px, 35vh, 364px); }
+.flow-plot-label { overflow: hidden; text-overflow: ellipsis; }
+.flow-plot { padding: 10px; border-top: 1px solid var(--color-hairline); }
+.flow-plot button {
+  display: flex; align-items: center; justify-content: center; width: 100%; height: auto; max-height: min(52vh, 500px);
+  border: 0; border-radius: 5px; background: transparent; padding: 0; cursor: zoom-in; color: var(--color-muted);
+}
+.flow-plot img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.flow-plot button:hover { outline: 1px solid var(--color-accent-line); }
 .flow-body[data-kind=json] { height: clamp(164px, 22vh, 270px); }
 .flow-body > .shell-panel { animation: flow-arrive var(--dur-normal) var(--ease-out-expo); }
 .flow-status { margin: auto; padding: 12px; font-size: 13px; color: var(--color-muted); }
