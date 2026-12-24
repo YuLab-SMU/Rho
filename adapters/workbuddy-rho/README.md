@@ -178,7 +178,7 @@ installation of this candidate.
 
 ## CLI connector package
 
-[Metadata](connector/connector-meta.json) describes `rho-workspace` 1.2.0.
+[Metadata](connector/connector-meta.json) describes `rho-workspace` 1.2.1.
 [CLI configuration](connector/cli.json) installs `@rho-workspace/rho@latest` with a supported
 Node, checks for at least 0.5.37 and uses `rho --version` for status and disconnect.
 The minimum covers the tested command set. An older browser build can still offer **Open
@@ -186,9 +186,18 @@ update**. The package includes the [icon](connector/icon.svg), Skill, helper, an
 references and operations from [Rho's canonical Skill](../../skills/rho/SKILL.md).
 
 The [builder](build.mjs) validates metadata, Node and CLI versions, packaged links and
-possible local secrets. With `zip` installed it writes `work/workbuddy-rho/rho-workspace-1.2.0.zip`
+possible local secrets. With `zip` installed it writes `work/workbuddy-rho/rho-workspace-1.2.1.zip`
 with a single `rho-workspace/` root. Run `node --test test/workbuddy-connector.test.mjs`
 against a built checkout. The local service configuration stays outside the zip.
+
+On 2026-12-24 we extracted the 22 files from 1.2.1 and ran the packaged helper
+in two disposable projects. The npm installation of Rho 0.5.37 and the local
+development build each returned a cell ID and displayed a Python histogram in
+a live Studio tab. The new Skill asks WorkBuddy to preserve the complete cell
+reply and project file paths. The published 0.5.37 app lacks the WorkBuddy
+history reader required for timeline previews. Installing the connector alone
+does not add that reader. This check did not install the ZIP through the
+WorkBuddy marketplace.
 
 ## Submission
 

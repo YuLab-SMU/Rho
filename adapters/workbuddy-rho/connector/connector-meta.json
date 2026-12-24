@@ -7,7 +7,7 @@
   "description_en": "With Rho enabled, WorkBuddy shows your analysis in the shared Rho Studio by default. Ask for a chart, explore a table or revise a figure. See the result beside your work, follow R or Python in the project notebook and keep using the same workspace, locally or over SSH.",
   "source": "rho-workspace",
   "type": "cli",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "examples_zh": [
     "帮我看看这批患者的年龄分布，画张图。",
     "在 Rho 的 Notebook 里画这份差异表达结果的火山图，我要自己选感兴趣的基因",

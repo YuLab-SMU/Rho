@@ -65,6 +65,20 @@ notebooks, replays and conversation layouts. If blocked, keep the results and ex
 The local development tool `rho_studio` runs this same helper. Use it when available instead
 of invoking both.
 
+## Keep the work visible in By time
+
+- When reading a project table or writing a requested script, use WorkBuddy's
+  `Read`, `Write` or `Edit` with the actual `file_path`. Keep the same project
+  root in WorkBuddy and Studio.
+- Give each Notebook cell a short purpose in the person's language. Use the
+  returned `notebookCommand` for one cell per Bash call. Leave the JSON reply
+  intact so Rho can match the cell ID to its code, file activity and plots.
+  Keep checks in separate calls. Never paste the raw reply into chat.
+- In Rho builds that support WorkBuddy history, open **Conversations** and
+  **By time** to inspect these previews. A printed table stays with its cell.
+  Use the workspace link if history is unavailable. Never repeat a run or
+  create extra files just to populate the timeline.
+
 ## Open a folder (or remote SSH folder) in Rho
 
 ```sh
