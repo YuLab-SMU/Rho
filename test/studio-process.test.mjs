@@ -4,7 +4,28 @@ import { buildWorkGraph } from '../dist/work-graph.js';
 import { turnAt, turnsAt } from '../dist/replay.js';
 import { chapters, studioMessages } from '../dist/studio-chapters.js';
 import { fileStacks } from '../dist/shell-layout.js';
-import { studioAt, studioFiles, studioIds, studioMerge, studioPlotRows, studioRows, studioTree } from '../dist/studio-layout.js';
+import { studioAt, studioCodeRows, studioFiles, studioIds, studioMaterials, studioMerge, studioPlotRows, studioRows, studioTree } from '../dist/studio-layout.js';
+
+test('material previews require file evidence and keep the original file identity across repeated use', () => {
+  const at = '2026-01-03T14:15:00Z', later = '2026-01-03T14:15:03Z';
+  const step = (tool, detail, failed = false) => ({ kind: 'tool', at, tool, detail, outcome: 'returned', failed });
+  const turns = [{ external: true, turn: { by: 'workbuddy', steps: [
+    step('Read', '/project/input.csv'), step('Write', 'code/分析.py'), step('Edit', 'code/分析.py'),
+    step('Bash', 'not-a-read.csv'), step('Read', 'missing.csv', true), step('Read', '/other/input.csv'),
+  ] } }];
+  const cell = { cellId: 'a', code: 'print(1)', startedAt: at, endedAt: later, files: [{ path: 'static.csv', how: 'wrote' }],
+    observedFiles: [{ path: 'input.csv', how: 'read' }, { path: 'out.tsv', how: 'wrote' }, { path: '.workbuddy/memory.py', how: 'read' }] };
+  const version = { at: Date.parse(later), resource: { id: 'ref', version: 'ver' } };
+  const files = studioMaterials([{ path: 'input.csv', first: version.at, role: 'input', versions: [version] }], turns,
+    [cell, { ...cell, placeId: 'remote', observedFiles: [{ path: 'remote.csv', how: 'read' }] }], { root: '/project' });
+  assert.deepEqual(files.map(f => [f.path, f.role, f.access]), [
+    ['input.csv', 'input', 'Read'], ['code/分析.py', 'code', 'Written'], ['out.tsv', 'result', 'Written']]);
+  assert.deepEqual(files[0].versions, [version]);
+  assert.equal(files[0].first, Date.parse(at));
+  assert.equal(files[2].first, Date.parse(later));
+  const rows = studioCodeRows([cell, { ...cell, code: ' ' }]);
+  assert.deepEqual(rows.map(r => [r.key, r.first]), [['code:a', Date.parse(at)]]);
+});
 
 test('plot cards use the recorded cell and plot numbers, including multiple outputs at the same time', () => {
   const cell = { cellId: 'first', purpose: '比较两组', notebook: 'test', endedAt: '2026-01-03T14:15:00Z',

@@ -26,7 +26,7 @@ function Notebook({ viewId, view, client, snapshot, headerTarget, shell }: UiVie
   const choose = (next: NotebookForm) => { setForm(next); page?.setProps?.(viewId, { form: next }); };
   // On the person's own page the Notebook leaves plots and the sessions to their views.
   const linked: Linked | undefined = page?.showPlot && page.showSessions ? {
-    plot: page.showPlot, sessions: page.showSessions, openSession: page.openNotebook,
+    viewId, plot: page.showPlot, sessions: page.showSessions, openSession: page.openNotebook,
     selection: page.sessionTarget?.viewId === viewId && page.sessionTarget.notebook === (notebookProp(view.props.notebook) ?? null)
       ? page.sessionTarget : undefined,
   } : undefined;

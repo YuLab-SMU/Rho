@@ -17,7 +17,7 @@ import { type Section, type SourceRow, sourceLabels, type PlaceRow, fileIcon, Pr
 import { usePageNavigation, useShellWindows } from './shell-windows.js';
 import type { RoutedAction } from './window-coordinator.js';
 import type { CommandGroup, Command } from './commands.js';
-import { type Prepared, askPlot, showNotebook as selectNotebook, savedForm, useLiveValues, saveForm } from '@rho-workspace/plugin-kernel/ui-light';
+import { type Prepared, askCell, askPlot, showNotebook as selectNotebook, savedForm, useLiveValues, saveForm } from '@rho-workspace/plugin-kernel/ui-light';
 import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
 import { refreshKey } from '../src/observation.js';
 import { projectName as name, Home } from './home.js';
@@ -443,16 +443,22 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   // person's workspace in Studio, put there or brought forward. A tab that may not arrange a
   // workspace keeps the pages they had before.
   function showConsole(turn?: string) { setConsoleTurn(turn ?? null); if (arrangeable) toolOnPage(sharedWorkspace(), 'console'); else showSection('console'); }
-  function showNotebook(notebook?: string | null, language?: Language) {
-    if (!arrangeable || !sessions || !snapshot) { showSection('notebook'); return; }
+  function showNotebook(notebook?: string | null, language?: Language, cellId?: string) {
+    if (!arrangeable || !sessions || !snapshot) {
+      if (cellId) askCell(cellId);
+      showSection('notebook'); return;
+    }
     const page = sharedWorkspace();
     if (notebook === undefined) { notebookOnPage(page); return; }
     // An Overview cell opens the notebook that actually ran it, including the Project notebook.
     const put = notebook === null ? addProjectNotebook(client!, snapshot.project.id, page)
       : addNewNotebook(client!, snapshot.project.id, page, undefined, { notebook, title: notebookNames(snapshot.compositions)[notebook] });
     put.then(id => {
+      if (shellNow.current.snapshot?.project.id !== snapshot.project.id) return;
+      if (cellId) askCell(cellId, { projectId: snapshot.project.id, viewId: id });
       const destination = { compositionId: page, viewId: id, existing: true, sessionNotebook: notebook, sessionLanguage: language };
       layout(page, destination);
+      if (cellId) address(snapshot.project.id, shownProcess, { workspace: page, view: id, panel: side ?? 'none' });
     }, error => setNotice('The Notebook could not be opened. ' + (error instanceof Error ? error.message : '')));
   }
   function setFilesFilter(next: 'all' | SourceRow) { remote.select(); setLocalFilter(next); }
@@ -1673,6 +1679,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                       layout(workspace, view);
                       address(snapshot.project.id, shownProcess, { workspace, view, panel: side ?? 'none' });
                     }}
+                    onCell={cell => showNotebook(cell.notebook ?? null, cell.language, cell.cellId)}
                     onPlot={plot => {
                       const projectId = snapshot.project.id, shared = sharedWorkspace();
                       const pages = snapshot.compositions.filter(c => !processConversation(c.compositionId));

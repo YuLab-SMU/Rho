@@ -20,7 +20,8 @@ needs access to the local `~/.workbuddy/projects` directory. Set `WORKBUDDY_HOME
 to the data directory that contains `projects` if it lives elsewhere. Session IDs
 and working folders must match. For Bash, Rho reads the command and optional
 description. For a completed Rho Notebook command it also reads the cell ID
-from the reply. It excludes other arguments, raw output and automatically
+from the reply. Completed file tools can identify a table or script by its
+project-relative path. The reader excludes edit content, raw output and automatically
 attached context. If WorkBuddy has no matching local record, tool
 activity alone cannot reconstruct the conversation.
 
@@ -37,6 +38,15 @@ activity alone cannot reconstruct the conversation.
 - Expand a command to read the full line. Steps with missing, oversized or
   potentially sensitive command text stay in the activity record. Review any
   command before reusing it. The filter cannot detect every secret.
+- Click a table or script preview to open its full Studio window. A table
+  shows up to six rows and four columns. A script shows its first seven
+  lines. Repeated use of one path shares a card at its first appearance.
+  **Current file** can include later changes. **Unsaved edits** refers to the
+  shared editor buffer.
+- Click a Python or R cell to open that run in the Notebook. The card shows
+  up to seven lines of recorded code, four lines of printed output and any
+  error summary. A table printed as text stays with the code. A CSV or TSV
+  written to the project gets its own table preview.
 - In **By time**, a Notebook plot appears when its cell finishes. Click the
   image or **Open in Studio** to see that exact output in **Plots**. Studio
   opens a Plots window if needed. A saved image remains available after the
@@ -153,6 +163,15 @@ In a separate project, two of three charts belonged to the conversation.
 Only those two appeared. Selecting the older plot opened a new Plots window
 with the original image. After the interpreter stopped, the same image bytes
 were still available and the interpreter stayed stopped.
+
+The chart conversation also had a completed file read and a Python cell.
+We opened the full 110-row table from its first six rows. That run printed
+statistics without saving a separate table. In the other project we opened
+the R script and the six-row counts table from the timeline. The Notebook
+observed the table write even though the first plotting attempt failed.
+The later attempts shared the same file card. We checked both timelines at
+390, 697 and 1360 pixels wide. In a disposable project, clicking earlier
+code after a rerun expanded the original cell without adding another run.
 
 The desktop trial did not test an unopened project, other models or the marketplace
 installation of this candidate.

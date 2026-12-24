@@ -190,3 +190,30 @@
   button.flow-open-studio span { display: none; }
   .flow-heading button.flow-open-studio { padding-inline: 5px; }
 }
+
+.flow-material { border-top: 1px solid var(--color-hairline); }
+.flow-material > button {
+  width: 100%; display: block; padding: 0 12px 12px; overflow: hidden; border-radius: 0 0 10px 10px;
+  text-align: left; background: transparent; color: var(--color-ink); cursor: pointer; font-size: 12px;
+}
+.flow-material > button:hover { box-shadow: inset 0 0 0 1px var(--color-accent-line); background: var(--color-accent-soft); }
+.flow-material > button:focus-visible { outline-offset: -2px; }
+.flow-material .flow-status { display: grid; place-items: center; min-height: 150px; }
+.flow-material-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 0; color: var(--color-muted); }
+.flow-material-meta strong { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 500; }
+.flow-material-meta > span { flex: none; font-variant-numeric: tabular-nums; }
+.flow-material-meta > span::first-letter { text-transform: uppercase; }
+.flow-excerpt-lines { display: grid; gap: 2px; padding: 6px 9px; border-radius: 5px; background: var(--color-surface-subtle); }
+.flow-excerpt-lines > span { display: flex; min-width: 0; gap: 12px; line-height: 1.5; }
+.flow-excerpt-lines > span > span { flex: none; width: 1.4em; text-align: right; color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.flow-excerpt-lines code { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: pre; font-size: inherit; }
+.flow-excerpt-lines small, .flow-print-label { color: var(--color-muted); font-size: 11px; }
+.flow-excerpt-lines small { margin-left: 2.8em; }
+.flow-print-label, .flow-print-error { display: block; padding-top: 8px; overflow-wrap: anywhere; }
+.flow-print-error { color: var(--color-failed); }
+.flow-excerpt-lines[data-output] { padding: 3px 0 0; background: transparent; }
+.flow-excerpt-lines[data-output] code { white-space: pre-wrap; overflow-wrap: anywhere; }
+.flow-table-preview { display: grid; border: 1px solid var(--color-hairline); border-radius: 6px; }
+.flow-table-preview > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 5px 8px; font-variant-numeric: tabular-nums; }
+.flow-table-preview strong { font-weight: 550; background: var(--color-surface-subtle); }
+.flow-table-preview > span { border-top: 1px solid var(--color-hairline); }

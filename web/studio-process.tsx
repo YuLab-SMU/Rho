@@ -6,7 +6,7 @@ import { withActiveTurn } from '../src/graph-updates.js';
 import { turnsAt } from '../src/replay.js';
 import { chapters, studioMessages, type Chapter } from '../src/studio-chapters.js';
 import { fileStacks } from '../src/shell-layout.js';
-import { studioAt, studioFiles, studioRows, studioPlotRows, studioIds, studioMerge, studioTree, studioWidths, studioLimits, type StudioFile, type StudioPlot } from '../src/studio-layout.js';
+import { studioAt, studioFiles, studioRows, studioCodeRows, studioMaterials, studioPlotRows, studioIds, studioMerge, studioTree, studioWidths, studioLimits, type StudioCell, type StudioFile, type StudioPlot } from '../src/studio-layout.js';
 import { addInto, type LayoutNode, type LayoutTree } from '../src/shell-layout.js';
 import { askedAbout } from '../src/asking.js';
 import { capturable, tablePath, kindOf, type ProjectFiles } from './sources.js';
@@ -23,6 +23,7 @@ import { conversationMarks, markCaption, type EventMark } from '../src/timeline-
 import { useEventMarks } from './timeline-events.js';
 import { useNotebookRecords } from './kernel-turns.js';
 import { replayParts, studioUses } from '../src/studio-replay.js';
+import { MaterialPreview } from './studio-material.js';
 import { StudioReplay } from './studio-replay.js';
 import { useTurns } from './work-turns.js';
 import { processComposition } from './canvas.js';
@@ -38,7 +39,7 @@ const PlotPreview = lazy(() => import('@rho-workspace/plugin-kernel/ui').then(ui
 // The protected resources are the service and this tab: one conversation's newest messages, read
 // again at most this often while it changes, and replayed at most this fast.
 export const processLimits = { turns: 8, readMs: 700, stepMs: 600, minStepMs: 120, messageMs: 2600 };
-const textual = (path: string) => isStudioPanel(path) || /\.(R|r|Rmd|qmd|py|md|markdown|txt|json|sh|sql|js|mjs|ts|ya?ml|toml|tex|log)$/.test(path);
+const textual = (path: string) => isStudioPanel(path) || /\.(r|rmd|qmd|py|md|markdown|txt|json|sh|sql|js|mjs|ts|ya?ml|toml|tex|log)$/i.test(path);
 
 // One conversation's messages, read again when its recorded version moves, no more often than
 // readMs, so a fast stream still lands on screen.
@@ -165,9 +166,10 @@ type WorkspaceProps = Omit<ComponentProps<typeof Workspace>, 'composition' | 'sn
 // parts of the work in a chip above, and its time down the side beside the conversation. What it
 // shows is derived from the conversation's record at the moment chosen; once the person moves
 // something, the arrangement is theirs and is saved.
-export function ProcessStudio({ client, snapshot, files, conversationId, initialView, onWorkspaceView, onPlot, notesText = '', showTimeline = false, at, playing, speed, onAt, onPlaying, onSpeed, stepsTarget, outputsTarget = null, modesTarget = null, agentNow, studioAgents = [], following, workspace }: {
+export function ProcessStudio({ client, snapshot, files, conversationId, initialView, onWorkspaceView, onPlot, onCell, notesText = '', showTimeline = false, at, playing, speed, onAt, onPlaying, onSpeed, stepsTarget, outputsTarget = null, modesTarget = null, agentNow, studioAgents = [], following, workspace }: {
   onWorkspaceView: (workspaceId: string, viewId: string) => void;
   onPlot: (plot: StudioPlot) => void;
+  onCell: (cell: StudioCell) => void;
   client: BrowserClient; snapshot: WorkspaceSnapshot; files: ProjectFiles; conversationId: string; initialView?: string; notesText?: string; showTimeline?: boolean;
   at: number | null; playing: boolean; speed: number; onAt: (at: number | null) => void; onPlaying: (playing: boolean) => void; onSpeed: (speed: number) => void;
   stepsTarget: HTMLElement | null; outputsTarget?: HTMLElement | null; modesTarget?: HTMLElement | null; agentNow: AgentNow | null; studioAgents?: readonly StudioAgentItem[]; following: boolean; workspace: WorkspaceProps;
@@ -180,7 +182,6 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
   const whole = useMemo(() => buildWorkGraph({ turns, files: walk, project: snapshot.project, kindOf, now: Date.now() }), [turns, walk, snapshot.project]);
   const shownTurns = useMemo(() => turnsAt(turns, at), [turns, at]);
   const graph = useMemo(() => at === null ? whole : buildWorkGraph({ turns: shownTurns, files: walk, project: snapshot.project, kindOf, now: at }), [whole, shownTurns, at]);
-  const every = useMemo(() => studioFiles(whole), [whole]), shown = useMemo(() => studioAt(every, at), [every, at]);
   const running = !!active || summary?.state === 'running';
   const [chosen, setChosen] = useState<string | null>(null);
   const saved = snapshot.compositions.find(c => c.compositionId === compositionId) as CompositionSummary | undefined;
@@ -192,7 +193,11 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
     const resource = file.versions.at(-1)?.resource;
     return resource && !untyped.has(resource.id) ? resource : null;
   }, [untyped]);
-  const captureKey = (f: StudioFile) => f.path + '\n' + (f.versions.at(-1)?.resource.version ?? '');
+  const current = useMemo(() => new Map(files.files.map(file => [file.path, file])), [files.files]);
+  const captureKey = useCallback((f: StudioFile) => {
+    const entry = f.access && !f.versions.length ? current.get(f.path) : undefined;
+    return f.path + '\n' + (entry ? entry.modifiedAt + ':' + entry.bytes : f.versions.at(-1)?.resource.version ?? '');
+  }, [current]);
   const [choice, setMode] = useState<'time' | 'tabs' | 'split'>();
   const mode = saved?.rootId && choice !== 'time' ? 'split' : choice ?? 'time';
   const byTime = mode === 'time';
@@ -209,17 +214,28 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
   const { marks: everyMark, problem: eventsProblem } = useEventMarks(client, snapshot, turns);
   const since = whole.turns.length ? Math.min(...whole.turns.map(t => t.start)) : null;
   const marks = useMemo(() => since === null ? [] : conversationMarks(everyMark, conversationId, since), [everyMark, conversationId, since]);
-  const plotCells = useMemo(() => {
+  const cellIds = useMemo(() => {
     const ids = new Set(turns.flatMap(t => t.kernelCells ?? []));
     for (const mark of marks) if (mark.source === 'kernel.events' && mark.lane === conversationId)
       ids.add(mark.key.slice('kernel.events:'.length));
     return ids;
   }, [turns, marks, conversationId]);
-  const showPlots = byTime && !history && plotCells.size > 0 &&
-    snapshot.catalog.operations.some(o => o.method === 'kernel.plot' && o.state === 'available' && o.authorized);
-  const notebook = useNotebookRecords(client, snapshot, history || showPlots);
-  const plotRecords = showPlots ? notebook.cells : null;
-  const plots = useMemo(() => plotRecords ? studioPlotRows(plotRecords, plotCells) : [], [plotRecords, plotCells]);
+  const readCells = !history && at === null && cellIds.size > 0;
+  const notebook = useNotebookRecords(client, snapshot, history || readCells);
+  const linkedCells = useMemo(() => readCells ? notebook.cells.filter(cell => cellIds.has(cell.cellId)) : [],
+    [readCells, notebook.cells, cellIds]);
+  // Keep these files in the same Studio when switching from the timeline
+  // to the full table or editor. Replay only uses its retained evidence.
+  const every = useMemo(() => {
+    const files = studioFiles(whole);
+    return history || at !== null ? files : studioMaterials(files, turns, linkedCells, snapshot.project);
+  }, [whole, history, at, turns, linkedCells, snapshot.project]);
+  const shown = useMemo(() => studioAt(every, at), [every, at]);
+  const canPlot = snapshot.catalog.operations.some(o => o.method === 'kernel.plot' && o.state === 'available' && o.authorized);
+  const outputsByCell = useMemo(() => byTime ? [
+    ...studioCodeRows(linkedCells),
+    ...(canPlot ? studioPlotRows(linkedCells, cellIds) : []),
+  ] : [], [byTime, linkedCells, canPlot, cellIds]);
   // Agent updates and cell finishes can occur between graph marks. Include both
   // in the slider as well as the play sequence, even when no file was written.
   const events = useMemo(() => {
@@ -261,8 +277,8 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
     const open = (id: string, first: number) => !saved?.rootId || ids.has(id) || id === inspect || first > arranged;
     const rows = studioRows(shown.filter(f => (capturable(f.path) || textual(f.path)) && open(viewId(f.path), f.first)), graph,
       open(studioIds.console, firstRun) ? firstRun : Infinity, open(studioIds.session, firstCellShown) ? firstCellShown : Infinity);
-    return plots.length ? [...rows, ...plots].sort((a, b) => a.first - b.first) : rows;
-  }, [byTime, history, shown, graph, firstRun, firstCellShown, saved, inspect, plots]);
+    return outputsByCell.length ? [...rows, ...outputsByCell].sort((a, b) => a.first - b.first) : rows;
+  }, [byTime, history, shown, graph, firstRun, firstCellShown, saved, inspect, outputsByCell]);
   const pause = useCallback(() => {
     if (following) workspace.onPersonMoved?.();
     if (playing) onPlaying(false);
@@ -291,8 +307,9 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
     setJump({ id, part, layoutVersion: saved?.version });
   }, [pause, saved?.version]);
   const openInStudio = (id: string) => {
-    const plot = plots.find(row => row.key === id)?.plot;
-    if (plot) { pause(); onPlot(plot); return; }
+    const item = outputsByCell.find(row => row.key === id);
+    if (item?.plot) { pause(); onPlot(item.plot); return; }
+    if (item?.cell) { pause(); onCell(item.cell); return; }
     pick(id);
     setMode('split');
   };
@@ -339,7 +356,7 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
           .then(r => setCaptured(m => ({ ...m, [key]: { id: r.id, version: r.version } })), () => setCaptured(m => ({ ...m, [key]: null })));
       }
     }
-  }, [candidates, at, client, projectId, kept]);
+  }, [candidates, at, client, projectId, kept, captureKey]);
 
   const component = (id: string) => snapshot.catalog.components.find(c => c.id === id);
   // The stage's own width decides whether the work's views have room for two columns.
@@ -374,7 +391,7 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
       if (!allRows.length) return null;
       // One logical group reuses the workspace's existing editor, undo and
       // resource owners. The time projection is never saved as an arrangement.
-      const members = flow.rows.flatMap(row => row.file ? node(row.file) ?? [] : []);
+      const members = flow.rows.flatMap(row => row.file && !row.file.access ? node(row.file) ?? [] : []);
       // Filtering only hides these panes. Keep the input owners and their unsent drafts.
       if (commands && allRows.some(row => row.key === commands.id)) members.push(commands);
       if (session && allRows.some(row => row.key === session.id)) members.push(session);
@@ -390,7 +407,7 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
       return n ? [{ role: file.role, node: n, figure: n.component === 'rho.media' }] : [];
     });
     return studioTree(views, commands, session, tabs ? 'tabs' : form);
-  }, [byTime, allRows, flow.rows, candidates, docs, captured, at, firstRun, firstCellShown, snapshot.catalog, form, tabs, kept, shown, shownOutputs, singleOutput]);
+  }, [byTime, allRows, flow.rows, candidates, docs, captured, at, firstRun, firstCellShown, snapshot.catalog, form, tabs, kept, captureKey, shown, shownOutputs, singleOutput]);
   useLayoutEffect(() => {
     const paths = singleOutput ? shown.filter(f => (f.role === 'result' || f.role === 'report') &&
       derived?.nodes.some(n => n.id === viewId(f.path))).map(f => f.path) : [];
@@ -508,6 +525,8 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
     busy: workingNow && targeted && live?.latest?.outcome === 'requested' ? followId : undefined,
     ...flow, messages: visibleMessages, following: following || at !== null, available: views, pick, pause,
     openInStudio, newest, from, to,
+    previewFile: file => <MaterialPreview key={file.path} client={client} snapshot={snapshot} file={file}
+      documentId={docs[file.path]} resource={kept(file) ?? captured[captureKey(file)]} loading={opening(file)}/>,
     previewPlot: plot => <Suspense fallback={<span>Reading the plot…</span>}>
       <PlotPreview client={client} projectId={projectId} cellId={plot.cellId} plot={plot.plot} label={plot.label}/>
     </Suspense>,
@@ -515,7 +534,6 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
       return opening(file) ? 'Opening…' : at === null ? 'This file could not be opened. Check Files.' : 'No view was kept at this point in the replay.';
     },
   } : undefined;
-  const current = useMemo(() => new Map(files.files.map(file => [file.path, file])), [files.files]);
   const stacks = useMemo(() => {
     if (byTime || saved?.rootId) return;
     const result = new Map<string, StudioFile[]>();
@@ -575,9 +593,9 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
           {modeSwitch}
         </div></div>}
         {byTime && !history && <TimeControls time={time} earlier={earlierControl}>{windowPicker}</TimeControls>}
-        {showPlots && notebook.problem && <p className="inline-error" role="status">{notebook.problem}</p>}
-        {showPlots && notebook.omitted > 0 && [...plotCells].some(id => !notebook.cells.some(c => c.cellId === id)) &&
-          <p className="inline-error" role="status">Earlier plots may be missing. Only the latest {notebook.cells.length} Notebook cells were read.</p>}
+        {readCells && notebook.problem && <p className="inline-error" role="status">{notebook.problem}</p>}
+        {readCells && notebook.omitted > 0 && [...cellIds].some(id => !notebook.cells.some(c => c.cellId === id)) &&
+          <p className="inline-error" role="status">Earlier code, files or plots may be missing. Only the latest {notebook.cells.length} Notebook cells were read.</p>}
         {missing && !loading && <p role="status" className="inline-error">The requested file is no longer listed in this conversation. Choose another output or check Files.</p>}
         {unavailable && <p role="status" className="inline-error">{requested.title} {at === null ? 'is unavailable in this layout. Check Files or reopen a closed view.' : 'has no available view at this point in the replay.'}</p>}
         {problem && <p className="inline-error" role="alert">{problem}</p>}

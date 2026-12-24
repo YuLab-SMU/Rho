@@ -12,6 +12,7 @@ import { tablePath } from './sources.js';
 import { isStudioPanel, SelectedItems } from './studio-panel.js';
 import { clock } from './timeline-kinds.js';
 import { Slot, type TabRender } from './shell/regions.js';
+import { CellPreview } from './studio-material.js';
 import './studio-flow.css';
 
 // Ordinary panes keep their real view ids, including two views of one file.
@@ -34,6 +35,7 @@ export interface Flow {
   to?: number;
   openInStudio?: (id: string) => void;
   previewPlot?: (plot: StudioPlot) => ReactNode;
+  previewFile?: (file: StudioFile) => ReactNode;
   jump?: { id: string };
   available: Set<string>;
   status: (file: StudioFile) => string;
@@ -177,11 +179,13 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
   const count = row.files.length, stack = count > 1;
   const index = row.file ? row.files.indexOf(row.file) : 0;
   const panel = !!row.file && isStudioPanel(row.file.path);
-  const uses = row.file || row.plot ? undefined : row.id === studioIds.console ? flow.activity.command : flow.activity.cell;
+  const uses = row.file || row.plot || row.cell ? undefined : row.id === studioIds.console ? flow.activity.command : flow.activity.cell;
   const brief = row.folded && uses?.length ? visitSummary(uses) : undefined;
   const opening = row.near && !row.folded && !ready && row.file && flow.opening(row.file);
   const busy = opening || flow.busy === row.id || (flow.working && uses?.some(u => u.status === 'running'));
-  const title = row.plot?.label ?? row.file?.title ?? (row.id === studioIds.console ? 'Commands' : 'Notebook');
+  const title = row.cell ? (row.cell.language === 'python' ? 'Python' : 'R') + ' · Cell ' + row.cell.number
+    : row.plot?.label ?? row.file?.title ?? (row.id === studioIds.console ? 'Commands' : 'Notebook');
+  const material = row.cell ? 'cell' : row.file?.access ? tablePath(row.file.path) ? 'table' : 'script' : null;
   const pick = (file: Sheet) => {
     if (list) button.current?.focus({ preventScroll: true });
     setList(false);
@@ -196,7 +200,10 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
         <button className="flow-title" aria-expanded={!row.folded} aria-controls={base}
           title={row.file?.path ?? title} onClick={() => { setList(false); flow.fold(row.key); }}>
           <Icon name="chevron" size={13} />
-          <span id={base + '-name'}>{row.plot ? <><Icon name="chart" size={15}/><span className="flow-plot-label">{title}</span></> : ready ? render.title(row.id) : title}</span>
+          <span id={base + '-name'}>{row.plot || material ? <>
+            <Icon name={row.plot ? 'chart' : material === 'table' ? 'table' : 'code'} size={15}/>
+            <span className="flow-plot-label">{title}</span>
+          </> : ready ? render.title(row.id) : title}</span>
         </button>
         {brief && <VisitCounts totals={brief.totals} open={false} />}
         {panel && <span className="flow-interactive"><Icon name="layout" size={13}/>Interactive</span>}
@@ -222,7 +229,13 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
         {row.files.map(file => <button key={sheetId(file)} title={file.path} aria-pressed={file === row.file}
           onClick={() => pick(file)}>{file.title}</button>)}
       </div>}
-      {row.plot ? <div className="flow-plot" id={base} hidden={row.folded}>
+      {material ? <div className="flow-material" id={base} hidden={row.folded}>
+        <button type="button" title="Open in Studio" aria-label={'Open ' + material + ' in Studio · ' + (row.file?.path ?? title)}
+          onClick={() => flow.openInStudio?.(row.id)}>
+          {!row.folded && (row.cell ? <CellPreview cell={row.cell}/>
+            : row.near && row.file ? flow.previewFile?.(row.file) : <span className="flow-status">Reading preview…</span>)}
+        </button>
+      </div> : row.plot ? <div className="flow-plot" id={base} hidden={row.folded}>
         <button type="button" title="Open plot in Studio" aria-label={'Open plot in Studio · ' + title}
           onClick={() => flow.openInStudio?.(row.id)}
           style={{ aspectRatio: row.plot.width && row.plot.height ? row.plot.width + '/' + row.plot.height : '4/3' }}>

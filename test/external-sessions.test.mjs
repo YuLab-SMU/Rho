@@ -10,6 +10,86 @@ import { BrowserClient } from '../dist/browser.js';
 import { CheckedClient } from './checked-client.mjs';
 import { observeDshSession } from '@rho-workspace/plugin-agent/dsh-session';
 
+test('WorkBuddy previews the input, script, observed table and original cell in Studio', async t => {
+  const python = process.env.RHO_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
+  if (spawnSync(python, ['--version']).status !== 0) return t.skip('Needs Python');
+  const { launchCaptureBrowser } = await import('../dist/capture/browser.js');
+  const launched = await launchCaptureBrowser().catch(() => null);
+  if (!launched) return t.skip('No local Chromium/Chrome binary available');
+  const dir = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-buddy-files-')));
+  const previous = process.env.WORKBUDDY_HOME;
+  process.env.WORKBUDDY_HOME = path.join(dir, 'buddy');
+  let service;
+  try {
+    const root = path.join(dir, 'projects');
+    await fs.mkdir(path.join(root, 'one'), { recursive: true });
+    service = await new RhoService({ root, stateDir: path.join(dir, 'state'), python, coreBinary: '/missing', rscript: '/missing' }).start();
+    const admin = new CheckedClient({ url: service.url, token: service.adminToken }), person = new BrowserClient({ url: service.url });
+    const project = await admin.call('project.open', { path: 'one' }), projectId = project.id;
+    await fs.writeFile(path.join(project.root, 'clinical.csv'), 'id,age\nA,51\nB,72\n');
+    await fs.writeFile(path.join(project.root, 'analysis.py'), '# Group ages\nprint(42)\n');
+    const grant = path.join(dir, 'agent.json');
+    await service.agentConnection(projectId, 'workbuddy', grant, undefined, undefined, 'layered-business');
+    const agent = new CheckedClient(JSON.parse(await fs.readFile(grant, 'utf8')));
+    const sessionId = '10111213-abcd-4567-abcd-000000000003';
+    const rows = [], add = row => rows.push(JSON.stringify({ cwd: project.root, sessionId, timestamp: Date.now(), ...row }));
+    const call = (name, callId, args, output) => {
+      add({ type: 'function_call', name, callId, arguments: args });
+      add({ type: 'function_call_result', callId, status: 'completed', output });
+    };
+    add({ type: 'message', id: 'u', role: 'user', timestamp: Date.now() - 5000, content: [{ type: 'input_text', text: '<user_query>分组</user_query>' }] });
+    call('Read', 'r', { file_path: path.join(project.root, 'clinical.csv') }, 'private');
+    call('Write', 'w', { file_path: 'analysis.py', content: 'private' });
+    call('Edit', 'e', { file_path: 'analysis.py', new_string: 'private' });
+    const run = (changeId, code, extra) => agent.call('kernel.run', { projectId, changeId, language: 'python', waitMs: 15000, code, ...extra });
+    const { cell } = await run('count', 'with open("clinical.csv") as f: n = len(f.readlines()) - 1\nwith open("counts.csv", "w") as f: f.write("band,total\\nall,%d\\n" % n)\nprint("Rows", n)');
+    assert.equal(cell.state, 'done');
+    call('Bash', 'rho', { command: 'rho tool kernel_run - --as workbuddy' },
+      { type: 'text', text: 'Stdout: ' + JSON.stringify({ apiVersion: '2.0', ok: true, value: { cellId: cell.cellId, language: cell.language } }) });
+    add({ type: 'acp-terminal-state', stopReason: 'end_turn' });
+    const bucket = path.join(process.env.WORKBUDDY_HOME, 'projects', project.root.replace(/^[/\\]+/, '').replace(/[^\p{L}\p{N}_-]/gu, '-'));
+    await fs.mkdir(bucket, { recursive: true });
+    await fs.writeFile(path.join(bucket, sessionId + '.jsonl'), rows.join('\n') + '\n');
+    const replacement = await run('other', 'with open("unrelated.csv", "w") as f: f.write("id\\n1\\n")', { replaces: cell.cellId });
+    assert.equal(replacement.cell.state, 'done');
+    const [s] = (await person.call('agent.sessions.list', { projectId })).sessions;
+    const page = await launched.browser.newPage({ viewport: { width: 697, height: 820 }, reducedMotion: 'reduce' });
+    page.setDefaultTimeout(8000);
+    await page.goto(service.url + '/#project=' + projectId + '&page=studio&panel=none&conversation=' + s.id);
+    const flow = page.locator('.studio-flow'), preview = path => flow.locator('[data-row="' + path + '"] .flow-material button');
+    await preview('clinical.csv').getByText('2 rows · 2 cols').waitFor();
+    await preview('clinical.csv').click();
+    await page.locator('.ag-row').filter({ hasText: '72' }).first().waitFor();
+    const back = () => page.getByRole('button', { name: 'By time', exact: true }).click();
+    await back();
+    await preview('analysis.py').scrollIntoViewIfNeeded();
+    await preview('analysis.py').getByText('# Group ages').waitFor();
+    await preview('analysis.py').press('Enter');
+    await page.getByRole('tab', { name: /analysis.py/, selected: true }).waitFor();
+    await back();
+    await preview('counts.csv').scrollIntoViewIfNeeded();
+    await preview('counts.csv').getByText('all', { exact: true }).waitFor();
+    assert.equal(await preview('counts.csv').locator('.flow-table-preview').count(), 1);
+    assert.equal(await flow.locator('.flow-material').count(), 4);
+    assert.doesNotMatch(await flow.innerText(), /private|unrelated/);
+    await preview('counts.csv').click();
+    await page.locator('.ag-row').filter({ hasText: 'all' }).first().waitFor();
+    await back();
+    await page.getByRole('button', { name: 'Oldest first' }).click();
+    const code = flow.getByRole('button', { name: /^Open cell in Studio/ });
+    await code.getByText('Rows 2').waitFor();
+    await code.click();
+    await page.locator('.nb-cell#cell-' + cell.cellId).filter({ hasText: 'Rows 2' }).waitFor();
+    assert.deepEqual((await person.call('kernel.read', { projectId })).cells.map(c => c.cellId), [cell.cellId, replacement.cell.cellId]);
+  } finally {
+    if (previous === undefined) delete process.env.WORKBUDDY_HOME;
+    else process.env.WORKBUDDY_HOME = previous;
+    await launched.browser.close();
+    await service?.close({ stopSessions: true });
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('By time opens the exact WorkBuddy plot even after newer plots in the shared Notebook', async t => {
   const python = process.env.RHO_PYTHON || (process.platform === 'win32' ? 'python' : 'python3');
   if (spawnSync(python, ['-c', 'import matplotlib']).status !== 0) return t.skip('Needs matplotlib');

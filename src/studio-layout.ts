@@ -1,5 +1,6 @@
 import { answerBoard, boardLimits } from './answer-board.js';
-import type { GraphNode, WorkGraph } from './work-graph.js';
+import { projectPath, type GraphNode, type GraphTurn, type PathScope, type WorkGraph } from './work-graph.js';
+import { isIgnoredProjectPath } from './project-ignore.js';
 import type { LayoutNode, LayoutTree } from './shell-layout.js';
 import { projectNotesPath } from './project-notes.js';
 import type { RhoOutput } from './contracts/contract.generated.js';
@@ -15,6 +16,7 @@ export type StudioRole = 'input' | 'code' | 'result' | 'report';
 export interface StudioVersion { resource: { id: string; version: string }; at: number }
 export interface StudioFile {
   path: string; title: string; role: StudioRole; category: string | null;
+  access?: 'Read' | 'Written' | 'Edited';
   // Whether an answer led with it, when the work first had the file, and every version it
   // kept, oldest first.
   lead: boolean; first: number; versions: StudioVersion[];
@@ -85,7 +87,55 @@ export function studioAt(files: StudioFile[], at: number | null): StudioFile[] {
 export interface StudioPlot {
   cellId: string; plot: number; notebook: string | null; label: string; width?: number; height?: number;
 }
-export interface StudioRow { key: string; first: number; files: StudioFile[]; suffix: string; plot?: StudioPlot }
+export type StudioCell = RhoOutput<'kernel.read'>['cells'][number];
+export interface StudioRow { key: string; first: number; files: StudioFile[]; suffix: string; plot?: StudioPlot; cell?: StudioCell }
+
+// The paths a tool actually addressed and the files the interpreter observed
+// are separate from filenames mentioned in prose, shell text or source code.
+// A path already on the board keeps its versions and has just one window.
+export function studioMaterials(files: StudioFile[], turns: GraphTurn[], cells: StudioCell[], project: PathScope): StudioFile[] {
+  const found = new Map(files.map(file => [file.path, file]));
+  function add(raw: string, at: string, access: NonNullable<StudioFile['access']>) {
+    const path = projectPath(raw, project), first = Date.parse(at);
+    if (!path || isIgnoredProjectPath(path) || path.split('/').some(part => part.startsWith('.')) || !Number.isFinite(first)) return;
+    const table = /\.(csv|tsv|tab)$/i.test(path);
+    if (!table && !/\.(r|py|rmd|qmd|sql|sh|js|mjs|ts)$/i.test(path)) return;
+    const old = found.get(path);
+    const action = old?.access === 'Written' ? 'Written' : access === 'Read' ? old?.access ?? access : access;
+    const output = action !== 'Read' || old?.role === 'result';
+    found.set(path, {
+      title: path.split('/').at(-1)!, lead: false, versions: [], category: table ? output ? 'results' : 'data' : 'code',
+      ...old, path, role: table ? output ? 'result' : 'input' : 'code', access: action,
+      first: Math.min(first, old?.first ?? Infinity),
+    });
+  }
+  for (const { turn, external } of turns) {
+    if (!external || turn.by !== 'workbuddy') continue;
+    for (const step of turn.steps ?? []) {
+      if (step.kind !== 'tool' || step.outcome !== 'returned' || step.failed || !step.detail) continue;
+      if (step.tool === 'Read') add(step.detail, step.at, 'Read');
+      if (step.tool === 'Write') add(step.detail, step.at, 'Written');
+      if (step.tool === 'Edit') add(step.detail, step.at, 'Edited');
+    }
+  }
+  for (const cell of cells) {
+    if (cell.placeId) continue;
+    const start = cell.startedAt ?? cell.queuedAt, end = cell.endedAt ?? start;
+    for (const file of cell.observedFiles ?? []) {
+      if (file.how === 'read') add(file.path, start, 'Read');
+      if (file.how === 'wrote') add(file.path, end, 'Written');
+    }
+  }
+  return [...found.values()];
+}
+
+export function studioCodeRows(cells: StudioCell[]): StudioRow[] {
+  return cells.flatMap(cell => {
+    const first = Date.parse(cell.startedAt ?? cell.queuedAt);
+    if (!Number.isFinite(first) || !cell.code.trim()) return [];
+    return [{ key: 'code:' + cell.cellId, first, files: [], suffix: '', cell }];
+  });
+}
 
 // Only a cell explicitly linked to this conversation can supply a plot.
 // An unrelated cell can have the same author, title and time.
