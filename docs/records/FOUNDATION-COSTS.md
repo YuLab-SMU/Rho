@@ -1,5 +1,42 @@
 # Project access and the cost of observation
 
+## Idle WAL checkpoints, daily backups and shell modules
+
+On December 24 we closed the remaining items from the
+[foundation upgrade review](https://github.com/YuLab-SMU/Rho/pull/121).
+An open [record store](../../src/storage/store.ts) now runs a passive
+idle checkpoint after writes pause (`idleCheckpointMs`, default 15 s)
+and checks daily UTC date rollover (`backupCheckMs`, default 1 h) to
+write verified `VACUUM INTO` backups and trim copies beyond `backupDays`
+(7) without restarting the service. Passive folding preserves the live
+WAL and `.open` crash-reopen invariant, retries when a reader pins an
+older snapshot and clears the delay warning once the reader releases it.
+Physical disk-controller power loss and live file-by-file cloud
+synchronization over an active database remain outside software safety
+guarantees.
+
+We also separated [web/main.tsx](../../web/main.tsx) (1,781 to 981 lines)
+by state owner into eight sibling shell modules (`shell-collab.ts`,
+`shell-capture.tsx`, `shell-project-remove.tsx`, `shell-commands.ts`,
+`shell-chrome.tsx`, `shell-studio-bars.tsx`, `shell-workspace-actions.ts`
+and `shell-observation.ts`) without changing DOM roles or test assertions.
+`npm run build`, `check:contracts` and `check:pack` passed (`entry`
+433.8 KiB, `initial` 707.2 KiB, `gzip` 236.2 KiB). Focused storage,
+browser, contract, grant and capture checks passed 131 tests with zero
+failures, including the new idle-checkpoint and multi-day backup cases in
+[record-store.test.mjs](../../test/record-store.test.mjs). `check:costs`
+measured 39 requests / 423,016 bytes for 60 reads (zero request-thread
+syncs), 10 ms longest document reads during a 2,184 ms cold graph, 6 ms
+maximum table gap, 70,272 and 200,521 browser bytes (482,112 and 527,176
+WAL bytes) for short and long conversations, and 34,627 to 44,231 mean
+WAL bytes per cell across 490 Python cells; `storage-costs.mjs` measured
+574,336 and 576,432 WAL bytes for the short and long conversations and
+39,397 to 45,599 WAL bytes per cell across 10 blocks. A headless Chrome
+check on a disposable copy verified Overview, the command palette,
+Connection & access, Studio, `Settings & tools`, mobile `390 × 844`
+drawer navigation and project remove/undo with zero page, console or
+HTTP errors and zero horizontal overflow.
+
 ## Running the screen check from source
 
 On December 23 the shell returned 126 for `rho-screen-check --help`.

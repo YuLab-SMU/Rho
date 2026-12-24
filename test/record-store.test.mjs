@@ -184,3 +184,78 @@ test('the record byte budget evicts older rows, bypasses oversized values and re
   assert.equal(store.cache.size, 0);
   assert.equal(store.used, 0);
 });
+
+test('idle WAL checkpoint folds commits into the main database, waits out pinned readers, and preserves crash reopen', async t => {
+  const { open, root, file } = await fixture(t, { idleCheckpointMs: 80, backupCheckMs: 60_000 });
+  const store = await open({ create: true });
+  const owner = store.owner('rho');
+  assert.equal((await owner.commit(batch)).state, 'committed');
+  const waitFor = async (check, label) => {
+    for (let i = 0; i < 60; i++) {
+      if (await check()) return;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.fail('Timed out waiting for ' + label);
+  };
+  const standaloneCount = async tag => {
+    const copy = path.join(root, `standalone-${tag}.sqlite`);
+    await fs.copyFile(file, copy);
+    try {
+      const view = reader(copy, 4);
+      try { return view.prepare('SELECT COUNT(*) n FROM record').get().n; }
+      finally { view.close(); }
+    } catch {
+      return null;
+    } finally { await fs.rm(copy, { force: true }); }
+  };
+  assert.equal(await standaloneCount('before'), null);
+  await waitFor(async () => (await standaloneCount('first')) === 2, 'idle checkpoint to fold first commit');
+  assert.ok((await fs.stat(file + '-wal')).size > 0);
+  const pinned = reader(file, 4);
+  try {
+    pinned.exec('BEGIN');
+    assert.equal(pinned.prepare('SELECT COUNT(*) n FROM record').get().n, 2);
+    assert.equal((await owner.commit({ changes: [row('c', { text: 'held' })] })).state, 'committed');
+    await waitFor(() => store.warning === 'A reader is delaying WAL checkpoint.', 'pinned reader warning');
+    assert.equal(await standaloneCount('held'), 2);
+    pinned.exec('ROLLBACK');
+  } finally { pinned.close(); }
+  await waitFor(async () => store.warning === undefined && (await standaloneCount('released')) === 3, 'idle checkpoint retry after reader release');
+  // Simulate an abrupt process stop after idle checkpoint (leaving .open behind): reopen must still succeed.
+  await store.worker.terminate();
+  const reopened = await open();
+  assert.equal(reopened.owner('rho').read('note', 'c').body.text, 'held');
+  assert.deepEqual(reopened.receipt('rho', 'once').result, { ok: true });
+});
+
+test('a continuously open store creates daily backups as UTC days advance and trims old copies', async t => {
+  let day = '2026-12-20';
+  const { open, file } = await fixture(t, { idleCheckpointMs: 30, backupCheckMs: 40, backupDays: 2 });
+  const store = await open({ create: true, today: () => day });
+  const owner = store.owner('rho');
+  const dir = path.dirname(file);
+  const backups = async () => (await fs.readdir(dir)).filter(name => /^backup-\d{4}-\d{2}-\d{2}\.sqlite$/.test(name)).sort();
+  const waitBackups = async expected => {
+    for (let i = 0; i < 60; i++) {
+      const list = await backups();
+      if (JSON.stringify(list) === JSON.stringify(expected)) return;
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+    assert.deepEqual(await backups(), expected);
+  };
+  assert.equal((await owner.commit({ changes: [row('d1', 1)] })).state, 'committed');
+  await waitBackups(['backup-2026-12-20.sqlite']);
+  day = '2026-12-21';
+  assert.equal((await owner.commit({ changes: [row('d2', 2)] })).state, 'committed');
+  await waitBackups(['backup-2026-12-20.sqlite', 'backup-2026-12-21.sqlite']);
+  day = '2026-12-22';
+  // No new write on day 3: no redundant backup should be created.
+  await new Promise(resolve => setTimeout(resolve, 120));
+  assert.deepEqual(await backups(), ['backup-2026-12-20.sqlite', 'backup-2026-12-21.sqlite']);
+  assert.equal((await owner.commit({ changes: [row('d3', 3)] })).state, 'committed');
+  await waitBackups(['backup-2026-12-21.sqlite', 'backup-2026-12-22.sqlite']);
+  const newest = reader(path.join(dir, 'backup-2026-12-22.sqlite'), 4);
+  try {
+    assert.equal(newest.prepare('SELECT COUNT(*) n FROM record').get().n, 3);
+  } finally { newest.close(); }
+});

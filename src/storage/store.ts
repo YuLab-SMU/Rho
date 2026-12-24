@@ -10,9 +10,10 @@ import { reader, requireWal, recovery, storeLimits, type StoreLimits, type Write
 type Pending = { resolve: (value: any) => void; reject: (reason: Error) => void };
 type Options = {
   file: string; format: number; nonce: string; create?: boolean; identity?: string; limits?: Partial<StoreLimits>;
-  stopAt?: string; onCommit?: (cursor: number) => void;
+  stopAt?: string; onCommit?: (cursor: number) => void; today?: () => string;
 };
 const unknown = () => new Fault('unknown', 'The writer stopped. Reopen records and check the original receipt before deciding how to continue.');
+const readerDelayWarning = 'A reader is delaying WAL checkpoint.';
 export class ProjectStore {
   private db!: DatabaseSync;
   private worker!: Worker;
@@ -22,11 +23,19 @@ export class ProjectStore {
   private cache = new Map<string, { row: StoredRecord; bytes: number }>();
   private used = 0;
   private readonly limits;
+  private readonly today;
   private dirty: string;
+  private idleTimer?: ReturnType<typeof setTimeout>;
+  private backupTimer?: ReturnType<typeof setInterval>;
+  private idleRunning = false;
+  private backupRunning = false;
+  private backupDay?: string;
+  private backupVersion = 0;
   warning?: string;
   get format() { return this.options.format; }
   private constructor(private options: Options) {
     this.limits = { ...storeLimits, ...options.limits };
+    this.today = options.today ?? (() => new Date().toISOString().slice(0, 10));
     this.dirty = options.file + '.open';
     for (const [name, value] of Object.entries(this.limits))
       requireThat(Number.isSafeInteger(value) && value > 0, 'invalid', 'Invalid storage limit.', { limit: name });
@@ -72,6 +81,7 @@ export class ProjectStore {
       await new Promise<void>((resolve, reject) => {
         const fail = () => {
           this.closed = true;
+          this.stopTimers();
           reject(new Fault('storage', recovery));
           for (const promise of this.pending.values()) promise.reject(unknown());
           this.pending.clear();
@@ -90,6 +100,7 @@ export class ProjectStore {
           } else {
             request.resolve(message.value);
             if (message.value?.state === 'committed') {
+              this.scheduleIdleCheckpoint();
               try { this.options.onCommit?.(message.value.cursor); }
               catch { this.warning = 'Notification failed after commit. Refresh the snapshot.'; }
             }
@@ -98,7 +109,55 @@ export class ProjectStore {
       });
       this.db = reader(file, format, this.options.identity);
       await fs.writeFile(this.dirty, nonce, { mode: 0o600 });
-    } catch (e) { this.db?.close(); await worker.terminate(); throw e; }
+      this.backupTimer = setInterval(() => { void this.maybeAutoBackup(); }, this.limits.backupCheckMs);
+      this.backupTimer.unref();
+    } catch (e) { this.stopTimers(); this.db?.close(); await worker.terminate(); throw e; }
+  }
+  private stopTimers() {
+    if (this.idleTimer) { clearTimeout(this.idleTimer); this.idleTimer = undefined; }
+    if (this.backupTimer) { clearInterval(this.backupTimer); this.backupTimer = undefined; }
+  }
+  private scheduleIdleCheckpoint() {
+    if (this.closed || !this.worker) return;
+    if (this.idleTimer) clearTimeout(this.idleTimer);
+    this.idleTimer = setTimeout(() => {
+      this.idleTimer = undefined;
+      void this.runIdleCheckpoint();
+    }, this.limits.idleCheckpointMs);
+    this.idleTimer.unref();
+  }
+  private async runIdleCheckpoint() {
+    if (this.closed || !this.worker || this.idleRunning || this.pending.size) return;
+    this.idleRunning = true;
+    let complete = true;
+    try {
+      const result = await this.run<{ complete: boolean }>({ op: 'idle-checkpoint' });
+      complete = result.complete;
+      if (complete && this.warning === readerDelayWarning) this.warning = undefined;
+    } catch {
+      return;
+    } finally {
+      this.idleRunning = false;
+    }
+    if (this.closed) return;
+    if (!complete) this.scheduleIdleCheckpoint();
+    else void this.maybeAutoBackup();
+  }
+  private async maybeAutoBackup() {
+    if (this.closed || !this.worker || !this.db?.isOpen || this.backupRunning || this.pending.size) return;
+    const day = this.today();
+    if (day === this.backupDay) return;
+    let version: number;
+    try { version = this.revision().version; } catch { return; }
+    if (version <= this.backupVersion) return;
+    this.backupRunning = true;
+    try {
+      await this.backup(day);
+    } catch {
+      this.warning = 'Automatic daily backup failed. Run rho storage backup after stopping the service.';
+    } finally {
+      this.backupRunning = false;
+    }
   }
   private async run<T>(job: WriterJob): Promise<T> {
     requireThat(this.worker, 'scope', 'The record view is read-only.');
@@ -211,9 +270,17 @@ export class ProjectStore {
   seed(cursor: number, events: unknown[], activity: number) {
     return this.run<void>({ op: 'seed', cursor, events, activity });
   }
-  backup() { return this.run<string>({ op: 'backup' }); }
+  async backup(day?: string) {
+    const target = day ?? this.today();
+    const version = this.revision().version;
+    const name = await this.run<string>({ op: 'backup', day: target });
+    this.backupDay = target;
+    this.backupVersion = Math.max(this.backupVersion, version);
+    return name;
+  }
   checkpoint() { return this.run<void>({ op: 'checkpoint' }); }
   async close() {
+    this.stopTimers();
     if (this.db?.isOpen) this.db.close();
     this.cache.clear();
     this.used = 0;

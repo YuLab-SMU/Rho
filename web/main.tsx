@@ -4,47 +4,49 @@ import './themes.css';
 import './plugins.css';
 import './access.css';
 import { lazy, useState, useMemo, useEffect, useRef, useCallback, Suspense } from 'react';
-import { initTheme, useTheme, themeModes, themePresets } from './theme.js';
-import { AnchoredPopover, RollingNumber, springs, easings, ActionButton, HoldButton } from './ui/index.js';
-import { type BrowserConnection, BrowserClient, type BrowserProcessReport, type ProjectSummary, type WorkspaceSnapshot, BrowserApiError } from '../src/browser.js';
-import { localConnection, type Phase, type Place, parseAddress, accessEnded, humanError, projectKey, address, type HashAddress, sessionKey, clock, until, validHashPages, restoreSession } from './shell-address.js';
+import { initTheme, useTheme } from './theme.js';
+import { AnchoredPopover, easings, ActionButton } from './ui/index.js';
+import { type BrowserConnection, BrowserClient, type BrowserProcessReport, type ProjectSummary, type WorkspaceSnapshot } from '../src/browser.js';
+import { localConnection, type Phase, type Place, accessEnded, humanError, projectKey, address, type HashAddress, sessionKey, clock, validHashPages, restoreSession } from './shell-address.js';
 import { type TextRequest, TableText } from './table-text.js';
 import { type PanelDraft, PanelContext } from './studio-panel.js';
 import type { FigureAsk, FigureTableDataset } from '@rho-workspace/plugin-figures/ui';
 import { type AgentTab, storedAgentTab, storeAgentTab } from './agent-tab.js';
-import { type FilePlacement, defaultWorkspace, processComposition, processConversation, type ResourceTarget, type ServerFileTarget, openInWorkspace, openExtensionInWorkspace, subscribeCustomNames, compositionName, customConversationTitle, fileKey, renameComposition, renameConversationTitle } from './canvas.js';
-import { type Section, type SourceRow, sourceLabels, type PlaceRow, fileIcon, ProjectNavigation } from './project.js';
+import { type FilePlacement, defaultWorkspace, processComposition, processConversation, subscribeCustomNames, compositionName, customConversationTitle } from './canvas.js';
+import { type Section, type SourceRow, sourceLabels, type PlaceRow, fileIcon } from './project.js';
 import { usePageNavigation, useShellWindows } from './shell-windows.js';
 import type { RoutedAction } from './window-coordinator.js';
 import type { CommandGroup, Command } from './commands.js';
-import { type Prepared, askCell, askPlot, showNotebook as selectNotebook, savedForm, useLiveValues, saveForm } from '@rho-workspace/plugin-kernel/ui-light';
-import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
+import { type Prepared, askCell, savedForm, useLiveValues, saveForm } from '@rho-workspace/plugin-kernel/ui-light';
 import { refreshKey } from '../src/observation.js';
 import { projectName as name, Home } from './home.js';
-import { isImeComposing, useImeGuard, shortcut, isDocumentImeCancelBlocked } from './platform.js';
+import { isDocumentImeCancelBlocked } from './platform.js';
 import { studioViewId } from './process-context.js';
-import { type Language, addProjectNotebook, addNewNotebook, notebookNames, type Tool, toolOn, addTool, canExplore, createWorkspace, addNotebook, addNewTerminal, type SessionView, addSessionView, sessionTitles, scriptLanguage, scriptPrepared, loadTable, addObject, addFigureTable, notebookOn, sessionViewOn } from './explore.js';
-import { type SourceItem, tablePath, useProjectFiles, sourceRowOrder, sourceItems } from './sources.js';
-import { setPendingExtensionSource } from './extensions.js';
-import type { InstalledExtension } from '../src/extensions.js';
+import { type Language, addProjectNotebook, addNewNotebook, notebookNames, toolOn, canExplore, notebookOn, sessionViewOn } from './explore.js';
+import { type SourceItem, useProjectFiles, sourceRowOrder, sourceItems } from './sources.js';
 import { workSessions, workAgent } from '../src/external-work.js';
 import { useExternalConversations, ExternalConversationsContext } from './external-conversations.js';
 import { useServerSources, type StudioTools, StudioToolsContext } from './studio-tools-context.js';
 import { useAgentSessionsNow } from './agent-now.js';
-import { useConnectSummary, ExternalAgentsSection, ConnectTrigger } from './connection-status.js';
-import { type RunningSessionNow, buildStudioAgents, collectLiveSubLoci, resolveWorkspacePresences } from '../src/studio-agents.js';
-import { type IntentPreviewItem, type StudioCollabValue, StudioCollabContext } from './studio-collab.js';
+import { useConnectSummary } from './connection-status.js';
+import { StudioCollabContext } from './studio-collab.js';
 import { projectNotesPath } from '../src/project-notes.js';
 import { useProjectNotes } from './use-project-notes.js';
 import { pluginPresentation } from '../src/plugin-presentation.js';
 import { type IconName, Icon } from './icons.js';
-import { pathIcon } from './agent-work.js';
 import { shellServices, ShellContext } from './shell-services.js';
-import { staleTable, comparisonSource, requestTableCompare } from './table-compare-link.js';
-import { listedProjects, useProjectStates, ProjectSwitcher, ProjectList } from './project-list.js';
+import { listedProjects, useProjectStates, ProjectSwitcher } from './project-list.js';
 import { boundResource } from './executions.js';
 import type { UiLocation } from '../src/ui-context.js';
 import { Loading, StudioEmpty, SidePanel, Overlay } from './shell-layout.js';
+import { useStudioCollab } from './shell-collab.js';
+import { useCaptureExport, CaptureExportBar } from './shell-capture.js';
+import { useProjectRemoval, RemoveProjectDialog, RemovedProjectBar } from './shell-project-remove.js';
+import { buildShellCommandGroups } from './shell-commands.js';
+import { ConnectionContextSections, DisconnectConfirmDialog, ShellNavigation, ShellTopbar } from './shell-chrome.js';
+import { ClosedWorkspaceBar, CompanionWindowBar, StudioConversationBar } from './shell-studio-bars.js';
+import { useWorkspaceActions } from './shell-workspace-actions.js';
+import { useProjectObservation, useShellChromeEffects } from './shell-observation.js';
 import type { VisualPage } from '../src/visual/types.js';
 import { useVisualLensSync } from './visual-lens.js';
 import { motion, AnimatePresence, MotionConfig } from 'motion/react';
@@ -67,7 +69,6 @@ const AgentConversation = lazy(() => import('./conversation.js').then(module => 
 const NotesPanel = lazy(() => import('./project-notes.js').then(module => ({ default: module.NotesPanel })));
 const CommandPalette = lazy(() => import('./commands.js').then(module => ({ default: module.CommandPalette })));
 const PluginCatalog = lazy(() => import('./plugins.js').then(module => ({ default: module.PluginCatalog })));
-const PluginNavigation = lazy(() => import('./plugins.js').then(module => ({ default: module.PluginNavigation })));
 const AgentRequest = lazy(() => import('./agents.js').then(module => ({ default: module.AgentRequest })));
 const ProjectSkillsPage = lazy(() => import('./project-skills.js').then(module => ({ default: module.SkillsPage })));
 const RhoSkillsPage = lazy(() => import('./skills.js').then(module => ({ default: module.RhoSkillsPage })));
@@ -75,7 +76,6 @@ const ProcessStudio = lazy(() => import('./studio-process.js').then(module => ({
 const ProcessesPage = lazy(() => import('./processes.js').then(module => ({ default: module.ProcessesPage })));
 const PageAdd = lazy(() => import('./page-add.js').then(module => ({ default: module.PageAdd })));
 const StudioAgentsBar = lazy(() => import('./studio-agents-bar.js').then(module => ({ default: module.StudioAgentsBar })));
-const ThemeSwitcher = lazy(() => import('./theme-switcher.js').then(module => ({ default: module.ThemeSwitcher })));
 // Opening this page on this machine is the access: the service answers a same-origin request as
 // the local person, so there is no link, code or credential to carry. A narrower, expiring link
 // stays available for a shared or subfolder-scoped tab; only then does the fragment hold a code,
@@ -254,137 +254,12 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     }
   }
   const projectsRef = useRef<ProjectSummary[]>(projects); projectsRef.current = projects;
-  useEffect(() => {
-    if (!client) return;
-    const abort = new AbortController();
-    setPhase('connecting');
-    client.call('project.list', {}, abort.signal).then(list => {
-      setProjects(list);
-      applyAddress(parseAddress(), list, true);
-    }).catch(e => { if (!abort.signal.aborted) lost(e); });
-    return () => abort.abort();
-  }, [client, reconnect]);
-  useEffect(() => {
-    const onHash = () => applyAddress(parseAddress(), projectsRef.current, false);
-    window.addEventListener('hashchange', onHash);
-    return () => window.removeEventListener('hashchange', onHash);
-  }, [link]);
-  useEffect(() => {
-    if (!project || !client) return;
-    setProjectLoadError('');
-    if (project.missingRoot) {
-      setProjectLoadError(`The project folder (${project.root}) could not be found on disk.`);
-      live();
-      return;
-    }
-    const abort = new AbortController(); setPhase('connecting');
-    let observed = false;
-    (async () => {
-      try {
-        for await (const value of client.observe(project.id).observe(abort.signal)) {
-          if (abort.signal.aborted) return;
-          observed = true;
-          setProjectLoadError('');
-          // Each Agent with access carries the name the page shows for it, so every view names it alike.
-          const agents = value.agents?.map(a => ({ ...a, name: agentDisplayName(a.label ?? 'Agent') }));
-          setSnapshot({ ...value, agents, kernelCursor: refreshKey(value, 'kernel.changed') });
-          if (value.workspaceCursor === undefined) {
-            setProject(value.project);
-            setProjects(list => list.map(p => p.id === value.project.id ? value.project : p));
-          }
-          live();
-        }
-      } catch (e) {
-        if (abort.signal.aborted) return;
-        const kind = (e as { error?: { kind?: string }; kind?: string })?.error?.kind ?? (e as { kind?: string })?.kind;
-        if (kind === 'not_found') {
-          if (observed) {
-            // Removed from Rho in another tab or by a command: this tab returns to the projects.
-            const gone = project; setProjects(list => list.filter(p => p.id !== gone.id)); leaveProject(); setNotice(name(gone) + ' is no longer listed in Rho. Its folder is as it was; open it again to list it.', 'global'); live();
-          } else {
-            setProjectLoadError(humanError(e));
-            live();
-          }
-        } else {
-          setProjectLoadError(humanError(e));
-          lost(e);
-        }
-      }
-    })();
-    return () => abort.abort();
-  }, [client, project?.id, project?.missingRoot, reconnect]);
-  useEffect(() => {
-    function key(event: KeyboardEvent) {
-      if (!connection || confirming) return;
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') { event.preventDefault(); setCommands(value => !value); }
-    }
-    function openFromFrame() {
-      if (!connection || confirming) return;
-      setCommands(true);
-    }
-    function offline() { setPhase('offline'); setOfflineAt(at => at ?? new Date()); setError('This browser reports no network connection.'); }
-    window.addEventListener('keydown', key); window.addEventListener('rho-open-commands', openFromFrame); window.addEventListener('offline', offline);
-    return () => { window.removeEventListener('keydown', key); window.removeEventListener('rho-open-commands', openFromFrame); window.removeEventListener('offline', offline); };
-  }, [connection, confirming]);
-  const canListExtensions = !!snapshot?.catalog.operations.some(o => o.method === 'extension.list' && o.state === 'available' && o.authorized);
-  useEffect(() => {
-    if (!project || !client || !canListExtensions) { setInstalledExtensions([]); return; }
-    let alive = true;
-    client.call('extension.list', { projectId: project.id }).then(
-      res => { if (alive) setInstalledExtensions(res.plugins.map(p => ({ id: p.id, title: p.title || p.id, enabled: p.enabled }))); },
-      () => { if (alive) setInstalledExtensions([]); },
-    );
-    return () => { alive = false; };
-  }, [client, project?.id, canListExtensions, screen]);
-  useEffect(() => {
-    const media = matchMedia('(max-width: 767px)');
-    let prev: boolean | null = null;
-    function change() {
-      const isNarrow = media.matches || window.innerWidth <= 767;
-      if (isNarrow === prev) return;
-      prev = isNarrow;
-      setNarrow(isNarrow);
-      setNavigation(!isNarrow);
-    }
-    change();
-    media.addEventListener('change', change);
-    window.addEventListener('resize', change);
-    return () => {
-      media.removeEventListener('change', change);
-      window.removeEventListener('resize', change);
-    };
-  }, []);
-  // Between 768 and 1023 a layout needs the width: the project navigation folds away while one
-  // is open and comes back with the Overview. On medium widths (<= 1120px), opening the right
-  // Agent or Notes panel also folds the left sidebar so main content stays unobstructed.
   const layoutOpen = screen === 'project' && !overview;
-  useEffect(() => { if (!narrow && matchMedia('(max-width: 1023px)').matches) setNavigation(!layoutOpen); }, [layoutOpen, narrow]);
-  // Preserve the reading pane when a docked conversation outgrows the window.
-  // Opening navigation manually still works, and closes the dock at this width.
-  useEffect(() => {
-    if (narrow || !(agentOpen || notesOpen)) return;
-    const width = matchMedia('(max-width: 1120px)');
-    const fit = () => { if (width.matches) setNavigation(false); };
-    fit();
-    width.addEventListener('change', fit);
-    return () => width.removeEventListener('change', fit);
-  }, [agentOpen, notesOpen, narrow]);
-  useEffect(() => {
-    function close(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.key !== 'Escape' || isImeComposing(event) || commands || confirming) return;
-      if (context) { setContext(false); contextTrigger.current?.focus(); }
-      else if (agentOpen) { setAgentOpen(false); agentReturn(); }
-      else if (notesOpen) { showNotes(false); notesTrigger.current?.focus(); }
-      else if (narrow && navigation) { setNavigation(false); navigationTrigger.current?.focus(); }
-    }
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
-  }, [context, side, narrow, navigation, commands, confirming]);
-  useEffect(() => {
-    if (commands && narrow) { setNavigation(false); setContext(false); }
-    if (commands) dialog.current?.showModal(); else if (dialog.current?.open) dialog.current.close();
-  }, [commands]);
-  useEffect(() => { if (confirming) confirmDialog.current?.showModal(); else if (confirmDialog.current?.open) confirmDialog.current.close(); }, [confirming]);
+  useShellChromeEffects({
+    connection, confirming, commands, context, side, agentOpen, notesOpen, narrow, navigation, layoutOpen,
+    dialog, confirmDialog, contextTrigger, agentReturn, notesTrigger, navigationTrigger,
+    setCommands, setPhase, setOfflineAt, setError, setNarrow, setNavigation, setContext, setAgentOpen, showNotes,
+  });
   // The sheet leaves with the home page; once it is gone, focus moves to the project instead of the document body.
   useEffect(() => { if (mainFocus) { setMainFocus(false); document.getElementById('main')?.focus(); } }, [mainFocus]);
   function command(run: () => void) { setCommands(false); run(); }
@@ -482,209 +357,24 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     }
     openIn(sharedWorkspace(), path);
   }
-  // Opens a file in a workspace and shows it there, or says why it could not.
-  async function openIn(workspace: string, target: string | ResourceTarget | ServerFileTarget, into?: string) {
-    if (!snapshot) return;
-    const path = typeof target === 'string' ? target : target.path;
-    const request = ++fileNavigation.current;
-    return openInWorkspace(client, snapshot, workspace, target, into).then(placed => {
-      if (!placed) {
-        const semFig = /\.rds$/i.test(path) ? installedExtensions.find(e => e.id === 'yulab.semantic-figures' && e.enabled) : undefined;
-        const workbook = /\.(xlsx|xls|ods)$/i.test(path);
-        if (semFig && arrangeable) {
-          setNotice(path + ' · Open saved R figure/tree objects in Semantic figures.', snapshot.project.id, {
-            label: 'Open Semantic figures',
-            run: () => { setNotice(''); void openPluginInStudio(semFig.id, undefined, path); },
-          });
-        } else if (workbook && arrangeable && sessions) {
-          const file = path.split('/').at(-1) ?? path;
-          setNotice(path + ' · Spreadsheet workbook — load it in the Notebook to inspect its sheets and rows.', snapshot.project.id, {
-            label: 'Load in Python',
-            run: () => {
-              setNotice('');
-              setPrepared({
-                key: crypto.randomUUID(),
-                language: 'python',
-                code: `import pandas as pd\ndf = pd.read_excel(${JSON.stringify(path)})\ndf.head()`,
-                note: `Prepared to read ${file} with pandas. Check the sheet name if needed, then press Run.`,
-              });
-              notebookOnPage(workspace, into);
-            },
-          });
-        } else {
-          setNotice(path + ' · Rho has no built-in viewer for this file type yet.', snapshot.project.id);
-        }
-      } else if (request === fileNavigation.current && current.current?.id === snapshot.project.id) {
-        setNotice('');
-        layout(placed.compositionId, placed);
-        return placed;
-      }
-    },
-      error => {
-        if (request !== fileNavigation.current || current.current?.id !== snapshot.project.id) return;
-        if (typeof target !== 'string' && 'server' in target) throw error;
-        if (typeof target === 'string' && tablePath(path) && error instanceof BrowserApiError && ['invalid', 'limit'].includes(error.error.kind)) {
-          setTableText({ projectId: snapshot.project.id, path, problem: error.message });
-        } else setNotice(path + ' · ' + (error instanceof Error ? error.message : 'It could not be opened.'), snapshot.project.id);
-      });
-  }
-  async function openPluginInStudio(pluginId: string, entryId?: string, initialSource?: string) {
-    if (!snapshot || !client || !arrangeable) return;
-    try {
-      if (initialSource) setPendingExtensionSource(pluginId, initialSource);
-      const plugin = await client.call('extension.describe', { projectId: snapshot.project.id, pluginId }) as unknown as InstalledExtension;
-      const targetEntry = entryId || plugin.manifest.views[0]?.id;
-      if (!targetEntry) { setNotice(`${plugin.title} has no Studio view; use its operations from your Agent.`); return; }
-      const opened = await openExtensionInWorkspace(client, snapshot, sharedWorkspace(), plugin, targetEntry);
-      layout(opened.compositionId, opened.viewId);
-    } catch (error) { setNotice('The plugin could not be opened in Studio. ' + (error instanceof Error ? error.message : String(error))); }
-  }
-  // One of the project's own tools on a page of the person's: put there, or brought forward.
-  function toolOnPage(page: string, tool: Tool, into?: string) {
-    if (!snapshot) return;
-    const title = tool === 'console' ? 'Terminal' : tool === 'files' ? 'Files' : sourceLabels[tool.slice(5) as SourceRow];
-    const files = tool === 'files' && toolOn(tool, snapshot.compositions.find(c => c.compositionId === page)?.views);
-    addTool(client!, snapshot.project.id, page, tool, title, into).then(id => {
-      layout(page, tool === 'files' ? { compositionId: page, viewId: id, existing: files === id } : id);
-    }, error => setNotice(title + ' could not be added. ' + (error instanceof Error ? error.message : '')));
-  }
   useEffect(() => setPrepared(null), [project?.id]);
   // The person's own pages can be made and arranged when this tab may write layouts.
   const arrangeable = !!snapshot?.catalog.operations.some(o => o.method === 'composition.apply' && o.authorized && o.state === 'available');
   // The live sessions can be worked in from this tab.
   const sessions = !!snapshot && snapshot.catalog.plugins.some(p => p.id === 'kernel') && canExplore(snapshot);
-  // A Studio page of the person's own, empty until they add a view to it.
-  function newWorkspace() {
-    if (!snapshot) return;
-    createWorkspace(client!, snapshot.project.id, snapshot.compositions.map(c => c.compositionId))
-      .then(id => layout(id), error => setNotice('A new workspace could not be made. ' + (error instanceof Error ? error.message : '')));
-  }
-  // Closing a workspace of the person's: its views go with it, as closing each would, so its
-  // terminals hang up; its files, documents, sessions and conversations stay. Undo brings it back.
   const [, bumpCustomNames] = useState(0);
   useEffect(() => subscribeCustomNames(() => bumpCustomNames(n => n + 1)), []);
-  const [editingStudioTitle, setEditingStudioTitle] = useState<string | null>(null);
   const [chatSkillInsert, setChatSkillInsert] = useState<{ name: string; seq: number } | null>(null);
   function useSkillInChat(skillName: string) {
     setChatSkillInsert(prev => ({ name: skillName, seq: (prev?.seq ?? 0) + 1 }));
     setAgentOpen(true);
     setContext(false);
   }
-  const studioTitleIme = useImeGuard();
-  const studioTitleInput = useRef<HTMLInputElement | null>(null), studioTitleCancelled = useRef(false);
-  useEffect(() => setEditingStudioTitle(null), [compositionId, project?.id]);
-  const [closedWorkspace, setClosedWorkspace] = useState<{ projectId: string; id: string; version: number } | null>(null);
-  const closingWorkspace = useRef<string | null>(null);
-  useEffect(() => { if (!closedWorkspace) return; const timer = setTimeout(() => setClosedWorkspace(null), 15000); return () => clearTimeout(timer); }, [closedWorkspace]);
-  function closeWorkspace(id: string) {
-    const page = snapshot?.compositions.find(c => c.compositionId === id);
-    if (!snapshot || !page || processConversation(id)) return;
-    const projectId = snapshot.project.id;
-    for (const view of page.views) { const terminal = (view.props as { terminal?: unknown } | undefined)?.terminal; if (view.component === 'rho.console' && typeof terminal === 'string') void client!.call('console.terminal.close' as never, { projectId, terminalId: terminal } as never).catch(() => {}); }
-    closingWorkspace.current = id;
-    client!.call('composition.delete', { projectId, compositionId: id, expectedVersion: page.version, changeId: 'close-' + id + '-' + crypto.randomUUID().slice(0, 8) })
-      .then(result => { setNotice(''); setClosedWorkspace({ projectId, id, version: (result as { version: number }).version }); },
-        error => { closingWorkspace.current = null; setNotice(compositionName(id, projectId) + ' could not be closed. ' + (error instanceof Error ? error.message : '')); });
-  }
-  function reopenWorkspace() {
-    const closed = closedWorkspace;
-    setClosedWorkspace(null);
-    if (!closed) return;
-    client!.call('composition.undo', { projectId: closed.projectId, compositionId: closed.id, expectedVersion: closed.version, changeId: 'reopen-' + closed.id + '-' + crypto.randomUUID().slice(0, 8) })
-      .then(() => { if (current.current?.id === closed.projectId) layout(closed.id); }, error => setNotice(compositionName(closed.id, closed.projectId) + ' could not be brought back. ' + (error instanceof Error ? error.message : '')));
-  }
-  // Removing a project takes it off Rho's list: a project is a folder, and its folder and files are
-  // not touched. What Rho runs in it (an Agent answering, live sessions, terminals, commands) is
-  // counted by the service first; the person is asked before each is stopped. Undo lists it again.
-  type Running = { conversations: number; sessions: number; terminals: number; commands: number };
-  const [removing, setRemoving] = useState<{ project: ProjectSummary; running: Running; busy: boolean; problem: string } | null>(null);
-  const [removedProject, setRemovedProject] = useState<{ project: ProjectSummary; stopped: Running } | null>(null);
-  const removeDialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => { if (removing) { if (!removeDialog.current?.open) removeDialog.current?.showModal(); } else if (removeDialog.current?.open) removeDialog.current.close(); }, [!!removing]);
-  useEffect(() => { if (!removedProject) return; const timer = setTimeout(() => setRemovedProject(null), 15000); return () => clearTimeout(timer); }, [removedProject]);
-  const runningWords = (n: Running) => ([[n.conversations, 'Agent answering', 'Agents answering'], [n.sessions, 'live session', 'live sessions'], [n.terminals, 'terminal', 'terminals'], [n.commands, 'running command', 'running commands']] as const)
-    .filter(([count]) => count).map(([count, one, many]) => `${count} ${count === 1 ? one : many}`).join(', ');
-  function removeProject(target: ProjectSummary, stop = false) {
-    if (stop) setRemoving(now => now && { ...now, busy: true, problem: '' });
-    client!.call('project.remove', { projectId: target.id, ...(stop ? { stop: true } : {}) }).then(result => {
-      setRemoving(null); setNotice('');
-      places.current.delete(target.id);
-      setProjects(list => list.filter(p => p.id !== target.id));
-      if (current.current?.id === target.id) leaveProject();
-      setRemovedProject({ project: result.project, stopped: result.stopped });
-    }, e => {
-      const error = (e as { error?: { kind?: string; message?: string; details?: { running?: Running } } }).error;
-      if (error?.kind === 'conflict' && error.details?.running) setRemoving({ project: target, running: error.details.running, busy: false, problem: stop ? error.message ?? '' : '' });
-      else {
-        // A page newer than the service it is in front of asks for an operation the service lacks.
-        setRemoving(null); setNotice(error?.message === 'Unknown API operation.' ? 'This Rho service is older than this page and does not remove projects yet. Restart Rho to use it.' : name(target) + ' was not removed. ' + (error?.message ?? humanError(e)), 'global');
-        // What the service lists now, in case the project was already gone from it.
-        void client!.call('project.list', {}).then(list => { setProjects(list); if (current.current && !list.some(p => p.id === current.current!.id)) leaveProject(); }, () => {});
-      }
-    });
-  }
+  const {
+    removing, setRemoving, removedProject, setRemovedProject, removeDialog, removeProject, restoreProject,
+  } = useProjectRemoval({ client, currentProjectRef: current, placesRef: places, setProjects, setNotice, leaveProject });
   // The project on screen is gone from the list: this tab returns to the projects.
   function leaveProject() { sessionStorage.removeItem(projectKey); setProject(null); setSnapshot(null); setFollowing(false); setSide(null); setScreen('home'); setHomeFocus(true); address(); }
-  function restoreProject() {
-    const removed = removedProject;
-    setRemovedProject(null);
-    if (!removed) return;
-    client!.call('project.restore', { projectId: removed.project.id })
-      .then(() => client!.call('project.list', {})).then(setProjects, e => setNotice(name(removed.project) + ' could not be listed again. ' + ((e as { error?: { message?: string } }).error?.message ?? humanError(e)), 'global'));
-  }
-  // The Notebook on a page of the person's own: reuse the active Project notebook when the
-  // project already has live or saved Project-notebook sessions/variables and no notebook is open
-  // on this page yet; otherwise create or focus the page's notebook.
-  function notebookOnPage(page: string, into?: string) {
-    if (!snapshot) return;
-    const comp = snapshot.compositions.find(c => c.compositionId === page);
-    const hasNotebookOnPage = !!comp?.views.some(v => v.component === 'rho.notebook');
-    const hasProjectSession = values.sessions.some(s => !s.notebook && (s.state !== 'ended' || s.variables.length > 0 || s.variablesOmitted > 0));
-    if (!hasNotebookOnPage && hasProjectSession) {
-      addProjectNotebook(client!, snapshot.project.id, page).then(id => layout(page, id), error => setNotice('The Notebook could not be added. ' + (error instanceof Error ? error.message : '')));
-      return;
-    }
-    addNotebook(client!, snapshot.project.id, page, null, into).then(placed => layout(page, placed.id), error => setNotice('The Notebook could not be added. ' + (error instanceof Error ? error.message : '')));
-  }
-  // Another notebook on a page that has one: its own cells, in the same sessions.
-  function newNotebookOnPage(page: string, into?: string) {
-    if (!snapshot) return;
-    addNewNotebook(client!, snapshot.project.id, page, into).then(id => layout(page, id), error => setNotice('The notebook could not be added. ' + (error instanceof Error ? error.message : '')));
-  }
-  // Another terminal on a page: its own shell tab in the project folder.
-  function newTerminalOnPage(page: string, into?: string) {
-    if (!snapshot) return;
-    addNewTerminal(client!, snapshot.project.id, page, into).then(id => layout(page, id), error => setNotice('The terminal could not be added. ' + (error instanceof Error ? error.message : '')));
-  }
-  // The sessions' variables or plots on a page of the person's own, or brought forward.
-  function sessionViewOnPage(page: string, kind: SessionView, into?: string) {
-    if (!snapshot) return;
-    const request = ++fileNavigation.current, projectId = snapshot.project.id;
-    addSessionView(client!, projectId, page, kind, into).then(id => {
-      if (request === fileNavigation.current && current.current?.id === projectId) layout(page, id);
-    }, error => setNotice(`The ${sessionTitles[kind]} view could not be added. ` + (error instanceof Error ? error.message : ''), projectId));
-  }
-  // A table or a script explored from where it is shown: it opens on the person's workspace with
-  // the Notebook beside it. A table loads into the session as a new value; a script waits in the
-  // Notebook's line for the person to check and run.
-  function exploreFile(path: string, language: Language) {
-    if (!snapshot) return;
-    const page = sharedWorkspace(), now = snapshot, projectId = now.project.id;
-    openInWorkspace(client!, now, page, path).then(async placed => {
-      const notebook = await addNotebook(client!, projectId, page, placed?.viewId ?? null);
-      if (scriptLanguage(path)) setPrepared(scriptPrepared(path, language, !!now.documents.find(d => d.path === path)?.dirty));
-      else await loadTable(client!, projectId, path, language, notebook.notebook);
-      layout(page, notebook.id);
-    }).catch(error => setNotice(path + ' · ' + (error instanceof Error ? error.message : 'It could not be explored.')));
-  }
-  // A value of a live session, looked at from the Notebook page or a conversation's Studio: it opens
-  // on the person's workspace beside the Notebook.
-  function openObject(language: Language, name: string, notebook?: string) {
-    if (!snapshot) return;
-    const page = sharedWorkspace(), projectId = snapshot.project.id;
-    addNotebook(client!, projectId, page, null).then(() => addObject(client!, projectId, page, language, name, document.getElementById('main')?.clientWidth, notebook)).then(id => layout(page, id),
-      error => setNotice(name + ' · ' + (error instanceof Error ? error.message : 'It could not be opened.')));
-  }
   // A project file a view links to: in Studio it opens in the workspace on screen, elsewhere in place.
   function openLinked(path: string) {
     const here = studioOpen ? composition?.compositionId ?? compositionId : '';
@@ -766,27 +456,6 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const composition = overview ? undefined : snapshot?.compositions.find(c => c.compositionId === compositionId) ?? (compositionId === followTarget.current || compositionId === defaultWorkspace || processConversation(compositionId) ? undefined : snapshot?.compositions.find(c => !processConversation(c.compositionId)));
   const studioOpen = screen === 'project' && !overview;
   const shownId = composition?.compositionId ?? compositionId, shownProcess = studioOpen ? processConversation(shownId) : null;
-  // A layout removed by the Agent leaves this tab too; another tab has its own
-  // location and independently observes the same composition change.
-  const seenLayouts = useRef<{ projectId: string; ids: Set<string> } | null>(null);
-  const deletedLayoutNotice = useRef<{ projectId: string; id: string } | null>(null);
-  useEffect(() => {
-    if (!snapshot) return;
-    const ids = new Set(snapshot.compositions.map(c => c.compositionId)), previous = seenLayouts.current;
-    seenLayouts.current = { projectId: snapshot.project.id, ids };
-    const removed = deletedLayoutNotice.current;
-    if (removed?.projectId === snapshot.project.id && ids.has(removed.id)) {
-      setNotice(text => text === compositionName(removed.id, snapshot.project.id) + ' was deleted.' ? '' : text);
-      deletedLayoutNotice.current = null;
-    }
-    if (studioOpen && !processConversation(compositionId) && previous?.projectId === snapshot.project.id && previous.ids.has(compositionId) && !ids.has(compositionId)) {
-      const next = snapshot.compositions.find(c => !processConversation(c.compositionId));
-      if (next) layout(next.compositionId); else showOverview();
-      // The person's own closing offers Undo instead.
-      if (closingWorkspace.current !== compositionId) { deletedLayoutNotice.current = { projectId: snapshot.project.id, id: compositionId }; setNotice(compositionName(compositionId, snapshot.project.id) + ' was deleted.'); }
-      closingWorkspace.current = null;
-    }
-  }, [snapshot, compositionId, studioOpen]);
   // Another Studio starts at now unless an explicit replayAt hash parameter targeted it.
   useEffect(() => {
     const pending = pendingReplayAt.current;
@@ -799,6 +468,11 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   }, [shownProcess]);
   const files = useProjectFiles(client, project && screen !== 'home' ? project.id : undefined, refreshKey(snapshot, 'project.files.changed', 'project.sources.changed', 'external'),
     !!shownProcess && !!snapshot?.conversations?.some(c => c.conversationId === shownProcess && c.state === 'running'), snapshot?.activity.cursor);
+  useProjectObservation({
+    client, link, project, projectsRef, snapshot, screen, reconnect, filesReadAt: files.readAt, files: files.files,
+    applyAddress, setProjects, setProject, setSnapshot, setPhase, setProjectLoadError, setInstalledExtensions,
+    setNotice, live, lost, leaveProject,
+  });
   // The live sessions' values have a place in Sources wherever this tab may read the sessions.
   const readsValues = !!snapshot?.catalog.operations.some(o => o.method === 'kernel.read' && o.state === 'available' && o.authorized);
   const values = useLiveValues(client, project && screen !== 'home' ? project.id : undefined, refreshKey(snapshot, 'kernel.changed'), readsValues);
@@ -808,118 +482,24 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const agentSessions = useAgentSessionsNow(client, activeSnapshot, externalConversations.sessions);
   const agentNow = agentSessions.primary;
   const connectSummary = useConnectSummary(activeSnapshot, externalConversations.sessions);
-  const runningSessions = useMemo((): RunningSessionNow[] => agentSessions.all
-    .filter(s => s.running)
-    .map(s => ({
-      conversationId: s.conversationId,
-      title: s.title,
-      agent: s.agent,
-      running: s.running,
-      external: s.external,
-      lastAt: s.lastAt ?? null,
-      waiting: s.waiting,
-      latestAction: s.latest ? {
-        verb: s.latest.verb,
-        target: s.latest.target ?? null,
-        action: s.latest.action,
-        operation: s.latest.step.operation ?? null,
-        outcome: s.latest.outcome,
-      } : null,
-      files: s.files,
-    })), [agentSessions.all]);
-  const studioAgents = useMemo(() => buildStudioAgents({
+  const { studioAgents, studioCollab, presences } = useStudioCollab({
+    client,
+    link,
+    connection,
+    project,
+    currentProjectRef: current,
+    snapshot,
+    activeSnapshot,
+    composition,
     connectSummary,
-    runningSessions,
-    projectRoot: project?.root,
-    resolveBrand: brandOf,
-  }), [connectSummary, runningSessions, project?.root]);
-  const liveSubLoci = useMemo(() => collectLiveSubLoci(connectSummary, runningSessions), [connectSummary, runningSessions]);
-  const [previewTick, setPreviewTick] = useState(() => Date.now());
-  const rawPreviews = (activeSnapshot as { previews?: IntentPreviewItem[] } | null)?.previews ?? [];
-  const activePreviews = useMemo(
-    () => rawPreviews.filter(p => Number.isFinite(Date.parse(p.expiresAt)) && Date.parse(p.expiresAt) > previewTick),
-    [rawPreviews, previewTick],
-  );
-  useEffect(() => {
-    if (!activePreviews.length) return;
-    const soonest = Math.min(...activePreviews.map(p => Date.parse(p.expiresAt)));
-    const wait = Math.max(500, soonest - Date.now() + 200);
-    const timer = setTimeout(() => setPreviewTick(Date.now()), Math.min(wait, 60_000));
-    return () => clearTimeout(timer);
-  }, [activePreviews]);
-  const studioCollab = useMemo((): StudioCollabValue => {
-    const byPrincipal = new Map<string, { name: string; markName: string }>();
-    for (const a of connectSummary.agents) {
-      for (const p of a.principals) byPrincipal.set(p, { name: a.name, markName: a.markName });
-    }
-    for (const g of activeSnapshot?.agents ?? []) {
-      if (!byPrincipal.has(g.principal)) {
-        const raw = g.client?.name && !/^mcp$/i.test(g.client.name) ? g.client.name : g.label ?? 'Agent';
-        const display = agentDisplayName(raw);
-        byPrincipal.set(g.principal, { name: display, markName: display });
-      }
-    }
-    return {
-      loci: liveSubLoci,
-      previews: activePreviews,
-      agentInfo: (principal: string) => {
-        if (!principal.startsWith('agent:')) {
-          const isMe = !connection.principalId || principal === connection.principalId || principal === 'browser:local';
-          return { name: isMe ? 'You' : principal, markName: isMe ? 'You' : principal, isAgent: false };
-        }
-        const hit = byPrincipal.get(principal);
-        if (hit) return { ...hit, isAgent: true };
-        const fallback = agentDisplayName(principal.slice('agent:'.length));
-        return { name: fallback, markName: fallback, isAgent: true };
-      },
-      noteNotice: (projectId, message) => setNotice(message, projectId),
-      handoffNote: async (thread, targetConversationId) => {
-        const pid = activeSnapshot?.project.id;
-        if (!pid || !client) throw new Error('Open the project to ask an Agent.');
-        const inRhoConv = targetConversationId
-          ?? (panelConversation && !panelConversation.startsWith('ext:') ? panelConversation : null)
-          ?? (activeSnapshot.conversations ?? []).find(c => !c.trashedAt)?.conversationId
-          ?? null;
-        // A handoff request and its conversation message have separate receipts.
-        const actionId = crypto.randomUUID();
-        const updated = await client.call('annotation.update', {
-          projectId: pid,
-          annotationId: thread.annotationId,
-          expectedVersion: thread.version,
-          changeId: 'handoff-' + actionId,
-          handoff: { targetConversationId: inRhoConv },
-        });
-        const { describeAnchor } = await import('@rho-workspace/plugin-annotations/ui');
-        const anchorText = describeAnchor(updated);
-        const firstText = (updated.messages[0]?.draft.text ?? '').replace(/\s+/g, ' ').trim();
-        const prompt = `Please check sticky note ${thread.annotationId} (${anchorText}): "${firstText}". Use annotation.read to inspect its anchor and annotation.reply to respond.`;
-        const canSend = !link && !!inRhoConv && activeSnapshot.catalog.operations.some(o => o.method === 'conversation.send' && o.authorized && o.state === 'available');
-        if (canSend && inRhoConv) {
-          try {
-            await client.call('conversation.send', { projectId: pid, conversationId: inRhoConv, changeId: 'note-' + actionId, text: prompt });
-          } catch (error) {
-            if (error instanceof BrowserApiError) throw error;
-            throw new Error('Delivery unconfirmed. Check the conversation before sending again.');
-          }
-          if (current.current?.id === pid) {
-            setSelectedConversation(inRhoConv);
-            setAgentOpen(true);
-            setContext(false);
-          }
-          return { mode: 'dispatched', version: updated.version };
-        }
-        try { await navigator.clipboard.writeText(prompt); }
-        catch { throw new Error('Could not copy the prompt. Allow clipboard access or share the note manually.'); }
-        return { mode: 'copied', version: updated.version };
-      },
-      openPath: path => showPath(path),
-      clearPreview: async previewId => {
-        const pid = activeSnapshot?.project.id;
-        if (!pid || !client) return;
-        await client.call('workspace.preview.clear', { projectId: pid, previewId } as never);
-      },
-    };
-  }, [connectSummary.agents, activeSnapshot, liveSubLoci, activePreviews, connection.principalId, client, link, panelConversation]);
+    agentSessions,
+    panelConversation,
+    setNotice,
+    setSelectedConversation,
+    setAgentOpen,
+    setContext,
+    showPath,
+  });
   // Existing notes also supply the handoff on Overview, even before the first conversation.
   const notesWanted = !!project && snapshot?.project.id === project.id && !link &&
     ((snapshot.conversations?.length ?? 0) > 0 || externalConversations.sessions.length > 0 ||
@@ -929,32 +509,6 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const sessionTitle = (c: { conversationId: string; agentTitle?: string | null; title: string }) => customConversationTitle(project?.id, c.conversationId) || notes.titles.get(c.conversationId) || c.agentTitle || c.title || 'Conversation';
   const shownSession = shownProcess ? shownConversations().find(c => c.conversationId === shownProcess) : undefined;
   const shownTitle = shownSession ? sessionTitle(shownSession) : 'Conversation';
-  // When the file of an open document changes on disk (an Agent's own editor, another
-  // program), opening it again lets its owner take the change into the buffer, merging it with
-  // unsaved text where the two changed different lines. Only files seen before are followed.
-  const documentFiles = useRef<{ projectId: string; modified: Map<string, string | undefined> } | null>(null);
-  useEffect(() => {
-    if (!snapshot || !files.readAt) return;
-    const projectId = snapshot.project.id, modified = new Map(files.files.map(f => [f.path, f.modifiedAt] as const));
-    const before = documentFiles.current?.projectId === projectId ? documentFiles.current.modified : null;
-    documentFiles.current = { projectId, modified };
-    if (!before) return;
-    for (const d of snapshot.documents) {
-      if (before.has(d.path) && modified.has(d.path) && before.get(d.path) !== modified.get(d.path))
-        client.call('document.open', { projectId, path: d.path }).catch(() => undefined);
-    }
-  }, [files.readAt]);
-  // Where active Agents are in the workspace now: every view touched by any running or recently active Agent.
-  const presences = useMemo(() => {
-    if (!snapshot || !composition || !studioAgents.items.length) return [];
-    return resolveWorkspacePresences({
-      agents: studioAgents.items,
-      views: composition.views,
-      documents: snapshot.documents,
-      resources: snapshot.resources,
-      viewKeysForPath: p => [fileKey(p), studioViewId(p)],
-    });
-  }, [studioAgents.items, snapshot?.documents, snapshot?.resources, composition]);
   const folder = { root: connection.root, label: connection.rootLabel ?? connection.root ?? '' };
   useEffect(() => {
     if (link || phase !== 'live' || chrome === 'stage') return;
@@ -977,135 +531,76 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const canReview = !!snapshot && ['annotation.create', 'document.open', 'document.edit'].every(method =>
     snapshot.catalog.operations.some(o => o.method === method && o.authorized && o.state === 'available')
   );
-  const groups: CommandGroup[] = [
-    { label: 'Go to', commands: [
-      { id: 'home', label: 'Home', icon: 'home', run: () => setScreen('home') },
-      ...(project ? [
-        { id: 'overview', label: 'Overview', icon: 'overview', meta: name(project), run: showOverview },
-        { id: 'settings', label: 'Project settings', icon: 'context', run: () => showSection('settings') },
-        { id: 'agents', label: 'Manage Agents', icon: 'spark', meta: 'Agents & connections', run: () => showAgentPage('agents') },
-        { id: 'conversations', label: 'Conversations', icon: 'chat', meta: name(project), run: () => showAgentPage('conversations') },
-        ...(canReview ? [{ id: 'review', label: 'Review results', icon: 'question', run: () => showSection('review') }] satisfies Command[] : []),
-        { id: 'plugins', label: 'Plugins', icon: 'plugins', run: plugins },
-        { id: 'rho-skills', label: 'Built-in Rho Skills', icon: 'tool', run: () => showSection('rho-skills') },
-      ] satisfies Command[] : projects.length > 0 ? [
-        { id: 'plugins', label: 'Plugins', icon: 'plugins', meta: name(projects[0]!), run: () => { chooseProject(projects[0]!); plugins(); } },
-        { id: 'rho-skills', label: 'Built-in Rho Skills', icon: 'tool', meta: name(projects[0]!), run: () => { chooseProject(projects[0]!); showSection('rho-skills'); } },
-      ] satisfies Command[] : []),
-      { id: 'open', label: project ? 'Open another project…' : 'Open a project…', icon: 'folder', run: () => { afterCommands.current = () => setHomeFocus(true); setScreen('home'); } },
-    ] },
-    { label: 'View', commands: [
-      ...(narrow ? [{ id: 'navigation', label: 'Show navigation', icon: 'sidebar', run: () => setNavigation(true) }] satisfies Command[]
-        : projectVisible ? [{ id: 'navigation', label: (navigation ? 'Hide ' : 'Show ') + sidebarName.toLowerCase(), icon: 'sidebar', run: () => setNavigation(v => !v) }] satisfies Command[] : []),
-      { id: 'context', label: (context && !feedbackContext ? 'Hide' : 'Show') + ' Connection & access', icon: 'context', run: () => { setFeedbackContext(false); setContext(v => feedbackContext || !v); } },
-      ...(project && snapshot && arrangeable ? [
-        ...(sessions ? [
-          { id: 'notebook', label: 'Notebook', icon: 'code', meta: 'Studio', run: () => showNotebook() },
-          { id: 'variables', label: 'Variables', icon: 'list', meta: 'Studio', run: showVariables },
-          { id: 'plots', label: 'Plots', icon: 'chart', meta: 'Studio', run: () => sessionViewOnPage(sharedWorkspace(), 'plots') },
-          { id: 'flow', label: 'Data flow', icon: 'workflow', meta: 'Studio', run: () => sessionViewOnPage(sharedWorkspace(), 'flow') },
-          { id: 'sessions', label: 'Sessions', icon: 'monitor', meta: 'Studio', run: () => sessionViewOnPage(sharedWorkspace(), 'sessions') },
-          { id: 'servers', label: 'Servers', icon: 'server', meta: 'Studio', run: () => sessionViewOnPage(sharedWorkspace(), 'servers') },
-        ] satisfies Command[] : []),
-        { id: 'console', label: 'Terminal', icon: 'prompt', meta: 'Studio', run: () => showConsole() },
-        { id: 'new-terminal', label: 'New terminal', icon: 'prompt', meta: 'Studio', run: () => newTerminalOnPage(studioOpen && composition && !shownProcess ? composition.compositionId : sharedWorkspace()) },
-        { id: 'files', label: 'Files', icon: 'folder', meta: 'Studio', run: showFiles },
-        ...installedExtensions.filter(e => e.enabled).map(ext => ({ id: 'ext-' + ext.id, label: ext.title, icon: 'plugins' as IconName, meta: 'Plugin · Studio', run: () => void openPluginInStudio(ext.id) })),
-        { id: 'new-workspace', label: 'New workspace', icon: 'plus', meta: 'Studio', run: newWorkspace },
-        ...(studioOpen && composition && !shownProcess ? [{ id: 'close-workspace', label: 'Close this workspace', icon: 'close', meta: compositionName(composition.compositionId, project.id), run: () => closeWorkspace(composition.compositionId) }] satisfies Command[] : []),
-      ] satisfies Command[] : []),
-      ...(project && snapshot && !link && snapshot.catalog.operations.some(o => o.method === 'capture.export' && o.authorized && o.state === 'available') ? [
-        { id: 'export-shot', label: 'Export snapshot (PNG)', icon: 'download', meta: 'Capture · Full window', run: () => void runCaptureExport('shot') },
-        { id: 'export-stage', label: 'Export clean stage (PNG)', icon: 'image', meta: 'Capture · Canvas only', run: () => void runCaptureExport('stage') },
-      ] satisfies Command[] : []),
-    ] },
-    ...(projects.length > 0 ? [{ label: 'Projects', commands: projects.map(p => ({ id: 'proj-' + p.id, label: name(p), icon: 'folder' as IconName, meta: p.id === project?.id && projectVisible ? 'Current' : 'Switch project', run: () => switchProject(p) })) }] : []),
-    ...(project && shownConversations().length > 0 ? [{ label: 'Conversations', commands: shownConversations().slice(0, 8).map(c => ({ id: 'conv-' + c.conversationId, label: sessionTitle(c), icon: 'chat' as IconName, meta: c.agent, run: () => showProcess(processComposition(c.conversationId)) })) }] : []),
-    ...(project && files.files.length > 0 ? [{ label: 'Project files', commands: files.files.slice(0, 40).map(f => ({ id: 'file-' + f.path, label: f.path.split('/').at(-1) ?? f.path, icon: pathIcon(f.path), meta: f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : undefined, run: () => showPath(f.path) })) }] : []),
-    // After navigation, so the default choice is never a change to the layout.
-    ...(screen === 'project' && composition && layoutCommands ? [layoutCommands] : []),
-    { label: 'Appearance', commands: [
-      ...themeModes.map(m => ({
-        id: 'theme-mode-' + m.id,
-        label: m.id === 'system' ? 'Appearance: System (match OS)' : `Appearance: ${m.label} mode`,
-        icon: (m.id === 'dark' ? 'moon' : m.id === 'light' ? 'sun' : 'monitor') as IconName,
-        meta: theme.mode === m.id ? 'Active' : undefined,
-        run: () => theme.setMode(m.id),
-      })),
-      ...themePresets.map(p => ({
-        id: 'theme-preset-' + p.id,
-        label: `Theme: ${p.label}`,
-        icon: 'palette' as IconName,
-        meta: theme.preset === p.id ? 'Active · ' + p.tagline : p.tagline,
-        run: () => theme.setPreset(p.id),
-      })),
-    ] },
-    { label: 'Connection', commands: [
-      { id: 'read', label: phase === 'offline' ? 'Reconnect' : 'Refresh', icon: 'refresh', meta: 'Reads again · starts nothing', run: reread },
-      ...(!link ? [{ id: 'processes', label: 'Processes', icon: 'server' as IconName, meta: 'This machine · services & kernels', run: openProcesses }] : []),
-    ] },
-    ...(link ? [{ label: 'This tab', commands: [{ id: 'disconnect', label: "Use this machine's access", icon: 'unlink', danger: true, run: () => askDisconnect(commandReturn()) }] satisfies Command[] }] : []),
-  ];
+  const topbarOpenBtnRef = useRef<HTMLButtonElement>(null);
+  const toolsBtnRef = useRef<HTMLButtonElement>(null);
+  const [topbarMenuOpen, setTopbarMenuOpen] = useState(false);
+  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
+  useEffect(() => {
+    setToolsMenuOpen(false);
+    setTopbarMenuOpen(false);
+  }, [project?.id]);
+  const { canExportCapture, captureExport, clearCaptureExport, runCaptureExport } = useCaptureExport({
+    client,
+    project,
+    snapshot,
+    link,
+    screen,
+    section,
+    studioOpen,
+    shownId,
+    shownProcess,
+    replayAt: replay.at,
+    agentOpen,
+    notesOpen,
+    onStart: () => setToolsMenuOpen(false),
+  });
+  const shellNow = useRef({ snapshot, files: files.files, notes: '' });
+  shellNow.current = { snapshot, files: files.files, notes: notesWanted && snapshot?.documents.some(d => d.id === notes.documentId && d.path === projectNotesPath) ? notes.text : '' };
+  const {
+    closedWorkspace, setClosedWorkspace,
+    openIn, openPluginInStudio, toolOnPage, newWorkspace, closeWorkspace, reopenWorkspace,
+    notebookOnPage, newNotebookOnPage, newTerminalOnPage, sessionViewOnPage,
+    exploreFile, openObject, openPlot, openFigureTable: handleOpenFigureTable, compareStaleClaim,
+  } = useWorkspaceActions({
+    client, project, snapshot, currentProjectRef: current, fileNavigationRef: fileNavigation, shellNowRef: shellNow,
+    arrangeable, sessions, installedExtensions, values, studioOpen, shownId, shownProcess, side,
+    composition, compositionId, sharedWorkspace, layout, openLinked, showOverview, setNotice, setPrepared, setTableText, showNotes,
+  });
+  const conversationsList = shownConversations();
+  const groups = buildShellCommandGroups({
+    screen, project, projects, projectVisible: !!projectVisible, snapshot, link, phase, narrow, navigation, sidebarName,
+    context, feedbackContext, arrangeable, sessions, canReview, studioOpen, shownProcess, composition,
+    installedExtensions, conversations: conversationsList, files: files.files, layoutCommands, theme,
+    sessionTitle, sharedWorkspace, setScreen, showOverview, showSection, showAgentPage, plugins, chooseProject,
+    openAnotherProject: () => { afterCommands.current = () => setHomeFocus(true); setScreen('home'); },
+    setNavigation, toggleContext: () => { setFeedbackContext(false); setContext(v => feedbackContext || !v); },
+    showNotebook: () => showNotebook(), showVariables, sessionViewOnPage, showConsole: () => showConsole(),
+    newTerminalOnPage, showFiles, openPluginInStudio, newWorkspace, closeWorkspace, runCaptureExport,
+    switchProject, showProcess, showPath, reread, openProcesses, askDisconnect: () => askDisconnect(commandReturn()),
+  });
   // Session grants decide the access copy; older read-only sessions keep theirs.
   const edits = link ? !!link.methods?.includes('document.edit') : true, runs = link ? !!link.methods?.includes('action.submit') : true;
   // What this tab may do, and what a narrower link leaves out.
   const can = edits ? ['Open and watch projects', 'Edit open documents and pick table rows', ...(runs ? ['Run an action an Agent proposed, and stop a run'] : []), 'Save documents in the editor'] : ['Open, create and watch projects'];
   const cannot = edits ? (runs ? [] : ['Run actions or stop runs']) : ['Edit documents', 'Run actions or stop runs'];
   const linkFolder = link?.root ? (link.rootLabel ?? link.root).split(/[\\/]/).filter(Boolean).at(-1) ?? link.root : '';
-  const contextSections = <>
-    <div ref={setContextSlot} className="context-slot" />
-    {!feedbackContext && <>
-    <section className="context-section connect-section" aria-labelledby="connection-heading">
-      <h3 className="caption visually-hidden" id="connection-heading">Connection</h3>
-      <div className={'connect-service-strip ' + phase}>
-        <span className="connect-service-mark" aria-hidden="true"><Icon name={phase === 'offline' ? 'offline' : phase === 'live' ? 'signal' : 'refresh'} size={15} /></span>
-        <div className="connect-service-title">
-          <strong>{phase === 'live' ? 'Up to date' : phase === 'offline' ? "Can't reach Rho" : 'Connecting'}</strong>
-          <small title={connectionNote}>{phase === 'live' ? (readAt ? 'Synced ' + clock(readAt) + ' · live' : 'Live updates on') : phase === 'offline' ? (offlineAt ? 'Offline since ' + clock(offlineAt) : 'Not reached yet') : 'Reading project…'}</small>
-        </div>
-        <div className="connect-service-actions">
-          <button className={phase === 'offline' ? 'small-button primary' : 'icon-button'} aria-label={phase === 'offline' ? 'Reconnect' : 'Refresh'} title={phase === 'offline' ? 'Reconnect' : 'Refresh · ' + connectionNote} onClick={reread}>
-            {phase === 'offline' ? 'Reconnect' : <Icon name="refresh" size={14} />}
-          </button>
-          {!link && <button className="icon-button" aria-label="Manage local processes" title="Manage local processes" onClick={() => { setContext(false); openProcesses(); }}><Icon name="server" size={14} /></button>}
-        </div>
-      </div>
-      {phase === 'offline' && error && <p className="access-problem">{error}</p>}
-    </section>
-    {activeSnapshot && client && <ExternalAgentsSection client={client} snapshot={activeSnapshot} summary={connectSummary} linked={!!link}
+  const contextSections = (
+    <ConnectionContextSections
+      setContextSlot={setContextSlot} feedbackContext={feedbackContext} phase={phase} readAt={readAt} offlineAt={offlineAt}
+      connectionNote={connectionNote} error={error} reread={reread} link={link} openProcesses={openProcesses}
+      activeSnapshot={activeSnapshot} client={client} connectSummary={connectSummary} disconnectTrigger={disconnectTrigger}
+      can={can} cannot={cannot} linkFolder={linkFolder}
       onOpenSession={id => { setSelectedConversation(id); setAgentOpen(true); setContext(false); }}
       onOpenFile={path => { setContext(false); showPath(path); }}
       onOpenAgents={() => { setContext(false); showAgentPage('agents'); }}
-      onOpenGraph={() => { setContext(false); go('graph'); }} />}
-    <section className="context-section connect-section" aria-labelledby="tab-access-heading">
-      <h3 className="caption visually-hidden" id="tab-access-heading">This tab</h3>
-      <details className="access-disclosure" open={!!link}>
-        <summary>
-          <span className="access-mark" aria-hidden="true"><Icon name={link ? 'link' : 'monitor'} size={14} /></span>
-          <div className="access-title">
-            <strong>{link ? 'Opened from a link' : 'This machine'}</strong>
-            <small>{link ? (link.expiresAt ? 'Expires ' + until(link.expiresAt).replace(/^(Today|Tomorrow)/, word => word.toLowerCase()) : 'Scoped link') : 'Full local access · no link'}</small>
-          </div>
-          <span className="access-disclosure-caret" aria-hidden="true"><Icon name="chevron" size={13} /></span>
-        </summary>
-        <div className="access-disclosure-body">
-          <p className="access-scope" title={link?.root}><Icon name="folder" size={14} /><span>{link ? (linkFolder ? <><strong>{linkFolder}</strong> and the folders in it</> : 'The folder whoever runs Rho chose') : 'Every project in the folder Rho serves'}</span></p>
-          <ul className="access-can" aria-label="What this tab can do">
-            {can.map(item => <li key={item}><Icon name="check" size={13} stroke={2.2} /><span>{item}</span></li>)}
-            {cannot.map(item => <li key={item} className="not"><Icon name="minus" size={13} stroke={2.2} /><span>{item}<span className="visually-hidden">: not allowed</span></span></li>)}
-          </ul>
-          {link && <button ref={disconnectTrigger} className="access-leave" onClick={() => askDisconnect(disconnectTrigger.current)}><Icon name="unlink" size={14} />Use this machine's access instead</button>}
-        </div>
-      </details>
-    </section>
-    </>}
-  </>;
+      onOpenGraph={() => { setContext(false); go('graph'); }}
+      onCloseContext={() => setContext(false)} onAskDisconnect={askDisconnect}
+    />
+  );
   // Each kind's files, from the last walk; results also list registered results.
   const sources = useMemo(() => project && files.readAt ? Object.fromEntries(sourceRowOrder.map(row => [row, sourceItems(row, files.files, snapshot?.resources ?? [], project, snapshot?.operations)])) as Record<SourceRow, SourceItem[]> : null,
     [files.files, files.readAt, snapshot?.resources, snapshot?.operations, project?.id, project?.root, project?.sources]);
   const linked = useRef(openLinked); linked.current = openLinked;
-  const shellNow = useRef({ snapshot, files: files.files, notes: '' });
-  shellNow.current = { snapshot, files: files.files, notes: notesWanted && snapshot?.documents.some(d => d.id === notes.documentId && d.path === projectNotesPath) ? notes.text : '' };
   const reviewNavigation=useRef<(id?:string,anchor?:any)=>void>(()=>{});
   reviewNavigation.current=(id,anchor)=>{showSection('review');setReviewId(id??'');setReviewAnchor(anchor??null);};
   const askFigure = useRef<(ask: FigureAsk) => void>(() => {});
@@ -1122,64 +617,9 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     setFigureAsk(ask); setAgentOpen(true); setContext(false);
   };
   const openFigureTable = useRef<(dataset: FigureTableDataset) => void>(() => {});
-  openFigureTable.current = dataset => {
-    if (!snapshot || !client) return;
-    const projectId = snapshot.project.id;
-    const page = studioOpen && !processConversation(shownId) ? shownId : sharedWorkspace();
-    const views = snapshot.compositions.find(c => c.compositionId === page)?.views ?? [];
-    const mediaView = dataset.ref.sha256 ? views.find(v => v.component === 'rho.media' && (v.bindings?.data as { version?: string } | undefined)?.version === dataset.ref.sha256) : undefined;
-    const objectView = !mediaView ? views.find(v => { const p = v.props as { name?: unknown; title?: unknown } | undefined; return v.component === 'rho.object' && (p?.name === dataset.label || p?.title === dataset.label); }) : undefined;
-    const plotView = !mediaView && !objectView && dataset.ref.cellId ? (views.find(v => v.component === 'rho.plots') ?? views.find(v => v.component === 'rho.notebook')) : undefined;
-    const ensureFigure = !mediaView && !objectView && dataset.ref.path
-      ? openInWorkspace(client, snapshot, page, dataset.ref.path).then(res => res?.viewId ?? null).catch(() => null)
-      : Promise.resolve(mediaView?.id ?? objectView?.id ?? plotView?.id ?? null);
-    void ensureFigure.then(besideId => addFigureTable(client, projectId, page, {
-      figureKey: dataset.figureKey,
-      figureLabel: dataset.label,
-      figureRef: dataset.ref,
-    }, besideId)).then(tableViewId => {
-      layout(page, tableViewId);
-    }, error => setNotice(dataset.label + ' · ' + (error instanceof Error ? error.message : 'The linked table could not be opened.')));
-  };
+  openFigureTable.current = handleOpenFigureTable;
   const compareStaleClaimRef = useRef<NonNullable<Parameters<typeof shellServices>[6]>>(() => undefined);
-  compareStaleClaimRef.current = async claim => {
-    const active = shellNow.current.snapshot;
-    if (!active) return;
-    const pair = staleTable(claim, active);
-    if (!pair) {
-      const first = claim.staleFiles[0];
-      if (first) linked.current(first.path);
-      return;
-    }
-    const projectId = active.project.id;
-    if (!pair.source) { setNotice(pair.problem, projectId); return; }
-    const { path, before, after, source } = pair;
-    const here = studioOpen ? composition?.compositionId ?? compositionId : '';
-    const workspace = here && !processConversation(here) ? here : sharedWorkspace();
-    const navigation = ++fileNavigation.current;
-    try {
-      // Recheck disk bytes at capture, even if the project already has a view
-      // of this path. A stale card must not open a different pair of versions.
-      const right = await client.call('agent.activity.capture', { projectId, path, expectedDigest: after });
-      const left = await comparisonSource(client, projectId, source, before);
-      if (navigation !== fileNavigation.current || current.current?.id !== projectId) return;
-      if (left.version !== before || right.version !== after || left.kind !== 'table' || right.kind !== 'table') {
-        setNotice('The table versions changed. Refresh the notes and try again.', projectId);
-        return;
-      }
-      if (window.innerWidth < 1320) showNotes(false);
-      const placed = await openIn(workspace, { id: right.id, version: right.version, kind: right.kind, path });
-      if (placed) requestTableCompare({
-        projectId, targetPath: path, claimId: claim.id, rightRef: { id: right.id, version: right.version },
-        leftRef: { id: left.id, version: left.version },
-        leftLabel: (typeof source === 'string' ? source : path).split('/').at(-1) + ' · ' + before.slice(0, 8),
-      });
-    } catch (error) {
-      if (navigation === fileNavigation.current && current.current?.id === projectId) {
-        setNotice('Comparison unavailable. ' + (error instanceof Error ? error.message : 'Check the saved versions and try again.'), projectId);
-      }
-    }
-  };
+  compareStaleClaimRef.current = compareStaleClaim;
   const shell = useMemo(() => shellServices(client, () => shellNow.current, path => linked.current(path), (id, anchor) => reviewNavigation.current(id, anchor), ask => askFigure.current(ask), dataset => openFigureTable.current(dataset), claim => compareStaleClaimRef.current(claim),
     link ? undefined : (id, message) => draftAgent.current(id, message)), [client, link]);
   const fileOnScreen = section === 'file' && shownFile ? sources?.[shownFile.row].find(item => item.key === shownFile.key) : undefined;
@@ -1196,82 +636,6 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       onNotebook={() => notebookOn(targetViews) ? newNotebookOnPage(pageId, into) : notebookOnPage(pageId, into)} onSessionView={kind => sessionViewOnPage(pageId, kind, into)} onFile={path => openIn(pageId, path, into)} onAll={row => { setFilesFilter(row); toolOnPage(pageId, 'files', into); }} /></Suspense>;
   };
   const pageAdd = addMenu();
-  const topbarOpenBtnRef = useRef<HTMLButtonElement>(null);
-  const toolsBtnRef = useRef<HTMLButtonElement>(null);
-  const [topbarMenuOpen, setTopbarMenuOpen] = useState(false);
-  const [toolsMenuOpen, setToolsMenuOpen] = useState(false);
-  const [captureExport, setCaptureExport] = useState<{
-    busy: boolean;
-    label: string;
-    destination?: string;
-    primaryPath?: string;
-    format?: string;
-    partialReason?: string;
-    error?: string;
-  } | null>(null);
-  useEffect(() => {
-    setCaptureExport(null);
-    setToolsMenuOpen(false);
-    setTopbarMenuOpen(false);
-  }, [project?.id]);
-  const canExportCapture = !link && !!snapshot?.catalog.operations.some(o => o.method === 'capture.export' && o.authorized && o.state === 'available');
-  async function runCaptureExport(kind: 'shot' | 'stage' | 'replay-gif' | 'replay-mp4') {
-    if (!project || !snapshot || !client) return;
-    setToolsMenuOpen(false);
-    const labels = {
-      shot: 'Snapshot (PNG)',
-      stage: 'Clean stage (PNG)',
-      'replay-gif': 'Replay GIF',
-      'replay-mp4': 'Replay MP4',
-    } as const;
-    const label = labels[kind];
-    setCaptureExport({ busy: true, label });
-    const exportPages = new Set(['overview', 'studio', 'graph', 'skills', 'review', 'agent', 'settings', 'console', 'notebook', 'rho-skills', 'files', 'plugins']);
-    const exportPage = (studioOpen ? 'studio' : screen === 'plugins' ? 'plugins' : exportPages.has(section) ? section : 'overview') as
-      'overview' | 'studio' | 'graph' | 'skills' | 'review' | 'agent' | 'settings' | 'console' | 'notebook' | 'rho-skills' | 'files' | 'plugins';
-    const currentPanel = (agentOpen ? 'agent' : notesOpen ? 'notes' : 'none') as 'none' | 'agent' | 'notes';
-    const vw = Math.min(2560, Math.max(200, Math.round(innerWidth)));
-    const vh = Math.min(1600, Math.max(200, Math.round(innerHeight)));
-    try {
-      const result = kind === 'shot' || kind === 'stage'
-        ? await client.call('capture.export', {
-            projectId: project.id,
-            mode: 'shot',
-            format: 'png',
-            page: exportPage,
-            ...(studioOpen && !shownProcess ? { workspace: shownId } : {}),
-            ...(studioOpen && shownProcess ? { conversationId: shownProcess } : {}),
-            ...(studioOpen && replay.at !== null ? { replayAt: replay.at } : {}),
-            panel: kind === 'stage' ? 'none' : currentPanel,
-            chrome: kind === 'stage' ? 'stage' : 'full',
-            viewport: { width: vw, height: vh },
-            dpr: 2,
-          })
-        : await client.call('capture.export', {
-            projectId: project.id,
-            mode: 'replay',
-            format: kind === 'replay-gif' ? 'gif' : 'mp4',
-            ...(shownProcess ? { conversationId: shownProcess } : {}),
-            granularity: 'chapter',
-            panel: agentOpen ? 'agent' : 'none',
-            chrome: 'full',
-            width: kind === 'replay-gif' ? 1000 : 1280,
-            fps: 10,
-          });
-      setCaptureExport({
-        busy: false,
-        label,
-        destination: result.destination,
-        primaryPath: result.outputs[0]?.path,
-        format: result.outputs[0]?.format,
-        partialReason: result.partial ? result.partialReason : undefined,
-      });
-    } catch (error) {
-      const errObj = (error as { error?: { message?: string; details?: { next?: string } } })?.error;
-      const msg = [errObj?.message ?? humanError(error), errObj?.details?.next].filter(Boolean).join(' ');
-      setCaptureExport({ busy: false, label, error: msg });
-    }
-  }
   // The projects list has the application's own sidebar even while a project stays chosen.
   const inProject = !!project && screen !== 'home' && screen !== 'processes';
   // The project's places: one tab each above the work, on every page of the project. A file,
@@ -1310,77 +674,29 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const closeTools = (run: () => void) => () => { setToolsMenuOpen(false); pick(run)(); };
   const toolsActive = screen === 'plugins' || screen === 'processes' || (screen === 'project' && (section === 'rho-skills' || (overview && section === 'settings')));
   const projectSwitcher = inProject && project && <ProjectSwitcher project={project} projects={projectList} total={projects.length} states={projectStates} onHome={pick(goHome)} onProject={next => pick(() => switchProject(next))()} />;
-  const navigationContents = <>
-    <div className="side-head">
-      <button className="brand" onClick={pick(goHome)} aria-label="Rho · All projects" aria-current={!inProject ? 'page' : undefined}><span className="brand-mark" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M5 20.7 7.7 9a6.2 6.2 0 1 1 1.4 5.7" stroke="currentColor" strokeWidth="3.1" strokeLinecap="round" /></svg></span><strong>Rho</strong></button>
-      <button ref={commandTrigger} className="command-search command-trigger" aria-label="Commands · Type a command" aria-keyshortcuts="Meta+K Control+K" title={'Commands · ' + shortcut} onClick={() => setCommands(true)}><Icon name="search" size={17} /><kbd>{shortcut}</kbd></button>
-    </div>
-    {projectSwitcher}
-    <div className="side-scroll">
-      {!inProject && <ProjectList projects={projectList} total={projects.length} current={project?.id ?? null} home={!inProject} states={projectStates} onHome={pick(goHome)} onAdd={screen === 'home' ? () => setHomeCreate(n => n + 1) : pick(goHome)} onProject={next => pick(() => switchProject(next))()} onRemove={link ? undefined : removeProject} />}
-      {project && inProject && (screen === 'plugins' ? <div className="plugin-nav-sections"><button className="nav-row" onClick={pick(showOverview)}><Icon name="back" size={14} /><span>Back to project</span></button><Suspense fallback={null}><PluginNavigation catalog={snapshot?.catalog} pluginId={pluginId} thirdParty={installedExtensions} onSelect={id => pick(() => choosePlugin(id))()} /></Suspense></div>
-      : <ProjectNavigation project={project} snapshot={snapshot} current={here} sources={sources} filesCount={files.readAt ? files.files.filter(f => !f.path.toLowerCase().startsWith('exports/captures/')).length : null} filesFilter={filesFilter} partial={files.truncated} adding={addingSource}
-          servers={remote.places} onServer={placeId => pick(() => showRemoteFiles(placeId))()}
-          places={narrow ? placeTabs.map(p => ({ ...p, run: pick(p.run) })) : undefined}
-          sessions={shownConversations().map(c => {
-            const live = agentSessions.all.find(a => a.conversationId === c.conversationId && a.running);
-            const running = c.state === 'running' || !!live;
-            return { id: processComposition(c.conversationId), title: sessionTitle(c), agent: c.agent, originAgent: c.originAgent, running, waiting: !!live?.waiting, when: c.lastAt };
-          })}
-          talking={agentOpen && !narrow && panelConversation ? processComposition(panelConversation) : null}
-          agentState={agentNow?.waiting ? ', needs your choice' : agentNow?.running ? ', working' : ''} onAgents={pick(() => showAgentPage('conversations'))}
-          onNewTask={pick(() => talk())} onNewLayout={arrangeable ? pick(newWorkspace) : undefined} onCloseLayout={arrangeable ? closeWorkspace : undefined}
-          onRenameLayout={arrangeable ? (id, nextTitle) => renameComposition(project.id, id, nextTitle) : undefined}
-          onRenameSession={!link ? (cid, nextTitle) => renameConversationTitle(project.id, cid, nextTitle) : undefined}
-          onLayout={id => pick(() => showProcess(id))()}
-          onSection={next => pick(() => go(next))()} onSources={next => pick(() => showSources(next))()} onFile={(row, item) => pick(() => showFile(row, item))()} onVariables={pick(showVariables)} values={readsValues ? values : null} onValue={(language, valueName, notebook) => pick(() => openObject(language, valueName, notebook))()} onAddSource={() => void addSource()} />)}
-    </div>
-    <div className="navigation-footer">
-      <div className="nav-tools">
-        <button ref={toolsBtnRef} type="button" className={'nav-row nav-tools-trigger' + (toolsActive ? ' active' : '')} aria-haspopup="menu" aria-expanded={toolsMenuOpen} aria-label="Settings and tools" onClick={() => setToolsMenuOpen(v => !v)}>
-          <Icon name="tool" size={16} />
-          <span className="nav-row-name">Settings &amp; tools</span>
-          {processAttn > 0 && <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')} title={`${processAttn} process issue(s) need attention`}><RollingNumber value={processAttn} /></span>}
-          <span className="nav-tools-caret" aria-hidden="true"><Icon name="chevron" size={12} /></span>
-        </button>
-        <AnchoredPopover
-          open={toolsMenuOpen}
-          anchor={toolsBtnRef.current}
-          placement="top-start"
-          matchWidth
-          role="menu"
-          label="Settings and tools"
-          className="nav-tools-pop"
-          onClose={refocus => { setToolsMenuOpen(false); if (refocus) toolsBtnRef.current?.focus({ preventScroll: true }); }}
-        >
-          {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'settings' ? 'page' : undefined} onClick={closeTools(() => showSection('settings'))}><Icon name="context" size={15} /><span>Project settings</span></button>}
-          {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'agent' && agentTab === 'agents' ? 'page' : undefined} onClick={closeTools(() => showAgentPage('agents'))}><Icon name="spark" size={15} /><span>Manage Agents</span></button>}
-          {(inProject || projects.length > 0) && <>
-            <button role="menuitem" className="nav-tools-item" aria-current={screen === 'plugins' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) chooseProject(projects[0]); plugins(); })}><Icon name="plugins" size={15} /><span>Plugins</span></button>
-            <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && section === 'rho-skills' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) chooseProject(projects[0]); showSection('rho-skills'); })}><Icon name="book" size={15} /><span>Built-in Rho Skills</span></button>
-          </>}
-          {!link && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'processes' ? 'page' : undefined} onClick={closeTools(openProcesses)}>
-            <Icon name="server" size={15} /><span>Local processes</span>
-            {processAttn > 0 && <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')}><RollingNumber value={processAttn} /></span>}
-          </button>}
-          {(inProject || projects.length > 0 || !link) && <div className="nav-tools-sep" role="separator" />}
-          <div className="nav-tools-label">Appearance</div>
-          <Suspense fallback={null}><ThemeSwitcher /></Suspense>
-          {projectVisible && snapshot && canExportCapture && <>
-            <div className="nav-tools-sep" role="separator" />
-            <div className="nav-tools-label">Export capture</div>
-            <button role="menuitem" className="nav-tools-item" title="Full window screenshot including sidebar and open panels" disabled={!!captureExport?.busy} onClick={() => void runCaptureExport('shot')}><Icon name="image" size={15} /><span>Snapshot (PNG)</span></button>
-            <button role="menuitem" className="nav-tools-item" title="Workspace canvas only, without navigation chrome or side panels" disabled={!!captureExport?.busy} onClick={() => void runCaptureExport('stage')}><Icon name="layout" size={15} /><span>Clean stage (PNG)</span></button>
-            {studioOpen && shownProcess && <>
-              <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void runCaptureExport('replay-gif')}><Icon name="run" size={15} /><span>Replay GIF</span></button>
-              <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void runCaptureExport('replay-mp4')}><Icon name="monitor" size={15} /><span>Replay MP4</span></button>
-            </>}
-          </>}
-        </AnchoredPopover>
-      </div>
-      <div className="nav-status"><ConnectTrigger buttonRef={contextTrigger} phase={phase} connectionNote={connectionNote} summary={connectSummary} open={context && !feedbackContext} onToggle={pick(toggleConnect)} /></div>
-    </div>
-  </>;
+  const navigationContents = (
+    <ShellNavigation
+      inProject={inProject} project={project} projects={projects} projectList={projectList} projectStates={projectStates}
+      projectVisible={!!projectVisible} projectSwitcher={projectSwitcher} screen={screen} overview={overview} section={section}
+      agentTab={agentTab} snapshot={snapshot} here={here} sources={sources} filesReadAt={files.readAt} files={files.files}
+      filesTruncated={files.truncated} filesFilter={filesFilter} addingSource={addingSource} remote={remote} narrow={narrow}
+      placeTabs={placeTabs} conversations={conversationsList} agentSessions={agentSessions} agentNow={agentNow}
+      agentOpen={agentOpen} panelConversation={panelConversation} arrangeable={arrangeable} readsValues={readsValues}
+      values={values} link={link} pluginId={pluginId} installedExtensions={installedExtensions} commandTrigger={commandTrigger}
+      toolsBtnRef={toolsBtnRef} toolsMenuOpen={toolsMenuOpen} setToolsMenuOpen={setToolsMenuOpen} toolsActive={toolsActive}
+      processAttn={processAttn} processSummary={processSummary} canExportCapture={canExportCapture} captureExport={captureExport}
+      studioOpen={studioOpen} shownProcess={shownProcess} contextTrigger={contextTrigger} phase={phase}
+      connectionNote={connectionNote} connectSummary={connectSummary} context={context} feedbackContext={feedbackContext}
+      sessionTitle={sessionTitle} pick={pick} closeTools={closeTools} onGoHome={goHome} onOpenCommands={() => setCommands(true)}
+      onHomeCreate={() => setHomeCreate(n => n + 1)} onSwitchProject={switchProject} onRemoveProject={removeProject}
+      onShowOverview={showOverview} onChoosePlugin={choosePlugin} onShowRemoteFiles={showRemoteFiles}
+      onShowAgentPage={showAgentPage} onTalk={() => talk()} onNewWorkspace={newWorkspace} onCloseWorkspace={closeWorkspace}
+      onShowProcess={showProcess} onGo={go} onShowSources={showSources} onShowFile={showFile} onShowVariables={showVariables}
+      onOpenObject={openObject} onAddSource={() => void addSource()} onShowSection={showSection}
+      onChooseProject={chooseProject} onPlugins={plugins} onOpenProcesses={openProcesses}
+      onRunCaptureExport={runCaptureExport} onToggleConnect={toggleConnect}
+    />
+  );
   const closeAgent = () => { setAgentOpen(false); agentReturn(); };
   // What the project's own tools in a workspace work with: its files, and opening one beside them.
   const activeStudioPath = useMemo(() => {
@@ -1470,102 +786,32 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     <div className="app-body">
       {!stageChrome && !narrow && navigation && <aside className="project-nav" aria-label={inProject ? sidebarName : 'Navigation'}>{navigationContents}</aside>}
       <div className={'app-content' + (!stageChrome && !narrow && navigation ? ' beside-nav' : '')}>
-        {!stageChrome && <header className="topbar">
-          <button ref={navigationTrigger} className="icon-button" aria-label={navigation ? 'Hide navigation' : 'Open navigation'} aria-expanded={navigation} onClick={() => setNavigation(v => { const next = !v; if (next && !narrow && matchMedia('(max-width: 1120px)').matches) setSide(null); return next; })}><Icon name="sidebar" size={18} /></button>
-          {!navigation && !narrow && projectSwitcher}
-          {!navigation && !narrow && <button className="icon-button command-trigger" aria-label="Commands · Type a command" aria-keyshortcuts="Meta+K Control+K" title={'Search & commands · ' + shortcut} onClick={() => setCommands(true)}><Icon name="search" size={17} /></button>}
-          {inProject && !narrow ? <nav className="place-tabs" aria-label="Project places">
-            {placeTabs.map(p => <button key={p.key} className="place-tab" aria-label={p.label} title={p.label} aria-current={p.current ? 'page' : undefined} onClick={p.run}>
-              {p.current && <motion.span layoutId="rho-place-tab-pill" className="place-tab-pill" transition={springs.pill} aria-hidden="true" />}
-              <Icon name={p.icon} size={16} /><span>{p.label}</span>{p.count ? <span className="place-count" aria-hidden="true"><RollingNumber value={p.count} /></span> : null}
-            </button>)}
-            {elsewhere && <span className="place-tab place-here" aria-current="page" title={elsewhere.label}><Icon name={elsewhere.icon} size={16} /><span className="location-name">{elsewhere.label}</span></span>}
-          </nav>
-          : <nav className="location" aria-label="Location"><span className="location-name" aria-current="page">{placeName}</span></nav>}
-          {!edits && <span className="read-only"><Icon name="lock" size={12} />Read-only</span>}
-          <div className="topbar-actions">
-            {projectVisible && (() => {
-              const waiting = studioAgents.waitingItem;
-              const operating = studioAgents.operatingItems;
-              // When the sidebar is hidden, ConnectTrigger compact already displays operating external Agents in the topbar.
-              // On Studio, StudioAgentsBar already renders full live external Agent status directly below the topbar,
-              // so keep the topbar quiet (only surfacing urgent waiting-for-input alerts) to prevent narrow-screen collisions.
-              if (!waiting && (!operating.length || !navigation || studioOpen)) return null;
-              if (waiting) {
-                return <button className="agent-chip waiting" title={waiting.detail}
-                  onClick={() => { if (waiting.conversationId) setSelectedConversation(waiting.conversationId); setAgentOpen(true); setContext(false); }}>
-                  <span className="agent-chip-stack" aria-hidden="true"><span className="agent-chip-avatar"><ProviderMark name={waiting.markName} size={13} /></span></span>
-                  <span className="pulse-dot" aria-hidden="true" />
-                  <strong>Needs your choice</strong>
-                  <span className="agent-chip-what">{waiting.waitingPrompt ?? waiting.name}</span>
-                </button>;
-              }
-              if (operating.length === 1) {
-                const only = operating[0]!;
-                return <button className="agent-chip working" title={`${only.name} · ${only.detail}`}
-                  onClick={() => {
-                    if (only.conversationId) follow(only.conversationId, studioOpen);
-                    else if (only.files[0]) showPath(only.files[0].path);
-                    else toggleConnect();
-                  }}>
-                  <span className="agent-chip-stack" aria-hidden="true"><span className="agent-chip-avatar"><ProviderMark name={only.markName} size={13} /></span></span>
-                  <span className="pulse-dot" aria-hidden="true" />
-                  <strong>{only.name}</strong>
-                  <span className="agent-chip-what">{only.action}</span>
-                </button>;
-              }
-              const shownMarks = operating.slice(0, 3);
-              const tip = operating.map(a => `${a.name} · ${a.action}`).join('\n');
-              return <button className="agent-chip working multi" title={tip}
-                onClick={() => { if (!studioOpen) studio(); else toggleConnect(); }}>
-                <span className="agent-chip-stack multi" aria-hidden="true">
-                  {shownMarks.map((a, idx) => (
-                    <span key={a.id} className="agent-chip-avatar" style={{ zIndex: shownMarks.length - idx }}>
-                      <ProviderMark name={a.markName} size={13} />
-                    </span>
-                  ))}
-                </span>
-                <span className="pulse-dot" aria-hidden="true" />
-                <strong><RollingNumber value={operating.length} /> active</strong>
-              </button>;
-            })()}
-            {/* With the sidebar away, the connection and connected Agent marks are shown here. */}
-            {!navigation && <ConnectTrigger compact buttonRef={contextTrigger} phase={phase} connectionNote={connectionNote} summary={connectSummary} open={context && !feedbackContext} onToggle={toggleConnect} />}
-            {projectVisible && studioOpen && snapshot && arrangeable && <div className="topbar-open">
-              <button ref={topbarOpenBtnRef} type="button" className="side-toggle topbar-open-trigger" aria-haspopup="menu" aria-expanded={topbarMenuOpen} aria-label="Open view" title="Open Notebook, Terminal, Plots, Variables or a file in Studio" onClick={() => setTopbarMenuOpen(v => !v)}><Icon name="plus" size={15} /><span>Views</span></button>
-              <AnchoredPopover
-                open={topbarMenuOpen}
-                anchor={topbarOpenBtnRef.current}
-                placement="bottom-end"
-                role="menu"
-                label="Open a view in Studio"
-                className="topbar-open-pop"
-                onClose={refocus => { setTopbarMenuOpen(false); if (refocus) topbarOpenBtnRef.current?.focus({ preventScroll: true }); }}
-                onClick={e => { if ((e.target as HTMLElement).closest('button')) setTopbarMenuOpen(false); }}
-              >
-                <div className="topbar-open-head"><span>Open in Studio</span><button className="text-button" onClick={() => { setTopbarMenuOpen(false); newWorkspace(); }}><Icon name="plus" size={13} />New workspace</button></div>
-                {addMenu(undefined, sharedWorkspace())}
-              </AnchoredPopover>
-            </div>}
-            {/* The two things the panel beside the work can hold, above where it opens: the project's notes and the Agent. */}
-            {projectVisible && !link && <button ref={notesTrigger} className="side-toggle" aria-expanded={notesOpen} aria-label="Project notes" title={notesOpen ? 'Hide the project notes' : 'Show the project notes'} onClick={() => { showNotes(!notesOpen); setContext(false); }}><Icon name="document" size={16} /><span>Notes</span></button>}
-            {projectVisible && <button ref={agentTrigger} className="agent-toggle" aria-expanded={agentOpen} aria-label="Agent panel" title={agentOpen ? 'Hide the Agent panel' : 'Talk to the Agent beside this page'} onClick={() => { setAgentOpen(v => !v); setContext(false); }}><Icon name="chat" size={16} /><span>Agent</span></button>}
-          </div>
-        </header>}
+        {!stageChrome && (
+          <ShellTopbar
+            navigationTrigger={navigationTrigger} navigation={navigation} narrow={narrow} projectSwitcher={projectSwitcher}
+            inProject={inProject} placeTabs={placeTabs} elsewhere={elsewhere} placeName={placeName} edits={edits}
+            projectVisible={!!projectVisible} studioAgents={studioAgents} studioOpen={studioOpen}
+            contextTrigger={contextTrigger} phase={phase} connectionNote={connectionNote} connectSummary={connectSummary}
+            context={context} feedbackContext={feedbackContext} snapshot={snapshot} arrangeable={arrangeable}
+            topbarOpenBtnRef={topbarOpenBtnRef} topbarMenuOpen={topbarMenuOpen} setTopbarMenuOpen={setTopbarMenuOpen}
+            studioAddMenu={addMenu(undefined, sharedWorkspace())} link={link} notesTrigger={notesTrigger}
+            notesOpen={notesOpen} agentTrigger={agentTrigger} agentOpen={agentOpen}
+            onToggleNavigation={() => setNavigation(v => { const next = !v; if (next && !narrow && matchMedia('(max-width: 1120px)').matches) setSide(null); return next; })}
+            onOpenCommands={() => setCommands(true)}
+            onSelectWaitingAgent={cid => { if (cid) setSelectedConversation(cid); setAgentOpen(true); setContext(false); }}
+            onFollowAgent={cid => follow(cid, studioOpen)} onShowPath={showPath} onStudio={studio}
+            onToggleConnect={toggleConnect} onNewWorkspace={newWorkspace}
+            onToggleNotes={() => { showNotes(!notesOpen); setContext(false); }}
+            onToggleAgent={() => { setAgentOpen(v => !v); setContext(false); }}
+          />
+        )}
         <div className="content-row">
           <main id="main" tabIndex={-1} className={(studioOpen || (screen === 'project' && (section === 'file' || section === 'graph'))) && snapshot ? 'main project-main workspace-main' : 'main'}>
             <AnimatePresence initial={false}>
               {noticeEntry && (noticeEntry.projectId === null || (screen === 'project' && noticeEntry.projectId === project?.id)) && <motion.div key="notice" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{noticeEntry.text}</p>{noticeEntry.action && <button className="primary" onClick={noticeEntry.action.run}>{noticeEntry.action.label}</button>}<button onClick={() => setNotice('')}>Dismiss</button></motion.div>}
-              {captureExport && <motion.div key="capture" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className={'offline-bar ' + (captureExport.error ? '' : 'notice-bar capture-export-bar')} role={captureExport.error ? 'alert' : 'status'}>
-                <Icon name={captureExport.error ? 'offline' : captureExport.busy ? 'refresh' : 'check'} size={17} />
-                <p>{captureExport.busy ? `Exporting ${captureExport.label}…`
-                  : captureExport.error ? `${captureExport.label} failed: ${captureExport.error}`
-                  : <>Exported {captureExport.label} to <code>{captureExport.primaryPath ?? captureExport.destination}</code>{captureExport.partialReason ? ` (${captureExport.partialReason})` : ''}</>}</p>
-                {!captureExport.busy && captureExport.primaryPath && captureExport.format === 'png' && <button onClick={() => showPath(captureExport.primaryPath!)}>Open</button>}
-                {!captureExport.busy && <button onClick={() => setCaptureExport(null)}>Dismiss</button>}
-              </motion.div>}
-              {closedWorkspace && closedWorkspace.projectId === project?.id && <motion.div key="closed-ws" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{compositionName(closedWorkspace.id, closedWorkspace.projectId)} is closed. Its files, sessions and conversations are unchanged.</p><button onClick={reopenWorkspace}>Undo</button><button className="shell-quiet" aria-label="Dismiss" onClick={() => setClosedWorkspace(null)}><Icon name="close" size={14} /></button></motion.div>}
-              {removedProject && <motion.div key="removed-proj" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{name(removedProject.project)} is removed from Rho{runningWords(removedProject.stopped) ? ', with ' + runningWords(removedProject.stopped) + ' stopped' : ''}. Its folder and files are as they were.</p><button onClick={restoreProject}>Undo</button><button className="shell-quiet" aria-label="Dismiss" onClick={() => setRemovedProject(null)}><Icon name="close" size={14} /></button></motion.div>}
+              {captureExport && <CaptureExportBar key="capture" captureExport={captureExport} onOpenPath={showPath} onDismiss={clearCaptureExport} />}
+              {closedWorkspace && closedWorkspace.projectId === project?.id && <ClosedWorkspaceBar key="closed-ws" closedWorkspace={closedWorkspace} onReopen={reopenWorkspace} onDismiss={() => setClosedWorkspace(null)} />}
+              {removedProject && <RemovedProjectBar key="removed-proj" removedProject={removedProject} onRestore={restoreProject} onDismiss={() => setRemovedProject(null)} />}
             </AnimatePresence>
             {screen === 'project' && snapshot?.presentation?.pending && <div className="offline-bar" role="status"><p>New output is ready. Your current views are kept.</p><button onClick={() => showSection('files')}>Show files</button></div>}
             {(phase === 'offline' || reconnecting) && <div className="offline-bar" role="alert"><Icon name="offline" size={17} /><p>{reconnecting ? 'Reconnecting. ' : "Can't reach Rho. "}{seen}</p><ActionButton loading={reconnecting} loadingLabel="Reconnecting…" onClick={reread}>Reconnect</ActionButton></div>}
@@ -1594,72 +840,41 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                 {/* A person's workspace is its views alone: each group of tabs adds a view with its
                     own +, views move by dragging their tabs, and the Agent's work is in the Graph.
                     A conversation's Studio names the conversation and the part of its work shown. */}
-                {shownProcess && <div className="studio-bar">
-                  <h2 className="studio-title" title={'Conversation · ' + shownTitle + (!link ? ' · Double-click to rename' : '')}
-                    onDoubleClick={!link ? () => { studioTitleCancelled.current = false; studioTitleInput.current = null; setEditingStudioTitle(shownTitle); } : undefined}>
-                    {shownSession ? (
-                      <span className="studio-title-mark" aria-hidden="true">
-                        <ProviderMark name={shownSession.agent} size={15} />
-                        {(shownSession.state === 'running' || agentSessions.all.some(a => a.running && a.conversationId === shownProcess)) && <span className="pulse-dot" />}
-                      </span>
-                    ) : <Icon name="chat" size={14} />}
-                    {editingStudioTitle !== null ? <input ref={el => { if (el && studioTitleInput.current !== el) { studioTitleInput.current = el; el.focus(); el.select(); } }} className="studio-title-input" value={editingStudioTitle} maxLength={80} aria-label={'Rename ' + shownTitle}
-                      onChange={e => setEditingStudioTitle(e.target.value)}
-                      onCompositionStart={studioTitleIme.onCompositionStart}
-                      onCompositionEnd={studioTitleIme.onCompositionEnd}
-                      onBlur={() => { studioTitleIme.onBlur(); if (!studioTitleCancelled.current && editingStudioTitle.trim()) renameConversationTitle(project.id, shownProcess, editingStudioTitle); studioTitleCancelled.current = false; setEditingStudioTitle(null); studioTitleInput.current = null; }}
-                      onKeyDown={e => {
-                        e.stopPropagation();
-                        if (studioTitleIme.isBlocked(e)) return;
-                        if (e.key === 'Enter') { e.preventDefault(); if (editingStudioTitle.trim()) renameConversationTitle(project.id, shownProcess, editingStudioTitle); setEditingStudioTitle(null); studioTitleInput.current = null; }
-                        else if (studioTitleIme.isEscape(e)) { e.preventDefault(); studioTitleCancelled.current = true; setEditingStudioTitle(null); studioTitleInput.current = null; }
-                      }} /> : <span>{shownTitle}</span>}
-                  </h2>
-                  <div ref={setOutputsSlot} className="studio-bar-slot" />
-                  <div ref={setStepsSlot} className="steps-slot" />
-                  <div className="studio-bar-actions">
-                    <button className={'small-button studio-quick' + (replayTimeline || replay.at !== null || replay.playing ? ' active' : '')} aria-pressed={replayTimeline || replay.at !== null || replay.playing} title="Show or hide step-by-step replay timeline" onClick={() => {
+                {shownProcess && (
+                  <StudioConversationBar
+                    projectId={project.id}
+                    compositionId={compositionId}
+                    shownProcess={shownProcess}
+                    shownTitle={shownTitle}
+                    shownSession={shownSession}
+                    running={!!(shownSession && (shownSession.state === 'running' || agentSessions.all.some(a => a.running && a.conversationId === shownProcess)))}
+                    linked={!!link}
+                    replayActive={replayTimeline || replay.at !== null || replay.playing}
+                    onToggleReplay={() => {
                       const hide = replayTimeline || replay.at !== null || replay.playing;
                       if (hide) setReplay(r => ({ ...r, at: null, playing: false }));
                       setReplayTimeline(!hide);
-                    }}><Icon name="restore" size={13} /><span>Replay</span></button>
-                    <div ref={setModesSlot} className="studio-bar-slot" />
-                  </div>
-                </div>}
-                {companionChrome && project && <header className="companion-bar" data-rho-companion-bar="true" aria-label="Companion window">
-                  <span className="companion-bar-brand">
-                    <Icon name="monitor" size={14} stroke={1.9} />
-                    <span>{name(project)}</span>
-                    <span className="companion-bar-sep" aria-hidden="true">·</span>
-                    <span className="companion-bar-place">{compositionName(composition?.compositionId ?? compositionId, project.id)}</span>
-                    <span className="companion-bar-badge">Companion</span>
-                  </span>
-                  {studioAgents.operatingItems.length > 0 && (
-                    <span className="companion-bar-status" title={studioAgents.operatingItems.map(a => `${a.name} · ${a.action}`).join('\n')}>
-                      <span className="pulse-dot" aria-hidden="true" />
-                      <span>{studioAgents.operatingItems.length === 1 ? studioAgents.operatingItems[0]!.name : `${studioAgents.operatingItems.length} Agents active`}</span>
-                    </span>
-                  )}
-                  <div className="companion-bar-actions">
-                    {snapshot && arrangeable && <>
-                      <button ref={companionOpenBtnRef} type="button" className="shell-companion-btn" aria-haspopup="menu" aria-expanded={companionMenuOpen} onClick={() => setCompanionMenuOpen(v => !v)}><Icon name="plus" size={13} /><span>Views</span></button>
-                      <AnchoredPopover
-                        open={companionMenuOpen}
-                        anchor={companionOpenBtnRef.current}
-                        placement="bottom-end"
-                        role="menu"
-                        label="Open a view in this companion window"
-                        className="topbar-open-pop"
-                        onClose={refocus => { setCompanionMenuOpen(false); if (refocus) companionOpenBtnRef.current?.focus({ preventScroll: true }); }}
-                        onClick={e => { if ((e.target as HTMLElement).closest('button')) setCompanionMenuOpen(false); }}
-                      >
-                        <div className="topbar-open-head"><span>Open in companion window</span></div>
-                        {addMenu(undefined, sharedWorkspace())}
-                      </AnchoredPopover>
-                    </>}
-                    <button type="button" className="shell-companion-btn primary" onClick={exitCompanionWindow}><Icon name="dock-back" size={13} /><span>Dock all back</span></button>
-                  </div>
-                </header>}
+                    }}
+                    setOutputsSlot={setOutputsSlot}
+                    setStepsSlot={setStepsSlot}
+                    setModesSlot={setModesSlot}
+                  />
+                )}
+                {companionChrome && project && (
+                  <CompanionWindowBar
+                    project={project}
+                    composition={composition}
+                    compositionId={compositionId}
+                    studioAgents={studioAgents}
+                    snapshot={snapshot}
+                    arrangeable={arrangeable}
+                    companionOpenBtnRef={companionOpenBtnRef}
+                    companionMenuOpen={companionMenuOpen}
+                    setCompanionMenuOpen={setCompanionMenuOpen}
+                    addMenu={addMenu(undefined, sharedWorkspace())}
+                    onExitCompanion={exitCompanionWindow}
+                  />
+                )}
                 {!stageChrome && <Suspense fallback={null}><StudioAgentsBar
                   projectId={snapshot.project.id}
                   summary={studioAgents}
@@ -1680,25 +895,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                       address(snapshot.project.id, shownProcess, { workspace, view, panel: side ?? 'none' });
                     }}
                     onCell={cell => showNotebook(cell.notebook ?? null, cell.language, cell.cellId)}
-                    onPlot={plot => {
-                      const projectId = snapshot.project.id, shared = sharedWorkspace();
-                      const pages = snapshot.compositions.filter(c => !processConversation(c.compositionId));
-                      const targets = pages.flatMap(c => c.views.filter(v => v.component === 'rho.plots'
-                        && (!('notebook' in v.props) || v.props.notebook === plot.notebook))
-                        .map(v => ({ workspace: c.compositionId, view: v.id })));
-                      const existing = targets.find(t => t.workspace === shared) ?? targets[0];
-                      const open = (workspace: string, view: string) => {
-                        if (shellNow.current.snapshot?.project.id !== projectId) return;
-                        selectNotebook(plot.notebook);
-                        askPlot(plot.cellId, plot.plot, { projectId, viewId: view });
-                        layout(workspace, view);
-                        address(projectId, shownProcess, { workspace, view, panel: side ?? 'none' });
-                      };
-                      if (existing) open(existing.workspace, existing.view);
-                      else if (arrangeable) void addSessionView(client!, projectId, shared, 'plots').then(
-                        view => open(shared, view), error => setNotice('Plots could not be opened. ' + error.message));
-                      else setNotice('No Plots window is available in this workspace.');
-                    }}
+                    onPlot={openPlot}
                     showTimeline={replayTimeline || replay.at !== null || replay.playing}
                     at={replay.at} playing={replay.playing} speed={replay.speed} onAt={seekStudio} onPlaying={playing => setReplay(r => ({ ...r, playing }))} onSpeed={speed => setReplay(r => ({ ...r, speed }))}
                     stepsTarget={stepsSlot} outputsTarget={outputsSlot} modesTarget={modesSlot} agentNow={agentSessions.all.find(a => a.conversationId === shownProcess) ?? agentNow} studioAgents={studioAgents.items} following={followingHere}
@@ -1748,15 +945,18 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     {narrow && notesOpen && notesContents && <Overlay className="context-sheet" label="Notes panel" returnFocus={notesTrigger} onClose={() => showNotes(false)}>{notesContents}</Overlay>}
     {narrow && context && <Overlay className="context-sheet" label={feedbackContext ? 'Your question' : 'Context and access'} returnFocus={contextTrigger} onClose={() => setContext(false)}><div className="drawer-heading"><h2>{feedbackContext ? 'Your question' : 'Connection & access'}</h2><button className="done-button" onClick={() => setContext(false)}>Done</button></div>{contextSections}</Overlay>}
     <dialog ref={dialog} className="commands" aria-label="Commands" onCancel={e => { if (isDocumentImeCancelBlocked()) { e.preventDefault(); return; } setCommands(false); }} onClose={e => { if (e.currentTarget.open) return; setCommands(false); const next = afterCommands.current; afterCommands.current = null; if (next) next(); else commandReturn()?.focus(); }} onClick={e => { if (e.target === e.currentTarget) setCommands(false); }}>{commands && <Suspense fallback={null}><CommandPalette groups={groups} onRun={runCommand} /></Suspense>}</dialog>
-    <dialog ref={removeDialog} className="confirm" aria-labelledby="remove-title" aria-describedby="remove-body" onCancel={event => { if (removing?.busy) event.preventDefault(); }} onClose={() => setRemoving(null)}>
-      {removing && <><h2 id="remove-title">Remove {name(removing.project)} from Rho?</h2>
-        <p id="remove-body">Rho is running work in it: {runningWords(removing.running)}. Removing the project stops {removing.running.conversations + removing.running.sessions + removing.running.terminals + removing.running.commands === 1 ? 'it' : 'each'}{removing.running.sessions ? ', and the values in a stopped session are gone' : ''}. The folder and its files are not touched.</p>
-        {removing.problem && <p className="inline-error" role="alert">{removing.problem}</p>}
-        <div className="dialog-actions"><button disabled={removing.busy} onClick={() => setRemoving(null)}>Cancel</button><HoldButton className="danger" durationMs={700} holdHint="Hold to stop & remove…" loading={removing.busy} loadingLabel="Stopping…" onConfirm={() => removeProject(removing.project, true)}>Hold to stop &amp; remove</HoldButton></div></>}
-    </dialog>
-    <dialog ref={confirmDialog} className="confirm" aria-labelledby="disconnect-title" aria-describedby="disconnect-body" onCancel={() => setConfirming(false)} onClose={() => { setConfirming(false); confirmReturn.current?.focus(); }}>
-      <h2 id="disconnect-title">Use this machine's access?</h2><p id="disconnect-body">This tab stops using its link and keeps working as this machine. Open projects, unsaved edits and running work are unchanged.</p><div className="dialog-actions"><button onClick={() => setConfirming(false)}>Cancel</button><button className="danger" onClick={() => useLocalAccess('This tab now uses this machine.')}>Use this machine</button></div>
-    </dialog>
+    <RemoveProjectDialog
+      dialogRef={removeDialog}
+      removing={removing}
+      onCancel={() => setRemoving(null)}
+      onConfirm={target => removeProject(target, true)}
+    />
+    <DisconnectConfirmDialog
+      dialogRef={confirmDialog}
+      onCancel={() => setConfirming(false)}
+      onClose={() => { setConfirming(false); confirmReturn.current?.focus(); }}
+      onConfirm={() => useLocalAccess('This tab now uses this machine.')}
+    />
   </div></StudioCollabContext.Provider></StudioToolsContext.Provider></PanelContext.Provider></ShellContext.Provider></ExternalConversationsContext.Provider>;
 }
 // Resolve the tab's identity before mounting any project readers. A temporary

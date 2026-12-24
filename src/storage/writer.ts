@@ -102,8 +102,10 @@ function commit(job: Extract<WriterJob, { op: 'commit' }>): StoreResult {
   return { state: 'committed', version, cursor };
 }
 
-function backup() {
-  const name = 'backup-' + now().slice(0, 10) + '.sqlite';
+function backup(day?: string) {
+  const stamp = day ?? now().slice(0, 10);
+  requireThat(/^\d{4}-\d{2}-\d{2}$/.test(stamp), 'invalid', 'Expected a YYYY-MM-DD backup date.');
+  const name = 'backup-' + stamp + '.sqlite';
   const dir = path.dirname(file), target = path.join(dir, name);
   const checkCopy = (path: string) => {
     const stat = lstatSync(path);
@@ -136,14 +138,25 @@ function checkpoint() {
   const row = db.prepare('PRAGMA wal_checkpoint(TRUNCATE)').get()!;
   requireThat(!row.busy, 'conflict', 'A reader still holds a snapshot. Keep the WAL with the database.');
 }
+function idleCheckpoint() {
+  const bytes = statSync(file + '-wal', { throwIfNoEntry: false })?.size ?? 0;
+  if (!bytes) return { complete: true };
+  const row = db.prepare('PRAGMA wal_checkpoint(PASSIVE)').get()!;
+  if (row.busy || row.log !== row.checkpointed) {
+    output.postMessage({ warning: 'A reader is delaying WAL checkpoint.' });
+    return { complete: false };
+  }
+  return { complete: true };
+}
 function execute(job: WriterJob) {
   // When the project itself was deleted, release unlinked handles without
   // recreating the directory or trying to recover an absent lease.
   if (job.op === 'close' && !existsSync(file) && !existsSync(lock)) { db.close(); return; }
   owns();
   if (job.op === 'checkpoint') return checkpoint();
+  if (job.op === 'idle-checkpoint') return idleCheckpoint();
   if (job.op === 'close') { try { checkpoint(); } finally { db.close(); } return; }
-  if (job.op === 'backup') return backup();
+  if (job.op === 'backup') return backup(job.day);
   if (job.op === 'seed') return transaction(db, () => {
     requireThat(create, 'conflict', 'Seed only an unpublished store.');
     db.exec('DELETE FROM event');
