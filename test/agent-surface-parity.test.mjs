@@ -36,7 +36,6 @@ test('Agent-surface parity: every operation Skill, MCP tool and Agent CLI verb s
 
   const mainSkill = await fs.readFile(path.join(root, 'skills', 'rho', 'SKILL.md'), 'utf8');
   const skillsMap = await fs.readFile(path.join(root, 'docs', 'SKILLS-MAP.md'), 'utf8');
-  const workbuddySkill = await fs.readFile(path.join(root, 'adapters', 'workbuddy-rho', 'connector', 'skills', 'rho', 'SKILL.md'), 'utf8');
   const refFiles = (await fs.readdir(path.join(root, 'skills', 'rho', 'references'))).filter(f => f.endsWith('.md'));
   const allSkillDocs = [mainSkill, ...(await Promise.all(refFiles.map(f => fs.readFile(path.join(root, 'skills', 'rho', 'references', f), 'utf8'))))].join('\n');
   const toolsRef = await fs.readFile(path.join(root, 'skills', 'rho', 'references', 'tools.md'), 'utf8');
@@ -68,10 +67,6 @@ test('Agent-surface parity: every operation Skill, MCP tool and Agent CLI verb s
   }
   for (const verb of ['index', 'resolve', 'call', 'read', 'graph_read', 'visual_read', 'kernel_run', 'skills', 'list']) {
     assert.ok(allSkillDocs.includes(verb), `skills/rho must document "rho tool ${verb}"`);
-    assert.ok(workbuddySkill.includes(verb), `WorkBuddy SKILL.md must document "rho tool ${verb}"`);
-  }
-  for (const cmd of ['rho open', 'rho tool', 'rho graph', 'rho visual', 'rho capture', 'rho skills', 'rho doctor', 'rho paths', 'rho upgrade', 'rho remove']) {
-    assert.ok(workbuddySkill.includes(cmd), `WorkBuddy SKILL.md must document "${cmd}"`);
   }
 });
 

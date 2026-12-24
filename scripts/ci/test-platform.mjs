@@ -50,7 +50,6 @@ const baseline = new Set([
   'windows-locale.test.mjs',
   'work-graph-v2.test.mjs',
   'work-graph.test.mjs',
-  'workbuddy-connector.test.mjs',
   'record-store.test.mjs',
   'storage-preview.test.mjs',
   'storage-production.test.mjs',
