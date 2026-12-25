@@ -9,6 +9,7 @@ import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import { useExternalConversations } from './external-conversations.js';
 import { notebookNames } from './explore.js';
 import { terminalName } from './terminal-turns.js';
+import { visibleInterval } from './visible-interval.js';
 
 // One read model for the Graph, Console, answer board and a session's Studio.
 // Reading a native session observes its record; it does not continue it or send a message.
@@ -100,8 +101,9 @@ export function useTurns(client: BrowserClient, snapshot: WorkspaceSnapshot, onl
     };
     // A newer cut does not cancel a read already in flight. Rapid stream updates must
     // still land on screen; one failed source cannot hide the other sessions.
-    void readDue(); const timer = setInterval(() => { if (!document.hidden) void readDue(); }, 700);
-    return () => { live = false; clearInterval(timer); };
+    void readDue();
+    const stop = visibleInterval(readDue, 700);
+    return () => { live = false; stop(); };
   }, [client, project.id, onlyId, everything, notebookOnly]);
 
   const notebookTurns = useMemo(() => {

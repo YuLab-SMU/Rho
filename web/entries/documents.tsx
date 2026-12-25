@@ -158,6 +158,9 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
   const saveable = canType && props.snapshot.catalog.operations.some(o => o.method === 'document.save' && o.state === 'available' && o.authorized);
   const path = doc?.path, language = scriptLanguage(path), runCode = props.shell?.runCode, runnable = !!language && !!runCode;
   const [editor, setEditor] = useState<EditorView | null>(null);
+  // The editor can already have its text before its mark fields are installed.
+  // Reapply existing notes and flow marks when those extensions become ready.
+  const [marksVersion, setMarksVersion] = useState(0);
   useEffect(() => { if (!Reader) props.onViewState?.(editor ? 'ready' : 'loading'); }, [editor, Reader, props.onViewState]);
   // Restore this exact document revision after the editor has received its text.
   // Restoring a viewport must never run a cell, focus the editor or dispatch an edit.
@@ -287,7 +290,7 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
       if (l.locus.lines) list.push({ from: l.locus.lines[0], to: l.locus.lines[1], kind: 'locus' });
     }
     editor.dispatch({ effects: setCollabMarks.of(list) });
-  }, [editor, docThreads, docLoci, collab.agentInfo]);
+  }, [editor, marksVersion, docThreads, docLoci, collab.agentInfo]);
 
   const saved = props.view.props.flow === true;
   const [flowOpen, setFlowOpen] = useState(saved);
@@ -315,7 +318,7 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
     if (!marks.length && !marked.current) return;
     marked.current = marks.length > 0;
     editor.dispatch({ effects: setMarks.of(marks) });
-  }, [editor, graph, chosen]);
+  }, [editor, marksVersion, graph, chosen]);
   const toggleFlow = (open: boolean) => { setFlowOpen(open); page?.setProps?.(props.viewId, { flow: open }); };
   const goTo = (making: Making) => {
     if (!editor) return;
@@ -359,6 +362,7 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
       ...ac,
       collabMarks,
     ViewPlugin.define(view => {
+      setMarksVersion(n => n + 1);
       collabWatcher.current(view.state, true);
       return { update: update => { if (update.docChanged || update.selectionSet) collabWatcher.current(update.state, update.docChanged); } };
     }),

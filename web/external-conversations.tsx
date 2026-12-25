@@ -6,30 +6,50 @@ import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
 import { openInWorkspace } from './canvas.js';
 import { readBytes } from './previews.js';
+import { visibleInterval } from './visible-interval.js';
 import './external-conversations.css';
 
 export type ExternalSummary = RhoOutput<'agent.sessions.list'>['sessions'][number];
 export type SessionTurn = RhoOutput<'agent.sessions.read'>['turns'][number];
 type Sessions = { sessions: ExternalSummary[]; omitted: number; problem: string };
+const emptySessions: Sessions = { sessions: [], omitted: 0, problem: '' };
+// The list reports a new observation time even for an unchanged session.
+// Keep the original receipt until a displayed fact, ordering or error changes.
+// Replacing the list every poll invalidates the whole Studio collaboration tree.
+const sessionListKey = (value: Sessions) => JSON.stringify(value, (key, item) => key === 'observedAt' ? undefined : item);
 export const ExternalConversationsContext = createContext<{ projectId: string; value: Sessions } | null>(null);
 // Every Agent session in the project folder, wherever it was started, read again every few seconds
 // while the page is visible. Reading starts nothing.
 export function useExternalConversations(client: BrowserClient, projectId: string | null) {
   const shared = useContext(ExternalConversationsContext), supplied = shared?.projectId === projectId ? shared.value : null;
-  const [value, setValue] = useState<{ projectId: string | null; sessions: ExternalSummary[]; omitted: number }>({ projectId, sessions: [], omitted: 0 }), [problem, setProblem] = useState('');
+  const [shown, setShown] = useState({ projectId, value: emptySessions });
   useEffect(() => {
     let live = true, busy = false;
-    setValue({ projectId, sessions: [], omitted: 0 }); setProblem('');
+    let value = emptySessions, key = sessionListKey(value);
+    setShown({ projectId, value });
     if (!projectId || supplied) return;
-    const read = async () => { if (busy || !live) return; busy = true;
-      try { const next = await client.call('agent.sessions.list', { projectId }); if (live) { setValue({ projectId, ...next }); setProblem(''); } }
-      catch (error) { if (live) setProblem(error instanceof Error ? error.message : 'Agent sessions could not be read.'); }
-      finally { busy = false; }
+    const read = async () => {
+      if (busy || !live) return;
+      busy = true;
+      let next: Sessions;
+      try {
+        const { sessions, omitted } = await client.call('agent.sessions.list', { projectId });
+        next = { sessions, omitted, problem: '' };
+      } catch (error) {
+        next = { ...value, problem: error instanceof Error ? error.message : 'Agent sessions could not be read.' };
+      } finally { busy = false; }
+      if (!live) return;
+      const nextKey = sessionListKey(next);
+      if (key === nextKey) return;
+      key = nextKey;
+      value = next;
+      setShown({ projectId, value });
     };
-    void read(); const timer = setInterval(() => { if (!document.hidden) void read(); }, 3000);
-    return () => { live = false; clearInterval(timer); };
+    void read();
+    const stop = visibleInterval(read, 3000);
+    return () => { live = false; stop(); };
   }, [client, projectId, !!supplied]);
-  return supplied ?? (value.projectId === projectId ? { sessions: value.sessions, omitted: value.omitted, problem } : { sessions: [], omitted: 0, problem: '' });
+  return supplied ?? (shown.projectId === projectId ? shown.value : emptySessions);
 }
 // The Agent a session belongs to, in a person's words and marks.
 export const sessionAgent = (summary: Pick<ExternalSummary, 'producer'>) => workAgent(summary.producer);

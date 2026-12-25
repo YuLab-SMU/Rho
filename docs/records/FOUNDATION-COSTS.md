@@ -1,5 +1,124 @@
 # Project access and the cost of observation
 
+## Idle Studio windows in WorkBuddy
+
+After the [paused table fix](#studio-tables-in-paused-previews), a
+background conversation table still gained 7.297 MiB in 110 minutes.
+Every 30-second sample after minute ten was higher than the last.
+We kept that WorkBuddy 5.13.2 renderer running and used its own inspector
+before reloading any pages. By the time we attached, another three hours
+and 45 minutes had added only about 1.3 MiB.
+
+### What survived collection
+
+Two forced collections took the displayed JavaScript heap from 47.5 to
+38.1 MB and from 38.1 to 36.6 MB. In the two heap snapshots about four
+minutes apart, node count fell from 414,929 to 414,301. Both contained
+one grid, 485 nodes flagged as detached, 1,998 native event listeners
+and no live storage or message events. The summed snapshot sizes grew by 144,593
+bytes including 118,336 bytes of code. The inspector readings, snapshot
+sizes and macOS process footprints measure different things.
+
+Two effects were visible in the original renderer.
+
+- **Background traffic.** A 35-second trace recorded 29 events reaching
+  each of three storage listeners, 1.2 seconds apart. A primary window
+  with no companion was repeatedly renewing a lease. Changing only the
+  foreground sender reduced that to one event per listener in 40 seconds
+  on the unchanged receiver. The latter trace still recorded 97 timer
+  callbacks while the table received no animation frames.
+- **Retained table objects.** The grid's cleanup list still referenced
+  destroyed focus handlers. Their count grew from 64 to 78 between the
+  two inspections. Returning to the table made its session poll active.
+  In Chrome an untouched visible table went from three such handlers
+  to 34 in about a minute and a half. Hiding it stopped this growth.
+  Each unchanged session list had invalidated the collaboration context
+  and column definitions, replacing rows every three seconds.
+
+### Changes and controls
+
+The [coordinator](../../web/window-coordinator.ts) now lets a solitary
+primary's initial lease expire. Joining peers still find each other by
+storage or broadcast. A companion keeps renewing while the primary reloads.
+[Visible timers](../../web/visible-interval.ts) stop when the page hides.
+The [session list](../../web/external-conversations.tsx) keeps the last
+displayed result when only the observation time changes. A failed read kept
+the last title visible. The retry cleared the warning even when the
+session details stayed the same. Removing the incidental render
+also exposed a missing Markdown source pin. The [editor](../../web/entries/documents.tsx)
+now reapplies marks when its extensions load.
+
+We isolated the two paths in disposable Chrome projects using the same
+110-row, four-column data. The background control used an ordinary Studio
+workspace that received both storage and broadcast traffic. The original
+conversation table received the storage events only. We held paint in
+three tabs and shortened the foreground heartbeat interval to 6 ms.
+We counted delivered events and compared heap use before and after
+garbage collection (GC) to the initial collected heap in each run.
+
+| Six-second run | Storage | Broadcast | Before GC | After GC |
+| --- | ---: | ---: | ---: | ---: |
+| Both paths | 996 | 996 | +0.766 MiB | +0.012 MiB |
+| Broadcast only | 0 | 995 | +0.612 MiB | +0.004 MiB |
+| Storage only | 997 | 0 | +0.181 MiB | +0.011 MiB |
+| Neither | 0 | 0 | +0.028 MiB | +0.003 MiB |
+| Fixed build | 0 | 0 | +0.028 MiB | +0.002 MiB |
+
+For the visible control we called the session reader 60 times, allowing
+three frames each time. With just the lease and timer fixes, Chrome
+removed 1,740 row nodes, retained 62 destroyed focus handlers instead of
+the initial two and used 1.696 MiB more heap after collection. With the
+session fix it removed zero rows, retained the same two handlers and
+used 0.029 MiB more. The [table check](../../test/table-background.test.mjs)
+also changed a title, edited notes and resumed painting.
+The [window check](../../test/multi-window-studio.test.mjs) waited past
+lease expiry, opened a companion and verified renewal and return. Separate
+storage-only and broadcast-only runs recovered from abrupt closure.
+
+### Two hours with four previews
+
+On December 25 we refreshed the four WorkBuddy previews in place with
+renderer build `f3c71f47`. The foreground showed Plots. The three
+background previews showed a workspace table, a conversation table with
+the Agent panel and a table beside Plots.
+We restored the manual preview to its intended workspace after finding
+a second copy of the conversation project. The earlier manual preview's
+project throughout the baseline run is uncertain. The target conversation
+renderer was identified directly.
+
+Each two-hour run recorded 241 macOS physical footprint samples at
+30-second intervals, including compressed memory. The WorkBuddy and
+Rho processes and the four renderers had the same start times in both runs.
+We left the windows untouched during the timed replay and forced no
+collections there. Earlier partial runs are excluded. Inspection and
+reloads changed starting footprints, so the comparison uses changes
+from minute 10 to minute 120 within each run.
+
+| Process group | Earlier build `d5b0cda3` | Fixed build |
+| --- | ---: | ---: |
+| Conversation table | +7.297 MiB | +0.797 MiB |
+| Three background previews | +16.547 MiB | +2.078 MiB |
+| All four previews | +16.266 MiB | +1.984 MiB |
+
+The conversation table rose in 47 of 220 intervals, down from 220.
+Its footprint went from 183.158 to 183.955 MiB after warm-up, a drift
+of 0.435 MiB per hour. The WorkBuddy process tree fell by 10.873 MiB
+and the Rho service fell by 3.000 MiB over the same interval.
+
+In a separate one-hour Chrome replay at normal speed, the heap after
+collection every 15 minutes was 12.2275, 12.2277, 12.2277 and 12.2281 MiB.
+The snapshots at minutes 30 and 60 differed by 536 bytes, all in code.
+DOM and listener counts stayed fixed. Adding 480 observation stream
+keepalives in a separate control grew the heap by about 0.51 MiB and left
+0.002 to 0.011 MiB more afterwards. This supports a recoverable component
+in the residual drift. It cannot apportion all native memory.
+
+Repeated interaction has different costs. In Chrome, 100 rapid width
+changes from 892 to 380 pixels and back left 67 additional destroyed
+focus handlers until the table unmounted. In 100 rapid hide and show cycles, UI
+updates accumulated until a density change drained most of the queue.
+Unmounting cleared the rest. This idle replay leaves those interaction costs open.
+
 ## Studio tables in paused previews
 
 On December 25, three long-running WorkBuddy renderers had a combined

@@ -42,12 +42,53 @@ test('a paused Studio table keeps its rows through heartbeats and paints the lat
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
+    let title = 'First inspection';
+    await page.route('**/api/v2/agent.sessions.list', route => route.fulfill({ json: { ok: true, value: {
+      sessions: [{ id: 'x-sample', sessionId: 'sample', producer: 'workbuddy', title, state: 'completed',
+        lastAt: '2025-01-01T00:00:00Z', observedAt: new Date().toISOString(), turns: 1, omittedTurns: 0, sourceCursor: 1 }],
+      omitted: 0,
+    } } }));
+    // Check timers themselves. A callback that wakes up only to check
+    // document.hidden would also look idle in a network-only assertion.
+    await page.addInitScript(() => {
+      const start = window.setInterval, stop = window.clearInterval;
+      const intervals = new Map();
+      window.setInterval = (fn, ms, ...args) => {
+        if (ms === 3000) window.pollSessions = fn;
+        const id = start(fn, ms, ...args);
+        if ([700, 1000, 3000, 15000].includes(ms)) intervals.set(id, ms);
+        return id;
+      };
+      window.clearInterval = id => { intervals.delete(id); stop(id); };
+      window.studioIntervals = () => [...intervals.values()].sort((a, b) => a - b);
+    });
     const peer = await ctx.newPage();
     await peer.route('**/writer', route => route.fulfill({ contentType: 'text/html', body: '<title>Other window</title>' }));
     await peer.goto(service.url + '/writer');
     await page.goto(service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=none');
     const cell = page.getByText('row-1', { exact: true }).first();
     await expect(cell).toBeVisible({ timeout: 15000 });
+    const intervals = () => page.evaluate(() => window.studioIntervals());
+    // The grid also installs a temporary one-second root attachment check.
+    await expect.poll(async () => (await intervals()).filter(ms => ms === 1000).length).toBe(1);
+    const visible = await intervals();
+    assert.ok(visible.includes(1000) && visible.includes(3000));
+    await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
+    // Only observedAt changes on an idle poll. Repainting the grid here left
+    // destroyed focus handlers reachable even after garbage collection.
+    const changedRows = await page.evaluate(async () => {
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      const rows = [...document.querySelectorAll('.ag-row')];
+      for (let i = 0; i < 3; i++) {
+        await window.pollSessions();
+        await frame(); await frame(); await frame();
+      }
+      return rows.filter(row => !row.isConnected).length;
+    });
+    assert.equal(changedRows, 0, 'unchanged session polls replaced table rows');
+    title = 'Updated inspection';
+    await page.evaluate(() => window.pollSessions());
+    await expect(page.getByText(title, { exact: true }).first()).toBeVisible();
     // Headless Chrome normally keeps painting both tabs. Hold frames as a hidden WebView
     // would, without freezing storage events, React effects or the selection channel.
     const frames = await page.evaluateHandle(async () => {
@@ -91,6 +132,7 @@ test('a paused Studio table keeps its rows through heartbeats and paints the lat
       }
     }, projectId);
     await expect.poll(() => changes.evaluate(state => state.events)).toBeGreaterThanOrEqual(24);
+    assert.deepEqual(await intervals(), [], 'background polling timers are still armed');
     await expect(page.getByText('Review 12', { exact: true }).first()).toBeAttached();
     assert.equal(await changes.evaluate(state => state.removed), 0, 'unrelated shell updates replaced grid content');
     // Confirm each edit reached the shell while painting was suspended. Column
@@ -109,6 +151,7 @@ test('a paused Studio table keeps its rows through heartbeats and paints the lat
     assert.ok(await frames.evaluate(queue => queue.size) <= pending, 'each new note queued more paint callbacks');
     await page.evaluate(() => window.resumePaint());
     await expect(cell).toBeVisible();
+    assert.deepEqual(await intervals(), visible, 'polling did not resume exactly once');
     await expect(page.getByText('Review 12', { exact: true }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Open sticky note on column category' })).toHaveText('4');
     assert.deepEqual(errors, []);

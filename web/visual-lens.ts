@@ -3,6 +3,7 @@ import type { BrowserClient } from '../src/browser.js';
 import { extractVisualTreeInBrowser } from '../src/visual/dom-probe.js';
 import type { VisualChrome, VisualPage, VisualPanel, VisualSessionAddress, VisualWindowRole } from '../src/visual/types.js';
 import { installVisualBridgeGlobals } from './visual-bridge.js';
+import { visibleInterval } from './visible-interval.js';
 
 const tabStorageKey = 'rho.visual.tab.v1';
 
@@ -165,18 +166,14 @@ export function useVisualLensSync(opts: VisualLensSyncOptions): void {
     window.addEventListener('click', onClick, true);
     window.addEventListener('scroll', onScroll, true);
 
-    const heartbeat = window.setInterval(() => {
-      if (document.visibilityState === 'visible') {
-        void push(true, true);
-      }
-    }, 15_000);
+    const stopHeartbeat = visibleInterval(() => push(true, true), 15_000);
 
     return () => {
       disposed = true;
       triggerRef.current = null;
       if (debounceTimer !== null) window.clearTimeout(debounceTimer);
       if (maxWaitTimer !== null) window.clearTimeout(maxWaitTimer);
-      window.clearInterval(heartbeat);
+      stopHeartbeat();
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('resize', onResize);
       window.removeEventListener('focusin', onFocusIn, true);

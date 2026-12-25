@@ -238,6 +238,27 @@ test('WP25-2: real multi-window tear-off, companion sync, action routing, Visual
       return txt.includes('BRCA1');
     }, 15000);
 
+    // A lease write wakes every same-origin preview, even a different project.
+    // Let the original primary lease age out before discovering a new companion.
+    const observer = await context.newPage();
+    await observer.route('**/observer', route => route.fulfill({ contentType: 'text/html', body: '<title>Other project</title>' }));
+    await observer.goto(service.url + '/observer');
+    const leaseKey = 'rho.window.leases.v1:' + project.id + ':workspace';
+    const leases = () => observer.evaluate(key => Object.values(JSON.parse(localStorage.getItem(key) || '{}')), leaseKey);
+    const announcements = await observer.evaluateHandle(id => {
+      const bus = new BroadcastChannel('rho.window-bus.v1');
+      const counts = { received: 0 };
+      bus.onmessage = ({ data }) => {
+        if (data.kind === 'lease.announce' && data.lease.projectId === id) counts.received++;
+      };
+      return counts;
+    }, project.id);
+    const idle = await leases();
+    assert.equal(idle.length, 1);
+    await new Promise(resolve => setTimeout(resolve, 4800));
+    assert.deepEqual(await leases(), idle, 'a lone primary is still sending heartbeats');
+    assert.equal(await announcements.evaluate(c => c.received), 0);
+
     // Pop out summary.csv into a companion window via the pane header Pop-out button
     const popupPromise = page1.waitForEvent('popup', { timeout: 10000 });
     await page1.locator('button[aria-label="Pop out summary.csv to new window"]').click();
@@ -265,6 +286,15 @@ test('WP25-2: real multi-window tear-off, companion sync, action routing, Visual
     assert.match(stripText, /1 view in companion window/i);
     assert.equal(await page1.locator('[data-owner-view="v-table"]').count(), 0, 'leased view must unmount from primary');
     assert.equal(await page1.locator('[data-owner-view="v-code"]').count(), 1, 'remaining view stays active in primary');
+    const paired = await waitFor(async () => {
+      const active = await leases();
+      return active.length === 2 && active;
+    });
+    await waitFor(async () => {
+      const current = await leases();
+      return paired.every(old => current.some(w => w.windowId === old.windowId && w.updatedAt > old.updatedAt));
+    });
+    assert.ok(await announcements.evaluate(c => c.received) > 0);
 
     // Optional visual capture for manual inspection
     const shotDir = process.env.WP25_SHOT_DIR;
@@ -360,6 +390,11 @@ test('WP25-2: real multi-window tear-off, companion sync, action routing, Visual
     await closed;
     await page1.locator('[data-owner-view="v-table"]').waitFor({ state: 'visible', timeout: 10000 });
     assert.equal(await page1.locator('[data-rho-companion-strip="true"]').count(), 0);
+    const alone = await leases();
+    assert.equal(alone.length, 1);
+    await new Promise(resolve => setTimeout(resolve, 1600));
+    assert.deepEqual(await leases(), alone, 'heartbeats continued after the last companion closed');
+    await observer.close();
 
     // Popping out the protected view v-code also succeeds cleanly and returns on close!
     const popup2Promise = page1.waitForEvent('popup', { timeout: 10000 });

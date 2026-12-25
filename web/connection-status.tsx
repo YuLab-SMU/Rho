@@ -8,6 +8,7 @@ import {
 } from '../src/connection-activity.js';
 import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
+import { visibleInterval } from './visible-interval.js';
 
 export type ConnectionPhase = 'connecting' | 'live' | 'offline';
 
@@ -48,8 +49,7 @@ export function useConnectSummary(
   }, [summary.nextDecayAt]);
   useEffect(() => {
     if (!summary.activeCount && !summary.operations.length) return;
-    const timer = setInterval(() => { if (!document.hidden) setTick(Date.now()); }, 15_000);
-    return () => clearInterval(timer);
+    return visibleInterval(() => setTick(Date.now()), 15_000);
   }, [summary.activeCount, summary.operations.length]);
   return summary;
 }

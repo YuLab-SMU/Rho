@@ -389,19 +389,24 @@ export class WindowCoordinator {
 
     this.onStorageBound = (ev: StorageEvent) => {
       if (ev.key !== leaseStorageKey(this.projectId, this.compositionId)) return;
+      const wasAlone = !this.peers.size;
       this.syncPeersFromStorage();
+      // With storage alone there is no lease.ping to answer when a peer joins.
+      if (!this.channel && wasAlone && this.peers.size) this.announce();
     };
     // pagehide can be followed by visibilitychange before destruction.
     // A release must survive that event, late pings and pending heartbeats.
     // beforeunload can be cancelled, so keep the lease until pagehide.
     this.onPageHideBound = () => {
       this.suspended = true;
+      this.updateLeaseTimers();
       this.releaseNow();
     };
     this.onPageShowBound = () => {
       if (!this.suspended) return;
       this.suspended = false;
       this.syncPeersFromStorage();
+      this.updateLeaseTimers();
       this.announce();
     };
     this.onVisibilityBound = () => this.announce();
@@ -411,15 +416,31 @@ export class WindowCoordinator {
       window.addEventListener('pagehide', this.onPageHideBound);
       window.addEventListener('pageshow', this.onPageShowBound);
       document.addEventListener('visibilitychange', this.onVisibilityBound);
-      this.heartbeatTimer = window.setInterval(() => this.announce(), LEASE_HEARTBEAT_MS);
-      this.pruneTimer = window.setInterval(() => this.pruneExpired(), 1_500);
     }
 
+    this.updateLeaseTimers();
     this.announce();
     this.post({ kind: 'lease.ping', fromWindowId: this.windowId, projectId: this.projectId, compositionId: this.compositionId });
   }
 
+  // A solitary primary has no views on loan. Its initial announcement, the
+  // storage listener and lease.ping still discover peers after that lease
+  // expires. Rewriting it every tick wakes all projects on this origin.
+  // A companion must keep advertising its views even if the owner reloads.
+  private updateLeaseTimers() {
+    if (typeof window === 'undefined') return;
+    if (!this.disposed && !this.suspended && (this.role === 'companion' || this.peers.size)) {
+      this.heartbeatTimer ??= window.setInterval(() => this.announce(), LEASE_HEARTBEAT_MS);
+      this.pruneTimer ??= window.setInterval(() => this.pruneExpired(), 1_500);
+    } else {
+      if (this.heartbeatTimer !== null) window.clearInterval(this.heartbeatTimer);
+      if (this.pruneTimer !== null) window.clearInterval(this.pruneTimer);
+      this.heartbeatTimer = this.pruneTimer = null;
+    }
+  }
+
   private emitPeers() {
+    this.updateLeaseTimers();
     for (const fn of this.leaseListeners) fn();
   }
 
@@ -620,9 +641,8 @@ export class WindowCoordinator {
     if (this.disposed) return;
     this.releaseNow();
     this.disposed = true;
+    this.updateLeaseTimers();
     if (typeof window !== 'undefined') {
-      if (this.heartbeatTimer !== null) window.clearInterval(this.heartbeatTimer);
-      if (this.pruneTimer !== null) window.clearInterval(this.pruneTimer);
       window.removeEventListener('storage', this.onStorageBound);
       window.removeEventListener('pagehide', this.onPageHideBound);
       window.removeEventListener('pageshow', this.onPageShowBound);

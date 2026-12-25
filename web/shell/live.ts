@@ -4,6 +4,7 @@ import type { BrowserClient, CompositionSummary, TaskMapResponse, WorkspaceSnaps
 import { actLive, advanceLive, holdView, liveLimits, releaseView, screenOf, startLive, tickLive, type LiveWorkspace } from '../../src/live-workspace.js';
 import type { PersonIntent } from '../../src/expression.js';
 import { useRuns } from '../executions.js';
+import { visibleInterval } from '../visible-interval.js';
 
 // Last explicit in-tab choice per workspace. Missing views, process playback and
 // explicit navigation fall back to their existing owners. Clear the oldest after 32.
@@ -56,9 +57,15 @@ export function useLive(snapshot: WorkspaceSnapshot, composition: CompositionSum
   useEffect(() => {
     const visibility = () => { if (state.current) { actLive(state.current, { kind: document.hidden ? 'leave' : 'return' }); save(); render(n => n + 1); } };
     const away = () => { if (state.current) { actLive(state.current, { kind: 'leave' }); save(); } };
-    const interval = setInterval(() => { if (state.current?.expression.pending) { const before = state.current.active; tickLive(state.current, Date.now()); if (state.current.active !== before) movedBy.current = 'owners'; save(); render(n => n + 1); } }, 1000);
+    const stop = visibleInterval(() => {
+      if (!state.current?.expression.pending) return;
+      const before = state.current.active;
+      tickLive(state.current, Date.now());
+      if (state.current.active !== before) movedBy.current = 'owners';
+      save(); render(n => n + 1);
+    }, 1000);
     document.addEventListener('visibilitychange', visibility); window.addEventListener('pagehide', away);
-    return () => { away(); clearInterval(interval); document.removeEventListener('visibilitychange', visibility); window.removeEventListener('pagehide', away); };
+    return () => { away(); stop(); document.removeEventListener('visibilitychange', visibility); window.removeEventListener('pagehide', away); };
   }, [key]);
   const act = (intent: PersonIntent) => { movedBy.current = 'person'; if (state.current) { if (intent.kind === 'unfollow') holdView(state.current, state.current.active); actLive(state.current, intent); save(); render(n => n + 1); } };
   const hold = (id: string) => {
