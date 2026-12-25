@@ -1,8 +1,10 @@
 # Rho status
 
-Updated 2026-12-24.
+Updated 2026-12-25.
 
 ## Current focus
+
+- **[Studio tables in paused previews](records/FOUNDATION-COSTS.md#studio-tables-in-paused-previews)**. Rho filters window heartbeats and Plugins `dcb6574` coalesces table updates until drawing resumes. In Chrome, 600 peer writes queued 52,461 grid tasks before the fix and zero after it. The JavaScript heap grew by 19.23 MiB and 0.39 MiB respectively after collection. All 74 focused application tests, 30 component tests, builds, contract, package preflight and cost checks passed locally. The original WorkBuddy processes were stopped before heap sampling. The [preceding CI run](https://github.com/YuLab-SMU/Rho/actions/runs/51559805458) failed overall. Linux, Windows and documentation passed, and the macOS test was cancelled.
 
 - **WorkBuddy adapter and Buddy app moved to `../Rho-workbuddy`** (2026-12-24). The WorkBuddy CLI connector (`rho-workspace`), local Studio MCP entry (`rho-studio-local`), marketplace notes and Buddy desktop menu assets now live in the independent sibling project `../Rho-workbuddy`, consuming Rho through the public CLI and canonical `skills/rho/` references. Rho retains its native `~/.workbuddy/projects` session/history reader and Studio timeline previews (`test/external-sessions.test.mjs`). Both `../Rho-workbuddy` (7/7 tests) and Rho's parity, external-session, contract and documentation checks pass.
 

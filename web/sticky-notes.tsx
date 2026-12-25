@@ -1020,13 +1020,16 @@ export function useFloatingStickyNotes() {
     };
   }, [openNote, pinnedNotes]);
 
-  const visibleEntries: Array<OpenNote & { pinned: boolean }> = [];
-  for (const [id, spot] of Object.entries(pinnedNotes)) {
-    visibleEntries.push({ id, spot, pinned: true });
-  }
-  if (openNote && !(openNote.id in pinnedNotes)) {
-    visibleEntries.push({ ...openNote, pinned: false });
-  }
+  const visibleEntries = useMemo(() => {
+    const entries: Array<OpenNote & { pinned: boolean }> = [];
+    for (const [id, spot] of Object.entries(pinnedNotes)) {
+      entries.push({ id, spot, pinned: true });
+    }
+    if (openNote && !(openNote.id in pinnedNotes)) {
+      entries.push({ ...openNote, pinned: false });
+    }
+    return entries;
+  }, [pinnedNotes, openNote]);
 
   return {
     openId: openNote?.id ?? null,

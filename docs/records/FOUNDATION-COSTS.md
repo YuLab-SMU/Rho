@@ -1,5 +1,60 @@
 # Project access and the cost of observation
 
+## Studio tables in paused previews
+
+On December 25, three long-running WorkBuddy renderers had a combined
+macOS memory footprint of about 32 GiB, including compressed or swapped
+pages. Two launch times matched local Studio previews. We closed the
+application before testing on disposable projects. There was no heap
+snapshot of those processes, so the share attributable to Rho is unknown.
+
+Two Studio projects reproduced the growth in Chrome. One preview stopped
+receiving animation frames while its peer kept renewing a window lease
+every 1.2 seconds. The [name listener](../../web/canvas.ts) treated every
+storage write as a rename. Each render passed fresh options to AG Grid.
+The grid replaced rows and retained per-row work until its next frame.
+Over 12 seconds the pending count rose from 87 to 1,044. Resuming paint
+drained the queue.
+
+Rho now listens for this project's name keys and storage clears. The
+[window coordinator](../../web/window-coordinator.ts) renews leases without
+notifying the layout when only the timestamp changed. Tables reuse grid
+options and note callbacks. These changes stopped the heartbeat case,
+but a preview that still reported itself visible queued 145 tasks in 12
+seconds without a peer. Twelve column notes also queued 377 tasks.
+The [Tables component](https://github.com/YuLab-SMU/Rho-plugins/blob/dcb6574fbaac5ae55d5962492c301c16d5f3583c/plugins/tables/src/ui-grid.tsx)
+now keeps one pending callback per paint operation, applies the latest
+committed state on the next frame and cancels the callback on unmount.
+Both replays then had zero pending grid tasks.
+
+For the accelerated comparison we loaded the same keyed 110-row, six-column
+CSV in an embedded Studio page. We hid its frame, set the page visibility
+to hidden and issued 600 lease writes from another project at 25 ms
+intervals. Every 120 writes a test-only weak reference exposed the grid's
+pending tasks. Chrome reported JavaScript heap use after forced garbage
+collection. These measurements cover the test page, separate from process
+memory and swap.
+
+| Build | Pending grid tasks after 600 writes | Heap at pause | Heap after 600 writes |
+| --- | ---: | ---: | ---: |
+| Before | 52,461 | 15.10 MiB | 34.33 MiB |
+| With the selected fix | 0 | 14.39 MiB | 14.78 MiB |
+
+In a longer replay the queue stayed empty and the heap moved from 14.79
+to 14.82 MiB between writes 600 and 2,400. A separate run with 16 notes
+kept two browser callbacks pending until leaving Studio cancelled both.
+The [browser regression](../../test/table-background.test.mjs) holds
+frames through peer writes, renames and four real notes. The earlier
+build removed 725 row nodes during the peer updates. The fixed build
+kept its rows and showed all four notes on return.
+
+The linked table showed the last of 49 selection changes on return and
+sent a new selection back in the full table. In the resource table, a
+failed filter request showed an error and also the misleading empty
+result text on both builds. Editing the filter returned 28 rows and
+clearing it restored 110. The conflicting message remains open. These
+short Chrome runs do not measure day-long WorkBuddy memory use.
+
 ## Idle WAL checkpoints, daily backups and shell modules
 
 On December 24 we closed the remaining items from the

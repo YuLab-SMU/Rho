@@ -37,6 +37,17 @@ export interface WindowLease {
   updatedAt: number;
 }
 
+// A heartbeat renews the lease even when nothing about its presentation changed.
+function samePeer(a: WindowLease | undefined, b: WindowLease): boolean {
+  if (!a || Date.now() - a.updatedAt > LEASE_TTL_MS) return false;
+  const sameIds = (x: string[] = [], y: string[] = []) => x.length === y.length && x.every((id, i) => id === y[i]);
+  return a.role === b.role && a.visible === b.visible && a.hasAgentPanel === b.hasAgentPanel && a.hasNotebook === b.hasNotebook
+    && sameIds(a.viewIds, b.viewIds) && sameIds(a.sharedViewIds, b.sharedViewIds)
+    && a.bounds?.screenX === b.bounds?.screenX && a.bounds?.screenY === b.bounds?.screenY
+    && a.bounds?.width === b.bounds?.width && a.bounds?.height === b.bounds?.height
+    && a.viewportOffset?.x === b.viewportOffset?.x && a.viewportOffset?.y === b.viewportOffset?.y;
+}
+
 export interface CrossWindowDragItem {
   kind: 'view' | 'group';
   id: string;
@@ -418,11 +429,7 @@ export class WindowCoordinator {
     for (const lease of fresh) {
       if (lease.windowId !== this.windowId) next.set(lease.windowId, lease);
     }
-    const changed = next.size !== this.peers.size || [...next.entries()].some(([id, l]) => {
-      const prev = this.peers.get(id);
-      return !prev || prev.role !== l.role || prev.visible !== l.visible || prev.viewIds.join(',') !== l.viewIds.join(',')
-        || prev.sharedViewIds?.join(',') !== l.sharedViewIds?.join(',');
-    });
+    const changed = next.size !== this.peers.size || [...next].some(([id, lease]) => !samePeer(this.peers.get(id), lease));
     this.peers = next;
     if (changed) this.emitPeers();
   }
@@ -444,8 +451,9 @@ export class WindowCoordinator {
     if (msg.kind === 'lease.announce') {
       if (msg.lease.projectId !== this.projectId || msg.lease.compositionId !== this.compositionId) return;
       if (msg.lease.windowId === this.windowId) return;
+      const previous = this.peers.get(msg.lease.windowId);
       this.peers.set(msg.lease.windowId, msg.lease);
-      this.emitPeers();
+      if (!samePeer(previous, msg.lease)) this.emitPeers();
       return;
     }
     if (msg.projectId !== this.projectId || msg.compositionId !== this.compositionId) return;

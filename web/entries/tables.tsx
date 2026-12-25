@@ -386,6 +386,7 @@ function Table(props: UiViewProps) {
     }
   }, [tableThreads, tableData.entityKey, tableData.columns]);
 
+  const { toggleNote } = sticky;
   const onOpenColumnNote = useCallback((column: string, rect?: DOMRect) => {
     const match = tableThreads.find(t =>
       t.thread.status !== 'resolved'
@@ -394,14 +395,14 @@ function Table(props: UiViewProps) {
     ) ?? tableThreads.find(t => t.projection.matchedColumns.includes(column));
     if (match) {
       setComposer(null);
-      sticky.toggleNote(match.thread.annotationId, spotFromRect(rect, 'below'));
+      toggleNote(match.thread.annotationId, spotFromRect(rect, 'below'));
     }
-  }, [tableThreads, sticky]);
+  }, [tableThreads, toggleNote]);
 
   const onOpenRowNote = useCallback((annotationId: string, rect?: DOMRect) => {
     setComposer(null);
-    sticky.toggleNote(annotationId, spotFromRect(rect, 'right'));
-  }, [sticky]);
+    toggleNote(annotationId, spotFromRect(rect, 'right'));
+  }, [toggleNote]);
 
   const onAddColumnNote = useCallback((column: string, rect?: DOMRect) => {
     if (!ref?.id || !ref?.version || !canAnnotate) return;

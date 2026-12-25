@@ -363,7 +363,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   // The live sessions can be worked in from this tab.
   const sessions = !!snapshot && snapshot.catalog.plugins.some(p => p.id === 'kernel') && canExplore(snapshot);
   const [, bumpCustomNames] = useState(0);
-  useEffect(() => subscribeCustomNames(() => bumpCustomNames(n => n + 1)), []);
+  useEffect(() => subscribeCustomNames(project?.id, () => bumpCustomNames(n => n + 1)), [project?.id]);
   const [chatSkillInsert, setChatSkillInsert] = useState<{ name: string; seq: number } | null>(null);
   function useSkillInChat(skillName: string) {
     setChatSkillInsert(prev => ({ name: skillName, seq: (prev?.seq ?? 0) + 1 }));

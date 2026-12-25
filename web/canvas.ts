@@ -12,6 +12,8 @@ import { capturable } from './sources.js';
 export const defaultWorkspace = 'workspace';
 const names: Record<string, string> = { workspace: 'Workspace', 'agent-canvas': 'Agent canvas', 'observed-outputs': 'Observed outputs', 'external-results': 'External results' };
 const namesEvent = 'rho:names-changed';
+const workspaceNames = (projectId: string) => 'rho.workspace.names.v1:' + projectId;
+const conversationNames = (projectId: string) => 'rho.conversation.names.v1:' + projectId;
 function readNameMap(key: string): Record<string, string> {
   if (typeof localStorage === 'undefined') return {};
   try { const parsed = JSON.parse(localStorage.getItem(key) ?? '{}'); return parsed && typeof parsed === 'object' ? parsed : {}; }
@@ -25,37 +27,42 @@ function writeNameMap(key: string, map: Record<string, string>) {
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(namesEvent));
   } catch {}
 }
-export function subscribeCustomNames(onChange: () => void) {
-  if (typeof window === 'undefined') return () => {};
-  const handler = () => onChange();
-  window.addEventListener(namesEvent, handler);
-  window.addEventListener('storage', handler);
-  return () => { window.removeEventListener(namesEvent, handler); window.removeEventListener('storage', handler); };
+export function subscribeCustomNames(projectId: string | undefined, onChange: () => void) {
+  if (!projectId || typeof window === 'undefined') return () => {};
+  // Window leases also write to localStorage, even when a preview cannot paint.
+  const workspaceKey = workspaceNames(projectId), conversationKey = conversationNames(projectId);
+  const peer = (event: StorageEvent) => {
+    if (event.key !== null && event.key !== workspaceKey && event.key !== conversationKey) return;
+    if (event.storageArea === window.localStorage) onChange();
+  };
+  window.addEventListener(namesEvent, onChange);
+  window.addEventListener('storage', peer);
+  return () => { window.removeEventListener(namesEvent, onChange); window.removeEventListener('storage', peer); };
 }
 export function defaultCompositionName(id: string) {
   return names[id] ?? (/^workspace-(\d+)$/.exec(id) ? 'Workspace ' + id.slice('workspace-'.length) : id);
 }
 // The person's own pages after the first are numbered (see createWorkspace), unless renamed in place.
 export function compositionName(id: string, projectId?: string | null) {
-  const custom = projectId ? readNameMap('rho.workspace.names.v1:' + projectId)[id] : undefined;
+  const custom = projectId ? readNameMap(workspaceNames(projectId))[id] : undefined;
   return custom || defaultCompositionName(id);
 }
 export function renameComposition(projectId: string, id: string, nextTitle: string) {
   const trimmed = nextTitle.trim().slice(0, 60);
   if (!trimmed) return;
-  const key = 'rho.workspace.names.v1:' + projectId, map = { ...readNameMap(key) };
+  const key = workspaceNames(projectId), map = { ...readNameMap(key) };
   if (trimmed === defaultCompositionName(id)) delete map[id];
   else map[id] = trimmed;
   writeNameMap(key, map);
 }
 export function customConversationTitle(projectId: string | null | undefined, conversationId: string): string | null {
   if (!projectId) return null;
-  return readNameMap('rho.conversation.names.v1:' + projectId)[conversationId] ?? null;
+  return readNameMap(conversationNames(projectId))[conversationId] ?? null;
 }
 export function renameConversationTitle(projectId: string, conversationId: string, nextTitle: string) {
   const trimmed = nextTitle.trim().slice(0, 80);
   if (!trimmed) return;
-  const key = 'rho.conversation.names.v1:' + projectId, map = { ...readNameMap(key), [conversationId]: trimmed };
+  const key = conversationNames(projectId), map = { ...readNameMap(key), [conversationId]: trimmed };
   writeNameMap(key, map);
 }
 // Each conversation started in Rho has its own Studio layout, derived from its work until the

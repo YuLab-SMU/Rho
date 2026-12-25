@@ -83,6 +83,12 @@ const toPosix = (p) => p.split('\\').join('/');
 // GitHub anchors that differ from VitePress IDs, translated only in site copies.
 const SITE_ANCHORS = {
   'RELEASE.md': { 'version-0512-publication': 'version-0-5-12-publication' },
+  'records/FOUNDATION-COSTS.md': {
+    'checking-the-0537-packages': 'checking-the-0-5-37-packages',
+    'core-0536-on-npm': 'core-0-5-36-on-npm',
+    'core-packages-from-0535': 'core-packages-from-0-5-35',
+    'sqlite-projects-in-0534': 'sqlite-projects-in-0-5-34',
+  },
 };
 
 function walk(dir, out = []) {
