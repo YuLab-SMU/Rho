@@ -270,3 +270,40 @@ test('resizing a live table reuses its header, drains layout updates and preserv
     await settle();
     assert.equal(await width(), manual);
   }));
+
+// Width changes render the workspace and can drain both queues. Start a fresh
+// table here so only the number of visible rows changes, never the width.
+test('height-only resizes do not enqueue the same stage width or short table range', t =>
+  withTable(t, async ({ ctx, page, url }) => {
+    await page.setViewportSize({ width: 892, height: 720 });
+    await page.goto(url);
+    await expect(page.getByText('row-1', { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    // A delayed initial render or the grid's temporary attachment check can
+    // consume the very queue under test. Start after the table has settled.
+    await page.waitForTimeout(2500);
+    const grid = await page.locator('.ag-root-wrapper').elementHandle();
+    const tall = await page.locator('.ag-row').count();
+    const roundTrip = async () => {
+      for (const height of [500, 720]) {
+        await page.setViewportSize({ width: 892, height });
+        await page.waitForFunction(({ shrink, tall }) => {
+          const count = document.querySelectorAll('.ag-row').length;
+          return shrink ? count > 0 && count < tall : count === tall;
+        }, { shrink: height < 720, tall }, { timeout: 5000 });
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      }
+    };
+    await roundTrip();
+    const session = await ctx.newCDPSession(page);
+    await session.send('HeapProfiler.enable');
+    const before = await tableHeap(session);
+    const cycles = 24;
+    for (let i = 0; i < cycles; i++) await roundTrip();
+    const after = await tableHeap(session);
+    await session.detach();
+    t.diagnostic(JSON.stringify({ before, after }));
+    assert.ok(await grid.evaluate(el => el.isConnected), 'the original grid was replaced');
+    assert.ok(before.active > 0 && before.active === after.active, 'no stable live grid focus handlers');
+    assert.ok(after.retired <= before.retired, 'destroyed focus handlers accumulated across height changes');
+    assert.ok(after.updates < before.updates + cycles, 'React retained unchanged measurements on each resize');
+  }));

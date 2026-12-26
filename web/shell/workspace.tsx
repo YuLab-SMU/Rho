@@ -150,12 +150,16 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   useLayoutEffect(() => {
     const element = stage.current;
     if (!element) return;
-    let raf = 0;
+    let raf = 0, publishedWidth = 0;
     const observer = new ResizeObserver(([entry]) => {
       const next = Math.floor(entry.contentRect.width);
-      if (!next) return;
       cancelAnimationFrame(raf);
-      raf = requestAnimationFrame(() => setStageWidth(prev => prev === next ? prev : next));
+      // Height-only notifications must not enqueue an update for the same width.
+      if (!next || next === publishedWidth) return;
+      raf = requestAnimationFrame(() => {
+        publishedWidth = next;
+        setStageWidth(next);
+      });
     });
     observer.observe(element);
     return () => { cancelAnimationFrame(raf); observer.disconnect(); };

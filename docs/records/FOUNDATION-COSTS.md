@@ -89,6 +89,53 @@ and after both sets of 12 cycles. In additional checks a 184-pixel manual width 
 filter showed an error and recovered after editing, and changing the
 selected figure row preserved the new selection.
 
+### Height changes in four open tables
+
+The width test missed a second path. Changing width renders the
+workspace, which can drain pending updates. We opened four Chrome
+pages in one browser context with a separate disposable project per
+page. Each page started at 892 × 720 and made 200 round trips to its
+own target, spending 90 ms at each size. We checked that the original
+grid stayed mounted and took snapshots after two collections per page.
+
+On `7a1fb26a`, changing only the height left 403 React update objects
+after 100 cycles and 803 after 200. Waiting 32 seconds and collecting
+again left all 803. Two queues held 400 entries each. Studio kept
+submitting the same stage width. The table kept clearing an already
+empty row range because the entire dataset fit in one data page.
+
+The [workspace](../../web/shell/workspace.tsx) now compares widths
+before scheduling a state update. The [table and figure views](https://github.com/YuLab-SMU/Rho-plugins/blob/95f1278850e5aba837007cc957d1e493614091b7/plugins/tables/src/ui-grid.tsx)
+compare the visible range and scroll indicators before submitting them.
+The height test waits for the rendered row count to change and return.
+In 24 cycles the update count went from 14 to 81 before the fix and
+from eight to three after it. With 650 rows, changing the height took
+the visible range from 345–363 to 345–356 and back.
+
+On renderer `9d6f9cf0`, each page had the same number of JavaScript
+objects at cycles 100 and 200. The last column counts retired focus
+handlers absent from the initial snapshot. Closing all four tables
+left zero live or retired focus handlers on each page.
+
+| Target size | Updates at 100 | Updates at 200 | New retired handlers at 200 |
+| --- | ---: | ---: | ---: |
+| 380 × 720 | 6 | 6 | 0 |
+| 380 × 500 | 6 | 6 | 0 |
+| 892 × 500 | 3 | 3 | 0 |
+| 1,192 × 720 | 3 | 3 | 0 |
+
+We repeated the 500-cycle width test on this renderer. At cycle 500,
+two collections took the heap from 20.248 to 15.747 MiB. The two
+original retired handlers remained, with no new ones. React update
+objects stayed at six from cycle 100 through the 32-second rest.
+Over cycles 100–500, the JavaScript object count grew by two. The
+collected heap grew by 1,688,296 bytes, slightly more than the original
+1,579,112. Snapshot code grew by 1,558,096 bytes. With just-in-time
+compilation disabled, the collected heap grew by 1,176 bytes over the
+same interval, down from 365,184. A separate density change still left
+two additional handlers until unmount. These measurements cover resize
+retention in Chrome. The WorkBuddy idle run below used an earlier build.
+
 ## Idle Studio windows in WorkBuddy
 
 After the [paused table fix](#studio-tables-in-paused-previews), a
