@@ -53,6 +53,9 @@
     "docs/THIRD-PARTY-PLUGINS.md"
   ],
   "scripts": {
+    "release:version": "node scripts/release/versions.mjs",
+    "release:local": "node scripts/release/local.mjs",
+    "release:test": "node --test scripts/release/*.test.mjs",
     "build": "npm run build:service && npm run build:web",
     "test": "npm run build && node --test test/*.test.mjs",
     "test:platform": "node scripts/ci/test-platform.mjs",

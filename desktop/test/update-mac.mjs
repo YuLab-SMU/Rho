@@ -10,6 +10,10 @@ import { promisify } from 'node:util';
 import { _electron as electron } from 'playwright-core';
 import { build } from 'electron-builder';
 import { desktopBuild } from '../build.mjs';
+import { installRho } from '../release.mjs';
+import { candidate } from '../../scripts/release/candidate.mjs';
+import { inspect, verify } from '../../scripts/release/store.mjs';
+import { read } from '../../scripts/release/versions.mjs';
 
 const signer = process.env.RCODESIGN || 'rcodesign';
 const onQuit = process.argv.includes('--quit');
@@ -17,7 +21,11 @@ const home = fs.realpathSync(fs.mkdtempSync('/tmp/rho-updater-'));
 const id = 'org.yulab.rho.test-' + randomUUID().toLowerCase();
 const key = join(home, 'test.pem');
 const running = join(home, 'running');
-const from = '0.5.38', next = '0.5.39';
+const store = process.env.RHO_TEST_RELEASE_STORE;
+const paired = store && verify(store);
+if (paired) assert.equal(paired.rho.release, paired.desktop.release, 'Select a paired release');
+const from = '0.5.38', next = paired ? paired.desktop.version : '0.5.39';
+const installed = () => read(join(bundle, 'Contents/Resources/desktop-composition.json'));
 const bundle = join(home, from, 'mac-arm64/Rho.app');
 const bin = join(bundle, 'Contents/Resources/service/bin');
 const env = { HOME: home, RHO_HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin' };
@@ -51,7 +59,15 @@ const feed = createServer((req, res) => {
 });
 
 async function pack(version) {
-  const opts = desktopBuild(`http://127.0.0.1:${feed.address().port}/`, join(home, version));
+  let selection;
+  if (paired && version === next) {
+    const { dir, release } = inspect(store, paired.rho.release);
+    const files = join(dir, 'platforms');
+    const rho = candidate(files, files, paired.rho.version);
+    assert.equal(rho.selection.sha256, release.desktop.bundledRhoSha256);
+    selection = installRho(home, rho);
+  }
+  const opts = desktopBuild(`http://127.0.0.1:${feed.address().port}/`, join(home, version), selection);
   const { config } = opts;
   config.appId = id;
   if (version === from) config.compression = 'store';
@@ -62,7 +78,6 @@ async function pack(version) {
     afterPack(ctx);
     const resources = join(ctx.appOutDir, 'Rho.app/Contents/Resources');
     fs.writeFileSync(join(resources, 'fixture.json'), JSON.stringify({ home, next }));
-    fs.writeFileSync(join(resources, 'service/fixture-version'), version);
   };
   config.afterSign = ({ appOutDir }) => {
     const target = join(appOutDir, 'Rho.app');
@@ -156,8 +171,8 @@ print(sample, os.getpid())`);
   }
   app = null;
   if (onQuit) {
-    await until('install on quit', () => fs.existsSync(join(bin, '../fixture-version'))
-      && fs.readFileSync(join(bin, '../fixture-version'), 'utf8') === next);
+    await until('install on quit', () => fs.existsSync(join(bundle, 'Contents/Resources/desktop-composition.json'))
+      && installed().desktop.version === next);
     await delay(2500);
     assert.equal(fs.existsSync(join(home, 'connected')), false);
   } else {
@@ -165,7 +180,10 @@ print(sample, os.getpid())`);
     assert.equal(fs.readFileSync(join(home, 'connected'), 'utf8'), next);
   }
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', bundle]);
-  assert.equal(fs.readFileSync(join(bin, '../fixture-version'), 'utf8'), next);
+  assert.equal(installed().desktop.version, next);
+  if (paired) assert.equal(installed().rho.version, paired.rho.version);
+  assert.equal(status().version, before.version);
+  console.log('New bundled Rho', installed().rho.version, 'running service', before.version);
   assert.equal(status().pid, before.pid);
   assert.equal(fs.existsSync(join(project, 'result')), false);
   fs.writeFileSync(join(project, 'continue'), '');

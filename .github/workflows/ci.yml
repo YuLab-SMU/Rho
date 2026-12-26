@@ -53,6 +53,11 @@ on:
       - '!skills/**'
   workflow_dispatch:
     inputs:
+      desktop:
+        description: 'Optional Mac rehearsal. desktop uses the locked npm release, both uses this run’s new Rho candidate. Neither publishes.'
+        type: choice
+        options: ['off', desktop, both]
+        default: 'off'
       full:
         description: 'Pack the application and run six installations across four platforms'
         required: false
@@ -127,9 +132,9 @@ jobs:
       - id: scope
         env:
           GH_TOKEN: ${{ github.token }}
-          FULL: ${{ inputs.full == true }}
+          FULL: ${{ inputs.desktop == 'both' || (inputs.full == true && inputs.desktop != 'desktop') }}
           FORCE_DESCRIBERS: ${{ inputs.force_describers == true }}
-          FORCE_DARWIN: ${{ inputs.force_darwin == true }}
+          FORCE_DARWIN: ${{ inputs.force_darwin == true || inputs.desktop == 'desktop' }}
           EVENT_NAME: ${{ github.event_name }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PUSH_BEFORE: ${{ github.event.before }}
@@ -314,6 +319,8 @@ jobs:
           # platform-neutral contract, fold and headless-Chrome checks); Windows runs the
           # platform-sensitive subset.
           if [ "$RUNNER_OS" = Linux ]; then
+            npm run release:test
+            node --test desktop/test/compatibility.test.mjs
             npm run check:contracts
             npm run check:pack
             npm run verify -- --ci
@@ -502,6 +509,39 @@ jobs:
       - name: Install and run the candidate (darwin-arm64)
         if: ${{ needs.scope.outputs.pack == 'true' }}
         run: node Rho/scripts/ci/ci-install-check.mjs "$RUNNER_TEMP/candidate" Rho-plugins/examples/ordinary-r-project "install-darwin-arm64.json"
+      - name: Download the matching Core packages for a paired rehearsal
+        if: github.event_name == 'workflow_dispatch' && inputs.desktop == 'both'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: desktop-cores, path: '${{ runner.temp }}/paired/platforms' }
+      - name: Rehearse desktop delivery without publishing
+        if: github.event_name == 'workflow_dispatch' && (inputs.desktop == 'desktop' || inputs.desktop == 'both')
+        working-directory: Rho
+        env:
+          MODE: ${{ inputs.desktop }}
+        run: |
+          npm ci --prefix desktop --include=optional --ignore-scripts --no-audit --no-fund
+          (cd desktop && node_modules/.bin/install-electron)
+          if [ "$MODE" = both ]; then
+            cp -R "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/paired/npm"
+            npm run release:local -- both --pack "$RUNNER_TEMP/paired"
+          else
+            version=$(node -p 'require("./desktop/package.json").devDependencies["@rho-workspace/rho"]')
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            for name in rho core-darwin-arm64; do
+              curl --fail --silent --show-error --retry 2 \
+                "https://registry.npmjs.org/@rho-workspace/$name/-/$name-$version.tgz" \
+                -o "$RUNNER_TEMP/rho-workspace-$name-$version.tgz"
+            done
+            npm run release:local -- desktop --rho "$version" --archives "$RUNNER_TEMP"
+          fi
+          npm run release:local -- verify
+      - name: Retain the ad hoc candidate and local verification records
+        if: github.event_name == 'workflow_dispatch' && (inputs.desktop == 'desktop' || inputs.desktop == 'both')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-rehearsal
+          path: Rho/work/local-releases/
+          if-no-files-found: error
       - name: Upload darwin-arm64 install report
         if: ${{ always() && needs.scope.outputs.pack == 'true' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -658,6 +698,16 @@ jobs:
             ${{ runner.temp }}/candidate/*.tgz
             ${{ runner.temp }}/candidate/composition.json
             ${{ runner.temp }}/candidate/SHA256SUMS
+
+      - name: Retain matching Core archives for a paired rehearsal
+        if: github.event_name == 'workflow_dispatch' && inputs.desktop == 'both'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-cores
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/candidate/platforms/rho-workspace-core-*.tgz
+            ${{ runner.temp }}/candidate/platforms/candidates.json
 
   # Linux x64/arm64 and Windows x64 on Node 22, plus Linux x64 on Node 24 & 26.
   # darwin-arm64 runs the same ci-install-check.mjs inside test-darwin above.

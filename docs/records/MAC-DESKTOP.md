@@ -167,3 +167,65 @@ These exercises used local test certificates. Developer ID distribution,
 notarization, an external update host and migration between different
 service versions remain untested. The app retains earlier runtime copies.
 It does not yet reclaim their disk space or download incremental updates.
+
+## Independent and paired releases
+
+On 2026-12-26 the [local release commands](../RELEASE.md#local-rho-and-desktop-releases)
+ran in a disposable checkout on Apple Silicon. The installed Finder app and
+the two checked-in versions stayed at 0.5.38. All higher numbers below were
+local test values. No tags, packages or updates were published.
+
+| Batch | Rho channel | Desktop channel | Bundled Rho |
+| --- | --- | --- | --- |
+| Rho alone | 0.5.39 | Empty | — |
+| Desktop alone | 0.5.39 | 0.5.40 | 0.5.39 |
+| Failed pair | 0.5.39 | 0.5.40 | 0.5.39 |
+| Retried pair | 0.5.40 | 0.5.41 | 0.5.40 |
+| Desktop in a fresh store | Empty | 0.5.42 | 0.5.38 |
+
+The first two batches shared the Rho archive with SHA-256
+`28134ecf359af6c3c96a56a6965d4f468a09115f367bd0a3281396ada3325627`.
+The fresh store used both published archives pinned by the desktop lockfile.
+The paired attempt deliberately identified the disposable Electron distribution
+as 0.0.0. The build rejected it after the npm checks. The channel file stayed
+byte-for-byte unchanged. Restoring the 45.8.2 marker and retrying the same
+Rho candidate advanced both pointers together.
+
+The pair's Rho archive and the desktop's recorded input had the same SHA-256,
+`5b372b539aff6ae99b7a6610e9d4ab7b0812a4e0dd5e00362082cd243cf72037`.
+The ad hoc Mac ZIP had SHA-256
+`a95f8800d14e5d262159d7f0ed5562ae9296b07cb160c6358def602224c44f56`.
+The [composition check](../../desktop/composition.mjs) recorded the desktop
+source and tools, Node, Rho, API, Core `19b7ed7`, fourteen plugin packages
+including Contracts from `95f1278`, the catalog and WebUI. It checked the
+individual assets and the installed Core binary. npm chose the expected Core
+archive for all four target selections on loopback. Only macOS arm64 ran
+natively. The workflow passed local actionlint checks. Remote CI was not run.
+
+### Connecting across versions
+
+The 0.5.37 and 0.5.38 services both described the project operations over API
+2.0 and schema 2. The [compatibility check](../../desktop/compatibility.cjs)
+compares the required inputs and outputs of `project.list` and `project.open`
+at build time and on connection. The service supplies its own WebUI. Other
+method revisions can change. A simulated incompatible service received no
+folder registration, stop or replacement. Correcting the contract allowed
+the next connection.
+
+Three release tests and nine desktop tests passed. The expanded 0.5.41 ZIP
+showed the example project, opened a table in a second window, restored a
+folder with a Chinese name and reconnected after a test service stop. Its
+**Versions** menu distinguished bundled 0.5.40 from connected 0.5.38.
+The independent CLI process stayed in place through app quit. After we
+explicitly stopped that test CLI, reopening started 0.5.40 and found the
+same registered project.
+
+For both native update tests we set `RHO_TEST_RELEASE_STORE` to the absolute
+path of the paired store and used the two `test:update` commands above. The
+tests built separately signed, isolated fixtures from the selected Rho bytes.
+The 0.5.38 client rejected a damaged download in one run and a different
+signer in the other. The next check succeeded. Restart and normal quit each
+installed Desktop 0.5.41 with Rho 0.5.40. The running 0.5.38 service and
+Python interpreter kept their PIDs. Each waiting cell produced one result.
+This tests continued work on the existing service. Live migration of a
+running interpreter to another service remains untested.

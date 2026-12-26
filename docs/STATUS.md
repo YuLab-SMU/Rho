@@ -4,6 +4,8 @@ Updated 2026-12-26.
 
 ## Current focus
 
+- **[Independent Rho and Mac releases](records/MAC-DESKTOP.md#independent-and-paired-releases)** (local rehearsal). [Three release modes](RELEASE.md#local-rho-and-desktop-releases) passed. Rho 0.5.40 and Desktop 0.5.41 shared one verified Rho archive. A bad Electron version left both channels unchanged. Desktop reused a compatible 0.5.38 service, then started 0.5.40 after an explicit test stop and found the same project. Restart and quit updates kept the existing service and Python PIDs. Three release tests and nine desktop tests passed. All new versions are local fixtures. No public release or remote CI run.
+
 - **[Mac desktop updates](records/MAC-DESKTOP.md#testing-desktop-updates)** (local source). Six desktop tests passed. In separate isolated runs the Mac rejected a corrupt ZIP and a different signer, then downloaded the correct package. Restart and normal quit both installed the test update. The service and Python PIDs stayed the same and each calculation wrote one result. Both packages used the 0.5.38 service. There is no public feed. Older runtimes remain on disk. [CI for the preceding preview](https://github.com/YuLab-SMU/Rho/actions/runs/51934486055) passed.
 
 - **[Mac desktop preview](records/MAC-DESKTOP.md)**. Double-clicking Rho.app showed the four existing projects in the workspace list on an Apple Silicon Mac. The app bundles Node.js and the published Rho 0.5.38 service. Both desktop tests passed. A Python cell completed after app quit and the next cell used the same interpreter. After an explicit test service stop, Command-R restored the project without replaying either cell. This local build has an ad hoc signature and no updater.

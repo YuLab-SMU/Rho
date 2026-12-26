@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 import { _electron as electron } from 'playwright-core';
@@ -28,7 +28,8 @@ test('only a responding loopback service with the matching lock can supply a win
 });
 
 test('the packaged app opens and restores a new folder and leaves its service running', { timeout: 90000 }, async t => {
-  const contents = resolve('dist/mac-arm64/Rho.app/Contents');
+  const contents = resolve(process.env.RHO_DESKTOP_TEST_APP || 'dist/mac-arm64/Rho.app', 'Contents');
+  const record = JSON.parse(readFileSync(join(contents, 'Resources/desktop-composition.json')));
   const home = realpathSync(mkdtempSync('/tmp/rho-desktop-'));
   const env = { HOME: home, RHO_HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', RHO_NO_UPDATE_CHECK: '1' };
   const bin = join(contents, 'Resources/service/bin');
@@ -47,7 +48,12 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   page.setDefaultTimeout(10000);
   const search = page.getByPlaceholder('Find a project…');
   await search.fill('City');
-  const { pid, lock } = status();
+  const { pid, lock, version } = status();
+  assert.equal(version, record.rho.version);
+  const labels = await app.evaluate(({ app, Menu }) => [app.getVersion(), ...['bundled-version', 'service-version']
+    .map(id => Menu.getApplicationMenu().getMenuItemById(id).label)]);
+  assert.deepEqual(labels, [record.desktop.version, 'Bundled Rho ' + version, 'Connected Rho ' + version]);
+  if (process.env.RHO_DESKTOP_CAPTURE) await page.screenshot({ path: process.env.RHO_DESKTOP_CAPTURE });
   assert.equal(lock.process, join(bin, 'node'));
   const example = 'City bike-share demand';
   await page.getByText(example, { exact: true }).first().click();
@@ -94,4 +100,50 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   await waitForFile(restored);
   await restored.locator('.connect-trigger.live').first().waitFor({ timeout: 10000 });
   assert.notEqual(status().pid, pid);
+});
+
+test('opening a desktop build reuses the compatible CLI service with its own version', { timeout: 60000 }, async t => {
+  const contents = resolve(process.env.RHO_DESKTOP_TEST_APP || 'dist/mac-arm64/Rho.app', 'Contents');
+  const record = JSON.parse(readFileSync(join(contents, 'Resources/desktop-composition.json')));
+  const home = realpathSync(mkdtempSync('/tmp/rho-cli-desktop-'));
+  const env = { HOME: home, RHO_HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', RHO_NO_UPDATE_CHECK: '1' };
+  // Start an independent installation. During release rehearsals this can be
+  // older than both the shell and the bundled Rho.
+  const cli = resolve('node_modules/@rho-workspace/rho/dist/cli.js');
+  const run = (...args) => JSON.parse(execFileSync(process.execPath, [cli, ...args],
+    { env, cwd: home, encoding: 'utf8' }).split('\n')[0]);
+  let app;
+  assert.equal(run('--status').status.running, false);
+  t.after(async () => {
+    if (app) await app.close();
+    if (run('--status').status.running) run('--stop');
+    rmSync(home, { recursive: true, force: true });
+  });
+  const project = join(home, 'Service continuity');
+  mkdirSync(project);
+  run('open', project, '--no-browser', '--json');
+  const before = run('--status').status;
+  app = await electron.launch({ executablePath: join(contents, 'MacOS/Rho'), env, timeout: 15000 });
+  const page = await app.firstWindow({ timeout: 15000 });
+  await page.locator('.connect-trigger.live').first().waitFor({ timeout: 10000 });
+  assert.equal(new URL(page.url()).origin, before.url);
+  const projectVisible = tab => tab.getByText('Service continuity', { exact: true }).first().waitFor({ timeout: 10000 });
+  await projectVisible(page);
+  const labels = await app.evaluate(({ Menu }) => ['bundled-version', 'service-version']
+    .map(id => Menu.getApplicationMenu().getMenuItemById(id).label));
+  assert.deepEqual(labels, ['Bundled Rho ' + record.rho.version, 'Connected Rho ' + before.version]);
+  await app.close();
+  app = undefined;
+  assert.equal(run('--status').status.pid, before.pid);
+  t.diagnostic('Bundled ' + record.rho.version + ', reused ' + before.version + ' with unchanged PID');
+  // End only this disposable CLI after its work is done. The next launch
+  // should start the selected Rho and still find the registered project.
+  run('--stop');
+  app = await electron.launch({ executablePath: join(contents, 'MacOS/Rho'), env, timeout: 15000 });
+  await projectVisible(await app.firstWindow({ timeout: 15000 }));
+  const after = run('--status').status;
+  assert.notEqual(after.pid, before.pid);
+  assert.equal(after.version, record.rho.version);
+  assert.equal(after.lock.process, join(contents, 'Resources/service/bin/node'));
+  t.diagnostic('Registered project found after explicit service switch to ' + after.version);
 });

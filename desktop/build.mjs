@@ -1,6 +1,6 @@
 // Package locally without publishing. Keep Rho's npm installation intact outside Electron's ASAR.
 import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { digest, record, scope } from './composition.mjs';
 import { cpSync, mkdirSync, readFileSync, symlinkSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,13 +10,12 @@ if (process.platform !== 'darwin' || process.arch !== 'arm64') throw new Error('
 const direct = resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 process.chdir(fileURLToPath(new URL('.', import.meta.url)));
 const manifest = file => JSON.parse(readFileSync(file, 'utf8'));
-const scope = 'node_modules/@rho-workspace';
-const rho = manifest(scope + '/rho/package.json');
-const composition = manifest(scope + '/rho/vendor/composition.json');
-const core = composition.core.artifacts['darwin-arm64'];
-const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
-if (rho.version !== manifest('package.json').devDependencies['@rho-workspace/rho'] || digest(scope + '/core-darwin-arm64/rho-core') !== core.sha256)
-  throw new Error('Check the desktop Rho and Core selection. Install the lockfile with optional dependencies.');
+const preview = () => {
+  const name = '@rho-workspace/rho';
+  const version = manifest('package.json').devDependencies[name];
+  const { integrity } = manifest('package-lock.json').packages['node_modules/' + name];
+  return { install: process.cwd(), selection: { name, version, integrity } };
+};
 
 const node = process.execPath;
 const license = join(dirname(node), '../LICENSE');
@@ -26,7 +25,7 @@ if (!readFileSync(license, 'utf8').includes('Node.js')) throw new Error('Use an 
 mkdirSync('dist', { recursive: true });
 run('sips', '-s', 'format', 'png', 'icon.svg', '--out', 'dist/icon.png');
 
-export function desktopBuild(feed, output = 'dist') {
+export function desktopBuild(feed, output = 'dist', { install, selection } = preview()) {
   return {
     targets: Platform.MAC.createTarget(feed ? 'zip' : 'dir', Arch.arm64),
     publish: 'never',
@@ -34,7 +33,7 @@ export function desktopBuild(feed, output = 'dist') {
       appId: 'org.yulab.rho.desktop',
       electronDist: 'node_modules/electron/dist',
       directories: { output },
-      files: ['main.cjs', 'service.cjs', 'runtime.cjs', 'updates.cjs'],
+      files: ['main.cjs', 'service.cjs', 'runtime.cjs', 'updates.cjs', 'compatibility.cjs'],
       publish: feed ? { provider: 'generic', url: feed, channel: 'latest' } : null,
       artifactName: 'Rho-${version}-${arch}.${ext}',
       npmRebuild: false,
@@ -46,7 +45,7 @@ export function desktopBuild(feed, output = 'dist') {
         notarize: false,
         signIgnore: ['/Contents/Resources/service/'],
       },
-      afterPack({ appOutDir }) {
+      afterPack({ appOutDir, packager }) {
         const resources = join(appOutDir, 'Rho.app/Contents/Resources');
         const service = join(resources, 'service');
         cpSync('node_modules/electron/dist/LICENSE', join(resources, 'ELECTRON-LICENSE'));
@@ -56,10 +55,11 @@ export function desktopBuild(feed, output = 'dist') {
         cpSync(license, join(service, 'NODE-LICENSE'));
         // Preserve the distribution's bundled modules, hidden example data and relative links.
         for (const name of ['rho', 'core-darwin-arm64']) {
-          const pkg = join(scope, name);
-          cpSync(pkg, join(service, pkg), { recursive: true, verbatimSymlinks: true });
+          const pkg = join(install, scope, name);
+          cpSync(pkg, join(service, scope, name), { recursive: true, verbatimSymlinks: true });
         }
         symlinkSync('../' + scope + '/rho/dist/cli.js', join(service, 'bin/rho'));
+        record(resources, packager.appInfo.version, install, selection);
       },
     },
   };
@@ -78,6 +78,7 @@ if (direct) {
   const app = 'dist/mac-arm64/Rho.app';
   const service = app + '/Contents/Resources/service';
   run('codesign', '--verify', '--deep', '--strict', app);
+  const { rho: { core } } = manifest(app + '/Contents/Resources/desktop-composition.json');
   if (digest(service + '/bin/node') !== digest(node) || digest(join(service, scope, 'core-darwin-arm64/rho-core')) !== core.sha256)
     throw new Error('Packaging changed the Node.js or Core executable.');
   run(service + '/bin/node', service + '/bin/rho', '--version');

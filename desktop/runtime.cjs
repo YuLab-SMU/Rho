@@ -54,4 +54,4 @@ function retainedRuntime(resources, profile) {
   return destination;
 }
 
-module.exports = { retainedRuntime };
+module.exports = { retainedRuntime, fingerprint };
