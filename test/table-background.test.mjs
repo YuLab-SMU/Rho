@@ -9,14 +9,15 @@ import { launchCaptureBrowser } from '../dist/capture/browser.js';
 import { RhoService } from '../dist/server.js';
 import { CheckedClient } from './checked-client.mjs';
 
-test('a paused Studio table keeps its rows through heartbeats and paints the latest notes on return', async t => {
+async function withTable(t, run) {
   let browser;
   try { ({ browser } = await launchCaptureBrowser('auto')); }
   catch { return t.skip('No local Chromium/Chrome binary available'); }
   const root = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'rho-grid-')));
   const service = new RhoService({ root, stateDir: path.join(root, 'state'), example: false, coreBinary: '/missing', rscript: '/missing' });
   try {
-    const csv = 'id,category\n' + Array.from({ length: 110 }, (_, i) => 'row-' + i + ',group-' + i % 4).join('\n');
+    const csv = 'id,category,value,stage\n' + Array.from({ length: 110 }, (_, i) =>
+      ['row-' + i, 'group-' + i % 4, 109 - i, 'stage-' + i % 3].join(',')).join('\n');
     await fs.mkdir(path.join(root, 'Sample'));
     await fs.writeFile(path.join(root, 'Sample/input.csv'), csv);
     await service.start();
@@ -25,7 +26,7 @@ test('a paused Studio table keeps its rows through heartbeats and paints the lat
     const { id, version } = await client.call('resource.register', {
       projectId, expectedDigest: createHash('sha256').update(csv).digest('hex'),
       declaration: { kind: 'table', path: 'input.csv', format: {
-        encoding: 'csv', columns: ['id', 'category'].map(name => ({ name, type: 'string', nullValues: [] })),
+        encoding: 'csv', columns: ['id', 'category', 'value', 'stage'].map(name => ({ name, type: name === 'value' ? 'number' : 'string', nullValues: [] })),
         key: { column: 'id', namespace: 'sample' },
       } },
     });
@@ -42,6 +43,18 @@ test('a paused Studio table keeps its rows through heartbeats and paints the lat
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
+    const url = service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=none';
+    await run({ service, client, projectId, id, version, ctx, page, url });
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+    await service.close({ stopSessions: true });
+    await fs.rm(root, { recursive: true, force: true });
+  }
+}
+
+test('a paused Studio table keeps its rows through heartbeats and paints the latest notes on return', t =>
+  withTable(t, async ({ service, client, projectId, id, version, ctx, page, url }) => {
     let title = 'First inspection';
     await page.route('**/api/v2/agent.sessions.list', route => route.fulfill({ json: { ok: true, value: {
       sessions: [{ id: 'x-sample', sessionId: 'sample', producer: 'workbuddy', title, state: 'completed',
@@ -65,7 +78,7 @@ test('a paused Studio table keeps its rows through heartbeats and paints the lat
     const peer = await ctx.newPage();
     await peer.route('**/writer', route => route.fulfill({ contentType: 'text/html', body: '<title>Other window</title>' }));
     await peer.goto(service.url + '/writer');
-    await page.goto(service.url + '/#project=' + projectId + '&page=studio&workspace=workspace&panel=none');
+    await page.goto(url);
     const cell = page.getByText('row-1', { exact: true }).first();
     await expect(cell).toBeVisible({ timeout: 15000 });
     const intervals = () => page.evaluate(() => window.studioIntervals());
@@ -154,10 +167,106 @@ test('a paused Studio table keeps its rows through heartbeats and paints the lat
     assert.deepEqual(await intervals(), visible, 'polling did not resume exactly once');
     await expect(page.getByText('Review 12', { exact: true }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Open sticky note on column category' })).toHaveText('4');
-    assert.deepEqual(errors, []);
-  } finally {
-    await browser.close();
-    await service.close({ stopSessions: true });
-    await fs.rm(root, { recursive: true, force: true });
+  }));
+
+// Count shapes in Chrome's post-GC graph. A minified class name changes between
+// builds and total bytes include the code Chrome compiles while the window moves.
+// Keep the graph in memory only. It can contain a local service credential.
+async function tableHeap(session) {
+  await session.send('HeapProfiler.collectGarbage');
+  const chunks = [];
+  const receive = ({ chunk }) => chunks.push(chunk);
+  session.on('HeapProfiler.addHeapSnapshotChunk', receive);
+  try { await session.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false }); }
+  finally { session.off('HeapProfiler.addHeapSnapshotChunk', receive); }
+  const { nodes, edges, strings, snapshot: { meta } } = JSON.parse(chunks.join(''));
+  const nodeSize = meta.node_fields.length, edgeSize = meta.edge_fields.length;
+  const edgeCount = meta.node_fields.indexOf('edge_count'), name = meta.node_fields.indexOf('name');
+  const property = meta.edge_types[0].indexOf('property'), object = meta.node_types[0].indexOf('object');
+  let active = 0, retired = 0, updates = 0;
+  for (let i = 0, edge = 0; i < nodes.length; i += nodeSize) {
+    const end = edge + nodes[i + edgeCount] * edgeSize;
+    if (nodes[i] !== object) { edge = end; continue; }
+    let focus = false, callbacks = false, destroyed, lane = false, eager = false;
+    for (; edge < end; edge += edgeSize) {
+      if (edges[edge] !== property) continue;
+      switch (strings[edges[edge + 1]]) {
+        case 'eFocusable': focus = true; break;
+        case 'stopPropagationCallbacks': callbacks = true; break;
+        case 'destroyed': destroyed = strings[nodes[edges[edge + 2] + name]]; break;
+        case 'revertLane': lane = true; break;
+        case 'hasEagerState': eager = true; break;
+      }
+    }
+    if (focus && callbacks && destroyed === 'false') active++;
+    if (focus && callbacks && destroyed === 'true') retired++;
+    if (lane && eager) updates++;
   }
-});
+  return { active, retired, updates };
+}
+
+test('resizing a live table reuses its header, drains layout updates and preserves manual widths', t =>
+  withTable(t, async ({ ctx, page, url }) => {
+    await page.goto(url);
+    const id = page.locator('.ag-header-cell[col-id="id"]');
+    await expect(page.getByText('row-1', { exact: true }).first()).toBeVisible({ timeout: 15000 });
+    const grid = await page.locator('.ag-root-wrapper').elementHandle();
+    const resize = async width => {
+      await page.setViewportSize({ width, height: 720 });
+      // Wait for real column layout at each extreme. A skipped resize or a
+      // debounce that only handles the final width must not pass this check.
+      await page.waitForFunction(narrow => {
+        const cell = document.querySelector('.ag-header-cell[col-id="id"]');
+        return cell && (narrow ? cell.offsetWidth < 180 : cell.offsetWidth > 180);
+      }, width === 380, { timeout: 5000 });
+    };
+    const roundTrip = async () => { await resize(380); await resize(892); };
+    await roundTrip();
+    // Stay on the desktop layout too. Crossing the mobile breakpoint can
+    // drain a shell queue that would otherwise keep identical view IDs.
+    const wide = await id.evaluate(el => el.offsetWidth);
+    const desktopRoundTrip = async () => {
+      for (const width of [1192, 892]) {
+        await page.setViewportSize({ width, height: 720 });
+        await page.waitForFunction(({ grow, wide }) => {
+          const cell = document.querySelector('.ag-header-cell[col-id="id"]');
+          return cell && (grow ? cell.offsetWidth > wide : cell.offsetWidth === wide);
+        }, { grow: width > 892, wide }, { timeout: 5000 });
+      }
+    };
+    const settle = () => page.evaluate(() => new Promise(resolve =>
+      requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+    await desktopRoundTrip();
+    await settle();
+    const session = await ctx.newCDPSession(page);
+    await session.send('HeapProfiler.enable');
+    const before = await tableHeap(session);
+    const cycles = 12;
+    for (let i = 0; i < cycles; i++) await roundTrip();
+    for (let i = 0; i < cycles; i++) await desktopRoundTrip();
+    await settle();
+    const after = await tableHeap(session);
+    await session.detach();
+    t.diagnostic(JSON.stringify({ before, after }));
+    assert.ok(before.active > 0 && before.active === after.active, 'no stable live grid focus handlers');
+    assert.ok(after.retired <= before.retired, 'destroyed focus handlers accumulated across resizes');
+    assert.ok(after.updates < before.updates + cycles, 'React retained an update per resize cycle');
+    assert.ok(await grid.evaluate(el => el.isConnected), 'the original grid was replaced');
+    const value = page.locator('.ag-header-cell[col-id="value"]');
+    await value.locator('.ag-header-cell-text').click();
+    await expect(value.locator('.rho-th-sort')).toHaveText('↑');
+    await expect(page.locator('.ag-row[row-index="0"] .ag-cell[col-id="value"]')).toHaveText('0');
+    const handle = await id.locator('.ag-header-cell-resize').boundingBox();
+    const width = () => id.evaluate(el => el.offsetWidth);
+    const automatic = await width();
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(handle.x - 40, handle.y + handle.height / 2, { steps: 6 });
+    await page.mouse.up();
+    await expect.poll(width).toBeLessThan(automatic - 20);
+    const manual = await width();
+    await page.setViewportSize({ width: 380, height: 720 });
+    await page.waitForFunction(() => document.querySelector('.ag-grid-viewport')?.clientWidth < 400);
+    await settle();
+    assert.equal(await width(), manual);
+  }));

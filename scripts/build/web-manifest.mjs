@@ -19,7 +19,7 @@ async function walk(directory, prefix = '') {
 await walk(output);
 const dependencies = [];
 const chosen = selectedUiEntries();
-const optional = [...(chosen.some(e => e.plugin === 'documents') ? ['@codemirror/state', '@codemirror/view'] : []), ...(chosen.some(e => e.plugin === 'tables') ? ['ag-grid-community', 'ag-grid-react'] : [])];
+const optional = [...(chosen.some(e => e.plugin === 'documents') ? ['@codemirror/state', '@codemirror/view'] : []), ...(chosen.some(e => e.plugin === 'tables') ? ['ag-grid-community'] : [])];
 for (const name of [...optional, 'react', 'react-dom', 'scheduler', 'motion', '@floating-ui/dom', '@number-flow/react', '@dnd-kit/core', 'pdfjs-dist', 'vite', 'typescript']) {
   const manifest = JSON.parse(await fs.readFile(new URL('node_modules/' + name + '/package.json', root), 'utf8'));
   dependencies.push({ name, version: manifest.version, license: manifest.license });

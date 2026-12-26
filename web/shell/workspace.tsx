@@ -325,7 +325,8 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const [kept, setKept] = useState<Prepared | null>(null), [exploring, setExploring] = useState(false);
   // A page can hold several notebooks. What another view sends (a script's line, a table to load,
   // an expression to build on) goes to the one the person last had the keyboard in, else the first.
-  const notebooks = layout.views.filter(v => v.component === notebookComponent);
+  // A width-only render must not publish the same window layout again.
+  const notebooks = useMemo(() => layout.views.filter(v => v.component === notebookComponent), [layout.views]);
   const [lastNotebook, setLastNotebook] = useState<string | null>(null);
   useEffect(() => { if (notebooks.some(v => v.id === focused)) setLastNotebook(focused); }, [focused]);
   const target = notebooks.find(v => v.id === lastNotebook) ?? notebooks[0];

@@ -1,5 +1,94 @@
 # Project access and the cost of observation
 
+## Resizing a Studio table
+
+On December 26 we repeated the [interaction left open by the idle replay](#idle-studio-windows-in-workbuddy).
+Each run used a disposable project, the same keyed 110-row, four-column
+CSV and Chrome 159.0.8154.113. One cycle changed the viewport from 892
+to 380 pixels and back at a constant height of 720 pixels, with 65 ms at
+each width. We allowed 700 ms to settle at each checkpoint, read the used
+JavaScript heap, forced two collections, read it again and took a heap
+snapshot. Only the test harness forces garbage collection.
+
+### Why objects survived
+
+The original renderer `f3c71f47` measured cell contents again on each
+pane resize. When AG Grid 36.2.0 applied different widths, it refreshed
+the displayed columns and reattached header focus handlers. A bound
+cleanup callback in the header controller's `destroyFunctions` array
+still referenced each destroyed handler. The header row controller
+kept a second set of expired helpers through closures. Live focus
+handlers stayed at eight. They were counted separately from destroyed
+handlers by their focus properties and destruction flag.
+
+Reusing the measured widths stopped both series. That change alone
+still left 1,660 updates in React queues of three or more entries after
+100 cycles. The row containers kept setting the same visibility and
+the grid body kept setting the same sticky width and pinned overflow.
+In a separate 50-cycle desktop-only replay between 892 and 1,192 pixels,
+the shell also queued 86 copies of the same view list.
+
+[Tables](https://github.com/YuLab-SMU/Rho-plugins/blob/c6d0e2d71e71904a240610771a7dd4ae05b49de4/plugins/tables/src/ui-grid.tsx)
+now keeps measured widths by column in a weak map. It fits the current
+viewport once per frame, respects manual widths and lets the native grid
+own its DOM. React owns the host and controls. Unmounting destroys the
+grid. The [workspace](../../web/shell/workspace.tsx) reuses its notebook
+list across width changes, keeping layout notifications tied to actual
+changes. In the fixed desktop replay no queue held three or more entries.
+
+### What collection reclaimed
+
+The fixed renderer was `7a1fb26a`. Heap readings are in MiB. The last
+column counts objects with the React update fields `revertLane` and
+`hasEagerState` throughout the page, including short queues.
+
+| Build and cycle | Before GC | After GC | Retired handlers | Updates |
+| --- | ---: | ---: | ---: | ---: |
+| Earlier, 0 | 14.004 | 12.437 | 2 | 157 |
+| Earlier, 100 | 25.561 | 16.768 | 89 | 1,956 |
+| Earlier, 500 | 19.689 | 18.274 | 462 | 9,102 |
+| Earlier, 32 s later | 18.400 | 18.274 | 462 | 9,102 |
+| Fixed, 0 | 13.937 | 11.323 | 2 | 10 |
+| Fixed, 100 | 19.590 | 14.279 | 2 | 8 |
+| Fixed, 500 | 17.678 | 15.894 | 2 | 8 |
+| Fixed, 32 s later | 16.007 | 15.895 | 2 | 8 |
+
+On the fixed build the two original handlers kept the same snapshot IDs through
+all 500 cycles. From cycle 100 to 500 the number of nodes classified as JavaScript
+objects grew by 9,740 on the earlier build and by one on the fixed build.
+In the fixed run, DOM nodes held at 1,816, listeners at 1,113 and nodes
+flagged detached at 118 over that interval. The native grid includes
+unused pinned cell containers. Detached counts were higher than the
+earlier build's 56 and stayed level. Closing the table left two detached
+nodes and zero live or retired focus handlers in both runs.
+
+From cycle 100 to 500, the heap after collection grew by 1,579,112 bytes
+on the earlier build and 1,694,088 bytes on the fixed build. Snapshot
+code grew by 1,564,224 bytes on the fixed build over that interval.
+Over the final 100 cycles, heap growth fell from 155,248 to 33,748
+bytes. Heap readings and snapshot sizes use different accounting.
+
+We disabled V8 just-in-time compilation in a separate pair of runs.
+Between cycles 100 and 500, the heap after collection grew by 365,184
+bytes on the earlier build and 1,656 bytes on the fixed build.
+The inspector also kept native network records during the replay.
+The counts and heap readings describe this interaction in Chrome.
+They do not bound the physical footprint of WorkBuddy.
+
+Changing density once after the rest raised the fixed count of retired
+handlers from two to four until unmount. Repeated content or density
+changes remain outside this width-only result.
+
+The [browser regression](../../test/table-background.test.mjs) waits
+for actual column widths on both sides of the mobile breakpoint and
+at two desktop widths. It compares post-collection snapshots while the
+original grid stays mounted, then sorts and drags a column. It failed
+on the original build with six retired handlers growing to 54. The fixed
+build kept two retired handlers and 15 React update objects before
+and after both sets of 12 cycles. In additional checks a 184-pixel manual width survived resizing, a failed
+filter showed an error and recovered after editing, and changing the
+selected figure row preserved the new selection.
+
 ## Idle Studio windows in WorkBuddy
 
 After the [paused table fix](#studio-tables-in-paused-previews), a
@@ -117,7 +206,7 @@ Repeated interaction has different costs. In Chrome, 100 rapid width
 changes from 892 to 380 pixels and back left 67 additional destroyed
 focus handlers until the table unmounted. In 100 rapid hide and show cycles, UI
 updates accumulated until a density change drained most of the queue.
-Unmounting cleared the rest. This idle replay leaves those interaction costs open.
+Unmounting cleared the rest. The [resize replay](#resizing-a-studio-table) follows the width changes separately.
 
 ## Studio tables in paused previews
 

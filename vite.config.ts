@@ -56,7 +56,7 @@ export default defineConfig({
   base: '/',
   oxc: { jsx: { runtime: 'automatic' } },
   // Linked owner UI entries must share the shell's single React/CodeMirror/grid instance.
-  resolve: { dedupe: ['react', 'react-dom', 'motion', '@dnd-kit/core', '@codemirror/state', '@codemirror/view', '@codemirror/language', '@lezer/common', '@lezer/highlight', 'ag-grid-community', 'ag-grid-react'] },
+  resolve: { dedupe: ['react', 'react-dom', 'motion', '@dnd-kit/core', '@codemirror/state', '@codemirror/view', '@codemirror/language', '@lezer/common', '@lezer/highlight', 'ag-grid-community'] },
   // Fonts stay files: the page's policy loads fonts only from the service.
   build: {
     assetsInlineLimit: (file: string) => /\.(woff2?|ttf)$/.test(file) ? false : undefined,
