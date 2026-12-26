@@ -20,6 +20,15 @@ export function selectMessages(catalogs?: Chinese) {
   setPluginMessages(catalogs?.[1].zhCN);
 }
 
+// Only translate the declared copy of the selected extension. Never guess at
+// the language or meaning of another author's manifest, source or HTML.
+export function extensionText(id: unknown, source = ''): string {
+  const entries: Record<string, Record<string, string>> | undefined = active?.[1].extensionLabels;
+  if (typeof id !== 'string' || !entries || !Object.hasOwn(entries, id)) return source;
+  const labels = entries[id]!;
+  return Object.hasOwn(labels, source) ? labels[source]! : source;
+}
+
 export function uiText(source: WorkbenchMessage, ...values: unknown[]): string {
   return formatLabel(active?.[0].zhCN[source] ?? source, values);
 }
