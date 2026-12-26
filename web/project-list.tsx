@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { BrowserClient, ProjectSummary } from '../src/browser.js';
 import { projectHue, projectName } from './home.js';
+import { useLanguage } from './i18n/index.js';
 import { Icon } from './icons.js';
 import { AnchoredPopover, RollingNumber } from './ui/index.js';
 import './project-list.css';
@@ -60,7 +61,6 @@ export function useProjectStates(client: BrowserClient, projects: ProjectSummary
   return states;
 }
 
-const stateWords: Record<ProjectState, string> = { working: 'Agent working', waiting: 'Agent needs your choice' };
 // The first thing in the sidebar: the projects, each by name, with the one on screen marked and
 // a dot on each whose Agent is working. One click goes to another project, where it was left.
 // A project leaves the list from its row: a project is a folder, and removing it here leaves the
@@ -69,20 +69,21 @@ export function ProjectList({ projects, total, current, home, states, onHome, on
   projects: ProjectSummary[]; total: number; current: string | null; home: boolean; states: Record<string, ProjectState>;
   onHome: () => void; onAdd?: () => void; onProject: (project: ProjectSummary) => void; onRemove?: (project: ProjectSummary) => void;
 }) {
+  const { t } = useLanguage();
   const marks = projectMarks(projects);
-  return <nav className="nav-section nav-projects" aria-label="Projects">
-    <div className="nav-heading"><span className="section-label">Projects</span><button className="icon-button nav-add" aria-label={onAdd ? 'Create a project' : 'Open or create a project'} title={onAdd ? 'Create a new project' : 'Open or create a project'} onClick={onAdd ?? onHome}><Icon name="plus" size={15} /></button></div>
+  return <nav className="nav-section nav-projects" aria-label={t.projects}>
+    <div className="nav-heading"><span className="section-label">{t.projects}</span><button className="icon-button nav-add" aria-label={onAdd ? t.createAProject : t.openOrCreate} title={onAdd ? t.createNew : t.openOrCreate} onClick={onAdd ?? onHome}><Icon name="plus" size={15} /></button></div>
     <ul className="nav-group">{projects.map(project => {
       const state = states[project.id], name = projectName(project);
-      return <li key={project.id} className={'nav-closing' + (onRemove ? ' closable' : '')}><button className={'nav-row nav-project' + (state ? ' ' + state : '') + (project.missingRoot ? ' missing' : '')} aria-label={name + (project.missingRoot ? ' · Folder missing' : state ? ' · ' + stateWords[state] : '')} title={name + (project.missingRoot ? ' · Folder not found on disk' : state ? ' · ' + stateWords[state] : '')} aria-current={!home && current === project.id ? 'page' : undefined} onClick={() => onProject(project)}>
+      return <li key={project.id} className={'nav-closing' + (onRemove ? ' closable' : '')}><button className={'nav-row nav-project' + (state ? ' ' + state : '') + (project.missingRoot ? ' missing' : '')} aria-label={name + (project.missingRoot ? ' · ' + t.folderMissing : state ? ' · ' + t[state] : '')} title={name + (project.missingRoot ? ' · ' + t.missingDisk : state ? ' · ' + t[state] : '')} aria-current={!home && current === project.id ? 'page' : undefined} onClick={() => onProject(project)}>
         <span className={'project-avatar tiny ' + projectHue(project.id + name)} aria-hidden="true">{marks.get(project.id)}</span>
         <span className="nav-row-name">{name}</span>
-        {project.missingRoot ? <span className="nav-missing-dot" title="Folder not found" aria-hidden="true">!</span> : state && <span className={state === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />}
+        {project.missingRoot ? <span className="nav-missing-dot" title={t.missingFolder} aria-hidden="true">!</span> : state && <span className={state === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />}
       </button>
-        {onRemove && <button className="icon-button nav-close" aria-label={'Remove ' + name + ' from Rho'} title="Remove from Rho · its folder stays as it is" onClick={() => onRemove(project)}><Icon name="close" size={13} /></button>}
+        {onRemove && <button className="icon-button nav-close" aria-label={t.removeProject(name)} title={t.removeHint} onClick={() => onRemove(project)}><Icon name="close" size={13} /></button>}
       </li>;
     })}</ul>
-    {total > projects.length && <button className="nav-more" onClick={onHome}>All {total} projects</button>}
+    {total > projects.length && <button className="nav-more" onClick={onHome}>{t.allProjects(total)}</button>}
   </nav>;
 }
 
@@ -92,6 +93,7 @@ export function ProjectSwitcher({ project, projects, total, states, onHome, onPr
   project: ProjectSummary; projects: ProjectSummary[]; total: number; states: Record<string, ProjectState>;
   onHome: () => void; onProject: (project: ProjectSummary) => void;
 }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const marks = projectMarks(projects.some(p => p.id === project.id) ? projects : [project, ...projects]);
@@ -99,11 +101,11 @@ export function ProjectSwitcher({ project, projects, total, states, onHome, onPr
   const currentState = states[project.id];
   const otherBusy = projects.some(p => p.id !== project.id && states[p.id]);
   return <div className="project-switcher">
-    <button ref={triggerRef} className="project-switcher-trigger" aria-haspopup="menu" aria-expanded={open} title={currentName + ' · Switch project'} onClick={() => setOpen(v => !v)}>
+    <button ref={triggerRef} className="project-switcher-trigger" aria-haspopup="menu" aria-expanded={open} title={currentName + ' · ' + t.switchProject} onClick={() => setOpen(v => !v)}>
       <span className={'project-avatar tiny ' + projectHue(project.id + currentName)} aria-hidden="true">{marks.get(project.id)}</span>
       <span className="project-switcher-name">{currentName}</span>
       {currentState ? <span className={currentState === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />
-        : otherBusy ? <span className="state-dot other" title="Agent active in another project" aria-hidden="true" /> : null}
+        : otherBusy ? <span className="state-dot other" title={t.otherActive} aria-hidden="true" /> : null}
       <span className="project-switcher-caret" aria-hidden="true"><Icon name="updown" size={14} /></span>
     </button>
     <AnchoredPopover
@@ -112,21 +114,21 @@ export function ProjectSwitcher({ project, projects, total, states, onHome, onPr
       placement="bottom-start"
       matchWidth
       role="menu"
-      label="Switch project"
+      label={t.switchProject}
       className="project-switcher-pop"
       onClose={refocus => { setOpen(false); if (refocus) triggerRef.current?.focus({ preventScroll: true }); }}
     >
-      <div className="project-switcher-head"><span>Projects</span><small><RollingNumber value={total} /></small></div>
+      <div className="project-switcher-head"><span>{t.projects}</span><small><RollingNumber value={total} /></small></div>
       <div className="project-switcher-list">
         {projects.map(item => {
           const itemName = projectName(item), state = states[item.id], active = item.id === project.id;
           return <button key={item.id} role="menuitem" className={'project-switcher-item' + (active ? ' active' : '') + (item.missingRoot ? ' missing' : '')}
-            title={item.missingRoot ? itemName + ' · Folder not found on disk' : itemName}
+            title={item.missingRoot ? itemName + ' · ' + t.missingDisk : itemName}
             onClick={() => { setOpen(false); onProject(item); }}>
             <span className={'project-avatar tiny ' + projectHue(item.id + itemName)} aria-hidden="true">{marks.get(item.id)}</span>
             <span className="project-switcher-item-name">
               <span>{itemName}</span>
-              {item.missingRoot && <small>Folder missing</small>}
+              {item.missingRoot && <small>{t.folderMissing}</small>}
             </span>
             {state && <span className={state === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />}
             {active && <span className="project-switcher-check" aria-hidden="true"><Icon name="check" size={14} /></span>}
@@ -135,7 +137,7 @@ export function ProjectSwitcher({ project, projects, total, states, onHome, onPr
       </div>
       <div className="project-switcher-foot">
         <button role="menuitem" className="project-switcher-action" onClick={() => { setOpen(false); onHome(); }}>
-          <Icon name="folder" size={14} /><span>All projects &amp; open folder…</span>
+          <Icon name="folder" size={14} /><span>{t.allAndOpen}</span>
         </button>
       </div>
     </AnchoredPopover>

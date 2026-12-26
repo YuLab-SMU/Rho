@@ -8,6 +8,8 @@ import { ProviderMark } from './brand-marks.js';
 import { processComposition, renameComposition, renameConversationTitle } from './canvas.js';
 import { ConnectTrigger, ExternalAgentsSection, type useConnectSummary } from './connection-status.js';
 import type { Language } from './explore.js';
+import { useLanguage } from './i18n/index.js';
+import { LanguageSwitcher } from './i18n/language-switcher.js';
 import { Icon, type IconName } from './icons.js';
 import { shortcut } from './platform.js';
 import { ProjectNavigation, type PlaceRow, type Section, type SourceRow } from './project.js';
@@ -72,39 +74,40 @@ export function ConnectionContextSections({
   onCloseContext: () => void;
   onAskDisconnect: (trigger: HTMLElement | null) => void;
 }) {
+  const { t } = useLanguage();
   return (
     <>
       <div ref={setContextSlot} className="context-slot" />
       {!feedbackContext && (
         <>
           <section className="context-section connect-section" aria-labelledby="connection-heading">
-            <h3 className="caption visually-hidden" id="connection-heading">Connection</h3>
+            <h3 className="caption visually-hidden" id="connection-heading">{t.connection}</h3>
             <div className={'connect-service-strip ' + phase}>
               <span className="connect-service-mark" aria-hidden="true">
                 <Icon name={phase === 'offline' ? 'offline' : phase === 'live' ? 'signal' : 'refresh'} size={15} />
               </span>
               <div className="connect-service-title">
-                <strong>{phase === 'live' ? 'Up to date' : phase === 'offline' ? "Can't reach Rho" : 'Connecting'}</strong>
+                <strong>{phase === 'live' ? t.updated : phase === 'offline' ? t.unreachable : t.connecting}</strong>
                 <small title={connectionNote}>
-                  {phase === 'live' ? (readAt ? 'Synced ' + clock(readAt) + ' · live' : 'Live updates on')
-                    : phase === 'offline' ? (offlineAt ? 'Offline since ' + clock(offlineAt) : 'Not reached yet')
-                    : 'Reading project…'}
+                  {phase === 'live' ? (readAt ? t.synced(clock(readAt)) : t.liveUpdates)
+                    : phase === 'offline' ? (offlineAt ? t.offlineSince(clock(offlineAt)) : t.notReached)
+                    : t.reading}
                 </small>
               </div>
               <div className="connect-service-actions">
                 <button
                   className={phase === 'offline' ? 'small-button primary' : 'icon-button'}
-                  aria-label={phase === 'offline' ? 'Reconnect' : 'Refresh'}
-                  title={phase === 'offline' ? 'Reconnect' : 'Refresh · ' + connectionNote}
+                  aria-label={phase === 'offline' ? t.reconnect : t.refresh}
+                  title={phase === 'offline' ? t.reconnect : t.refresh + ' · ' + connectionNote}
                   onClick={reread}
                 >
-                  {phase === 'offline' ? 'Reconnect' : <Icon name="refresh" size={14} />}
+                  {phase === 'offline' ? t.reconnect : <Icon name="refresh" size={14} />}
                 </button>
                 {!link && (
                   <button
                     className="icon-button"
-                    aria-label="Manage local processes"
-                    title="Manage local processes"
+                    aria-label={t.manageProcesses}
+                    title={t.manageProcesses}
                     onClick={() => { onCloseContext(); openProcesses(); }}
                   >
                     <Icon name="server" size={14} />
@@ -127,16 +130,16 @@ export function ConnectionContextSections({
             />
           )}
           <section className="context-section connect-section" aria-labelledby="tab-access-heading">
-            <h3 className="caption visually-hidden" id="tab-access-heading">This tab</h3>
+            <h3 className="caption visually-hidden" id="tab-access-heading">{t.thisTab}</h3>
             <details className="access-disclosure" open={!!link}>
               <summary>
                 <span className="access-mark" aria-hidden="true"><Icon name={link ? 'link' : 'monitor'} size={14} /></span>
                 <div className="access-title">
-                  <strong>{link ? 'Opened from a link' : 'This machine'}</strong>
+                  <strong>{link ? t.fromLink : t.machine}</strong>
                   <small>
                     {link
-                      ? (link.expiresAt ? 'Expires ' + until(link.expiresAt).replace(/^(Today|Tomorrow)/, word => word.toLowerCase()) : 'Scoped link')
-                      : 'Full local access · no link'}
+                      ? (link.expiresAt ? t.expires(until(link.expiresAt)) : t.scoped)
+                      : t.fullAccess}
                   </small>
                 </div>
                 <span className="access-disclosure-caret" aria-hidden="true"><Icon name="chevron" size={13} /></span>
@@ -146,22 +149,22 @@ export function ConnectionContextSections({
                   <Icon name="folder" size={14} />
                   <span>
                     {link
-                      ? (linkFolder ? <><strong>{linkFolder}</strong> and the folders in it</> : 'The folder whoever runs Rho chose')
-                      : 'Every project in the folder Rho serves'}
+                      ? (linkFolder ? <><strong>{linkFolder}</strong>{t.subfolders}</> : t.chosenFolder)
+                      : t.everyProject}
                   </span>
                 </p>
-                <ul className="access-can" aria-label="What this tab can do">
+                <ul className="access-can" aria-label={t.tabRights}>
                   {can.map(item => <li key={item}><Icon name="check" size={13} stroke={2.2} /><span>{item}</span></li>)}
                   {cannot.map(item => (
                     <li key={item} className="not">
                       <Icon name="minus" size={13} stroke={2.2} />
-                      <span>{item}<span className="visually-hidden">: not allowed</span></span>
+                      <span>{item}<span className="visually-hidden">{t.denied}</span></span>
                     </li>
                   ))}
                 </ul>
                 {link && (
                   <button ref={disconnectTrigger} className="access-leave" onClick={() => onAskDisconnect(disconnectTrigger.current)}>
-                    <Icon name="unlink" size={14} />Use this machine's access instead
+                    <Icon name="unlink" size={14} />{t.useLocalInstead}
                   </button>
                 )}
               </div>
@@ -184,6 +187,7 @@ export function DisconnectConfirmDialog({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const { t } = useLanguage();
   return (
     <dialog
       ref={dialogRef}
@@ -193,13 +197,13 @@ export function DisconnectConfirmDialog({
       onCancel={onCancel}
       onClose={onClose}
     >
-      <h2 id="disconnect-title">Use this machine's access?</h2>
+      <h2 id="disconnect-title">{t.useLocalQuestion}</h2>
       <p id="disconnect-body">
-        This tab stops using its link and keeps working as this machine. Open projects, unsaved edits and running work are unchanged.
+        {t.useLocalDetail}
       </p>
       <div className="dialog-actions">
-        <button onClick={onCancel}>Cancel</button>
-        <button className="danger" onClick={onConfirm}>Use this machine</button>
+        <button onClick={onCancel}>{t.cancel}</button>
+        <button className="danger" onClick={onConfirm}>{t.useLocal}</button>
       </div>
     </dialog>
   );
@@ -364,10 +368,11 @@ export function ShellNavigation({
   onRunCaptureExport: (kind: CaptureExportKind) => void;
   onToggleConnect: () => void;
 }) {
+  const { t } = useLanguage();
   return (
     <>
       <div className="side-head">
-        <button className="brand" onClick={pick(onGoHome)} aria-label="Rho · All projects" aria-current={!inProject ? 'page' : undefined}>
+        <button className="brand" onClick={pick(onGoHome)} aria-label={t.allProjectsTitle} aria-current={!inProject ? 'page' : undefined}>
           <span className="brand-mark" aria-hidden="true">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
               <path d="M5 20.7 7.7 9a6.2 6.2 0 1 1 1.4 5.7" stroke="currentColor" strokeWidth="3.1" strokeLinecap="round" />
@@ -378,9 +383,9 @@ export function ShellNavigation({
         <button
           ref={commandTrigger}
           className="command-search command-trigger"
-          aria-label="Commands · Type a command"
+          aria-label={t.commandSearch}
           aria-keyshortcuts="Meta+K Control+K"
-          title={'Commands · ' + shortcut}
+          title={t.commands + ' · ' + shortcut}
           onClick={onOpenCommands}
         >
           <Icon name="search" size={17} /><kbd>{shortcut}</kbd>
@@ -403,7 +408,7 @@ export function ShellNavigation({
         )}
         {project && inProject && (screen === 'plugins' ? (
           <div className="plugin-nav-sections">
-            <button className="nav-row" onClick={pick(onShowOverview)}><Icon name="back" size={14} /><span>Back to project</span></button>
+            <button className="nav-row" onClick={pick(onShowOverview)}><Icon name="back" size={14} /><span>{t.backProject}</span></button>
             <Suspense fallback={null}>
               <PluginNavigation catalog={snapshot?.catalog} pluginId={pluginId} thirdParty={installedExtensions} onSelect={id => pick(() => onChoosePlugin(id))()} />
             </Suspense>
@@ -427,7 +432,7 @@ export function ShellNavigation({
               return { id: processComposition(c.conversationId), title: sessionTitle(c), agent: c.agent, originAgent: c.originAgent, running, waiting: !!live?.waiting, when: c.lastAt };
             })}
             talking={agentOpen && !narrow && panelConversation ? processComposition(panelConversation) : null}
-            agentState={agentNow?.waiting ? ', needs your choice' : agentNow?.running ? ', working' : ''}
+            agentState={agentNow?.waiting ? t.needsYourInput : agentNow?.running ? t.workingSuffix : ''}
             onAgents={pick(() => onShowAgentPage('conversations'))}
             onNewTask={pick(onTalk)}
             onNewLayout={arrangeable ? pick(onNewWorkspace) : undefined}
@@ -453,13 +458,13 @@ export function ShellNavigation({
             className={'nav-row nav-tools-trigger' + (toolsActive ? ' active' : '')}
             aria-haspopup="menu"
             aria-expanded={toolsMenuOpen}
-            aria-label="Settings and tools"
+            aria-label={t.settings}
             onClick={() => setToolsMenuOpen(v => !v)}
           >
             <Icon name="tool" size={16} />
-            <span className="nav-row-name">Settings &amp; tools</span>
+            <span className="nav-row-name">{t.settingsCaption}</span>
             {processAttn > 0 && (
-              <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')} title={`${processAttn} process issue(s) need attention`}>
+              <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')} title={t.processIssues(processAttn)}>
                 <RollingNumber value={processAttn} />
               </span>
             )}
@@ -471,37 +476,40 @@ export function ShellNavigation({
             placement="top-start"
             matchWidth
             role="menu"
-            label="Settings and tools"
+            label={t.settings}
             className="nav-tools-pop"
+            maxHeightCap={640}
             onClose={refocus => { setToolsMenuOpen(false); if (refocus) toolsBtnRef.current?.focus({ preventScroll: true }); }}
           >
-            {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'settings' ? 'page' : undefined} onClick={closeTools(() => onShowSection('settings'))}><Icon name="context" size={15} /><span>Project settings</span></button>}
-            {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'agent' && agentTab === 'agents' ? 'page' : undefined} onClick={closeTools(() => onShowAgentPage('agents'))}><Icon name="spark" size={15} /><span>Manage Agents</span></button>}
+            {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'settings' ? 'page' : undefined} onClick={closeTools(() => onShowSection('settings'))}><Icon name="context" size={15} /><span>{t.projectSettings}</span></button>}
+            {inProject && <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && overview && section === 'agent' && agentTab === 'agents' ? 'page' : undefined} onClick={closeTools(() => onShowAgentPage('agents'))}><Icon name="spark" size={15} /><span>{t.manageAgents}</span></button>}
             {(inProject || projects.length > 0) && (
               <>
-                <button role="menuitem" className="nav-tools-item" aria-current={screen === 'plugins' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); onPlugins(); })}><Icon name="plugins" size={15} /><span>Plugins</span></button>
-                <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && section === 'rho-skills' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); onShowSection('rho-skills'); })}><Icon name="book" size={15} /><span>Built-in Rho Skills</span></button>
+                <button role="menuitem" className="nav-tools-item" aria-current={screen === 'plugins' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); onPlugins(); })}><Icon name="plugins" size={15} /><span>{t.plugins}</span></button>
+                <button role="menuitem" className="nav-tools-item" aria-current={screen === 'project' && section === 'rho-skills' ? 'page' : undefined} onClick={closeTools(() => { if (!project && projects[0]) onChooseProject(projects[0]); onShowSection('rho-skills'); })}><Icon name="book" size={15} /><span>{t.builtinSkills}</span></button>
               </>
             )}
             {!link && (
               <button role="menuitem" className="nav-tools-item" aria-current={screen === 'processes' ? 'page' : undefined} onClick={closeTools(onOpenProcesses)}>
-                <Icon name="server" size={15} /><span>Local processes</span>
+                <Icon name="server" size={15} /><span>{t.localProcesses}</span>
                 {processAttn > 0 && <span className={'process-nav-badge ' + ((processSummary?.orphaned ?? 0) > 0 ? 'alert' : 'warn')}><RollingNumber value={processAttn} /></span>}
               </button>
             )}
             {(inProject || projects.length > 0 || !link) && <div className="nav-tools-sep" role="separator" />}
-            <div className="nav-tools-label">Appearance</div>
+            <LanguageSwitcher />
+            <div className="nav-tools-sep" role="separator" />
+            <div className="nav-tools-label">{t.appearance}</div>
             <Suspense fallback={null}><ThemeSwitcher /></Suspense>
             {projectVisible && snapshot && canExportCapture && (
               <>
                 <div className="nav-tools-sep" role="separator" />
-                <div className="nav-tools-label">Export capture</div>
-                <button role="menuitem" className="nav-tools-item" title="Full window screenshot including sidebar and open panels" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('shot')}><Icon name="image" size={15} /><span>Snapshot (PNG)</span></button>
-                <button role="menuitem" className="nav-tools-item" title="Workspace canvas only, without navigation chrome or side panels" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('stage')}><Icon name="layout" size={15} /><span>Clean stage (PNG)</span></button>
+                <div className="nav-tools-label">{t.exportCapture}</div>
+                <button role="menuitem" className="nav-tools-item" title={t.snapshotHint} disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('shot')}><Icon name="image" size={15} /><span>{t.snapshot}</span></button>
+                <button role="menuitem" className="nav-tools-item" title={t.stageHint} disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('stage')}><Icon name="layout" size={15} /><span>{t.stage}</span></button>
                 {studioOpen && shownProcess && (
                   <>
-                    <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('replay-gif')}><Icon name="run" size={15} /><span>Replay GIF</span></button>
-                    <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('replay-mp4')}><Icon name="monitor" size={15} /><span>Replay MP4</span></button>
+                    <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('replay-gif')}><Icon name="run" size={15} /><span>{t.gif}</span></button>
+                    <button role="menuitem" className="nav-tools-item" disabled={!!captureExport?.busy} onClick={() => void onRunCaptureExport('replay-mp4')}><Icon name="monitor" size={15} /><span>{t.mp4}</span></button>
                   </>
                 )}
               </>
@@ -597,12 +605,13 @@ export function ShellTopbar({
   onToggleNotes: () => void;
   onToggleAgent: () => void;
 }) {
+  const { t } = useLanguage();
   return (
     <header className="topbar">
       <button
         ref={navigationTrigger}
         className="icon-button"
-        aria-label={navigation ? 'Hide navigation' : 'Open navigation'}
+        aria-label={navigation ? t.hideNav : t.openNav}
         aria-expanded={navigation}
         onClick={onToggleNavigation}
       >
@@ -612,16 +621,16 @@ export function ShellTopbar({
       {!navigation && !narrow && (
         <button
           className="icon-button command-trigger"
-          aria-label="Commands · Type a command"
+          aria-label={t.commandSearch}
           aria-keyshortcuts="Meta+K Control+K"
-          title={'Search & commands · ' + shortcut}
+          title={t.searchCommands + ' · ' + shortcut}
           onClick={onOpenCommands}
         >
           <Icon name="search" size={17} />
         </button>
       )}
       {inProject && !narrow ? (
-        <nav className="place-tabs" aria-label="Project places">
+        <nav className="place-tabs" aria-label={t.projectPlaces}>
           {placeTabs.map(p => (
             <button key={p.key} className="place-tab" aria-label={p.label} title={p.label} aria-current={p.current ? 'page' : undefined} onClick={p.run}>
               {p.current && <motion.span layoutId="rho-place-tab-pill" className="place-tab-pill" transition={springs.pill} aria-hidden="true" />}
@@ -636,9 +645,9 @@ export function ShellTopbar({
           )}
         </nav>
       ) : (
-        <nav className="location" aria-label="Location"><span className="location-name" aria-current="page">{placeName}</span></nav>
+        <nav className="location" aria-label={t.location}><span className="location-name" aria-current="page">{placeName}</span></nav>
       )}
-      {!edits && <span className="read-only"><Icon name="lock" size={12} />Read-only</span>}
+      {!edits && <span className="read-only"><Icon name="lock" size={12} />{t.readOnly}</span>}
       <div className="topbar-actions">
         {projectVisible && (() => {
           const waiting = studioAgents.waitingItem;
@@ -652,7 +661,7 @@ export function ShellTopbar({
               <button className="agent-chip waiting" title={waiting.detail} onClick={() => onSelectWaitingAgent(waiting.conversationId ?? undefined)}>
                 <span className="agent-chip-stack" aria-hidden="true"><span className="agent-chip-avatar"><ProviderMark name={waiting.markName} size={13} /></span></span>
                 <span className="pulse-dot" aria-hidden="true" />
-                <strong>Needs your choice</strong>
+                <strong>{t.needsChoice}</strong>
                 <span className="agent-chip-what">{waiting.waitingPrompt ?? waiting.name}</span>
               </button>
             );
@@ -692,7 +701,7 @@ export function ShellTopbar({
                 ))}
               </span>
               <span className="pulse-dot" aria-hidden="true" />
-              <strong><RollingNumber value={operating.length} /> active</strong>
+              <strong><RollingNumber value={operating.length} />{t.activeSuffix}</strong>
             </button>
           );
         })()}
@@ -706,26 +715,26 @@ export function ShellTopbar({
               className="side-toggle topbar-open-trigger"
               aria-haspopup="menu"
               aria-expanded={topbarMenuOpen}
-              aria-label="Open view"
-              title="Open Notebook, Terminal, Plots, Variables or a file in Studio"
+              aria-label={t.openView}
+              title={t.openViewHint}
               onClick={() => setTopbarMenuOpen(v => !v)}
             >
-              <Icon name="plus" size={15} /><span>Views</span>
+              <Icon name="plus" size={15} /><span>{t.views}</span>
             </button>
             <AnchoredPopover
               open={topbarMenuOpen}
               anchor={topbarOpenBtnRef.current}
               placement="bottom-end"
               role="menu"
-              label="Open a view in Studio"
+              label={t.openViewStudio}
               className="topbar-open-pop"
               onClose={refocus => { setTopbarMenuOpen(false); if (refocus) topbarOpenBtnRef.current?.focus({ preventScroll: true }); }}
               onClick={e => { if ((e.target as HTMLElement).closest('button')) setTopbarMenuOpen(false); }}
             >
               <div className="topbar-open-head">
-                <span>Open in Studio</span>
+                <span>{t.openInStudio}</span>
                 <button className="text-button" onClick={() => { setTopbarMenuOpen(false); onNewWorkspace(); }}>
-                  <Icon name="plus" size={13} />New workspace
+                  <Icon name="plus" size={13} />{t.newWorkspace}
                 </button>
               </div>
               {studioAddMenu}
@@ -738,11 +747,11 @@ export function ShellTopbar({
             ref={notesTrigger}
             className="side-toggle"
             aria-expanded={notesOpen}
-            aria-label="Project notes"
-            title={notesOpen ? 'Hide the project notes' : 'Show the project notes'}
+            aria-label={t.projectNotes}
+            title={notesOpen ? t.hideNotes : t.showNotes}
             onClick={onToggleNotes}
           >
-            <Icon name="document" size={16} /><span>Notes</span>
+            <Icon name="document" size={16} /><span>{t.notes}</span>
           </button>
         )}
         {projectVisible && (
@@ -750,8 +759,8 @@ export function ShellTopbar({
             ref={agentTrigger}
             className="agent-toggle"
             aria-expanded={agentOpen}
-            aria-label="Agent panel"
-            title={agentOpen ? 'Hide the Agent panel' : 'Talk to the Agent beside this page'}
+            aria-label={t.agentPanel}
+            title={agentOpen ? t.hideAgent : t.talkToAgent}
             onClick={onToggleAgent}
           >
             <Icon name="chat" size={16} /><span>Agent</span>

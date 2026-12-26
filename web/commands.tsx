@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { motion } from 'motion/react';
 import { Icon, type IconName } from './icons.js';
+import { useLanguage } from './i18n/index.js';
 import { useImeGuard } from './platform.js';
 import { springs } from './ui/index.js';
 
@@ -8,6 +9,7 @@ export interface Command { id: string; label: string; icon: IconName; meta?: str
 export interface CommandGroup { label: string; commands: Command[] }
 // Commands only: typing filters the list and never sends a question anywhere.
 export function CommandPalette({ groups, onRun }: { groups: CommandGroup[]; onRun: (command: Command) => void }) {
+  const { t } = useLanguage();
   const [query, setQuery] = useState(''), [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const ime = useImeGuard();
@@ -37,11 +39,11 @@ export function CommandPalette({ groups, onRun }: { groups: CommandGroup[]; onRu
   return <>
     <div className="command-filter">
       <Icon name="search" size={16} stroke={1.6} />
-      <input ref={inputRef} autoFocus role="combobox" aria-label="Command" aria-expanded="true" aria-controls="command-list" aria-autocomplete="list" aria-activedescendant={selected ? 'command-' + selected.id : undefined}
-        placeholder="Jump to a file, view, conversation or command…" value={query} onChange={e => { setQuery(e.target.value); setActive(0); }} {...ime.bind} onKeyDown={key} autoComplete="off" spellCheck={false} />
+      <input ref={inputRef} autoFocus role="combobox" aria-label={t.command} aria-expanded="true" aria-controls="command-list" aria-autocomplete="list" aria-activedescendant={selected ? 'command-' + selected.id : undefined}
+        placeholder={t.jumpTo} value={query} onChange={e => { setQuery(e.target.value); setActive(0); }} {...ime.bind} onKeyDown={key} autoComplete="off" spellCheck={false} />
       <kbd>Esc</kbd>
     </div>
-    <div id="command-list" className="command-list" role="listbox" aria-label="Commands">
+    <div id="command-list" className="command-list" role="listbox" aria-label={t.commands}>
       {shown.map((g, index) => <div key={g.label} className="command-group" role="group" aria-labelledby={'command-group-' + index}>
         <span className="command-heading" id={'command-group-' + index}>{g.label}</span>
         {g.commands.map(c => {
@@ -56,11 +58,11 @@ export function CommandPalette({ groups, onRun }: { groups: CommandGroup[]; onRu
           </div>;
         })}
       </div>)}
-      {!flat.length && <p className="command-none">No command matches “{query.trim()}”.</p>}
+      {!flat.length && <p className="command-none">{t.noCommand(query.trim())}</p>}
     </div>
     <div className="command-footer">
-      <p>Open views, files, conversations and commands.</p>
-      <span className="command-keys" aria-hidden="true"><kbd>↑↓</kbd><span>move</span><kbd>↵</kbd><span>open</span></span>
+      <p>{t.commandIntro}</p>
+      <span className="command-keys" aria-hidden="true"><kbd>↑↓</kbd><span>{t.move}</span><kbd>↵</kbd><span>{t.openKey}</span></span>
     </div>
   </>;
 }

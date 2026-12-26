@@ -4,7 +4,8 @@ import { refreshKey } from '../src/observation.js';
 import { agentDisplayName } from './brand-marks.js';
 import { projectName as name } from './home.js';
 import { isImeComposing } from './platform.js';
-import { humanError, parseAddress, type HashAddress, type Phase } from './shell-address.js';
+import { getLanguage } from './i18n/index.js';
+import { type ReadFailure, parseAddress, type HashAddress, type Phase } from './shell-address.js';
 import type { ShellNoticeSetter } from './shell-collab.js';
 
 export function useProjectObservation({
@@ -43,7 +44,7 @@ export function useProjectObservation({
   setProject: Dispatch<SetStateAction<ProjectSummary | null>>;
   setSnapshot: Dispatch<SetStateAction<WorkspaceSnapshot | null>>;
   setPhase: Dispatch<SetStateAction<Phase>>;
-  setProjectLoadError: Dispatch<SetStateAction<string>>;
+  setProjectLoadError: Dispatch<SetStateAction<ReadFailure>>;
   setInstalledExtensions: Dispatch<SetStateAction<Array<{ id: string; title: string; enabled: boolean }>>>;
   setNotice: ShellNoticeSetter;
   live: () => void;
@@ -69,9 +70,8 @@ export function useProjectObservation({
 
   useEffect(() => {
     if (!project || !client) return;
-    setProjectLoadError('');
+    setProjectLoadError(null);
     if (project.missingRoot) {
-      setProjectLoadError(`The project folder (${project.root}) could not be found on disk.`);
       live();
       return;
     }
@@ -83,7 +83,7 @@ export function useProjectObservation({
         for await (const value of client.observe(project.id).observe(abort.signal)) {
           if (abort.signal.aborted) return;
           observed = true;
-          setProjectLoadError('');
+          setProjectLoadError(null);
           // Each Agent with access carries the name the page shows for it, so every view names it alike.
           const agents = value.agents?.map(a => ({ ...a, name: agentDisplayName(a.label ?? 'Agent') }));
           setSnapshot({ ...value, agents, kernelCursor: refreshKey(value, 'kernel.changed') });
@@ -102,14 +102,14 @@ export function useProjectObservation({
             const gone = project;
             setProjects(list => list.filter(p => p.id !== gone.id));
             leaveProject();
-            setNotice(name(gone) + ' is no longer listed in Rho. Its folder is as it was; open it again to list it.', 'global');
+            setNotice(getLanguage().t.unlisted(name(gone)), 'global');
             live();
           } else {
-            setProjectLoadError(humanError(e));
+            setProjectLoadError({ cause: e });
             live();
           }
         } else {
-          setProjectLoadError(humanError(e));
+          setProjectLoadError({ cause: e });
           lost(e);
         }
       }
@@ -193,7 +193,7 @@ export function useShellChromeEffects({
   setCommands: Dispatch<SetStateAction<boolean>>;
   setPhase: Dispatch<SetStateAction<Phase>>;
   setOfflineAt: Dispatch<SetStateAction<Date | null>>;
-  setError: Dispatch<SetStateAction<string>>;
+  setError: Dispatch<SetStateAction<ReadFailure>>;
   setNarrow: Dispatch<SetStateAction<boolean>>;
   setNavigation: Dispatch<SetStateAction<boolean>>;
   setContext: Dispatch<SetStateAction<boolean>>;
@@ -209,7 +209,7 @@ export function useShellChromeEffects({
       if (!connection || confirming) return;
       setCommands(true);
     }
-    function offline() { setPhase('offline'); setOfflineAt(at => at ?? new Date()); setError('This browser reports no network connection.'); }
+    function offline() { setPhase('offline'); setOfflineAt(at => at ?? new Date()); setError({ browserOffline: true }); }
     window.addEventListener('keydown', key);
     window.addEventListener('rho-open-commands', openFromFrame);
     window.addEventListener('offline', offline);

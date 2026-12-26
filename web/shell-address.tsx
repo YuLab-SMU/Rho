@@ -1,3 +1,4 @@
+import { getLanguage } from './i18n/index.js';
 import type { BrowserConnection } from '../src/browser.js';
 import type { Section, SourceRow } from './project.js';
 
@@ -78,15 +79,25 @@ export function restoreSession(): BrowserConnection | null {
 }
 export function humanError(error: unknown) {
   // A request that never reached the service says so, not in the browser's own words.
-  if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) return 'Rho did not answer at this address.';
-  return error instanceof Error ? error.message : 'The request could not be confirmed. Reconnect to inspect the owner state.';
+  if (error instanceof TypeError && /fetch|network|load failed/i.test(error.message)) return getLanguage().t.noAnswer;
+  return error instanceof Error ? error.message : getLanguage().t.unconfirmed;
 }
 // Only a rejected credential ends this tab's access; scope and network failures keep it.
 export function accessEnded(error: unknown) { const e = error as { kind?: string; error?: { kind?: string } } | null; return (e?.error?.kind ?? e?.kind) === 'unauthorized'; }
-export function clock(date: Date, seconds = false) { return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}), hourCycle: 'h23' }); }
+export function clock(date: Date, seconds = false) { return date.toLocaleTimeString(getLanguage().locale, { hour: '2-digit', minute: '2-digit', ...(seconds ? { second: '2-digit' } : {}), hourCycle: 'h23' }); }
 export function until(iso: string) {
   const at = new Date(iso), next = new Date(), today = next.toDateString(); next.setDate(next.getDate() + 1);
-  return (at.toDateString() === today ? 'Today' : at.toDateString() === next.toDateString() ? 'Tomorrow' : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(at.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })) + ' at ' + clock(at);
+  const { t, locale } = getLanguage();
+  if (at.toDateString() === today) return t.todayAt(clock(at));
+  if (at.toDateString() === next.toDateString()) return t.tomorrowAt(clock(at));
+  return t.dateAt(at.toLocaleDateString(locale, { month: 'short', day: 'numeric', ...(at.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) }), clock(at));
+}
+// Keep the original failure until render so changing language while offline
+// updates the explanation without making a new request.
+export type ReadFailure = { cause: unknown } | { browserOffline: true } | null;
+export function readFailureText(failure: ReadFailure) {
+  if (!failure) return '';
+  return 'cause' in failure ? humanError(failure.cause) : getLanguage().t.noNetwork;
 }
 export type Phase = 'connecting' | 'live' | 'offline';
 // Where the person was in a project: switching back from the projects list returns there.

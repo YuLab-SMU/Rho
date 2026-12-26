@@ -107,8 +107,10 @@ Check usable flows in a real browser, including failure, input and recovery beha
 and read the screenshots yourself: passing assertions show that a path works, not
 that a person can follow it. Usability claims need observed users. Reference
 principles inform judgment; they are not checklists, and copied visual styles do
-not establish product quality. Product text is English; user content retains its
-original Unicode.
+not establish product quality. Write source copy in English. In localized WebUI
+flows, add messages to `web/i18n/en.ts` and `web/i18n/zh-CN.ts`, including
+tooltips and accessible names. Keep user content in its original Unicode.
+Use stable identifiers for actions, stored values and component keys.
 
 Use disposable projects and owned Hosts for execution checks. Inspect existing
 work before starting another Host on the same project. Do not restart a user Host

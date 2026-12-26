@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type Dispatch, type MutableRefObject, type
 import { motion } from 'motion/react';
 import type { BrowserClient, ProjectSummary } from '../src/browser.js';
 import { projectName as name } from './home.js';
+import { getLanguage, useLanguage } from './i18n/index.js';
 import { Icon } from './icons.js';
 import { humanError, type Place } from './shell-address.js';
 import type { ShellNoticeSetter } from './shell-collab.js';
@@ -22,15 +23,13 @@ export type RemovedProjectState = {
 };
 
 export function runningWords(n: RunningCounts) {
-  return ([
-    [n.conversations, 'Agent answering', 'Agents answering'],
-    [n.sessions, 'live session', 'live sessions'],
-    [n.terminals, 'terminal', 'terminals'],
-    [n.commands, 'running command', 'running commands'],
-  ] as const)
-    .filter(([count]) => count)
-    .map(([count, one, many]) => `${count} ${count === 1 ? one : many}`)
-    .join(', ');
+  const { t } = getLanguage();
+  return [
+    n.conversations && t.answering(n.conversations),
+    n.sessions && t.sessionCount(n.sessions),
+    n.terminals && t.terminalCount(n.terminals),
+    n.commands && t.commandCount(n.commands),
+  ].filter(Boolean).join(t.listSeparator);
 }
 
 // Removing a project takes it off Rho's list: a project is a folder, and its folder and files are
@@ -84,11 +83,12 @@ export function useProjectRemoval({
         setRemoving({ project: target, running: error.details.running, busy: false, problem: stop ? error.message ?? '' : '' });
       } else {
         // A page newer than the service it is in front of asks for an operation the service lacks.
+        const { t } = getLanguage();
         setRemoving(null);
         setNotice(
           error?.message === 'Unknown API operation.'
-            ? 'This Rho service is older than this page and does not remove projects yet. Restart Rho to use it.'
-            : name(target) + ' was not removed. ' + (error?.message ?? humanError(e)),
+            ? t.oldRemove
+            : t.removeFailed(name(target)) + ' ' + (error?.message ?? humanError(e)),
           'global',
         );
         // What the service lists now, in case the project was already gone from it.
@@ -107,7 +107,7 @@ export function useProjectRemoval({
     client.call('project.restore', { projectId: removed.project.id })
       .then(() => client.call('project.list', {}))
       .then(setProjects, e => setNotice(
-        name(removed.project) + ' could not be listed again. ' + ((e as { error?: { message?: string } }).error?.message ?? humanError(e)),
+        getLanguage().t.restoreFailed(name(removed.project)) + ' ' + ((e as { error?: { message?: string } }).error?.message ?? humanError(e)),
         'global',
       ));
   }
@@ -132,6 +132,9 @@ export function RemovedProjectBar({
   onRestore: () => void;
   onDismiss: () => void;
 }) {
+  const { t } = useLanguage();
+  const stopped = runningWords(removedProject.stopped);
+  const project = name(removedProject.project);
   return (
     <motion.div
       initial={{ opacity: 0, y: -8 }}
@@ -142,13 +145,9 @@ export function RemovedProjectBar({
       role="status"
     >
       <Icon name="info" size={17} />
-      <p>
-        {name(removedProject.project)} is removed from Rho
-        {runningWords(removedProject.stopped) ? ', with ' + runningWords(removedProject.stopped) + ' stopped' : ''}.
-        {' '}Its folder and files are as they were.
-      </p>
-      <button onClick={onRestore}>Undo</button>
-      <button className="shell-quiet" aria-label="Dismiss" onClick={onDismiss}><Icon name="close" size={14} /></button>
+      <p>{stopped ? t.removedAndStopped(project, stopped) : t.removed(project)}</p>
+      <button onClick={onRestore}>{t.undo}</button>
+      <button className="shell-quiet" aria-label={t.dismiss} onClick={onDismiss}><Icon name="close" size={14} /></button>
     </motion.div>
   );
 }
@@ -164,6 +163,7 @@ export function RemoveProjectDialog({
   onCancel: () => void;
   onConfirm: (project: ProjectSummary) => void;
 }) {
+  const { t } = useLanguage();
   return (
     <dialog
       ref={dialogRef}
@@ -175,25 +175,22 @@ export function RemoveProjectDialog({
     >
       {removing && (
         <>
-          <h2 id="remove-title">Remove {name(removing.project)} from Rho?</h2>
+          <h2 id="remove-title">{t.confirmRemove(name(removing.project))}</h2>
           <p id="remove-body">
-            Rho is running work in it: {runningWords(removing.running)}. Removing the project stops{' '}
-            {removing.running.conversations + removing.running.sessions + removing.running.terminals + removing.running.commands === 1 ? 'it' : 'each'}
-            {removing.running.sessions ? ', and the values in a stopped session are gone' : ''}.
-            {' '}The folder and its files are not touched.
+            {t.stopWork(runningWords(removing.running))} {removing.running.sessions ? t.sessionLoss + ' ' : ''}{t.filesSafe}
           </p>
           {removing.problem && <p className="inline-error" role="alert">{removing.problem}</p>}
           <div className="dialog-actions">
-            <button disabled={removing.busy} onClick={onCancel}>Cancel</button>
+            <button disabled={removing.busy} onClick={onCancel}>{t.cancel}</button>
             <HoldButton
               className="danger"
               durationMs={700}
-              holdHint="Hold to stop & remove…"
+              holdHint={t.holdHint}
               loading={removing.busy}
-              loadingLabel="Stopping…"
+              loadingLabel={t.stopping}
               onConfirm={() => onConfirm(removing.project)}
             >
-              Hold to stop &amp; remove
+              {t.holdStop}
             </HoldButton>
           </div>
         </>

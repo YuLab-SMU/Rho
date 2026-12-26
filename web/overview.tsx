@@ -11,7 +11,8 @@ import { useRuns } from './executions.js';
 import { projectName, place, SourceFolders, when } from './home.js';
 import { notebookNames } from './explore.js';
 import { Icon, type IconName } from './icons.js';
-import { availability, fileIcon, resourceIcon, size, sourceLabels, type Entry, type Section, type SourceRow } from './project.js';
+import { useLanguage } from './i18n/index.js';
+import { availability, fileIcon, resourceIcon, size, type Entry, type Section, type SourceRow } from './project.js';
 import { compositionName, openReportPair, processConversation } from './canvas.js';
 import { isResult, walkLimits, type ProjectFiles, type SourceItem } from './sources.js';
 import { RunView } from './shell/facts.js';
@@ -126,6 +127,7 @@ function ReviewEntry({ review, onOpen }: { review: RhoOutput<'annotation.read'>;
 }
 
 export function ProjectOverview({ project, snapshot, client, section, notesText = '', notesTitles, workspace, onOpenWorkspace, onExplore, onSection, onSources, onAgent, onLayout, onProjectChanged, onOpened, category, files, sources, onFile, linked = false, onPath, onNewConversation, agentTab, onAgentTab, onConsole, onNotebook, onOpenNotes, onReview, onCompareStaleClaim }: Props) {
+  const { t } = useLanguage();
   const [inspection, setInspection] = useState<{ conversationId: string; path?: string }>();
   // A linked tab's Agent sessions with access are read only while their section is open.
   const [outsideOpen, setOutsideOpen] = useState(false);
@@ -207,8 +209,8 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
   const guideFirst = !boarded && !review && !snapshot.compositions.length;
   const browseLeads = (rootEntries ?? 0) > 0;
   const nextSteps = ([
-    { key: 'files', label: 'Browse files', icon: 'folder', run: () => onSection('files'), primary: browseLeads },
-    { key: 'agent', label: 'Work with Agent', icon: 'prompt', run: () => onAgent(), primary: !browseLeads },
+    { key: 'files', label: t.browseFiles, icon: 'folder', run: () => onSection('files'), primary: browseLeads },
+    { key: 'agent', label: t.workAgent, icon: 'prompt', run: () => onAgent(), primary: !browseLeads },
   ] satisfies Array<{ key: string; label: string; icon: IconName; run: () => void; primary: boolean }>)
     .sort((left, right) => Number(right.primary) - Number(left.primary));
   async function listFolder(at = '') {
@@ -280,8 +282,8 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
     return <li key={resource.id + resource.version}>{spot ? <button className="result-row" onClick={() => onLayout(spot.compositionId, spot.viewId)}>{content}</button> : <div className="result-row">{content}<small>No open view</small></div>}</li>;
   })}</ul>;
   const visible = folder?.entries.filter(e => !query || e.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())) ?? [];
-  const sourceTitle = sourceLabels[category ?? 'data'];
-  const title = isFiles ? 'Files' : section === 'agent' ? (linked || agentTab === 'agents' ? 'Agents' : 'Conversations') : section === 'settings' ? 'Project settings' : section === 'sources' ? sourceTitle : projectName(project);
+  const sourceTitle = t[category ?? 'data'];
+  const title = isFiles ? t.files : section === 'agent' ? (linked || agentTab === 'agents' ? t.agents : t.conversations) : section === 'settings' ? t.projectSettings : section === 'sources' ? sourceTitle : projectName(project);
   return <section className={'project-page overview' + (isFiles ? ' files-page' : '')} aria-labelledby="overview-title">
     <header className={'page-heading' + (section === 'agent' && !linked ? ' visually-hidden' : '')}>
       <div className={section === 'overview' ? 'overview-identity' : undefined}>
@@ -359,7 +361,7 @@ export function ProjectOverview({ project, snapshot, client, section, notesText 
       actions={<div className="empty-actions">{nextSteps.map(step => <button key={step.key} onClick={step.run}>
         <Icon name={step.icon} size={16} />{step.label}</button>)}</div>} /> : emptyProject && <div className="empty-project rho-grid-crosshair">
       <span className="empty-symbol"><Icon name="grid" size={26} stroke={1.5} /></span>
-      <h2>{browseLeads ? 'Explore project files' : rootEntries === -1 ? 'Open project' : 'No work yet'}</h2>
+      <h2>{browseLeads ? t.exploreFiles : rootEntries === -1 ? t.openProjectTitle : t.noWork}</h2>
       <div className="empty-actions">{nextSteps.map(step => <button key={step.key} className={step.primary ? 'primary' : undefined} onClick={step.run}><Icon name={step.icon} size={17} stroke={1.6} /><span>{step.label}</span></button>)}</div>
     </div>}
     {section === 'overview' && !emptyProject && settled && <>
