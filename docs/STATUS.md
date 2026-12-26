@@ -4,6 +4,8 @@ Updated 2026-12-26.
 
 ## Current focus
 
+- **[Agent notes on the Activity map](records/GRAPH-MAP-NOTES.md)** (2026-12-26). The side Agent drafts an interpretation of selected work with links to recorded nodes. A person can add it to the map in a separate `graph-notes.json` document. A disposable bike-share project in Chrome exercised saving, reload, source navigation, removal and recovery after a file conflict with a stand-in Agent. Real model quality remains untested.
+
 - **[Independent Rho and Mac releases](records/MAC-DESKTOP.md#independent-and-paired-releases)** (local rehearsal). [Three release modes](RELEASE.md#local-rho-and-desktop-releases) passed. Rho 0.5.40 and Desktop 0.5.41 shared one verified Rho archive. A bad Electron version left both channels unchanged. Desktop reused a compatible 0.5.38 service, then started 0.5.40 after an explicit test stop and found the same project. Restart and quit updates kept the existing service and Python PIDs. Three release tests and nine desktop tests passed. All new versions are local fixtures. No public release or remote CI run.
 
 - **[Mac desktop updates](records/MAC-DESKTOP.md#testing-desktop-updates)** (local source). Six desktop tests passed. In separate isolated runs the Mac rejected a corrupt ZIP and a different signer, then downloaded the correct package. Restart and normal quit both installed the test update. The service and Python PIDs stayed the same and each calculation wrote one result. Both packages used the 0.5.38 service. There is no public feed. Older runtimes remain on disk. [CI for the preceding preview](https://github.com/YuLab-SMU/Rho/actions/runs/51934486055) passed.

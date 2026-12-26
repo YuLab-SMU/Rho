@@ -1,5 +1,6 @@
 import { useGraphSearch } from './use-graph-search.js';
 import './graph.css';
+import { MapNotes, MapNotesMenu, NoteLabels, useMapNotes } from './graph-notes.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { type ProjectFiles, kindOf } from './sources.js';
 import type { AgentNow } from './agent-now.js';
@@ -200,7 +201,10 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     return () => ro.disconnect();
   }, [loading, reading]);
   const wrapWidth = Math.max(760, Math.min(1260, Math.round(canvasWidth * 1.12)));
-  const scene = useMemo(() => layoutLayers(layers, open, { figure: path => isPicture(path) && !!newest(path)?.resource, wrap: wrapWidth, quiet: showQuiet }), [layers, open, newest, wrapWidth, showQuiet]);
+  const [cursor, setCursor] = useState<number | null>(null), [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1);
+  const mapNotes = useMapNotes(client, snapshot, files, layers, turns);
+  const annotated = cursor === null ? mapNotes.marked : undefined;
+  const scene = useMemo(() => layoutLayers(layers, open, { annotated, figure: path => isPicture(path) && !!newest(path)?.resource, wrap: wrapWidth, quiet: showQuiet }), [layers, open, newest, wrapWidth, showQuiet, annotated]);
   const positions = useMemo(() => readingPositions(scene, canvasWidth), [scene, canvasWidth]);
   const items = useMemo(() => new Map(scene.items.map(i => [i.id, i])), [scene]);
   const flowPorts = useMemo(() => {
@@ -259,7 +263,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
 
   // Toolbar popovers: Stale claims, Open to-dos, and symmetric Agent view (server topology).
   const searchIme = useImeGuard();
-  const [drawer, setDrawer] = useState<'stale' | 'todos' | 'agent' | null>(null);
+  const [drawer, setDrawer] = useState<'stale' | 'todos' | 'agent' | 'notes' | null>(null);
   const [agentOverview, setAgentOverview] = useState<ServerGraphOverviewSummary | null>(null);
   const [copiedTopo, setCopiedTopo] = useState(false);
   const toolsPopoverRef = useRef<HTMLDivElement>(null);
@@ -283,7 +287,6 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   }, [drawer, client, snapshot.project.id, serverProj.graphReadSupported, serverProj.revision]);
 
   // Replay: the graph as it stood at a moment of the work. Null is now.
-  const [cursor, setCursor] = useState<number | null>(null), [playing, setPlaying] = useState(false), [speed, setSpeed] = useState(1);
   const preReplayOpenRef = useRef<Set<string> | null>(null);
   const lastReplayLineRef = useRef<string | null>(null);
   const [detail, setDetail] = useState<boolean | null>(null);
@@ -542,7 +545,19 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
     setOpen(prev => new Set([...prev, ...above]));
     setSelected(id); setSeeking(id);
   }
-  useEffect(() => { if (seeking && items.has(seeking)) { const p = items.get(seeking)!, box = canvas.current?.getBoundingClientRect(), v = viewNow.current; if (box) glide({ k: Math.max(v.k, readable), x: box.width / 2 - (p.x + p.width / 2) * Math.max(v.k, readable), y: box.height / 2 - (p.y + p.height / 2) * Math.max(v.k, readable) }); setSeeking(null); } }, [seeking, items]);
+  useEffect(() => {
+    if (!seeking || !items.has(seeking)) return;
+    const p = items.get(seeking)!, box = canvas.current?.getBoundingClientRect();
+    if (box) {
+      // On narrow layouts the Inspector floats over the map. Center a cited node
+      // in the part that remains visible next to its explanation.
+      const inspector = canvas.current?.parentElement?.querySelector('.graph-inspector')?.getBoundingClientRect();
+      const free = inspector && inspector.left > box.left ? Math.min(box.width, inspector.left - box.left) : box.width;
+      const k = Math.max(viewNow.current.k, readable);
+      glide({ k, x: free / 2 - (p.x + p.width / 2) * k, y: box.height / 2 - (p.y + p.height / 2) * k });
+    }
+    setSeeking(null);
+  }, [seeking, items]);
 
   // Apple HIG Inspectors: when opening the right-hand inspector on a canvas node (especially in
   // the right-hand Made / Concluded columns), pan smoothly if the node sits behind or near the
@@ -614,14 +629,16 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   useEffect(() => { if (initialResource) { const hit = [...layers.artifacts.values()].find(a => a.nodes.some(n => (n.versions ?? (n.resource ? [{ resource: n.resource }] : [])).some(v => v.resource.id === initialResource.id && v.resource.version === initialResource.version))); const line = hit && lines.find(l => lineFiles(layers, l.id).made.some(f => f.path === hit.path)); if (hit && line) reveal(line.id + '|' + hit.path); } }, [initialResource?.id, initialResource?.version, layers.artifacts.size]);
   // Following keeps the Agent in view: its line and message open, and the node it is on stays on screen.
   useEffect(() => {
+    // A note is about the selected work. Keep its anchor in sight while the side Agent answers.
     if (!following || !live?.work || cursor !== null) return;
+    if (selected && agentNow?.conversationId && mapNotes.entries.get(selected)?.draft?.conversation === agentNow.conversationId) return;
     const above = ancestors(layers, live.work).filter(id => { const level = layers.nodes.get(id)!.level; return level === 'line' || level === 'talk' || level === 'ask'; });
     if (above.some(id => !open.has(id))) { setOpen(prev => new Set([...prev, ...above])); return; }
     const p = liveItem && items.get(liveItem), box = canvas.current?.getBoundingClientRect(), v = viewNow.current;
     if (!p || !box) return;
     const left = p.x * v.k + v.x, top = p.y * v.k + v.y;
     if (left < 24 || top < 64 || left + p.width * v.k > box.width - 24 || top + p.height * v.k > box.height - 24) glide({ ...v, x: box.width / 2 - (p.x + p.width / 2) * v.k, y: box.height / 2 - (p.y + p.height / 2) * v.k });
-  }, [following, live?.work, liveItem, scene]);
+  }, [following, live?.work, liveItem, scene, selected, mapNotes.entries, agentNow?.conversationId]);
   useEffect(() => {
     const element = canvas.current;
     if (!element) return;
@@ -644,7 +661,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
   const [moves, setMoves] = useState(0), moved = () => setMoves(n => n + 1);
   const dragged = useRef(false);
   function pan(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0 || (event.target as HTMLElement).closest('.graph-node, .lg-frame-head, .graph-nav, .graph-overlay, .graph-legend')) return;
+    if (event.button !== 0 || (event.target as HTMLElement).closest('.graph-node, .graph-note-label, .lg-frame-head, .graph-nav, .graph-overlay, .graph-legend')) return;
     const start = { x: event.clientX, y: event.clientY, view: viewNow.current }, element = event.currentTarget; touched.current = true;
     element.setPointerCapture(event.pointerId); dragged.current = false;
     const move = (e: PointerEvent) => {
@@ -765,9 +782,10 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
       onClaim={setReadClaim} onReview={onReview}
       onTrace={id => { setCursor(null); setQuery(''); setShowMap(true); reveal(id); }} />
   </section>;
-  return <section className="graph-page" aria-labelledby="graph-title">
+  return <MapNotes.Provider value={mapNotes}><section className="graph-page" aria-labelledby="graph-title">
     <GraphHead modes={modes} counts={counts} omitted={serverProj.supported ? 0 : omitted + notebook.omitted} reading={!serverProj.supported && read < sessions.length ? { read, of: sessions.length } : null}>
       <div ref={toolsPopoverRef} className="graph-tool-pills">
+        {cursor === null && <MapNotesMenu open={drawer === 'notes'} toggle={() => setDrawer(drawer === 'notes' ? null : 'notes')} select={reveal} />}
         {staleClaims.length > 0 && <div className="graph-pop-wrap">
           <button type="button" className={'graph-alert-pill stale' + (drawer === 'stale' ? ' open' : '')} aria-expanded={drawer === 'stale'} onClick={() => setDrawer(drawer === 'stale' ? null : 'stale')}>
             <Icon name="info" size={13} stroke={2} /><span>{staleClaims.length} stale</span>
@@ -910,6 +928,7 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
               onSelect={() => setSelected(selected === item.id ? null : item.id)} onToggle={() => toggle(item.id)} />)}
             {/* Layer 3: Intra-frame file/work/claim wires */}
             <Wires layer="inner" muted={false} scene={scene} items={items} on={wireOn} flowing={wireFlowing} focusing={!!focus} labels={near} dim={dim} later={w => { const a = items.get(w.from), b = items.get(w.to); return !!a && !!b && (later(a) || later(b)); }} live={liveItem} />
+            {cursor === null && <NoteLabels items={items} dim={dim} select={reveal} />}
             {/* Layer 4: Interactive cards */}
             {scene.items.filter(i => i.kind !== 'frame').map(item => {
               const common = { item, selected: selected === item.id, dimmed: dim(item.id), later: later(item), onSelect: () => setSelected(selected === item.id ? null : item.id), onHover: (on: boolean) => setHovered(on ? item.id : prev => prev === item.id ? null : prev) };
@@ -977,5 +996,5 @@ export function WorkGraph({ initialResource, onReview, client, snapshot, files, 
       followSteps={followReplay} onToggleFollowSteps={() => setFollowReplay(f => !f)}
       onStep={stepReplay} currentCaption={replayInfo?.caption} currentFailed={!!replayInfo?.isFailed}
       chosen={chosen} onPick={pick} onCursor={at => { setPlaying(false); setSelected(null); setJumpId(null); setCursor(at); if (at === null) { touched.current = false; } else { touched.current = true; } }} onPlay={() => { if (playing) setPlaying(false); else { setSelected(null); touched.current = true; if (cursor !== null && nextAt === undefined) setCursor(null); setPlaying(true); } }} />}
-  </section>;
+  </section></MapNotes.Provider>;
 }

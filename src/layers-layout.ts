@@ -79,6 +79,8 @@ export const sizes = {
   bundle: 2, outputBundle: 3,
 };
 export interface LayoutOptions {
+  // Keep annotation space outside the recorded cards and their edge endpoints.
+  annotated?: ReadonlySet<string>;
   // Whether a file draws its picture on its card.
   figure?: (path: string) => boolean;
   // Optional row wrap width override for disconnected fallback graphs.
@@ -87,6 +89,7 @@ export interface LayoutOptions {
   quiet?: boolean;
 }
 const S = sizes;
+export const noteSpace = 38;
 const wireLabel = (link: Link) => {
   const shown = link.verbs.length > 1 && link.verbs.some(v => v.verb !== 'named')
     ? link.verbs.filter(v => v.verb !== 'named')
@@ -127,7 +130,7 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
   const touched = new Set([...files.used, ...files.made].map(f => f.path));
   // Files the notes rest a statement on that no recorded step of this line touched.
   const unrecorded = [...new Set(claims.flatMap(c => c.paths))].filter(p => !touched.has(p));
-  const items: Item[] = [], wires: Wire[] = [], top = S.head + S.label;
+  const items: Item[] = [], wires: Wire[] = [], top = S.head + S.label + (options.annotated?.has(line.id) ? noteSpace : 0);
   const hasWork = line.children.length > 0;
   const usedX = S.pad, workX = usedX + (files.used.length ? S.file.width + S.column : 0), madeX = workX + (hasWork ? S.work + S.column : 0);
   const hasMade = files.made.length + unrecorded.length > 0, saidX = hasMade ? madeX + S.file.width + S.column : madeX;
@@ -136,7 +139,7 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
   let y = top;
   const row = (node: WorkNode, kind: ItemKind, depth: number, height: number, isOpen: boolean, gap = S.gap) => {
     items.push({ id: node.id, kind, ref: node.id, line: line.id, x: workX + depth * S.indent, y, width: S.work - depth * S.indent, height, depth, open: isOpen, column: 'work' });
-    y += height + gap;
+    y += height + gap + (options.annotated?.has(node.id) ? noteSpace : 0);
   };
   const renderAsk = (ask: WorkNode, baseDepth: number) => {
     const askOpen = open.has(ask.id) && ask.children.length > 0;
@@ -223,7 +226,7 @@ function lineFrame(layers: WorkLayers, line: WorkNode, open: ReadonlySet<string>
   for (const claim of claims) for (const path of claim.paths) { const file = bundled.get(path) ?? fileId(path); wire(file + '>' + claim.id, { id: file + '>' + claim.id, from: file, to: claim.id, kind: 'rests', basis: 'declared', label: 'cited in notes', n: 1 }); }
 
   const columns: Array<[string, number, boolean]> = [['Used', usedX, files.used.length > 0], ['Work', workX, hasWork], ['Made', madeX, hasMade], ['Concluded', saidX, claims.length > 0]];
-  for (const [text, x, shown] of columns) if (shown) items.push({ id: line.id + '|label|' + text, kind: 'label', ref: text, line: line.id, x, y: S.head, width: 160, height: S.label });
+  for (const [text, x, shown] of columns) if (shown) items.push({ id: line.id + '|label|' + text, kind: 'label', ref: text, line: line.id, x, y: top - S.label, width: 160, height: S.label });
   const right = claims.length ? saidX + S.claim.width : hasMade ? madeX + S.file.width : workX + (hasWork ? S.work : S.file.width);
   return { items, wires, width: right + S.pad, height: bottom + S.pad };
 }
@@ -240,7 +243,7 @@ export function layoutLayers(layers: WorkLayers, open: ReadonlySet<string>, opti
   const brief = main.length > S.roomy;
   const wrapWidth = options.wrap ?? S.wrap;
   const hasStale = (line: WorkNode) => layers.claims.some(c => c.line === line.id && !!c.trace?.files.some(f => f.later));
-  const size = (line: WorkNode) => {
+  const cardSize = (line: WorkNode) => {
     const frame = frames.get(line.id);
     if (frame) return { width: frame.width, height: frame.height };
     if (line.quiet && !line.running) return { ...S.quiet };
@@ -253,8 +256,14 @@ export function layoutLayers(layers: WorkLayers, open: ReadonlySet<string>, opti
     };
   };
   const items: Item[] = [], wires: Wire[] = [];
+  const size = (line: WorkNode) => {
+    const box = cardSize(line);
+    return !frames.has(line.id) && options.annotated?.has(line.id) ? { ...box, height: box.height + noteSpace } : box;
+  };
   const place = (line: WorkNode, x: number, y: number) => {
-    const frame = frames.get(line.id), box = size(line);
+    const frame = frames.get(line.id), box = cardSize(line);
+    // A closed line can grow with wrapped text. Its annotation sits above it.
+    if (!frame && options.annotated?.has(line.id)) y += noteSpace;
     items.push({ id: line.id, kind: frame ? 'frame' : 'line', ref: line.id, line: line.id, x, y, ...box, open: !!frame, figure: !frame && !brief && !!figureOf(line), brief: !frame && brief && !line.quiet });
     if (frame) { for (const item of frame.items) items.push({ ...item, x: item.x + x, y: item.y + y }); wires.push(...frame.wires); }
   };

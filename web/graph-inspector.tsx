@@ -5,6 +5,7 @@ import type { Holds } from '../src/file-describer.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { useContext, useState, type ReactNode, useMemo } from 'react';
 import { ShellContext } from './shell-services.js';
+import { NotePanel } from './graph-notes.js';
 import { openInWorkspace } from './canvas.js';
 import { kindOf } from './sources.js';
 import { type IconName, Icon } from './icons.js';
@@ -36,6 +37,7 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
     finally { setPlacing(false); }
   }
   const node = target.kind === 'work' ? target.node : null, claim = target.kind === 'claim' ? target.claim : null, talk = target.kind === 'talk' ? target.talk : null;
+  const noteId = node?.id ?? talk?.nodeId;
   const artifact = target.kind === 'file' ? layers.artifacts.get(target.path) : undefined;
   const category = target.kind === 'file' ? artifact?.category ?? kindOf(target.path) : null;
   const lineId = target.kind === 'file' ? target.line : claim ? claim.line : talk ? talk.line : node ? ancestors(layers, node.id).find(id => layers.nodes.get(id)!.level === 'line') : undefined;
@@ -57,6 +59,7 @@ export function Inspector({ target, layers, open, process, turns, notesText, hol
     </header>
     <div className="graph-inspector-body">
       {above.length > 0 && <nav className="lg-above" aria-label="Where this is">{above.map(id => <button key={id} className="graph-link" onClick={() => onSelect(id)}><span>{lineName(work(id)!)}</span></button>)}</nav>}
+      {cursor === null && noteId && <NotePanel id={noteId} onAgent={onAgent} select={onSelect} />}
       {waiting && <Choice key={waiting.permission} waiting={waiting} client={client} projectId={snapshot.project.id} />}
       {talk && <TalkSaid talk={talk} layers={layers} onAgent={onAgent} link={link} fileLink={fileLink} />}
       {node?.level === 'line' && <LineSaid node={node} layers={layers} isOpen={open.has(node.id)} onToggle={() => onToggleLine(node.id)} onSelect={onSelect} onOpenAll={onOpenAll} onAgent={onAgent} link={link} />}

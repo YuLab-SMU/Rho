@@ -1,0 +1,35 @@
+.graph-note-label, .map-note-card {
+  --note-ink: color-mix(in srgb, var(--color-ink) 50%, #9668db);
+  --note-line: color-mix(in srgb, #9668db 40%, var(--color-divider));
+  border: 1px solid var(--note-line);
+  border-radius: 8px;
+  color: var(--color-ink);
+  background: color-mix(in srgb, #9668db 8%, var(--color-surface));
+  font-size: 12.5px;
+}
+.graph-note-label {
+  position: absolute;
+  z-index: 4;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 9px;
+  text-align: left;
+}
+.graph-note-label:hover { border-color: var(--note-ink); }
+.graph-note-label[data-dimmed] { opacity: .36; }
+.graph-note-label strong, .graph-note-label svg, .map-note-kind { flex: none; color: var(--note-ink); font-size: 11.5px; font-weight: 600; }
+.graph-note-label span, .map-note-sources span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-note-label[data-stale] strong, .map-note-warning { color: var(--color-amber-text); }
+.map-note-card, .map-note-panel, .map-note-sources { display: flex; flex-direction: column; align-items: flex-start; gap: 7px; min-width: 0; }
+.map-note-card { width: 100%; padding: 10px 12px; overflow-wrap: anywhere; line-height: 1.5; }
+.map-note-card.draft { border-style: dashed; background: var(--color-surface); }
+.map-note-kind, .map-note-actions, .map-note-sources button { display: flex; align-items: center; gap: 6px; }
+.map-note-panel .map-note-card p { margin: 0; font-size: inherit; }
+.map-note-card small { color: var(--color-meta); font-size: 11.5px; }
+.map-note-actions { flex-wrap: wrap; }
+.map-note-sources, .map-note-sources button { max-width: 100%; }
+.map-note-sources svg { flex: none; }
+.map-note-panel [role=alert] { font-size: 12px; overflow-wrap: anywhere; }
+.map-note-toggle { flex-direction: row; align-items: center; gap: 5px; }
