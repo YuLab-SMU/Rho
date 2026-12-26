@@ -2,17 +2,20 @@ const { app, BrowserWindow, dialog, Menu, session, shell } = require('electron')
 const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { serviceCommand, connect, localPage, place } = require('./service.cjs');
+const { retainedRuntime } = require('./runtime.cjs');
+const { hasFeed, desktopUpdates, canReplace } = require('./updates.cjs');
 
 // Chromium's profile must not share the service's configuration and state folder.
 const home = process.env.RHO_HOME || app.getPath('home');
 const profile = join(home, 'Library/Application Support/Rho Desktop');
 mkdirSync(profile, { recursive: true, mode: 0o700 });
 app.setPath('userData', profile);
-const cli = serviceCommand(process.resourcesPath, home);
+let cli;
 const bookmark = join(profile, 'last-place');
 const webPreferences = { sandbox: true, contextIsolation: true, nodeIntegration: false };
 const workspaces = new Map();
 let opening;
+let serviceLabel = 'Connecting to service…';
 
 function protect(contents, target) {
   const guard = event => {
@@ -62,7 +65,10 @@ function createWorkspace(origin, state) {
 
 async function show(folder, reload) {
   const target = workspaces.get(reload);
-  const { origin, projects, project, state } = await connect(cli, folder, target?.state);
+  const { origin, projects, project, state, version } = await connect(cli, folder, target?.state);
+  serviceLabel = version ? `Service ${version}` : 'Service version unknown';
+  const serviceItem = Menu.getApplicationMenu().getMenuItemById('service-version');
+  if (serviceItem) serviceItem.label = serviceLabel;
   if (reload?.isDestroyed()) return;
   if (target) target.origin = origin;
   // A freshly registered folder is absent from an existing tab's project list.
@@ -129,7 +135,7 @@ else {
   app.whenReady().then(() => {
     session.defaultSession.setPermissionCheckHandler(() => false);
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-    Menu.setApplicationMenu(Menu.buildFromTemplate([
+    const setMenu = updates => Menu.setApplicationMenu(Menu.buildFromTemplate([
       { role: 'appMenu' },
       { label: 'File', submenu: [
         { label: 'Open Folder…', accelerator: 'Cmd+O', click: chooseProject },
@@ -145,8 +151,37 @@ else {
         { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
         { type: 'separator' }, { role: 'togglefullscreen' },
       ] },
+      ...(updates ? [{ ...updates, submenu: [
+        { label: `Rho Desktop ${app.getVersion()}`, enabled: false },
+        { id: 'service-version', label: serviceLabel, enabled: false },
+        { type: 'separator' }, ...updates.submenu,
+      ] }] : []),
       { role: 'windowMenu' },
     ]));
+    const configured = app.isPackaged && hasFeed(process.resourcesPath);
+    try {
+      const resources = configured ? retainedRuntime(process.resourcesPath, profile) : process.resourcesPath;
+      cli = serviceCommand(resources, home);
+    } catch {
+      dialog.showErrorBox('Rho could not prepare its local service.',
+        'Check free space and the service files in ~/Library/Application Support/Rho Desktop/runtimes. Existing services were left running.');
+      return app.quit();
+    }
+    if (configured && process.env.RHO_NO_UPDATE_CHECK !== '1') {
+      const stop = desktopUpdates({
+        updater: require('electron-updater').autoUpdater,
+        native: require('electron').autoUpdater,
+        canStage: () => canReplace(cli, process.resourcesPath),
+        render: setMenu,
+        progress: label => { Menu.getApplicationMenu().getMenuItemById('update-status').label = label; },
+        confirmRestart: async version => (await dialog.showMessageBox({
+          message: `Restart Rho Desktop to install ${version}?`,
+          detail: 'Save your work before restarting. Your current service and computations will keep running. Rho Desktop uses the new service the next time it starts one.',
+          buttons: ['Restart to Update', 'Later'], cancelId: 1, defaultId: 1,
+        })).response === 0,
+      });
+      app.once('will-quit', stop);
+    } else setMenu();
     app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) openWorkspace(); });
     return openWorkspace();
   });

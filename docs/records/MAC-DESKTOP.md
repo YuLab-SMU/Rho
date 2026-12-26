@@ -88,3 +88,82 @@ Developer ID signature, notarization, installer or updater. It does not
 establish other-platform support, full window layout restoration or
 independent user testing. [Official distribution](../RELEASE.md#official-distribution)
 remains separate.
+
+## Testing desktop updates
+
+Later on 2026-12-26 we tested updates on the same Mac with two isolated
+application bundles. The installed Finder preview stayed in place. It has no
+update feed and will need a separate first installation to join a channel.
+
+### Keeping the service available
+
+We started the service from a disposable copy of the first preview and moved
+its app bundle. The same process that had returned HTTP 200 for both the home
+page and its script now returned 503 and 404. Restoring the path fixed both.
+
+An update-enabled app now [retains the service](../../desktop/runtime.cjs) in
+`Rho Desktop/runtimes` under Application Support. It keys each copy by content,
+checks the copy before using it and leaves earlier copies in place. Moving the
+bundle in the same experiment now gave two 200 responses throughout. The
+[updater](../../desktop/updates.cjs) also checks service status before download
+and defers if a known service still uses the replaceable bundle.
+
+The menu shows the desktop and service versions separately. Relaunching the
+desktop reconnects to the existing service. Its current WebUI, Core and
+sessions can therefore outlive a desktop update. The new bundled service
+takes effect when the desktop next starts a service. CLI installation and
+`rho upgrade` remain separate.
+
+### From the feed to the Mac
+
+The [build](../../desktop/build.mjs) publishes nothing. By default it produces
+the local preview. Setting `RHO_DESKTOP_UPDATE_URL` to an HTTPS directory
+at build time selects a generic feed and produces a ZIP and
+`latest-mac.yml`. An ad hoc app cannot enable this channel. For a future
+[signed distribution](../RELEASE.md#promote-without-rebuilding), the manifest
+must describe the **final signed ZIP**. Make that versioned file available
+and verify it before advancing the manifest. No public feed was selected.
+
+The app polls the manifest after 15 seconds and every 30 minutes thereafter.
+**Updates → Check for Updates** runs the same check. The background download
+uses a full Apple Silicon ZIP. Only after macOS verifies it does **Update
+Ready** offer **Restart to Update…**. Choosing **Later** leaves the update
+for a normal quit. There is no idle restart. Setting `RHO_NO_UPDATE_CHECK=1`
+before launch disables the desktop checks.
+
+### Local replay
+
+We used the clean install and preview commands above, then ran these
+[isolated checks](../../desktop/test/update-mac.mjs) with Python available
+and `rcodesign` 0.29.0 on PATH or selected by `RCODESIGN`. Each run uses
+a temporary home, bundle ID, loopback feed and disposable signing identity.
+The application uses the same native updater in both paths.
+
+```sh
+npm --prefix desktop run test:update
+npm --prefix desktop run test:update -- --quit
+```
+
+The first test build omitted its isolated entry file. Selecting the file
+from its directory fixed packaging. The replay used desktop versions
+0.5.38 and 0.5.39 with the same published 0.5.38 service and distinct
+test markers in their service directories. The 0.5.39 number belongs only
+to the test. We supplied dialog responses programmatically.
+
+- The first check rejected a corrupt ZIP. The scheduled check downloaded
+  the intact archive. A native restart replaced the bundle and the new
+  window connected to the same service process.
+- With a correct SHA-512 and a different signer, macOS rejected the
+  replacement. The scheduled check then obtained the correctly signed
+  update. After **Later** and a normal quit the on-disk version changed
+  without a relaunch during observation.
+- In both paths a Python cell set a variable to 42 before installation,
+  waited for a file and wrote one result after installation. The next
+  cell printed 43 in the same interpreter. Neither the service PID nor
+  the Python PID changed. The relaunched window showed the new Study
+  project and the green **Connected** indicator.
+
+These exercises used local test certificates. Developer ID distribution,
+notarization, an external update host and migration between different
+service versions remain untested. The app retains earlier runtime copies.
+It does not yet reclaim their disk space or download incremental updates.

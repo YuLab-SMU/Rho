@@ -56,7 +56,7 @@ async function connect(cli, folder, previousState) {
   if (!reply.ok || apiVersion !== '2.0' || !ok || !Array.isArray(value)) throw new Error('Unexpected Rho response.');
   const projects = new Set(value.filter(p => !p.missingRoot).map(p => p.id));
   if (folder && !projects.has(project)) throw new Error('The folder is unavailable.');
-  return { origin, projects, project, state: status.state };
+  return { origin, projects, project, state: status.state, version: status.version };
 }
 
 function localPage(url, origin) {

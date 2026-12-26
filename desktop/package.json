@@ -9,11 +9,15 @@
   "main": "main.cjs",
   "scripts": {
     "build": "install-electron && node build.mjs",
-    "test": "node --test test/*.test.mjs"
+    "test": "node --test test/*.test.mjs",
+    "test:update": "node test/update-mac.mjs"
   },
   "devDependencies": {
     "@rho-workspace/rho": "0.5.38",
     "electron": "45.8.2",
     "electron-builder": "26.18.0"
+  },
+  "dependencies": {
+    "electron-updater": "6.8.11"
   }
 }
