@@ -123,7 +123,7 @@ export function ComposerSkillPopover({
           <span>{uiText("Skills & commands")}</span>
         </span>
         <span className="composer-ac-hint" title={uiText("Inserted as {0}skill for {1}", syntax, agentLabel)}>
-          {agentLabel} · <code>{syntax}{uiText("skill")}</code>
+          {agentLabel} · <code>{syntax}skill</code>
         </span>
       </div>
       {mode === 'picker' && (

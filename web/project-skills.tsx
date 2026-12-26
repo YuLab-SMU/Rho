@@ -96,7 +96,7 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
             {local.loading && !local.list
               ? uiText("Scanning installed Agent skills on this machine…")
               : <>
-                  <RollingNumber value={installedSkills.length} /> {uiText("installed")} {installedSkills.length === 1 ? uiText("skill") : uiText("skills")} {uiText("your Agents load natively · type")} <code>/</code> {uiText("or")} <code>$</code> {uiText("in chat to autocomplete")}
+                  <RollingNumber value={installedSkills.length} /> {uiText(installedSkills.length === 1 ? "installed skill your Agents load natively · type" : "installed skills your Agents load natively · type")} <code>/</code> {uiText("or")} <code>$</code> {uiText("in chat to autocomplete")}
                 </>}
           </p>
         ) : (
