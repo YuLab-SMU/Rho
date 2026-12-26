@@ -2,9 +2,42 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { _electron as electron } from 'playwright-core';
 import { connect, localPage, place, serviceOrigin } from '../service.cjs';
+import { host, launcher, layout } from '../platform.cjs';
+
+// Windows verifies and retains the service before creating its first window.
+// Keep that file-copy budget separate from the UI interaction timeouts.
+const firstWindow = { timeout: host === 'win32-x64' ? 120000 : 15000 };
+
+const selectLanguage = (app, mode) => app.evaluate(({ Menu }, mode) => {
+  Menu.getApplicationMenu().getMenuItemById('language-' + mode).click();
+}, mode);
+const language = (page, lang) => page.locator('html[lang="' + lang + '"]').waitFor({ timeout: 10000 });
+const menuLabels = app => app.evaluate(({ Menu }) => ['open-folder', 'language', 'reconnect', 'service-version']
+  .map(id => Menu.getApplicationMenu().getMenuItemById(id).label));
+
+function fixture() {
+  const windows = process.platform === 'win32';
+  const app = resolve(process.env.RHO_DESKTOP_TEST_APP || (windows ? 'dist/win-unpacked' : 'dist/mac-arm64/Rho.app'));
+  const executablePath = join(app, windows ? 'Rho.exe' : 'Contents/MacOS/Rho');
+  const resources = join(app, windows ? 'resources' : 'Contents/Resources');
+  const record = JSON.parse(readFileSync(join(resources, 'desktop-composition.json')));
+  assert.equal(record.platform, host);
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'rho-desktop-')));
+  const env = { HOME: home, RHO_HOME: home, RHO_NO_UPDATE_CHECK: '1', PATH: '/usr/bin:/bin:/usr/sbin:/sbin' };
+  if (windows) Object.assign(env, {
+    USERPROFILE: home, LOCALAPPDATA: join(home, 'Local'), APPDATA: join(home, 'Roaming'),
+    PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: home, TMP: home,
+    ComSpec: process.env.ComSpec, PATHEXT: process.env.PATHEXT,
+  });
+  const { executable, cli } = launcher(resources, home, env);
+  const retained = join(layout(home, env).profile, 'runtimes', record.serviceSha256, 'service/bin/node.exe');
+  const launch = () => electron.launch({ executablePath, env, timeout: Math.max(45000, firstWindow.timeout) });
+  return { record, home, env, launch, executable, cli, expected: windows ? retained : executable };
+}
 
 test('only a responding loopback service with the matching lock can supply a window', async () => {
   const url = 'http://127.0.0.1:8765';
@@ -27,15 +60,10 @@ test('only a responding loopback service with the matching lock can supply a win
   assert.equal(place('#project=study&page=studio&workspace=one&pair=x&chrome=companion'), '#project=study&page=studio&workspace=one');
 });
 
-test('the packaged app opens and restores a new folder and leaves its service running', { timeout: 90000 }, async t => {
-  const contents = resolve(process.env.RHO_DESKTOP_TEST_APP || 'dist/mac-arm64/Rho.app', 'Contents');
-  const record = JSON.parse(readFileSync(join(contents, 'Resources/desktop-composition.json')));
-  const home = realpathSync(mkdtempSync('/tmp/rho-desktop-'));
-  const env = { HOME: home, RHO_HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', RHO_NO_UPDATE_CHECK: '1' };
-  const bin = join(contents, 'Resources/service/bin');
-  const run = (...args) => execFileSync(join(bin, 'node'), [join(bin, 'rho'), ...args], { env, cwd: home, encoding: 'utf8' });
+test('the packaged app opens and restores a new folder and leaves its service running', { timeout: 150000 + 2 * firstWindow.timeout }, async t => {
+  const { record, home, env, launch, executable, cli, expected } = fixture();
+  const run = (...args) => execFileSync(executable, [cli, ...args], { env, cwd: home, encoding: 'utf8' });
   const status = () => JSON.parse(run('--status')).status;
-  const launch = () => electron.launch({ executablePath: join(contents, 'MacOS/Rho'), env, timeout: 15000 });
   let app;
   t.after(async () => {
     if (app) await app.close();
@@ -44,17 +72,31 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   });
   assert.equal(status().running, false);
   app = await launch();
-  const page = await app.firstWindow({ timeout: 15000 });
+  const page = await app.firstWindow(firstWindow);
   page.setDefaultTimeout(10000);
+  await page.locator('.nav-tools-trigger').first().waitFor();
+  await selectLanguage(app, 'en');
+  await language(page, 'en');
   const search = page.getByPlaceholder('Find a project…');
   await search.fill('City');
   const { pid, lock, version } = status();
   assert.equal(version, record.rho.version);
+  const epoch = await page.evaluate(() => performance.timeOrigin);
+  await page.locator('.nav-tools-trigger').click();
+  await page.locator('.nav-tools-pop button[lang="zh-CN"]').click();
+  await language(page, 'zh-CN');
+  assert.deepEqual(await menuLabels(app), ['打开文件夹…', '语言', '重新连接 Rho', '已连接 Rho ' + version]);
+  assert.equal(await page.getByPlaceholder('查找项目…').inputValue(), 'City');
+  await selectLanguage(app, 'en');
+  await language(page, 'en');
+  await page.keyboard.press('Escape');
+  assert.equal(await search.inputValue(), 'City');
+  assert.equal(await page.evaluate(() => performance.timeOrigin), epoch);
   const labels = await app.evaluate(({ app, Menu }) => [app.getVersion(), ...['bundled-version', 'service-version']
     .map(id => Menu.getApplicationMenu().getMenuItemById(id).label)]);
   assert.deepEqual(labels, [record.desktop.version, 'Bundled Rho ' + version, 'Connected Rho ' + version]);
   if (process.env.RHO_DESKTOP_CAPTURE) await page.screenshot({ path: process.env.RHO_DESKTOP_CAPTURE });
-  assert.equal(lock.process, join(bin, 'node'));
+  assert.equal(lock.process, expected);
   const example = 'City bike-share demand';
   await page.getByText(example, { exact: true }).first().click();
   await page.getByText('Open full table').first().click();
@@ -65,6 +107,11 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   for (const tab of [page, child]) {
     assert.equal(await tab.evaluate(() => typeof process === 'undefined' && typeof require === 'undefined'), true);
   }
+  await selectLanguage(app, 'zh-CN');
+  for (const tab of [page, child]) await language(tab, 'zh-CN');
+  assert.equal(await child.evaluate(() => typeof window.rhoLanguage?.set), 'function');
+  await selectLanguage(app, 'en');
+  for (const tab of [page, child]) await language(tab, 'en');
   await child.close();
 
   const folder = join(home, '本机 测试');
@@ -74,39 +121,40 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   // Supply only the OS chooser response. Exercise the packaged menu, CLI and UI.
   await app.evaluate(({ Menu, dialog }, selection) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selection] });
-    Menu.getApplicationMenu().items.find(item => item.label === 'File').submenu.items
-      .find(item => item.label === 'Open Folder…').click();
+    Menu.getApplicationMenu().getMenuItemById('open-folder').click();
   }, folder);
   const second = await opened;
   const waitForFile = tab => tab.getByText('数据.csv', { exact: true }).first().waitFor({ timeout: 10000 });
   await waitForFile(second);
+  await selectLanguage(app, 'zh-CN');
+  await language(second, 'zh-CN');
   assert.ok(await page.getByText(example, { exact: true }).first().isVisible());
   await page.close();
   await app.close();
   app = undefined;
   assert.equal(serviceOrigin(status()), new URL(second.url()).origin);
   app = await launch();
-  const restored = await app.firstWindow({ timeout: 15000 });
+  const restored = await app.firstWindow(firstWindow);
   await waitForFile(restored);
+  await language(restored, 'zh-CN');
+  assert.equal((await menuLabels(app))[0], '打开文件夹…');
   assert.equal(status().pid, pid);
   run('--stop');
-  await restored.locator('.connect-trigger.offline').first().waitFor({ timeout: 10000 });
+  await restored.locator('.rail-connect-btn.offline').first().waitFor({ timeout: 10000 });
   const loaded = restored.waitForEvent('load', { timeout: 15000 });
   await app.evaluate(({ BrowserWindow, Menu }) => {
-    Menu.getApplicationMenu().items.find(item => item.label === 'View').submenu.items
-      .find(item => item.label === 'Reconnect to Rho').click(undefined, BrowserWindow.getAllWindows()[0]);
+    Menu.getApplicationMenu().getMenuItemById('reconnect').click(undefined, BrowserWindow.getAllWindows()[0]);
   });
   await loaded;
   await waitForFile(restored);
-  await restored.locator('.connect-trigger.live').first().waitFor({ timeout: 10000 });
+  await restored.locator('.rail-connect-btn.live').first().waitFor({ timeout: 10000 });
+  await language(restored, 'zh-CN');
+  assert.equal(await restored.evaluate(() => localStorage.getItem('rho.language.v1')), 'zh-CN');
   assert.notEqual(status().pid, pid);
 });
 
-test('opening a desktop build reuses the compatible CLI service with its own version', { timeout: 60000 }, async t => {
-  const contents = resolve(process.env.RHO_DESKTOP_TEST_APP || 'dist/mac-arm64/Rho.app', 'Contents');
-  const record = JSON.parse(readFileSync(join(contents, 'Resources/desktop-composition.json')));
-  const home = realpathSync(mkdtempSync('/tmp/rho-cli-desktop-'));
-  const env = { HOME: home, RHO_HOME: home, PATH: '/usr/bin:/bin:/usr/sbin:/sbin', RHO_NO_UPDATE_CHECK: '1' };
+test('opening a desktop build reuses the compatible CLI service with its own version', { timeout: 120000 + 2 * firstWindow.timeout }, async t => {
+  const { record, home, env, launch, expected } = fixture();
   // Start an independent installation. During release rehearsals this can be
   // older than both the shell and the bundled Rho.
   const cli = resolve('node_modules/@rho-workspace/rho/dist/cli.js');
@@ -123,12 +171,14 @@ test('opening a desktop build reuses the compatible CLI service with its own ver
   mkdirSync(project);
   run('open', project, '--no-browser', '--json');
   const before = run('--status').status;
-  app = await electron.launch({ executablePath: join(contents, 'MacOS/Rho'), env, timeout: 15000 });
-  const page = await app.firstWindow({ timeout: 15000 });
-  await page.locator('.connect-trigger.live').first().waitFor({ timeout: 10000 });
+  app = await launch();
+  const page = await app.firstWindow(firstWindow);
+  // A compatible CLI supplies its own WebUI, including the pre-rail connection control.
+  await page.locator('.connect-trigger.live, .rail-connect-btn.live').first().waitFor({ timeout: 10000 });
   assert.equal(new URL(page.url()).origin, before.url);
   const projectVisible = tab => tab.getByText('Service continuity', { exact: true }).first().waitFor({ timeout: 10000 });
   await projectVisible(page);
+  await selectLanguage(app, 'en');
   const labels = await app.evaluate(({ Menu }) => ['bundled-version', 'service-version']
     .map(id => Menu.getApplicationMenu().getMenuItemById(id).label));
   assert.deepEqual(labels, ['Bundled Rho ' + record.rho.version, 'Connected Rho ' + before.version]);
@@ -139,11 +189,11 @@ test('opening a desktop build reuses the compatible CLI service with its own ver
   // End only this disposable CLI after its work is done. The next launch
   // should start the selected Rho and still find the registered project.
   run('--stop');
-  app = await electron.launch({ executablePath: join(contents, 'MacOS/Rho'), env, timeout: 15000 });
-  await projectVisible(await app.firstWindow({ timeout: 15000 }));
+  app = await launch();
+  await projectVisible(await app.firstWindow(firstWindow));
   const after = run('--status').status;
   assert.notEqual(after.pid, before.pid);
   assert.equal(after.version, record.rho.version);
-  assert.equal(after.lock.process, join(contents, 'Resources/service/bin/node'));
+  assert.equal(after.lock.process, expected);
   t.diagnostic('Registered project found after explicit service switch to ' + after.version);
 });

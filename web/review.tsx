@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { refreshKey } from '../src/observation.js';
 import { TextComparison } from '@rho-workspace/plugin-documents/ui';
 import { useEffect, useState } from 'react';
@@ -60,8 +61,8 @@ export default function Reviews({
         canAsk={canAsk}
         emptyResults={onBrowseFiles && canCapture(snapshot) ? (
           <div className="review-start">
-            <p>No result versions yet. Open a CSV, image or PDF in Studio to keep a version, then return to Review to ask about it.</p>
-            <button onClick={onBrowseFiles}>Browse files</button>
+            <p>{uiText("No result versions yet. Open a CSV, image or PDF in Studio to keep a version, then return to Review to ask about it.")}</p>
+            <button onClick={onBrowseFiles}>{uiText("Browse files")}</button>
           </div>
         ) : undefined}
         renderRelated={(thread, ask) => (
@@ -167,44 +168,43 @@ export function EvidenceExport({
     }
   }
   return (
-    <ReviewDialog label="Export evidence" onClose={onClose}>
-      <button onClick={onClose}>Close export</button>
-      <h2>Export read-only evidence</h2>
+    <ReviewDialog label={uiText("Export evidence")} onClose={onClose}>
+      <button onClick={onClose}>{uiText("Close export")}</button>
+      <h2>{uiText("Export read-only evidence")}</h2>
       <p>
-        Only this question, its replies, decisions and explicitly linked
-        captured files are included. Completeness of the analysis evidence is not established.
+        {uiText("Only this question, its replies, decisions and explicitly linked\n        captured files are included. Completeness of the analysis evidence is not established.")}
       </p>
       {error && <p role="alert">{error}</p>}
       <button disabled={busy} onClick={() => void inspect()}>
-        Preview included evidence
+        {uiText("Preview included evidence")}
       </button>
       {preview && (
         <>
-          <h3>Question and replies</h3>
+          <h3>{uiText("Question and replies")}</h3>
           {preview.thread.messages.map((m: any) => (
             <div key={m.id}>
               <AgentMarkdown text={m.draft.text} streaming={false} />
             </div>
           ))}
-          <h3>Human decisions</h3>
+          <h3>{uiText("Human decisions")}</h3>
           {(preview.thread.decisions ?? []).map((d: any) => (
             <p key={d.id}>
               {d.status} · {d.reason}
             </p>
           ))}
-          <h3>Selected files</h3>
+          <h3>{uiText("Selected files")}</h3>
           <p>
-            {preview.files.length} files · {preview.bytes} bytes
+            {preview.files.length} {uiText("files ·")} {preview.bytes} {uiText("bytes")}
           </p>
           <ul>
             {preview.files.map((f: any) => (
               <li key={f.resource.id}>
                 <button onClick={() => setSelected(f.resource)}>
                   {f.provenance?.transform?.fields
-                    ? 'Table differences'
+                    ? uiText("Table differences")
                     : f.path}
                 </button>{' '}
-                · {f.bytes} bytes · {f.resource.version.slice(0, 12)}
+                · {f.bytes} {uiText("bytes ·")} {f.resource.version.slice(0, 12)}
               </li>
             ))}
           </ul>
@@ -215,20 +215,20 @@ export function EvidenceExport({
               resource={selected}
             />
           )}
-          <h3>Evidence gaps</h3>
+          <h3>{uiText("Evidence gaps")}</h3>
           <ul>
             {preview.gaps.map((g: string, i: number) => (
               <li key={i}>{g}</li>
             ))}
           </ul>
           <button disabled={busy || !!result} onClick={() => void save()}>
-            Export this selection
+            {uiText("Export this selection")}
           </button>
         </>
       )}
       {result && (
         <p role="status">
-          Saved to {result.destination}. Open index.html to read it offline.
+          {uiText("Saved to")} {result.destination}{uiText(". Open index.html to read it offline.")}
         </p>
       )}
     </ReviewDialog>
@@ -271,10 +271,10 @@ function CodeChanges({
   const paths = [...new Set(files.map((f) => f.path + ' · ' + f.sourceKind))];
   return (
     <section>
-      <h2>Code observations</h2>
+      <h2>{uiText("Code observations")}</h2>
       {error && <p role="alert">{error}</p>}
       {!paths.length && (
-        <p>No code versions were explicitly retained for this review.</p>
+        <p>{uiText("No code versions were explicitly retained for this review.")}</p>
       )}
       {paths.map((path) => {
         const versions = files.filter(
@@ -292,8 +292,7 @@ function CodeChanges({
               />
             ) : (
               <p>
-                Only one captured version is available. An earlier code version
-                was not retained.
+                {uiText("Only one captured version is available. An earlier code version\n                was not retained.")}
               </p>
             )}
           </article>

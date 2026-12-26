@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useRef } from 'react';
 import type { GraphUpdate } from '../src/graph-updates.js';
 import { leadAnswerExcerpt } from '../src/answer-board.js';
@@ -49,7 +50,7 @@ export function ReplayUpdateInspector({ updates, index, live, layers, onJump, on
   const convId = node?.conversationId && !node.conversationId.startsWith('terminal:') && !node.conversationId.startsWith('console:') && !node.conversationId.startsWith('notebook:')
     ? node.conversationId
     : undefined;
-  const heading = u.kind === 'Question' ? 'You asked' : `${u.agent} · ${u.kind}`;
+  const heading = u.kind === 'Question' ? uiText("You asked") : `${u.agent} · ${u.kind}`;
 
   const renderFiles = (title: string, paths: string[]) => paths.length > 0 && (
     <section>
@@ -74,18 +75,18 @@ export function ReplayUpdateInspector({ updates, index, live, layers, onJump, on
   );
 
   return (
-    <aside className={'graph-inspector replay-reader' + (isError ? ' is-error' : '')} aria-label="Conversation updates">
+    <aside className={'graph-inspector replay-reader' + (isError ? ' is-error' : '')} aria-label={uiText("Conversation updates")}>
       <div className={'gr-replay-strip' + (live ? ' live' : '') + (isError ? ' bad' : '')}>
         <span className="gr-replay-badge">
           {live && <span className="pulse-dot" aria-hidden="true" />}
-          <span>{live ? 'Live update' : 'Replay'}</span>
+          <span>{live ? uiText("Live update") : uiText("Replay")}</span>
         </span>
         <time>{clock(u.at, true)}</time>
         {updates.length > 1 && (
-          <label className="gr-jump-select" title="Jump to any conversation update">
+          <label className="gr-jump-select" title={uiText("Jump to any conversation update")}>
             <span>{index + 1} / {updates.length}</span>
             <Icon name="chevron" size={11} />
-            <select aria-label="Jump to update" value={index} onChange={e => onJump(updates[Number(e.target.value)] ?? null)}>
+            <select aria-label={uiText("Jump to update")} value={index} onChange={e => onJump(updates[Number(e.target.value)] ?? null)}>
               {updates.map((item, i) => (
                 <option key={item.id} value={i}>
                   {i + 1}. {clock(item.at, true)} · {item.kind} · {plainText(leadAnswerExcerpt(item.text).excerpt.slice(0, 140)).slice(0, 80)}
@@ -100,10 +101,10 @@ export function ReplayUpdateInspector({ updates, index, live, layers, onJump, on
           <Icon name={updateIcon(u.kind)} size={16} stroke={1.8} />
         </span>
         <div>
-          <small>{u.kind === 'Question' ? 'Prompt' : u.kind}</small>
+          <small>{u.kind === 'Question' ? uiText("Prompt") : u.kind}</small>
           <h2 title={heading}>{heading}</h2>
         </div>
-        <button type="button" className="icon-button" aria-label="Close reader" title="Hide details panel" onClick={onClose}>
+        <button type="button" className="icon-button" aria-label={uiText("Close reader")} title={uiText("Hide details panel")} onClick={onClose}>
           <Icon name="close" size={17} />
         </button>
       </header>
@@ -119,17 +120,17 @@ export function ReplayUpdateInspector({ updates, index, live, layers, onJump, on
             <pre className="graph-output full">{u.text}</pre>
           )}
         </section>
-        {renderFiles('Mentioned in this message', u.mentioned)}
-        {renderFiles('Changed in this interval', u.changed)}
+        {renderFiles(uiText("Mentioned in this message"), u.mentioned)}
+        {renderFiles(uiText("Changed in this interval"), u.changed)}
         <div className="graph-actions">
           <button type="button" onClick={() => onReveal(u.id)}>
             <Icon name="list" size={14} />
-            <span>Step record</span>
+            <span>{uiText("Step record")}</span>
           </button>
           {convId && (
             <button type="button" onClick={() => onAgent(convId)}>
               <Icon name="prompt" size={14} />
-              <span>Conversation</span>
+              <span>{uiText("Conversation")}</span>
             </button>
           )}
         </div>

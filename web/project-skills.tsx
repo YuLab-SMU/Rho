@@ -1,3 +1,5 @@
+import { getLanguage } from './i18n/index.js';
+import { uiText } from './i18n/messages.js';
 import { refreshKey } from '../src/observation.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'motion/react';
@@ -227,20 +229,20 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
       <div className="sw-catalog">
         <header className="sw-head">
           <div className="sw-head-title">
-            <h1 id="skills-title">Skills</h1>
+            <h1 id="skills-title">{getLanguage().t.skills}</h1>
             <span className="sw-head-count"><RollingNumber value={totalCount} /></span>
           </div>
           <div className="sw-head-actions">
             <label className="skills-search">
               <Icon name="search" size={14} />
-              <span className="visually-hidden">Search skills</span>
+              <span className="visually-hidden">{uiText("Search skills")}</span>
               <input
                 value={query}
                 onChange={event => setQuery(event.target.value)}
-                placeholder="Search skills…"
+                placeholder={uiText("Search skills…")}
               />
               {query && (
-                <button type="button" className="icon-button skills-search-clear" aria-label="Clear search" onClick={() => setQuery('')}>
+                <button type="button" className="icon-button skills-search-clear" aria-label={getLanguage().t.clearSearch} onClick={() => setQuery('')}>
                   <Icon name="close" size={12} />
                 </button>
               )}
@@ -248,15 +250,15 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
             {canChangeProjectSkills && (
               <button type="button" className="primary sw-new-btn" onClick={() => setSelection({ kind: 'create-project' })}>
                 <Icon name="plus" size={14} />
-                <span>New skill</span>
+                <span>{uiText("New skill")}</span>
               </button>
             )}
             {local.allowed && (
               <button
                 type="button"
                 className="icon-button sw-refresh-btn"
-                aria-label="Refresh skills"
-                title="Rescan installed skill folders"
+                aria-label={uiText("Refresh skills")}
+                title={uiText("Rescan installed skill folders")}
                 disabled={local.loading}
                 onClick={() => { local.refresh(); void again(); }}
               >
@@ -267,20 +269,20 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
         </header>
 
         <div className="sw-subbar">
-          <div className="sw-tabs" role="tablist" aria-label="Skill categories">
+          <div className="sw-tabs" role="tablist" aria-label={uiText("Skill categories")}>
             <button type="button" role="tab" aria-selected={tab === 'all'} className={'sw-tab' + (tab === 'all' ? ' active' : '')} onClick={() => setTab('all')}>
-              All <em>{totalCount}</em>
+              {uiText("All")} <em>{totalCount}</em>
             </button>
             {local.allowed && (
               <button type="button" role="tab" aria-selected={tab === 'installed'} className={'sw-tab' + (tab === 'installed' ? ' active' : '')} onClick={() => setTab('installed')}>
-                Installed <em>{installedSkills.length}</em>
+                {uiText("Installed")} <em>{installedSkills.length}</em>
               </button>
             )}
             <button type="button" role="tab" aria-selected={tab === 'project'} className={'sw-tab' + (tab === 'project' ? ' active' : '')} onClick={() => setTab('project')}>
-              Project <em>{projectSkills.length}</em>
+              {getLanguage().t.project} <em>{projectSkills.length}</em>
             </button>
             <button type="button" role="tab" aria-selected={tab === 'builtin'} className={'sw-tab' + (tab === 'builtin' ? ' active' : '')} onClick={() => setTab('builtin')}>
-              Built-in <em>{builtinSkills.length}</em>
+              {uiText("Built-in")} <em>{builtinSkills.length}</em>
             </button>
           </div>
 
@@ -293,11 +295,11 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
                   className={'sw-filter-btn' + (activeFilterCount > 0 ? ' filtered' : '')}
                   aria-haspopup="dialog"
                   aria-expanded={filterOpen}
-                  title="Filter by Agent directory"
+                  title={uiText("Filter by Agent directory")}
                   onClick={() => setFilterOpen(v => !v)}
                 >
                   <Icon name="list" size={14} />
-                  <span>{agentFilter === 'all' ? 'Filter' : localAgentLabel(agentFilter)}</span>
+                  <span>{agentFilter === 'all' ? uiText("Filter") : localAgentLabel(agentFilter)}</span>
                   {activeFilterCount > 0 && <span className="sw-item-tag">{activeFilterCount}</span>}
                 </button>
                 <AnchoredPopover
@@ -308,11 +310,11 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
                   onClose={() => setFilterOpen(false)}
                   className="sw-filter-pop"
                   role="dialog"
-                  label="Filter skills by directory"
+                  label={uiText("Filter skills by directory")}
                 >
-                  <div className="sw-pop-head">Agent directory</div>
+                  <div className="sw-pop-head">{uiText("Agent directory")}</div>
                   <button type="button" className={'sw-pop-item' + (agentFilter === 'all' ? ' selected' : '')} onClick={() => { setAgentFilter('all'); setFilterOpen(false); }}>
-                    <span>All directories</span>
+                    <span>{uiText("All directories")}</span>
                     <small>{installedSkills.length}</small>
                   </button>
                   {agentCounts.map(([agentId, count]) => (
@@ -323,13 +325,13 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
                   ))}
                   <div className="sw-pop-divider" />
                   <button type="button" className={'sw-pop-item' + (!showSystem ? ' selected' : '')} onClick={() => setShowSystem(v => !v)}>
-                    <span>{showSystem ? 'Hide built-in system skills' : 'Show built-in system skills'}</span>
+                    <span>{showSystem ? uiText("Hide built-in system skills") : uiText("Show built-in system skills")}</span>
                   </button>
                   {onRhoSkills && (
                     <>
                       <div className="sw-pop-divider" />
                       <button type="button" className="sw-pop-item" onClick={() => { setFilterOpen(false); onRhoSkills(); }}>
-                        <span><Icon name="server" size={13} />Server &amp; extension skills</span>
+                        <span><Icon name="server" size={13} />{uiText("Server &amp; extension skills")}</span>
                       </button>
                     </>
                   )}
@@ -341,32 +343,32 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
 
         {problem && (
           <div className="inline-error" role="alert">
-            <p>Rho couldn't load project skills. {problem}</p>
-            <button onClick={() => void again()}>Try again</button>
+            <p>{uiText("Rho couldn't load project skills.")} {problem}</p>
+            <button onClick={() => void again()}>{getLanguage().t.tryAgain}</button>
           </div>
         )}
         {local.problem && (
           <div className="inline-error" role="alert">
             <p>{local.problem}</p>
-            <button onClick={local.refresh}>Try again</button>
+            <button onClick={local.refresh}>{uiText("Try again")}</button>
           </div>
         )}
 
         {nothingFound ? (
           <div className="sw-empty">
-            <h2>No matching skills</h2>
-            <p>No skill matched “{query.trim() || localAgentLabel(agentFilter)}”.</p>
+            <h2>{uiText("No matching skills")}</h2>
+            <p>{uiText("No skill matched “")}{query.trim() || localAgentLabel(agentFilter)}”.</p>
             <div className="sw-empty-actions">
-              <button type="button" className="small-button" onClick={() => { setQuery(''); setAgentFilter('all'); setShowSystem(true); }}>Reset filter</button>
+              <button type="button" className="small-button" onClick={() => { setQuery(''); setAgentFilter('all'); setShowSystem(true); }}>{uiText("Reset filter")}</button>
             </div>
           </div>
         ) : (
           <div className="sw-sections">
             {showProjectSection && (
-              <section className="sw-section" aria-label="Project skills">
+              <section className="sw-section" aria-label={uiText("Project skills")}>
                 <div className="sw-section-head">
                   <button type="button" className="sw-section-toggle" aria-expanded={isSectionOpen('project')} onClick={() => toggleSection('project')}>
-                    <span>Project</span>
+                    <span>{getLanguage().t.project}</span>
                     <span className="sw-section-count">{visibleProject.length}</span>
                     <Icon name="chevron" size={13} />
                   </button>
@@ -394,17 +396,17 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
                     </ul>
                   ) : tab === 'project' ? (
                     <div className="sw-empty">
-                      <h2>No project skills yet</h2>
-                      <p>Project skills live in <code>.claude/skills/</code> and teach every Agent your rules for this repository — data filters, plotting conventions, or report standards.</p>
+                      <h2>{uiText("No project skills yet")}</h2>
+                      <p>{uiText("Project skills live in")} <code>.claude/skills/</code> {uiText("and teach every Agent your rules for this repository — data filters, plotting conventions, or report standards.")}</p>
                       <div className="sw-empty-actions">
                         {canChangeProjectSkills && (
                           <button type="button" className="primary small-button" onClick={() => setSelection({ kind: 'create-project' })}>
-                            <Icon name="plus" size={14} />Create project skill
+                            <Icon name="plus" size={14} />{uiText("Create project skill")}
                           </button>
                         )}
                         {onAskAgent && (
                           <button type="button" className="small-button" onClick={onAskAgent}>
-                            <Icon name="chat" size={14} />Teach the Agent in chat
+                            <Icon name="chat" size={14} />{uiText("Teach the Agent in chat")}
                           </button>
                         )}
                       </div>
@@ -413,14 +415,14 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
                 )}
                 {isSectionOpen('project') && removedProjectSkills.length > 0 && (
                   <details className="skills-removed">
-                    <summary><Twisty />Removed project skills <span className="section-count">{removedProjectSkills.length}</span></summary>
+                    <summary><Twisty />{uiText("Removed project skills")} <span className="section-count">{removedProjectSkills.length}</span></summary>
                     <ul className="skills-list sw-grid">
                       {removedProjectSkills.map(skill => (
                         <CatalogSkillItem
                           key={skill.name}
                           name={skill.name}
                           displayName={skillTitle(skill.name)}
-                          description={skill.description || 'Removed skill (history retained)'}
+                          description={skill.description || uiText("Removed skill (history retained)")}
                           layer="project"
                           onOpen={() => setSelection({ kind: 'project', name: skill.name, mode: 'overview' })}
                         />
@@ -432,17 +434,17 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
             )}
 
             {showInstalledSection && (
-              <section className="sw-section" aria-label="Installed Agent skills">
+              <section className="sw-section" aria-label={uiText("Installed Agent skills")}>
                 <div className="sw-section-head">
                   <button type="button" className="sw-section-toggle" aria-expanded={isSectionOpen('installed')} onClick={() => toggleSection('installed')}>
-                    <span>{agentFilter === 'all' ? 'Installed' : localAgentLabel(agentFilter)}</span>
+                    <span>{agentFilter === 'all' ? uiText("Installed") : localAgentLabel(agentFilter)}</span>
                     <span className="sw-section-count">{visibleUserInstalled.length}</span>
                     <Icon name="chevron" size={13} />
                   </button>
                 </div>
                 {isSectionOpen('installed') && (
                   local.loading && !local.list ? (
-                    <p className="quiet-empty" role="status">Scanning installed Agent skill directories…</p>
+                    <p className="quiet-empty" role="status">{uiText("Scanning installed Agent skill directories…")}</p>
                   ) : visibleUserInstalled.length > 0 ? (
                     <>
                       <ul className="skills-list sw-grid">
@@ -471,14 +473,14 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
                           className="text-button sw-section-more"
                           onClick={() => setExpandedAll(prev => ({ ...prev, installed: !prev.installed }))}
                         >
-                          {expandedAll.installed ? 'Show fewer' : `Show all ${visibleUserInstalled.length} installed skills`}
+                          {expandedAll.installed ? getLanguage().t.fewer : uiText("Show all {0} installed skills", visibleUserInstalled.length)}
                         </button>
                       )}
                     </>
                   ) : tab === 'installed' ? (
                     <div className="sw-empty">
-                      <h2>No installed Agent skills found</h2>
-                      <p>Install skills into <code>~/.agents/skills/</code>, <code>~/.codex/skills/</code>, or <code>~/.claude/skills/</code> and refresh.</p>
+                      <h2>{uiText("No installed Agent skills found")}</h2>
+                      <p>{uiText("Install skills into")} <code>~/.agents/skills/</code>, <code>~/.codex/skills/</code>{uiText(", or")} <code>~/.claude/skills/</code> {uiText("and refresh.")}</p>
                     </div>
                   ) : null
                 )}
@@ -486,10 +488,10 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
             )}
 
             {showInstalledSection && visibleSystemInstalled.length > 0 && (
-              <section className="sw-section" aria-label="System Agent skills">
+              <section className="sw-section" aria-label={uiText("System Agent skills")}>
                 <div className="sw-section-head">
                   <button type="button" className="sw-section-toggle" aria-expanded={isSectionOpen('system')} onClick={() => toggleSection('system')}>
-                    <span>Agent system</span>
+                    <span>{uiText("Agent system")}</span>
                     <span className="sw-section-count">{visibleSystemInstalled.length}</span>
                     <Icon name="chevron" size={13} />
                   </button>
@@ -517,10 +519,10 @@ export function SkillsPage({ client, snapshot, onPath, onConversation, onNoteboo
             )}
 
             {showBuiltinSection && (
-              <section className="sw-section" aria-label="Built-in Rho skills">
+              <section className="sw-section" aria-label={uiText("Built-in Rho skills")}>
                 <div className="sw-section-head">
                   <button type="button" className="sw-section-toggle" aria-expanded={isSectionOpen('builtin')} onClick={() => toggleSection('builtin')}>
-                    <span>Built-in Rho</span>
+                    <span>{uiText("Built-in Rho")}</span>
                     <span className="sw-section-count">{visibleBuiltin.length}</span>
                     <Icon name="chevron" size={13} />
                   </button>
@@ -561,7 +563,7 @@ function CatalogSkillItem({
   onOpen,
   onUse,
   onInspect,
-  inspectLabel = 'Inspect files',
+  inspectLabel = uiText("Inspect files"),
 }: {
   name: string;
   displayName: string;
@@ -594,7 +596,7 @@ function CatalogSkillItem({
         ref={moreRef}
         type="button"
         className="icon-button sw-item-more"
-        aria-label={`Actions for ${displayName}`}
+        aria-label={uiText("Actions for {0}", displayName)}
         aria-haspopup="menu"
         aria-expanded={menuOpen}
         onClick={event => { event.stopPropagation(); setMenuOpen(v => !v); }}
@@ -609,15 +611,15 @@ function CatalogSkillItem({
         onClose={() => setMenuOpen(false)}
         className="sw-filter-pop"
         role="menu"
-        label={`Actions for ${displayName}`}
+        label={uiText("Actions for {0}", displayName)}
       >
         {onUse && (
           <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); onUse(); }}>
-            <span><Icon name="chat" size={13} />Use in chat</span>
+            <span><Icon name="chat" size={13} />{uiText("Use in chat")}</span>
           </button>
         )}
         <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); onOpen(); }}>
-          <span><Icon name="eye" size={13} />Overview</span>
+          <span><Icon name="eye" size={13} />{getLanguage().t.overview}</span>
         </button>
         {onInspect && (
           <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); onInspect(); }}>
@@ -626,7 +628,7 @@ function CatalogSkillItem({
         )}
         <div className="sw-pop-divider" />
         <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); void navigator.clipboard?.writeText(`$${name}`); }}>
-          <span><Icon name="copy" size={13} />Copy <code>${name}</code></span>
+          <span><Icon name="copy" size={13} />{uiText("Copy")} <code>${name}</code></span>
         </button>
       </AnchoredPopover>
     </li>
@@ -728,15 +730,15 @@ function InstalledSkillWorkbench({
       <div className="sw-detail-bar">
         <button type="button" className="sw-back-btn" onClick={onBack}>
           <Icon name="back" size={15} />
-          <span>Back</span>
+          <span>{uiText("Back")}</span>
         </button>
 
-        <div className="sw-mode-seg" role="group" aria-label="Skill view mode">
+        <div className="sw-mode-seg" role="group" aria-label={uiText("Skill view mode")}>
           <button type="button" aria-pressed={mode === 'overview'} onClick={() => setMode('overview')}>
-            Overview
+            {getLanguage().t.overview}
           </button>
           <button type="button" aria-pressed={mode === 'files'} onClick={() => setMode('files')}>
-            <span>Files</span>
+            <span>{getLanguage().t.files}</span>
             <em>{fileCountBadge}</em>
           </button>
         </div>
@@ -746,7 +748,7 @@ function InstalledSkillWorkbench({
             ref={moreRef}
             type="button"
             className="icon-button"
-            aria-label="More skill actions"
+            aria-label={uiText("More skill actions")}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen(v => !v)}
@@ -761,29 +763,29 @@ function InstalledSkillWorkbench({
             onClose={() => setMenuOpen(false)}
             className="sw-filter-pop"
             role="menu"
-            label="Skill actions"
+            label={uiText("Skill actions")}
           >
             <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); copyText(`$${item.name}`); }}>
-              <span><Icon name="copy" size={13} />Copy <code>${item.name}</code></span>
+              <span><Icon name="copy" size={13} />{uiText("Copy")} <code>${item.name}</code></span>
             </button>
             <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); copyText(`/${item.name}`); }}>
-              <span><Icon name="copy" size={13} />Copy <code>/{item.name}</code></span>
+              <span><Icon name="copy" size={13} />{uiText("Copy")} <code>/{item.name}</code></span>
             </button>
             {(skillMdBody || read?.content) && (
               <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); downloadSkillMarkdown(item.name, skillMdBody || read!.content); }}>
-                <span><Icon name="download" size={13} />Download SKILL.md</span>
+                <span><Icon name="download" size={13} />{uiText("Download SKILL.md")}</span>
               </button>
             )}
             {projectMatch && onPath && (
               <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); onPath(skillPath(projectMatch.name)); }}>
-                <span><Icon name="pencil" size={13} />Open in Studio editor</span>
+                <span><Icon name="pencil" size={13} />{uiText("Open in Studio editor")}</span>
               </button>
             )}
           </AnchoredPopover>
           {onUseSkill && (
-            <button type="button" className="primary sw-cta-pill" title="Insert into Agent composer without sending" onClick={() => onUseSkill(item.name)}>
+            <button type="button" className="primary sw-cta-pill" title={uiText("Insert into Agent composer without sending")} onClick={() => onUseSkill(item.name)}>
               <Icon name="chat" size={14} />
-              <span>Use in chat</span>
+              <span>{uiText("Use in chat")}</span>
             </button>
           )}
         </div>
@@ -792,7 +794,7 @@ function InstalledSkillWorkbench({
       {problem && (
         <div className="inline-error" role="alert">
           <p>{problem}</p>
-          <button onClick={() => loadFile(activeFile)}>Try again</button>
+          <button onClick={() => loadFile(activeFile)}>{getLanguage().t.tryAgain}</button>
         </div>
       )}
 
@@ -811,7 +813,7 @@ function InstalledSkillWorkbench({
               <div className="sw-hero-copy">
                 <h2 id="skill-title">{item.name}</h2>
                 <p className="sw-hero-sub">
-                  {item.scope === 'project' ? 'Project skill' : item.system ? 'Agent system skill' : 'Installed locally'} · {agentLabels}
+                  {item.scope === 'project' ? uiText("Project skill") : item.system ? uiText("Agent system skill") : uiText("Installed locally")} · {agentLabels}
                 </p>
               </div>
             </div>
@@ -820,17 +822,17 @@ function InstalledSkillWorkbench({
           {projectStatus?.tone === 'outside' && projectMatch && (
             <div className="skills-banner tone-outside" role="status">
               <Icon name="info" size={14} />
-              <span>This project skill was written outside Rho and has no recorded review.</span>
+              <span>{uiText("This project skill was written outside Rho and has no recorded review.")}</span>
               {onOpenProjectSkill && (
                 <button type="button" className="small-button skills-review-btn" onClick={() => onOpenProjectSkill(projectMatch.name)}>
-                  Review in Project
+                  {uiText("Review in Project")}
                 </button>
               )}
             </div>
           )}
 
           {onUseSkill && (
-            <div className="sw-showcase" aria-label="Try this skill">
+            <div className="sw-showcase" aria-label={uiText("Try this skill")}>
               {prompts.map(prompt => (
                 <button key={prompt} type="button" className="sw-prompt-pill" onClick={() => onUseSkill(item.name)}>
                   <SkillIconBadge
@@ -852,11 +854,11 @@ function InstalledSkillWorkbench({
           {item.description && <p className="sw-lead-desc">{item.description}</p>}
 
           {siblingFiles.length > 0 && (
-            <section className="sw-block" aria-label="Bundled files">
+            <section className="sw-block" aria-label={uiText("Bundled files")}>
               <div className="sw-block-head">
-                <h3>Files <em>{fileCountBadge}</em></h3>
+                <h3>{getLanguage().t.files} <em>{fileCountBadge}</em></h3>
                 <button type="button" className="text-button" onClick={() => setMode('files')}>
-                  Open package browser
+                  {uiText("Open package browser")}
                 </button>
               </div>
               <ul className="sw-bundled-list">
@@ -876,7 +878,7 @@ function InstalledSkillWorkbench({
               </ul>
               {siblingFiles.length > 8 && (
                 <button type="button" className="text-button sw-section-more" onClick={() => setMode('files')}>
-                  View all {fileCountBadge} files
+                  {uiText("View all")} {fileCountBadge} {uiText("files")}
                 </button>
               )}
             </section>
@@ -884,54 +886,54 @@ function InstalledSkillWorkbench({
 
           <section className="sw-block" aria-labelledby="skills-text-title">
             <div className="sw-block-head">
-              <h3 id="skills-text-title">Instructions</h3>
+              <h3 id="skills-text-title">{uiText("Instructions")}</h3>
               <button type="button" className="text-button" onClick={() => { setActiveFile('SKILL.md'); setMode('files'); }}>
-                Inspect SKILL.md
+                {uiText("Inspect SKILL.md")}
               </button>
             </div>
             {loading && !skillMdBody ? (
-              <p className="quiet-empty" role="status">Reading {item.name}…</p>
+              <p className="quiet-empty" role="status">{uiText("Reading")} {item.name}…</p>
             ) : (
               <div className="skills-md">
                 <AgentMarkdown text={withoutFrontmatter(skillMdBody || read?.content || '', item.name)} streaming={false} />
               </div>
             )}
             {read?.truncated && activeFile === 'SKILL.md' && (
-              <p className="skills-note">Preview truncated to the first 64 KiB of SKILL.md.</p>
+              <p className="skills-note">{uiText("Preview truncated to the first 64 KiB of SKILL.md.")}</p>
             )}
           </section>
 
-          <section className="sw-block" aria-label="Skill information">
-            <div className="sw-block-head"><h3>Information</h3></div>
+          <section className="sw-block" aria-label={uiText("Skill information")}>
+            <div className="sw-block-head"><h3>{uiText("Information")}</h3></div>
             <dl className="sw-info-table">
-              <dt>Invoke</dt>
+              <dt>{uiText("Invoke")}</dt>
               <dd className="sw-info-code-list"><code>${item.name}</code><code>/{item.name}</code></dd>
-              <dt>Scope</dt>
-              <dd>{item.scope === 'project' ? 'Project folder' : item.system ? 'User (Agent system)' : 'User (local machine)'}</dd>
-              <dt>Agents</dt>
+              <dt>{uiText("Scope")}</dt>
+              <dd>{item.scope === 'project' ? getLanguage().t.projectFolder : item.system ? uiText("User (Agent system)") : uiText("User (local machine)")}</dd>
+              <dt>{getLanguage().t.agents}</dt>
               <dd>{agentLabels}</dd>
-              <dt>Source</dt>
+              <dt>{uiText("Source")}</dt>
               <dd><code>{item.displayPath}</code></dd>
               {item.sources.length > 1 && (
                 <>
-                  <dt>Also in</dt>
+                  <dt>{uiText("Also in")}</dt>
                   <dd className="sw-info-code-list">
                     {item.sources.slice(1).map(s => <code key={s.displayPath}>{s.displayPath}</code>)}
                   </dd>
                 </>
               )}
-              <dt>Package</dt>
+              <dt>{uiText("Package")}</dt>
               <dd>{files.length} {files.length === 1 ? 'file' : 'files'} · {size(item.bytes)}{read?.omittedFiles ? ` (+${read.omittedFiles} more)` : ''}</dd>
-              <dt>Updated</dt>
+              <dt>{uiText("Updated")}</dt>
               <dd>{when(item.modifiedAt).text}</dd>
             </dl>
           </section>
         </div>
       ) : (
         <div className="sw-studio">
-          <aside className="sw-tree-pane" aria-label="Skill package files">
+          <aside className="sw-tree-pane" aria-label={uiText("Skill package files")}>
             <div className="sw-tree-head">
-              <strong>Files</strong>
+              <strong>{getLanguage().t.files}</strong>
               <span>{fileCountBadge}</span>
             </div>
             <div className="sw-tree-scroll">
@@ -954,15 +956,15 @@ function InstalledSkillWorkbench({
               </span>
               <div className="sw-editor-tools">
                 {activeFile.endsWith('.md') && !read?.binary && (
-                  <div className="sw-mode-seg" role="group" aria-label="Markdown view">
-                    <button type="button" aria-pressed={!rawView} onClick={() => setRawView(false)}>Preview</button>
-                    <button type="button" aria-pressed={rawView} onClick={() => setRawView(true)}>Source</button>
+                  <div className="sw-mode-seg" role="group" aria-label={uiText("Markdown view")}>
+                    <button type="button" aria-pressed={!rawView} onClick={() => setRawView(false)}>{uiText("Preview")}</button>
+                    <button type="button" aria-pressed={rawView} onClick={() => setRawView(true)}>{uiText("Source")}</button>
                   </div>
                 )}
                 {read && !read.binary && read.content && (
                   <button type="button" className="small-button" onClick={() => copyText(read.content)}>
                     <Icon name={copied ? 'check' : 'copy'} size={13} />
-                    <span>{copied ? 'Copied' : 'Copy'}</span>
+                    <span>{copied ? uiText("Copied") : uiText("Copy")}</span>
                   </button>
                 )}
               </div>
@@ -971,18 +973,18 @@ function InstalledSkillWorkbench({
             {activeFile === 'SKILL.md' && (
               <div className="sw-form-fields">
                 <div className="sw-field-row">
-                  <span className="sw-field-label">Name</span>
+                  <span className="sw-field-label">{uiText("Name")}</span>
                   <div className="sw-field-control">
                     <div className="sw-ro-field">{item.name}</div>
                   </div>
                 </div>
                 <div className="sw-field-row">
-                  <span className="sw-field-label">Description</span>
+                  <span className="sw-field-label">{uiText("Description")}</span>
                   <div className="sw-field-control">
-                    <div className="sw-ro-field multiline">{item.description || 'No description in SKILL.md frontmatter.'}</div>
+                    <div className="sw-ro-field multiline">{item.description || uiText("No description in SKILL.md frontmatter.")}</div>
                     <div className="sw-field-hint">
-                      <span>Read-only local installation ({item.displayPath})</span>
-                      <span>{item.description.length} chars</span>
+                      <span>{uiText("Read-only local installation (")}{item.displayPath})</span>
+                      <span>{item.description.length} {uiText("chars")}</span>
                     </div>
                   </div>
                 </div>
@@ -991,7 +993,7 @@ function InstalledSkillWorkbench({
 
             <div className="sw-editor-content">
               {loading ? (
-                <p className="quiet-empty" role="status">Reading {activeFile}…</p>
+                <p className="quiet-empty" role="status">{uiText("Reading")} {activeFile}…</p>
               ) : !read ? null : read.dataUrl ? (
                 <div className="sw-asset-preview">
                   <img src={read.dataUrl} alt={activeFile} />
@@ -999,7 +1001,7 @@ function InstalledSkillWorkbench({
                   {read.content && <pre className="sw-code-view" style={{ width: '100%' }}>{read.content}</pre>}
                 </div>
               ) : read.binary ? (
-                <p className="quiet-empty">Binary file ({size(read.bytes)}). Preview unavailable in text view.</p>
+                <p className="quiet-empty">{uiText("Binary file (")}{size(read.bytes)}{uiText("). Preview unavailable in text view.")}</p>
               ) : activeFile.endsWith('.md') && !rawView ? (
                 <div className="skills-md">
                   <AgentMarkdown
@@ -1138,7 +1140,7 @@ function ProjectSkillWorkbench({
   }
   async function markReviewed(expectedVersion: string) {
     setReviewing(true); setReviewProblem('');
-    try { await client.call('skills.review', { projectId, name, expectedVersion, changeId: 'review-' + expectedVersion.slice(0, 12) + '-' + Date.now().toString(36), reason: 'Reviewed and acknowledged' }); onChanged(); await again(); }
+    try { await client.call('skills.review', { projectId, name, expectedVersion, changeId: 'review-' + expectedVersion.slice(0, 12) + '-' + Date.now().toString(36), reason: uiText("Reviewed and acknowledged") }); onChanged(); await again(); }
     catch (error) { setReviewProblem(failure(error)); }
     finally { setReviewing(false); }
   }
@@ -1184,7 +1186,7 @@ function ProjectSkillWorkbench({
   const who = (change: Change) => {
     const a = author(change.by);
     const label = didWhat(change, a.name);
-    return a.conversationId ? <button className="text-button skills-who" onClick={() => onConversation(a.conversationId!)} title="Open the conversation">{label}</button> : label;
+    return a.conversationId ? <button className="text-button skills-who" onClick={() => onConversation(a.conversationId!)} title={uiText("Open the conversation")}>{label}</button> : label;
   };
   const conversations = new Set((snapshot.conversations ?? []).map(c => c.conversationId));
   const evidence = (e: Evidence) => <EvidenceChip key={e.kind + e.ref} evidence={e} known={conversations.has(e.ref)} onPath={onPath} onConversation={onConversation} onNotebook={onNotebook} />;
@@ -1204,13 +1206,13 @@ function ProjectSkillWorkbench({
       <div className="sw-detail-bar">
         <button type="button" className="sw-back-btn" onClick={onBack}>
           <Icon name="back" size={15} />
-          <span>Back</span>
+          <span>{uiText("Back")}</span>
         </button>
 
         {read?.skill && canEdit && (
-          <div className="sw-mode-seg" role="group" aria-label="Project skill mode">
-            <button type="button" aria-pressed={mode === 'overview'} onClick={() => setMode('overview')}>Overview</button>
-            <button type="button" aria-pressed={mode === 'edit'} onClick={() => setMode('edit')}>Edit</button>
+          <div className="sw-mode-seg" role="group" aria-label={uiText("Project skill mode")}>
+            <button type="button" aria-pressed={mode === 'overview'} onClick={() => setMode('overview')}>{getLanguage().t.overview}</button>
+            <button type="button" aria-pressed={mode === 'edit'} onClick={() => setMode('edit')}>{uiText("Edit")}</button>
           </div>
         )}
 
@@ -1219,7 +1221,7 @@ function ProjectSkillWorkbench({
             ref={moreRef}
             type="button"
             className="icon-button"
-            aria-label="More skill actions"
+            aria-label={uiText("More skill actions")}
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen(v => !v)}
@@ -1234,34 +1236,34 @@ function ProjectSkillWorkbench({
             onClose={() => setMenuOpen(false)}
             className="sw-filter-pop"
             role="menu"
-            label="Project skill actions"
+            label={uiText("Project skill actions")}
           >
             <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); void navigator.clipboard?.writeText(`/${name}`); }}>
-              <span><Icon name="copy" size={13} />Copy <code>/{name}</code></span>
+              <span><Icon name="copy" size={13} />{uiText("Copy")} <code>/{name}</code></span>
             </button>
             {read?.skill && (
               <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); onPath(skillPath(name)); }}>
-                <span><Icon name="document" size={13} />Open in Studio editor</span>
+                <span><Icon name="document" size={13} />{uiText("Open in Studio editor")}</span>
               </button>
             )}
             {read?.skill && (
               <button type="button" role="menuitem" className="sw-pop-item" onClick={() => { setMenuOpen(false); downloadSkillMarkdown(name, `---\nname: ${name}\ndescription: ${JSON.stringify(read.skill!.description)}\n---\n\n${read.skill!.body}`); }}>
-                <span><Icon name="download" size={13} />Download SKILL.md</span>
+                <span><Icon name="download" size={13} />{uiText("Download SKILL.md")}</span>
               </button>
             )}
             {read?.skill && canEdit && (
               <>
                 <div className="sw-pop-divider" />
                 <button type="button" role="menuitem" className="sw-pop-item danger" onClick={() => { setMenuOpen(false); void removeSkill(); }}>
-                  <span><Icon name="trash" size={13} />Remove skill</span>
+                  <span><Icon name="trash" size={13} />{uiText("Remove skill")}</span>
                 </button>
               </>
             )}
           </AnchoredPopover>
           {read?.skill && onUseSkill && (
-            <button type="button" className="primary sw-cta-pill" title="Insert into Agent composer without sending" onClick={() => onUseSkill(name)}>
+            <button type="button" className="primary sw-cta-pill" title={uiText("Insert into Agent composer without sending")} onClick={() => onUseSkill(name)}>
               <Icon name="chat" size={14} />
-              <span>Use in chat</span>
+              <span>{uiText("Use in chat")}</span>
             </button>
           )}
         </div>
@@ -1273,31 +1275,31 @@ function ProjectSkillWorkbench({
             <SkillIconBadge name={name} description={desc} layer="project" size="lg" />
             <div className="sw-hero-copy">
               <h2 id="skill-title">{skillTitle(name)}</h2>
-              <p className="sw-hero-sub">Project skill · {skillPath(name)}{status ? ` · ${status.label}` : ''}</p>
+              <p className="sw-hero-sub">{uiText("Project skill ·")} {skillPath(name)}{status ? ` · ${status.label}` : ''}</p>
             </div>
           </div>
         </header>
 
-        {problem && <div className="inline-error" role="alert"><p>{problem}</p><button onClick={() => void again()}>Try again</button></div>}
-        {!read && !problem && <p className="quiet-empty" role="status">Reading {skillTitle(name)}…</p>}
+        {problem && <div className="inline-error" role="alert"><p>{problem}</p><button onClick={() => void again()}>{getLanguage().t.tryAgain}</button></div>}
+        {!read && !problem && <p className="quiet-empty" role="status">{uiText("Reading")} {skillTitle(name)}…</p>}
         {summary.problem && <p className="skills-note" role="status">{summary.problem}</p>}
 
         {read?.outside && (read.outside.since === null && !newest
-          ? <div className="skills-banner tone-outside" role="status"><Icon name="info" size={14} /><span>This version was written outside Rho and has no recorded review.</span>
-            {read.skill && canReview && <ActionButton className="small-button skills-review-btn" loading={reviewing} loadingLabel="Saving…" onClick={() => void markReviewed(read.skill!.version)}>Mark reviewed</ActionButton>}</div>
-          : <section className="skills-change outside" aria-label="Changed outside Rho">
-            <p className="skills-change-reason">Changed outside Rho since the last recorded change</p>
-            <p className="skills-change-meta"><Counts added={read.outside.added} removed={read.outside.removed} /> · Active for Agents now without a recorded review</p>
+          ? <div className="skills-banner tone-outside" role="status"><Icon name="info" size={14} /><span>{uiText("This version was written outside Rho and has no recorded review.")}</span>
+            {read.skill && canReview && <ActionButton className="small-button skills-review-btn" loading={reviewing} loadingLabel={uiText("Saving…")} onClick={() => void markReviewed(read.skill!.version)}>{uiText("Mark reviewed")}</ActionButton>}</div>
+          : <section className="skills-change outside" aria-label={uiText("Changed outside Rho")}>
+            <p className="skills-change-reason">{uiText("Changed outside Rho since the last recorded change")}</p>
+            <p className="skills-change-meta"><Counts added={read.outside.added} removed={read.outside.removed} /> {uiText("· Active for Agents now without a recorded review")}</p>
             <DiffLines diff={read.outside.diff} />
-            {read.skill && canReview && <div className="skills-change-actions"><ActionButton className="small-button" loading={reviewing} loadingLabel="Saving…" onClick={() => void markReviewed(read.skill!.version)}>Mark reviewed</ActionButton></div>}
+            {read.skill && canReview && <div className="skills-change-actions"><ActionButton className="small-button" loading={reviewing} loadingLabel={uiText("Saving…")} onClick={() => void markReviewed(read.skill!.version)}>{uiText("Mark reviewed")}</ActionButton></div>}
           </section>)}
 
-        {agentActiveUnreviewed && <div className="skills-banner tone-agent" role="status"><Icon name="info" size={14} /><span>Last updated by {author(newest.by).name} and active for future sessions.</span>
-          {read?.skill && canReview && <ActionButton className="small-button skills-review-btn" loading={reviewing} loadingLabel="Saving…" onClick={() => void markReviewed(read.skill!.version)}>Mark reviewed</ActionButton>}</div>}
+        {agentActiveUnreviewed && <div className="skills-banner tone-agent" role="status"><Icon name="info" size={14} /><span>{uiText("Last updated by")} {author(newest.by).name} {uiText("and active for future sessions.")}</span>
+          {read?.skill && canReview && <ActionButton className="small-button skills-review-btn" loading={reviewing} loadingLabel={uiText("Saving…")} onClick={() => void markReviewed(read.skill!.version)}>{uiText("Mark reviewed")}</ActionButton>}</div>}
         {reviewProblem && <p className="inline-error" role="alert">{reviewProblem}</p>}
 
         {read?.skill && onUseSkill && (
-          <div className="sw-showcase" aria-label="Try this skill">
+          <div className="sw-showcase" aria-label={uiText("Try this skill")}>
             {prompts.map(prompt => (
               <button key={prompt} type="button" className="sw-prompt-pill" onClick={() => onUseSkill(name)}>
                 <SkillIconBadge name={name} description={desc} layer="project" size="xs" />
@@ -1314,25 +1316,25 @@ function ProjectSkillWorkbench({
         {read?.skill ? (
           <section className="sw-block" aria-labelledby="skills-text-title">
             <div className="sw-block-head">
-              <h3 id="skills-text-title">Instructions</h3>
-              {canEdit && <button type="button" className="text-button" onClick={() => setMode('edit')}>Edit SKILL.md</button>}
+              <h3 id="skills-text-title">{uiText("Instructions")}</h3>
+              {canEdit && <button type="button" className="text-button" onClick={() => setMode('edit')}>{uiText("Edit SKILL.md")}</button>}
             </div>
             <div className="skills-md"><AgentMarkdown text={withoutTitle(read.skill.body, name)} streaming={false} /></div>
           </section>
-        ) : read && <p className="skills-note">This skill was removed. Its change history is retained below.</p>}
+        ) : read && <p className="skills-note">{uiText("This skill was removed. Its change history is retained below.")}</p>}
 
         {(newest || earlier.length > 0) && (
-          <section className="sw-block" aria-label="Change history">
-            <div className="sw-block-head"><h3>Change history</h3></div>
+          <section className="sw-block" aria-label={uiText("Change history")}>
+            <div className="sw-block-head"><h3>{uiText("Change history")}</h3></div>
             {newest && (
-              <section className={'skills-change newest' + (newest.undoneBy ? ' undone' : '')} aria-label="Newest change">
+              <section className={'skills-change newest' + (newest.undoneBy ? ' undone' : '')} aria-label={uiText("Newest change")}>
                 <p className="skills-change-reason">{headline(newest)}</p>
                 <p className="skills-change-meta">{who(newest)} · {when(newest.at).text} · <Counts added={newest.added} removed={newest.removed} /></p>
                 {newest.evidence.length > 0 && <div className="skills-evidence">{newest.evidence.map(evidence)}</div>}
                 <ChangeDiff change={newest} />
                 {(undoable || undoProblem) && (
                   <div className="skills-change-actions">
-                    {undoable && <ActionButton loading={busy} loadingLabel="Undoing…" onClick={() => void undo(newest)}>{newest.kind === 'removed' ? 'Bring it back' : newest.kind === 'undone' ? 'Put the change back' : 'Undo this change'}</ActionButton>}
+                    {undoable && <ActionButton loading={busy} loadingLabel={uiText("Undoing…")} onClick={() => void undo(newest)}>{newest.kind === 'removed' ? uiText("Bring it back") : newest.kind === 'undone' ? uiText("Put the change back") : uiText("Undo this change")}</ActionButton>}
                     {undoProblem && <p role="alert">{undoProblem}</p>}
                   </div>
                 )}
@@ -1352,22 +1354,22 @@ function ProjectSkillWorkbench({
                     <ChangeDiff change={change} />
                   </details>
                 </li>)}</ol>
-                {(read?.omitted ?? 0) > 0 && <p className="quiet-empty">{read!.omitted} older {read!.omitted === 1 ? 'change' : 'changes'} kept</p>}
+                {(read?.omitted ?? 0) > 0 && <p className="quiet-empty">{read!.omitted} {uiText("older")} {read!.omitted === 1 ? 'change' : 'changes'} {uiText("kept")}</p>}
               </div>
             )}
           </section>
         )}
 
-        <section className="sw-block" aria-label="Skill information">
-          <div className="sw-block-head"><h3>Information</h3></div>
+        <section className="sw-block" aria-label={uiText("Skill information")}>
+          <div className="sw-block-head"><h3>{uiText("Information")}</h3></div>
           <dl className="sw-info-table">
-            <dt>Invoke</dt>
+            <dt>{uiText("Invoke")}</dt>
             <dd className="sw-info-code-list"><code>/{name}</code><code>${name}</code></dd>
-            <dt>File</dt>
+            <dt>{getLanguage().t.file}</dt>
             <dd><code>{skillPath(name)}</code></dd>
             {read?.skill && (
               <>
-                <dt>Version</dt>
+                <dt>{uiText("Version")}</dt>
                 <dd><code>{read.skill.version.slice(0, 12)}</code></dd>
               </>
             )}
@@ -1444,12 +1446,12 @@ function ProjectSkillEditor({
       <div className="sw-detail-bar">
         <button type="button" className="sw-back-btn" onClick={onBack}>
           <Icon name="back" size={15} />
-          <span>Back</span>
+          <span>{uiText("Back")}</span>
         </button>
 
-        <div className="sw-mode-seg" role="group" aria-label="Editor view">
-          <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>Edit</button>
-          <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>Preview</button>
+        <div className="sw-mode-seg" role="group" aria-label={uiText("Editor view")}>
+          <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>{uiText("Edit")}</button>
+          <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>{uiText("Preview")}</button>
         </div>
 
         <div className="sw-detail-actions">
@@ -1459,10 +1461,10 @@ function ProjectSkillEditor({
             onClick={() => downloadSkillMarkdown(slug || 'skill', `---\nname: ${slug || 'skill'}\ndescription: ${JSON.stringify(cleanDesc)}\n---\n\n${body}`)}
           >
             <Icon name="download" size={13} />
-            <span>Download</span>
+            <span>{uiText("Download")}</span>
           </button>
-          <ActionButton className="primary sw-cta-pill" loading={saving} loadingLabel="Saving…" disabled={!canSave} onClick={() => void save()}>
-            {isNew ? 'Create skill' : 'Save changes'}
+          <ActionButton className="primary sw-cta-pill" loading={saving} loadingLabel={uiText("Saving…")} disabled={!canSave} onClick={() => void save()}>
+            {isNew ? uiText("Create skill") : uiText("Save changes")}
           </ActionButton>
         </div>
       </div>
@@ -1470,9 +1472,9 @@ function ProjectSkillEditor({
       {problem && <div className="inline-error" role="alert"><p>{problem}</p></div>}
 
       <div className="sw-studio">
-        <aside className="sw-tree-pane" aria-label="Skill files">
+        <aside className="sw-tree-pane" aria-label={uiText("Skill files")}>
           <div className="sw-tree-head">
-            <strong>Files</strong>
+            <strong>{getLanguage().t.files}</strong>
             <span>1</span>
           </div>
           <div className="sw-tree-scroll">
@@ -1483,47 +1485,47 @@ function ProjectSkillEditor({
         <div className="sw-editor-pane">
           <div className="sw-form-fields">
             <div className="sw-field-row">
-              <label htmlFor="sw-edit-name">Name</label>
+              <label htmlFor="sw-edit-name">{uiText("Name")}</label>
               <div className="sw-field-control">
                 <input
                   id="sw-edit-name"
                   value={name}
                   readOnly={!isNew}
-                  placeholder="e.g. cohort-qc-rules"
+                  placeholder={uiText("e.g. cohort-qc-rules")}
                   onChange={e => setName(e.target.value)}
                 />
                 {isNew && (
                   <div className="sw-field-hint">
-                    <span>Saved as <code>.claude/skills/{slug || '<name>'}/SKILL.md</code></span>
-                    <span>{!name ? 'Lowercase letters, digits & hyphens' : validName ? 'Valid slug' : 'Use a-z, 0-9, and -'}</span>
+                    <span>{uiText("Saved as")} <code>.claude/skills/{slug || '<name>'}/SKILL.md</code></span>
+                    <span>{!name ? uiText("Lowercase letters, digits & hyphens") : validName ? uiText("Valid slug") : uiText("Use a-z, 0-9, and -")}</span>
                   </div>
                 )}
               </div>
             </div>
             <div className="sw-field-row">
-              <label htmlFor="sw-edit-desc">Description</label>
+              <label htmlFor="sw-edit-desc">{uiText("Description")}</label>
               <div className="sw-field-control">
                 <textarea
                   id="sw-edit-desc"
                   rows={2}
                   maxLength={1024}
-                  placeholder="One-line trigger summary: when should Agents apply this skill?"
+                  placeholder={uiText("One-line trigger summary: when should Agents apply this skill?")}
                   value={description}
                   onChange={e => setDescription(e.target.value)}
                 />
                 <div className="sw-field-hint">
-                  <span>Used by Agents and chat autocomplete to decide when to load this skill</span>
+                  <span>{uiText("Used by Agents and chat autocomplete to decide when to load this skill")}</span>
                   <span>{cleanDesc.length} / 1024</span>
                 </div>
               </div>
             </div>
             <div className="sw-field-row">
-              <label htmlFor="sw-edit-reason">Change note</label>
+              <label htmlFor="sw-edit-reason">{uiText("Change note")}</label>
               <div className="sw-field-control">
                 <input
                   id="sw-edit-reason"
                   maxLength={500}
-                  placeholder={isNew ? 'Why this convention belongs in this project (optional)' : 'Briefly summarize what changed (optional)'}
+                  placeholder={isNew ? uiText("Why this convention belongs in this project (optional)") : uiText("Briefly summarize what changed (optional)")}
                   value={reason}
                   onChange={e => setReason(e.target.value)}
                 />
@@ -1537,7 +1539,7 @@ function ProjectSkillEditor({
             ) : (
               <textarea
                 className="sw-body-textarea"
-                aria-label="SKILL.md instructions"
+                aria-label={uiText("SKILL.md instructions")}
                 value={body}
                 onChange={e => setBody(e.target.value)}
               />
@@ -1599,25 +1601,25 @@ function BuiltinSkillWorkbench({
       <div className="sw-detail-bar">
         <button type="button" className="sw-back-btn" onClick={onBack}>
           <Icon name="back" size={15} />
-          <span>Back</span>
+          <span>{uiText("Back")}</span>
         </button>
 
-        <div className="sw-mode-seg" role="group" aria-label="Skill view mode">
-          <button type="button" aria-pressed={mode === 'overview'} onClick={() => setMode('overview')}>Overview</button>
-          <button type="button" aria-pressed={mode === 'files'} onClick={() => setMode('files')}>Source</button>
+        <div className="sw-mode-seg" role="group" aria-label={uiText("Skill view mode")}>
+          <button type="button" aria-pressed={mode === 'overview'} onClick={() => setMode('overview')}>{getLanguage().t.overview}</button>
+          <button type="button" aria-pressed={mode === 'files'} onClick={() => setMode('files')}>{uiText("Source")}</button>
         </div>
 
         <div className="sw-detail-actions">
           {content && (
             <button type="button" className="small-button" onClick={() => downloadSkillMarkdown(skill.id, content)}>
               <Icon name="download" size={13} />
-              <span>Download</span>
+              <span>{uiText("Download")}</span>
             </button>
           )}
           {onUseSkill && (
             <button type="button" className="primary sw-cta-pill" onClick={() => onUseSkill(skill.id)}>
               <Icon name="chat" size={14} />
-              <span>Use in chat</span>
+              <span>{uiText("Use in chat")}</span>
             </button>
           )}
         </div>
@@ -1632,7 +1634,7 @@ function BuiltinSkillWorkbench({
               <SkillIconBadge name={skill.id} description={desc} layer="builtin" size="lg" />
               <div className="sw-hero-copy">
                 <h2 id="skill-title">{displayName}</h2>
-                <p className="sw-hero-sub">Built-in Rho operation skill · v{skill.version} · Versioned</p>
+                <p className="sw-hero-sub">{uiText("Built-in Rho operation skill · v")}{skill.version} {uiText("· Versioned")}</p>
               </div>
             </div>
           </header>
@@ -1640,44 +1642,44 @@ function BuiltinSkillWorkbench({
           {desc && <p className="sw-lead-desc">{desc}</p>}
 
           <section className="sw-block" aria-labelledby="skills-text-title">
-            <div className="sw-block-head"><h3 id="skills-text-title">Instructions</h3></div>
+            <div className="sw-block-head"><h3 id="skills-text-title">{uiText("Instructions")}</h3></div>
             {loading ? (
-              <p className="quiet-empty" role="status">Reading {displayName}…</p>
+              <p className="quiet-empty" role="status">{uiText("Reading")} {displayName}…</p>
             ) : (
               <div className="skills-md"><AgentMarkdown text={withoutFrontmatter(content, displayName)} streaming={false} /></div>
             )}
           </section>
 
-          <section className="sw-block" aria-label="Skill information">
-            <div className="sw-block-head"><h3>Information</h3></div>
+          <section className="sw-block" aria-label={uiText("Skill information")}>
+            <div className="sw-block-head"><h3>{uiText("Information")}</h3></div>
             <dl className="sw-info-table">
-              <dt>Skill ID</dt>
+              <dt>{uiText("Skill ID")}</dt>
               <dd><code>{skill.id}</code></dd>
-              <dt>Source</dt>
+              <dt>{uiText("Source")}</dt>
               <dd><code>{skill.source || skill.id}</code></dd>
-              <dt>Version</dt>
+              <dt>{uiText("Version")}</dt>
               <dd>v{skill.version}</dd>
               {skill.requires && skill.requires.length > 0 && (
                 <>
-                  <dt>Operations</dt>
+                  <dt>{uiText("Operations")}</dt>
                   <dd className="sw-info-code-list">{skill.requires.map(m => <code key={m}>{m}</code>)}</dd>
                 </>
               )}
               {skill.verify && (
                 <>
-                  <dt>Verify</dt>
+                  <dt>{uiText("Verify")}</dt>
                   <dd><code>{skill.verify.command}</code></dd>
                 </>
               )}
-              <dt>Digest</dt>
+              <dt>{uiText("Digest")}</dt>
               <dd><code>{skill.digest.slice(0, 16)}</code></dd>
             </dl>
           </section>
         </div>
       ) : (
         <div className="sw-studio">
-          <aside className="sw-tree-pane" aria-label="Skill package files">
-            <div className="sw-tree-head"><strong>Files</strong><span>1</span></div>
+          <aside className="sw-tree-pane" aria-label={uiText("Skill package files")}>
+            <div className="sw-tree-head"><strong>{getLanguage().t.files}</strong><span>1</span></div>
             <div className="sw-tree-scroll">
               <SkillFileTree nodes={buildSkillTree(files)} activePath="SKILL.md" onSelect={() => {}} />
             </div>
@@ -1686,9 +1688,9 @@ function BuiltinSkillWorkbench({
             <div className="sw-editor-toolbar">
               <span className="sw-editor-filepath"><Icon name="document" size={14} /><span>{skill.source || 'SKILL.md'}</span></span>
               <div className="sw-editor-tools">
-                <div className="sw-mode-seg" role="group" aria-label="Markdown view">
-                  <button type="button" aria-pressed={!rawView} onClick={() => setRawView(false)}>Preview</button>
-                  <button type="button" aria-pressed={rawView} onClick={() => setRawView(true)}>Source</button>
+                <div className="sw-mode-seg" role="group" aria-label={uiText("Markdown view")}>
+                  <button type="button" aria-pressed={!rawView} onClick={() => setRawView(false)}>{uiText("Preview")}</button>
+                  <button type="button" aria-pressed={rawView} onClick={() => setRawView(true)}>{uiText("Source")}</button>
                 </div>
               </div>
             </div>
@@ -1704,39 +1706,39 @@ function BuiltinSkillWorkbench({
 
 // Honest provenance/review badge for project conventions in `.claude/skills/`.
 function skillStatus(outside: boolean, last: { kind: string; by: string; undoneBy?: string | null; evidence?: readonly unknown[] } | null): { label: string; shortLabel: string; tone: 'outside' | 'agent' | 'person' | 'neutral' } | null {
-  if (outside || !last) return { label: 'Unreviewed outside edit', shortLabel: 'Outside edit', tone: 'outside' };
+  if (outside || !last) return { label: uiText("Unreviewed outside edit"), shortLabel: uiText("Outside edit"), tone: 'outside' };
   if (last.kind === 'removed' || last.undoneBy) return null;
-  if (last.kind === 'outside') return { label: 'Unreviewed outside edit', shortLabel: 'Outside edit', tone: 'outside' };
-  if (last.kind === 'reviewed' && last.by === 'browser:local') return { label: 'Reviewed by you', shortLabel: 'Reviewed', tone: 'person' };
-  if (last.by === 'browser:local') return { label: 'Recorded by you', shortLabel: 'Yours', tone: 'person' };
-  return { label: 'Agent-proposed · active', shortLabel: 'Agent · active', tone: 'agent' };
+  if (last.kind === 'outside') return { label: uiText("Unreviewed outside edit"), shortLabel: uiText("Outside edit"), tone: 'outside' };
+  if (last.kind === 'reviewed' && last.by === 'browser:local') return { label: uiText("Reviewed by you"), shortLabel: uiText("Reviewed"), tone: 'person' };
+  if (last.by === 'browser:local') return { label: uiText("Recorded by you"), shortLabel: uiText("Yours"), tone: 'person' };
+  return { label: uiText("Agent-proposed · active"), shortLabel: uiText("Agent · active"), tone: 'agent' };
 }
 
 const Twisty = () => <span className="skills-twisty" aria-hidden="true"><Icon name="chevron" size={11} stroke={2} /></span>;
 const words = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const withoutTitle = (body: string, name: string) => body.replace(/^\s*# (.+)\n+/, (line, title: string) => words(title) === words(name) ? '' : line);
 const withoutFrontmatter = (text: string, name: string) => withoutTitle(text.replace(/^---[\s\S]*?\n---\n?/, ''), name);
-const Counts = ({ added, removed }: { added: number; removed: number }) => <span className="skills-counts" aria-label={`${added} lines added, ${removed} removed`}><span className="added">+{added}</span> <span className="removed">−{removed}</span></span>;
+const Counts = ({ added, removed }: { added: number; removed: number }) => <span className="skills-counts" aria-label={uiText("{0} lines added, {1} removed", added, removed)}><span className="added">+{added}</span> <span className="removed">−{removed}</span></span>;
 
 function ChangeDiff({ change }: { change: Change }) {
   if (change.kind === 'reviewed') return null;
   if (change.before !== null && change.after !== null) return <DiffLines diff={change.diff} />;
-  return <details className="skills-removed-text"><summary><Twisty />{change.after === null ? 'The text it removed' : 'The text it wrote'}</summary><DiffLines diff={change.diff} /></details>;
+  return <details className="skills-removed-text"><summary><Twisty />{change.after === null ? uiText("The text it removed") : uiText("The text it wrote")}</summary><DiffLines diff={change.diff} /></details>;
 }
 
 function DiffLines({ diff }: { diff: Diff }) {
   if (!diff.lines.length) return null;
-  return <div className="skills-diff" role="group" aria-label="What changed">
-    {diff.lines.map((line, i) => line.op === '…' ? <div key={i} className="fold">{line.text} unchanged {line.text === '1' ? 'line' : 'lines'}</div>
+  return <div className="skills-diff" role="group" aria-label={uiText("What changed")}>
+    {diff.lines.map((line, i) => line.op === '…' ? <div key={i} className="fold">{line.text} {uiText("unchanged")} {line.text === '1' ? uiText("line") : uiText("lines")}</div>
       : <div key={i} className={line.op === '+' ? 'add' : line.op === '-' ? 'del' : 'keep'}><span aria-hidden="true">{line.op}</span>{line.text || ' '}</div>)}
-    {diff.cut && <div className="fold">The rest is not shown</div>}
+    {diff.cut && <div className="fold">{uiText("The rest is not shown")}</div>}
   </div>;
 }
 
 function EvidenceChip({ evidence, known, onPath, onConversation, onNotebook }: { evidence: Evidence; known: boolean; onPath: (path: string) => void; onConversation: (id: string) => void; onNotebook: () => void }) {
   const label = evidence.label || evidence.ref;
-  if (evidence.kind === 'cell') return <button className="skills-chip" onClick={() => { askCell(evidence.ref); onNotebook(); }} title="Open the cell in the Notebook"><Icon name="code" size={13} />{label}</button>;
+  if (evidence.kind === 'cell') return <button className="skills-chip" onClick={() => { askCell(evidence.ref); onNotebook(); }} title={uiText("Open the cell in the Notebook")}><Icon name="code" size={13} />{label}</button>;
   if (evidence.kind === 'file') return <button className="skills-chip" onClick={() => onPath(evidence.ref)} title={evidence.ref}><Icon name="file" size={13} />{label}</button>;
-  if (evidence.kind === 'conversation' && known) return <button className="skills-chip" onClick={() => onConversation(evidence.ref)}><Icon name="prompt" size={13} />{evidence.label || 'The conversation'}</button>;
+  if (evidence.kind === 'conversation' && known) return <button className="skills-chip" onClick={() => onConversation(evidence.ref)}><Icon name="prompt" size={13} />{evidence.label || uiText("The conversation")}</button>;
   return <span className="skills-chip quiet" title={evidence.kind === 'note' ? undefined : evidence.ref}>{evidence.kind === 'note' ? '“' + label.trim().replace(/^["“'‘]+|["”'’]+$/g, '') + '”' : label}</span>;
 }

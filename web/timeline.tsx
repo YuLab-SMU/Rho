@@ -1,3 +1,4 @@
+import { uiLocale, uiText } from './i18n/messages.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { RollingNumber } from './ui/index.js';
 import type { GraphEvent, GraphNode, WorkGraph as Graph } from '../src/work-graph.js';
@@ -17,18 +18,19 @@ import { Icon } from './icons.js';
 // the steps under the pointer; pressing it shows that message in the graph above. The ruler
 // below moves the moment the graph is shown at, and Play runs through the work.
 
-const outcomes: Record<string, string> = { returned: 'Returned', requested: 'Running', failed: 'Failed', rejected: 'Refused', unknown: 'Outcome unknown' };
-const markEnds: Partial<Record<EventMark['outcome'], string>> = { failed: 'Failed', stopped: 'Stopped', unknown: 'Outcome unknown' };
-const plural = (n: number, one: string, many = one + 's') => n.toLocaleString('en-US') + ' ' + (n === 1 ? one : many);
-const day = (at: number, year = false) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) });
+const outcomes: Record<string, string> = { get returned() { return uiText("Returned"); }, get requested() { return uiText("Running"); }, get failed() { return uiText("Failed"); }, get rejected() { return uiText("Refused"); }, get unknown() { return uiText("Outcome unknown"); } };
+const markEnds: Partial<Record<EventMark['outcome'], string>> = { get failed() { return uiText("Failed"); }, get stopped() { return uiText("Stopped"); }, get unknown() { return uiText("Outcome unknown"); } };
+const plural = (n: number, one: Parameters<typeof uiText>[0], many = one + 's') =>
+  n.toLocaleString(uiLocale()) + ' ' + (uiLocale() === 'zh-CN' || n === 1 ? uiText(one) : many);
+const day = (at: number, year = false) => new Date(at).toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric', ...(year ? { year: 'numeric' } : {}) });
 // A title as a person would say it: the markup a pasted passage arrives in is not part of it.
-export const plainTitle = (text: string) => plainAsk(text).replace(/\s+/g, ' ').trim() || 'A conversation';
+export const plainTitle = (text: string) => plainAsk(text).replace(/\s+/g, ' ').trim() || uiText("A conversation");
 
 // One recorded event in words.
 export function stepCaption(event: GraphEvent, byId: Map<string, GraphNode>) {
   const node = byId.get(event.node);
   if (!node) return event.label;
-  if (event.action === 'ask') return 'Asked: ' + node.title;
+  if (event.action === 'ask') return (uiText("Asked:") + " ") + node.title;
   if (event.action === 'answer') return event.label;
   if (event.action === 'changed') return node.title + ' · ' + event.label.charAt(0).toLowerCase() + event.label.slice(1);
   return event.label + ' ' + (node.kind === 'run' ? node.title : node.path ?? node.title);
@@ -205,7 +207,7 @@ export function Timeline({ graph, marks = [], cursor, playing, running, speed, o
   const personTracks = new Set([...graph.turns.filter(t => t.person).map(t => t.conversationId), ...marks.filter(m => m.who === 'person').map(m => m.lane)]);
   const yours = blocks.filter(b => personTracks.has(b.track)).length;
   const asked = graph.turns.filter(t => !t.terminal && !t.person).length, steps = blocks.filter(b => b.kind !== 'ask' && b.kind !== 'answer').length;
-  const summary = [conversations > 0 && asked ? plural(asked, 'message') + (answered < asked ? ', ' + answered + ' answered' : '') : '', conversations > 0 ? plural(steps, 'action') : '', graph.turns.length ? span(duration) + ' of work' : '', yours ? `${yours} by you` : ''].filter(Boolean).join(' · ');
+  const summary = [conversations > 0 && asked ? plural(asked, 'message') + (answered < asked ? ', ' + answered + ' answered' : '') : '', conversations > 0 ? plural(steps, 'action') : '', graph.turns.length ? span(duration) + (" " + uiText("of work")) : '', yours ? uiText("{0} by you", yours) : ''].filter(Boolean).join(' · ');
   const years = scale.stretches.length > 0 && new Date(scale.stretches[0]!.start).getFullYear() !== new Date(scale.stretches.at(-1)!.end).getFullYear();
 
   // The tip: whose work, which message, when, and the steps under the pointer.
@@ -221,9 +223,9 @@ export function Timeline({ graph, marks = [], cursor, playing, running, speed, o
     return <div className={'tl-tip' + (piece.row === 0 ? ' below' : '')} style={{ left, top: view.offsetTop + (piece.row === 0 ? sizes.row : piece.row * sizes.row) - view.scrollTop }} role="tooltip">
       <strong>{piece.track.title}</strong>
       {question && <span className="tl-tip-said">{plainTitle(question)}</span>}
-      <small>{when}{band?.message && own.length ? ' · ' + plural(own.length, 'action') + (bad ? ', ' + bad + ' failed, refused or unknown' : '') : ''}{band?.running ? ' · working now' : ''}</small>
+      <small>{when}{band?.message && own.length ? ' · ' + plural(own.length, 'action') + (bad ? ', ' + bad + (" " + uiText("failed, refused or unknown")) : '') : ''}{band?.running ? (" " + uiText("· working now")) : ''}</small>
       {here.length > 0 && <ul>{here.slice(0, 3).map(b => <li key={b.key} className={b.failed ? 'bad' : ''}><time>{clock(b.at, true)}</time><span>{b.event ? stepCaption(b.event, nodes) : b.mark ? markCaption(b.mark) : ''}</span>
-        {b.failed && <em>{b.event ? outcomes[b.event.outcome!] : markEnds[b.mark!.outcome]}</em>}</li>)}{here.length > 3 && <li className="more">and {(here.length - 3).toLocaleString()} more here</li>}</ul>}
+        {b.failed && <em>{b.event ? outcomes[b.event.outcome!] : markEnds[b.mark!.outcome]}</em>}</li>)}{here.length > 3 && <li className="more">{uiText("and")} {(here.length - 3).toLocaleString()} {uiText("more here")}</li>}</ul>}
     </div>;
   })();
 
@@ -258,24 +260,24 @@ export function Timeline({ graph, marks = [], cursor, playing, running, speed, o
   const counterLabel = usingUpdates ? `${replayMode.updateIndex + 1} / ${replayMode.updateCount}` : `${index} / ${blocks.length}`;
   const stepBackDisabled = cursor !== null && (usingUpdates ? replayMode.updateIndex <= 0 : index <= 1);
   const modeSwitch = replayMode && (
-    <div className="tl-mode-seg" role="group" aria-label="Replay granularity">
-      <button type="button" aria-pressed={replayMode.mode === 'updates'} title="Step through key conversation updates and replies" onClick={() => replayMode.onMode('updates')}>Updates</button>
-      <button type="button" aria-pressed={replayMode.mode === 'actions'} title="Step through every recorded tool, file and command action" onClick={() => replayMode.onMode('actions')}>All</button>
+    <div className="tl-mode-seg" role="group" aria-label={uiText("Replay granularity")}>
+      <button type="button" aria-pressed={replayMode.mode === 'updates'} title={uiText("Step through key conversation updates and replies")} onClick={() => replayMode.onMode('updates')}>{uiText("Updates")}</button>
+      <button type="button" aria-pressed={replayMode.mode === 'actions'} title={uiText("Step through every recorded tool, file and command action")} onClick={() => replayMode.onMode('actions')}>{uiText("All")}</button>
     </div>
   );
 
   const Frame = compact ? 'div' : 'footer';
   if (!compact && collapsed) {
-    return <Frame className={'graph-timeline dock' + (cursor !== null ? ' replaying' : '')} aria-label="Timeline">
+    return <Frame className={'graph-timeline dock' + (cursor !== null ? ' replaying' : '')} aria-label={uiText("Timeline")}>
       <div className="tl-dock">
-        <button className={'graph-play' + (playing ? ' active' : '')} aria-label={playing ? 'Pause replay' : 'Play work replay'} title={playing ? 'Pause' : 'Play replay'} onClick={onPlay}><Icon name={playing ? 'pause' : 'run'} size={14} /></button>
-        {onStep && <div className="tl-steppers" role="group" aria-label="Step through work">
-          <button type="button" className="icon-button" aria-label="Previous step" title="Previous step" disabled={stepBackDisabled} onClick={() => onStep(-1)}><Icon name="back" size={12} /></button>
-          <button type="button" className="icon-button" aria-label="Next step" title="Next step" disabled={cursor === null} onClick={() => onStep(1)}><Icon name="chevron" size={12} /></button>
+        <button className={'graph-play' + (playing ? ' active' : '')} aria-label={playing ? uiText("Pause replay") : uiText("Play work replay")} title={playing ? uiText("Pause") : uiText("Play replay")} onClick={onPlay}><Icon name={playing ? 'pause' : 'run'} size={14} /></button>
+        {onStep && <div className="tl-steppers" role="group" aria-label={uiText("Step through work")}>
+          <button type="button" className="icon-button" aria-label={uiText("Previous step")} title={uiText("Previous step")} disabled={stepBackDisabled} onClick={() => onStep(-1)}><Icon name="back" size={12} /></button>
+          <button type="button" className="icon-button" aria-label={uiText("Next step")} title={uiText("Next step")} disabled={cursor === null} onClick={() => onStep(1)}><Icon name="chevron" size={12} /></button>
         </div>}
         {modeSwitch}
-        <div ref={miniRef} className="tl-mini-scrub" role="slider" tabIndex={0} aria-label="Replay progress" aria-valuemin={0} aria-valuemax={usingUpdates ? replayMode.updateCount : blocks.length} aria-valuenow={usingUpdates ? replayMode.updateIndex + 1 : index}
-          aria-valuetext={cursor === null ? 'Now · everything' : `${clock(cursor, true)} · ${counterLabel}`} title="Click or drag to scrub through work" onPointerDown={scrubMini} onKeyDown={keys}>
+        <div ref={miniRef} className="tl-mini-scrub" role="slider" tabIndex={0} aria-label={uiText("Replay progress")} aria-valuemin={0} aria-valuemax={usingUpdates ? replayMode.updateCount : blocks.length} aria-valuenow={usingUpdates ? replayMode.updateIndex + 1 : index}
+          aria-valuetext={cursor === null ? uiText("Now · everything") : `${clock(cursor, true)} · ${counterLabel}`} title={uiText("Click or drag to scrub through work")} onPointerDown={scrubMini} onKeyDown={keys}>
           <span className="tl-mini-track" />
           <span className="tl-mini-fill" style={{ width: progressPct + '%' }} />
           <span className="tl-mini-ticks" aria-hidden="true">
@@ -294,64 +296,64 @@ export function Timeline({ graph, marks = [], cursor, playing, running, speed, o
           </> : <>
             <span>{conversations > 0 ? plural(conversations, 'conversation') : plural(steps, 'action')}</span>
             {conversations > 0 && <small>{plural(steps, 'action')}</small>}
-            {refused > 0 && <button type="button" className="tl-dock-fail" onClick={() => { setOnly('failed'); onToggleCollapsed?.(); }}><i aria-hidden="true" />{refused} failed</button>}
+            {refused > 0 && <button type="button" className="tl-dock-fail" onClick={() => { setOnly('failed'); onToggleCollapsed?.(); }}><i aria-hidden="true" />{refused} {uiText("failed")}</button>}
           </>}
         </div>
         <div className="tl-dock-right">
-          {cursor !== null && onToggleReader && <button type="button" className={'tl-reader-btn' + (readerOpen ? ' on' : '')} aria-pressed={!!readerOpen} title={readerOpen ? 'Hide side details panel' : 'Show full details beside the graph'} onClick={onToggleReader}>
-            <Icon name="document" size={13} /><span>Details</span>
+          {cursor !== null && onToggleReader && <button type="button" className={'tl-reader-btn' + (readerOpen ? ' on' : '')} aria-pressed={!!readerOpen} title={readerOpen ? uiText("Hide side details panel") : uiText("Show full details beside the graph")} onClick={onToggleReader}>
+            <Icon name="document" size={13} /><span>{uiText("Details")}</span>
           </button>}
-          {cursor === null && liveReader && <button type="button" className={'tl-reader-btn live' + (liveReader.open ? ' on' : '')} aria-pressed={liveReader.open} title="Show live streaming Agent update beside the graph" onClick={liveReader.onToggle}>
-            <span className="pulse-dot" aria-hidden="true" /><span>Live update</span>
+          {cursor === null && liveReader && <button type="button" className={'tl-reader-btn live' + (liveReader.open ? ' on' : '')} aria-pressed={liveReader.open} title={uiText("Show live streaming Agent update beside the graph")} onClick={liveReader.onToggle}>
+            <span className="pulse-dot" aria-hidden="true" /><span>{uiText("Live update")}</span>
           </button>}
-          {onToggleFollowSteps && <button type="button" className={'tl-follow-btn' + (followSteps ? ' on' : '')} aria-pressed={followSteps} title={followSteps ? 'Auto-expand active lines during replay' : 'Keep lines collapsed during replay'} onClick={onToggleFollowSteps}>
-            <Icon name="follow" size={13} /><span>Follow steps</span>
+          {onToggleFollowSteps && <button type="button" className={'tl-follow-btn' + (followSteps ? ' on' : '')} aria-pressed={followSteps} title={followSteps ? uiText("Auto-expand active lines during replay") : uiText("Keep lines collapsed during replay")} onClick={onToggleFollowSteps}>
+            <Icon name="follow" size={13} /><span>{uiText("Follow steps")}</span>
           </button>}
-          <button type="button" className="tl-speed-pill" title="Replay speed" onClick={cycleSpeed}>{speed}×</button>
-          {cursor !== null && <button className="graph-now" onClick={() => onCursor(null)}>{running ? <><span className="pulse-dot" aria-hidden="true" />Live</> : 'Now'}</button>}
-          {onToggleCollapsed && <button type="button" className="tl-toggle-btn" aria-expanded={false} title="Expand full timeline" onClick={onToggleCollapsed}>
-            <Icon name="updown" size={13} /><span>Timeline</span>
+          <button type="button" className="tl-speed-pill" title={uiText("Replay speed")} onClick={cycleSpeed}>{speed}×</button>
+          {cursor !== null && <button className="graph-now" onClick={() => onCursor(null)}>{running ? <><span className="pulse-dot" aria-hidden="true" />{uiText("Live")}</> : uiText("Now")}</button>}
+          {onToggleCollapsed && <button type="button" className="tl-toggle-btn" aria-expanded={false} title={uiText("Expand full timeline")} onClick={onToggleCollapsed}>
+            <Icon name="updown" size={13} /><span>{uiText("Timeline")}</span>
           </button>}
         </div>
       </div>
     </Frame>;
   }
 
-  return <Frame className={'graph-timeline' + (compact ? ' compact' : '') + (only ? ' only-' + only : '') + (cursor !== null ? ' replaying' : '')} aria-label="Timeline">
+  return <Frame className={'graph-timeline' + (compact ? ' compact' : '') + (only ? ' only-' + only : '') + (cursor !== null ? ' replaying' : '')} aria-label={uiText("Timeline")}>
     <div className="tl-head">
-      {!compact && <button className={'graph-play' + (playing ? ' active' : '')} aria-label={playing ? 'Pause' : 'Play the work from the start'} onClick={onPlay}><Icon name={playing ? 'pause' : 'run'} size={15} /></button>}
-      {!compact && onStep && <div className="tl-steppers" role="group" aria-label="Step through work">
-        <button type="button" className="icon-button" aria-label="Previous step" title="Previous step" disabled={stepBackDisabled} onClick={() => onStep(-1)}><Icon name="back" size={12} /></button>
-        <button type="button" className="icon-button" aria-label="Next step" title="Next step" disabled={cursor === null} onClick={() => onStep(1)}><Icon name="chevron" size={12} /></button>
+      {!compact && <button className={'graph-play' + (playing ? ' active' : '')} aria-label={playing ? uiText("Pause") : uiText("Play the work from the start")} onClick={onPlay}><Icon name={playing ? 'pause' : 'run'} size={15} /></button>}
+      {!compact && onStep && <div className="tl-steppers" role="group" aria-label={uiText("Step through work")}>
+        <button type="button" className="icon-button" aria-label={uiText("Previous step")} title={uiText("Previous step")} disabled={stepBackDisabled} onClick={() => onStep(-1)}><Icon name="back" size={12} /></button>
+        <button type="button" className="icon-button" aria-label={uiText("Next step")} title={uiText("Next step")} disabled={cursor === null} onClick={() => onStep(1)}><Icon name="chevron" size={12} /></button>
       </div>}
       {!compact && modeSwitch}
       <div className="graph-timeline-text">
         <strong>{cursor !== null ? [clock(cursor, true), currentKind, counterLabel].filter(Boolean).join(' · ') : conversations > 0 ? plural(conversations, 'conversation') : plural(steps, 'action')}</strong>
         <span>{summary}</span>
       </div>
-      <div className="tl-legend" role="group" aria-label="Show one kind of action">
+      <div className="tl-legend" role="group" aria-label={uiText("Show one kind of action")}>
         {counts.map(k => k.key === 'ask' || k.key === 'answer' ? <span key={k.key} className={'tl-kind static ' + k.key}><span>{k.label}</span><small><RollingNumber value={k.count} /></small></span>
-          : <button key={k.key} className={'tl-kind filterable ' + k.key} title={only === k.key ? `Clear ${k.label.toLowerCase()} filter` : `Filter timeline by ${k.label.toLowerCase()}`} aria-pressed={only === k.key} onClick={() => setOnly(only === k.key ? null : k.key)}><i aria-hidden="true" /><span>{k.label}</span><small><RollingNumber value={k.count} /></small></button>)}
-        {refused > 0 && <button className="tl-kind filterable failed" title={only === 'failed' ? 'Clear failed filter' : 'Filter timeline by failed, refused or unknown steps'} aria-pressed={only === 'failed'} onClick={() => setOnly(only === 'failed' ? null : 'failed')}><i aria-hidden="true" /><span>Failed, refused or unknown</span><small><RollingNumber value={refused} /></small></button>}
+          : <button key={k.key} className={'tl-kind filterable ' + k.key} title={only === k.key ? uiText("Clear {0} filter", k.label.toLowerCase()) : uiText("Filter timeline by {0}", k.label.toLowerCase())} aria-pressed={only === k.key} onClick={() => setOnly(only === k.key ? null : k.key)}><i aria-hidden="true" /><span>{k.label}</span><small><RollingNumber value={k.count} /></small></button>)}
+        {refused > 0 && <button className="tl-kind filterable failed" title={only === 'failed' ? uiText("Clear failed filter") : uiText("Filter timeline by failed, refused or unknown steps")} aria-pressed={only === 'failed'} onClick={() => setOnly(only === 'failed' ? null : 'failed')}><i aria-hidden="true" /><span>{uiText("Failed, refused or unknown")}</span><small><RollingNumber value={refused} /></small></button>}
       </div>
       {!compact && <>
-        {cursor !== null && onToggleReader && <button type="button" className={'tl-reader-btn' + (readerOpen ? ' on' : '')} aria-pressed={!!readerOpen} title={readerOpen ? 'Hide side details panel' : 'Show full details beside the graph'} onClick={onToggleReader}>
-          <Icon name="document" size={13} /><span>Details</span>
+        {cursor !== null && onToggleReader && <button type="button" className={'tl-reader-btn' + (readerOpen ? ' on' : '')} aria-pressed={!!readerOpen} title={readerOpen ? uiText("Hide side details panel") : uiText("Show full details beside the graph")} onClick={onToggleReader}>
+          <Icon name="document" size={13} /><span>{uiText("Details")}</span>
         </button>}
-        {onToggleFollowSteps && <button type="button" className={'tl-follow-btn' + (followSteps ? ' on' : '')} aria-pressed={followSteps} title={followSteps ? 'Auto-expand active lines during replay' : 'Keep lines collapsed during replay'} onClick={onToggleFollowSteps}>
-          <Icon name="follow" size={13} /><span>Follow steps</span>
+        {onToggleFollowSteps && <button type="button" className={'tl-follow-btn' + (followSteps ? ' on' : '')} aria-pressed={followSteps} title={followSteps ? uiText("Auto-expand active lines during replay") : uiText("Keep lines collapsed during replay")} onClick={onToggleFollowSteps}>
+          <Icon name="follow" size={13} /><span>{uiText("Follow steps")}</span>
         </button>}
-        <div className="tl-zoom" role="group" aria-label="How much time is shown">
-          {zoom > 1 && <button className="tl-all" onClick={() => zoomTo(1)}>Show all</button>}
-          <button className="icon-button" aria-label="Zoom the timeline out" title="Zoom out" disabled={zoom <= 1} onClick={() => zoomTo(zoom / 1.6)}><Icon name="minus" size={15} /></button>
-          <button className="icon-button" aria-label="Zoom the timeline in" title="Zoom in (⌘ scroll, or double-click a conversation)" disabled={zoom >= sizes.zoom} onClick={() => zoomTo(zoom * 1.6)}><Icon name="plus" size={15} /></button>
+        <div className="tl-zoom" role="group" aria-label={uiText("How much time is shown")}>
+          {zoom > 1 && <button className="tl-all" onClick={() => zoomTo(1)}>{uiText("Show all")}</button>}
+          <button className="icon-button" aria-label={uiText("Zoom the timeline out")} title={uiText("Zoom out")} disabled={zoom <= 1} onClick={() => zoomTo(zoom / 1.6)}><Icon name="minus" size={15} /></button>
+          <button className="icon-button" aria-label={uiText("Zoom the timeline in")} title={uiText("Zoom in (⌘ scroll, or double-click a conversation)")} disabled={zoom >= sizes.zoom} onClick={() => zoomTo(zoom * 1.6)}><Icon name="plus" size={15} /></button>
         </div>
-        <div className="tl-speed" role="group" aria-label="Replay speed">
+        <div className="tl-speed" role="group" aria-label={uiText("Replay speed")}>
           {[1, 2, 4].map(value => <button key={value} aria-pressed={speed === value} onClick={() => onSpeed(value)}>{value}×</button>)}
         </div>
-        <button className={'graph-now' + (cursor === null ? ' on' : '')} aria-pressed={cursor === null} onClick={() => onCursor(null)}>{running ? <><span className="pulse-dot" aria-hidden="true" />Live</> : 'Now'}</button>
-        {onToggleCollapsed && <button type="button" className="tl-toggle-btn" aria-expanded={true} title="Collapse timeline" onClick={onToggleCollapsed}>
-          <Icon name="updown" size={13} /><span>Hide</span>
+        <button className={'graph-now' + (cursor === null ? ' on' : '')} aria-pressed={cursor === null} onClick={() => onCursor(null)}>{running ? <><span className="pulse-dot" aria-hidden="true" />{uiText("Live")}</> : uiText("Now")}</button>
+        {onToggleCollapsed && <button type="button" className="tl-toggle-btn" aria-expanded={true} title={uiText("Collapse timeline")} onClick={onToggleCollapsed}>
+          <Icon name="updown" size={13} /><span>{uiText("Hide")}</span>
         </button>}
       </>}
     </div>
@@ -380,8 +382,8 @@ export function Timeline({ graph, marks = [], cursor, playing, running, speed, o
           {cursor !== null && <span className="tl-veil" style={{ left: head, width: Math.max(0, inner - head) }} aria-hidden="true" />}
         </div>
         <span className="graph-head-line" style={{ left: Math.min(head, inner - 1), height: Math.max(height, shownRows * sizes.row) + 8 }}>{cursor !== null && <time className={head > inner - 80 ? 'left' : ''}>{clock(cursor, true)}</time>}</span>
-        <div className="tl-axis" {...(compact ? { 'aria-hidden': true } : { role: 'slider', tabIndex: 0, 'aria-label': 'When', 'aria-valuemin': 0, 'aria-valuemax': blocks.length, 'aria-valuenow': index,
-          'aria-valuetext': cursor === null ? 'Now · everything' : `${clock(cursor, true)} · ${index} of ${blocks.length}`, title: 'Drag to show the graph as it stood then', onPointerDown: scrub, onKeyDown: keys })}>
+        <div className="tl-axis" {...(compact ? { 'aria-hidden': true } : { role: 'slider', tabIndex: 0, 'aria-label': uiText("When"), 'aria-valuemin': 0, 'aria-valuemax': blocks.length, 'aria-valuenow': index,
+          'aria-valuetext': cursor === null ? uiText("Now · everything") : uiText("{0} · {1} of {2}", clock(cursor, true), index, blocks.length), title: uiText("Drag to show the graph as it stood then"), onPointerDown: scrub, onKeyDown: keys })}>
           {pinned && <b className="tl-pinned">{pinned}</b>}
           {layout.ticks.map(t => <span key={(t.day ? 'd' : 't') + t.at} className={(t.day ? 'day' : 'time') + (t.start ? ' start' : '')} style={{ left: t.x }}>{t.day ? day(t.at, years) : clock(t.at, t.seconds)}</span>)}
         </div>

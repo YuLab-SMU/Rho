@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { walkLimits } from '../src/project-walk.js';
 export { walkLimits };
 import { useEffect, useRef, useState } from 'react';
@@ -89,10 +90,11 @@ export function useProjectFiles(client: BrowserClient, projectId: string | undef
     setState(s => ({ ...s, reading: true }));
     walk(client, projectId, abort.signal).then(
       result => {
+        if (abort.signal.aborted) return;
         truncatedRef.current = result.truncated;
         setState({ ...result, reading: false, problem: '', readAt: Date.now() });
       },
-      error => { if (!abort.signal.aborted) setState(s => ({ ...s, reading: false, problem: error instanceof Error ? error.message : "Rho couldn't read this project folder." })); });
+      error => { if (!abort.signal.aborted) setState(s => ({ ...s, reading: false, problem: error instanceof Error ? error.message : uiText("Rho couldn't read this project folder.") })); });
     return () => abort.abort();
   }, [client, projectId, due]);
   return { ...state, refresh: () => { last.current = 0; setRequest(r => r + 1); } };

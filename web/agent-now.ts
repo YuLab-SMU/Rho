@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
@@ -42,7 +43,7 @@ function buildAgentNow(
     if (activity.action === 'execute') {
       // A command names the files it works on: the script it runs, the table it prints.
       for (const path of commandFiles(activity.step.detail ?? '', snapshot.project)) {
-        files.push({ key: activity.key + ':' + path, path, action: 'run', verb: 'Ran', outcome: activity.outcome });
+        files.push({ key: activity.key + ':' + path, path, action: 'run', verb: uiText("Ran"), outcome: activity.outcome });
       }
       continue;
     }

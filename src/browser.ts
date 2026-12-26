@@ -217,13 +217,16 @@ export class BrowserClient {
     return result.value as T;
   }
   private listeners = new Set<(event: ConversationDelta) => void>();
+  // Cached panels survive replacement of their event stream. Keep their
+  // invalidation counter on this client, separate from server cursors.
+  private readonly refresh = { value: 0 };
   onConversationDelta(listener: (event: ConversationDelta) => void) {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
   }
   observe(projectId: string, limits: Partial<typeof observationLimits> = {}) {
     return new ObservationClient<WorkspaceSnapshot>(httpObservation(this.connection.url, this.connection.token, projectId, limits.maxBufferedEventBytes, this.fetcher,
-      event => { for (const listener of this.listeners) listener(event); }), limits);
+      event => { for (const listener of this.listeners) listener(event); }, this.refresh), limits);
   }
 }
 

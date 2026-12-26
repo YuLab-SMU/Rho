@@ -1,19 +1,14 @@
 const { execFile } = require('node:child_process');
-const { join } = require('node:path');
+const { launcher } = require('./platform.cjs');
 const { promisify } = require('node:util');
 const { checkService, projectList } = require('./compatibility.cjs');
 const execute = promisify(execFile);
 
-// LaunchServices does not read the interactive shell profile. Make the bundled
-// commands and common macOS install locations visible to Rho and its children.
 function serviceCommand(resources, home) {
-  const bin = join(resources, 'service/bin');
-  const paths = [bin, join(home, '.local/bin'), join(home, '.npm-global/bin'), '/opt/homebrew/bin',
-    '/usr/local/bin', process.env.PATH, '/usr/bin', '/bin', '/usr/sbin', '/sbin'];
-  const env = { ...process.env, PATH: paths.filter(Boolean).join(':') };
+  const { executable, cli, env } = launcher(resources, home);
   return async (...args) => {
-    const { stdout } = await execute(join(bin, 'node'), [join(bin, 'rho'), ...args], {
-      env, cwd: home, timeout: 70000,
+    const { stdout } = await execute(executable, [cli, ...args], {
+      env, cwd: home, timeout: 70000, windowsHide: true,
     });
     // Background startup prints human-readable text after the first JSON line.
     return JSON.parse(stdout.split('\n', 1)[0]);

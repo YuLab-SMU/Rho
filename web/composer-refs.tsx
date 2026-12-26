@@ -1,3 +1,5 @@
+import { getLanguage } from './i18n/index.js';
+import { uiText } from './i18n/messages.js';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { LiveValues } from '@rho-workspace/plugin-kernel/ui-light';
@@ -160,7 +162,7 @@ export function buildContextRefCandidates(opts: {
           kind: 'variable',
           label: v.name,
           sublabel: [v.type, v.size, v.summary].filter(Boolean).join(' · '),
-          badge: `${lang} var`,
+          badge: uiText("{0} var", lang),
         });
         if (++added >= (filterKind ? 24 : 8)) break;
       }
@@ -281,11 +283,11 @@ export function buildMessagePayload(rawText: string, refs: readonly ContextRefIt
 }
 
 const groupLabels: Record<ContextRefKind, string> = {
-  file: 'Project files',
-  variable: 'Live variables',
-  server: 'Remote servers',
-  conversation: 'Conversations',
-  'attached-file': 'Attached',
+  get file() { return getLanguage().t.projectFiles; },
+  get variable() { return uiText("Live variables"); },
+  get server() { return uiText("Remote servers"); },
+  get conversation() { return getLanguage().t.conversations; },
+  get 'attached-file'() { return uiText("Attached"); },
 };
 
 /** Anchored Alma-style `@` Context Reference Picker popover. */
@@ -370,11 +372,11 @@ export function ContextRefPopover({ open, anchor, mode, items, activeIndex, sear
       ref={popRef}
       className="composer-ac-pop composer-ref-pop"
       role="dialog"
-      aria-label="Reference project context"
+      aria-label={uiText("Reference project context")}
       style={{ position: 'fixed', left: pos.left, bottom: pos.bottom, width: pos.width }}
     >
       <div className="composer-ac-head">
-        <span className="composer-ac-title"><Icon name="at" size={12} />Reference Context</span>
+        <span className="composer-ac-title"><Icon name="at" size={12} />{uiText("Reference Context")}</span>
         <span className="composer-ac-hint"><code>file:</code> <code>var:</code> <code>server:</code></span>
       </div>
       {mode === 'picker' && (
@@ -384,8 +386,8 @@ export function ContextRefPopover({ open, anchor, mode, items, activeIndex, sear
             ref={searchRef}
             type="text"
             value={search}
-            placeholder="Filter files, variables, servers, chats…"
-            aria-label="Filter context references"
+            placeholder={uiText("Filter files, variables, servers, chats…")}
+            aria-label={uiText("Filter context references")}
             spellCheck={false}
             autoComplete="off"
             onChange={e => onSearch(e.target.value)}
@@ -397,10 +399,10 @@ export function ContextRefPopover({ open, anchor, mode, items, activeIndex, sear
               else if (e.key === 'Enter' && items[activeIndex]) { e.preventDefault(); onSelect(items[activeIndex]!); }
             }}
           />
-          {search && <button type="button" className="icon-button composer-ac-clear" aria-label="Clear filter" onClick={() => onSearch('')}><Icon name="close" size={12} /></button>}
+          {search && <button type="button" className="icon-button composer-ac-clear" aria-label={uiText("Clear filter")} onClick={() => onSearch('')}><Icon name="close" size={12} /></button>}
         </div>
       )}
-      <div className="composer-ac-list" role="listbox" aria-label="Context references">
+      <div className="composer-ac-list" role="listbox" aria-label={uiText("Context references")}>
         {sections.length > 0 ? sections.map(sec => (
           <div key={sec.kind} className="ref-pop-group">
             <div className="ref-pop-group-label">{groupLabels[sec.kind]}</div>
@@ -423,7 +425,7 @@ export function ContextRefPopover({ open, anchor, mode, items, activeIndex, sear
                   <span className="composer-ac-body">
                     <span className="composer-ac-row">
                       <span className="composer-ac-token">{item.label}</span>
-                      {picked && <span className="composer-ac-badge scope-project">Added</span>}
+                      {picked && <span className="composer-ac-badge scope-project">{uiText("Added")}</span>}
                       {!picked && item.badge && <span className="composer-ac-badge">{item.badge}</span>}
                     </span>
                     {item.sublabel && <span className="composer-ac-desc">{item.sublabel}</span>}
@@ -433,12 +435,12 @@ export function ContextRefPopover({ open, anchor, mode, items, activeIndex, sear
             })}
           </div>
         )) : (
-          <p className="composer-ac-empty">No matching files, live variables, servers, or conversations.</p>
+          <p className="composer-ac-empty">{uiText("No matching files, live variables, servers, or conversations.")}</p>
         )}
       </div>
       <div className="composer-ac-foot">
-        <span>{items.length} item{items.length === 1 ? '' : 's'}</span>
-        <span>↑↓ navigate · Enter add · Esc close</span>
+        <span>{items.length} {uiText("item")}{items.length === 1 ? '' : 's'}</span>
+        <span>{uiText("↑↓ navigate · Enter add · Esc close")}</span>
       </div>
     </div>
   );

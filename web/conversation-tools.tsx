@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import type { Activity } from '../src/conversation-presentation.js';
@@ -33,14 +34,14 @@ export function FindInConversationBar({ open, query, matchCount, activeMatch, on
 
   const hasQ = query.trim().length > 0;
   return (
-    <div className="conv-find-bar" role="search" aria-label="Find in conversation">
+    <div className="conv-find-bar" role="search" aria-label={uiText("Find in conversation")}>
       <Icon name="search" size={13} />
       <input
         ref={inputRef}
         type="text"
         value={query}
-        placeholder="Find in conversation…"
-        aria-label="Find in conversation"
+        placeholder={uiText("Find in conversation…")}
+        aria-label={uiText("Find in conversation")}
         spellCheck={false}
         autoComplete="off"
         onChange={e => onQuery(e.target.value)}
@@ -61,17 +62,17 @@ export function FindInConversationBar({ open, query, matchCount, activeMatch, on
       />
       {hasQ && (
         <span className={'conv-find-count' + (matchCount === 0 ? ' none' : '')}>
-          {matchCount === 0 ? 'No matches' : `${activeMatch + 1} / ${matchCount}`}
+          {matchCount === 0 ? uiText("No matches") : `${activeMatch + 1} / ${matchCount}`}
         </span>
       )}
       <div className="conv-find-btns">
-        <button type="button" className="icon-button" aria-label="Previous match" title="Previous match (Shift+Enter)" disabled={matchCount === 0} onClick={() => onStep(-1)}>
+        <button type="button" className="icon-button" aria-label={uiText("Previous match")} title={uiText("Previous match (Shift+Enter)")} disabled={matchCount === 0} onClick={() => onStep(-1)}>
           <Icon name="arrow-up" size={13} />
         </button>
-        <button type="button" className="icon-button" aria-label="Next match" title="Next match (Enter)" disabled={matchCount === 0} onClick={() => onStep(1)}>
+        <button type="button" className="icon-button" aria-label={uiText("Next match")} title={uiText("Next match (Enter)")} disabled={matchCount === 0} onClick={() => onStep(1)}>
           <Icon name="arrow-down" size={13} />
         </button>
-        <button type="button" className="icon-button" aria-label="Close find" title="Close (Esc)" onClick={onClose}>
+        <button type="button" className="icon-button" aria-label={uiText("Close find")} title={uiText("Close (Esc)")} onClick={onClose}>
           <Icon name="close" size={13} />
         </button>
       </div>
@@ -115,7 +116,7 @@ export function ConversationTurnRail({ entries, activeIndex, onJump }: {
     <nav
       ref={railRef}
       className="conv-turn-rail"
-      aria-label="Conversation outline"
+      aria-label={uiText("Conversation outline")}
       onMouseLeave={() => setHoveredIdx(null)}
     >
       <div className="conv-turn-rail-track">
@@ -127,7 +128,7 @@ export function ConversationTurnRail({ entries, activeIndex, onJump }: {
               key={entry.key}
               type="button"
               className={'conv-turn-tick' + (active ? ' is-active' : '') + (hot ? ' is-hot' : '')}
-              aria-label={`Jump to turn ${idx + 1}: ${entry.prompt.slice(0, 60)}`}
+              aria-label={uiText("Jump to turn {0}: {1}", idx + 1, entry.prompt.slice(0, 60))}
               onMouseEnter={e => {
                 setHoveredIdx(idx);
                 const railRect = railRef.current?.getBoundingClientRect();
@@ -149,9 +150,9 @@ export function ConversationTurnRail({ entries, activeIndex, onJump }: {
           role="tooltip"
         >
           <div className="conv-turn-preview-head">
-            <span className="conv-turn-preview-num">Turn {hovered.index + 1}</span>
+            <span className="conv-turn-preview-num">{uiText("Turn")} {hovered.index + 1}</span>
             <span className="conv-turn-preview-meta">
-              {hovered.toolCount > 0 ? `${hovered.toolCount} tool${hovered.toolCount === 1 ? '' : 's'} · ` : ''}
+              {hovered.toolCount > 0 ? uiText("{0} tool{1} · ", hovered.toolCount, hovered.toolCount === 1 ? '' : 's') : ''}
               {hovered.timeLabel}
             </span>
           </div>
@@ -195,23 +196,23 @@ export function QueuedMessagesPanel({ queue, answering, onEdit, onMove, onDelete
   }
 
   return (
-    <div className="composer-queue-card" role="region" aria-label="Queued follow-up messages">
+    <div className="composer-queue-card" role="region" aria-label={uiText("Queued follow-up messages")}>
       <div className="composer-queue-head">
         <span className="composer-queue-title">
           <Icon name="clock" size={12} />
-          <span>{queue.length} queued {queue.length === 1 ? 'message' : 'messages'}</span>
+          <span>{queue.length} {uiText("queued")} {queue.length === 1 ? 'message' : 'messages'}</span>
         </span>
         <span className="composer-queue-head-actions">
           <button
             type="button"
             className="text-button composer-queue-sendnow"
-            title={answering ? 'Stop current reply and send the next queued message' : 'Send next queued message now'}
+            title={answering ? uiText("Stop current reply and send the next queued message") : uiText("Send next queued message now")}
             onClick={onSendNow}
           >
             <Icon name="arrow-up" size={12} />
-            <span>{answering ? 'Stop & send' : 'Send now'}</span>
+            <span>{answering ? uiText("Stop & send") : uiText("Send now")}</span>
           </button>
-          <button type="button" className="icon-button" aria-label="Clear queue" title="Clear queued messages" onClick={onClear}>
+          <button type="button" className="icon-button" aria-label={uiText("Clear queue")} title={uiText("Clear queued messages")} onClick={onClear}>
             <Icon name="trash" size={12} />
           </button>
         </span>
@@ -241,31 +242,31 @@ export function QueuedMessagesPanel({ queue, answering, onEdit, onMove, onDelete
                 <button
                   type="button"
                   className="composer-queue-text"
-                  title="Click to edit queued message"
+                  title={uiText("Click to edit queued message")}
                   onClick={() => { setEditingId(item.id); setEditDraft(item.text); }}
                 >
                   <span>{item.text}</span>
                   {item.refs && item.refs.length > 0 && (
-                    <small className="composer-queue-refs">+{item.refs.length} ref{item.refs.length === 1 ? '' : 's'}</small>
+                    <small className="composer-queue-refs">+{item.refs.length} {uiText("ref")}{item.refs.length === 1 ? '' : 's'}</small>
                   )}
                 </button>
               )}
               {!isEditing && (
                 <span className="composer-queue-row-actions">
                   {queue.length > 1 && idx > 0 && (
-                    <button type="button" className="icon-button" aria-label="Move up" title="Move up" onClick={() => onMove(item.id, -1)}>
+                    <button type="button" className="icon-button" aria-label={uiText("Move up")} title={uiText("Move up")} onClick={() => onMove(item.id, -1)}>
                       <Icon name="arrow-up" size={11} />
                     </button>
                   )}
                   {queue.length > 1 && idx < queue.length - 1 && (
-                    <button type="button" className="icon-button" aria-label="Move down" title="Move down" onClick={() => onMove(item.id, 1)}>
+                    <button type="button" className="icon-button" aria-label={uiText("Move down")} title={uiText("Move down")} onClick={() => onMove(item.id, 1)}>
                       <Icon name="arrow-down" size={11} />
                     </button>
                   )}
-                  <button type="button" className="icon-button" aria-label="Edit queued message" title="Edit" onClick={() => { setEditingId(item.id); setEditDraft(item.text); }}>
+                  <button type="button" className="icon-button" aria-label={uiText("Edit queued message")} title={uiText("Edit")} onClick={() => { setEditingId(item.id); setEditDraft(item.text); }}>
                     <Icon name="pencil" size={11} />
                   </button>
-                  <button type="button" className="icon-button" aria-label="Remove queued message" title="Remove" onClick={() => onDelete(item.id)}>
+                  <button type="button" className="icon-button" aria-label={uiText("Remove queued message")} title={uiText("Remove")} onClick={() => onDelete(item.id)}>
                     <Icon name="close" size={11} />
                   </button>
                 </span>
@@ -284,11 +285,11 @@ export function QueuedMessagesPanel({ queue, answering, onEdit, onMove, onDelete
 function relativeAge(ms: number): string {
   const diff = Math.max(0, Date.now() - ms);
   const mins = Math.floor(diff / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
+  if (mins < 1) return uiText("just now");
+  if (mins < 60) return uiText("{0}m ago", mins);
   const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  return `${Math.floor(hrs / 24)}d ago`;
+  if (hrs < 24) return uiText("{0}h ago", hrs);
+  return uiText("{0}d ago", Math.floor(hrs / 24));
 }
 
 export function PromptStashBar({ entries, open, onToggle, onRestore, onDelete }: {
@@ -300,10 +301,10 @@ export function PromptStashBar({ entries, open, onToggle, onRestore, onDelete }:
 }) {
   if (entries.length === 0) return null;
   return (
-    <div className="composer-stash-card" role="region" aria-label="Stashed drafts">
+    <div className="composer-stash-card" role="region" aria-label={uiText("Stashed drafts")}>
       <button type="button" className="composer-stash-head" aria-expanded={open} onClick={onToggle}>
         <Icon name="bookmark" size={12} />
-        <span className="composer-stash-title">{entries.length} stashed {entries.length === 1 ? 'draft' : 'drafts'}</span>
+        <span className="composer-stash-title">{entries.length} {uiText("stashed")} {entries.length === 1 ? 'draft' : 'drafts'}</span>
         <span className="composer-stash-preview">{!open ? entries[0]!.text.replace(/\s+/g, ' ').slice(0, 64) : ''}</span>
         <span className={'composer-stash-chev' + (open ? ' open' : '')} aria-hidden="true"><Icon name="chevron" size={11} /></span>
       </button>
@@ -311,11 +312,11 @@ export function PromptStashBar({ entries, open, onToggle, onRestore, onDelete }:
         <ul className="composer-stash-list">
           {entries.map(entry => (
             <li key={entry.id} className="composer-stash-row">
-              <button type="button" className="composer-stash-item" title="Restore draft into composer" onClick={() => onRestore(entry.id)}>
+              <button type="button" className="composer-stash-item" title={uiText("Restore draft into composer")} onClick={() => onRestore(entry.id)}>
                 <span className="composer-stash-text">{entry.text.replace(/\s+/g, ' ')}</span>
                 <small>{relativeAge(entry.at)}</small>
               </button>
-              <button type="button" className="icon-button" aria-label="Delete stashed draft" title="Delete" onClick={() => onDelete(entry.id)}>
+              <button type="button" className="icon-button" aria-label={uiText("Delete stashed draft")} title={uiText("Delete")} onClick={() => onDelete(entry.id)}>
                 <Icon name="close" size={11} />
               </button>
             </li>
@@ -367,17 +368,17 @@ export function TurnResourceCards({ resources, onPath, onReviewPath }: {
 }) {
   if (!resources.length) return null;
   return (
-    <div className="turn-resources" role="group" aria-label="Files changed in this reply">
+    <div className="turn-resources" role="group" aria-label={uiText("Files changed in this reply")}>
       {resources.map(res => {
         const name = res.path.split('/').at(-1) ?? res.path;
         const dir = res.path.includes('/') ? res.path.slice(0, res.path.lastIndexOf('/')) : '';
-        const tag = res.action === 'write' ? 'Written' : res.action === 'move' ? 'Moved' : 'Edited';
+        const tag = res.action === 'write' ? uiText("Written") : res.action === 'move' ? uiText("Moved") : uiText("Edited");
         return (
           <div key={res.path} className="turn-resource-wrap">
             <button
               type="button"
               className="turn-resource-card"
-              title={onPath ? `Open ${res.path} in Studio` : res.path}
+              title={onPath ? uiText("Open {0} in Studio", res.path) : res.path}
               onClick={() => onPath?.(res.path)}
             >
               <span className="turn-resource-icon" aria-hidden="true">
@@ -395,8 +396,8 @@ export function TurnResourceCards({ resources, onPath, onReviewPath }: {
               <button
                 type="button"
                 className="icon-button turn-resource-review"
-                aria-label={`Review ${name}`}
-                title={`Open ${name} & stick a review note`}
+                aria-label={uiText("Review {0}", name)}
+                title={uiText("Open {0} & stick a review note", name)}
                 onClick={() => onReviewPath(res.path)}
               >
                 <Icon name="sticky-plus" size={13} />
@@ -466,27 +467,27 @@ export function ConversationMoreMenu({ openId, hasTurns, hasWork, allWorkExpande
         className="icon-button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label="Conversation actions"
-        title="Conversation actions"
+        aria-label={uiText("Conversation actions")}
+        title={uiText("Conversation actions")}
         onClick={() => setOpen(v => !v)}
       >
         <Icon name="more-vertical" size={15} />
       </button>
       {open && (
-        <div className="conv-more-pop" role="menu" aria-label="Conversation actions">
+        <div className="conv-more-pop" role="menu" aria-label={uiText("Conversation actions")}>
           {openId && hasTurns && (
             <button type="button" role="menuitem" className="conv-more-item" onClick={() => { setOpen(false); onFind(); }}>
-              <Icon name="search" size={14} /><span>Find in conversation</span><kbd>⌘F</kbd>
+              <Icon name="search" size={14} /><span>{uiText("Find in conversation")}</span><kbd>⌘F</kbd>
             </button>
           )}
           {openId && hasWork && (
             <button type="button" role="menuitem" className="conv-more-item" onClick={() => { setOpen(false); onToggleAllWork(); }}>
-              <Icon name="layers" size={14} /><span>{allWorkExpanded ? 'Collapse all tool steps' : 'Expand all tool steps'}</span>
+              <Icon name="layers" size={14} /><span>{allWorkExpanded ? uiText("Collapse all tool steps") : uiText("Expand all tool steps")}</span>
             </button>
           )}
           {openId && onRename && (
             <button type="button" role="menuitem" className="conv-more-item" onClick={() => { setOpen(false); onRename(); }}>
-              <Icon name="pencil" size={14} /><span>Rename conversation</span>
+              <Icon name="pencil" size={14} /><span>{uiText("Rename conversation")}</span>
             </button>
           )}
           {openId && hasTurns && (
@@ -497,10 +498,10 @@ export function ConversationMoreMenu({ openId, hasTurns, hasWork, allWorkExpande
                 setCopiedNotice(true);
                 setTimeout(() => { setCopiedNotice(false); setOpen(false); }, 650);
               }}>
-                <Icon name={copiedNotice ? 'check' : 'copy'} size={14} /><span>{copiedNotice ? 'Copied Markdown' : 'Copy as Markdown'}</span>
+                <Icon name={copiedNotice ? 'check' : 'copy'} size={14} /><span>{copiedNotice ? uiText("Copied Markdown") : uiText("Copy as Markdown")}</span>
               </button>
               <button type="button" role="menuitem" className="conv-more-item" onClick={() => { setOpen(false); onExportMarkdown(); }}>
-                <Icon name="download" size={14} /><span>Export Markdown (.md)</span>
+                <Icon name="download" size={14} /><span>{uiText("Export Markdown (.md)")}</span>
               </button>
             </>
           )}
@@ -508,7 +509,7 @@ export function ConversationMoreMenu({ openId, hasTurns, hasWork, allWorkExpande
             <>
               <div className="conv-more-divider" role="separator" />
               <button type="button" role="menuitem" className="conv-more-item" onClick={() => { setOpen(false); onAll(); }}>
-                <Icon name="list" size={14} /><span>All conversations</span>
+                <Icon name="list" size={14} /><span>{uiText("All conversations")}</span>
               </button>
             </>
           )}
@@ -577,7 +578,7 @@ export function SelectionQuoteButton({ containerRef, agentName, onQuote }: {
       }}
     >
       <Icon name="quote" size={12} />
-      <span>Quote in reply</span>
+      <span>{uiText("Quote in reply")}</span>
     </button>,
     document.body,
   );

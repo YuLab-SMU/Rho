@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 // Code editor autocompletion and editing ergonomics (bracket matching, auto-closing brackets,
 // smart indentation, in-file symbols, project file paths, language vocabulary, and optional
 // read-only live kernel.complete). Never starts a kernel session and stays strictly IME-safe.
@@ -21,17 +22,17 @@ const MIN_AUTO_CHARS = 2;
 const MAX_OPTIONS = 80;
 
 const KIND_DETAIL: Record<string, string> = {
-  variable: 'value',
-  function: 'function',
-  property: 'part',
-  argument: 'argument',
-  keyword: 'keyword',
-  file: 'file',
-  package: 'package',
-  constant: 'constant',
-  class: 'class',
-  module: 'module',
-  local: 'in file',
+  get variable() { return uiText("value"); },
+  get function() { return uiText("function"); },
+  get property() { return uiText("part"); },
+  get argument() { return uiText("argument"); },
+  get keyword() { return uiText("keyword"); },
+  get file() { return uiText("File"); },
+  get package() { return uiText("package"); },
+  get constant() { return uiText("constant"); },
+  get class() { return uiText("class"); },
+  get module() { return uiText("module"); },
+  get local() { return uiText("in file"); },
 };
 
 const R_KEYWORDS = [
@@ -115,14 +116,14 @@ const PYTHON_MEMBER_HINTS = [
 ];
 
 const R_STATIC_COMPLETIONS: Completion[] = [
-  ...R_KEYWORDS.map(label => ({ label, type: 'keyword', detail: 'keyword', boost: 0 })),
-  ...R_FUNCTIONS.map(label => ({ label, type: 'function', detail: 'function', boost: 1 })),
-  ...R_PACKAGES.map(label => ({ label, type: 'namespace', detail: 'package', boost: 0 })),
+  ...R_KEYWORDS.map(label => ({ label, type: 'keyword', get detail() { return uiText("keyword"); }, boost: 0 })),
+  ...R_FUNCTIONS.map(label => ({ label, type: 'function', get detail() { return uiText("function"); }, boost: 1 })),
+  ...R_PACKAGES.map(label => ({ label, type: 'namespace', get detail() { return uiText("package"); }, boost: 0 })),
 ];
 
 const PYTHON_STATIC_COMPLETIONS: Completion[] = [
-  ...PYTHON_KEYWORDS.map(label => ({ label, type: 'keyword', detail: 'keyword', boost: 0 })),
-  ...PYTHON_BUILTINS.map(label => ({ label, type: 'function', detail: 'builtin', boost: 1 })),
+  ...PYTHON_KEYWORDS.map(label => ({ label, type: 'keyword', get detail() { return uiText("keyword"); }, boost: 0 })),
+  ...PYTHON_BUILTINS.map(label => ({ label, type: 'function', get detail() { return uiText("builtin"); }, boost: 1 })),
 ];
 
 function extractDocumentIdentifiers(docText: string, language: 'r' | 'python' | 'markdown' | null, excludeWord: string, cursorPos: number): string[] {
@@ -213,7 +214,7 @@ export function createEditorCompletionSource(options: EditorAutocompleteOptions)
       const files = options.projectFiles?.() ?? [];
       for (const f of files) {
         if (!merged.has(f.path)) {
-          merged.set(f.path, { label: f.path, type: 'file', detail: 'file', boost: 1 });
+          merged.set(f.path, { label: f.path, type: 'file', get detail() { return uiText("File"); }, boost: 1 });
         }
       }
       if (!merged.size) return null;
@@ -248,7 +249,7 @@ export function createEditorCompletionSource(options: EditorAutocompleteOptions)
         }
         if (op === '$' || op === '@') {
           for (const col of extractRMembHints(context.state.doc.toString(), obj)) {
-            if (!merged.has(col)) merged.set(col, { label: col, type: 'property', detail: 'part', boost: 2 });
+            if (!merged.has(col)) merged.set(col, { label: col, type: 'property', get detail() { return uiText("part"); }, boost: 2 });
           }
         } else if (op === '::' || op === ':::') {
           const pkgRe = new RegExp(`\\b${obj.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:::?([A-Za-z_.][A-Za-z0-9_.]*)`, 'g');
@@ -259,7 +260,7 @@ export function createEditorCompletionSource(options: EditorAutocompleteOptions)
           }
           if (obj === 'datasets') {
             for (const ds of R_BUILTIN_DATASETS) {
-              if (!merged.has(ds)) merged.set(ds, { label: ds, type: 'variable', detail: 'dataset', boost: 1 });
+              if (!merged.has(ds)) merged.set(ds, { label: ds, type: 'variable', get detail() { return uiText("dataset"); }, boost: 1 });
             }
           }
         }
@@ -283,7 +284,7 @@ export function createEditorCompletionSource(options: EditorAutocompleteOptions)
           }
         }
         for (const attr of extractPythonMemberHints(context.state.doc.toString(), obj)) {
-          if (!merged.has(attr)) merged.set(attr, { label: attr, type: 'property', detail: 'attr', boost: 1 });
+          if (!merged.has(attr)) merged.set(attr, { label: attr, type: 'property', get detail() { return uiText("attr"); }, boost: 1 });
         }
       }
       if (!merged.size) return null;
@@ -322,7 +323,7 @@ export function createEditorCompletionSource(options: EditorAutocompleteOptions)
     const docText = context.state.doc.toString();
     for (const ident of extractDocumentIdentifiers(docText, lang, word, context.pos)) {
       if (!merged.has(ident)) {
-        merged.set(ident, { label: ident, type: 'variable', detail: 'in file', boost: 2 });
+        merged.set(ident, { label: ident, type: 'variable', get detail() { return uiText("in file"); }, boost: 2 });
       }
     }
 

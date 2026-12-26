@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { BrowserApiError, type BrowserClient, type WorkspaceSnapshot } from '../src/browser.js';
 import { addInto } from '../src/shell-layout.js';
 import type { InstalledExtension } from '../src/extensions.js';
@@ -11,7 +12,7 @@ import { capturable } from './sources.js';
 // person has open, in the same saved layout either of them can arrange.
 export const defaultWorkspace = 'workspace';
 export const draftAgentWorkspace = '__new_agent_workspace__';
-const names: Record<string, string> = { workspace: 'Untitled workspace', 'agent-canvas': 'Agent canvas', 'observed-outputs': 'Observed outputs', 'external-results': 'External results' };
+const names: Record<string, string> = { get workspace() { return uiText("Untitled workspace"); }, get 'agent-canvas'() { return uiText("Agent canvas"); }, get 'observed-outputs'() { return uiText("Observed outputs"); }, get 'external-results'() { return uiText("External results"); } };
 const namesEvent = 'rho:names-changed';
 const workspaceNames = (projectId: string) => 'rho.workspace.names.v1:' + projectId;
 const conversationNames = (projectId: string) => 'rho.conversation.names.v1:' + projectId;
@@ -41,7 +42,7 @@ export function subscribeCustomNames(projectId: string | undefined, onChange: ()
   return () => { window.removeEventListener(namesEvent, onChange); window.removeEventListener('storage', peer); };
 }
 export function defaultCompositionName(id: string) {
-  return names[id] ?? (/^workspace-(\d+)$/.exec(id) ? 'Untitled workspace ' + id.slice('workspace-'.length) : id);
+  return names[id] ?? (/^workspace-(\d+)$/.exec(id) ? uiText("Untitled workspace ") + id.slice('workspace-'.length) : id);
 }
 export function hasCustomCompositionName(id: string, projectId?: string | null) {
   return !!(projectId && readNameMap(workspaceNames(projectId))[id]);
@@ -109,7 +110,7 @@ export async function viewFor(client: BrowserClient, snapshot: WorkspaceSnapshot
   // must bypass the local capture and preview paths to keep their write target.
   if (typeof target !== 'string' && 'server' in target) {
     const editor = component(snapshot, 'rho.editor');
-    if (!editor) throw new Error('Enable the Documents editor to open a server file.');
+    if (!editor) throw new Error(uiText("Enable the Documents editor to open a server file."));
     const doc = await client.call('document.open', { projectId: snapshot.project.id, ...target });
     const title = target.path.split('/').at(-1) + ' · ' + target.server.placeId;
     return { side: 'code', node: { id: 'doc-' + doc.id.slice(0, 12), kind: 'view', component: editor.id, version: editor.version, props: { title }, bindings: { document: { kind: 'live-document', documentId: doc.id } } } };
@@ -226,7 +227,7 @@ export interface FilePlacement { compositionId: string; viewId: string; existing
 // wins the version check. Never replace someone's arrangement on a stale retry.
 export async function openReportPair(client: BrowserClient, snapshot: WorkspaceSnapshot, compositionId: string, report: string, source: string) {
   const left = await viewFor(client, snapshot, report), right = await viewFor(client, snapshot, source);
-  if (!left || !right || left.node.id === right.node.id) throw new Error('Open each file separately to inspect it.');
+  if (!left || !right || left.node.id === right.node.id) throw new Error(uiText("Open each file separately to inspect it."));
   const nodes: Node[] = [
     { kind: 'group', id: 'pair', children: ['report', 'source'], presentation: { mode: 'split', axis: 'horizontal', weights: [1, 1] } },
     { kind: 'group', id: 'report', children: [left.node.id] },
@@ -271,7 +272,7 @@ export function openExtensionInWorkspace(client: BrowserClient, snapshot: Worksp
   const key = snapshot.project.id + '/' + compositionId + '/extension/' + plugin.id + '/' + entryId;
   const run = (queues.get(key) ?? Promise.resolve()).catch(() => undefined).then(async () => {
     const entry = plugin.manifest.views.find(view => view.id === entryId);
-    if (!entry) throw new Error('The plugin view entry is no longer installed.');
+    if (!entry) throw new Error(uiText("The plugin view entry is no longer installed."));
     const node = runtimeExtensionView({ pluginId: plugin.id, expectedDigest: plugin.digest, entryId, title: entry.title }, `extension-${plugin.id}-${entryId}`) as unknown as Node;
     for (let attempt = 0; ; attempt++) {
       const current = await client.call('composition.read', { projectId: snapshot.project.id, compositionId }).catch(error => {

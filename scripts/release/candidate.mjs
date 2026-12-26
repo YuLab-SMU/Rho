@@ -52,16 +52,22 @@ export function candidate(dir, cores, version, pin) {
     assert.equal(pkg.optionalDependencies[item.package], item.version);
     binaries[platform] = join(cores, 'rho-workspace-core-' + platform + '-' + version + '.tgz');
   }
-  const core = binaries['darwin-arm64'];
-  assert.equal(sri(core), composition.core.artifacts['darwin-arm64'].integrity, 'Core archive integrity');
-  return { composition, artifact, tarball, binaries, core, selection: { ...artifact, name, version } };
+  return { composition, artifact, tarball, binaries, selection: { ...artifact, name, version } };
 }
 
-export function pinned(dir, version) {
+export function coreFor(rho, platform) {
+  const file = rho.binaries[platform];
+  assert.ok(file && platforms.includes(platform), 'Unknown Core target');
+  assert.equal(sri(file), rho.composition.core.artifacts[platform].integrity, 'Core archive integrity');
+  return file;
+}
+
+export function pinned(dir, version, targets) {
   const lock = read(join(root, 'desktop/package-lock.json')).packages;
   assert.equal(read(join(root, 'desktop/package.json')).devDependencies[name], version);
   const result = candidate(dir, dir, version, lock['node_modules/' + name]);
-  assert.equal(sri(result.core), lock['node_modules/@rho-workspace/core-darwin-arm64'].integrity);
+  for (const platform of targets)
+    assert.equal(sri(coreFor(result, platform)), lock['node_modules/@rho-workspace/core-' + platform].integrity);
   return result;
 }
 

@@ -6,15 +6,21 @@ import { parseArgs } from 'node:util';
 import { root, current, lanes, version } from './versions.mjs';
 import { inspect, verify, advance, publishLocal } from './store.mjs';
 import { git, candidate, pinned, stageRho } from './candidate.mjs';
+import { host, target } from '../../desktop/platform.cjs';
 
 const { values, positionals } = parseArgs({ allowPositionals: true,
-  options: Object.fromEntries(['store', 'pack', 'rho', 'archives'].map(key => [key, { type: 'string' }])) });
+  options: Object.fromEntries(['store', 'pack', 'rho', 'archives', 'targets', 'runtime'].map(key => [key, { type: 'string' }])) });
 const [mode] = positionals;
 assert.equal(positionals.length, 1, 'Select rho, desktop, both or verify');
 const store = resolve(values.store ?? join(root, 'work/local-releases'));
+const targets = ['both', 'desktop'].includes(mode) ? (values.targets ?? host).split(',') : [];
+for (const platform of targets) target(platform);
+if (!targets.length) assert.ok(!values.targets && !values.runtime, 'Desktop options require a desktop batch');
+assert.equal(targets.includes('win32-x64'), !!values.runtime, 'Supply --runtime only for a Windows target');
+const runtime = values.runtime && resolve(values.runtime);
 
 function existing(state, selected) {
-  if (values.archives) return pinned(resolve(values.archives), selected);
+  if (values.archives) return pinned(resolve(values.archives), selected, targets);
   for (const id of state.history) {
     const { dir, release } = inspect(store, id);
     if (release.mode !== 'desktop' && release.versions.rho === selected) {
@@ -45,14 +51,19 @@ async function rehearse() {
   fs.mkdirSync(lock);
   try {
     const state = verify(store);
-    advance(state, mode, versions, 'pending');
+    advance(state, mode, versions, 'pending', targets);
     const staging = join(lock, 'release');
     fs.mkdirSync(staging);
     const rho = mode === 'desktop' ? existing(state, versions.rho) : stageRho(resolve(values.pack), staging, versions.rho);
     const release = { mode, versions, commit, rho: rho.selection };
     if (mode !== 'rho') {
       const { stageDesktop } = await import('../../desktop/release.mjs');
-      release.desktop = await stageDesktop(lock, staging, versions.desktop, rho);
+      release.desktops = {};
+      for (const platform of targets) {
+        const work = join(lock, platform);
+        fs.mkdirSync(work);
+        release.desktops[platform] = await stageDesktop(work, staging, versions.desktop, rho, platform, runtime);
+      }
     }
     clean();
     return publishLocal(store, state, staging, release);

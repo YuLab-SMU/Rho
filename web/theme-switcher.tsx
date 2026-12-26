@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n/index.js';
 import { themeModes, themePresets, useTheme } from './theme.js';
 
 /**
@@ -6,27 +7,28 @@ import { themeModes, themePresets, useTheme } from './theme.js';
  * takes effect immediately without closing the menu so themes can be compared in place.
  */
 export function ThemeSwitcher() {
+  const { t } = useLanguage();
   const { mode, preset, resolvedScheme, setMode, setPreset } = useTheme();
   return (
-    <div className="theme-panel" role="group" aria-label="Appearance">
-      <div className="theme-mode-seg" role="group" aria-label="Color mode">
+    <div className="theme-panel" role="group" aria-label={t.appearance}>
+      <div className="theme-mode-seg" role="group" aria-label={t.colorMode}>
         {themeModes.map(entry => {
-          const active = mode === entry.id;
+          const active = mode === entry;
           return (
             <button
-              key={entry.id}
+              key={entry}
               type="button"
               className={'theme-mode-btn' + (active ? ' active' : '')}
               aria-pressed={active}
-              onClick={() => setMode(entry.id)}
+              onClick={() => setMode(entry)}
             >
               {active && <span className="theme-mode-pill" aria-hidden="true" />}
-              <span className="theme-mode-label">{entry.label}</span>
+              <span className="theme-mode-label">{t[entry]}</span>
             </button>
           );
         })}
       </div>
-      <div className="theme-preset-grid" role="group" aria-label="Theme palette">
+      <div className="theme-preset-grid" role="group" aria-label={t.themePalette}>
         {themePresets.map(item => {
           const active = preset === item.id;
           const swatch = item.swatch[resolvedScheme];
@@ -34,7 +36,7 @@ export function ThemeSwitcher() {
             <button
               key={item.id}
               type="button"
-              title={`${item.label} — ${item.tagline}`}
+              title={`${t[item.id]} — ${t[`${item.id}Hint`]}`}
               className={'theme-preset-btn' + (active ? ' active' : '')}
               aria-pressed={active}
               onClick={() => setPreset(item.id)}
@@ -45,7 +47,7 @@ export function ThemeSwitcher() {
                   <span className="theme-swatch-dot" style={{ background: swatch.accent }} />
                 </span>
               </span>
-              <span className="theme-preset-name">{item.label}</span>
+              <span className="theme-preset-name">{t[item.id]}</span>
             </button>
           );
         })}

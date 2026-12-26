@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { refreshKey } from '../src/observation.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
@@ -11,7 +12,7 @@ import { agentDisplayName } from './brand-marks.js';
 export const terminalReadLimits = { pageCommands: 200, pages: 5, readMs: 1000 };
 
 // Who typed in a terminal, by name.
-export const terminalName = (snapshot: WorkspaceSnapshot) => (principal: string) => principal === personPrincipal ? 'You' : agentDisplayName(snapshot.agents?.find(a => a.principal === principal)?.label ?? 'An Agent');
+export const terminalName = (snapshot: WorkspaceSnapshot) => (principal: string) => principal === personPrincipal ? uiText("You") : agentDisplayName(snapshot.agents?.find(a => a.principal === principal)?.label ?? uiText("An Agent"));
 
 // The Graph's turns with the commands typed in the project's terminals among them (terminal-work.ts).
 export function useTerminalTurns(client: BrowserClient, snapshot: WorkspaceSnapshot, turns: GraphTurn[]): GraphTurn[] {

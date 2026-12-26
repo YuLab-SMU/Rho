@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useMemo, useState, type MutableRefObject } from 'react';
 import { type BrowserClient, type BrowserConnection, type ProjectSummary, type WorkspaceSnapshot, BrowserApiError } from '../src/browser.js';
 import { type RunningSessionNow, buildStudioAgents, collectLiveSubLoci, resolveWorkspacePresences } from '../src/studio-agents.js';
@@ -110,7 +111,7 @@ export function useStudioCollab({
       agentInfo: (principal: string) => {
         if (!principal.startsWith('agent:')) {
           const isMe = !connection.principalId || principal === connection.principalId || principal === 'browser:local';
-          return { name: isMe ? 'You' : principal, markName: isMe ? 'You' : principal, isAgent: false };
+          return { name: isMe ? uiText("You") : principal, markName: isMe ? uiText("You") : principal, isAgent: false };
         }
         const hit = byPrincipal.get(principal);
         if (hit) return { ...hit, isAgent: true };
@@ -120,7 +121,7 @@ export function useStudioCollab({
       noteNotice: (projectId, message) => setNotice(message, projectId),
       handoffNote: async (thread, targetConversationId) => {
         const pid = activeSnapshot?.project.id;
-        if (!pid || !client) throw new Error('Open the project to ask an Agent.');
+        if (!pid || !client) throw new Error(uiText("Open the project to ask an Agent."));
         const inRhoConv = targetConversationId
           ?? (panelConversation && !panelConversation.startsWith('ext:') ? panelConversation : null)
           ?? (activeSnapshot.conversations ?? []).find(c => !c.trashedAt)?.conversationId
@@ -144,7 +145,7 @@ export function useStudioCollab({
             await client.call('conversation.send', { projectId: pid, conversationId: inRhoConv, changeId: 'note-' + actionId, text: prompt });
           } catch (error) {
             if (error instanceof BrowserApiError) throw error;
-            throw new Error('Delivery unconfirmed. Check the conversation before sending again.');
+            throw new Error(uiText("Delivery unconfirmed. Check the conversation before sending again."));
           }
           if (currentProjectRef.current?.id === pid) {
             setSelectedConversation(inRhoConv);
@@ -154,7 +155,7 @@ export function useStudioCollab({
           return { mode: 'dispatched', version: updated.version };
         }
         try { await navigator.clipboard.writeText(prompt); }
-        catch { throw new Error('Could not copy the prompt. Allow clipboard access or share the note manually.'); }
+        catch { throw new Error(uiText("Could not copy the prompt. Allow clipboard access or share the note manually.")); }
         return { mode: 'copied', version: updated.version };
       },
       openPath: path => showPath(path),

@@ -77,9 +77,9 @@ export function pluginEntries(catalog: CapabilityCatalog, pluginId: string) {
 // The same match drives filtering, the explanation on the card and the preview.
 // Search names and descriptions people can actually find in the plugin, avoiding
 // accidental matches on schema keys, examples' digests or serialized JSON syntax.
-export function pluginMatch(catalog: CapabilityCatalog, plugin: CapabilityPlugin, query: string) {
+export function pluginMatch(catalog: CapabilityCatalog, plugin: CapabilityPlugin, query: string, translate?: (source: string) => string) {
   const term = query.trim().toLowerCase();
-  const matches = (text?: string) => !!text && text.toLowerCase().includes(term);
+  const matches = (text?: string) => !!text && (text.toLowerCase().includes(term) || !!translate?.(text).toLowerCase().includes(term));
   const p = pluginPresentation(plugin);
   if (!term || matches(p.displayName) || matches(p.tagline)) return { kind: 'Plugin', label: p.displayName };
   const entries = pluginEntries(catalog, plugin.id);

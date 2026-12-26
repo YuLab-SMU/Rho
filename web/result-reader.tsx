@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { ReviewDialog } from './review-dialog.js';
@@ -12,7 +13,7 @@ export function Reader({ selected, snapshot, client, ask, close, onSelect }: Rea
 }) {
   const entry = snapshot.resources.find(item =>
     item.id === selected.id && item.version === selected.version);
-  const path = entry ? reviewPath(entry) : 'Captured result';
+  const path = entry ? reviewPath(entry) : uiText("Captured result");
   const choices = onSelect && entry ? observations(snapshot.resources).get(path) ?? [] : [];
   const [disk, setDisk] = useState<Ref | null>(null);
   const [checking, setChecking] = useState(false);
@@ -35,19 +36,19 @@ export function Reader({ selected, snapshot, client, ask, close, onSelect }: Rea
       setCheckedAt(new Date().toLocaleTimeString('en'));
       setDisk(fileRef(copy));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not read this file.');
+      setError(e instanceof Error ? e.message : uiText("Could not read this file."));
     } finally {
       setChecking(false);
     }
   }
   return (
-    <ReviewDialog label="Captured result" onClose={close}>
+    <ReviewDialog label={uiText("Captured result")} onClose={close}>
       <div className="reader-head">
         <h2>{path}</h2>
-        <button onClick={close} aria-label="Close captured result"><Icon name="close" /></button>
+        <button onClick={close} aria-label={uiText("Close captured result")}><Icon name="close" /></button>
       </div>
       {onSelect && choices.length > 1 && choices.some(item => item.id === selected.id) && !showDisk &&
-        <label className="reader-versions">Recorded version
+        <label className="reader-versions">{uiText("Recorded version")}
           <select disabled={checking} value={selected.id} onChange={event => {
             const next = choices.find(item => item.id === event.target.value);
             if (!next) return;
@@ -62,23 +63,23 @@ export function Reader({ selected, snapshot, client, ask, close, onSelect }: Rea
         </label>}
       {canCheck && <div className="disk-check">
         <button disabled={checking} onClick={() => void check()}>
-          {checking ? 'Checking…' : 'Check against disk'}
+          {checking ? uiText("Checking…") : uiText("Check against disk")}
         </button>
-        {error ? <span role="alert">Check incomplete. {error}</span> :
+        {error ? <span role="alert">{uiText("Check incomplete.")} {error}</span> :
           disk ? <span role="status">
             {disk.version === selected.version
-              ? 'File matched this version at ' + checkedAt + '.'
-              : <>Files differed at {checkedAt}. <button onClick={() => setShowDisk(!showDisk)}>
-                {showDisk ? 'View recorded copy' : 'View disk copy'}
+              ? (uiText("File matched this version at") + " ") + checkedAt + '.'
+              : <>{uiText("Files differed at")} {checkedAt}. <button onClick={() => setShowDisk(!showDisk)}>
+                {showDisk ? uiText("View recorded copy") : uiText("View disk copy")}
               </button></>}
-          </span> : <span>Checking keeps a copy of the file on disk.</span>}
+          </span> : <span>{uiText("Checking keeps a copy of the file on disk.")}</span>}
       </div>}
       <Snapshot key={visible.id + visible.version} client={client}
         projectId={snapshot.project.id} resource={visible} path={path} />
       {ask && entry && <button className="reader-ask" disabled={checking} onClick={() => {
         ask(visible);
         close();
-      }}>Ask about this version</button>}
+      }}>{uiText("Ask about this version")}</button>}
     </ReviewDialog>
   );
 }

@@ -1,3 +1,4 @@
+import { uiLocale, uiText } from './i18n/messages.js';
 import { refreshKey, graphEvents } from '../src/observation.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
@@ -8,7 +9,7 @@ import { NoteBranches } from './note-branches.js';
 import './notes.css';
 
 export { notesTiming, useProjectNotes, type NotesSave, type ProjectNotes } from './use-project-notes.js';
-const clock = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clock = (ms: number) => new Date(ms).toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 
 import type { ServerClaimSummary } from './use-graph-projection.js';
 
@@ -46,7 +47,7 @@ export function NotesPanel({ notes, snapshot, client, principalId, section, onCl
           id: 'project-notes',
           component: reader.id,
           version: reader.version,
-          props: { title: 'Project notes', ...(staleClaims.length ? { staleClaims } : {}) },
+          props: { title: uiText("Project notes"), ...(staleClaims.length ? { staleClaims } : {}) },
           bindings: { document: { kind: 'live-document' as const, documentId: notes.documentId } },
         }
       : null,
@@ -66,28 +67,28 @@ export function NotesPanel({ notes, snapshot, client, principalId, section, onCl
   }, [section, notes.documentId]);
   const save = notes.save;
   const staleFileNames = [...new Set(staleClaims.flatMap(c => c.staleFiles.map(f => f.path.split('/').at(-1) || f.path)))];
-  return <aside className="notes-panel" aria-label="Project notes">
+  return <aside className="notes-panel" aria-label={uiText("Project notes")}>
     <header className="notes-head">
       <Icon name="document" size={15} />
-      <span className="notes-title"><strong>Project notes</strong>
+      <span className="notes-title"><strong>{uiText("Project notes")}</strong>
         <span className="notes-subtitle">
-          {save && <small className={'notes-save ' + save.state} role="status" title={save.note}>{save.state === 'saved' ? 'Saved ' + clock(save.at!) : save.state === 'saving' ? 'Saving…' : save.state === 'unsaved' ? 'Unsaved' : 'Not saved'}</small>}
+          {save && <small className={'notes-save ' + save.state} role="status" title={save.note}>{save.state === 'saved' ? (uiText("Saved") + " ") + clock(save.at!) : save.state === 'saving' ? uiText("Saving…") : save.state === 'unsaved' ? uiText("Unsaved") : uiText("Not saved")}</small>}
           {staleClaims.length > 0 && (
-            <span className="notes-stale-pill" role="status" title={staleFileNames.length ? `Underlying files changed: ${staleFileNames.join(', ')}` : 'Underlying result files changed'}>
-              {staleClaims.length} outdated
+            <span className="notes-stale-pill" role="status" title={staleFileNames.length ? uiText("Underlying files changed: {0}", staleFileNames.join(', ')) : uiText("Underlying result files changed")}>
+              {staleClaims.length} {uiText("outdated")}
             </span>
           )}
         </span>
       </span>
       <span ref={setHeader} className="notes-modes" />
-      <button className="icon-button" aria-label="Hide notes" title="Hide notes" onClick={onClose}><Icon name="close" size={15} /></button>
+      <button className="icon-button" aria-label={uiText("Hide notes")} title={uiText("Hide notes")} onClick={onClose}><Icon name="close" size={15} /></button>
     </header>
     <NoteBranches key={snapshot.project.id} snapshot={snapshot} client={client} />
     <div ref={body} className="notes-body">
       {notes.problem ? <p className="notes-note" role="alert">{notes.problem}</p>
-        : !view ? <p className="notes-note">Opening the notes…</p>
+        : !view ? <p className="notes-note">{uiText("Opening the notes…")}</p>
         : <>
-          {!notes.text.trim() && <p className="notes-note">Each session started in Rho keeps a section here: its question, data and method, key results and what is left to do. You can write here too.</p>}
+          {!notes.text.trim() && <p className="notes-note">{uiText("Each session started in Rho keeps a section here: its question, data and method, key results and what is left to do. You can write here too.")}</p>}
           <OwnerView active params={{ view, snapshot, client, principalId, compositionId: 'project-notes', compositionVersion: 0, contextTarget: null, headerTarget: header, renderAllowed: true, onAbout }} />
         </>}
     </div>

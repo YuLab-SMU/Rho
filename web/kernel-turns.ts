@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { refreshKey } from '../src/observation.js';
 import { useEffect, useMemo, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
@@ -25,7 +26,7 @@ export function useNotebookRecords(client: BrowserClient, snapshot: WorkspaceSna
     client.call('kernel.read', { projectId: snapshot.project.id, limit: notebookReadLimits.cells }).then(read => {
       if (live) setState({ cells: read.cells, omitted: read.omitted, loading: false, problem: '' });
     }, error => {
-      if (live) setState(previous => ({ ...previous, loading: false, problem: error instanceof Error ? error.message : 'The Notebook work could not be read.' }));
+      if (live) setState(previous => ({ ...previous, loading: false, problem: error instanceof Error ? error.message : uiText("The Notebook work could not be read.") }));
     });
     return () => { live = false; };
   }, [available, client, refreshKey(snapshot, 'kernel.changed'), snapshot.project.id, project]);

@@ -54,7 +54,7 @@ test('multiple external Agents deduplicate per Agent family, rank operating firs
     ['Antigravity', 'operating'],
     ['Claude Code', 'operating'],
     ['Codex', 'rejected'],
-    ['hermes-agent', 'waiting'],
+    ['Hermes Agent', 'waiting'],
   ]);
   const claude = summary.badgeAgents.find(a => a.key === 'claude-code');
   assert.equal(claude.windowCount, 2);

@@ -1,5 +1,7 @@
+import { uiText } from './i18n/messages.js';
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence } from 'motion/react';
+import * as motion from 'motion/react-m';
 import { agentLabel, effortSetting, modelSetting, ModelList, NotAsked, split, valueName, type AgentSettingsState, type Backend, type SettingOption, type SettingValue } from './agent-settings.js';
 import { ProviderMark } from './brand-marks.js';
 import { Icon } from './icons.js';
@@ -13,7 +15,7 @@ const menuSlide = directionalSlideVariants(26);
 // effort and what is switched on, and a short menu with a row per setting. A row opens its
 // list in place; a switch changes at once. The values and their names are the Agent's own.
 type View = { kind: 'root' } | { kind: 'agent' } | { kind: 'option'; id: string };
-const labelOf = (option: SettingOption) => option.category === 'thought_level' ? 'Effort' : option.category === 'model' ? 'Model' : option.name;
+const labelOf = (option: SettingOption) => option.category === 'thought_level' ? uiText("Effort") : option.category === 'model' ? uiText("Model") : option.name;
 const switchOf = (option: SettingOption) => option.type === 'boolean'
   || (option.values?.length === 2 && option.values.map(v => v.value.toLowerCase()).sort().join() === 'off,on');
 
@@ -58,7 +60,7 @@ export function SettingsMenu({ agent, options, values, allowDefault, disabled, d
   // Before the Agent reports its models, the chip says the Agent will use its own default; an
   // Agent that reported none chooses its own.
   const offersNone = !!options && !options.length;
-  const modelName = model ? split(shown(model)) : { name: offersNone ? 'Its own model' : 'Default model', group: '' };
+  const modelName = model ? split(shown(model)) : { name: offersNone ? uiText("Its own model") : uiText("Default model"), group: '' };
   const effortName = effort ? shown(effort) : '';
   const option = view.kind === 'option' ? (options ?? []).find(o => o.id === view.id) ?? null : null;
   // A setting that is only on or off, as a boolean or as a list of On and Off, is a switch.
@@ -77,7 +79,7 @@ export function SettingsMenu({ agent, options, values, allowDefault, disabled, d
       </button>;
   return <div ref={root} className="settings-menu composer-settings">
     <button ref={trigger} className="setting-chip" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} title={disabled ? disabledNote : describe}
-      aria-label={[describe, modelName.name, modelName.group, effortName && effortName + ' effort', ...on].filter(Boolean).join(', ')} onClick={() => show(!open)}>
+      aria-label={[describe, modelName.name, modelName.group, effortName && effortName + (" " + uiText("effort")), ...on].filter(Boolean).join(', ')} onClick={() => show(!open)}>
       <span className="setting-summary">
         {mark && <span className="summary-agent"><ProviderMark name={mark} size={13} /></span>}
         <span className="summary-model">{modelName.name}</span>{modelName.group && <span className="summary-group">{modelName.group}</span>}
@@ -119,10 +121,10 @@ export function SettingsMenu({ agent, options, values, allowDefault, disabled, d
                   {effort && row(effort)}
                   {rest.length > 0 && (model || effort) && <div className="menu-divider" role="separator" />}
                   {rest.map(row)}
-                </> : offersNone ? <div className="model-unknown"><p>{agent} offers no model or setting to choose here; it uses its own.</p></div>
+                </> : offersNone ? <div className="model-unknown"><p>{agent} {uiText("offers no model or setting to choose here; it uses its own.")}</p></div>
                   : <NotAsked agent={agent} checking={checking} checkProblem={checkProblem} onCheck={onCheck} />}
               </> : <>
-                <div className="menu-head"><button data-item className="menu-back" aria-label="Back" title="Back" onClick={back}><Icon name="back" size={14} /></button><span>{view.kind === 'agent' ? 'Agent' : option ? labelOf(option) : ''}</span></div>
+                <div className="menu-head"><button data-item className="menu-back" aria-label={uiText("Back")} title={uiText("Back")} onClick={back}><Icon name="back" size={14} /></button><span>{view.kind === 'agent' ? 'Agent' : option ? labelOf(option) : ''}</span></div>
                 {view.kind === 'agent' && agents ? <div className="menu-choices" role="radiogroup" aria-label="Agent">{agents.offered.map(which => <button key={which} data-item role="radio" aria-checked={which === agents.current} className="menu-choice"
                   onClick={() => { if (which !== agents.current) agents.choose(which); back(); }}>
                   <ProviderMark name={agents.name?.(which) ?? agentLabel(which)} size={14} /><span className="menu-choice-text">{agents.name?.(which) ?? agentLabel(which)}</span>{which === agents.current && <Icon name="check" size={14} />}
@@ -131,7 +133,7 @@ export function SettingsMenu({ agent, options, values, allowDefault, disabled, d
                     onChoose={value => pick(model, value)} onEscape={back} />
                   : option ? <div className="menu-choices" role="radiogroup" aria-label={labelOf(option)}>
                     {allowDefault && <button data-item role="radio" aria-checked={chosen(option) === null} className="menu-choice" onClick={() => pick(option, null)}>
-                      <span className="menu-choice-text">Not chosen<small>{agent} uses {valueName(option, option.current)}</small></span>{chosen(option) === null && <Icon name="check" size={14} />}
+                      <span className="menu-choice-text">{uiText("Not chosen")}<small>{agent} {uiText("uses")} {valueName(option, option.current)}</small></span>{chosen(option) === null && <Icon name="check" size={14} />}
                     </button>}
                     {(option.values ?? []).map(v => {
                       const selected = (chosen(option) ?? (allowDefault ? null : option.current)) === v.value;
@@ -158,7 +160,7 @@ export function ComposerSettings({ state }: { state: AgentSettingsState }) {
   if (!offered.includes(backend)) offered.unshift(backend);
   return <SettingsMenu agent={agent} options={state.offered(backend)?.options ?? null} values={state.choices(backend)} allowDefault
     agents={{ current: backend, choose: which => void state.chooseAgent(which), offered, name: state.name }} checking={state.checking.has(backend)} checkProblem={state.checkProblem[backend]}
-    onCheck={() => void state.check(backend)} onChoose={(id, value) => void state.choose(backend, id, value)} describe="Settings for a new conversation" />;
+    onCheck={() => void state.check(backend)} onChoose={(id, value) => void state.choose(backend, id, value)} describe={uiText("Settings for a new conversation")} />;
 }
 
 // For an open conversation: its own settings, changed between messages.
@@ -166,6 +168,6 @@ export function OpenSettings({ options, values, agent, disabled, onChoose, check
   options: SettingOption[] | null; values: Record<string, SettingValue>; agent: string; disabled: boolean;
   onChoose: (id: string, value: SettingValue) => void; checking?: boolean; checkProblem?: string; onCheck?: () => void;
 }) {
-  return <SettingsMenu agent={agent} options={options} values={values} allowDefault={false} showMark disabled={disabled} disabledNote="Change after this message"
-    checking={checking} checkProblem={checkProblem} onCheck={onCheck} onChoose={(id, value) => value !== null && onChoose(id, value)} describe="Settings for the next message" />;
+  return <SettingsMenu agent={agent} options={options} values={values} allowDefault={false} showMark disabled={disabled} disabledNote={uiText("Change after this message")}
+    checking={checking} checkProblem={checkProblem} onCheck={onCheck} onChoose={(id, value) => value !== null && onChoose(id, value)} describe={uiText("Settings for the next message")} />;
 }

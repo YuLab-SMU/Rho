@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import fs from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import test from 'node:test';
 import { retainedRuntime } from '../runtime.cjs';
 import { macZip, desktopUpdates, canReplace } from '../updates.cjs';
@@ -22,7 +23,7 @@ test('the Mac feed selects one stable relative archive with its SHA-512', () => 
 test('an old in-bundle service or an unknown lock owner defers installation', async () => {
   const resources = '/Applications/Rho.app/Contents/Resources';
   const running = process => ({ running: true, pid: 42, lock: { pid: 42, process } });
-  const check = status => canReplace(async () => ({ status, others: [] }), resources);
+  const check = status => canReplace(async () => ({ status, others: [] }), resources, 'darwin-arm64');
   assert.ok(await check({ running: false }));
   assert.ok(await check(running('/opt/local/node')));
   assert.ok(!await check({ running: true }));
@@ -32,27 +33,30 @@ test('an old in-bundle service or an unknown lock owner defers installation', as
   assert.ok(!await canReplace(async (...args) => {
     calls.push(args);
     return args.length > 1 ? { status: legacy } : { status: { running: false }, others: [{ state: 'another' }] };
-  }, resources));
+  }, resources, 'darwin-arm64'));
   assert.deepEqual(calls, [['--status'], ['--status', '--state-dir', 'another']]);
 });
 
 test('separate runtime copies keep earlier service files and refuse damage', t => {
-  const home = fs.mkdtempSync('/tmp/rho-runtime-');
+  const home = fs.mkdtempSync(join(tmpdir(), 'rho-runtime-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const source = join(home, 'service');
   fs.mkdirSync(source);
   fs.writeFileSync(join(source, 'cli'), 'old');
-  fs.symlinkSync('cli', join(source, 'rho'));
+  if (process.platform !== 'win32') fs.symlinkSync('cli', join(source, 'rho'));
   const first = retainedRuntime(home, home);
   assert.equal(first, retainedRuntime(home, home));
   fs.writeFileSync(join(source, 'cli'), 'new');
   const second = retainedRuntime(home, home);
   assert.notEqual(first, second);
-  assert.equal(fs.readFileSync(join(first, 'service/rho'), 'utf8'), 'old');
+  assert.equal(fs.readFileSync(join(first, process.platform === 'win32' ? 'service/cli' : 'service/rho'), 'utf8'), 'old');
+  assert.throws(() => retainedRuntime(home, home, 'changed'), /differs/);
   fs.writeFileSync(join(second, 'service/cli'), 'damaged');
   assert.throws(() => retainedRuntime(home, home));
-  fs.symlinkSync('../outside', join(source, 'broken'));
-  assert.throws(() => retainedRuntime(home, home));
+  if (process.platform !== 'win32') {
+    fs.symlinkSync('../outside', join(source, 'broken'));
+    assert.throws(() => retainedRuntime(home, home));
+  }
 });
 
 test('wait for macOS verification and user choice before an explicit relaunch', async t => {
@@ -61,7 +65,7 @@ test('wait for macOS verification and user choice before an explicit relaunch', 
   updater.checkForUpdates = async () => { checks++; return { isUpdateAvailable: true, updateInfo: offer }; };
   updater.downloadUpdate = async () => { updater.emit('update-downloaded'); };
   updater.quitAndInstall = () => installs++;
-  const stop = desktopUpdates({ updater, native, canStage: async () => !defer,
+  const stop = desktopUpdates({ updater, native, platform: 'darwin-arm64', canStage: async () => !defer,
     render: next => { menu = next; }, confirmRestart: async () => accept });
   t.after(stop);
   assert.equal(updater.autoInstallOnAppQuit, true);

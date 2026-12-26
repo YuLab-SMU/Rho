@@ -11,16 +11,12 @@ export interface ThemePreference {
 
 export interface ThemePresetMeta {
   id: ThemePreset;
-  label: string;
-  tagline: string;
   swatch: Record<ResolvedScheme, { chrome: string; surface: string; accent: string; ink: string }>;
 }
 
 export const themePresets: readonly ThemePresetMeta[] = [
   {
     id: 'ink',
-    label: 'Ink',
-    tagline: 'Cool neutrals & iris',
     swatch: {
       light: { chrome: '#f5f6f9', surface: '#ffffff', accent: '#5046c8', ink: '#20212b' },
       dark: { chrome: '#141419', surface: '#1b1c22', accent: '#aba6ff', ink: '#eeeef4' },
@@ -28,8 +24,6 @@ export const themePresets: readonly ThemePresetMeta[] = [
   },
   {
     id: 'sage',
-    label: 'Sage',
-    tagline: 'Botanical studio green',
     swatch: {
       light: { chrome: '#eff2f0', surface: '#ffffff', accent: '#1e6b52', ink: '#202927' },
       dark: { chrome: '#0d1311', surface: '#17211d', accent: '#34a87e', ink: '#e5efe9' },
@@ -37,8 +31,6 @@ export const themePresets: readonly ThemePresetMeta[] = [
   },
   {
     id: 'warm-paper',
-    label: 'Warm Paper',
-    tagline: 'Parchment & warm umber',
     swatch: {
       light: { chrome: '#f1ece3', surface: '#fffdf9', accent: '#9c4f24', ink: '#2a231c' },
       dark: { chrome: '#14110e', surface: '#221d18', accent: '#db8650', ink: '#f0e8dc' },
@@ -46,8 +38,6 @@ export const themePresets: readonly ThemePresetMeta[] = [
   },
   {
     id: 'graphite',
-    label: 'Graphite',
-    tagline: 'Neutral slate & cobalt',
     swatch: {
       light: { chrome: '#eceff4', surface: '#ffffff', accent: '#2558b8', ink: '#1b222c' },
       dark: { chrome: '#101319', surface: '#1b202b', accent: '#5e97f6', ink: '#e6ebf4' },
@@ -55,8 +45,6 @@ export const themePresets: readonly ThemePresetMeta[] = [
   },
   {
     id: 'obsidian',
-    label: 'Obsidian',
-    tagline: 'High-contrast ink & indigo',
     swatch: {
       light: { chrome: '#ededf0', surface: '#ffffff', accent: '#4f46e5', ink: '#16161c' },
       dark: { chrome: '#090a0e', surface: '#141720', accent: '#818cf8', ink: '#f1f3f8' },
@@ -64,11 +52,7 @@ export const themePresets: readonly ThemePresetMeta[] = [
   },
 ] as const;
 
-export const themeModes: ReadonlyArray<{ id: ThemeMode; label: string }> = [
-  { id: 'system', label: 'System' },
-  { id: 'light', label: 'Light' },
-  { id: 'dark', label: 'Dark' },
-];
+export const themeModes: readonly ThemeMode[] = ['system', 'light', 'dark'];
 
 export const themeStorageKey = 'rho.theme.v1';
 export const themeChangeEvent = 'rho-theme-change';
@@ -90,7 +74,6 @@ export function resolveScheme(mode: ThemeMode): ResolvedScheme {
 }
 
 export function readThemePreference(): ThemePreference {
-  if (typeof localStorage === 'undefined') return { mode: 'system', preset: 'ink' };
   try {
     const raw = localStorage.getItem(themeStorageKey);
     if (!raw) return { mode: 'system', preset: 'ink' };
@@ -104,7 +87,6 @@ export function readThemePreference(): ThemePreference {
 }
 
 function writeThemePreference(pref: ThemePreference) {
-  if (typeof localStorage === 'undefined') return;
   try {
     localStorage.setItem(themeStorageKey, JSON.stringify(pref));
   } catch {

@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/messages.js';
 import { useEffect, useId, useMemo, useState } from 'react';
 import type { BrowserClient, ViewDescription, WorkspaceSnapshot } from '../../src/browser.js';
 import { executionWord } from '../../src/execution-facts.js';
@@ -21,10 +22,10 @@ const pinned = (value: Value): boolean => typeof value === 'string' ? /^[a-f0-9]
 function referenceName(value: Value, snapshot: WorkspaceSnapshot): string | null {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
   const v = value as Record<string, any>;
-  if (typeof v.path === 'string') return v.kind === 'disk' ? `${v.path} · the saved file the Agent proposed` : v.path;
-  if (typeof v.documentId === 'string') { const doc = snapshot.documents.find(d => d.id === v.documentId); return doc ? `${doc.path} · version ${v.version}` : 'A document that is not open in this project'; }
+  if (typeof v.path === 'string') return v.kind === 'disk' ? uiText("{0} · the saved file the Agent proposed", v.path) : v.path;
+  if (typeof v.documentId === 'string') { const doc = snapshot.documents.find(d => d.id === v.documentId); return doc ? uiText("{0} · version {1}", doc.path, v.version) : uiText("A document that is not open in this project"); }
   const ref = v.resource ?? v;
-  if (typeof ref.id === 'string') { const r = snapshot.resources.find(x => x.id === ref.id && x.version === ref.version); return r ? `${r.path} · the version the Agent proposed` : 'A file version that is not registered here'; }
+  if (typeof ref.id === 'string') { const r = snapshot.resources.find(x => x.id === ref.id && x.version === ref.version); return r ? uiText("{0} · the version the Agent proposed", r.path) : uiText("A file version that is not registered here"); }
   return null;
 }
 // A field is drawn as a control when its schema and its value say plainly what it is;
@@ -74,7 +75,7 @@ export function ActionForm({ view, snapshot, client, live }: { view: ViewDescrip
       // A refusal names its kind. A reply that never arrived does not, and the run may exist:
       // the project's runs say whether it does, and sending the same operationId again is safe.
       const refused = (error as { error?: { kind?: string; message?: string } })?.error;
-      if (refused?.kind) setRefusal(refused.message ?? 'The owner did not accept this run.');
+      if (refused?.kind) setRefusal(refused.message ?? uiText("The owner did not accept this run."));
       else setLost(true);
     }
     finally { setSubmitting(false); live.readRuns(); }
@@ -82,14 +83,14 @@ export function ActionForm({ view, snapshot, client, live }: { view: ViewDescrip
   const at = (path: string) => (problems ?? []).filter(p => p.path === path || p.path.startsWith(path + '/') || p.path.startsWith(path + '.'));
   const problemPath = (key: string) => '/input/' + key;
   if (!action) return <section className="shell-action" data-owner-body="" aria-label={props.title ?? props.action}>
-    <h2>{props.title ?? props.action}</h2><p role="status">{props.action} {props.actionVersion} is not registered in this project.</p>
+    <h2>{props.title ?? props.action}</h2><p role="status">{props.action} {props.actionVersion} {uiText("is not registered in this project.")}</p>
   </section>;
   return <section className="shell-action" data-owner-body="" data-rho-action-form={props.operationId} aria-label={props.title ?? props.action}>
     <h2>{props.title ?? action.presentation?.displayName ?? props.action}</h2>
-    <p className="shell-action-identity"><code>{props.operationId}</code> · {action.presentation?.displayName ?? props.action} {props.actionVersion}{props.repairOf ? <> · repairs <code>{props.repairOf}</code></> : null}</p>
+    <p className="shell-action-identity"><code>{props.operationId}</code> · {action.presentation?.displayName ?? props.action} {props.actionVersion}{props.repairOf ? <> {uiText("· repairs")} <code>{props.repairOf}</code></> : null}</p>
     {run ? <p role="status" data-rho-submitted={props.operationId}>
-      Submitted · <span className={'shell-state ' + run.execution}>{executionWord(run.execution)}</span>{' '}
-      <button className="shell-link" onClick={() => { const o = runObject(live, run.operationId); if (o) live.act({ kind: 'open', target: o }); }}>Open run</button>
+      {uiText("Submitted ·")} <span className={'shell-state ' + run.execution}>{executionWord(run.execution)}</span>{' '}
+      <button className="shell-link" onClick={() => { const o = runObject(live, run.operationId); if (o) live.act({ kind: 'open', target: o }); }}>{uiText("Open run")}</button>
     </p> : <form onSubmit={event => { event.preventDefault(); if (!blocked && !submitting) void submit(); }}>
       {Object.entries(schema.properties ?? {}).filter(([key]) => key in input || schema.required?.includes(key)).map(([key, field]) =>
         <Field key={key} name={key} path={problemPath(key)} schema={field} value={input[key]} snapshot={snapshot} problems={at(problemPath(key))}
@@ -97,10 +98,10 @@ export function ActionForm({ view, snapshot, client, live }: { view: ViewDescrip
           onUnparsed={(path, text) => setUnparsed(previous => { const next = { ...previous }; if (text === null) delete next[path]; else next[path] = text; return next; })} />)}
       {problems && at('/input').filter(p => !Object.keys(schema.properties ?? {}).some(key => p.path.startsWith(problemPath(key)))).map((p, i) => <p key={i} role="alert" className="shell-field-problem">{p.message}{p.fix ? ' · ' + p.fix : ''}</p>)}
       {refusal && <p role="alert" className="shell-field-problem">{refusal}</p>}
-      {lost && <p role="status" data-rho-lost={props.operationId}>The reply did not arrive, and the project's runs do not show {props.operationId} yet. Sending it again cannot start a second run.</p>}
+      {lost && <p role="status" data-rho-lost={props.operationId}>{uiText("The reply did not arrive, and the project's runs do not show")} {props.operationId} {uiText("yet. Sending it again cannot start a second run.")}</p>}
       <div className="shell-action-submit">
-        <button type="submit" disabled={blocked || submitting || !allowed('action.submit')}>{submitting ? 'Submitting…' : lost ? 'Send again' : 'Run'}</button>
-        {checking ? <span role="status">Checking…</span> : problems?.length ? <span role="status">{problems.length} to fix</span> : null}
+        <button type="submit" disabled={blocked || submitting || !allowed('action.submit')}>{submitting ? uiText("Submitting…") : lost ? uiText("Send again") : uiText("Run")}</button>
+        {checking ? <span role="status">{uiText("Checking…")}</span> : problems?.length ? <span role="status">{problems.length} {uiText("to fix")}</span> : null}
       </div>
     </form>}
   </section>;
@@ -122,7 +123,7 @@ function Field({ name, path, schema, value, snapshot, problems, onValue, onUnpar
     </fieldset>;
   }
   if (how === 'reference') {
-    const names = (Array.isArray(value) ? value : [value]).map(item => typeof item === 'string' ? (pinned(item) ? 'A pinned version' : item) : referenceName(item, snapshot) ?? 'A pinned reference');
+    const names = (Array.isArray(value) ? value : [value]).map(item => typeof item === 'string' ? (pinned(item) ? uiText("A pinned version") : item) : referenceName(item, snapshot) ?? uiText("A pinned reference"));
     return <div className="shell-field">
       <span className="shell-field-name" id={id}>{name}</span>
       <ul className="shell-field-references" aria-labelledby={id} data-rho-reference={name}>{names.map((label, i) => <li key={i}>{label}</li>)}</ul>
@@ -139,10 +140,10 @@ function Field({ name, path, schema, value, snapshot, problems, onValue, onUnpar
   else editor = <textarea {...common} className="shell-field-json" rows={Math.min(10, Math.max(2, text.split('\n').length))} value={text} spellCheck={false} onChange={e => {
     setText(e.target.value);
     try { onValue(JSON.parse(e.target.value)); setParseProblem(''); onUnparsed(path, null); }
-    catch { setParseProblem('Not valid JSON yet'); onUnparsed(path, e.target.value); }
+    catch { setParseProblem(uiText("Not valid JSON yet")); onUnparsed(path, e.target.value); }
   }} />;
   return <div className={'shell-field' + (how === 'boolean' ? ' inline' : '')}>
-    <label htmlFor={id}>{name}{how === 'lines' ? ' · one per line' : how === 'json' ? ' · JSON' : ''}</label>
+    <label htmlFor={id}>{name}{how === 'lines' ? (" " + uiText("· one per line")) : how === 'json' ? ' · JSON' : ''}</label>
     {editor}
     {described && <p id={id + '-problem'} role="alert" className="shell-field-problem">{[parseProblem, ...said.map(p => p.message + (p.fix ? ' · ' + p.fix : ''))].filter(Boolean).join(' · ')}</p>}
   </div>;

@@ -1,24 +1,29 @@
-const { app, BrowserWindow, dialog, Menu, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } = require('electron');
 const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { serviceCommand, connect, localPage, place } = require('./service.cjs');
 const { IncompatibleService, requires } = require('./compatibility.cjs');
 const { retainedRuntime } = require('./runtime.cjs');
+const { languageController } = require('./language.cjs');
+const { host, layout } = require('./platform.cjs');
 const { hasFeed, desktopUpdates, canReplace } = require('./updates.cjs');
 
 // Chromium's profile must not share the service's configuration and state folder.
 const home = process.env.RHO_HOME || app.getPath('home');
-const profile = join(home, 'Library/Application Support/Rho Desktop');
+const { profile, logs, windows } = layout(home);
 mkdirSync(profile, { recursive: true, mode: 0o700 });
 app.setPath('userData', profile);
 let cli;
 const bookmark = join(profile, 'last-place');
-const webPreferences = { sandbox: true, contextIsolation: true, nodeIntegration: false };
+const webPreferences = { sandbox: true, contextIsolation: true, nodeIntegration: false, preload: join(__dirname, 'preload.cjs') };
 const workspaces = new Map();
 let opening;
-let serviceLabel = 'Connecting to service…';
+let language;
+const text = (...args) => language.text(...args);
+let serviceLabel = () => text('Connecting to service…');
 
 function protect(contents, target) {
+  language.observe(contents, target);
   const guard = event => {
     if (event.isMainFrame && !localPage(event.url, target.origin)) event.preventDefault();
   };
@@ -48,8 +53,8 @@ function lastPlace(projects) {
 }
 
 function showVersion(version) {
-  serviceLabel = version ? `Connected Rho ${version}` : 'Service version unknown';
-  Menu.getApplicationMenu().getMenuItemById('service-version').label = serviceLabel;
+  serviceLabel = () => version ? text('Connected Rho {0}', version) : text('Service version unknown');
+  Menu.getApplicationMenu().getMenuItemById('service-version').label = serviceLabel();
 }
 
 function createWorkspace(origin, state, version) {
@@ -117,13 +122,13 @@ async function openWorkspace(folder, reload) {
         const incompatible = error instanceof IncompatibleService;
         const { response } = await dialog.showMessageBox({
           type: 'warning',
-          message: incompatible ? 'This Rho service does not support the desktop interface.'
-            : folder ? 'Rho could not open this folder.' : 'Rho could not connect to its local service.',
+          message: incompatible ? text('This Rho service does not support the desktop interface.')
+            : folder ? text('Rho could not open this folder.') : text('Rho could not connect to its local service.'),
           detail: incompatible
-            ? `Rho Desktop needs API ${requires.apiVersion} with project listing and opening. Keep using the current service in your browser or CLI. Switch to a compatible version when your work is finished. No service was stopped.`
-            : folder ? 'Check that the folder is available and that you have access to it.'
-            : 'Check the service log in ~/Library/Logs/Rho and try again. Existing sessions have been left running.',
-          buttons: ['Try Again', 'Cancel'], cancelId: 1,
+            ? text('Rho Desktop needs API {0} with project listing and opening. Keep using the current service in your browser or CLI. Switch to a compatible version when your work is finished. No service was stopped.', requires.apiVersion)
+            : folder ? text('Check that the folder is available and that you have access to it.')
+            : text('Check the service log in {0} and try again. Existing sessions have been left running.', logs),
+          buttons: [text('Try Again'), text('Cancel')], cancelId: 1,
         });
         if (response !== 0) {
           if (!BrowserWindow.getAllWindows().length) app.quit();
@@ -136,7 +141,7 @@ async function openWorkspace(folder, reload) {
 
 async function chooseProject() {
   const { filePaths, canceled } = await dialog.showOpenDialog({
-    title: 'Open a project folder in Rho', properties: ['openDirectory'],
+    title: text('Open a project folder in Rho'), properties: ['openDirectory'],
   });
   if (!canceled) await openWorkspace(filePaths[0]);
 }
@@ -144,45 +149,75 @@ async function chooseProject() {
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on('second-instance', () => openWorkspace());
-  app.on('window-all-closed', () => {}); // Dock activation reopens observation. The CLI owns the service.
+  // On Windows closing the last window should release the shell executable.
+  // On macOS Dock activation reopens observation. The CLI owns the service.
+  app.on('window-all-closed', () => { if (windows) app.quit(); });
   app.whenReady().then(() => {
     session.defaultSession.setPermissionCheckHandler(() => false);
     session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-    let bundled;
-    const setMenu = updates => Menu.setApplicationMenu(Menu.buildFromTemplate([
-      { role: 'appMenu' },
-      { label: 'File', submenu: [
-        { label: 'Open Folder…', accelerator: 'Cmd+O', click: chooseProject },
-        { label: 'Show Workspace', accelerator: 'Cmd+1', click: () => openWorkspace() },
-        { type: 'separator' }, { role: 'close' },
-      ] },
-      { role: 'editMenu' },
-      { label: 'View', submenu: [
-        { label: 'Reconnect to Rho', accelerator: 'Cmd+R', click: (_item, win) => {
-          if (win && !workspaces.has(win)) win.webContents.reload();
-          else void openWorkspace(undefined, win);
-        } },
-        { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' },
-        { type: 'separator' }, { role: 'togglefullscreen' },
-      ] },
-      { label: updates?.label ?? 'Versions', submenu: [
-        { label: `Rho Desktop ${app.getVersion()}`, enabled: false },
-        { id: 'bundled-version', label: `Bundled Rho ${bundled}`, enabled: false },
-        { id: 'service-version', label: serviceLabel, enabled: false },
-        ...(updates ? [{ type: 'separator' }, ...updates.submenu] : []),
-      ] },
-      { role: 'windowMenu' },
-    ]));
+    let bundled, updateMenu, downloadProgress;
+    const role = (role, label) => ({ role, label: text(label) });
+    const separator = { type: 'separator' };
+    function renderMenu() {
+      const updateItems = updateMenu?.submenu.map(item => ({
+        ...item, label: item.id === 'update-status' && downloadProgress ? downloadProgress() : item.label,
+      }));
+      Menu.setApplicationMenu(Menu.buildFromTemplate([
+        ...(windows ? [] : [{ role: 'appMenu', label: 'Rho', submenu: [
+          role('about', 'About Rho'), separator, { ...role('services', 'Services'), submenu: [] }, separator,
+          role('hide', 'Hide Rho'), role('hideOthers', 'Hide Others'), role('unhide', 'Show All'),
+          separator, role('quit', 'Quit Rho'),
+        ] }]),
+        { label: text('File'), submenu: [
+          { id: 'open-folder', label: text('Open Folder…'), accelerator: 'CmdOrCtrl+O', click: chooseProject },
+          { label: text('Show Workspace'), accelerator: 'CmdOrCtrl+1', click: () => openWorkspace() },
+          separator, role('close', 'Close'), ...(windows ? [role('quit', 'Quit Rho')] : []),
+        ] },
+        { role: 'editMenu', label: text('Edit'), submenu: [
+          role('undo', 'Undo'), role('redo', 'Redo'), separator, role('cut', 'Cut'), role('copy', 'Copy'),
+          role('paste', 'Paste'), role('pasteAndMatchStyle', 'Paste and Match Style'), role('delete', 'Delete'),
+          role('selectAll', 'Select All'),
+          ...(windows ? [] : [separator, { label: text('Speech'), submenu: [
+            role('startSpeaking', 'Start Speaking'), role('stopSpeaking', 'Stop Speaking'),
+          ] }]),
+        ] },
+        { label: text('View'), submenu: [
+          { id: 'reconnect', label: text('Reconnect to Rho'), accelerator: 'CmdOrCtrl+R', click: (_item, win) => {
+            if (win && !workspaces.has(win)) win.webContents.reload();
+            else void openWorkspace(undefined, win);
+          } },
+          { id: 'language', label: text('Language'), submenu: language.options() },
+          separator, role('resetZoom', 'Actual Size'), role('zoomIn', 'Zoom In'), role('zoomOut', 'Zoom Out'),
+          separator, role('togglefullscreen', 'Toggle Full Screen'),
+        ] },
+        { label: updateMenu?.label ?? text('Versions'), submenu: [
+          { label: text('Rho Desktop {0}', app.getVersion()), enabled: false },
+          { id: 'bundled-version', label: text('Bundled Rho {0}', bundled), enabled: false },
+          { id: 'service-version', label: serviceLabel(), enabled: false },
+          ...(updateItems ? [separator, ...updateItems] : []),
+        ] },
+        { role: 'windowMenu', label: text('Window'), submenu: [
+          role('minimize', 'Minimize'), ...(windows ? [role('close', 'Close')]
+            : [role('zoom', 'Zoom'), separator, role('front', 'Bring All to Front')]),
+        ] },
+      ]));
+    }
+    function setMenu(updates) {
+      updateMenu = updates;
+      downloadProgress = undefined;
+      renderMenu();
+    }
+    language = languageController(app, profile, ipcMain, renderMenu);
     const configured = app.isPackaged && hasFeed(process.resourcesPath);
     try {
       const record = JSON.parse(readFileSync(join(process.resourcesPath, 'desktop-composition.json'), 'utf8'));
-      if (record.desktop.version !== app.getVersion()) throw new Error('Desktop version mismatch.');
+      if (record.platform !== host || record.desktop.version !== app.getVersion()) throw new Error('Desktop version mismatch.');
       bundled = record.rho.version;
-      const resources = configured ? retainedRuntime(process.resourcesPath, profile) : process.resourcesPath;
+      const resources = configured || windows ? retainedRuntime(process.resourcesPath, profile, record.serviceSha256) : process.resourcesPath;
       cli = serviceCommand(resources, home);
     } catch {
-      dialog.showErrorBox('Rho could not prepare its local service.',
-        'Check free space and the service files in ~/Library/Application Support/Rho Desktop/runtimes. Existing services were left running.');
+      dialog.showErrorBox(text('Rho could not prepare its local service.'),
+        text('Check free space and the service files in {0}. Existing services were left running.', join(profile, 'runtimes')));
       return app.quit();
     }
     if (configured && process.env.RHO_NO_UPDATE_CHECK !== '1') {
@@ -190,12 +225,15 @@ else {
         updater: require('electron-updater').autoUpdater,
         native: require('electron').autoUpdater,
         canStage: () => canReplace(cli, process.resourcesPath),
-        render: setMenu,
-        progress: label => { Menu.getApplicationMenu().getMenuItemById('update-status').label = label; },
+        render: setMenu, text,
+        progress: label => {
+          downloadProgress = label;
+          Menu.getApplicationMenu().getMenuItemById('update-status').label = label();
+        },
         confirmRestart: async version => (await dialog.showMessageBox({
-          message: `Restart Rho Desktop to install ${version}?`,
-          detail: 'Save your work before restarting. Your current service and computations will keep running. Rho Desktop uses the new service the next time it starts one.',
-          buttons: ['Restart to Update', 'Later'], cancelId: 1, defaultId: 1,
+          message: text('Restart Rho Desktop to install {0}?', version),
+          detail: text('Save your work before restarting. Your current service and computations will keep running. Rho Desktop uses the new service the next time it starts one.'),
+          buttons: [text('Restart to Update'), text('Later')], cancelId: 1, defaultId: 1,
         })).response === 0,
       });
       app.once('will-quit', stop);

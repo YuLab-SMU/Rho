@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { createContext, createElement, lazy, Suspense, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { ShellServices } from '../src/ui-contract.js';
@@ -56,7 +57,7 @@ function LinkedFigure(props: FigureProps) {
           setInlinePin(null);
           // Inline plots don't open a floating card to show the outcome.
           if (handoff?.mode === 'failed') noteNotice(props.projectId, handoff.message);
-          if (handoff?.mode === 'copied') noteNotice(props.projectId, 'Note saved. Paste the copied prompt into your Agent conversation.');
+          if (handoff?.mode === 'copied') noteNotice(props.projectId, uiText("Note saved. Paste the copied prompt into your Agent conversation."));
         },
         onCancel: () => setInlinePin(null),
       }),
@@ -91,7 +92,7 @@ export function shellServices(
     // A page that does not say who kept a selection (the answer board, a file) names them as the
     // Notebook does: you, or the Agent of the conversation whose principal it is.
     figure: slot => createElement(LinkedFigure, { author: by => {
-      if (by === 'browser:local') return { name: 'You', mine: true };
+      if (by === 'browser:local') return { name: uiText("You"), mine: true };
       const c = (current().snapshot?.conversations as Array<{ principal?: string | null; client?: string | null }> | undefined)?.find(x => x.principal === by);
       return { name: c?.client === 'codex' ? 'Codex' : c?.client === 'claude-code' ? 'Claude Code' : 'Agent', mine: false };
     }, ...slot, onAsk: askFigure, onOpenTable: openFigureTable }),

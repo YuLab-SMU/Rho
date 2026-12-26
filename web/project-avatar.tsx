@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import type { ProjectSummary } from '../src/browser.js';
 import { projectName } from './home.js';
@@ -345,10 +346,10 @@ export function ProjectAvatar({
 }
 
 const categoryTabs: ReadonlyArray<{ id: ProjectAvatarCategory; label: string }> = [
-  { id: 'all', label: 'All' },
-  { id: 'science', label: 'Science' },
-  { id: 'business', label: 'Business' },
-  { id: 'dev', label: 'Dev' },
+  { id: 'all', get label() { return uiText("All"); } },
+  { id: 'science', get label() { return uiText("Science"); } },
+  { id: 'business', get label() { return uiText("Business"); } },
+  { id: 'dev', get label() { return uiText("Dev"); } },
 ];
 
 export function ProjectAppearanceEditor({ project }: { project: ProjectSummary }) {
@@ -426,7 +427,7 @@ export function ProjectAppearanceEditor({ project }: { project: ProjectSummary }
         type="file"
         accept="image/png,image/jpeg,image/webp,image/gif,image/svg+xml"
         className="visually-hidden"
-        aria-label="Upload project avatar image"
+        aria-label={uiText("Upload project avatar image")}
         onChange={e => void handleFileChange(e)}
       />
       <div className="pa-identity-row">
@@ -437,7 +438,7 @@ export function ProjectAppearanceEditor({ project }: { project: ProjectSummary }
           aria-haspopup="dialog"
           aria-expanded={open}
           aria-label={`Customize icon and color for ${name}`}
-          title="Click to change project icon, color, or image"
+          title={uiText("Click to change project icon, color, or image")}
           onClick={() => setOpen(v => !v)}
         >
           <ProjectAvatar project={project} size="lg" mark={initialsMark} />
@@ -451,7 +452,7 @@ export function ProjectAppearanceEditor({ project }: { project: ProjectSummary }
         </div>
         <div className="pa-identity-actions">
           <button type="button" className="small-button" onClick={() => setOpen(v => !v)}>
-            <span>Customize</span>
+            <span>{uiText("Customize")}</span>
           </button>
           <button
             type="button"
@@ -464,7 +465,7 @@ export function ProjectAppearanceEditor({ project }: { project: ProjectSummary }
           </button>
           {resolved.customized && (
             <button type="button" className="text-button" onClick={() => { setUploadError(''); setProjectAvatar(project.id, null); }}>
-              Reset
+              {uiText("Reset")}
             </button>
           )}
         </div>
@@ -476,7 +477,7 @@ export function ProjectAppearanceEditor({ project }: { project: ProjectSummary }
         anchor={triggerRef.current}
         placement="bottom-start"
         role="dialog"
-        label="Choose project icon, color, or image"
+        label={uiText("Choose project icon, color, or image")}
         className="pa-popover"
         onClose={refocus => {
           setOpen(false);
@@ -489,14 +490,14 @@ export function ProjectAppearanceEditor({ project }: { project: ProjectSummary }
             ref={searchRef}
             type="search"
             className="pa-search-input"
-            placeholder="Search icons (dna, umap, finance…)"
-            aria-label="Search icons"
+            placeholder={uiText("Search icons (dna, umap, finance…)")}
+            aria-label={uiText("Search icons")}
             value={query}
             onChange={e => setQuery(e.target.value)}
           />
         </div>
 
-        <div className="pa-swatches" role="group" aria-label="Avatar color">
+        <div className="pa-swatches" role="group" aria-label={uiText("Avatar color")}>
           {PROJECT_AVATAR_COLORS.map(c => {
             const active = resolved.color === c.id;
             return (
@@ -514,7 +515,7 @@ export function ProjectAppearanceEditor({ project }: { project: ProjectSummary }
         </div>
 
         {!query.trim() && (
-          <div className="pa-cat-tabs" role="tablist" aria-label="Icon category">
+          <div className="pa-cat-tabs" role="tablist" aria-label={uiText("Icon category")}>
             {categoryTabs.map(tab => (
               <button
                 key={tab.id}
@@ -530,7 +531,7 @@ export function ProjectAppearanceEditor({ project }: { project: ProjectSummary }
           </div>
         )}
 
-        <div className="pa-icon-grid" role="group" aria-label="Avatar icon">
+        <div className="pa-icon-grid" role="group" aria-label={uiText("Avatar icon")}>
           {filteredIcons.map(item => {
             const active = !resolved.image && !resolved.glyph && resolved.icon === item.id;
             return (
@@ -548,7 +549,7 @@ export function ProjectAppearanceEditor({ project }: { project: ProjectSummary }
             );
           })}
           {filteredIcons.length === 0 && (
-            <p className="pa-icon-empty">No matching icons</p>
+            <p className="pa-icon-empty">{uiText("No matching icons")}</p>
           )}
         </div>
 
@@ -575,15 +576,15 @@ export function ProjectAppearanceEditor({ project }: { project: ProjectSummary }
           <input
             type="text"
             className="pa-glyph-input"
-            placeholder="Emoji / text"
-            aria-label="Custom emoji or text"
+            placeholder={uiText("Emoji / text")}
+            aria-label={uiText("Custom emoji or text")}
             maxLength={6}
             value={custom?.glyph ?? ''}
             onChange={e => { setUploadError(''); setProjectAvatar(project.id, { glyph: e.target.value }); }}
           />
           {resolved.customized && (
             <button type="button" className="text-button pa-reset-btn" onClick={() => { setUploadError(''); setProjectAvatar(project.id, null); }}>
-              Reset
+              {uiText("Reset")}
             </button>
           )}
         </div>

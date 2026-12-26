@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import { clock } from './timeline-kinds.js';
 import { Icon } from './icons.js';
@@ -9,13 +10,13 @@ export type WindowGroup = { label: string; views: { id: string; label: string }[
 // Use a group index since two workspaces can have identical view ids.
 export function WindowPicker({ groups }: { groups: WindowGroup[] }) {
   if (!groups.some(group => group.views.length)) return null;
-  return <label className="studio-window-picker" title="Open a window in Studio">
-    <Icon name="layout" size={14}/><span>Windows</span><Icon name="chevron" size={11}/>
-    <select aria-label="Open a window in Studio" value="" onChange={event => {
+  return <label className="studio-window-picker" title={uiText("Open a window in Studio")}>
+    <Icon name="layout" size={14}/><span>{uiText("Windows")}</span><Icon name="chevron" size={11}/>
+    <select aria-label={uiText("Open a window in Studio")} value="" onChange={event => {
       const value = event.currentTarget.value, split = value.indexOf(':');
       if (split > 0) groups[Number(value.slice(0, split))]?.open(value.slice(split + 1));
     }}>
-      <option value="" disabled>Open in Studio</option>
+      <option value="" disabled>{uiText("Open in Studio")}</option>
       {groups.map((group, i) => group.views.length > 0 && <optgroup key={i} label={group.label}>
         {group.views.map(view => <option key={view.id} value={i + ':' + view.id}>{view.label}</option>)}
       </optgroup>)}
@@ -24,8 +25,8 @@ export function WindowPicker({ groups }: { groups: WindowGroup[] }) {
 }
 
 export function TimeOrder({ newest, toggle }: { newest: boolean; toggle: () => void }) {
-  return <button type="button" className="studio-time-order" title={newest ? 'Show oldest first' : 'Show newest first'}
-    onClick={toggle}><Icon name={newest ? 'arrow-up' : 'arrow-down'} size={14}/>{newest ? 'Newest first' : 'Oldest first'}</button>;
+  return <button type="button" className="studio-time-order" title={newest ? uiText("Show oldest first") : uiText("Show newest first")}
+    onClick={toggle}><Icon name={newest ? 'arrow-up' : 'arrow-down'} size={14}/>{newest ? uiText("Newest first") : uiText("Oldest first")}</button>;
 }
 
 // Endpoints are event seconds, not percentages. Choosing a past end stays put
@@ -57,10 +58,10 @@ export function TimeControls({ time, earlier, children }: { time: ReturnType<typ
   const dated = new Date(points[0]).toDateString() !== new Date(points[last]).toDateString();
   const label = (index: number) => (dated ? new Date(points[index]).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' ' : '') + clock(points[index], true);
   const reset = start > 0 || end < last;
-  return <div className="studio-time-bar" role="group" aria-label="Timeline controls">
+  return <div className="studio-time-bar" role="group" aria-label={uiText("Timeline controls")}>
     {earlier}
     <TimeOrder newest={newest} toggle={toggle}/>
-    <div className="studio-time-span" role="group" aria-label="Time range">
+    <div className="studio-time-span" role="group" aria-label={uiText("Time range")}>
       <time title={new Date(points[start]).toLocaleString()}>{label(start)}</time>
       <div className="studio-range" onPointerDown={event => {
         if (event.target instanceof HTMLInputElement || event.button !== 0) return;
@@ -72,14 +73,14 @@ export function TimeControls({ time, earlier, children }: { time: ReturnType<typ
           right: `calc((100% - 14px) * ${1 - end / last})` }}/></div>
         {(['start', 'end'] as const).map(edge => {
           const value = edge === 'start' ? start : end;
-          return <input key={edge} type="range" min={0} max={last} value={value} aria-label={'Range ' + edge}
+          return <input key={edge} type="range" min={0} max={last} value={value} aria-label={(uiText("Range") + " ") + edge}
             aria-describedby={hint} aria-valuetext={new Date(points[value]).toLocaleString()}
             onChange={e => change(edge, e.currentTarget.valueAsNumber)} />;
         })}
       </div>
       <time title={new Date(points[end]).toLocaleString()}>{label(end)}</time>
-      <button type="button" className="icon-button" aria-label="Reset time range" title="Reset time range" disabled={!reset} onClick={time.reset}><Icon name="restore" size={14}/></button>
-      <span id={hint} hidden>Filter the timeline by event time. Use arrow keys for one step.</span>
+      <button type="button" className="icon-button" aria-label={uiText("Reset time range")} title={uiText("Reset time range")} disabled={!reset} onClick={time.reset}><Icon name="restore" size={14}/></button>
+      <span id={hint} hidden>{uiText("Filter the timeline by event time. Use arrow keys for one step.")}</span>
     </div>
     {children}
   </div>;

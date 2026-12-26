@@ -1,3 +1,5 @@
+import { getLanguage } from './i18n/index.js';
+import { uiText } from './i18n/messages.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { describeAnchor, EPISTEMIC_STANCES, suggestEpistemicStance, type EpistemicStance } from '@rho-workspace/plugin-annotations/ui';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
@@ -14,10 +16,10 @@ import './review-drawer.css';
 type FilterKind = 'open' | 'resolved' | 'all';
 
 const stanceMeta: Record<EpistemicStance, { label: string; hint: string }> = {
-  revise: { label: 'Revise', hint: 'Confirm revision and propagate downstream' },
-  audit: { label: 'Audit', hint: 'Verify prerequisites before changing' },
-  protect: { label: 'Protect', hint: 'Keep baseline untouched' },
-  compare: { label: 'Compare', hint: 'Compare versions without overwriting' },
+  revise: { get label() { return uiText("Revise"); }, get hint() { return uiText("Confirm revision and propagate downstream"); } },
+  audit: { get label() { return uiText("Audit"); }, get hint() { return uiText("Verify prerequisites before changing"); } },
+  protect: { get label() { return uiText("Protect"); }, get hint() { return uiText("Keep baseline untouched"); } },
+  compare: { get label() { return uiText("Compare"); }, get hint() { return uiText("Compare versions without overwriting"); } },
 };
 
 function shortAge(iso?: string): string {
@@ -75,12 +77,12 @@ function anchorLabelOf(anchor: any, source: any, resources: readonly any[]): { t
   if (anchor?.kind === 'document' && Array.isArray(anchor.lines)) {
     const [a, b] = anchor.lines;
     const loc = a === b ? `L${a}` : `L${a}–L${b}`;
-    return { title: file ?? 'Document', location: `${file ?? 'Document'} · ${loc}` };
+    return { title: file ?? getLanguage().t.document, location: `${file ?? getLanguage().t.document} · ${loc}` };
   }
   if (anchor?.kind === 'table' && anchor.entities?.length) {
-    return { title: file ?? 'Table', location: `${file ?? 'Table'} · ${anchor.entities.slice(0, 2).join(', ')}` };
+    return { title: file ?? uiText("Table"), location: `${file ?? uiText("Table")} · ${anchor.entities.slice(0, 2).join(', ')}` };
   }
-  return { title: file ?? 'Result', location: path ?? 'Project artifact' };
+  return { title: file ?? uiText("Result"), location: path ?? uiText("Project artifact") };
 }
 
 /**
@@ -159,7 +161,7 @@ export function ReviewDrawer({
     setError('');
     void client.call('annotation.read', { projectId, annotationId: selectedId }).then(
       full => { if (live) setLoaded(full); },
-      e => { if (live) setError(e instanceof Error ? e.message : 'Could not read review note.'); },
+      e => { if (live) setError(e instanceof Error ? e.message : uiText("Could not read review note.")); },
     );
     return () => { live = false; };
   }, [client, projectId, selectedId, activeThreadSummary?.version]);
@@ -202,7 +204,7 @@ export function ReviewDrawer({
         ref = { id: captured.id, version: captured.version };
       }
       if (!ref) {
-        setError(`Could not anchor a review note to ${targetPath} yet. Open the file in Studio and select lines to stick a note.`);
+        setError(uiText("Could not anchor a review note to {0} yet. Open the file in Studio and select lines to stick a note.", targetPath));
         return;
       }
       const anchor = { kind: 'resource', resource: ref, path: targetPath };
@@ -212,7 +214,7 @@ export function ReviewDrawer({
       onSelectId('');
       requestAnimationFrame(() => composeInputRef.current?.focus({ preventScroll: true }));
     } catch (e: any) {
-      setError(e?.error?.message ?? e?.message ?? 'Could not prepare review note for this file.');
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not prepare review note for this file."));
     } finally {
       setCapturing(false);
     }
@@ -244,10 +246,10 @@ export function ReviewDrawer({
       if (alsoHandoff) {
         try {
           const res = await collab.handoffNote(created);
-          if (res.mode === 'copied') setNotice('Note saved & prompt copied for Agent.');
-          else if (res.mode === 'dispatched') setNotice('Note saved & sent to active Agent.');
+          if (res.mode === 'copied') setNotice(uiText("Note saved & prompt copied for Agent."));
+          else if (res.mode === 'dispatched') setNotice(uiText("Note saved & sent to active Agent."));
         } catch {
-          setNotice('Note saved. Open an Agent conversation to ask about it.');
+          setNotice(uiText("Note saved. Open an Agent conversation to ask about it."));
         }
       }
       setComposingAnchor(null);
@@ -256,7 +258,7 @@ export function ReviewDrawer({
       onSelectId(created.annotationId);
       setLoaded(created);
     } catch (e: any) {
-      setError(e?.error?.message ?? e?.message ?? 'Could not save review note.');
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not save review note."));
     } finally {
       setBusy(false);
     }
@@ -280,7 +282,7 @@ export function ReviewDrawer({
       setLoaded(updated);
       setReplyText('');
     } catch (e: any) {
-      setError(e?.error?.message ?? e?.message ?? 'Could not post reply.');
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not post reply."));
     } finally {
       setBusy(false);
     }
@@ -302,7 +304,7 @@ export function ReviewDrawer({
       } as never);
       if (thread?.annotationId === target.annotationId) setLoaded(updated);
     } catch (e: any) {
-      setError(e?.error?.message ?? e?.message ?? 'Could not update status.');
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not update status."));
     } finally {
       setBusy(false);
     }
@@ -322,7 +324,7 @@ export function ReviewDrawer({
       } as never);
       if (thread?.annotationId === target.annotationId) setLoaded(updated);
     } catch (e: any) {
-      setError(e?.error?.message ?? e?.message ?? 'Could not update stance.');
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not update stance."));
     } finally {
       setBusy(false);
     }
@@ -335,10 +337,10 @@ export function ReviewDrawer({
     setNotice('');
     try {
       const res = await collab.handoffNote(target);
-      if (res.mode === 'dispatched') setNotice('Sent to active Agent.');
-      else if (res.mode === 'copied') setNotice('Prompt copied to clipboard.');
+      if (res.mode === 'dispatched') setNotice(uiText("Sent to active Agent."));
+      else if (res.mode === 'copied') setNotice(uiText("Prompt copied to clipboard."));
     } catch (e: any) {
-      setError(e?.message ?? 'Could not send note to Agent.');
+      setError(e?.message ?? uiText("Could not send note to Agent."));
     } finally {
       setBusy(false);
     }
@@ -358,7 +360,7 @@ export function ReviewDrawer({
       onSelectId('');
       setLoaded(null);
     } catch (e: any) {
-      setError(e?.error?.message ?? e?.message ?? 'Could not delete review note.');
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not delete review note."));
     } finally {
       setBusy(false);
     }
@@ -369,14 +371,14 @@ export function ReviewDrawer({
   const threadRef: Ref | null = thread?.anchor?.resource ?? null;
 
   return (
-    <aside className="review-drawer" aria-label="Review notes">
+    <aside className="review-drawer" aria-label={uiText("Review notes")}>
       <header className="review-drawer-head">
         {thread || composingAnchor ? (
           <button
             type="button"
             className="icon-button"
-            aria-label="Back to all review notes"
-            title="All review notes"
+            aria-label={uiText("Back to all review notes")}
+            title={uiText("All review notes")}
             onClick={() => {
               onSelectId('');
               setComposingAnchor(null);
@@ -391,9 +393,9 @@ export function ReviewDrawer({
           <Icon name="sticky" size={15} />
         )}
         <div className="review-drawer-title">
-          <strong>{composingAnchor ? 'New review note' : thread ? (threadInfo?.title ?? 'Review note') : 'Review notes'}</strong>
+          <strong>{composingAnchor ? uiText("New review note") : thread ? (threadInfo?.title ?? uiText("Review note")) : uiText("Review notes")}</strong>
           {!thread && !composingAnchor && (
-            <small>{openCount} open{resolvedCount > 0 ? ` · ${resolvedCount} resolved` : ''}</small>
+            <small>{openCount} {getLanguage().t.openKey}{resolvedCount > 0 ? ` · ${resolvedCount} resolved` : ''}</small>
           )}
         </div>
         <span className="review-drawer-head-actions">
@@ -402,14 +404,14 @@ export function ReviewDrawer({
               type="button"
               className="review-drawer-quick-btn"
               disabled={capturing}
-              title={`Stick a review note on ${activeFilePath}`}
+              title={uiText("Stick a review note on {0}", activeFilePath)}
               onClick={() => void startReviewOnPath(activeFilePath)}
             >
               <Icon name="sticky-plus" size={13} />
-              <span>Note file</span>
+              <span>{uiText("Note file")}</span>
             </button>
           )}
-          <button type="button" className="icon-button" aria-label="Close review drawer" title="Close" onClick={onClose}>
+          <button type="button" className="icon-button" aria-label={uiText("Close review drawer")} title={getLanguage().t.close} onClick={onClose}>
             <Icon name="close" size={15} />
           </button>
         </span>
@@ -425,7 +427,7 @@ export function ReviewDrawer({
             <span>{composingAnchor.label}</span>
             {composingAnchor.path && onOpenPath && (
               <button type="button" className="text-button" onClick={() => onOpenPath(composingAnchor.path!)}>
-                Open <Icon name="arrow-up-right" size={12} />
+                {getLanguage().t.open} <Icon name="arrow-up-right" size={12} />
               </button>
             )}
           </div>
@@ -433,7 +435,7 @@ export function ReviewDrawer({
             ref={composeInputRef}
             className="review-drawer-textarea"
             rows={5}
-            placeholder="Write what looks questionable, needs revision, or should be protected…"
+            placeholder={uiText("Write what looks questionable, needs revision, or should be protected…")}
             value={composeText}
             disabled={busy}
             onChange={e => setComposeText(e.target.value)}
@@ -451,7 +453,7 @@ export function ReviewDrawer({
               }
             }}
           />
-          <div className="review-stance-row" role="group" aria-label="Review stance">
+          <div className="review-stance-row" role="group" aria-label={uiText("Review stance")}>
             {EPISTEMIC_STANCES.map(st => {
               const active = effectiveComposeStance === st;
               return (
@@ -470,13 +472,13 @@ export function ReviewDrawer({
           </div>
           <div className="review-compose-actions">
             <button type="button" className="small-button" disabled={busy} onClick={() => { setComposingAnchor(null); onClearInitialAnchor(); }}>
-              Cancel
+              {getLanguage().t.cancel}
             </button>
             <button type="button" className="small-button" disabled={busy || !composeText.trim()} onClick={() => void submitCompose(false)}>
-              Stick note
+              {uiText("Stick note")}
             </button>
             <button type="button" className="small-button primary" disabled={busy || !composeText.trim()} onClick={() => void submitCompose(true)}>
-              Stick &amp; Ask Agent
+              {uiText("Stick &amp; Ask Agent")}
             </button>
           </div>
         </div>
@@ -490,12 +492,12 @@ export function ReviewDrawer({
             <div className="review-anchor-links">
               {threadPath && onOpenPath && (
                 <button type="button" className="text-button" onClick={() => onOpenPath(threadPath)}>
-                  Open in Studio <Icon name="arrow-up-right" size={12} />
+                  {getLanguage().t.openInStudio} <Icon name="arrow-up-right" size={12} />
                 </button>
               )}
               {threadRef && (
                 <button type="button" className="text-button" onClick={() => setReaderRef(threadRef)}>
-                  Snapshot
+                  {uiText("Snapshot")}
                 </button>
               )}
             </div>
@@ -503,9 +505,9 @@ export function ReviewDrawer({
 
           <div className="review-detail-meta">
             <span className={'review-status-pill ' + (thread.status === 'resolved' ? 'resolved' : 'open')}>
-              {thread.status === 'resolved' ? 'Resolved' : 'Open'}
+              {thread.status === 'resolved' ? uiText("Resolved") : getLanguage().t.open}
             </span>
-            <div className="review-stance-row compact" role="group" aria-label="Review stance">
+            <div className="review-stance-row compact" role="group" aria-label={uiText("Review stance")}>
               {EPISTEMIC_STANCES.map(st => {
                 const active = thread.stance === st;
                 return (
@@ -545,7 +547,7 @@ export function ReviewDrawer({
 
           {(thread.decisions ?? []).length > 0 && (
             <div className="review-decisions">
-              <h3>Decisions</h3>
+              <h3>{uiText("Decisions")}</h3>
               <ul>
                 {thread.decisions.map((d: any) => (
                   <li key={d.id}>
@@ -562,7 +564,7 @@ export function ReviewDrawer({
             <div className="review-reply-box">
               <textarea
                 rows={2}
-                placeholder="Add a reply… (Enter to post, Shift+Enter for new line)"
+                placeholder={uiText("Add a reply… (Enter to post, Shift+Enter for new line)")}
                 value={replyText}
                 disabled={busy}
                 onChange={e => setReplyText(e.target.value)}
@@ -577,10 +579,10 @@ export function ReviewDrawer({
               />
               <div className="review-reply-actions">
                 <button type="button" className="small-button" disabled={busy || !replyText.trim()} onClick={() => void submitReply(true)}>
-                  Reply &amp; Resolve
+                  {uiText("Reply &amp; Resolve")}
                 </button>
                 <button type="button" className="small-button primary" disabled={busy || !replyText.trim()} onClick={() => void submitReply(false)}>
-                  Post
+                  {uiText("Post")}
                 </button>
               </div>
             </div>
@@ -589,19 +591,19 @@ export function ReviewDrawer({
           <div className="review-detail-foot">
             <button type="button" className="small-button" disabled={busy} onClick={() => void toggleStatus(thread)}>
               <Icon name={thread.status === 'resolved' ? 'restore' : 'check'} size={13} />
-              <span>{thread.status === 'resolved' ? 'Reopen' : 'Resolve'}</span>
+              <span>{thread.status === 'resolved' ? uiText("Reopen") : uiText("Resolve")}</span>
             </button>
             {thread.status !== 'resolved' && (
               <button type="button" className="small-button" disabled={busy} onClick={() => void askAgentOnThread(thread)}>
                 <Icon name="chat" size={13} />
-                <span>{thread.handoff ? 'Nudge Agent' : 'Ask Agent'}</span>
+                <span>{thread.handoff ? uiText("Nudge Agent") : uiText("Ask Agent")}</span>
               </button>
             )}
-            <button type="button" className="small-button" disabled={busy} onClick={() => setExportId(thread.annotationId)} title="Preview and export offline read-only evidence bundle">
+            <button type="button" className="small-button" disabled={busy} onClick={() => setExportId(thread.annotationId)} title={uiText("Preview and export offline read-only evidence bundle")}>
               <Icon name="download" size={13} />
-              <span>Evidence</span>
+              <span>{uiText("Evidence")}</span>
             </button>
-            <button type="button" className="icon-button review-delete-btn" disabled={busy} aria-label="Delete review note" title="Delete note" onClick={() => void deleteThread(thread)}>
+            <button type="button" className="icon-button review-delete-btn" disabled={busy} aria-label={uiText("Delete review note")} title={uiText("Delete note")} onClick={() => void deleteThread(thread)}>
               <Icon name="trash" size={13} />
             </button>
           </div>
@@ -611,11 +613,11 @@ export function ReviewDrawer({
           {threads.length > 0 && (
             <>
               <div className="review-filter-bar">
-                <div className="review-filter-pills" role="tablist" aria-label="Filter review notes">
+                <div className="review-filter-pills" role="tablist" aria-label={uiText("Filter review notes")}>
                   {([
-                    ['open', `Open (${openCount})`],
-                    ['resolved', `Resolved (${resolvedCount})`],
-                    ['all', `All (${threads.length})`],
+                    ['open', uiText("Open ({0})", openCount)],
+                    ['resolved', uiText("Resolved ({0})", resolvedCount)],
+                    ['all', uiText("All ({0})", threads.length)],
                   ] as const).map(([key, label]) => (
                     <button
                       key={key}
@@ -636,13 +638,13 @@ export function ReviewDrawer({
                   <input
                     type="text"
                     value={query}
-                    placeholder="Filter by file, stance, or note…"
-                    aria-label="Filter review notes"
+                    placeholder={uiText("Filter by file, stance, or note…")}
+                    aria-label={uiText("Filter review notes")}
                     spellCheck={false}
                     onChange={e => setQuery(e.target.value)}
                     {...searchIme.bind}
                   />
-                  {query && <button type="button" className="icon-button" aria-label="Clear filter" onClick={() => setQuery('')}><Icon name="close" size={12} /></button>}
+                  {query && <button type="button" className="icon-button" aria-label={uiText("Clear filter")} onClick={() => setQuery('')}><Icon name="close" size={12} /></button>}
                 </div>
               )}
             </>
@@ -674,7 +676,7 @@ export function ReviewDrawer({
                           {who.isAgent ? <ProviderMark name={who.markName} size={12} /> : <span className="review-msg-dot" aria-hidden="true" />}
                           <span>{who.name}</span>
                         </span>
-                        <span>{replyCount > 0 ? `${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}` : resolved ? 'Resolved' : 'Open'}</span>
+                        <span>{replyCount > 0 ? `${replyCount} ${replyCount === 1 ? 'reply' : 'replies'}` : resolved ? uiText("Resolved") : getLanguage().t.open}</span>
                         <span>{shortAge(first?.at)}</span>
                       </div>
                     </button>
@@ -682,8 +684,8 @@ export function ReviewDrawer({
                       <button
                         type="button"
                         className="icon-button review-card-jump"
-                        aria-label={`Open ${info.title} in Studio`}
-                        title={`Open ${path} in Studio`}
+                        aria-label={uiText("Open {0} in Studio", info.title)}
+                        title={uiText("Open {0} in Studio", path)}
                         onClick={() => onOpenPath(path)}
                       >
                         <Icon name="arrow-up-right" size={13} />
@@ -696,16 +698,16 @@ export function ReviewDrawer({
           ) : (
             <div className="review-drawer-empty">
               <span className="review-empty-emblem" aria-hidden="true"><Icon name="sticky" size={20} /></span>
-              <strong>{threads.length > 0 ? 'No matching review notes' : 'Review happens directly on your work'}</strong>
+              <strong>{threads.length > 0 ? uiText("No matching review notes") : uiText("Review happens directly on your work")}</strong>
               <p>
                 {threads.length > 0
-                  ? 'Try switching filters or clearing the search query.'
-                  : 'Select lines in a script or note, click cells in a table, or mark a region on a figure in Studio to stick a review note right where the question lives.'}
+                  ? uiText("Try switching filters or clearing the search query.")
+                  : uiText("Select lines in a script or note, click cells in a table, or mark a region on a figure in Studio to stick a review note right where the question lives.")}
               </p>
               {threads.length === 0 && canReview && activeFilePath && (
                 <button type="button" className="small-button primary" disabled={capturing} onClick={() => void startReviewOnPath(activeFilePath)}>
                   <Icon name="sticky-plus" size={13} />
-                  <span>Note {activeFilePath.split('/').at(-1)}</span>
+                  <span>{uiText("Note")} {activeFilePath.split('/').at(-1)}</span>
                 </button>
               )}
             </div>

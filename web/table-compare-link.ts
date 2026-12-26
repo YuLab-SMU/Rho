@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { ShellServices } from '../src/ui-contract.js';
 import { fileRef, reviewPath, type Entry, type Ref } from '../src/recorded-files.js';
@@ -21,8 +22,8 @@ export function staleTable(claim: StaleClaim, snapshot: WorkspaceSnapshot) {
   const path = file.path;
   const versions = claim.fileVersions?.find(f => f.path === path);
   const before = versions?.boundSha256, after = versions?.currentSha256;
-  if (!after) return { path, problem: 'The current table could not be verified. Check the file and try again.' };
-  if (!before || before === after) return { path, problem: 'No distinct earlier table could be verified.' };
+  if (!after) return { path, problem: uiText("The current table could not be verified. Check the file and try again.") };
+  if (!before || before === after) return { path, problem: uiText("No distinct earlier table could be verified.") };
 
   // Prefer the recorded declaration. A matching capture proves content only.
   const bound = parseResourceUri(file.boundResourceUri);
@@ -35,7 +36,7 @@ export function staleTable(claim: StaleClaim, snapshot: WorkspaceSnapshot) {
   const saved = matches.find(r => r.id === bound?.id && r.version === bound.version)
     ?? matches.find(r => r.kind === 'table') ?? matches[0];
   const source = saved ?? versions?.matchingCopy;
-  if (!source) return { path, problem: 'No matching earlier table is available. Open Graph to inspect the file history.' };
+  if (!source) return { path, problem: uiText("No matching earlier table is available. Open Graph to inspect the file history.") };
   return { path, before, after, source };
 }
 

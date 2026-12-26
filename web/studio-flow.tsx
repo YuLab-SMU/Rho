@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { visitSummary, type ReplayUse } from '../src/studio-replay.js';
 import type { StudioMessage } from '../src/studio-chapters.js';
@@ -119,7 +120,7 @@ export function StudioFlow({ flow, render, headerRef }: { flow: Flow; render: Ta
   }, [flow.following, flow.newest, lastKey, latest?.answer]);
   const entries = [...flow.rows, ...flow.messages].sort((a, b) =>
     (flow.newest ? -1 : 1) * (('at' in a ? a.at : a.first) - ('at' in b ? b.at : b.first)) || Number('at' in b) - Number('at' in a));
-  return <div ref={root} className="studio-flow" role="region" aria-label="Windows by first appearance"
+  return <div ref={root} className="studio-flow" role="region" aria-label={uiText("Windows by first appearance")}
     onWheel={flow.pause} onTouchMove={flow.pause} onPointerDown={flow.pause} onKeyDownCapture={flow.pause}>
     {entries.map(row => 'at' in row
       ? <FlowMessage key={'message:' + row.key} message={row} working={flow.working && lastKey === row.key && !flow.busy} />
@@ -136,7 +137,7 @@ export function FlowMessage({ message, working }: { message: StudioMessage; work
     {message.answer ? <StudioAnswer message={message}/> : <div className="flow-words">
       <strong>{message.author}</strong>
       <div className={long && !open ? 'flow-excerpt' : undefined}><MarkdownBlocks blocks={blocks}/></div>
-      {long && <button type="button" className="text-button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Less' : 'More'}</button>}
+      {long && <button type="button" className="text-button" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? uiText("Less") : uiText("More")}</button>}
     </div>}
     {message.selection && <SelectedItems selection={message.selection} />}
   </article>;
@@ -183,8 +184,8 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
   const brief = row.folded && uses?.length ? visitSummary(uses) : undefined;
   const opening = row.near && !row.folded && !ready && row.file && flow.opening(row.file);
   const busy = opening || flow.busy === row.id || (flow.working && uses?.some(u => u.status === 'running'));
-  const title = row.cell ? (row.cell.language === 'python' ? 'Python' : 'R') + ' · Cell ' + row.cell.number
-    : row.plot?.label ?? row.file?.title ?? (row.id === studioIds.console ? 'Commands' : 'Notebook');
+  const title = row.cell ? (row.cell.language === 'python' ? 'Python' : 'R') + (" " + uiText("· Cell") + " ") + row.cell.number
+    : row.plot?.label ?? row.file?.title ?? (row.id === studioIds.console ? uiText("Commands") : uiText("Notebook"));
   const material = row.cell ? 'cell' : row.file?.access ? tablePath(row.file.path) ? 'table' : 'script' : null;
   const pick = (file: Sheet) => {
     if (list) button.current?.focus({ preventScroll: true });
@@ -206,20 +207,20 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
           </> : ready ? render.title(row.id) : title}</span>
         </button>
         {brief && <VisitCounts totals={brief.totals} open={false} />}
-        {panel && <span className="flow-interactive"><Icon name="layout" size={13}/>Interactive</span>}
+        {panel && <span className="flow-interactive"><Icon name="layout" size={13}/>{uiText("Interactive")}</span>}
         {panel && ready && <div className="shell-header-slot" ref={headerRef('time:' + row.id)} />}
         {stack && <div className="flow-stack">
           <button ref={button} aria-expanded={list} aria-controls={list ? base + '-files' : undefined} onClick={() => setList(!list)}>
             <Sheets/>
-            {count} {row.suffix.toUpperCase()} files
+            {count} {row.suffix.toUpperCase()} {uiText("files")}
           </button>
-          <button aria-label="Previous file in stack" disabled={!index} onClick={() => pick(row.files[index - 1]!)}><Icon name="back" size={14}/></button>
+          <button aria-label={uiText("Previous file in stack")} disabled={!index} onClick={() => pick(row.files[index - 1]!)}><Icon name="back" size={14}/></button>
           <span>{index + 1} / {count}</span>
-          <button aria-label="Next file in stack" disabled={index + 1 === count} onClick={() => pick(row.files[index + 1]!)}><Icon name="chevron" size={14}/></button>
+          <button aria-label={uiText("Next file in stack")} disabled={index + 1 === count} onClick={() => pick(row.files[index + 1]!)}><Icon name="chevron" size={14}/></button>
         </div>}
-        {flow.openInStudio && <button className="flow-open-studio" type="button" title="Open in Studio"
-          aria-label={'Open ' + title + ' in Studio'} onClick={() => flow.openInStudio?.(row.id)}>
-          <Icon name="layout" size={14}/><span>Open in Studio</span>
+        {flow.openInStudio && <button className="flow-open-studio" type="button" title={uiText("Open in Studio")}
+          aria-label={(uiText("Open") + " ") + title + (" " + uiText("in Studio"))} onClick={() => flow.openInStudio?.(row.id)}>
+          <Icon name="layout" size={14}/><span>{uiText("Open in Studio")}</span>
         </button>}
       </div>
       {brief && <div className="flow-brief"><VisitLines lines={brief.lines} /></div>}
@@ -230,13 +231,13 @@ function WindowCard({ row, flow, render, headerRef }: { row: WindowRow; flow: Fl
           onClick={() => pick(file)}>{file.title}</button>)}
       </div>}
       {material ? <div className="flow-material" id={base} hidden={row.folded}>
-        <button type="button" title="Open in Studio" aria-label={'Open ' + material + ' in Studio · ' + (row.file?.path ?? title)}
+        <button type="button" title={uiText("Open in Studio")} aria-label={(uiText("Open") + " ") + material + (" " + uiText("in Studio ·") + " ") + (row.file?.path ?? title)}
           onClick={() => flow.openInStudio?.(row.id)}>
           {!row.folded && (row.cell ? <CellPreview cell={row.cell}/>
-            : row.near && row.file ? flow.previewFile?.(row.file) : <span className="flow-status">Reading preview…</span>)}
+            : row.near && row.file ? flow.previewFile?.(row.file) : <span className="flow-status">{uiText("Reading preview…")}</span>)}
         </button>
       </div> : row.plot ? <div className="flow-plot" id={base} hidden={row.folded}>
-        <button type="button" title="Open plot in Studio" aria-label={'Open plot in Studio · ' + title}
+        <button type="button" title={uiText("Open plot in Studio")} aria-label={(uiText("Open plot in Studio ·") + " ") + title}
           onClick={() => flow.openInStudio?.(row.id)}
           style={{ aspectRatio: row.plot.width && row.plot.height ? row.plot.width + '/' + row.plot.height : '4/3' }}>
           {row.near && !row.folded && flow.previewPlot?.(row.plot)}

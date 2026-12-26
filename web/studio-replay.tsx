@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { Fragment, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import type { BrowserClient } from '../src/browser.js';
 import { visitSummary, recordedOutcome, type ReplayPart, type ReplayUse } from '../src/studio-replay.js';
@@ -17,14 +18,14 @@ interface Replay {
   pick: (id: string, part: string) => void; pause: () => void; close: () => void;
 }
 const stamp = (at: number) => <time dateTime={new Date(at).toISOString()}>{clock(at, true)}</time>;
-const count = (n: number, noun: string) => n + ' ' + noun + (n === 1 ? '' : 's');
+
 
 function Detail({ use }: { use: ReplayUse }) {
   return <div className="visit-detail">
     {use.code && <pre className="visit-code">{use.code}</pre>}
     {use.output && <pre>{use.output}</pre>}
-    {use.cut && <small>Only part of the output was kept.</small>}
-    {!use.output && !use.cut && <small>{use.status === 'running' ? 'Running at this point' : 'No output recorded'}</small>}
+    {use.cut && <small>{uiText("Only part of the output was kept.")}</small>}
+    {!use.output && !use.cut && <small>{use.status === 'running' ? uiText("Running at this point") : uiText("No output recorded")}</small>}
   </div>;
 }
 
@@ -46,7 +47,7 @@ function Visits({ uses, previous }: { uses: ReplayUse[]; previous?: ReplayUse })
   const [past, setPast] = useState<'above' | 'below' | null>(null);
   const toggle = useRef<HTMLButtonElement>(null), id = useId();
   const cells = uses[0]!.kind === 'cell';
-  const title = cells ? 'Notebook' : 'Commands';
+  const title = cells ? uiText("Notebook") : uiText("Commands");
   const [open, expand] = useState(cells);
   const history = previous && past;
   const { lines, totals } = visitSummary(uses);
@@ -60,7 +61,7 @@ function Visits({ uses, previous }: { uses: ReplayUse[]; previous?: ReplayUse })
       <button className="visit-toggle" aria-expanded={open} aria-controls={id} onClick={() => { setPast(null); expand(!open); }}>
         <span className="visit-caption">
           <Icon name="chevron" size={13} /><strong>{title}</strong>
-          <small>{cells ? count(uses.length, 'cell') : uses.length}</small>
+          <small>{cells ? uses.length + ' ' + uiText(uses.length === 1 ? "cell" : "cells") : uses.length}</small>
           <VisitCounts totals={totals} open={open} />
         </span>
         {!open && <VisitLines lines={lines} />}
@@ -70,15 +71,15 @@ function Visits({ uses, previous }: { uses: ReplayUse[]; previous?: ReplayUse })
           const button = e.currentTarget.getBoundingClientRect();
           const box = e.currentTarget.closest('.visit-stream')!.getBoundingClientRect();
           setPast(past ? null : box.bottom - button.bottom < 325 && button.top - box.top > box.bottom - button.bottom ? 'above' : 'below');
-        }}><Icon name="restore" size={14} />{history ? 'Back to this step' : 'Previous use'}</button>}
+        }}><Icon name="restore" size={14} />{history ? uiText("Back to this step") : uiText("Previous use")}</button>}
     </div>
     <div id={id} hidden={!open} className="visit-list">
       <div inert={!!history}>
         {open && uses.map(use => <RecordedStep key={use.key} use={use} />)}
       </div>
       {previous && <div className="visit-overlay" data-position={past} id={id + '-past'} hidden={!history} onClick={back}>
-        {history && <aside tabIndex={-1} aria-label="Previous use" onClick={e => e.stopPropagation()}>
-          <div className="visit-earlier">{stamp(previous.at)} <span>Read only</span></div>
+        {history && <aside tabIndex={-1} aria-label={uiText("Previous use")} onClick={e => e.stopPropagation()}>
+          <div className="visit-earlier">{stamp(previous.at)} <span>{uiText("Read only")}</span></div>
           <strong>{previous.number != null && '[' + previous.number + '] '}{previous.title}</strong>
           <Detail use={previous} />
         </aside>}
@@ -161,24 +162,24 @@ export function StudioReplay({ client, projectId, at, nextMoment, parts, problem
     const instant = !picked && (prior === null || backward) || matchMedia('(prefers-reduced-motion: reduce)').matches;
     root.scrollBy({ top: delta, behavior: instant ? 'instant' : 'smooth' });
   }, [at, size, jump]);
-  return <div className="studio-flow visit-stream" role="region" aria-label="Work by time" ref={list}
+  return <div className="studio-flow visit-stream" role="region" aria-label={uiText("Work by time")} ref={list}
     onWheel={hold} onTouchMove={hold} onPointerDown={hold} onKeyDownCapture={hold}>
     {parts.map(part => <Fragment key={part.key}>
       {part.message && <FlowMessage message={part.message} />}
       <Part part={part} pick={pick} playing={playing} latest={part === latest} selected={part === owner ? selected?.path : undefined}
         preview={part === owner && selected && <div className="visit-inspect">
           <div><strong>{selected.path}</strong>
-            <button className="icon-button" aria-label="Close preview" onClick={close}><Icon name="close" size={15} /></button>
+            <button className="icon-button" aria-label={uiText("Close preview")} onClick={close}><Icon name="close" size={15} /></button>
           </div>
           {selected.version ? <>
-            <small>Last capture by this step · {stamp(selected.version.at)}</small>
+            <small>{uiText("Last capture by this step ·")} {stamp(selected.version.at)}</small>
             <Snapshot key={selected.version.resource.version} client={client} projectId={projectId}
               resource={selected.version.resource} path={selected.path} />
-          </> : <p role="status">No version of this file was kept by this step.</p>}
+          </> : <p role="status">{uiText("No version of this file was kept by this step.")}</p>}
         </div>} />
     </Fragment>)}
     {arriving && <div className="flow-window visit-next" data-activity="running">
-      {stamp(nextMoment)}<span>Next recorded step</span>
+      {stamp(nextMoment)}<span>{uiText("Next recorded step")}</span>
     </div>}
     {problem && <p role="status">{problem}</p>}
   </div>;

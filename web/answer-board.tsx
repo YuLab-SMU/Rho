@@ -1,3 +1,4 @@
+import { uiLocale, uiText } from './i18n/messages.js';
 import { refreshKey } from '../src/observation.js';
 import { useContext, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { canExplore, explorableTable, languageNames, type Language } from './explore.js';
@@ -31,7 +32,7 @@ import { ActionButton, AnchoredPopover, RollingNumber, stepFocus } from './ui/in
 // works the board fills in as its files appear; the files are shown as the versions the message
 // kept when it kept them, else as they are now.
 const fileOf = (node: GraphNode) => ({ path: node.path!, bytes: node.bytes, modifiedAt: node.modifiedAt, resource: node.resource ? { ...node.resource, kind: /\.(csv|tsv)$/i.test(node.path!) ? 'table' : 'file' } : undefined });
-const ended: Record<string, string> = { completed: 'Answered', failed: 'Failed', stopped: 'Stopped', running: 'Working', unknown: 'Outcome unknown' };
+const ended: Record<string, string> = { get completed() { return uiText("Answered"); }, get failed() { return uiText("Failed"); }, get stopped() { return uiText("Stopped"); }, get running() { return uiText("Working"); }, get unknown() { return uiText("Outcome unknown"); } };
 
 // A number as a person reads it: whole numbers as they are, others to four significant digits.
 export function cellText(value: unknown) {
@@ -94,14 +95,14 @@ function Table({ client, snapshot, node, rows, onOpen }: { client: BrowserClient
     return () => { cancelAnimationFrame(raf); ro.disconnect(); };
   }, [page]);
   if (page === undefined) return <span className="board-table loading" aria-hidden="true" />;
-  if (!page) return <p className="board-note">Rho couldn't load this table preview — open the file in Studio to inspect the raw text.</p>;
+  if (!page) return <p className="board-note">{uiText("Rho couldn't load this table preview — open the file in Studio to inspect the raw text.")}</p>;
   const shown = page.rows.slice(0, rows), clipped = page.total > shown.length || page.width > page.columns.length;
   const numericCols = new Set(page.columns.filter(c => isNumericBoardCol(c, shown)));
   return <div className={'board-table-wrap' + (overflowsX ? ' overflows-x' : '')}>
     <div ref={scrollRef} className="board-table-scroll"><table className="board-table"><thead><tr>{page.columns.map(c => <th key={c} className={numericCols.has(c) ? 'num' : undefined} title={c}>{c}</th>)}</tr></thead>
       <tbody>{shown.map((row, i) => <tr key={i}>{page.columns.map(c => <td key={c} className={numericCols.has(c) ? 'num' : undefined} title={row[c] === null || row[c] === undefined ? '' : String(row[c])}>{cellText(row[c])}</td>)}</tr>)}</tbody></table></div>
-    <div className="board-table-foot"><small>{page.total > shown.length ? `First ${shown.length} of ${page.total.toLocaleString('en-US')} rows` : `${page.total.toLocaleString('en-US')} ${page.total === 1 ? 'row' : 'rows'}`}{page.width > page.columns.length ? ` · ${page.columns.length} of ${page.width} columns loaded (scroll →)` : ` · ${page.width} ${page.width === 1 ? 'column' : 'columns'}${overflowsX ? ' (scroll →)' : ''}`}</small>
-      {clipped && onOpen && <button className="text-button board-table-open" onClick={onOpen}>Open full table <Icon name="chevron" size={11} /></button>}</div>
+    <div className="board-table-foot"><small>{page.total > shown.length ? uiText("First {0} of {1} rows", shown.length, page.total.toLocaleString(uiLocale())) : `${page.total.toLocaleString(uiLocale())} ${page.total === 1 ? uiText("row") : uiText("rows")}`}{page.width > page.columns.length ? (" " + uiText("· {0} of {1} columns loaded (scroll →)", page.columns.length, page.width)) : ` · ${page.width} ${page.width === 1 ? uiText("column") : uiText("columns")}${overflowsX ? (" " + uiText("(scroll →)")) : ''}`}</small>
+      {clipped && onOpen && <button className="text-button board-table-open" onClick={onOpen}>{uiText("Open full table")} <Icon name="chevron" size={11} /></button>}</div>
   </div>;
 }
 // A script as the places a reader would look: its functions and the comments that head its sections.
@@ -125,7 +126,7 @@ function Method({ client, snapshot, node }: { client: BrowserClient; snapshot: W
   const { lines, marks } = outline(text.text, node.path!);
   return <div className="board-outline">
     {marks.length > 0 && <ol>{marks.slice(0, 12).map(m => <li key={m.line}><span>{m.line}</span><code>{m.text}</code></li>)}</ol>}
-    <small>{lines.toLocaleString('en-US')} lines{text.cut ? ' (more than Rho read)' : ''}{marks.length > 12 ? ` · ${marks.length - 12} more sections` : ''}</small>
+    <small>{lines.toLocaleString(uiLocale())} {uiText("lines")}{text.cut ? (" " + uiText("(more than Rho read)")) : ''}{marks.length > 12 ? (" " + uiText("· {0} more sections", marks.length - 12)) : ''}</small>
   </div>;
 }
 // A result written as text (JSON, plain text, a note) opens at its first lines; JSON on one line
@@ -140,20 +141,20 @@ function Text({ client, snapshot, node, lines }: { client: BrowserClient; snapsh
   if (/\.json$/i.test(node.path!) && !text.cut) try { shown = JSON.stringify(JSON.parse(shown), null, 2); } catch { /* shown as written */ }
   const all = shown.replace(/\n$/, '').split('\n');
   return <div className="board-text"><pre>{all.slice(0, lines).join('\n')}</pre>
-    {(all.length > lines || text.cut) && <small>First {Math.min(lines, all.length)} of {text.cut ? 'more than ' + all.length : all.length.toLocaleString('en-US')} lines</small>}</div>;
+    {(all.length > lines || text.cut) && <small>{uiText("First")} {Math.min(lines, all.length)} {uiText("of")} {text.cut ? (uiText("more than") + " ") + all.length : all.length.toLocaleString(uiLocale())} {uiText("lines")}</small>}</div>;
 }
 function Run({ node }: { node: GraphNode }) {
   const clean = node.outcome === 'returned' && (!node.end || /^exit 0\b/i.test(node.end));
   return <details className="board-run">
     <summary><code title={node.ran ?? node.command}>$ {commandGist(node.ran ?? node.command ?? '')}</code>
-      <span className={'board-run-end' + (clean ? '' : ' problem')}>{node.end ?? (node.outcome === 'requested' ? 'Running' : 'Returned')}{node.durationMs ? ' · ' + durationText(node.durationMs) : ''}</span></summary>
+      <span className={'board-run-end' + (clean ? '' : ' problem')}>{node.end ?? (node.outcome === 'requested' ? uiText("Running") : uiText("Returned"))}{node.durationMs ? ' · ' + durationText(node.durationMs) : ''}</span></summary>
     <pre className="board-run-full">{node.ran ?? node.command}</pre>
-    {node.output?.text ? <pre ref={e => { if (e) e.scrollTop = e.scrollHeight; }}>{node.output.text}</pre> : <p className="board-note">The Agent reported no output for this command.</p>}
+    {node.output?.text ? <pre ref={e => { if (e) e.scrollTop = e.scrollHeight; }}>{node.output.text}</pre> : <p className="board-note">{uiText("The Agent reported no output for this command.")}</p>}
   </details>;
 }
 
 const clip = (text: string, max: number) => text.length > max ? text.slice(0, max - 1).trimEnd() + '…' : text;
-const failure = (error: unknown) => error instanceof Error ? error.message : "Rho couldn't reach the Agent session — check connection and retry.";
+const failure = (error: unknown) => error instanceof Error ? error.message : uiText("Rho couldn't reach the Agent session — check connection and retry.");
 
 // The person's question, where they are looking. It goes to the conversation that gave this
 // answer; a failed send keeps its identity, so sending the same words again never sends twice.
@@ -169,15 +170,15 @@ function AskBox({ about, onSend, onCancel }: { about: Asking | { kind: 'changes'
     try { await onSend(question); } catch (error) { setProblem(failure(error)); } finally { setBusy(false); }
   }
   return <form className="board-ask-box" onSubmit={event => { event.preventDefault(); void send(); }} onKeyDown={event => { if (ime.isBlocked(event)) { if (event.key === 'Escape') event.stopPropagation(); return; } if (ime.isEscape(event)) { event.stopPropagation(); onCancel(); } }}>
-    {about.kind === 'passage' ? <blockquote>{about.text}</blockquote> : about.kind === 'file' ? <p className="board-ask-about">About <strong>{about.title}</strong>{about.resource ? ' as this message left it' : ''}</p> : <p className="board-ask-about"><strong>What needs to change?</strong> The Agent receives your words.</p>}
-    <textarea ref={input} rows={2} value={question} aria-label={about.kind === 'changes' ? 'What needs to change' : 'Your question'} placeholder={about.kind === 'changes' ? 'Say what is wrong or missing' : 'What do you want to know or change?'}
+    {about.kind === 'passage' ? <blockquote>{about.text}</blockquote> : about.kind === 'file' ? <p className="board-ask-about">{uiText("About")} <strong>{about.title}</strong>{about.resource ? (" " + uiText("as this message left it")) : ''}</p> : <p className="board-ask-about"><strong>{uiText("What needs to change?")}</strong> {uiText("The Agent receives your words.")}</p>}
+    <textarea ref={input} rows={2} value={question} aria-label={about.kind === 'changes' ? uiText("What needs to change") : uiText("Your question")} placeholder={about.kind === 'changes' ? uiText("Say what is wrong or missing") : uiText("What do you want to know or change?")}
       onChange={event => setQuestion(event.target.value)} {...ime.bind}
       onKeyDown={event => {
         if (ime.isBlocked(event)) { if (event.key === 'Escape') event.stopPropagation(); return; }
         if (ime.isSubmitKey(event)) { event.preventDefault(); void send(); }
       }} />
     {problem && <p className="inline-error" role="alert">{problem}</p>}
-    <div className="board-ask-actions"><button type="button" onClick={onCancel}>Cancel</button><ActionButton type="submit" className="primary" loading={busy} loadingLabel="Sending…" disabled={!question.trim()}>{about.kind === 'changes' ? 'Send to the Agent' : 'Ask the Agent'}</ActionButton></div>
+    <div className="board-ask-actions"><button type="button" onClick={onCancel}>{uiText("Cancel")}</button><ActionButton type="submit" className="primary" loading={busy} loadingLabel={uiText("Sending…")} disabled={!question.trim()}>{about.kind === 'changes' ? uiText("Send to the Agent") : uiText("Ask the Agent")}</ActionButton></div>
   </form>;
 }
 
@@ -198,10 +199,10 @@ function Item({ client, snapshot, item, onPath, onHistory, onExplore, said, span
     : (role === 'primary' || role === 'supporting') && /\.(json|txt|md|ya?ml|log)$/i.test(node.path ?? '') ? <Text client={client} snapshot={snapshot} node={node} lines={role === 'primary' ? 16 : 8} /> : null;
   if (role === 'run') return <div className="board-item role-run"><Run node={node} /><small className="board-why"><Said text={item.why} /></small></div>;
   return <article className={'board-item role-' + role + (span ? ' span-' + span : '') + (ask?.open ? ' asking' : '')}>
-    <header><div className="board-item-title"><button className="board-name" title={'Show ' + node.path} onClick={() => onPath(node.path!)}><Icon name={pdf ? 'document' : pathIcon(node.path!)} size={15} stroke={1.7} /><strong>{node.title}</strong></button>
+    <header><div className="board-item-title"><button className="board-name" title={(uiText("Show") + " ") + node.path} onClick={() => onPath(node.path!)}><Icon name={pdf ? 'document' : pathIcon(node.path!)} size={15} stroke={1.7} /><strong>{node.title}</strong></button>
       {stack}
-      <span className="board-item-actions">{onHistory && node.path && <button className="text-button board-ask-button" title={'View change history of ' + node.title} onClick={() => onHistory(node.path!)}>{(node.versions?.length ?? 0) > 1 ? `History · v${node.versions!.length}` : 'History'}</button>}{ask && <button className="text-button board-ask-button" aria-expanded={ask.open} onClick={ask.toggle}>Ask</button>}
-      {onExplore && explorableTable(node.path) && canExplore(snapshot) && <ExploreIn languages={['r', 'python']} title={l => `Open ${node.title} in Studio with the Notebook beside it, loaded into the ${languageNames[l]} session as a new value`} onExplore={l => onExplore(node.path!, l)} />}</span></div>
+      <span className="board-item-actions">{onHistory && node.path && <button className="text-button board-ask-button" title={uiText("View change history of ") + node.title} onClick={() => onHistory(node.path!)}>{(node.versions?.length ?? 0) > 1 ? uiText("History · v{0}", node.versions!.length) : uiText("History")}</button>}{ask && <button className="text-button board-ask-button" aria-expanded={ask.open} onClick={ask.toggle}>{uiText("Ask")}</button>}
+      {onExplore && explorableTable(node.path) && canExplore(snapshot) && <ExploreIn languages={['r', 'python']} title={l => uiText("Open {0} in Studio with the Notebook beside it, loaded into the {1} session as a new value", node.title, languageNames[l])} onExplore={l => onExplore(node.path!, l)} />}</span></div>
       {holds && <HoldsText className="board-holds" holds={holds} />}
       {item.why !== said && <small className="board-why"><Said text={item.why} /></small>}</header>
     {ask?.open && ask.box}
@@ -212,7 +213,7 @@ function Item({ client, snapshot, item, onPath, onHistory, onExplore, said, span
 type Turn = RhoOutput<'conversation.read'>['turns'][number];
 type DecisionBasis = 'verified' | 'understood';
 type AcceptDetails = { basis?: DecisionBasis; note?: string; falsifier?: string };
-const basisLabel: Record<DecisionBasis, string> = { verified: 'Checks passed', understood: 'Understood' };
+const basisLabel: Record<DecisionBasis, string> = { get verified() { return uiText("Checks passed"); }, get understood() { return uiText("Understood"); } };
 // The person's word on this answer, kept quiet in the board footer until asked for.
 // A recorded decision stays visible as a calm inline status pill (with its note, falsifier,
 // or changed-file warning when present); recording or changing a decision opens from a
@@ -283,31 +284,31 @@ function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, o
     {detailing && (
       <form className="board-verdict board-verdict-form" onSubmit={submitDetails} onKeyDown={event => { if (ime.isBlocked(event)) { if (event.key === 'Escape') event.stopPropagation(); if (event.key === 'Enter') event.preventDefault(); return; } if (ime.isEscape(event)) { event.stopPropagation(); setDetailing(false); } }}>
         <p className="board-verdict-form-head">
-          <strong>Accept with note</strong>
-          {capturedPaths.length > 0 && <span className="board-meta"> · covers {capturedPaths.length} kept {capturedPaths.length === 1 ? 'file version' : 'file versions'}</span>}
+          <strong>{uiText("Accept with note")}</strong>
+          {capturedPaths.length > 0 && <span className="board-meta"> {uiText("· covers")} {capturedPaths.length} {uiText("kept")} {capturedPaths.length === 1 ? uiText("file version") : uiText("file versions")}</span>}
         </p>
         {unlisted.length > 0 && <p className="board-verdict-unlisted">
-          Not shown on this board or opened here ({unlisted.length}):{' '}
+          {uiText("Not shown on this board or opened here (")}{unlisted.length}):{' '}
           {unlisted.slice(0, 6).map((p, i) => <span key={p}>{i > 0 ? ', ' : ''}<button type="button" className="text-button" title={p} onClick={() => onPath(p)}>{p.split('/').at(-1)}</button></span>)}
-          {unlisted.length > 6 ? `, +${unlisted.length - 6} more` : ''}.
+          {unlisted.length > 6 ? uiText(", +{0} more", unlisted.length - 6) : ''}.
         </p>}
-        <div className="board-verdict-basis-row" role="group" aria-label="Acceptance basis (optional)">
-          <span className="board-meta">Basis (optional):</span>
-          {([['', 'Not specified'], ['verified', 'Checks passed'], ['understood', 'Understood']] as const).map(([value, label]) => (
+        <div className="board-verdict-basis-row" role="group" aria-label={uiText("Acceptance basis (optional)")}>
+          <span className="board-meta">{uiText("Basis (optional):")}</span>
+          {([['', uiText("Not specified")], ['verified', uiText("Checks passed")], ['understood', uiText("Understood")]] as const).map(([value, label]) => (
             <button key={label} type="button" aria-pressed={basis === value} className={'board-verdict-pill' + (basis === value ? ' selected' : '')} onClick={() => setBasis(value)}>{label}</button>
           ))}
         </div>
         <label className="board-verdict-field">
-          <span>Why the evidence supports this (optional)</span>
-          <textarea rows={2} maxLength={4096} value={rationale} placeholder="Key check, plot, or table supporting this choice" onChange={event => setRationale(event.target.value)} {...ime.bind} autoFocus />
+          <span>{uiText("Why the evidence supports this (optional)")}</span>
+          <textarea rows={2} maxLength={4096} value={rationale} placeholder={uiText("Key check, plot, or table supporting this choice")} onChange={event => setRationale(event.target.value)} {...ime.bind} autoFocus />
         </label>
         <label className="board-verdict-field">
-          <span>What would change your mind? (optional)</span>
-          <input type="text" maxLength={2048} value={falsifier} placeholder="e.g., if donor-paired analysis flips the direction" onChange={event => setFalsifier(event.target.value)} {...ime.bind} />
+          <span>{uiText("What would change your mind? (optional)")}</span>
+          <input type="text" maxLength={2048} value={falsifier} placeholder={uiText("e.g., if donor-paired analysis flips the direction")} onChange={event => setFalsifier(event.target.value)} {...ime.bind} />
         </label>
         <div className="board-verdict-actions">
-          <button type="button" disabled={busy} onClick={() => setDetailing(false)}>Cancel</button>
-          <ActionButton type="submit" className="primary" loading={busy} loadingLabel="Saving…">Save acceptance</ActionButton>
+          <button type="button" disabled={busy} onClick={() => setDetailing(false)}>{uiText("Cancel")}</button>
+          <ActionButton type="submit" className="primary" loading={busy} loadingLabel={uiText("Saving…")}>{uiText("Save acceptance")}</ActionButton>
         </div>
       </form>
     )}
@@ -315,9 +316,9 @@ function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, o
     {hasDetailsCard && !writing && !detailing && (
       <div className={'board-verdict-summary ' + last!.decision}>
         {last!.note && <blockquote>{last!.note}</blockquote>}
-        {last!.falsifier && <p className="board-verdict-falsifier"><strong>Would reconsider if:</strong> {last!.falsifier}</p>}
-        {uncovered.length > 0 && <p className="board-meta">Not covered: Rho has no saved snapshot of {uncovered.map(path => path.split('/').at(-1)).join(', ')}.</p>}
-        {since.length > 0 && <p className="board-verdict-since">Changed since: {since.map(r => r.path.split('/').at(-1)).join(', ')}. The decision does not cover the new {since.length === 1 ? 'version' : 'versions'}.</p>}
+        {last!.falsifier && <p className="board-verdict-falsifier"><strong>{uiText("Would reconsider if:")}</strong> {last!.falsifier}</p>}
+        {uncovered.length > 0 && <p className="board-meta">{uiText("Not covered: Rho has no saved snapshot of")} {uncovered.map(path => path.split('/').at(-1)).join(', ')}.</p>}
+        {since.length > 0 && <p className="board-verdict-since">{uiText("Changed since:")} {since.map(r => r.path.split('/').at(-1)).join(', ')}{uiText(". The decision does not cover the new")} {since.length === 1 ? 'version' : 'versions'}.</p>}
       </div>
     )}
 
@@ -333,18 +334,18 @@ function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, o
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             disabled={busy}
-            title={last ? `Recorded ${day(last.at)} for ${last.results.length} kept ${last.results.length === 1 ? 'file version' : 'file versions'} — click to update` : 'Record a decision or request changes on this answer'}
+            title={last ? uiText("Recorded {0} for {1} kept {2} — click to update", day(last.at), last.results.length, last.results.length === 1 ? uiText("file version") : uiText("file versions")) : uiText("Record a decision or request changes on this answer")}
             onClick={() => setMenuOpen(v => !v)}
           >
             <Icon name={last?.decision === 'needs-changes' ? 'pencil' : 'check'} size={13} stroke={1.9} />
-            {busy ? <span>Saving…</span> : last ? (
+            {busy ? <span>{uiText("Saving…")}</span> : last ? (
               <>
-                <strong>{last.decision === 'accepted' ? 'Accepted' : 'Needs changes'}</strong>
+                <strong>{last.decision === 'accepted' ? uiText("Accepted") : uiText("Needs changes")}</strong>
                 {recordedBasis && <span className={'board-verdict-basis ' + recordedBasis}>{basisLabel[recordedBasis]}</span>}
                 <span className="board-decision-meta">· {day(last.at)}</span>
               </>
             ) : (
-              <span>Record decision</span>
+              <span>{uiText("Record decision")}</span>
             )}
             <span className="board-decision-caret"><Icon name="chevron" size={11} /></span>
           </button>
@@ -353,7 +354,7 @@ function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, o
             anchor={triggerRef.current}
             placement="top-start"
             role="menu"
-            label="Record answer decision"
+            label={uiText("Record answer decision")}
             className="board-decision-pop"
             onKeyDown={event => {
               if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && menuRef.current) {
@@ -364,41 +365,41 @@ function Verdict({ record, graph, shown, boardPaths, opened, onPath, onDecide, o
             onClose={refocus => { setMenuOpen(false); if (refocus) triggerRef.current?.focus({ preventScroll: true }); }}
           >
             <div className="board-decision-pop-head">
-              <strong>{last ? 'Update decision' : 'Record decision'}</strong>
-              {capturedPaths.length > 0 && <small>Covers {capturedPaths.length} kept {capturedPaths.length === 1 ? 'version' : 'versions'}</small>}
+              <strong>{last ? uiText("Update decision") : uiText("Record decision")}</strong>
+              {capturedPaths.length > 0 && <small>{uiText("Covers")} {capturedPaths.length} {uiText("kept")} {capturedPaths.length === 1 ? 'version' : 'versions'}</small>}
             </div>
             {unlisted.length > 0 && (
               <p className="board-decision-pop-note">
-                Not opened here ({unlisted.length}):{' '}
+                {uiText("Not opened here (")}{unlisted.length}):{' '}
                 {unlisted.slice(0, 5).map((p, i) => (
                   <span key={p}>
                     {i > 0 ? ', ' : ''}
                     <button type="button" className="text-button" title={p} onClick={() => { setMenuOpen(false); onPath(p); }}>{p.split('/').at(-1)}</button>
                   </span>
                 ))}
-                {unlisted.length > 5 ? `, +${unlisted.length - 5} more` : ''}.
+                {unlisted.length > 5 ? uiText(", +{0} more", unlisted.length - 5) : ''}.
               </p>
             )}
             <div ref={menuRef} className="board-decision-pop-list">
               <button type="button" role="menuitem" data-item className="board-decision-item" onClick={() => void accept()}>
                 <Icon name="check" size={14} />
                 <span>
-                  <strong>Use this answer</strong>
-                  <small>Accept for the kept file versions</small>
+                  <strong>{uiText("Use this answer")}</strong>
+                  <small>{uiText("Accept for the kept file versions")}</small>
                 </span>
               </button>
               <button type="button" role="menuitem" data-item className="board-decision-item" onClick={() => { setMenuOpen(false); setDetailing(true); }}>
                 <Icon name="document" size={14} />
                 <span>
-                  <strong>Accept with note…</strong>
-                  <small>Add basis, rationale, or falsifier</small>
+                  <strong>{uiText("Accept with note…")}</strong>
+                  <small>{uiText("Add basis, rationale, or falsifier")}</small>
                 </span>
               </button>
               <button type="button" role="menuitem" data-item className="board-decision-item warn" onClick={() => { setMenuOpen(false); setWriting(true); }}>
                 <Icon name="pencil" size={14} />
                 <span>
-                  <strong>Needs changes…</strong>
-                  <small>Mark &amp; send feedback to Agent</small>
+                  <strong>{uiText("Needs changes…")}</strong>
+                  <small>{uiText("Mark &amp; send feedback to Agent")}</small>
                 </span>
               </button>
             </div>
@@ -416,11 +417,11 @@ function FollowUp({ id, node, running, at, onOpen }: { id: string; node?: GraphN
   const { about, quote, question } = askedAbout(node.text ?? '');
   return <li className="board-follow-up" id={'board-follow-' + id}>
     <div className="board-follow-ask">
-      {(about || quote) && <span className="board-follow-about" title={quote ?? about ?? ''}>{about ? 'About ' + (about.split('/').at(-1) ?? about) : '“' + clip(quote!, 60) + '”'}</span>}
+      {(about || quote) && <span className="board-follow-about" title={quote ?? about ?? ''}>{about ? (uiText("About") + " ") + (about.split('/').at(-1) ?? about) : '“' + clip(quote!, 60) + '”'}</span>}
       <p>{question}</p>
-      <button className="text-button" onClick={onOpen}>{running ? 'Answering…' : new Date(at).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} <Icon name="chevron" size={12} /></button>
+      <button className="text-button" onClick={onOpen}>{running ? uiText("Answering…") : new Date(at).toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })} <Icon name="chevron" size={12} /></button>
     </div>
-    {node.answer ? <Answer text={node.answer} streaming={running} /> : running ? <p className="board-note" role="status">The Agent is working on this.</p> : null}
+    {node.answer ? <Answer text={node.answer} streaming={running} /> : running ? <p className="board-note" role="status">{uiText("The Agent is working on this.")}</p> : null}
   </li>;
 }
 
@@ -431,8 +432,8 @@ function TurnSwitcher({ threads, shownId, graph, onChoose }: { threads: ReturnTy
   const index = Math.max(0, threads.findIndex(t => t.turn.id === shownId));
   const total = threads.length, number = total - index;
   const shownTurn = threads[index]?.turn;
-  const timeOf = (ms: number) => new Date(ms).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const dateOf = (ms: number) => new Date(ms).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  const timeOf = (ms: number) => new Date(ms).toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const dateOf = (ms: number) => new Date(ms).toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric' });
   useEffect(() => {
     if (!open) return;
     const frame = requestAnimationFrame(() => {
@@ -441,13 +442,13 @@ function TurnSwitcher({ threads, shownId, graph, onChoose }: { threads: ReturnTy
     return () => cancelAnimationFrame(frame);
   }, [open, shownId]);
   return <div className="board-turn-bar">
-    <select className="visually-hidden" tabIndex={-1} aria-label="Answer to show" value={shownId} onChange={event => onChoose(event.target.value)}>
-      {threads.map(({ turn: t }) => <option key={t.id} value={t.id}>{timeOf(t.start)} · {graph.nodes.find(n => n.id === 'q:' + t.id)?.title ?? 'A message'}</option>)}
+    <select className="visually-hidden" tabIndex={-1} aria-label={uiText("Answer to show")} value={shownId} onChange={event => onChoose(event.target.value)}>
+      {threads.map(({ turn: t }) => <option key={t.id} value={t.id}>{timeOf(t.start)} · {graph.nodes.find(n => n.id === 'q:' + t.id)?.title ?? uiText("A message")}</option>)}
     </select>
-    <button type="button" className="icon-button board-turn-step" aria-label="Earlier answer" title="Earlier answer" disabled={index >= total - 1} onClick={() => onChoose(threads[index + 1]!.turn.id)}><span className="flip"><Icon name="chevron" size={13} /></span></button>
+    <button type="button" className="icon-button board-turn-step" aria-label={uiText("Earlier answer")} title={uiText("Earlier answer")} disabled={index >= total - 1} onClick={() => onChoose(threads[index + 1]!.turn.id)}><span className="flip"><Icon name="chevron" size={13} /></span></button>
     <div className="board-turn-picker">
-      <button ref={triggerRef} type="button" className="board-turn-trigger" aria-haspopup="listbox" aria-expanded={open} aria-label="Choose answer turn" title="Switch between answers" onClick={() => setOpen(v => !v)}>
-        <span className="board-turn-count">Answer <RollingNumber value={number} /> of <RollingNumber value={total} /></span>
+      <button ref={triggerRef} type="button" className="board-turn-trigger" aria-haspopup="listbox" aria-expanded={open} aria-label={uiText("Choose answer turn")} title={uiText("Switch between answers")} onClick={() => setOpen(v => !v)}>
+        <span className="board-turn-count">{uiText("Answer")} <RollingNumber value={number} /> {uiText("of")} <RollingNumber value={total} /></span>
         {shownTurn && <span className="board-turn-time">{timeOf(shownTurn.start)}</span>}
         <span className="board-turn-caret"><Icon name="chevron" size={11} /></span>
       </button>
@@ -456,7 +457,7 @@ function TurnSwitcher({ threads, shownId, graph, onChoose }: { threads: ReturnTy
         anchor={triggerRef.current}
         placement="bottom-end"
         role="listbox"
-        label="Recorded answers"
+        label={uiText("Recorded answers")}
         className="board-turn-pop"
         onKeyDown={event => {
           if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && listRef.current) {
@@ -466,17 +467,17 @@ function TurnSwitcher({ threads, shownId, graph, onChoose }: { threads: ReturnTy
         }}
         onClose={refocus => { setOpen(false); if (refocus) triggerRef.current?.focus({ preventScroll: true }); }}
       >
-        <div className="board-turn-pop-head"><span>Recorded answers</span><span><RollingNumber value={total} /></span></div>
+        <div className="board-turn-pop-head"><span>{uiText("Recorded answers")}</span><span><RollingNumber value={total} /></span></div>
         <div ref={listRef} className="board-turn-pop-list">
           {threads.map(({ turn: t }, i) => {
             const q = graph.nodes.find(n => n.id === 'q:' + t.id);
             const current = t.id === shownId;
-            const stateLabel = ended[q?.state ?? ''] ?? q?.state ?? 'Answered';
+            const stateLabel = ended[q?.state ?? ''] ?? q?.state ?? uiText("Answered");
             return <button type="button" role="option" data-item aria-selected={current} key={t.id} className={'board-turn-option' + (current ? ' current' : '')}
               onClick={() => { onChoose(t.id); setOpen(false); }}>
               <span className="board-turn-num">#{total - i}</span>
               <span className="board-turn-body">
-                <strong>{q?.title ?? 'A message'}</strong>
+                <strong>{q?.title ?? uiText("A message")}</strong>
                 <small>{dateOf(t.start)} · {timeOf(t.start)} · {stateLabel}</small>
               </span>
               {current && <span className="board-turn-check"><Icon name="check" size={14} /></span>}
@@ -485,7 +486,7 @@ function TurnSwitcher({ threads, shownId, graph, onChoose }: { threads: ReturnTy
         </div>
       </AnchoredPopover>
     </div>
-    <button type="button" className="icon-button board-turn-step" aria-label="Newer answer" title="Newer answer" disabled={index <= 0} onClick={() => onChoose(threads[index - 1]!.turn.id)}><Icon name="chevron" size={13} /></button>
+    <button type="button" className="icon-button board-turn-step" aria-label={uiText("Newer answer")} title={uiText("Newer answer")} disabled={index <= 0} onClick={() => onChoose(threads[index - 1]!.turn.id)}><Icon name="chevron" size={13} /></button>
   </div>;
 }
 
@@ -544,7 +545,7 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   }
   async function needsChanges(note: string) {
     await decide('needs-changes', note.trim());
-    const text = 'Needs changes: ' + note.trim();
+    const text = (uiText("Needs changes:") + " ") + note.trim();
     if (sending.current?.text !== text) sending.current = { text, changeId: 'ask-' + crypto.randomUUID() };
     await client.call('conversation.send', { projectId: snapshot.project.id, conversationId, changeId: sending.current.changeId, text });
     sending.current = null;
@@ -566,7 +567,7 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   const { question } = board, record = turns.find(t => t.conversationId + '/' + t.turn.id === shown.id)?.turn;
   const roles = (role: BoardItem['role']) => board.items.filter(i => i.role === role);
   const primary = roles('primary')[0], supporting = roles('supporting'), method = roles('method'), runs = roles('run'), inputs = roles('input'), reports = roles('report');
-  const more = (role: BoardItem['role']) => board.omitted[role] ? <small className="board-more">{board.omitted[role]} more in Files</small> : null;
+  const more = (role: BoardItem['role']) => board.omitted[role] ? <small className="board-more">{board.omitted[role]} {uiText("more in Files")}</small> : null;
   // What the Agent is doing now, named by its target; the state already says it is working.
   const live = shown.running ? graph.live : null, liveNode = live && graph.nodes.find(n => n.id === live.node);
   const now = live && liveNode && liveNode.kind !== 'question' ? live.label + ' ' + (liveNode.kind === 'run' && liveNode.ran ? commandGist(liveNode.ran) : liveNode.title) : live?.waiting ? live.label : null;
@@ -586,16 +587,16 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
   // Results past the two beside the leading one go three to a row; a last row of one or two is shared out.
   const below = primary ? Math.max(0, beside - 2) : beside, tail = below % 3;
   const title = section?.title || snapshot.conversations?.find(c => c.conversationId === shown.conversationId)?.agentTitle;
-  const boardEyebrow = shown.running ? 'Working on answer' : chosen && chosen !== threads[0]?.turn.id ? 'Recorded answer' : 'Latest answer';
+  const boardEyebrow = shown.running ? uiText("Working on answer") : chosen && chosen !== threads[0]?.turn.id ? uiText("Recorded answer") : uiText("Latest answer");
   return <section className="project-section answer-board" data-register={register} aria-labelledby="board-title">
     <header className="board-head">
       <div className="board-ask">
         <span className="board-eyebrow">{boardEyebrow}</span>
         <h2 id="board-title" title={question.text}>{title && threads.length === 1 ? title : question.title}</h2>
-        <p className="board-meta"><span className={'work-state ' + (question.state ?? '')}>{record && agentTurnLimit(record) ? 'Turn limit reached' : ended[question.state ?? ''] ?? question.state}</span>
-          {record && <> · {day(record.endedAt ?? record.sentAt)}{record.endedAt && took(record.startedAt ?? record.sentAt, record.endedAt) ? ' · took ' + took(record.startedAt ?? record.sentAt, record.endedAt) : ''}</>}
+        <p className="board-meta"><span className={'work-state ' + (question.state ?? '')}>{record && agentTurnLimit(record) ? uiText("Turn limit reached") : ended[question.state ?? ''] ?? question.state}</span>
+          {record && <> · {day(record.endedAt ?? record.sentAt)}{record.endedAt && took(record.startedAt ?? record.sentAt, record.endedAt) ? (" " + uiText("· took") + " ") + took(record.startedAt ?? record.sentAt, record.endedAt) : ''}</>}
           {now && <> · <span className={'board-live' + (live?.waiting ? ' waiting' : '')} title={now}>{now}</span></>}
-          {askingNow && <> · <button className="text-button board-live" onClick={() => document.getElementById('board-follow-' + askingNow.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}>Answering “{askingNow.title}”</button></>}</p>
+          {askingNow && <> · <button className="text-button board-live" onClick={() => document.getElementById('board-follow-' + askingNow.id)?.scrollIntoView({ block: 'center', behavior: 'smooth' })}>{uiText("Answering “")}{askingNow.title}”</button></>}</p>
       </div>
       <div className="board-actions">
         {threads.length > 1 && <TurnSwitcher threads={threads} shownId={shown.id} graph={graph} onChoose={id => {
@@ -603,10 +604,10 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
           const turn = threads.find(t => t.turn.id === id)?.turn;
           if (turn) onInspect?.(turn.conversationId);
         }} />}
-        <button className="small-button board-conv-btn" onClick={() => onConversation(shown.conversationId)}><Icon name="chat" size={13} /><span>Conversation</span></button>
+        <button className="small-button board-conv-btn" onClick={() => onConversation(shown.conversationId)}><Icon name="chat" size={13} /><span>{uiText("Conversation")}</span></button>
       </div>
     </header>
-    {findings.length > 0 && <ul className="board-takeaways" aria-label="Key findings from project notes">
+    {findings.length > 0 && <ul className="board-takeaways" aria-label={uiText("Key findings from project notes")}>
       {findings.slice(0, 3).map(finding => {
         const trace = meaning.traces.get(finding);
         const staleFile = trace?.files.find(f => f.later);
@@ -617,7 +618,7 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
             <span>{cleanText}</span>
             {(finding.links.length > 0 || staleFile) && <span className="board-takeaway-meta">
               {finding.links.slice(0, 2).map(path => <button key={path} type="button" className="board-takeaway-file" title={path} onClick={() => openPath(path)}>{path.split('/').at(-1)}</button>)}
-              {staleFile && (onHistory ? <button type="button" className="board-takeaway-stale" title={'View change history of ' + staleFile.path} onClick={() => onHistory(staleFile.path)}>{staleFile.later === 'unverified' ? 'Unverified source' : staleFile.changedByStep ? 'Updated by ' + staleFile.changedByStep.title : 'File updated since note'}</button> : <span className="board-takeaway-stale">{staleFile.later === 'unverified' ? 'Unverified source' : staleFile.changedByStep ? 'Updated by ' + staleFile.changedByStep.title : 'File updated since note'}</span>)}
+              {staleFile && (onHistory ? <button type="button" className="board-takeaway-stale" title={uiText("View change history of ") + staleFile.path} onClick={() => onHistory(staleFile.path)}>{staleFile.later === 'unverified' ? uiText("Unverified source") : staleFile.changedByStep ? uiText("Updated by ") + staleFile.changedByStep.title : uiText("File updated since note")}</button> : <span className="board-takeaway-stale">{staleFile.later === 'unverified' ? uiText("Unverified source") : staleFile.changedByStep ? uiText("Updated by ") + staleFile.changedByStep.title : uiText("File updated since note")}</span>)}
             </span>}
           </div>
         </li>;
@@ -626,13 +627,13 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
     {question.answer ? <div className="board-answer" ref={answerRef} onMouseUp={select} onKeyUp={select}>
         <Answer text={question.answer} streaming={!!shown.running} skipOpener />
         {selected && !shown.running && !external && <button className="board-select-ask" style={{ top: selected.top, left: selected.left }} onMouseDown={event => event.preventDefault()}
-          onClick={() => { setAsking({ key: 'passage', about: { kind: 'passage', text: selected.text } }); setSelected(null); getSelection()?.removeAllRanges(); }}>Ask about this</button>}
-      </div> : shown.running ? <p className="board-note" role="status">The Agent is working on this message.</p> : null}
+          onClick={() => { setAsking({ key: 'passage', about: { kind: 'passage', text: selected.text } }); setSelected(null); getSelection()?.removeAllRanges(); }}>{uiText("Ask about this")}</button>}
+      </div> : shown.running ? <p className="board-note" role="status">{uiText("The Agent is working on this message.")}</p> : null}
     {asking?.key === 'passage' && box('passage', asking.about)}
-    {busy && asking && <p className="board-note">The Agent is still answering. Your question can be sent when it has finished.</p>}
+    {busy && asking && <p className="board-note">{uiText("The Agent is still answering. Your question can be sent when it has finished.")}</p>}
     {(primary || supporting.length > 0) && <div className="board-results-block">
       {/* How the results came about, said once when it is the same for all of them. */}
-      <p className="board-results-why"><strong>Results</strong>{said && <> · <Said text={said} /></>}</p>
+      <p className="board-results-why"><strong>{uiText("Results")}</strong>{said && <> · <Said text={said} /></>}</p>
       <div className={'board-results beside-' + Math.min(beside, 2)}>
         {cards.map(({ items, suffix }, i) => {
           const first = items[0], key = shown.id + '/' + first.node.id;
@@ -648,28 +649,28 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
             span={i >= cards.length - tail ? 6 / tail : undefined} ask={shown.running || external ? undefined : askFor(item)} />;
         })}
       </div>
-      {omitted > 0 && <small className="board-more">{omitted} more in Files</small>}
+      {omitted > 0 && <small className="board-more">{omitted} {uiText("more in Files")}</small>}
     </div>}
     {(method.length > 0 || runs.length > 0 || inputs.length > 0 || reports.length > 0 || board.otherCommands > 0) && <div className="board-how">
-      {method.length > 0 && <div className="board-row"><span className="board-label">Method</span><div className="board-cells">{method.map(item => <Item key={item.node.id} client={client} snapshot={snapshot} item={item} onPath={openPath} onHistory={onHistory} holds={holds(item)} ask={shown.running || external ? undefined : askFor(item)} />)}</div></div>}
-      {(runs.length > 0 || board.otherCommands > 0) && <div className="board-row"><span className="board-label">Ran</span><div className="board-cells">
+      {method.length > 0 && <div className="board-row"><span className="board-label">{uiText("Method")}</span><div className="board-cells">{method.map(item => <Item key={item.node.id} client={client} snapshot={snapshot} item={item} onPath={openPath} onHistory={onHistory} holds={holds(item)} ask={shown.running || external ? undefined : askFor(item)} />)}</div></div>}
+      {(runs.length > 0 || board.otherCommands > 0) && <div className="board-row"><span className="board-label">{uiText("Ran")}</span><div className="board-cells">
         {runs.map(item => <Item key={item.node.id} client={client} snapshot={snapshot} item={item} onPath={openPath} />)}
-        {board.otherCommands > 0 && <button className="text-button board-console" onClick={() => onConsole(shown.id)}>{runs.length ? board.otherCommands + ' other ' + (board.otherCommands === 1 ? 'command' : 'commands') : board.otherCommands + (board.otherCommands === 1 ? ' command' : ' commands')} in the Console <Icon name="chevron" size={12} /></button>}
+        {board.otherCommands > 0 && <button className="text-button board-console" onClick={() => onConsole(shown.id)}>{runs.length ? board.otherCommands + (" " + uiText("other") + " ") + (board.otherCommands === 1 ? uiText("command") : uiText("commands")) : board.otherCommands + (board.otherCommands === 1 ? (" " + uiText("command")) : (" " + uiText("commands")))} {uiText("in the Console")} <Icon name="chevron" size={12} /></button>}
       </div></div>}
-      {inputs.length > 0 && <div className="board-row"><span className="board-label">From</span><div className="board-chips">{inputs.map(item => <button key={item.node.id} className="work-file" title={item.why.replaceAll('`', '') + ' · ' + item.node.path} onClick={() => openPath(item.node.path!)}><Icon name={pathIcon(item.node.path!)} size={14} stroke={1.7} /><span>{item.node.title}</span></button>)}{more('input')}</div></div>}
-      {reports.length > 0 && <div className="board-row"><span className="board-label">Report</span><div className="board-chips">{reports.map(item => <button key={item.node.id} className="work-file" title={item.why.replaceAll('`', '') + ' · ' + item.node.path} onClick={() => openPath(item.node.path!)}><Icon name="document" size={14} stroke={1.7} /><span>{item.node.title}</span></button>)}</div></div>}
+      {inputs.length > 0 && <div className="board-row"><span className="board-label">{uiText("From")}</span><div className="board-chips">{inputs.map(item => <button key={item.node.id} className="work-file" title={item.why.replaceAll('`', '') + ' · ' + item.node.path} onClick={() => openPath(item.node.path!)}><Icon name={pathIcon(item.node.path!)} size={14} stroke={1.7} /><span>{item.node.title}</span></button>)}{more('input')}</div></div>}
+      {reports.length > 0 && <div className="board-row"><span className="board-label">{uiText("Report")}</span><div className="board-chips">{reports.map(item => <button key={item.node.id} className="work-file" title={item.why.replaceAll('`', '') + ' · ' + item.node.path} onClick={() => openPath(item.node.path!)}><Icon name="document" size={14} stroke={1.7} /><span>{item.node.title}</span></button>)}</div></div>}
     </div>}
     {/* Choices the Agent took and went on with, each beside what the other options give. Nothing
         here waits on the person; another option is theirs to ask for. */}
     {choices.length > 0 && <div className="board-choices">
-      <p className="board-results-why"><strong>Choices</strong> · what the Agent went with{choices.some(c => c.alternatives?.length) ? ', and the other option where the notes name one' : ''}</p>
+      <p className="board-results-why"><strong>{uiText("Choices")}</strong> {uiText("· what the Agent went with")}{choices.some(c => c.alternatives?.length) ? uiText(", and the other option where the notes name one") : ''}</p>
       {choices.map(choice => <ChoiceOptions key={choice.line} statement={choice} trace={meaning.traces.get(choice)} conversationId={conversationId} client={client} projectId={snapshot.project.id} onPath={openPath} onSent={id => (onAsked ?? onConversation)(id)} />)}
     </div>}
     {followUps.length > 0 && <div className="board-follow">
-      <p className="board-results-why"><strong>Asked since</strong></p>
+      <p className="board-results-why"><strong>{uiText("Asked since")}</strong></p>
       <ol>{followUps.map(t => <FollowUp key={t.id} id={t.id} node={graph.nodes.find(n => n.id === 'q:' + t.id)} running={!!t.running} at={t.start} onOpen={() => onConversation(t.conversationId)} />)}</ol>
     </div>}
-    {external && <p className="board-note">From {shown.agent}’s own record. <button className="text-button" onClick={() => onConversation(conversationId)}>Continue this conversation</button></p>}
+    {external && <p className="board-note">{uiText("From")} {shown.agent}{uiText("’s own record.")} <button className="text-button" onClick={() => onConversation(conversationId)}>{uiText("Continue this conversation")}</button></p>}
     <Verdict
       record={external ? undefined : record}
       graph={graph}
@@ -679,7 +680,7 @@ export function AnswerBoard({ client, snapshot, files, notesText = '', onConvers
       onPath={openPath}
       onDecide={details => decide('accepted', details?.note, details)}
       onNeedsChanges={needsChanges}
-      right={<button className="text-button" onClick={onGraph}>How each file connects, in the Graph <Icon name="chevron" size={12} /></button>}
+      right={<button className="text-button" onClick={onGraph}>{uiText("How each file connects, in the Graph")} <Icon name="chevron" size={12} /></button>}
     />
   </section>;
 }

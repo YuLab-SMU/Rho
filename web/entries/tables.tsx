@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/messages.js';
 import { tablePath as isTablePath } from '../sources.js';
 import { StudioToolsContext } from '../studio-tools-context.js';
 import { useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -49,7 +50,7 @@ function spotFromRect(rect: DOMRect | undefined, placement: 'right' | 'below' | 
 
 function notePreviewText(thread: any, agentInfo: (p: string) => { name: string }): string {
   const first = thread.messages?.[0];
-  const author = first ? agentInfo(first.author).name : 'Note';
+  const author = first ? agentInfo(first.author).name : uiText("Note");
   const body = String(first?.draft?.text ?? '').replace(/\s+/g, ' ').trim();
   return body ? `${author}: ${body.length > 84 ? body.slice(0, 82) + '…' : body}` : author;
 }
@@ -99,7 +100,7 @@ function Table(props: UiViewProps) {
       if (tablePath && rPath === tablePath) {
         if (seenSameVersions.has(r.version)) continue;
         seenSameVersions.add(r.version);
-        out.push({ key: 'res:' + r.id + '@' + r.version, label: `${rPath.split('/').at(-1) ?? rPath} (earlier)`, meta: `version ${r.version.slice(0, 7)}`, ref: { id: r.id, version: r.version }, path: rPath });
+        out.push({ key: 'res:' + r.id + '@' + r.version, label: uiText("{0} (earlier)", rPath.split('/').at(-1) ?? rPath), meta: uiText("version {0}", r.version.slice(0, 7)), ref: { id: r.id, version: r.version }, path: rPath });
       }
     }
     for (const r of props.snapshot.resources) {
@@ -174,7 +175,7 @@ function Table(props: UiViewProps) {
       const captured = await props.client.call('agent.activity.capture', { projectId: props.projectId, path: opt.path });
       setCompareTarget({ left: { id: captured.id, version: captured.version }, label: opt.label });
     } catch (e: any) {
-      setCompareError(e?.error?.message ?? e?.message ?? 'Could not open table for comparison.');
+      setCompareError(e?.error?.message ?? e?.message ?? uiText("Could not open table for comparison."));
     } finally {
       setCompareBusy(false);
     }
@@ -243,14 +244,14 @@ function Table(props: UiViewProps) {
         provenance = {
           state: 'projected',
           summary: proj.valueDiffs.length > 0
-            ? 'Projected from an earlier version · cell values changed'
-            : 'Projected from an earlier version · values unchanged',
+            ? uiText("Projected from an earlier version · cell values changed")
+            : uiText("Projected from an earlier version · values unchanged"),
           diffs: proj.valueDiffs,
         };
       } else if (proj.state === 'filtered-out') {
-        provenance = { state: 'filtered-out', summary: 'Anchored rows are not in the currently loaded rows' };
+        provenance = { state: 'filtered-out', summary: uiText("Anchored rows are not in the currently loaded rows") };
       } else if (proj.state === 'missing') {
-        provenance = { state: 'missing', summary: 'Anchored column is not present in this version' };
+        provenance = { state: 'missing', summary: uiText("Anchored column is not present in this version") };
       }
       out.push({ thread: t, projection: proj, label: describeAnchor(normalizedThread), provenance });
     }
@@ -275,15 +276,15 @@ function Table(props: UiViewProps) {
             ? [resolveColumnName(s.column, tableData.columns) ?? s.column]
             : [];
       const locusLabel = f
-        ? `Filtering ${f.column} ${fmtOp(f.op)} ${f.value ?? ''}`.trim()
+        ? uiText("Filtering {0} {1} {2}", f.column, fmtOp(f.op), f.value ?? '').trim()
         : s
-          ? `Sorting ${s.column} ${s.direction}`
+          ? uiText("Sorting {0} {1}", s.column, s.direction)
           : l.label;
       const shortLocus = f
         ? `${fmtOp(f.op)} ${f.value ?? ''}`.trim()
         : s
           ? (s.direction === 'asc' ? '↑' : '↓')
-          : 'Inspecting';
+          : uiText("Inspecting");
       for (const col of targetCols) {
         const entry = ensure(col);
         if (!entry.agentName) {
@@ -367,10 +368,10 @@ function Table(props: UiViewProps) {
   const locusSummary = useMemo(() => {
     for (const l of tableLoci) {
       if (typeof l.locus.matchedRows === 'number' && typeof l.locus.totalRows === 'number') {
-        return `${l.agentName} scanned ${l.locus.matchedRows.toLocaleString()} / ${l.locus.totalRows.toLocaleString()} rows`;
+        return uiText("{0} scanned {1} / {2} rows", l.agentName, l.locus.matchedRows.toLocaleString(), l.locus.totalRows.toLocaleString());
       }
       if (l.locus.rowRange) {
-        return `${l.agentName} inspecting rows ${l.locus.rowRange[0] + 1}–${l.locus.rowRange[1]}`;
+        return uiText("{0} inspecting rows {1}–{2}", l.agentName, l.locus.rowRange[0] + 1, l.locus.rowRange[1]);
       }
     }
     return null;
@@ -428,7 +429,7 @@ function Table(props: UiViewProps) {
       signature: rowSignature(s.values, tableData.columns),
       label: firstCol && s.values[firstCol] !== undefined && s.values[firstCol] !== null
         ? String(s.values[firstCol])
-        : `Row ${s.index + 1}`,
+        : uiText("Row {0}", s.index + 1),
       values: s.values,
     }));
     const labels = entities ?? snapshots.map(s => s.label);
@@ -441,7 +442,7 @@ function Table(props: UiViewProps) {
         target: 'rows',
         ...(entities ? { entities } : { rowSnapshots: snapshots }),
       },
-      label: label || 'Selected rows',
+      label: label || uiText("Selected rows"),
       spot: spotFromRect(rect, 'right'),
     });
   }, [ref?.id, ref?.version, tablePath, canAnnotate, tableData.columns, tableData.entityKey]);
@@ -460,7 +461,7 @@ function Table(props: UiViewProps) {
               left={compareTarget.left}
               right={{ id: ref.id, version: ref.version }}
               leftLabel={compareTarget.label}
-              rightLabel={(tablePath?.split('/').at(-1) ?? String(props.view.props.title ?? 'Current')) + ' · ' + ref.version.slice(0, 8)}
+              rightLabel={(tablePath?.split('/').at(-1) ?? String(props.view.props.title ?? uiText("Current"))) + ' · ' + ref.version.slice(0, 8)}
               autoRun
               onClose={() => setCompareTarget(null)}
             />
@@ -499,35 +500,35 @@ function Table(props: UiViewProps) {
         )}
       </div>
       {props.active && props.headerTarget && !compareTarget && tools && tablePath && isTablePath(tablePath) && ref?.id && ref.version && createPortal(
-        <button type="button" className="rho-view-notes-btn" title="Read the exact table version as text"
-          onClick={() => tools.openText({ path: tablePath, resource: { id: ref.id!, version: ref.version! } })}>Text</button>, props.headerTarget)}
+        <button type="button" className="rho-view-notes-btn" title={uiText("Read the exact table version as text")}
+          onClick={() => tools.openText({ path: tablePath, resource: { id: ref.id!, version: ref.version! } })}>{uiText("Text")}</button>, props.headerTarget)}
       {props.active && props.headerTarget && !compareTarget && canPlot && createPortal(
         <div ref={plotWrapRef} className="rho-view-notes-wrap">
           <button
             type="button"
             className={'rho-view-notes-btn' + (plotOpen ? ' open has-open' : '')}
-            aria-label="Plot columns"
+            aria-label={uiText("Plot columns")}
             aria-haspopup="dialog"
             aria-expanded={plotOpen}
-            title="Plot two numeric columns from this table beside it"
+            title={uiText("Plot two numeric columns from this table beside it")}
             onClick={() => { setCompareOpen(false); setPlotOpen(v => !v); }}
           >
             <Icon name="chart" size={12} />
-            <span>Plot…</span>
+            <span>{uiText("Plot…")}</span>
           </button>
           <AnchoredPopover
             open={plotOpen}
             anchor={plotWrapRef.current}
             placement="bottom-end"
             role="dialog"
-            label="Plot columns from this table"
+            label={uiText("Plot columns from this table")}
             className="rho-view-notes-pop"
             style={{ width: 260, padding: 10 }}
             onClose={() => setPlotOpen(false)}
           >
               <div className="rho-view-notes-pop-head" style={{ padding: '0 0 8px' }}>
-                <strong>Scatter plot</strong>
-                <span>{tablePath?.split('/').at(-1) ?? 'Table'}</span>
+                <strong>{uiText("Scatter plot")}</strong>
+                <span>{tablePath?.split('/').at(-1) ?? uiText("Table")}</span>
               </div>
               <form
                 style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
@@ -550,25 +551,25 @@ function Table(props: UiViewProps) {
               >
                 {!tableData.entityKey && (
                   <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12 }}>
-                    <span>Row key</span>
+                    <span>{uiText("Row key")}</span>
                     <select value={effectivePlotKey} onChange={e => setPlotKey(e.target.value)}>
                       {plotCandidates.keys.map(k => <option key={k} value={k}>{k}</option>)}
                     </select>
                   </label>
                 )}
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12 }}>
-                  <span>X axis</span>
+                  <span>{uiText("X axis")}</span>
                   <select value={effectivePlotX} onChange={e => setPlotX(e.target.value)}>
                     {plotCandidates.numeric.map(c => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 3, fontSize: 12 }}>
-                  <span>Y axis</span>
+                  <span>{uiText("Y axis")}</span>
                   <select value={effectivePlotY} onChange={e => setPlotY(e.target.value)}>
                     {plotCandidates.numeric.map(c => <option key={c} value={c}>{c}</option>)}
                   </select>
                 </label>
-                <button type="submit" className="primary small-button" style={{ marginTop: 4 }}>Open scatter plot</button>
+                <button type="submit" className="primary small-button" style={{ marginTop: 4 }}>{uiText("Open scatter plot")}</button>
               </form>
           </AnchoredPopover>
         </div>,
@@ -579,27 +580,27 @@ function Table(props: UiViewProps) {
           <button
             type="button"
             className={'rho-view-notes-btn' + (compareOpen ? ' open has-open' : '')}
-            aria-label="Compare table with…"
+            aria-label={uiText("Compare table with…")}
             aria-haspopup="menu"
             aria-expanded={compareOpen}
             disabled={compareBusy}
-            title="Compare this table against an earlier version or sibling CSV"
+            title={uiText("Compare this table against an earlier version or sibling CSV")}
             onClick={() => { setPlotOpen(false); setCompareOpen(v => !v); }}
           >
             <Icon name="table" size={12} />
-            <span>{compareBusy ? 'Loading…' : 'Compare with…'}</span>
+            <span>{compareBusy ? uiText("Loading…") : uiText("Compare with…")}</span>
           </button>
           <AnchoredPopover
             open={compareOpen}
             anchor={compareWrapRef.current}
             placement="bottom-end"
             role="menu"
-            label="Compare table with"
+            label={uiText("Compare table with")}
             className="rho-view-notes-pop"
             onClose={() => setCompareOpen(false)}
           >
               <div className="rho-view-notes-pop-head">
-                <strong>Compare with</strong>
+                <strong>{uiText("Compare with")}</strong>
                 <span>{compareOptions.length}</span>
               </div>
               <ul className="rho-view-notes-list">

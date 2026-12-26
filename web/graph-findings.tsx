@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { refreshKey } from '../src/observation.js';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
@@ -28,9 +29,9 @@ const date = (item: Entry) => new Date(observed(item)).toLocaleString('en', {
 const caution = (claim: Claim) => {
   const files = claim.trace?.files ?? [];
   const unverified = files.filter(f => f.later === 'unverified').map(f => basename(f.path)).filter(Boolean);
-  if (unverified.length) return `${unverified.slice(0, 2).join(', ')} missing or unverified`;
+  if (unverified.length) return uiText("{0} missing or unverified", unverified.slice(0, 2).join(', '));
   const changed = files.filter(f => f.later).map(f => basename(f.path)).filter(Boolean);
-  if (changed.length) return `${changed.slice(0, 2).join(', ')}${changed.length > 2 ? ` +${changed.length - 2}` : ''} changed since this note`;
+  if (changed.length) return uiText("{0}{1} changed since this note", changed.slice(0, 2).join(', '), changed.length > 2 ? ` +${changed.length - 2}` : '');
   return '';
 };
 
@@ -74,8 +75,8 @@ function FileChanges({ client, snapshot, pair, open, text }: Project & {
       <Icon name="braces" size={16} />{basename(reviewPath(later))}
     </div>
     <table>
-      <thead><tr><th>Changed field</th>{[earlier, later].map((item, i) => <th key={item.version}>
-        <button title={date(item)} onClick={() => open(item)}>{i ? 'Later' : 'Earlier'}
+      <thead><tr><th>{uiText("Changed field")}</th>{[earlier, later].map((item, i) => <th key={item.version}>
+        <button title={date(item)} onClick={() => open(item)}>{i ? uiText("Later") : uiText("Earlier")}
           <small>{item.version.slice(0, 8)}</small></button>
       </th>)}</tr></thead>
       <tbody>{(expanded ? sorted : sorted?.slice(0, 4))?.map(row => {
@@ -85,9 +86,9 @@ function FileChanges({ client, snapshot, pair, open, text }: Project & {
       })}</tbody>
     </table>
     {sorted?.length ? sorted.length > 4 && <button className="finding-more" aria-expanded={expanded}
-      onClick={() => setExpanded(!expanded)}>{expanded ? 'Show fewer fields' : 'Show all ' + sorted.length + ' changed fields'}</button>
-      : <p>{changes === undefined ? 'Reading recorded versions…' : changes === null
-        ? 'Comparison unavailable. Open either version above.' : 'No comparable top-level values changed.'}</p>}
+      onClick={() => setExpanded(!expanded)}>{expanded ? uiText("Show fewer fields") : (uiText("Show all") + " ") + sorted.length + (" " + uiText("changed fields"))}</button>
+      : <p>{changes === undefined ? uiText("Reading recorded versions…") : changes === null
+        ? uiText("Comparison unavailable. Open either version above.") : uiText("No comparable top-level values changed.")}</p>}
   </div>;
 }
 
@@ -105,16 +106,16 @@ function RecordedFigure({ group, client, snapshot, open }: Project & { group: En
   return <div className="finding-figure">
     <div className="finding-filename"><Icon name="image" size={16} />
       <span title={reviewPath(item)}>{basename(reviewPath(item))}</span>
-      {group.length > 1 && <button onClick={() => setPast(!past)}>{past ? 'Later figure' : 'Earlier figure'}</button>}
+      {group.length > 1 && <button onClick={() => setPast(!past)}>{past ? uiText("Later figure") : uiText("Earlier figure")}</button>}
     </div>
-    <button className="finding-image" onClick={() => open(item)} aria-label={'Open figure ' + reviewPath(item)}>
-      {loaded && image.url ? <img src={image.url} alt="" /> : loaded ? 'Open recorded figure' : 'Reading figure…'}
+    <button className="finding-image" onClick={() => open(item)} aria-label={(uiText("Open figure") + " ") + reviewPath(item)}>
+      {loaded && image.url ? <img src={image.url} alt="" /> : loaded ? uiText("Open recorded figure") : uiText("Reading figure…")}
     </button>
     <small>{date(item)} · {item.version.slice(0, 8)}</small>
   </div>;
 }
 
-const checkLabels = { match: 'Checked fields agree', conflict: 'Conflicting evidence', unknown: 'Check incomplete' };
+const checkLabels = { get match() { return uiText("Checked fields agree"); }, get conflict() { return uiText("Conflicting evidence"); }, get unknown() { return uiText("Check incomplete"); } };
 
 type Support = RhoOutput<'graph.read'>['execution'];
 
@@ -122,16 +123,16 @@ type Comparison = NonNullable<NonNullable<Support>['comparisons']>[number];
 type Change = Comparison['changes'][number];
 
 function dependencyLabel(kind: Change['kind']) {
-  return kind === 'file' ? 'File ' : kind === 'child' ? 'Rscript child ' :
-    kind === 'function' ? 'Called function ' : kind === 'library' ? 'Library for ' :
-    kind === 'native' ? 'Loaded binary for ' : kind === 'package' ? 'Package ' : kind === 'setting' ? 'Setting ' : '';
+  return kind === 'file' ? (uiText("File") + " ") : kind === 'child' ? (uiText("Rscript child") + " ") :
+    kind === 'function' ? (uiText("Called function") + " ") : kind === 'library' ? (uiText("Library for") + " ") :
+    kind === 'native' ? (uiText("Loaded binary for") + " ") : kind === 'package' ? (uiText("Package") + " ") : kind === 'setting' ? (uiText("Setting") + " ") : '';
 }
 
 function RunChanges({ comparisons, groups, open, path }: {
   comparisons: Comparison[]; groups: Map<string, Entry[]>; open: Open; path: string;
 }) {
   const value = ({ kind, name }: Change, fact: Change['before']) => {
-    if (!fact) return <span data-status="unknown">No record</span>;
+    if (!fact) return <span data-status="unknown">{uiText("No record")}</span>;
     const saved = (kind === 'file' || kind === 'child') && groups.get(name)?.find(r => r.version === fact.sha256);
     const label = [fact.version, fact.sha256?.slice(0, 8)].filter(Boolean).join(' · ');
     return saved ? <button title={name + ' · ' + saved.version} onClick={() => open(saved)}>{label}</button>
@@ -140,28 +141,28 @@ function RunChanges({ comparisons, groups, open, path }: {
   const run = (r: Comparison['from']) => {
     const table = groups.get(path)?.find(v => v.version === r.outputSha256);
     return <><b title={r.acceptedAt + ' · ' + r.requestId}>{r.operationId}</b>
-      {table && <> <button title={'Open table · ' + table.version} onClick={() => open(table)}>{table.version.slice(0, 8)}</button></>}</>;
+      {table && <> <button title={(uiText("Open table ·") + " ") + table.version} onClick={() => open(table)}>{table.version.slice(0, 8)}</button></>}</>;
   };
   const allPartial = comparisons.length > 1 && comparisons.every(pair => pair.coverage === 'partial');
   return <div className="finding-history">
-    <strong>Run comparisons · Same script and arguments</strong>
-    <p>In request order. Differences alone cannot prove the cause.</p>
+    <strong>{uiText("Run comparisons · Same script and arguments")}</strong>
+    <p>{uiText("In request order. Differences alone cannot prove the cause.")}</p>
     {comparisons.some(pair => pair.changes.some(c => c.kind === 'native')) &&
-      <p>A loaded binary does not identify the native routine that ran.</p>}
-    {allPartial && <div data-status="unknown">Partial comparisons. Some versions are missing in every pair.</div>}
+      <p>{uiText("A loaded binary does not identify the native routine that ran.")}</p>}
+    {allPartial && <div data-status="unknown">{uiText("Partial comparisons. Some versions are missing in every pair.")}</div>}
     {comparisons.map(pair => <div key={pair.from.requestId + pair.to.requestId + pair.output}>
       {run(pair.from)} → {run(pair.to)} · <span title={pair.from.outputSha256 + ' → ' + pair.to.outputSha256}>
-        {pair.outputChanged ? 'Output changed' : 'Same output'}</span>
+        {pair.outputChanged ? uiText("Output changed") : uiText("Same output")}</span>
       {pair.changes.map(c => <div key={JSON.stringify([c.observed, c.via, c.kind, c.name])}>
-        <span>{c.observed ? 'Observed · ' : ''}{dependencyLabel(c.kind)}{c.name}</span>
+        <span>{c.observed ? (uiText("Observed ·") + " ") : ''}{dependencyLabel(c.kind)}{c.name}</span>
         {' · '}{value(c, c.before)} → {value(c, c.after)}
-        {c.via && <div>Via {c.via.join(' → ')}</div>}
+        {c.via && <div>{uiText("Via")} {c.via.join(' → ')}</div>}
       </div>)}
-      {!allPartial && pair.coverage === 'partial' && <div data-status="unknown">Partial comparison. Some versions are missing.</div>}
-      {pair.coverage === 'unknown' ? <div data-status="unknown">Dependency comparison unavailable.</div>
+      {!allPartial && pair.coverage === 'partial' && <div data-status="unknown">{uiText("Partial comparison. Some versions are missing.")}</div>}
+      {pair.coverage === 'unknown' ? <div data-status="unknown">{uiText("Dependency comparison unavailable.")}</div>
         : !pair.changes.length && (pair.outputChanged
-          ? <div data-status="unknown">The recorded facts do not explain the change.</div>
-          : <div>No recorded difference.</div>)}
+          ? <div data-status="unknown">{uiText("The recorded facts do not explain the change.")}</div>
+          : <div>{uiText("No recorded difference.")}</div>)}
     </div>)}
   </div>;
 }
@@ -183,28 +184,28 @@ function Execution({ client, projectId, path, sha, groups, open, cursor }: {
     const title = (name ? basename(name) : label) + ' · ' + recorded.slice(0, 8);
     return <>{saved ? <button title={recorded} onClick={() => open(saved)}>{title}</button>
       : <span title={recorded}>{title}</span>}
-      {!current ? ' · Current version unknown' : current !== recorded
-        ? <strong data-status="conflict" title={current}> · Current {current.slice(0, 8)}</strong> : ' · Unchanged'}</>;
+      {!current ? (" " + uiText("· Current version unknown")) : current !== recorded
+        ? <strong data-status="conflict" title={current}> {uiText("· Current")} {current.slice(0, 8)}</strong> : (" " + uiText("· Unchanged"))}</>;
   };
   return <div className="finding-runs">
-    <strong>Checked outputs</strong>
-    {result === undefined ? <p>Looking for matching bytes…</p> : !result || result.path !== path || result.sha256 !== sha
-      ? <p data-status="unknown">Run history unavailable for this table version. <button onClick={() => { setResult(undefined); setAttempt(a => a + 1); }}>Try again</button></p>
+    <strong>{uiText("Checked outputs")}</strong>
+    {result === undefined ? <p>{uiText("Looking for matching bytes…")}</p> : !result || result.path !== path || result.sha256 !== sha
+      ? <p data-status="unknown">{uiText("Run history unavailable for this table version.")} <button onClick={() => { setResult(undefined); setAttempt(a => a + 1); }}>{uiText("Try again")}</button></p>
       : <>
-        {result.matches.length === 0 && <p>No matching output in the checked records.</p>}
+        {result.matches.length === 0 && <p>{uiText("No matching output in the checked records.")}</p>}
         {result.matches.map(run => <div key={run.requestId + '/' + run.output}>
-          <b title={run.requestId}>{run.operationId}</b> · Same bytes as {sha.slice(0, 8)}
-          <div>Run script · {version(run.script, run.scriptSha256, run.currentScriptSha256, 'Source')}</div>
+          <b title={run.requestId}>{run.operationId}</b> {uiText("· Same bytes as")} {sha.slice(0, 8)}
+          <div>{uiText("Run script ·")} {version(run.script, run.scriptSha256, run.currentScriptSha256, uiText("Source"))}</div>
           {run.inputs.map(i => {
             const observed = run.observation?.inputs.find(v => v.argument === i.argument);
             return <div key={i.argument}>
-              {observed ? 'Observed CSV read' : i.reportedSha256 === i.version ? 'Script reports reading' : 'Supplied input'}
-              {' · '}{version(i.path, i.version, i.currentSha256, 'Argument ' + i.argument)}
-              {observed && observed.sha256 !== i.version && <strong data-status="conflict"> · Observed bytes differ</strong>}
-              {i.reportedSha256 && i.reportedSha256 !== i.version && <strong data-status="conflict"> · Reported read differs</strong>}
-              {!i.reportedSha256 && !observed && ' · Read unknown'}</div>;
+              {observed ? uiText("Observed CSV read") : i.reportedSha256 === i.version ? uiText("Script reports reading") : uiText("Supplied input")}
+              {' · '}{version(i.path, i.version, i.currentSha256, (uiText("Argument") + " ") + i.argument)}
+              {observed && observed.sha256 !== i.version && <strong data-status="conflict"> {uiText("· Observed bytes differ")}</strong>}
+              {i.reportedSha256 && i.reportedSha256 !== i.version && <strong data-status="conflict"> {uiText("· Reported read differs")}</strong>}
+              {!i.reportedSha256 && !observed && (" " + uiText("· Read unknown"))}</div>;
           })}
-          {run.observation && <details><summary>Runtime observations</summary>
+          {run.observation && <details><summary>{uiText("Runtime observations")}</summary>
             <div>R {run.observation.runtime.version} · {run.observation.runtime.platform}</div>
             {run.observation.items.map(item => {
               const saved = (item.kind === 'file' || item.kind === 'child') &&
@@ -212,38 +213,38 @@ function Execution({ client, projectId, path, sha, groups, open, cursor }: {
               return <div key={JSON.stringify([item.via, item.kind, item.name])}>{dependencyLabel(item.kind)}
                 {saved ? <button title={saved.version} onClick={() => open(saved)}>{item.name} · {saved.version.slice(0, 8)}</button>
                   : <span title={item.sha256 ?? undefined}>{item.name} · {item.version ?? item.sha256?.slice(0, 8)}</span>}
-                {item.via && <div>Via {item.via.join(' → ')}</div>}</div>;
+                {item.via && <div>{uiText("Via")} {item.via.join(' → ')}</div>}</div>;
             })}
-            {run.observation.partial && <strong data-status="unknown">Some observations are missing.</strong>}
+            {run.observation.partial && <strong data-status="unknown">{uiText("Some observations are missing.")}</strong>}
             {run.observation.items.some(item => item.kind === 'function') &&
-              <p>Function hashes cover the arguments as defined and the body. Values in the enclosing environment are not included.</p>}
-            <p>Selected R calls, newly loaded namespaces and public settings only. Child activity and other reads may be missing.</p>
+              <p>{uiText("Function hashes cover the arguments as defined and the body. Values in the enclosing environment are not included.")}</p>}
+            <p>{uiText("Selected R calls, newly loaded namespaces and public settings only. Child activity and other reads may be missing.")}</p>
           </details>}
-          {run.runtime ? <div>Script reports R {run.runtime.version} · {run.runtime.platform}</div>
-            : !run.observation && <div>Runtime unknown</div>}
-          {run.report === 'conflict' && <strong data-status="conflict">Script report conflicts with the run record.</strong>}
-          {run.dependencies ? <details><summary>Reported dependencies</summary>
-            {run.dependencies.files.map(f => <div key={f.path}>File · {version(f.path, f.sha256, f.currentSha256, 'Helper')}</div>)}
-            {run.dependencies.packages.map(p => <div key={'package/' + p.name}>Package · {p.name} {p.version}
+          {run.runtime ? <div>{uiText("Script reports R")} {run.runtime.version} · {run.runtime.platform}</div>
+            : !run.observation && <div>{uiText("Runtime unknown")}</div>}
+          {run.report === 'conflict' && <strong data-status="conflict">{uiText("Script report conflicts with the run record.")}</strong>}
+          {run.dependencies ? <details><summary>{uiText("Reported dependencies")}</summary>
+            {run.dependencies.files.map(f => <div key={f.path}>{uiText("File ·")} {version(f.path, f.sha256, f.currentSha256, uiText("Helper"))}</div>)}
+            {run.dependencies.packages.map(p => <div key={'package/' + p.name}>{uiText("Package ·")} {p.name} {p.version}
               {p.sha256 && <span title={p.sha256}> · {p.sha256.slice(0, 8)}</span>}</div>)}
-            {run.dependencies.settings.map(s => <div key={'setting/' + s.name} title={s.sha256}>Setting · {s.name} · {s.sha256.slice(0, 8)}</div>)}
-            <p>The script may use other dependencies.</p>
-          </details> : <div data-status={run.observation && !run.dependencyIssue ? undefined : 'unknown'}>{run.dependencyIssue === 'limit' ? 'Dependency report exceeds the limit.'
-            : run.dependencyIssue === 'invalid' ? 'Invalid dependency report.' : run.observation ? 'No script dependency report.' : 'Dependencies unknown.'}</div>}
-          <details><summary>Run details</summary>
-            <div>Request · {run.requestId}</div><div>Script · {run.scriptSha256}</div>
-            <div>Submitted code · {run.codeSha256}</div>
-            {run.inputs.map(i => <div key={i.argument}>Argument {i.argument} · {i.version}
+            {run.dependencies.settings.map(s => <div key={'setting/' + s.name} title={s.sha256}>{uiText("Setting ·")} {s.name} · {s.sha256.slice(0, 8)}</div>)}
+            <p>{uiText("The script may use other dependencies.")}</p>
+          </details> : <div data-status={run.observation && !run.dependencyIssue ? undefined : 'unknown'}>{run.dependencyIssue === 'limit' ? uiText("Dependency report exceeds the limit.")
+            : run.dependencyIssue === 'invalid' ? uiText("Invalid dependency report.") : run.observation ? uiText("No script dependency report.") : uiText("Dependencies unknown.")}</div>}
+          <details><summary>{uiText("Run details")}</summary>
+            <div>{uiText("Request ·")} {run.requestId}</div><div>{uiText("Script ·")} {run.scriptSha256}</div>
+            <div>{uiText("Submitted code ·")} {run.codeSha256}</div>
+            {run.inputs.map(i => <div key={i.argument}>{uiText("Argument")} {i.argument} · {i.version}
               {run.observation?.inputs.filter(x => x.argument === i.argument).map(x =>
-                <div key={x.argument}>Observed · {x.sha256}</div>)}
-              {i.reportedSha256 && i.reportedSha256 !== i.version && <div>Reported · {i.reportedSha256}</div>}</div>)}
-            <div>Executor configuration · {run.executorConfigSha256}</div>
-            <div>Output · {run.output} · {sha}</div><div>Checked · {run.checkedAt}</div>
+                <div key={x.argument}>{uiText("Observed ·")} {x.sha256}</div>)}
+              {i.reportedSha256 && i.reportedSha256 !== i.version && <div>{uiText("Reported ·")} {i.reportedSha256}</div>}</div>)}
+            <div>{uiText("Executor configuration ·")} {run.executorConfigSha256}</div>
+            <div>{uiText("Output ·")} {run.output} · {sha}</div><div>{uiText("Checked ·")} {run.checkedAt}</div>
           </details>
         </div>)}
         {!!result.comparisons?.length && <RunChanges path={path} comparisons={result.comparisons} groups={groups} open={open} />}
-        {result.truncated && <p data-status="unknown">Partial history: Rho skipped some records or files past its scan limit.</p>}
-        {!!result.matches.length && <p>Matching bytes cannot identify who wrote this copy.</p>}
+        {result.truncated && <p data-status="unknown">{uiText("Partial history: Rho skipped some records or files past its scan limit.")}</p>}
+        {!!result.matches.length && <p>{uiText("Matching bytes cannot identify who wrote this copy.")}</p>}
       </>}
   </div>;
 }
@@ -255,34 +256,34 @@ function FindingComparison({ claim, groups, open, client, projectId, cursor }: {
   const check = claim.consistency!;
   const tableSha = claim.trace?.files.find(f => f.path === check.table)?.currentSha256;
   function version(path: string, name: string, sha = claim.trace?.files.find(f => f.path === path)?.currentSha256) {
-    if (!sha) return <span>{name} · no digest</span>;
+    if (!sha) return <span>{name} {uiText("· no digest")}</span>;
     const item = groups.get(path)?.find(v => v.version === sha);
     const title = name + ' · ' + sha.slice(0, 8);
     return item ? <button title={path + ' · ' + sha} onClick={() => open(item)}>{title}</button>
       : <span title={path + ' · ' + sha}>{title}</span>;
   }
-  return <section className="finding-check" aria-label="Finding check">
+  return <section className="finding-check" aria-label={uiText("Finding check")}>
     <h3 data-status={check.status}>{checkLabels[check.status]}</h3>
     {!!check.fields.length && <table>
-      <thead><tr><th>Field</th><th>{version('project-notes.md', 'Notes', check.notesSha256)}</th>
-        <th>{version(check.table!, 'Table')}</th><th>Comparison</th></tr></thead>
+      <thead><tr><th>{uiText("Field")}</th><th>{version('project-notes.md', uiText("Notes"), check.notesSha256)}</th>
+        <th>{version(check.table!, uiText("Table"))}</th><th>{uiText("Comparison")}</th></tr></thead>
       <tbody>{check.fields.map(f => <tr key={f.field} data-status={f.status}>
         <th scope="row">{f.field}</th><td>{f.reported}</td><td>{f.actual ?? '—'}</td>
-        <td>{{ match: 'Same', conflict: 'Differs', unknown: 'Unknown' }[f.status]}</td>
+        <td>{{ match: uiText("Same"), conflict: uiText("Differs"), unknown: uiText("Unknown") }[f.status]}</td>
       </tr>)}</tbody>
     </table>}
     {check.table && tableSha && <Execution key={projectId + '/' + check.table + '/' + tableSha}
       client={client} projectId={projectId} cursor={cursor} path={check.table} sha={tableSha} groups={groups} open={open} />}
     {!!check.declarations.length && <div className="finding-declarations">
-      <strong>Declared filter</strong>
+      <strong>{uiText("Declared filter")}</strong>
       {check.declarations.map(d => {
         const differs = [d.report === 'conflict' && 'notes', d.table === 'conflict' && 'table'].filter(Boolean);
-        return <span key={d.path}>{version(d.path, basename(d.path)!)} <b>{d.actual ?? 'Unknown'}</b>
-          {!!differs.length && <span data-status="conflict"> · Differs from {differs.join(' and ')}</span>}</span>;
+        return <span key={d.path}>{version(d.path, basename(d.path)!)} <b>{d.actual ?? uiText("Unknown")}</b>
+          {!!differs.length && <span data-status="conflict"> {uiText("· Differs from")} {differs.join(' and ')}</span>}</span>;
       })}
     </div>}
     {check.problems.map(message => <p data-status="unknown" key={message}>{message}</p>)}
-    <p>Compared with saved files.{!!check.declarations.length && ' Script declarations do not confirm a run.'}</p>
+    <p>{uiText("Compared with saved files.")}{!!check.declarations.length && (" " + uiText("Script declarations do not confirm a run."))}</p>
   </section>;
 }
 
@@ -307,39 +308,39 @@ function Evidence({ client, snapshot, claim, onTrace }: Project & { claim: Claim
   const delimited = files.filter(f => f.versions.length && /\.(csv|tsv)$/i.test(f.path));
   const traced = files.filter(f => f.trace?.kept).length;
   const matched = files.filter(f => f.match).length;
-  return <div className="finding-evidence" tabIndex={-1} role="region" aria-label="File history">
-    <div className="findings-heading"><h2>{check ? 'Finding check' : 'File history'}</h2>
-      <button onClick={() => onTrace(claim.id)}>Trace on map <Icon name="graph" size={15} /></button>
+  return <div className="finding-evidence" tabIndex={-1} role="region" aria-label={uiText("File history")}>
+    <div className="findings-heading"><h2>{check ? uiText("Finding check") : uiText("File history")}</h2>
+      <button onClick={() => onTrace(claim.id)}>{uiText("Trace on map")} <Icon name="graph" size={15} /></button>
     </div>
     <p className="related-finding">{clean(claim.text)}</p>
     {check && <FindingComparison claim={claim} cursor={refreshKey(snapshot, 'document.changed', 'resource.changed', 'annotation.changed')} client={client} projectId={snapshot.project.id} groups={groups} open={setSelected} />}
-    {!check && <p className="finding-caption">{!paths.length ? 'This note names no files.' : traced
-      ? 'Versions traced for ' + traced + ' of ' + files.length + ' paths. Open the file list to inspect them.'
-      : matched ? 'Saved copies match the bytes recorded with this note for ' + matched + ' of ' + files.length + ' paths. This does not identify the producer.'
-      : 'No exact version traced to this note. Captures are grouped by file path.'}</p>}
+    {!check && <p className="finding-caption">{!paths.length ? uiText("This note names no files.") : traced
+      ? (uiText("Versions traced for") + " ") + traced + (" " + uiText("of") + " ") + files.length + (" " + uiText("paths. Open the file list to inspect them."))
+      : matched ? (uiText("Saved copies match the bytes recorded with this note for") + " ") + matched + (" " + uiText("of") + " ") + files.length + (" " + uiText("paths. This does not identify the producer."))
+      : uiText("No exact version traced to this note. Captures are grouped by file path.")}</p>}
     {assignment && !!delimited.length && <ColumnCheck client={client} projectId={snapshot.project.id}
       field={assignment.field} value={assignment.value} entries={delimited.map(f => f.versions)} open={setSelected} />}
     {chosen && <FileChanges key={chosen.versions[0].id + chosen.versions[1].id}
       client={client} snapshot={snapshot} pair={[chosen.versions[0], chosen.versions[1]]} open={setSelected} text={claim.text} />}
     {figure && <RecordedFigure key={figure.path} group={figure.versions.length > 1 && observed(figure.versions[0]) === observed(figure.versions[1]) ? figure.versions.slice(0, 1) : figure.versions} client={client} snapshot={snapshot} open={setSelected} />}
     {files.length > 0 && <details className="finding-files" open={!chosen && !figure}>
-      <summary>{check ? 'File history · ' + files.length : files.length === 1 ? 'File named in the notes' : files.length + ' files named in the notes'}</summary>
+      <summary>{check ? (uiText("File history ·") + " ") + files.length : files.length === 1 ? uiText("File named in the notes") : files.length + (" " + uiText("files named in the notes"))}</summary>
       {files.map(({ path, trace, versions, match }) => {
         const ref = trace?.kept?.resource;
         const tracedItem = ref && snapshot.resources.find(item => item.id === ref.id && item.version === ref.version);
         return <div key={path}>
-          <strong>{path}{check?.inputs.includes(path) && ' · declared input'}</strong>
-          {check && <span>Recorded {trace?.boundSha256?.slice(0, 8) ?? 'unknown'} · Current {trace?.currentSha256?.slice(0, 8) ?? 'unknown'}</span>}
-          {trace?.later && <span>{trace.later === 'unverified' ? 'Unverified' : 'Changed later'}</span>}
-          {tracedItem && <button onClick={() => setSelected(tracedItem)}>Open traced version · {tracedItem.version.slice(0, 8)}</button>}
-          {match && match.version !== tracedItem?.version && <button onClick={() => setSelected(match)}>{check ? 'Open recorded version' : 'Open matching version'} · {match.version.slice(0, 8)}</button>}
+          <strong>{path}{check?.inputs.includes(path) && (" " + uiText("· declared input"))}</strong>
+          {check && <span>{uiText("Recorded")} {trace?.boundSha256?.slice(0, 8) ?? uiText("unknown")} {uiText("· Current")} {trace?.currentSha256?.slice(0, 8) ?? uiText("unknown")}</span>}
+          {trace?.later && <span>{trace.later === 'unverified' ? uiText("Unverified") : uiText("Changed later")}</span>}
+          {tracedItem && <button onClick={() => setSelected(tracedItem)}>{uiText("Open traced version ·")} {tracedItem.version.slice(0, 8)}</button>}
+          {match && match.version !== tracedItem?.version && <button onClick={() => setSelected(match)}>{check ? uiText("Open recorded version") : uiText("Open matching version")} · {match.version.slice(0, 8)}</button>}
           {versions.slice(0, 2).filter(item => item.version !== tracedItem?.version && item.version !== match?.version)
             .map(item => <button key={item.version} onClick={() => setSelected(item)} className="open-capture">
-              Open saved version <span>{date(item)} · {item.version.slice(0, 8)}</span>
+              {uiText("Open saved version")} <span>{date(item)} · {item.version.slice(0, 8)}</span>
             </button>)}
           {pairs.some(f => f.path === path) && /\.json$/i.test(path) &&
-            <button disabled={chosen?.path === path} onClick={() => setPicked(path)}>Compare</button>}
-          {!versions.length && !tracedItem && <span>No dated capture here</span>}
+            <button disabled={chosen?.path === path} onClick={() => setPicked(path)}>{uiText("Compare")}</button>}
+          {!versions.length && !tracedItem && <span>{uiText("No dated capture here")}</span>}
         </div>;
       })}
     </details>}
@@ -364,7 +365,7 @@ export function Findings({ modes, client, snapshot, layers, lines, lineId, claim
     const items = claims.filter(c => c.kind === kind);
     if (!items.length) return null;
     return <div className="finding-list">
-      <h2>{kind === 'finding' ? 'Reported findings' : 'Choices'} <span>{items.length}</span></h2>
+      <h2>{kind === 'finding' ? uiText("Reported findings") : uiText("Choices")} <span>{items.length}</span></h2>
       {(all ? items : items.slice(0, 5)).map(item => <button key={item.id}
         aria-pressed={selected.id === item.id} onClick={e => {
           const page = e.currentTarget.closest('.findings-scroll');
@@ -380,7 +381,7 @@ export function Findings({ modes, client, snapshot, layers, lines, lineId, claim
           {caution(item) && <small>{caution(item)}</small>}</span>
         <Icon name="chevron" size={15} />
       </button>)}
-      {!all && items.length > 5 && <button className="finding-more" onClick={() => setAll(true)}>Show all {items.length}</button>}
+      {!all && items.length > 5 && <button className="finding-more" onClick={() => setAll(true)}>{uiText("Show all")} {items.length}</button>}
     </div>;
   }
   return <div className="findings-scroll">
@@ -388,18 +389,18 @@ export function Findings({ modes, client, snapshot, layers, lines, lineId, claim
       <header>
         <div className="findings-head">
           {modes}
-          {choices.length > 1 && <select aria-label="Line of work" value={line.id} onChange={e => onLine(e.target.value)}>
+          {choices.length > 1 && <select aria-label={uiText("Line of work")} value={line.id} onChange={e => onLine(e.target.value)}>
             {choices.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}
           </select>}
-          <span>From project notes</span>
+          <span>{uiText("From project notes")}</span>
         </div>
-        <div className="finding-kicker">{question ? 'Question' : 'Line of work'}</div>
+        <div className="finding-kicker">{question ? uiText("Question") : uiText("Line of work")}</div>
         <h2>{clean(question?.text || line.title)}</h2>
       </header>
       {(!!todos.length || (review && onReview)) && <div className="finding-next">
-        {!!todos.length && <div><Icon name="list" size={17} /><span><strong>To do</strong> {todos.map(todo => todo.text).join(' · ')}</span></div>}
+        {!!todos.length && <div><Icon name="list" size={17} /><span><strong>{uiText("To do")}</strong> {todos.map(todo => todo.text).join(' · ')}</span></div>}
         {review && onReview && <button onClick={() => onReview(review.annotationId)}>
-          <Icon name="question" size={17} />Project review <Icon name="chevron" size={14} /></button>}
+          <Icon name="question" size={17} />{uiText("Project review")} <Icon name="chevron" size={14} /></button>}
       </div>}
       <div className="finding-columns">
         <div>{list('finding')}{list('choice')}</div>

@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { createContext, Fragment, useContext, useState, type ReactNode } from 'react';
 import { markdownBlocks, type Block, type Inline } from '../src/agent-markdown.js';
 import { Icon } from './icons.js';
@@ -5,7 +6,7 @@ import { Icon } from './icons.js';
 // Copies text the Agent wrote: an answer or one block of code.
 export function CopyButton({ text, label }: { text: string; label: string }) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
-  const said = state === 'copied' ? 'Copied' : state === 'failed' ? 'Could not copy' : label;
+  const said = state === 'copied' ? uiText("Copied") : state === 'failed' ? uiText("Could not copy") : label;
   return <button className="icon-button copy-button" aria-label={said} title={said} onClick={() => {
     const done = (next: 'copied' | 'failed') => { setState(next); setTimeout(() => setState('idle'), 1500); };
     if (!navigator.clipboard) { done('failed'); return; }
@@ -20,7 +21,7 @@ function labelOf(nodes: Inline[]): string {
 }
 function FileLabel({ mention }: { mention: FileMention }) {
   const render = useContext(MarkdownFiles);
-  const label = labelOf(mention.children) || mention.path.split(/[/\\]/).at(-1) || 'File';
+  const label = labelOf(mention.children) || mention.path.split(/[/\\]/).at(-1) || uiText("File");
   return render ? render(mention, label) : label;
 }
 
@@ -46,7 +47,7 @@ function blockNode(block: Block, key: string, caret: boolean): ReactNode {
     case 'paragraph': return <p key={key} data-files={block.children.every(n => n.type === 'file' && !n.image) || undefined}>{inlineNodes(block.children, caret)}</p>;
     case 'heading': return <p key={key} className="md-heading" data-level={block.level} role="heading" aria-level={block.level}>{inlineNodes(block.children, caret)}</p>;
     case 'code': return <div key={key} className="md-code-block">
-      <div className="md-code-head"><span>{block.language || 'Code'}</span>{!caret && <CopyButton text={block.text} label="Copy code" />}</div>
+      <div className="md-code-head"><span>{block.language || uiText("Code")}</span>{!caret && <CopyButton text={block.text} label={uiText("Copy code")} />}</div>
       <pre className="md-code"><code>{block.text}{caret && <span className="stream-caret" aria-hidden="true" />}</code></pre>
     </div>;
     case 'list': {

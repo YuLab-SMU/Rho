@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { StudioCell, StudioFile } from '../src/studio-layout.js';
@@ -15,7 +16,7 @@ function Excerpt({ text, output = false }: { text: string; output?: boolean }) {
       {!output && <span aria-hidden="true">{i + 1}</span>}
       <code>{line.length > limits.chars ? line.slice(0, limits.chars) + '…' : line || ' '}</code>
     </span>)}
-    {lines.length > count && <small>+ {lines.length - count} more {lines.length === count + 1 ? 'line' : 'lines'}</small>}
+    {lines.length > count && <small>+ {lines.length - count} {uiText("more")} {lines.length === count + 1 ? uiText("line") : uiText("lines")}</small>}
   </span>;
 }
 
@@ -23,11 +24,11 @@ export function CellPreview({ cell }: { cell: StudioCell }) {
   const text = cell.outputs.filter(o => o.kind === 'stdout').map(o => o.text).join('').trim();
   const error = cell.outputs.find(o => o.kind === 'error')?.text ?? cell.problem;
   return <>
-    <span className="flow-material-meta"><strong>{cell.purpose || 'Notebook'}</strong><span>{cell.state}</span></span>
+    <span className="flow-material-meta"><strong>{cell.purpose || uiText("Notebook")}</strong><span>{cell.state}</span></span>
     <Excerpt text={cell.code}/>
-    {text && <><span className="flow-print-label">Output</span><Excerpt text={text} output/></>}
+    {text && <><span className="flow-print-label">{uiText("Output")}</span><Excerpt text={text} output/></>}
     {error && <span className="flow-print-error">{error.slice(0, limits.chars)}</span>}
-    {cell.cut && <small>Some output was not retained.</small>}
+    {cell.cut && <small>{uiText("Some output was not retained.")}</small>}
   </>;
 }
 
@@ -54,15 +55,15 @@ export function MaterialPreview({ client, snapshot, file, documentId, resource, 
     read().then(value => { if (live) setResult(value); }, () => { if (live) setResult(null); });
     return () => { live = false; };
   }, [loading, client, projectId, file.path, documentId, version, resource?.id, resource?.version]);
-  if (loading || result === undefined) return <span className="flow-status">Reading preview…</span>;
-  if (!result) return <span className="flow-status">Preview unavailable. Check the file in Studio.</span>;
-  const where = result.kind === 'code' && result.dirty ? 'Unsaved edits'
-    : result.kind === 'table' && file.versions.some(v => v.resource.id === resource?.id && v.resource.version === resource?.version) ? 'Saved version' : 'Current file';
+  if (loading || result === undefined) return <span className="flow-status">{uiText("Reading preview…")}</span>;
+  if (!result) return <span className="flow-status">{uiText("Preview unavailable. Check the file in Studio.")}</span>;
+  const where = result.kind === 'code' && result.dirty ? uiText("Unsaved edits")
+    : result.kind === 'table' && file.versions.some(v => v.resource.id === resource?.id && v.resource.version === resource?.version) ? uiText("Saved version") : uiText("Current file");
   const count = (shown: number, total: number) => shown < total ? shown + ' of ' + total : String(total);
   return <>
     <span className="flow-material-meta">
       <strong>{file.access} · {where}</strong>
-      {result.kind === 'table' && <span>{count(result.rows.length, result.total)} rows · {count(result.columns.length, result.width)} cols</span>}
+      {result.kind === 'table' && <span>{count(result.rows.length, result.total)} {uiText("rows ·")} {count(result.columns.length, result.width)} {uiText("cols")}</span>}
     </span>
     {result.kind === 'code' ? <Excerpt text={result.text}/> :
       <span className="flow-table-preview" style={{ gridTemplateColumns: 'repeat(' + result.columns.length + ', minmax(0, 1fr))' }}>

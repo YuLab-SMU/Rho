@@ -1,5 +1,6 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useState } from 'react';
-import { motion } from 'motion/react';
+import * as motion from 'motion/react-m';
 import type { BrowserClient, BrowserConnection, ProjectSummary, WorkspaceSnapshot } from '../src/browser.js';
 import { Icon } from './icons.js';
 import type { Section } from './project.js';
@@ -63,10 +64,10 @@ export function useCaptureExport({
     if (!project || !snapshot || !client) return;
     onStart?.();
     const labels = {
-      shot: 'Snapshot (PNG)',
-      stage: 'Clean stage (PNG)',
-      'replay-gif': 'Replay GIF',
-      'replay-mp4': 'Replay MP4',
+      shot: uiText("Snapshot (PNG)"),
+      stage: uiText("Clean stage (PNG)"),
+      'replay-gif': uiText("Replay GIF"),
+      'replay-mp4': uiText("Replay MP4"),
     } as const;
     const label = labels[kind];
     setCaptureExport({ busy: true, label });
@@ -144,14 +145,14 @@ export function CaptureExportBar({
     >
       <Icon name={captureExport.error ? 'offline' : captureExport.busy ? 'refresh' : 'check'} size={17} />
       <p>
-        {captureExport.busy ? `Exporting ${captureExport.label}…`
-          : captureExport.error ? `${captureExport.label} failed: ${captureExport.error}`
-          : <>Exported {captureExport.label} to <code>{captureExport.primaryPath ?? captureExport.destination}</code>{captureExport.partialReason ? ` (${captureExport.partialReason})` : ''}</>}
+        {captureExport.busy ? uiText("Exporting {0}…", captureExport.label)
+          : captureExport.error ? uiText("{0} failed: {1}", captureExport.label, captureExport.error)
+          : <>{uiText("Exported")} {captureExport.label} {uiText("to")} <code>{captureExport.primaryPath ?? captureExport.destination}</code>{captureExport.partialReason ? ` (${captureExport.partialReason})` : ''}</>}
       </p>
       {!captureExport.busy && captureExport.primaryPath && captureExport.format === 'png' && (
-        <button onClick={() => onOpenPath(captureExport.primaryPath!)}>Open</button>
+        <button onClick={() => onOpenPath(captureExport.primaryPath!)}>{uiText("Open")}</button>
       )}
-      {!captureExport.busy && <button onClick={onDismiss}>Dismiss</button>}
+      {!captureExport.busy && <button onClick={onDismiss}>{uiText("Dismiss")}</button>}
     </motion.div>
   );
 }

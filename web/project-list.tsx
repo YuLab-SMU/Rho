@@ -1,3 +1,5 @@
+import { getLanguage, useLanguage } from './i18n/index.js';
+import { uiText } from './i18n/messages.js';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { BrowserClient, ProjectSummary } from '../src/browser.js';
 import { projectName } from './home.js';
@@ -170,6 +172,7 @@ export function ProjectActionMenu({
   onReveal?: () => void;
   onRemove?: () => void;
 }) {
+  const { t } = useLanguage();
   const name = projectName(project);
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'ArrowDown') { event.preventDefault(); stepFocus(event.currentTarget, document.activeElement, 1); }
@@ -182,7 +185,7 @@ export function ProjectActionMenu({
       anchor={anchor}
       placement={placement}
       role="menu"
-      label={'Project actions for ' + name}
+      label={uiText("Project actions for ") + name}
       className="project-action-pop"
       autoFocusFirst
       onClose={onClose}
@@ -190,26 +193,26 @@ export function ProjectActionMenu({
     >
       <button type="button" role="menuitem" data-item className="project-action-item" onClick={run(onTogglePin)}>
         <Icon name="pin" size={15} />
-        <span>{pinned ? 'Unpin project' : 'Pin project'}</span>
+        <span>{pinned ? uiText("Unpin project") : uiText("Pin project")}</span>
       </button>
       {onNewConversation && !project.missingRoot && (
         <button type="button" role="menuitem" data-item className="project-action-item" onClick={run(onNewConversation)}>
           <Icon name="chat" size={15} />
-          <span>New conversation</span>
+          <span>{getLanguage().t.newChat}</span>
         </button>
       )}
       <button type="button" role="menuitem" data-item className="project-action-item" onClick={run(onCopyName)}>
         <Icon name="copy" size={15} />
-        <span>Copy project name</span>
+        <span>{uiText("Copy project name")}</span>
       </button>
       <button type="button" role="menuitem" data-item className="project-action-item" onClick={run(onCopyPath)}>
         <Icon name="folder" size={15} />
-        <span>Copy folder path</span>
+        <span>{uiText("Copy folder path")}</span>
       </button>
       {onSettings && (
         <button type="button" role="menuitem" data-item className="project-action-item" onClick={run(onSettings)}>
           <Icon name="settings" size={15} />
-          <span>Project settings</span>
+          <span>{getLanguage().t.projectSettings}</span>
         </button>
       )}
       {onReveal && (
@@ -219,11 +222,11 @@ export function ProjectActionMenu({
           data-item
           className="project-action-item"
           disabled={!!project.missingRoot}
-          title={project.missingRoot ? 'Folder not found on disk' : project.root}
+          title={project.missingRoot ? getLanguage().t.missingDisk : project.root}
           onClick={run(onReveal)}
         >
           <Icon name="pop-out" size={15} />
-          <span>{revealInFileManagerLabel}</span>
+          <span>{uiText(revealInFileManagerLabel)}</span>
         </button>
       )}
       {onRemove && (
@@ -234,12 +237,12 @@ export function ProjectActionMenu({
             role="menuitem"
             data-item
             className="project-action-item danger"
-            aria-label={'Remove ' + name + ' from Rho'}
-            title="Remove from Rho · its folder stays as it is"
+            aria-label={t.removeProject(name)}
+            title={t.removeHint}
             onClick={run(onRemove)}
           >
             <Icon name="trash" size={15} />
-            <span>Remove from Rho</span>
+            <span>{getLanguage().t.removeFromRho}</span>
           </button>
         </>
       )}
@@ -247,7 +250,7 @@ export function ProjectActionMenu({
   );
 }
 
-const stateWords: Record<ProjectState, string> = { working: 'Agent working', waiting: 'Agent needs your choice' };
+const stateWords: Record<ProjectState, string> = { get working() { return getLanguage().t.working; }, get waiting() { return getLanguage().t.waiting; } };
 
 // Collapsible project list at the top of the sidebar: expanded by default so projects can be
 // switched, pinned, created and acted on in one click, and foldable down to the active project.
@@ -313,7 +316,7 @@ export function ProjectList({
       if (copiedTimer.current) clearTimeout(copiedTimer.current);
       copiedTimer.current = setTimeout(() => setCopiedId(prev => (prev === project.id ? null : prev)), 1400);
     }, () => {
-      onCopyError?.(`Could not copy ${label}.`);
+      onCopyError?.(uiText("Could not copy {0}.", label));
     });
   }
 
@@ -328,7 +331,7 @@ export function ProjectList({
   const inProject = !home && !!activeProject;
 
   return (
-    <nav className={'nav-section nav-projects' + (inProject ? ' in-project' : '') + (collapsed ? ' collapsed' : '')} aria-label="Projects">
+    <nav className={'nav-section nav-projects' + (inProject ? ' in-project' : '') + (collapsed ? ' collapsed' : '')} aria-label={getLanguage().t.projects}>
       <div className="nav-heading nav-projects-head">
         {canFold ? (
           <button
@@ -336,15 +339,15 @@ export function ProjectList({
             className="nav-projects-toggle"
             aria-expanded={!collapsed}
             aria-controls="nav-projects-body"
-            title={collapsed ? 'Expand projects list' : 'Collapse projects list'}
+            title={collapsed ? uiText("Expand projects list") : uiText("Collapse projects list")}
             onClick={onToggleCollapsed}
           >
             <span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={11} stroke={2} /></span>
-            <span className="section-label">Projects</span>
+            <span className="section-label">{getLanguage().t.projects}</span>
             {collapsed && total > 0 && <span className="nav-row-count" aria-hidden="true">{total}</span>}
           </button>
         ) : (
-          <span className="section-label">Projects</span>
+          <span className="section-label">{getLanguage().t.projects}</span>
         )}
         <div className="nav-heading-actions">
           {onOpenFolder && (
@@ -352,8 +355,8 @@ export function ProjectList({
               type="button"
               className="icon-button nav-add"
               disabled={pickingFolder}
-              aria-label="Open folder as project"
-              title="Open existing folder…"
+              aria-label={uiText("Open folder as project")}
+              title={uiText("Open existing folder…")}
               onClick={onOpenFolder}
             >
               <Icon name="folder-plus" size={14} />
@@ -362,8 +365,8 @@ export function ProjectList({
           <button
             type="button"
             className="icon-button nav-add"
-            aria-label={onAdd ? 'Create a project' : 'Open or create a project'}
-            title={onAdd ? 'New project' : 'Open or create a project'}
+            aria-label={onAdd ? getLanguage().t.createAProject : getLanguage().t.openOrCreate}
+            title={onAdd ? getLanguage().t.newProject : getLanguage().t.openOrCreate}
             onClick={onAdd ?? onHome}
           >
             <Icon name="plus" size={15} />
@@ -393,8 +396,8 @@ export function ProjectList({
                 className="icon-button nav-collapsed-more"
                 aria-haspopup="menu"
                 aria-expanded={menuProjectId === activeProject.id}
-                aria-label={'Project actions for ' + projectName(activeProject)}
-                title="Project actions"
+                aria-label={uiText("Project actions for ") + projectName(activeProject)}
+                title={uiText("Project actions")}
                 onClick={() => setMenuProjectId(prev => (prev === activeProject.id ? null : activeProject.id))}
               >
                 <Icon name={copiedId === activeProject.id ? 'check' : 'more-vertical'} size={15} />
@@ -430,9 +433,9 @@ export function ProjectList({
                       <ProjectAvatar project={project} size="tiny" mark={marks.get(project.id)} />
                       <span className="nav-row-name">{name}</span>
                       {isCopied ? (
-                        <span className="nav-copied-mark" role="status" aria-label="Copied"><Icon name="check" size={13} stroke={2.2} /></span>
+                        <span className="nav-copied-mark" role="status" aria-label={uiText("Copied")}><Icon name="check" size={13} stroke={2.2} /></span>
                       ) : project.missingRoot ? (
-                        <span className="nav-missing-dot" title="Folder not found" aria-hidden="true">!</span>
+                        <span className="nav-missing-dot" title={getLanguage().t.missingFolder} aria-hidden="true">!</span>
                       ) : state ? (
                         <span className={state === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />
                       ) : pinned ? (
@@ -445,8 +448,8 @@ export function ProjectList({
                       className="icon-button nav-project-more"
                       aria-haspopup="menu"
                       aria-expanded={menuOpen}
-                      aria-label={'Project actions for ' + name}
-                      title="Project actions"
+                      aria-label={uiText("Project actions for ") + name}
+                      title={uiText("Project actions")}
                       onClick={event => {
                         event.stopPropagation();
                         setMenuProjectId(prev => (prev === project.id ? null : project.id));
@@ -458,7 +461,7 @@ export function ProjectList({
                 );
               })}
             </ul>
-            {total > projects.length && <button type="button" className="nav-more" onClick={onHome}>All {total} projects</button>}
+            {total > projects.length && <button type="button" className="nav-more" onClick={onHome}>{uiText("All")} {total} {uiText("projects")}</button>}
           </>
         )}
       </div>
@@ -517,6 +520,7 @@ export function ProjectSwitcher({
   pickingFolder?: boolean;
   onProject: (project: ProjectSummary) => void;
 }) {
+  const { t } = useLanguage();
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const marks = projectMarks(projects.some(p => p.id === project.id) ? projects : [project, ...projects]);
@@ -530,7 +534,7 @@ export function ProjectSwitcher({
         <ProjectAvatar project={project} size="tiny" mark={marks.get(project.id)} />
         <span className="project-switcher-name">{currentName}</span>
         {currentState ? <span className={currentState === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />
-          : otherBusy ? <span className="state-dot other" title="Agent active in another project" aria-hidden="true" /> : null}
+          : otherBusy ? <span className="state-dot other" title={t.otherActive} aria-hidden="true" /> : null}
         <span className="project-switcher-caret" aria-hidden="true"><Icon name="updown" size={14} /></span>
       </button>
       <AnchoredPopover
@@ -539,11 +543,11 @@ export function ProjectSwitcher({
         placement="bottom-start"
         matchWidth
         role="menu"
-        label="Switch project"
+        label={t.switchProject}
         className="project-switcher-pop"
         onClose={refocus => { setOpen(false); if (refocus) triggerRef.current?.focus({ preventScroll: true }); }}
       >
-        <div className="project-switcher-head"><span>Projects</span><small><RollingNumber value={total} /></small></div>
+        <div className="project-switcher-head"><span>{t.projects}</span><small><RollingNumber value={total} /></small></div>
         <div className="project-switcher-list">
           {projects.map(item => {
             const itemName = projectName(item), state = states[item.id], active = item.id === project.id, pinned = pinnedSet.has(item.id);
@@ -559,7 +563,7 @@ export function ProjectSwitcher({
                 <ProjectAvatar project={item} size="tiny" mark={marks.get(item.id)} />
                 <span className="project-switcher-item-name">
                   <span>{itemName}</span>
-                  {item.missingRoot && <small>Folder missing</small>}
+                  {item.missingRoot && <small>{t.folderMissing}</small>}
                 </span>
                 {pinned && !state && !active && <span className="nav-pin-mark" aria-hidden="true"><Icon name="pin" size={12} /></span>}
                 {state && <span className={state === 'waiting' ? 'state-dot waiting' : 'pulse-dot'} aria-hidden="true" />}
@@ -571,16 +575,16 @@ export function ProjectSwitcher({
         <div className="project-switcher-foot">
           {onAdd && (
             <button type="button" role="menuitem" className="project-switcher-action primary-action" onClick={() => { setOpen(false); onAdd(); }}>
-              <Icon name="plus" size={14} /><span>New project…</span>
+              <Icon name="plus" size={14} /><span>{uiText("New project…")}</span>
             </button>
           )}
           {onOpenFolder && (
             <button type="button" role="menuitem" className="project-switcher-action" disabled={pickingFolder} onClick={() => { setOpen(false); onOpenFolder(); }}>
-              <Icon name="folder-plus" size={14} /><span>Open folder…</span>
+              <Icon name="folder-plus" size={14} /><span>{getLanguage().t.openFolder}</span>
             </button>
           )}
           <button type="button" role="menuitem" className="project-switcher-action" onClick={() => { setOpen(false); onHome(); }}>
-            <Icon name="folder" size={14} /><span>All projects</span>
+            <Icon name="folder" size={14} /><span>{uiText("All projects")}</span>
           </button>
         </div>
       </AnchoredPopover>

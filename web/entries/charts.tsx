@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/messages.js';
 import { useCallback, useEffect, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ScatterView, scatterEntry } from '@rho-workspace/plugin-charts/ui';
@@ -7,7 +8,7 @@ import { sharedSelection } from './selection.js';
 function Scatter(props: UiViewProps) {
   const toolbar = props.headerTarget && props.active ? (controls: ReactNode) => createPortal(controls, props.headerTarget!, 'scatter-' + props.viewId) : undefined;
   const figureKey = `${props.projectId}:scatter:${props.viewId}`;
-  const title = String(props.view.props.title ?? 'Scatter');
+  const title = String(props.view.props.title ?? uiText("Scatter"));
   const onSelectPoints = useCallback((info: { entityKey: string; x: string; y: string; points: Array<{ key: string; x: number | null; y: number | null }> }) => {
     if (!info.points.length) {
       publishFigure(figureKey, null);

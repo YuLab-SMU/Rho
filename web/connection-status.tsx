@@ -7,6 +7,7 @@ import {
   type ExternalSessionItem,
 } from '../src/connection-activity.js';
 import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
+import { getLanguage, useLanguage } from './i18n/index.js';
 import { Icon } from './icons.js';
 import { visibleInterval } from './visible-interval.js';
 
@@ -14,13 +15,14 @@ export type ConnectionPhase = 'connecting' | 'live' | 'offline';
 
 function relativeTime(iso: string | null, now: number): string {
   if (!iso) return '';
+  const { t, locale } = getLanguage();
   const ms = Math.max(0, now - Date.parse(iso));
   if (!Number.isFinite(ms)) return '';
-  if (ms < 5_000) return 'now';
-  if (ms < 60_000) return Math.floor(ms / 1000) + 's ago';
-  if (ms < 3_600_000) return Math.floor(ms / 60_000) + 'm ago';
-  if (ms < 86_400_000) return Math.floor(ms / 3_600_000) + 'h ago';
-  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  if (ms < 5_000) return t.now;
+  if (ms < 60_000) return t.secondsAgo(Math.floor(ms / 1000));
+  if (ms < 3_600_000) return t.minutesAgo(Math.floor(ms / 60_000));
+  if (ms < 86_400_000) return t.hoursAgo(Math.floor(ms / 3_600_000));
+  return new Date(iso).toLocaleDateString(locale, { month: 'short', day: 'numeric' });
 }
 
 export function useConnectSummary(
@@ -55,23 +57,25 @@ export function useConnectSummary(
 }
 
 function triggerTooltip(phase: ConnectionPhase, connectionNote: string, summary: ConnectSummary): string {
-  const parts: string[] = [phase === 'live' ? 'Connected' : phase === 'offline' ? "Can't reach Rho" : 'Connecting'];
+  const { t } = getLanguage();
+  const parts: string[] = [phase === 'live' ? t.connected : phase === 'offline' ? t.unreachable : t.connecting];
   if (summary.badgeAgents.length > 0) {
-    const listed = summary.badgeAgents.slice(0, 5).map(a => `${a.name} (${a.operating ? a.detail || 'operating' : a.state})`).join(', ');
-    const more = summary.badgeAgents.length > 5 ? ` +${summary.badgeAgents.length - 5} more` : '';
-    parts.push(`External Agents: ${listed}${more}`);
+    const listed = summary.badgeAgents.slice(0, 5).map(a => `${a.name} (${a.operating && a.detail || stateWord(a)})`).join(', ');
+    const more = summary.badgeAgents.length > 5 ? t.moreAgents(summary.badgeAgents.length - 5) : '';
+    parts.push(t.agentList(listed + more));
   }
   if (connectionNote) parts.push(connectionNote);
   return parts.join(' · ');
 }
 
 function stateWord(agent: ConnectedExternalAgent): string {
-  if (agent.state === 'operating') return 'Operating';
-  if (agent.state === 'rejected') return 'Refused';
-  if (agent.state === 'open') return 'Open';
-  if (agent.state === 'connected') return 'Connected';
-  if (agent.state === 'waiting') return 'Waiting';
-  return 'Ended';
+  const { t } = getLanguage();
+  if (agent.state === 'operating') return t.operating;
+  if (agent.state === 'rejected') return t.refused;
+  if (agent.state === 'open') return t.openState;
+  if (agent.state === 'connected') return t.connected;
+  if (agent.state === 'waiting') return t.waitingState;
+  return t.ended;
 }
 
 /**
@@ -98,6 +102,7 @@ export function ConnectTrigger({
   buttonRef?: RefObject<HTMLButtonElement | null>;
   compact?: boolean;
 }) {
+  const { t } = useLanguage();
   const tooltip = triggerTooltip(phase, connectionNote, summary);
   const agents = phase === 'live' ? summary.badgeAgents : [];
   const operating = summary.operatingCount > 0;
@@ -108,16 +113,16 @@ export function ConnectTrigger({
   if (compact) {
     const shown = agents.slice(0, 3);
     const overflow = agents.length - shown.length;
-    const label = phase === 'offline' ? 'Offline'
-      : phase === 'connecting' ? 'Connecting'
-        : agents.length === 0 ? 'Connected'
+    const label = phase === 'offline' ? t.offline
+      : phase === 'connecting' ? t.connecting
+        : agents.length === 0 ? t.connected
           : agents.length === 1 ? agents[0]!.name
-            : operating ? `${summary.operatingCount} active` : `${agents.length} Agents`;
+            : operating ? t.activeCount(summary.operatingCount) : t.agentCount(agents.length);
     return <button
       ref={buttonRef}
       type="button"
       className={'connect-trigger compact ' + tone + (agents.length > 0 ? ' has-agents' : '') + (open ? ' open' : '')}
-      aria-label="Connection & access"
+      aria-label={t.access}
       aria-expanded={open}
       title={tooltip}
       onClick={onToggle}
@@ -149,14 +154,14 @@ export function ConnectTrigger({
       ref={buttonRef}
       type="button"
       className={'connect-trigger quiet ' + tone + (open ? ' open' : '')}
-      aria-label="Connection & access"
+      aria-label={t.access}
       aria-expanded={open}
       title={tooltip}
       onClick={onToggle}
     >
       <span className="connect-quiet-lead">
         <span className={'status-dot ' + tone} aria-hidden="true" />
-        <span>{phase === 'offline' ? 'Offline' : phase === 'connecting' ? 'Connecting' : 'Connected'}</span>
+        <span>{phase === 'offline' ? t.offline : phase === 'connecting' ? t.connecting : t.connected}</span>
       </span>
       <span className={'connect-signal-icon ' + phase} aria-hidden="true">
         <Icon name={phase === 'offline' ? 'offline' : phase === 'connecting' ? 'refresh' : 'signal'} size={15} />
@@ -169,17 +174,17 @@ export function ConnectTrigger({
     const only = agents[0]!;
     const extraCount = only.windowCount + only.sessionCount;
     const subline = only.operating
-      ? (summary.headline?.text || only.detail || 'Operating now')
+      ? (summary.headline?.text || only.detail || t.operatingNow)
       : only.state === 'rejected'
-        ? (only.detail || 'Last call refused')
+        ? (only.detail || t.lastRefused)
         : only.state === 'open'
-          ? (only.where ? `Open in ${only.where}` : 'Open')
-          : only.detail || 'Connected';
+          ? (only.where ? t.openedIn(only.where) : t.openState)
+          : only.detail || t.connected;
     return <button
       ref={buttonRef}
       type="button"
       className={'connect-trigger card single ' + tone + (open ? ' open' : '')}
-      aria-label="Connection & access"
+      aria-label={t.access}
       aria-expanded={open}
       title={tooltip}
       onClick={onToggle}
@@ -194,7 +199,7 @@ export function ConnectTrigger({
         </span>
         <span className={'connect-card-pill ' + tone}>
           {only.operating ? <span className="pulse-dot" aria-hidden="true" /> : <span className={'status-dot ' + tone} aria-hidden="true" />}
-          <span>{only.operating ? 'Live' : stateWord(only)}</span>
+          <span>{only.operating ? t.live : stateWord(only)}</span>
         </span>
       </div>
       <div className="connect-card-sub">{subline}</div>
@@ -205,15 +210,15 @@ export function ConnectTrigger({
   const shown = agents.slice(0, 5);
   const overflow = agents.length - shown.length;
   const statusHeadline = operating
-    ? `${summary.operatingCount} operating`
+    ? t.operatingCount(summary.operatingCount)
     : warned
-      ? `${summary.rejectedCount} refused`
-      : 'Connected';
+      ? t.refusedCount(summary.rejectedCount)
+      : t.connected;
   return <button
     ref={buttonRef}
     type="button"
     className={'connect-trigger card multi ' + tone + (open ? ' open' : '')}
-    aria-label="Connection & access"
+    aria-label={t.access}
     aria-expanded={open}
     title={tooltip}
     onClick={onToggle}
@@ -223,7 +228,7 @@ export function ConnectTrigger({
         {operating ? <span className="pulse-dot" aria-hidden="true" /> : <span className={'status-dot ' + tone} aria-hidden="true" />}
         <strong>{statusHeadline}</strong>
       </span>
-      <span className="connect-card-count">{agents.length} Agents</span>
+      <span className="connect-card-count">{t.agentCount(agents.length)}</span>
     </div>
     <div className="connect-icon-strip" aria-hidden="true">
       {shown.map(agent => (
@@ -272,6 +277,7 @@ export function ExternalAgentsSection({
   onOpenAgents: () => void;
   onOpenGraph: () => void;
 }) {
+  const { t } = useLanguage();
   const [now] = useState(() => Date.now());
   const [showAllOps, setShowAllOps] = useState(false);
   const [copyState, setCopyState] = useState<'idle' | 'loading' | 'copied' | 'error'>('idle');
@@ -296,16 +302,16 @@ export function ExternalAgentsSection({
 
   const visibleOps = showAllOps ? summary.operations : summary.operations.slice(0, 6);
   const pillText = summary.operatingCount > 0
-    ? `${summary.operatingCount} operating`
+    ? t.operatingCount(summary.operatingCount)
     : summary.activeCount > 0
-      ? `${summary.activeCount} connected`
-      : 'None';
+      ? t.connectedCount(summary.activeCount)
+      : t.none;
   const pillTone = summary.operatingCount > 0 ? 'operating' : summary.rejectedCount > 0 ? 'warn' : summary.activeCount > 0 ? 'verified' : 'muted';
 
   return <>
     <section className="context-section connect-section" aria-labelledby="external-agents-heading">
       <div className="connect-section-head">
-        <h3 className="caption" id="external-agents-heading">External Agents</h3>
+        <h3 className="caption" id="external-agents-heading">{t.externalAgents}</h3>
         <span className={'connect-count-pill ' + pillTone}>
           {summary.operatingCount > 0 && <span className="pulse-dot" aria-hidden="true" />}
           {pillText}
@@ -313,14 +319,14 @@ export function ExternalAgentsSection({
       </div>
 
       {summary.agents.length > 0 ? (
-        <ul className="connect-agent-list" aria-label="Connected external Agents">
+        <ul className="connect-agent-list" aria-label={t.connectedAgents}>
           {summary.agents.map(agent => {
             const tone = STATE_TONE[agent.state];
             const subParts: string[] = [];
             if (agent.detail) subParts.push(agent.detail);
             else if (agent.sessionTitle) subParts.push(agent.sessionTitle);
-            if (agent.windowCount > 1) subParts.push(`${agent.windowCount} windows`);
-            const detailLine = subParts.join(' · ') || 'Connected';
+            if (agent.windowCount > 1) subParts.push(t.windowCount(agent.windowCount));
+            const detailLine = subParts.join(' · ') || t.connected;
             const targetPath = agent.lastTarget?.path;
             return <li key={agent.key} className={'connect-agent-row state-' + agent.state}>
               <span className={'connect-row-icon state-' + agent.state}>
@@ -342,9 +348,9 @@ export function ExternalAgentsSection({
               <div className="connect-row-end">
                 {agent.lastAt && <time className="connect-row-time" dateTime={agent.lastAt}>{relativeTime(agent.lastAt, currentNow)}</time>}
                 {agent.sessionId ? (
-                  <button type="button" className="text-button connect-row-link" onClick={() => onOpenSession(agent.sessionId!)}>Open</button>
+                  <button type="button" className="text-button connect-row-link" onClick={() => onOpenSession(agent.sessionId!)}>{t.open}</button>
                 ) : onOpenFile && targetPath ? (
-                  <button type="button" className="text-button connect-row-link" title={`Open ${targetPath} in Studio`} onClick={() => onOpenFile(targetPath)}>File</button>
+                  <button type="button" className="text-button connect-row-link" title={t.openFileInStudio(targetPath)} onClick={() => onOpenFile(targetPath)}>{t.file}</button>
                 ) : null}
               </div>
             </li>;
@@ -352,7 +358,7 @@ export function ExternalAgentsSection({
         </ul>
       ) : (
         <p className="connect-empty-note">
-          No external Agent is connected to this project. Paste the setup prompt into Antigravity, Claude Code, Codex, OpenCode or another MCP Agent.
+          {t.noAgents}
         </p>
       )}
 
@@ -365,9 +371,9 @@ export function ExternalAgentsSection({
             onClick={() => void copySetupPrompt()}
           >
             <Icon name={copyState === 'copied' ? 'check' : 'copy'} size={13} />
-            {copyState === 'copied' ? 'Prompt copied' : copyState === 'error' ? 'Copy failed' : 'Copy connect prompt'}
+            {copyState === 'copied' ? t.copied : copyState === 'error' ? t.copyFailed : t.copyConnect}
           </button>
-          <button type="button" className="text-button connect-manage-link" onClick={onOpenAgents}>Manage Agents</button>
+          <button type="button" className="text-button connect-manage-link" onClick={onOpenAgents}>{t.manageAgents}</button>
         </div>
       )}
     </section>
@@ -375,10 +381,10 @@ export function ExternalAgentsSection({
     {summary.operations.length > 0 && (
       <section className="context-section connect-section" aria-labelledby="external-ops-heading">
         <div className="connect-section-head">
-          <h3 className="caption" id="external-ops-heading">Recent operations <span className="connect-ops-count">{summary.operations.length}</span></h3>
-          <button type="button" className="text-button connect-manage-link" onClick={onOpenGraph}>Open Graph</button>
+          <h3 className="caption" id="external-ops-heading">{t.recentOps} <span className="connect-ops-count">{summary.operations.length}</span></h3>
+          <button type="button" className="text-button connect-manage-link" onClick={onOpenGraph}>{t.openGraph}</button>
         </div>
-        <ul className="connect-ops-feed" aria-label="Recent external Agent operations">
+        <ul className="connect-ops-feed" aria-label={t.agentOps}>
           {visibleOps.map(op => (
             <li key={op.cursor} className={'connect-op-item ' + op.outcome + (op.live ? ' live' : '')}>
               <span className="connect-op-mark" aria-hidden="true">
@@ -387,7 +393,7 @@ export function ExternalAgentsSection({
               <div className="connect-op-body">
                 <span className="connect-op-title">
                   {onOpenFile && op.target?.path ? (
-                    <button type="button" className="text-button connect-op-link" title={`Open ${op.target.path} in Studio`} onClick={() => onOpenFile(op.target!.path!)}>
+                    <button type="button" className="text-button connect-op-link" title={t.openFileInStudio(op.target.path)} onClick={() => onOpenFile(op.target!.path!)}>
                       <strong>{op.label}</strong>
                     </button>
                   ) : (
@@ -403,7 +409,7 @@ export function ExternalAgentsSection({
         </ul>
         {summary.operations.length > 6 && (
           <button type="button" className="text-button connect-ops-more" onClick={() => setShowAllOps(v => !v)}>
-            {showAllOps ? 'Show fewer' : `Show all ${summary.operations.length}`}
+            {showAllOps ? t.fewer : t.showAll(summary.operations.length)}
           </button>
         )}
       </section>

@@ -1,7 +1,8 @@
+import { uiText } from './i18n/messages.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { canCapture } from './canvas.js';
-import { size } from './project.js';
+import { size } from './project-files.js';
 import { capturable } from './sources.js';
 
 // A file as it is now: its path in the project, and the size and time that tell a new version;
@@ -25,12 +26,12 @@ async function slot<T>(run: () => Promise<T>) {
   try { return await run(); } finally { active--; waiting.shift()?.(); }
 }
 // The note for a file that no preview can be read from: a script or a document, or one the capture refuses.
-const unreadable = (): Preview => ({ kind: 'none', note: "Rho couldn't render a preview" });
+const unreadable = (): Preview => ({ kind: 'none', note: uiText("Rho couldn't render a preview") });
 export function readPreview(client: BrowserClient, snapshot: WorkspaceSnapshot, node: PreviewFile): Promise<Preview> {
   const key = snapshot.project.id + ':' + node.path + ':' + (node.resource ? node.resource.id + '@' + node.resource.version : node.bytes + ':' + node.modifiedAt);
   const known = previews.get(key);
   if (known) { previews.delete(key); previews.set(key, known); return known; }
-  if (!node.resource && !canCapture(snapshot)) return Promise.resolve({ kind: 'none', note: 'No preview in this build' });
+  if (!node.resource && !canCapture(snapshot)) return Promise.resolve({ kind: 'none', note: uiText("No preview in this build") });
   // Activity capture opens only the kinds `capturable` names; asking for any other file is a request the server refuses.
   if (!node.resource && !capturable(node.path)) return Promise.resolve(unreadable());
   while (previews.size >= previewLimits.files) {
@@ -50,8 +51,8 @@ export function readPreview(client: BrowserClient, snapshot: WorkspaceSnapshot, 
     }
     // File registrations (including managed CSV outputs) do not acquire
     // table semantics or an image MIME type by appearing on a result card.
-    if (!/\.(?:png|jpe?g|svg)$/i.test(node.path)) return { kind: 'none', note: 'File preview unavailable' };
-    if ((node.bytes ?? 0) > previewLimits.figureBytes) return { kind: 'none', note: size(node.bytes ?? 0) + ' · select it to see it' };
+    if (!/\.(?:png|jpe?g|svg)$/i.test(node.path)) return { kind: 'none', note: uiText("File preview unavailable") };
+    if ((node.bytes ?? 0) > previewLimits.figureBytes) return { kind: 'none', note: size(node.bytes ?? 0) + (" " + uiText("· select it to see it")) };
     const bytes = await readBytes(client, projectId, ref, previewLimits.figureBytes);
     const type = /\.svg$/i.test(node.path) ? 'image/svg+xml' : /\.png$/i.test(node.path) ? 'image/png' : 'image/jpeg';
     return { kind: 'image', url: URL.createObjectURL(new Blob([bytes], { type })), ...(/^[a-f0-9]{64}$/.test(resource.version) ? { sha256: resource.version } : {}) };

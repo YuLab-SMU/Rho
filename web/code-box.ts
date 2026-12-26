@@ -3,6 +3,7 @@
 // rendered code have them, matching and closing brackets, indentation, undo, and a list of names
 // from whoever made the box (the Notebook asks the live session). The view owns the frame, the
 // font and the room around the text; this owns what happens inside it.
+import { uiText } from './i18n/messages.js';
 import type { CompletionContext, CompletionResult } from '@codemirror/autocomplete';
 import type { Extension } from '@codemirror/state';
 import type { ShellServices } from '../src/ui-contract.js';
@@ -13,7 +14,7 @@ type Make = NonNullable<ShellServices['codeBox']>;
 // The file a language's code would be in, for the extensions chosen by file name.
 const files: Record<string, string> = { r: 'cell.R', python: 'cell.py' };
 // What each kind of name is called beside it in the list; a name of no known kind says nothing.
-const kinds: Record<string, string> = { variable: 'value', function: 'function', property: 'part', argument: 'argument', keyword: 'keyword', file: 'file' };
+const kinds: Record<string, Parameters<typeof uiText>[0]> = { variable: 'value', function: 'function', property: 'part', argument: 'argument', keyword: 'keyword', file: 'File' };
 // Names are offered unasked once a name is typedBeforeNames letters long (and at once after $, @,
 // ::, a dot in Python or an open quote in a subscript); at most `names` are listed.
 export const codeBoxLimits = { typedBeforeNames: 2, names: 200 };
@@ -39,7 +40,7 @@ export const codeBox: Make = async (parent, options) => {
     const r = current === 'r';
     return {
       from: line.from + Math.max(0, Math.min(got.from, before.length)), validFor: r ? /^[\p{L}\p{N}_.]*$/u : /^[\p{L}\p{N}_]*$/u,
-      options: got.items.slice(0, codeBoxLimits.names).map(item => ({ label: item.label, detail: kinds[item.type] ?? '',
+      options: got.items.slice(0, codeBoxLimits.names).map(item => ({ label: item.label, detail: kinds[item.type] ? uiText(kinds[item.type]!) : '',
         // An argument is written with the sign that gives it a value; the session's own values come first.
         ...(item.type === 'argument' ? { apply: item.label + (r ? ' = ' : '=') } : {}), boost: item.type === 'argument' ? 2 : item.type === 'variable' || item.type === 'property' ? 1 : 0 })),
     };

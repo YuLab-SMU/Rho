@@ -40,19 +40,30 @@ test('independent versions change only the selected roots, validate both before 
   assert.equal(current('rho', root), '0.6.0');
 });
 
-test('each lane advances monotonically, a combined release moves both pointers together', t => {
+const mac = 'darwin-arm64', win = 'win32-x64';
+
+test('desktop targets advance independently, grouped updates share one pointer swap', t => {
   const dir = temporary(t);
   const a = advance(verify(dir), 'rho', { rho: '1.1.0' }, 'a');
-  assert.equal(a.desktop, undefined);
-  const b = advance(a, 'desktop', { rho: '1.0.0', desktop: '3.0.0' }, 'b');
+  assert.deepEqual(a.desktops, {});
+  const v = { rho: '1.0.0', desktop: '3.0.0' };
+  const b = advance(a, 'desktop', v, 'b', [mac]);
   assert.deepEqual(b.rho, a.rho);
-  const c = advance(b, 'rho', { rho: '1.2.0' }, 'c');
-  assert.deepEqual(c.desktop, b.desktop);
-  assert.throws(() => advance(c, 'desktop', { desktop: '3.0.1', rho: '0.9.0' }, 'd'), /downgrade/);
-  assert.throws(() => advance(c, 'both', { desktop: '3.0.0', rho: '1.3.0' }, 'd'), /already released/);
-  const d = advance(c, 'both', { desktop: '3.1.0', rho: '1.3.0' }, 'd');
-  assert.equal(d.rho.release, d.desktop.release);
-  assert.equal(d.desktop.bundledRho, d.rho.version);
+  const c = advance(b, 'desktop', v, 'c', [win]);
+  assert.deepEqual(c.desktops[mac], b.desktops[mac]);
+  assert.equal(c.desktops[win].release, 'c');
+  assert.throws(() => advance(c, 'desktop', v, 'd', [mac]), /already released/);
+  assert.throws(() => advance(c, 'desktop', v, 'd', [mac, mac]), /Repeated/);
+  assert.throws(() => advance(c, 'desktop', v, 'd', ['win32-arm64']), /Unsupported/);
+  assert.throws(() => advance(c, 'desktop', v, 'd', []), /Select targets/);
+  assert.throws(() => advance(c, 'desktop', { desktop: '3.0.1', rho: '0.9.0' }, 'd', [win]), /downgrade/);
+  const d = advance(c, 'both', { desktop: '3.1.0', rho: '1.3.0' }, 'd', [mac, win]);
+  for (const platform of [mac, win]) {
+    assert.equal(d.rho.release, d.desktops[platform].release);
+    assert.equal(d.desktops[platform].bundledRho, d.rho.version);
+  }
+  assert.throws(() => advance(d, 'both', { ...v, rho: '1.4.0' }, 'e', [win, mac]), /already released/);
+  assert.deepEqual(advance(d, 'rho', { rho: '1.5.0' }, 'e').desktops, d.desktops);
 });
 
 test('failed promotions preserve both channels, changed receipts and archives fail verification', t => {
@@ -67,9 +78,9 @@ test('failed promotions preserve both channels, changed receipts and archives fa
   const state = publishLocal(store, verify(store), staging, original);
   fs.mkdirSync(staging);
   const other = { ...original, mode: 'desktop', versions: { ...original.versions, desktop: '2.0.0' },
-    desktop: { version: '2.0.0', bundledRhoSha256: 'b'.repeat(64) } };
+    desktops: { [mac]: { version: '2.0.0', bundledRhoSha256: 'b'.repeat(64) } } };
   assert.throws(() => publishLocal(store, state, staging, other), /must bundle/);
-  other.rho = { ...other.rho, sha256: other.desktop.bundledRhoSha256 };
+  other.rho = { ...other.rho, sha256: other.desktops[mac].bundledRhoSha256 };
   assert.throws(() => publishLocal(store, state, staging, other), /different bytes/);
   assert.deepEqual(verify(store), state);
   const { dir } = inspect(store, state.rho.release);
@@ -77,4 +88,50 @@ test('failed promotions preserve both channels, changed receipts and archives fa
   assert.throws(() => verify(store), /files changed/);
   fs.appendFileSync(join(dir, 'release.json'), ' ');
   assert.throws(() => verify(store), /record changed/);
+});
+
+test('a legacy history becomes a Mac lane and cannot be rebound to new desktop source or Rho bytes', t => {
+  const store = temporary(t);
+  const commit = 'a'.repeat(40), rho = { version: '1.0.0', sha256: 'b'.repeat(64) };
+  const versions = { rho: rho.version, desktop: '2.0.0' };
+  const receipt = { platform: mac, version: versions.desktop, bundledRhoSha256: rho.sha256 };
+  const record = join(store, 'release.json');
+  write(record, { format: 'rho.local-release/1', commit, mode: 'desktop', versions, rho, desktop: receipt, files: [] });
+  const id = hash(record);
+  fs.mkdirSync(join(store, id));
+  fs.renameSync(record, join(store, id, 'release.json'));
+  write(join(store, 'channels.json'), { format: 'rho.local-channels/1', history: [id],
+    desktop: { version: versions.desktop, release: id, bundledRho: rho.version } });
+  const pending = { mode: 'desktop', commit, versions, rho, desktops: { [win]: { ...receipt, platform: win } } };
+  const state = verify(store, pending);
+  assert.equal(state.desktops[mac].release, id);
+  assert.throws(() => verify(store, { ...pending, commit: 'c'.repeat(40) }), /other inputs/);
+  assert.throws(() => verify(store, { ...pending, versions: { ...versions, rho: '1.0.1' },
+    rho: { ...rho, version: '1.0.1' } }), /other inputs/);
+  assert.equal(read(join(store, 'channels.json')).format, 'rho.local-channels/1');
+});
+
+test('a bad second manifest cannot move any channel in a paired batch', t => {
+  const store = temporary(t), staging = join(store, '.lock', 'release');
+  fs.mkdirSync(join(staging, 'platforms'), { recursive: true });
+  fs.writeFileSync(join(staging, 'platforms', 'test.tgz'), 'application');
+  const commit = 'a'.repeat(40);
+  const rho = { version: '1.0.0', filename: 'test.tgz', sha256: hash(join(staging, 'platforms', 'test.tgz')) };
+  const batch = { commit, mode: 'both', rho, versions: { rho: rho.version, desktop: '2.0.0' }, desktops: {} };
+  for (const platform of [mac, win]) {
+    const dir = join(staging, 'desktop', platform);
+    fs.mkdirSync(dir, { recursive: true });
+    const serviceSha256 = 'c'.repeat(64), version = batch.versions.desktop;
+    batch.desktops[platform] = { platform, version, bundledRhoSha256: rho.sha256, serviceSha256, archivesVerified: true };
+    write(join(dir, 'desktop-composition.json'), { platform, desktop: { version, commit, localOverride: null }, rho, serviceSha256 });
+    const url = platform === mac ? 'Rho-2.0.0-arm64.zip' : 'Rho-2.0.0-win32-x64.exe';
+    fs.writeFileSync(join(dir, url), 'payload');
+    const sha512 = hash(join(dir, url), 'sha512', 'base64');
+    write(join(dir, platform === mac ? 'latest-mac.yml' : 'latest.yml'),
+      { version, files: [{ url, size: 7, sha512: platform === win ? Buffer.alloc(64).toString('base64') : sha512 }] });
+  }
+  const before = verify(store);
+  assert.throws(() => publishLocal(store, before, staging, batch), /payload checksum/);
+  assert.deepEqual(verify(store), before);
+  assert.ok(!fs.existsSync(join(store, 'channels.json')));
 });

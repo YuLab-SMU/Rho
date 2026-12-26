@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { BrowserClient, ProjectSummary, ResourceSummary, WorkspaceSnapshot, CompositionSummary } from '../src/browser.js';
 import type { KernelPlaceListOutput } from '../src/contracts/contract.generated.js';
@@ -17,6 +18,7 @@ import {
 import { reviewPath } from '../src/recorded-files.js';
 import { compositionName, draftAgentWorkspace, hasCustomCompositionName, processConversation, type ServerFileTarget } from './canvas.js';
 import { Icon, type IconName } from './icons.js';
+import { getLanguage, useLanguage } from './i18n/index.js';
 import { when } from './home.js';
 import { useImeGuard } from './platform.js';
 import { agentDisplayName, brandOf, ProviderMark } from './brand-marks.js';
@@ -24,22 +26,17 @@ import { kindOf, sourceRowOrder, type SourceItem, type SourceRow } from './sourc
 import { notebookName, type LiveSession, type LiveValues, type ValueLanguage } from '@rho-workspace/plugin-kernel/ui-light';
 import { notebookNames } from './explore.js';
 import { AnchoredPopover, stepFocus } from './ui/index.js';
+import { fileIcon, sourceLabels } from './project-files.js';
+export { fileIcon, size, sourceLabels, sourceNames } from './project-files.js';
 import './project-workspaces.css';
 
 export type Section = 'overview' | 'documents' | 'files' | 'agent' | 'settings' | 'sources' | 'file' | 'graph' | 'review' | 'console' | 'notebook' | 'skills' | 'rho-skills';
 export interface Entry { path: string; name: string; kind: 'file' | 'folder'; bytes: number; hidden: boolean; modifiedAt?: string }
-export function size(bytes: number) {
-  if (bytes < 1024) return bytes + ' B';
-  const units = ['KB', 'MB', 'GB', 'TB'];
-  let value = bytes / 1024, unit = 0;
-  while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit++; }
-  return (value < 10 ? value.toFixed(1).replace(/\.0$/, '') : Math.round(value)) + ' ' + units[unit];
-}
 export function resourceIcon(kind: string): IconName { return kind === 'table' ? 'table' : ['image', 'media'].includes(kind) ? 'image' : 'file'; }
 export function availability(resource: ResourceSummary) {
-  return resource.availability === 'available' ? 'Available' : resource.availability === 'partial' ? 'Partly readable' : resource.availability === 'missing' ? "Can't be read" : 'Not checked';
+  return resource.availability === 'available' ? uiText("Available") : resource.availability === 'partial' ? uiText("Partly readable") : resource.availability === 'missing' ? uiText("Can't be read") : uiText("Not checked");
 }
-export function views(composition: CompositionSummary) { return composition.views.length + (composition.views.length === 1 ? ' view' : ' views'); }
+export function views(composition: CompositionSummary) { return getLanguage().t.viewCount(composition.views.length); }
 
 export type { SourceRow } from './sources.js';
 // One of the project's places: a page of its own, shown as a tab above the work, or as a row
@@ -54,9 +51,10 @@ export const sessionRows = 8;
 export function shortWhen(iso: string, now = new Date()) {
   const at = new Date(iso);
   if (Number.isNaN(at.getTime())) return '';
+  const { t, locale } = getLanguage();
   const minutes = Math.max(0, Math.round((now.getTime() - at.getTime()) / 60000));
-  return minutes < 1 ? 'now' : minutes < 60 ? minutes + 'm' : minutes < 24 * 60 ? Math.round(minutes / 60) + 'h' : minutes < 7 * 24 * 60 ? Math.round(minutes / 1440) + 'd'
-    : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: '2-digit' }) });
+  return minutes < 1 ? t.now : minutes < 60 ? t.mins(minutes) : minutes < 24 * 60 ? t.hours(Math.round(minutes / 60)) : minutes < 7 * 24 * 60 ? t.days(Math.round(minutes / 1440))
+    : at.toLocaleDateString(locale, { month: 'short', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: '2-digit' }) });
 }
 
 const filterKeyOf = (projectId: string) => 'rho.workspaces.filter.v1:' + projectId;
@@ -69,7 +67,7 @@ function readFilter(projectId: string): WorkspaceFilter {
   }
 }
 
-const filterLabels: Record<WorkspaceFilter, string> = { all: 'All', agent: 'Agent', personal: 'Personal' };
+const filterLabels: Record<WorkspaceFilter, string> = { get all() { return uiText("All"); }, agent: 'Agent', get personal() { return uiText("Personal"); } };
 
 type FoldPrefs = { open: string[]; closed: string[] };
 function readFoldPrefs(key: string): FoldPrefs {
@@ -165,6 +163,7 @@ export function ProjectNavigation({
   onVariables: () => void;
   onAddSource: () => void;
 }) {
+  const { t } = useLanguage();
   const openKey = 'rho.sources.fold.v2:' + project.id;
   const [foldPrefs, setFoldPrefs] = useState<FoldPrefs>(() => readFoldPrefs(openKey));
   const [wsFilter, setWsFilterState] = useState<WorkspaceFilter>(() => readFilter(project.id));
@@ -370,9 +369,9 @@ export function ProjectNavigation({
     }
   }
 
-  const count = (value: number | null | undefined, noun: string) => value === null || value === undefined ? undefined
-    : { title: `${value}${partial && noun !== 'run' ? ' or more' : ''} ${noun}${value === 1 ? '' : 's'}`, node: <span className="nav-row-count" aria-hidden="true">{value}{partial && noun !== 'run' ? '+' : ''}</span> };
-  const filesExtra = count(filesCount, 'file');
+  const count = (value: number | null | undefined) => value === null || value === undefined ? undefined
+    : { title: partial ? t.atLeastFiles(value) : t.fileCount(value), node: <span className="nav-row-count" aria-hidden="true">{value}{partial ? '+' : ''}</span> };
+  const filesExtra = count(filesCount);
 
   function menuKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === 'ArrowDown') { event.preventDefault(); stepFocus(event.currentTarget, document.activeElement, 1); }
@@ -413,7 +412,7 @@ export function ProjectNavigation({
               className="nav-rename-input"
               value={editing.draft}
               maxLength={60}
-              aria-label={'Rename ' + wsName}
+              aria-label={uiText("Rename ") + wsName}
               onChange={e => setEditing(now => now && { ...now, draft: e.target.value })}
               onCompositionStart={editIme.onCompositionStart}
               onCompositionEnd={editIme.onCompositionEnd}
@@ -434,10 +433,10 @@ export function ProjectNavigation({
             aria-pressed={selecting ? isSelected : undefined}
             title={
               selecting
-                ? (canSelect ? `Select ${wsName} · Shift-click for range` : `${wsName} holds a protected view and cannot be closed`)
+                ? (canSelect ? uiText("Select {0} · Shift-click for range", wsName) : uiText("{0} holds a protected view and cannot be closed", wsName))
                 : wsName + ' · ' + views(c)
                   + (isAgent ? ` · Agent (${collabNames || 'Agent'})` : ' · Personal workspace')
-                  + (onRenameLayout ? '\nClick pencil or double-click to rename' : '')
+                  + (onRenameLayout ? uiText("\nClick pencil or double-click to rename") : '')
             }
             aria-current={!selecting && current === 'studio:' + c.compositionId ? 'page' : undefined}
             onClick={event => {
@@ -464,7 +463,7 @@ export function ProjectNavigation({
             <span className="nav-row-name">{wsName}</span>
             {!selecting && isAgent && !item.live && <span className="nav-ws-role-pill">Agent</span>}
             {!selecting && item.live ? (
-              <span className="pulse-dot" aria-label="Agent active" />
+              <span className="pulse-dot" aria-label={uiText("Agent active")} />
             ) : (
               <span className="nav-row-count" aria-hidden="true">{c.views.length}</span>
             )}
@@ -476,8 +475,8 @@ export function ProjectNavigation({
               <button
                 type="button"
                 className="icon-button nav-ws-action-btn"
-                aria-label={'Rename ' + wsName}
-                title="Rename workspace"
+                aria-label={uiText("Rename ") + wsName}
+                title={uiText("Rename workspace")}
                 onClick={event => {
                   event.stopPropagation();
                   startEdit('workspace', c.compositionId, wsName);
@@ -493,8 +492,8 @@ export function ProjectNavigation({
                 className="icon-button nav-ws-action-btn"
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
-                aria-label={'Actions for ' + wsName}
-                title="Workspace actions"
+                aria-label={uiText("Actions for ") + wsName}
+                title={uiText("Workspace actions")}
                 onClick={event => {
                   event.stopPropagation();
                   setRowMenu(prev => (prev?.kind === 'manual' && prev.id === c.compositionId ? null : { kind: 'manual', id: c.compositionId }));
@@ -525,7 +524,7 @@ export function ProjectNavigation({
             className="nav-rename-input"
             value={editing.draft}
             maxLength={80}
-            aria-label={'Rename ' + s.title}
+            aria-label={uiText("Rename ") + s.title}
             onChange={e => setEditing(now => now && { ...now, draft: e.target.value })}
             onCompositionStart={editIme.onCompositionStart}
             onCompositionEnd={editIme.onCompositionEnd}
@@ -565,13 +564,13 @@ export function ProjectNavigation({
           aria-pressed={selecting ? isSelected : undefined}
           title={
             selecting
-              ? (canSelect ? `Select ${s.title} to move to trash · Shift-click for range` : s.running ? 'Running conversations cannot be trashed' : 'External sessions are managed outside Rho')
+              ? (canSelect ? uiText("Select {0} to move to trash · Shift-click for range", s.title) : s.running ? uiText("Running conversations cannot be trashed") : uiText("External sessions are managed outside Rho"))
               : s.title
-                + '\nAgent workspace · ' + (crossOrigin ? `Continued in ${s.agent} from ${crossOrigin}` : s.agent)
+                + uiText("\nAgent workspace · ") + (crossOrigin ? uiText("Continued in {0} from {1}", s.agent, crossOrigin) : s.agent)
                 + (savedViews !== null && savedViews > 0 ? ` · ${savedViews} saved ${savedViews === 1 ? 'view' : 'views'}` : '')
                 + (at.full ? ' · ' + at.full : '')
-                + (talking === s.id ? '\nOpen in the Agent panel' : '')
-                + (onRenameSession ? '\nClick pencil or double-click to rename' : '')
+                + (talking === s.id ? uiText("\nOpen in the Agent panel") : '')
+                + (onRenameSession ? uiText("\nClick pencil or double-click to rename") : '')
           }
           aria-current={!selecting && current === 'studio:' + s.id ? 'page' : !selecting && talking === s.id ? 'true' : undefined}
           onClick={event => {
@@ -593,9 +592,9 @@ export function ProjectNavigation({
           )}
           <span className="nav-row-name">{s.title}</span>
           {s.waiting ? (
-            <span className="nav-badge waiting">Needs you</span>
+            <span className="nav-badge waiting">{t.needsYou}</span>
           ) : s.running ? (
-            <span className="pulse-dot" aria-label="Working" />
+            <span className="pulse-dot" aria-label={t.workingNow} />
           ) : (
             <span className="nav-ws-meta" aria-hidden="true">
               {savedViews !== null && savedViews > 0 && <span className="nav-ws-views-pill">{savedViews}</span>}
@@ -609,8 +608,8 @@ export function ProjectNavigation({
               <button
                 type="button"
                 className="icon-button nav-ws-action-btn"
-                aria-label={'Rename ' + s.title}
-                title="Rename workspace"
+                aria-label={uiText("Rename ") + s.title}
+                title={uiText("Rename workspace")}
                 onClick={event => {
                   event.stopPropagation();
                   startEdit('session', cid, s.title);
@@ -625,8 +624,8 @@ export function ProjectNavigation({
               className="icon-button nav-ws-action-btn"
               aria-haspopup="menu"
               aria-expanded={menuOpen}
-              aria-label={'Actions for ' + s.title}
-              title="Workspace actions"
+              aria-label={uiText("Actions for ") + s.title}
+              title={uiText("Workspace actions")}
               onClick={event => {
                 event.stopPropagation();
                 setRowMenu(prev => (prev?.kind === 'session' && prev.id === s.id ? null : { kind: 'session', id: s.id }));
@@ -651,7 +650,7 @@ export function ProjectNavigation({
   const visibleCount = (draftActive ? 1 : 0) + (showAgent ? agentManual.length + shownSessions.length : 0) + (showPersonal ? personalManual.length : 0);
 
   return (
-    <nav aria-label="Project" className="project-sections">
+    <nav aria-label={getLanguage().t.project} className="project-sections">
       {places && (
         <div className="nav-group nav-places">
           {places.map(p => (
@@ -664,19 +663,19 @@ export function ProjectNavigation({
         </div>
       )}
 
-      <section className="nav-section nav-workspaces-unified" aria-label="Workspaces">
+      <section className="nav-section nav-workspaces-unified" aria-label={getLanguage().t.workspaces}>
         {selecting ? (
-          <div className="nav-ws-batch-bar" role="toolbar" aria-label="Batch workspace selection">
-            <span className="nav-ws-batch-count">{activeSelectedKeys.length} selected</span>
+          <div className="nav-ws-batch-bar" role="toolbar" aria-label={uiText("Batch workspace selection")}>
+            <span className="nav-ws-batch-count">{activeSelectedKeys.length} {uiText("selected")}</span>
             <div className="nav-ws-batch-quick">
               {visibleEmptyKeys.length > 0 && (
                 <button
                   type="button"
                   className="nav-ws-batch-link"
-                  title={`Select ${visibleEmptyKeys.length} empty ${visibleEmptyKeys.length === 1 ? 'workspace' : 'workspaces'}`}
+                  title={uiText("Select {0} empty {1}", visibleEmptyKeys.length, visibleEmptyKeys.length === 1 ? 'workspace' : 'workspaces')}
                   onClick={() => setSelectedKeys(visibleEmptyKeys)}
                 >
-                  Empty
+                  {uiText("Empty")}
                 </button>
               )}
               <button
@@ -684,14 +683,14 @@ export function ProjectNavigation({
                 className="nav-ws-batch-link"
                 onClick={() => setSelectedKeys(allSelectablePicked ? [] : [...selectableSet])}
               >
-                {allSelectablePicked ? 'None' : 'All'}
+                {allSelectablePicked ? getLanguage().t.none : uiText("All")}
               </button>
-              <button type="button" className="nav-ws-batch-link done" onClick={exitSelectMode}>Done</button>
+              <button type="button" className="nav-ws-batch-link done" onClick={exitSelectMode}>{getLanguage().t.done}</button>
             </div>
           </div>
         ) : (
           <div className="nav-heading nav-ws-head">
-            <span className="section-label">Workspaces</span>
+            <span className="section-label">{getLanguage().t.workspaces}</span>
             <div className="nav-heading-actions">
               {allTotal > 0 && (
                 <button
@@ -700,8 +699,8 @@ export function ProjectNavigation({
                   className={'icon-button nav-add nav-ws-manage-btn' + (wsFilter !== 'all' && !(agentTotal > 0 && personalTotal > 0) ? ' filtered' : '')}
                   aria-haspopup="menu"
                   aria-expanded={filterMenuOpen}
-                  aria-label="Manage workspaces"
-                  title="Manage & batch-select workspaces"
+                  aria-label={uiText("Manage workspaces")}
+                  title={uiText("Manage & batch-select workspaces")}
                   onClick={() => { setAddMenuOpen(false); setFilterMenuOpen(v => !v); }}
                 >
                   <Icon name="more-vertical" size={14} />
@@ -713,8 +712,8 @@ export function ProjectNavigation({
                 className="icon-button nav-add"
                 aria-haspopup={onNewLayout ? 'menu' : undefined}
                 aria-expanded={onNewLayout ? addMenuOpen : undefined}
-                aria-label={onNewLayout ? 'New workspace or conversation' : 'New conversation' + agentState}
-                title={onNewLayout ? 'New Agent or personal workspace' : 'New Agent workspace'}
+                aria-label={onNewLayout ? uiText("New workspace or conversation") : getLanguage().t.newChat + agentState}
+                title={onNewLayout ? uiText("New Agent or personal workspace") : uiText("New Agent workspace")}
                 onClick={() => {
                   if (!onNewLayout) { if (wsFilter === 'personal') setWsFilter('all'); onNewTask(); return; }
                   setFilterMenuOpen(false);
@@ -727,11 +726,11 @@ export function ProjectNavigation({
           </div>
         )}
         {!selecting && agentTotal > 0 && personalTotal > 0 && (
-          <div className="nav-ws-tabs" role="tablist" aria-label="Filter workspaces">
+          <div className="nav-ws-tabs" role="tablist" aria-label={uiText("Filter workspaces")}>
             {([
-              ['all', 'All'],
+              ['all', uiText("All")],
               ['agent', 'Agent'],
-              ['personal', 'Mine'],
+              ['personal', uiText("Mine")],
             ] as const).map(([key, label]) => (
               <button
                 key={key}
@@ -752,7 +751,7 @@ export function ProjectNavigation({
           anchor={filterBtnRef.current}
           placement="bottom-end"
           role="menu"
-          label="Filter workspaces"
+          label={uiText("Filter workspaces")}
           className="nav-ws-pop"
           autoFocusFirst
           onClose={refocus => { setFilterMenuOpen(false); if (refocus) filterBtnRef.current?.focus({ preventScroll: true }); }}
@@ -788,7 +787,7 @@ export function ProjectNavigation({
                   onClick={() => enterSelectMode()}
                 >
                   <Icon name="check" size={14} />
-                  <span>Select workspaces…</span>
+                  <span>{uiText("Select workspaces…")}</span>
                 </button>
               )}
               {emptyCloseableManualIds.length > 0 && (
@@ -803,7 +802,7 @@ export function ProjectNavigation({
                   }}
                 >
                   <Icon name="trash" size={14} />
-                  <span>Close empty workspaces</span>
+                  <span>{uiText("Close empty workspaces")}</span>
                   <span className="nav-ws-pop-count">{emptyCloseableManualIds.length}</span>
                 </button>
               )}
@@ -815,11 +814,11 @@ export function ProjectNavigation({
             role="menuitem"
             data-item
             className="nav-ws-pop-item"
-            aria-label={'Conversations & Agents' + agentState}
+            aria-label={getLanguage().t.chatsAgents + agentState}
             onClick={() => { setFilterMenuOpen(false); onAgents(); }}
           >
             <Icon name="chat" size={14} />
-            <span>Agents &amp; history</span>
+            <span>{uiText("Agents &amp; history")}</span>
           </button>
         </AnchoredPopover>
 
@@ -829,7 +828,7 @@ export function ProjectNavigation({
             anchor={addBtnRef.current}
             placement="bottom-end"
             role="menu"
-            label="Create workspace"
+            label={uiText("Create workspace")}
             className="nav-ws-pop"
             autoFocusFirst
             onClose={refocus => { setAddMenuOpen(false); if (refocus) addBtnRef.current?.focus({ preventScroll: true }); }}
@@ -843,7 +842,7 @@ export function ProjectNavigation({
               onClick={() => { setAddMenuOpen(false); if (wsFilter === 'personal') setWsFilter('all'); onNewTask(); }}
             >
               <Icon name="spark" size={14} />
-              <span>New Agent workspace</span>
+              <span>{uiText("New Agent workspace")}</span>
             </button>
             <button
               type="button"
@@ -853,12 +852,12 @@ export function ProjectNavigation({
               onClick={() => { setAddMenuOpen(false); if (wsFilter === 'agent') setWsFilter('all'); onNewLayout(); }}
             >
               <Icon name="layout" size={14} />
-              <span>New personal workspace</span>
+              <span>{uiText("New personal workspace")}</span>
             </button>
           </AnchoredPopover>
         )}
 
-        <div className="nav-ws-list" role="group" aria-label="Workspaces">
+        <div className="nav-ws-list" role="group" aria-label={getLanguage().t.workspaces}>
           {visibleCount > 0 ? (
             <>
               {draftActive && (
@@ -870,7 +869,7 @@ export function ProjectNavigation({
                     onClick={() => onLayout(draftAgentWorkspace)}
                   >
                     <span className="nav-session-mark" aria-hidden="true"><Icon name="spark" size={15} /></span>
-                    <span className="nav-row-name">New Agent workspace</span>
+                    <span className="nav-row-name">{uiText("New Agent workspace")}</span>
                   </button>
                 </div>
               )}
@@ -882,20 +881,20 @@ export function ProjectNavigation({
                   type="button"
                   className="nav-more"
                   aria-label={'All ' + sessions.length + ' conversations'}
-                  title="Every conversation: search, usage and the trash"
+                  title={getLanguage().t.allChatsHint}
                   onClick={() => onSection('agent')}
                 >
-                  All {sessions.length} conversations<Icon name="chevron" size={11} stroke={2} />
+                  {uiText("All")} {sessions.length} {uiText("conversations")}<Icon name="chevron" size={11} stroke={2} />
                 </button>
               )}
             </>
           ) : (
             <div className="nav-ws-empty">
-              <span>{wsFilter === 'personal' ? 'No personal workspaces yet.' : wsFilter === 'agent' ? 'No Agent workspaces yet.' : 'No workspaces yet.'}</span>
+              <span>{wsFilter === 'personal' ? uiText("No personal workspaces yet.") : wsFilter === 'agent' ? uiText("No Agent workspaces yet.") : uiText("No workspaces yet.")}</span>
               {wsFilter === 'personal' && onNewLayout ? (
-                <button type="button" className="nav-more" onClick={onNewLayout}>New personal workspace</button>
+                <button type="button" className="nav-more" onClick={onNewLayout}>{uiText("New personal workspace")}</button>
               ) : (
-                <button type="button" className="nav-more" onClick={onNewTask}>Start an Agent conversation</button>
+                <button type="button" className="nav-more" onClick={onNewTask}>{uiText("Start an Agent conversation")}</button>
               )}
             </div>
           )}
@@ -905,14 +904,14 @@ export function ProjectNavigation({
           const wsPicked = activeSelectedKeys.filter(k => k.startsWith('manual:')).length;
           const convPicked = activeSelectedKeys.filter(k => k.startsWith('session:')).length;
           const actionLabel = batchBusy
-            ? 'Removing…'
+            ? uiText("Removing…")
             : wsPicked > 0 && convPicked > 0
-              ? `Close ${wsPicked} · Trash ${convPicked}`
+              ? uiText("Close {0} · Trash {1}", wsPicked, convPicked)
               : wsPicked > 0
-                ? `Close ${wsPicked} ${wsPicked === 1 ? 'workspace' : 'workspaces'}`
+                ? uiText("Close {0} {1}", wsPicked, wsPicked === 1 ? 'workspace' : 'workspaces')
                 : convPicked > 0
-                  ? `Trash ${convPicked} ${convPicked === 1 ? 'conversation' : 'conversations'}`
-                  : 'Select items';
+                  ? uiText("Trash {0} {1}", convPicked, convPicked === 1 ? 'conversation' : 'conversations')
+                  : uiText("Select items");
           return (
             <div className="nav-ws-batch-foot">
               <button
@@ -923,7 +922,7 @@ export function ProjectNavigation({
               >
                 {actionLabel}
               </button>
-              <button type="button" className="nav-ws-batch-cancel" disabled={batchBusy} onClick={exitSelectMode}>Cancel</button>
+              <button type="button" className="nav-ws-batch-cancel" disabled={batchBusy} onClick={exitSelectMode}>{getLanguage().t.cancel}</button>
             </div>
           );
         })()}
@@ -938,7 +937,7 @@ export function ProjectNavigation({
               anchor={anchor}
               placement="bottom-start"
               role="menu"
-              label={'Actions for ' + wsName}
+              label={uiText("Actions for ") + wsName}
               className="nav-ws-pop"
               autoFocusFirst
               onClose={refocus => { setRowMenu(null); if (refocus) anchor?.focus({ preventScroll: true }); }}
@@ -946,17 +945,17 @@ export function ProjectNavigation({
             >
               {onRenameLayout && (
                 <button type="button" role="menuitem" data-item className="nav-ws-pop-item" onClick={() => startEdit('workspace', c.compositionId, wsName)}>
-                  <Icon name="pencil" size={14} /><span>Rename</span>
+                  <Icon name="pencil" size={14} /><span>{uiText("Rename")}</span>
                 </button>
               )}
               {onAskInWorkspace && (
                 <button type="button" role="menuitem" data-item className="nav-ws-pop-item" onClick={() => { setRowMenu(null); onAskInWorkspace(c.compositionId); }}>
-                  <Icon name="chat" size={14} /><span>Ask Agent here</span>
+                  <Icon name="chat" size={14} /><span>{uiText("Ask Agent here")}</span>
                 </button>
               )}
               {selectableSet.size > 0 && (
                 <button type="button" role="menuitem" data-item className="nav-ws-pop-item" onClick={() => enterSelectMode('manual:' + c.compositionId)}>
-                  <Icon name="check" size={14} /><span>Select multiple…</span>
+                  <Icon name="check" size={14} /><span>{uiText("Select multiple…")}</span>
                 </button>
               )}
               {onCloseLayout && (
@@ -967,10 +966,10 @@ export function ProjectNavigation({
                     role="menuitem"
                     data-item
                     className="nav-ws-pop-item danger"
-                    aria-label={'Close ' + wsName}
+                    aria-label={uiText("Close ") + wsName}
                     onClick={() => { setRowMenu(null); onCloseLayout(c.compositionId); }}
                   >
-                    <Icon name="trash" size={14} /><span>Close workspace</span>
+                    <Icon name="trash" size={14} /><span>{uiText("Close workspace")}</span>
                   </button>
                 </>
               )}
@@ -988,7 +987,7 @@ export function ProjectNavigation({
               anchor={anchor}
               placement="bottom-start"
               role="menu"
-              label={'Actions for ' + s.title}
+              label={uiText("Actions for ") + s.title}
               className="nav-ws-pop"
               autoFocusFirst
               onClose={refocus => { setRowMenu(null); if (refocus) anchor?.focus({ preventScroll: true }); }}
@@ -996,21 +995,21 @@ export function ProjectNavigation({
             >
               {onOpenChatOnly && (
                 <button type="button" role="menuitem" data-item className="nav-ws-pop-item" onClick={() => { setRowMenu(null); onOpenChatOnly(cid); }}>
-                  <Icon name="chat" size={14} /><span>Open chat in panel</span>
+                  <Icon name="chat" size={14} /><span>{uiText("Open chat in panel")}</span>
                 </button>
               )}
               {onRenameSession && (
                 <button type="button" role="menuitem" data-item className="nav-ws-pop-item" onClick={() => startEdit('session', cid, s.title)}>
-                  <Icon name="pencil" size={14} /><span>Rename</span>
+                  <Icon name="pencil" size={14} /><span>{uiText("Rename")}</span>
                 </button>
               )}
               {selectableSet.size > 0 && (
                 <button type="button" role="menuitem" data-item className="nav-ws-pop-item" onClick={() => enterSelectMode('session:' + s.id)}>
-                  <Icon name="check" size={14} /><span>Select multiple…</span>
+                  <Icon name="check" size={14} /><span>{uiText("Select multiple…")}</span>
                 </button>
               )}
               <button type="button" role="menuitem" data-item className="nav-ws-pop-item" onClick={() => { setRowMenu(null); onAgents(); }}>
-                <Icon name="spark" size={14} /><span>Agents &amp; history</span>
+                <Icon name="spark" size={14} /><span>{uiText("Agents &amp; history")}</span>
               </button>
             </AnchoredPopover>
           );
@@ -1019,24 +1018,24 @@ export function ProjectNavigation({
 
       <div className="nav-section nav-sources">
         <div className="nav-heading">
-          <span className="section-label" id="nav-sources">Sources</span>
-          <button className="icon-button nav-add" aria-label="Add source folder" title="Add source folder" disabled={adding} onClick={onAddSource}><Icon name="plus" size={15} /></button>
+          <span className="section-label" id="nav-sources">{getLanguage().t.sourceTitle}</span>
+          <button className="icon-button nav-add" aria-label={getLanguage().t.addSource} title={getLanguage().t.addSource} disabled={adding} onClick={onAddSource}><Icon name="plus" size={15} /></button>
         </div>
         <div role="group" aria-labelledby="nav-sources" className="nav-group">
           <div className={'nav-source' + (filesOpen ? ' open' : '')}>
             <div className="nav-folding">
-              <button className="nav-row" title={(filesExtra ? filesExtra.title + ' · ' : '') + 'Open Files in workspace'} aria-current={current === 'files' ? 'page' : undefined} onClick={() => onSection('files')}>
-                <Icon name="folder" size={17} /><span className="nav-row-name">Files</span>{filesExtra?.node}
+              <button className="nav-row" title={(filesExtra ? filesExtra.title + ' · ' : '') + getLanguage().t.filesInWorkspace} aria-current={current === 'files' ? 'page' : undefined} onClick={() => onSection('files')}>
+                <Icon name="folder" size={17} /><span className="nav-row-name">{getLanguage().t.files}</span>{filesExtra?.node}
               </button>
               {(hasAnyFiles || sources === null || !!shownRow) && (
-                <button className="icon-button nav-fold" aria-label={filesOpen ? 'Hide file groups' : 'Show file groups'} title={filesOpen ? 'Collapse files' : 'Expand files'} aria-expanded={filesOpen} aria-controls="nav-file-groups" onClick={() => toggleRow('files', filesOpen)}>
+                <button className="icon-button nav-fold" aria-label={filesOpen ? getLanguage().t.hideGroups : getLanguage().t.showGroups} title={filesOpen ? uiText("Collapse files") : uiText("Expand files")} aria-expanded={filesOpen} aria-controls="nav-file-groups" onClick={() => toggleRow('files', filesOpen)}>
                   <span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={12} stroke={2} /></span>
                 </button>
               )}
             </div>
             {filesOpen && (
               sources === null ? (
-                <p id="nav-file-groups" className="nav-files-note" role="status">Reading files…</p>
+                <p id="nav-file-groups" className="nav-files-note" role="status">{uiText("Reading files…")}</p>
               ) : filePlan.flattenSingleGroup ? (
                 <SourceFiles
                   id="nav-file-groups"
@@ -1051,20 +1050,21 @@ export function ProjectNavigation({
                   onAll={() => onSources(filePlan.flattenSingleGroup!)}
                 />
               ) : filePlan.visibleGroups.length > 0 ? (
-                <div id="nav-file-groups" className="nav-subgroups" role="group" aria-label="File groups">
+                <div id="nav-file-groups" className="nav-subgroups" role="group" aria-label={getLanguage().t.groups}>
                   {filePlan.visibleGroups.map(kind => {
-                    const [label, icon, noun] = sourceRows[kind];
+                    const icon = sourceIcons[kind], label = t[kind];
                     const items = sources?.[kind] ?? null;
                     const open = isRowOpen(kind, filePlan.autoExpandGroups) || shownRow === kind;
-                    const extra = count(items?.length, noun);
+                    const extra = count(items?.length);
+                    const toggleGroup = open ? t.hideCategory(label) : t.listCategory(label);
                     const active = current === 'sources:' + kind || (current === 'files' && filesFilter === kind);
                     return (
                       <div key={kind} className={'nav-source nav-subgroup' + (open ? ' open' : '')}>
                         <div className="nav-folding">
-                          <button className="nav-row nav-subrow" title={(extra ? extra.title + ' · ' : '') + 'Filter Files by ' + label} aria-current={active ? 'page' : undefined} onClick={() => onSources(kind)}>
+                          <button className="nav-row nav-subrow" title={(extra ? extra.title + ' · ' : '') + t.filterBy(label)} aria-current={active ? 'page' : undefined} onClick={() => onSources(kind)}>
                             <Icon name={icon} size={15} /><span className="nav-row-name">{label}</span>{extra?.node}
                           </button>
-                          <button className="icon-button nav-fold" aria-label={(open ? 'Hide the ' : 'List the ') + noun + 's here'} title={(open ? 'Hide the ' : 'List the ') + noun + 's here'} aria-expanded={open} aria-controls={'nav-files-' + kind} onClick={() => toggleRow(kind, open)}>
+                          <button className="icon-button nav-fold" aria-label={toggleGroup} title={toggleGroup} aria-expanded={open} aria-controls={'nav-files-' + kind} onClick={() => toggleRow(kind, open)}>
                             <span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={11} stroke={2} /></span>
                           </button>
                         </div>
@@ -1075,10 +1075,10 @@ export function ProjectNavigation({
                 </div>
               ) : filesCount && filesCount > 0 ? (
                 <div id="nav-file-groups" className="nav-files-note">
-                  <button type="button" className="nav-more" onClick={() => onSection('files')}>Browse all {filesCount} files</button>
+                  <button type="button" className="nav-more" onClick={() => onSection('files')}>{uiText("Browse all")} {filesCount} {uiText("files")}</button>
                 </div>
               ) : (
-                <p id="nav-file-groups" className="nav-files-note">No files yet</p>
+                <p id="nav-file-groups" className="nav-files-note">{uiText("No files yet")}</p>
               )
             )}
           </div>
@@ -1107,21 +1107,19 @@ export function ProjectNavigation({
   );
 }
 
-export const sourceLabels: Record<SourceRow, string> = { data: 'Data', code: 'Code', results: 'Results & figures', notes: 'Notes', workflows: 'Workflows', reports: 'Reports', references: 'References', environment: 'Environment' };
-const sourceRows: Record<SourceRow, [string, IconName, string]> = {
-  data: [sourceLabels.data, 'table', 'data file'], code: [sourceLabels.code, 'code', 'script'], workflows: [sourceLabels.workflows, 'workflow', 'workflow file'],
-  results: [sourceLabels.results, 'chart', 'result'], reports: [sourceLabels.reports, 'report', 'report file'], notes: [sourceLabels.notes, 'document', 'note'],
-  references: [sourceLabels.references, 'book', 'reference file'], environment: [sourceLabels.environment, 'tool', 'environment file'],
+const sourceIcons: Record<SourceRow, IconName> = {
+  data: 'table', code: 'code', workflows: 'workflow', results: 'chart', reports: 'report',
+  notes: 'document', references: 'book', environment: 'tool',
 };
 // The sidebar holds this many files of a kind; the rest are on the kind's own page.
 export const sidebarFiles = 40;
-export const fileIcon = (item: SourceItem): IconName => item.category === 'figures' ? 'image' : item.category === 'code' ? 'code' : item.category === 'notes' ? 'document' : item.category ? 'table' : 'file';
 // The files of one kind, adapting cleanly from tiny projects to hundreds of files:
 // small lists open directly; large groups add an inline filter, collapsible folder
 // buckets when multi-folder, and progressive slices with a link to the full Files view.
 function SourceFiles({ id, kind, label, items, versionCounts, partial, current, rootInline = false, onFile, onAll }: {
   id: string; kind: SourceRow; label: string; items: SourceItem[] | null; versionCounts?: ReadonlyMap<string, number>; partial: boolean; current: string; rootInline?: boolean; onFile: (item: SourceItem) => void; onAll: () => void;
 }) {
+  const { t } = useLanguage();
   const list = useRef<HTMLUListElement>(null);
   const [query, setQuery] = useState('');
   const [flatLimit, setFlatLimit] = useState<number>(sidebarFileLimits.initialFlatSlice);
@@ -1152,8 +1150,8 @@ function SourceFiles({ id, kind, label, items, versionCounts, partial, current, 
   const filtered = useMemo(() => (trimmed ? filterSidebarFiles(safeItems, trimmed) : safeItems), [safeItems, trimmed]);
   const buckets = useMemo(() => groupSidebarFilesByFolder(filtered), [filtered]);
 
-  if (!items) return <p id={id} className="nav-files-note" role="status">Reading folders…</p>;
-  if (!items.length) return <p id={id} className="nav-files-note">{partial ? 'None in the folders read' : 'None yet'}</p>;
+  if (!items) return <p id={id} className="nav-files-note" role="status">{t.folderReading}</p>;
+  if (!items.length) return <p id={id} className="nav-files-note">{partial ? t.noneRead : t.noneYet}</p>;
 
   const isLarge = items.length > sidebarFileLimits.largeGroup;
   const useFolderBuckets = isLarge && !trimmed && buckets.length > 1;
@@ -1183,12 +1181,12 @@ function SourceFiles({ id, kind, label, items, versionCounts, partial, current, 
           <input
             type="search"
             value={query}
-            placeholder={`Filter ${items.length} ${label.toLowerCase()}…`}
-            aria-label={`Filter ${label}`}
+            placeholder={uiText("Filter {0} {1}…", items.length, label.toLowerCase())}
+            aria-label={uiText("Filter {0}", label)}
             onChange={e => { setQuery(e.target.value); setFlatLimit(sidebarFileLimits.initialFlatSlice); }}
           />
           {trimmed && (
-            <button type="button" className="nav-files-filter-clear" aria-label="Clear file filter" onClick={() => setQuery('')}>
+            <button type="button" className="nav-files-filter-clear" aria-label={uiText("Clear file filter")} onClick={() => setQuery('')}>
               <Icon name="close" size={11} />
             </button>
           )}
@@ -1222,7 +1220,7 @@ function SourceFiles({ id, kind, label, items, versionCounts, partial, current, 
                         const vers = versionCounts?.get(item.path);
                         return (
                           <li key={item.key}>
-                            <button className="nav-file" title={vers ? `${item.path} · ${vers} kept versions` : item.path} aria-current={current === 'file:' + kind + ':' + item.key ? 'page' : undefined} onClick={() => onFile(item)} onKeyDown={move}>
+                            <button className="nav-file" title={vers ? uiText("{0} · {1} kept versions", item.path, vers) : item.path} aria-current={current === 'file:' + kind + ':' + item.key ? 'page' : undefined} onClick={() => onFile(item)} onKeyDown={move}>
                               <Icon name={fileIcon(item)} size={14} stroke={1.7} /><span>{item.name}</span>
                               {vers && <small className="nav-file-ver">v{vers}</small>}
                             </button>
@@ -1237,10 +1235,10 @@ function SourceFiles({ id, kind, label, items, versionCounts, partial, current, 
                               className="nav-more"
                               onClick={() => setFolderLimits(prev => ({ ...prev, [bucket.folder]: Math.min(limit + sidebarFileLimits.sliceStep, sidebarFileLimits.maxSidebarSlice) }))}
                             >
-                              Show {Math.min(remainingInFolder, sidebarFileLimits.sliceStep)} more
+                              {uiText("Show")} {Math.min(remainingInFolder, sidebarFileLimits.sliceStep)} {uiText("more")}
                             </button>
                           )}
-                          <button type="button" className="nav-more" onClick={onAll}>Open in Files</button>
+                          <button type="button" className="nav-more" onClick={onAll}>{uiText("Open in Files")}</button>
                         </li>
                       )}
                     </ul>
@@ -1251,9 +1249,9 @@ function SourceFiles({ id, kind, label, items, versionCounts, partial, current, 
             {buckets.length > visibleFolders && (
               <li className="nav-files-more-row">
                 <button type="button" className="nav-more" onClick={() => setVisibleFolders(v => v + sidebarFileLimits.initialFolderBuckets)}>
-                  Show {Math.min(buckets.length - visibleFolders, sidebarFileLimits.initialFolderBuckets)} more folders
+                  {uiText("Show")} {Math.min(buckets.length - visibleFolders, sidebarFileLimits.initialFolderBuckets)} {uiText("more folders")}
                 </button>
-                <button type="button" className="nav-more" onClick={onAll}>All {items.length} in Files</button>
+                <button type="button" className="nav-more" onClick={onAll}>{uiText("All")} {items.length} {uiText("in Files")}</button>
               </li>
             )}
           </>
@@ -1264,7 +1262,7 @@ function SourceFiles({ id, kind, label, items, versionCounts, partial, current, 
               return (
                 <li key={item.key}>
                   {showInlineFolders && item.folder !== shown[index - 1]?.folder && <span className="nav-folder" title={item.folder}>{item.folder}</span>}
-                  <button className="nav-file" title={vers ? `${item.path} · ${vers} kept versions` : item.path} aria-current={current === 'file:' + kind + ':' + item.key ? 'page' : undefined} onClick={() => onFile(item)} onKeyDown={move}>
+                  <button className="nav-file" title={vers ? uiText("{0} · {1} kept versions", item.path, vers) : item.path} aria-current={current === 'file:' + kind + ':' + item.key ? 'page' : undefined} onClick={() => onFile(item)} onKeyDown={move}>
                     <Icon name={fileIcon(item)} size={14} stroke={1.7} /><span>{item.name}</span>
                     {vers && <small className="nav-file-ver">v{vers}</small>}
                   </button>
@@ -1275,15 +1273,15 @@ function SourceFiles({ id, kind, label, items, versionCounts, partial, current, 
               <li className="nav-files-more-row">
                 {isLarge && shown.length < sidebarFileLimits.maxSidebarSlice && (
                   <button type="button" className="nav-more" onClick={() => setFlatLimit(v => Math.min(v + sidebarFileLimits.sliceStep, sidebarFileLimits.maxSidebarSlice))}>
-                    Show {Math.min(filtered.length - shown.length, sidebarFileLimits.sliceStep)} more
+                    {uiText("Show")} {Math.min(filtered.length - shown.length, sidebarFileLimits.sliceStep)} {uiText("more")}
                   </button>
                 )}
-                <button type="button" className="nav-more" onClick={onAll}>All {items.length} in Files</button>
+                <button type="button" className="nav-more" onClick={onAll}>{uiText("All")} {items.length} {uiText("in Files")}</button>
               </li>
             )}
           </>
         ) : (
-          <li><span className="nav-files-note">No files match “{trimmed}”.</span></li>
+          <li><span className="nav-files-note">{uiText("No files match “")}{trimmed}”.</span></li>
         )}
       </ul>
     </div>
@@ -1352,7 +1350,7 @@ function ServerFilesRow({
       if (reads.current !== token) return;
       setListings(prev => ({
         ...prev,
-        [dirPath]: { problem: error instanceof Error ? error.message : 'Cannot read remote folder.' },
+        [dirPath]: { problem: error instanceof Error ? error.message : uiText("Cannot read remote folder.") },
       }));
     }
   }
@@ -1404,14 +1402,14 @@ function ServerFilesRow({
   function renderDirEntries(dirPath: string, depth: number) {
     const listing = listings[dirPath];
     if (!listing || listing === 'reading') {
-      return <li key=":reading"><span className="nav-files-note">Reading remote folder…</span></li>;
+      return <li key=":reading"><span className="nav-files-note">{uiText("Reading remote folder…")}</span></li>;
     }
     if ('problem' in listing) {
       return (
         <li key=":problem">
           <div className="nav-files-note" role="alert">
             <span>{listing.problem}</span>
-            <button type="button" className="nav-more" onClick={() => void readDir(dirPath, true)}>Try again</button>
+            <button type="button" className="nav-more" onClick={() => void readDir(dirPath, true)}>{getLanguage().t.tryAgain}</button>
           </div>
         </li>
       );
@@ -1423,7 +1421,7 @@ function ServerFilesRow({
     if (!visible.length) {
       return (
         <li key=":empty">
-          <span className="nav-files-note">{trimmed && dirPath === '' ? `No items match “${query.trim()}”.` : 'Empty folder'}</span>
+          <span className="nav-files-note">{trimmed && dirPath === '' ? uiText("No items match “{0}”.", query.trim()) : uiText("Empty folder")}</span>
         </li>
       );
     }
@@ -1484,11 +1482,11 @@ function ServerFilesRow({
                 className="nav-more"
                 onClick={() => setSliceLimits(prev => ({ ...prev, [dirPath]: Math.min(limit + sidebarFileLimits.sliceStep, sidebarFileLimits.maxSidebarSlice) }))}
               >
-                Show {Math.min(remaining, sidebarFileLimits.sliceStep)} more
+                {uiText("Show")} {Math.min(remaining, sidebarFileLimits.sliceStep)} {uiText("more")}
               </button>
             )}
             <button type="button" className="nav-more" onClick={() => onOpen(dirPath || undefined)}>
-              {moreOnServer ? `All ${visible.length}+ in Files` : 'Open in Files'}
+              {moreOnServer ? uiText("All {0}+ in Files", visible.length) : uiText("Open in Files")}
             </button>
           </li>
         )}
@@ -1502,8 +1500,8 @@ function ServerFilesRow({
         <button
           type="button"
           className="nav-row"
-          title={'Open in Files · ' + server.folder}
-          aria-label={'Files on ' + server.label}
+          title={uiText("Open in Files · ") + server.folder}
+          aria-label={uiText("Files on ") + server.label}
           aria-current={active ? 'true' : undefined}
           onClick={() => onOpen()}
         >
@@ -1515,8 +1513,8 @@ function ServerFilesRow({
           <button
             type="button"
             className="icon-button nav-fold"
-            aria-label={(open ? 'Hide files on ' : 'List files on ') + server.label}
-            title={(open ? 'Collapse ' : 'Browse files on ') + server.label}
+            aria-label={(open ? uiText("Hide files on ") : uiText("List files on ")) + server.label}
+            title={(open ? uiText("Collapse ") : uiText("Browse files on ")) + server.label}
             aria-expanded={open}
             aria-controls={'nav-server-' + server.placeId}
             onClick={onToggle}
@@ -1533,18 +1531,18 @@ function ServerFilesRow({
               <input
                 type="search"
                 value={query}
-                placeholder={`Filter ${rootEntries!.length} items on ${server.label}…`}
-                aria-label={`Filter files on ${server.label}`}
+                placeholder={uiText("Filter {0} items on {1}…", rootEntries!.length, server.label)}
+                aria-label={uiText("Filter files on {0}", server.label)}
                 onChange={e => { setQuery(e.target.value); setSliceLimits(prev => ({ ...prev, '': sidebarFileLimits.initialFlatSlice })); }}
               />
               {trimmed && (
-                <button type="button" className="nav-files-filter-clear" aria-label="Clear filter" onClick={() => setQuery('')}>
+                <button type="button" className="nav-files-filter-clear" aria-label={uiText("Clear filter")} onClick={() => setQuery('')}>
                   <Icon name="close" size={11} />
                 </button>
               )}
             </div>
           )}
-          <ul className={'nav-files nav-files-inline' + (isLargeRoot ? ' nav-files-bounded' : '')} aria-label={'Files on ' + server.label}>
+          <ul className={'nav-files nav-files-inline' + (isLargeRoot ? ' nav-files-bounded' : '')} aria-label={uiText("Files on ") + server.label}>
             {renderDirEntries('', 0)}
           </ul>
         </div>
@@ -1557,32 +1555,34 @@ function ServerFilesRow({
 // when more than one notebook has one), then its values by name with their type. A value opens in Studio beside the Notebook.
 const sessionName = (s: LiveSession) => s.version?.replace(/^R version (\S+).*$/, 'R $1').replace(/^Python (\S+).*$/, 'Python $1') ?? (s.language === 'r' ? 'R' : 'Python');
 function ValuesRow({ values, names, open, onFold, onValue, onOpen, onNotebook }: { values: LiveValues; names: Readonly<Record<string, string>>; open: boolean; onFold: () => void; onValue: (language: ValueLanguage, name: string, notebook?: string) => void; onOpen: () => void; onNotebook: () => void }) {
+  const { t } = useLanguage();
   const several = new Set(values.sessions.map(s => s.notebook ?? '')).size > 1;
   const total = values.sessions.reduce((n, s) => n + s.variables.length + (s.variablesOmitted ?? 0), 0);
   const busy = values.sessions.some(s => s.state === 'busy');
   const allSaved = values.sessions.length > 0 && values.sessions.every(s => s.state === 'ended');
-  const title = !values.read ? undefined : values.sessions.length ? `${total} value${total === 1 ? '' : 's'} ${allSaved ? 'saved for' : 'in'} the ${values.sessions.map(s => s.language === 'r' ? 'R' : 'Python').join(' and ')} session${values.sessions.length === 1 ? '' : 's'}` : 'No live session';
+  const languages = [...new Set(values.sessions.map(s => s.language === 'r' ? 'R' : 'Python'))].join(t.listSeparator);
+  const title = !values.read ? undefined : values.sessions.length ? (allSaved ? t.savedValues : t.sessionValues)(languages, total) : t.noLive;
   return <div className={'nav-source' + (open ? ' open' : '')}>
     <div className="nav-folding">
-      <button className="nav-row" title={(title ? title + ' · ' : '') + 'Show them in the workspace'} onClick={onOpen}>
-        <Icon name="list" size={17} /><span className="nav-row-name">Variables</span>
-        {busy && <span className="pulse-dot" aria-label="Running" />}
+      <button className="nav-row" title={(title ? title + ' · ' : '') + t.showInWorkspace} onClick={onOpen}>
+        <Icon name="list" size={17} /><span className="nav-row-name">{t.variables}</span>
+        {busy && <span className="pulse-dot" aria-label={t.running} />}
         {values.sessions.length > 0 && <span className="nav-row-count" aria-hidden="true">{total}</span>}
       </button>
-      <button className="icon-button nav-fold" aria-label={(open ? 'Hide the values here' : 'List the values here')} title={(open ? 'Hide the values here' : 'List the values here')} aria-expanded={open} aria-controls="nav-values" onClick={onFold}><span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={12} stroke={2} /></span></button>
+      <button className="icon-button nav-fold" aria-label={(open ? t.hideValues : t.showValues)} title={(open ? t.hideValues : t.showValues)} aria-expanded={open} aria-controls="nav-values" onClick={onFold}><span className="nav-twisty" aria-hidden="true"><Icon name="chevron" size={12} stroke={2} /></span></button>
     </div>
-    {open && (!values.read ? <p id="nav-values" className="nav-files-note" role="status">Reading the live sessions…</p>
+    {open && (!values.read ? <p id="nav-values" className="nav-files-note" role="status">{t.readingSessions}</p>
       : values.problem && !values.sessions.length ? <p id="nav-values" className="nav-files-note" role="alert">{values.problem}</p>
-      : !values.sessions.length ? <div id="nav-values" className="nav-files-note">No live session. Values show here once R or Python runs a cell.<button className="nav-more" onClick={onNotebook}>Open the Notebook</button></div>
-      : <ul id="nav-values" className="nav-files nav-values" aria-label="Variables">
+      : !values.sessions.length ? <div id="nav-values" className="nav-files-note">{t.noValuesHint}<button className="nav-more" onClick={onNotebook}>{t.openNotebook}</button></div>
+      : <ul id="nav-values" className="nav-files nav-values" aria-label={t.variables}>
         {values.sessions.map(s => <Fragment key={(s.notebook ?? '') + '|' + s.language}>
-          <li><span className="nav-folder">{sessionName(s)}{several ? ' · ' + notebookName(s.notebook, names) : ''}{s.state === 'busy' ? ' · running' : s.state === 'ended' ? ' · saved' : ''}</span></li>
+          <li><span className="nav-folder">{sessionName(s)}{several ? ' · ' + notebookName(s.notebook, names) : ''}{s.state === 'busy' ? t.runningSuffix : s.state === 'ended' ? t.savedSuffix : ''}</span></li>
           {s.variables.length ? s.variables.slice(0, sidebarFiles).map(v => <li key={(s.notebook ?? '') + '|' + s.language + ':' + v.name}>
             <button className="nav-file nav-value" title={`${v.name} · ${v.type}${v.size ? ' · ' + v.size : ''}${v.summary ? '\n' + v.summary : ''}`} onClick={() => onValue(s.language, v.name, s.notebook)}>
               <span>{v.name}</span><small>{v.type}</small>
             </button>
-          </li>) : <li><span className="nav-files-note nav-values-none">No values yet</span></li>}
-          {s.variables.length > sidebarFiles || s.variablesOmitted ? <li><button className="nav-more" onClick={onNotebook}>All {s.variables.length + (s.variablesOmitted ?? 0)} in the Notebook</button></li> : null}
+          </li>) : <li><span className="nav-files-note nav-values-none">{t.noValues}</span></li>}
+          {s.variables.length > sidebarFiles || s.variablesOmitted ? <li><button className="nav-more" onClick={onNotebook}>{t.allValues(s.variables.length + (s.variablesOmitted ?? 0))}</button></li> : null}
         </Fragment>)}
       </ul>)}
   </div>;

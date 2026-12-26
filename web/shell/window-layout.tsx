@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/messages.js';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CompositionSummary, WorkspaceSnapshot } from '../../src/browser.js';
 import { fileStacks } from '../../src/shell-layout.js';
@@ -71,7 +72,7 @@ export function useWindowLayout(
         timelineOrder: byTime ? { newest, toggle: () => setNewest(v => !v) } : undefined,
         windowGroups: order.length > 1
           ? [{
-              label: 'This workspace',
+              label: uiText("This workspace"),
               items: order.map(id => ({ id, label: title(views.get(id)!), open: () => openInStudio(id) })),
             }]
           : [],

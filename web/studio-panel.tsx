@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { createContext, useContext, useMemo, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import type { PanelSelection } from '../src/ui-context.js';
 import { ShellContext } from './shell-services.js';
@@ -19,11 +20,11 @@ export function panelData(path: string, data: unknown): Pick<PanelDraft, 'select
   if (Array.isArray(items) && !items.length) return null;
   if (!Array.isArray(items) || items.length > 64 || items.some(value => typeof value !== 'string' || !value.trim() || value.length > 320)
       || (filter !== undefined && (typeof filter !== 'string' || filter.length > 240)) || path.length > 1024) {
-    return { problem: 'Cannot attach these items. Select up to 64 short labels or remove the selection.' };
+    return { problem: uiText("Cannot attach these items. Select up to 64 short labels or remove the selection.") };
   }
   const selection: PanelSelection = { path, items, ...(filter ? { filter: filter as string } : {}) };
   if (new TextEncoder().encode(JSON.stringify(selection)).byteLength > 8192) {
-    return { problem: 'Selection exceeds 8 KiB. Select fewer items or remove the selection.' };
+    return { problem: uiText("Selection exceeds 8 KiB. Select fewer items or remove the selection.") };
   }
   return { selection };
 }
@@ -48,7 +49,7 @@ export function StudioPanel({ projectId, conversationId, path, children }: {
 
 export function SelectedItems({ selection }: { selection: PanelSelection }) {
   return <details className="panel-items">
-    <summary title={selection.path}>{selection.items.length} selected · {selection.path.split('/').at(-1)}</summary>
+    <summary title={selection.path}>{selection.items.length} {uiText("selected ·")} {selection.path.split('/').at(-1)}</summary>
     {selection.filter && <p>{selection.filter}</p>}
     <ul>{selection.items.map((item, i) => <li key={i}>{item}</li>)}</ul>
   </details>;

@@ -23,8 +23,9 @@ const key = join(home, 'test.pem');
 const running = join(home, 'running');
 const store = process.env.RHO_TEST_RELEASE_STORE;
 const paired = store && verify(store);
-if (paired) assert.equal(paired.rho.release, paired.desktop.release, 'Select a paired release');
-const from = '0.5.38', next = paired ? paired.desktop.version : '0.5.39';
+const mac = paired && paired.desktops['darwin-arm64'];
+if (paired) assert.equal(paired.rho.release, mac.release, 'Select a paired release');
+const from = '0.5.38', next = paired ? mac.version : '0.5.39';
 const installed = () => read(join(bundle, 'Contents/Resources/desktop-composition.json'));
 const bundle = join(home, from, 'mac-arm64/Rho.app');
 const bin = join(bundle, 'Contents/Resources/service/bin');
@@ -64,7 +65,7 @@ async function pack(version) {
     const { dir, release } = inspect(store, paired.rho.release);
     const files = join(dir, 'platforms');
     const rho = candidate(files, files, paired.rho.version);
-    assert.equal(rho.selection.sha256, release.desktop.bundledRhoSha256);
+    assert.equal(rho.selection.sha256, (release.desktops?.['darwin-arm64'] ?? release.desktop).bundledRhoSha256);
     selection = installRho(home, rho);
   }
   const opts = desktopBuild(`http://127.0.0.1:${feed.address().port}/`, join(home, version), selection);

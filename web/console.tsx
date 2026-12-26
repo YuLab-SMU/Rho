@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { refreshKey, operationEvents } from '../src/observation.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
@@ -50,7 +51,7 @@ function QuietRun({ runs, root, onPath, onRunAgain }: { runs: GraphNode[]; root:
     <summary>
       <span className="console-time">{clock(runs[0]!.at)}</span>
       <span className="console-what"><span className="console-purpose">{named.join(' · ')}</span></span>
-      <span className="console-end">{runs.length} commands{took ? ' · ' + durationText(took) : ''}</span>
+      <span className="console-end">{runs.length} {uiText("commands")}{took ? ' · ' + durationText(took) : ''}</span>
     </summary>
     <ol className="console-list">{runs.map(run => <Command key={run.id} node={run} changed={[]} root={root} onPath={onPath} onRunAgain={onRunAgain} />)}</ol>
   </details></li>;
@@ -97,21 +98,21 @@ function Changed({ files, onPath }: { files: Array<{ path: string; name: string 
     for (const file of row.files) if (file !== row.file) links.delete(file.path);
     links.set(row.file.path, row.files.length + ' ' + row.suffix.toUpperCase() + ' files');
   }
-  return <div className="console-changed"><span>Changed while it ran</span>
-    {[...links].map(([path, name]) => <button key={path} className="work-file" title={path} aria-label={flow && name !== path.split('/').at(-1) ? 'Show ' + name : undefined}
+  return <div className="console-changed"><span>{uiText("Changed while it ran")}</span>
+    {[...links].map(([path, name]) => <button key={path} className="work-file" title={path} aria-label={flow && name !== path.split('/').at(-1) ? (uiText("Show") + " ") + name : undefined}
       onClick={() => onPath(path)}><Icon name={pathIcon(path)} size={13} stroke={1.7} /><span>{name}</span></button>)}
   </div>;
 }
 
 function Command({ node, changed, root, onPath, open, onRunAgain }: { node: GraphNode; changed: GraphNode[]; root: string; onPath: (path: string) => void; open?: boolean; onRunAgain?: (command: string, from: string) => void }) {
-  const command = node.ran ?? node.command!, shown = node.tool ? node.tool + ' · Command text unavailable' : inProject(node.command!, root);
+  const command = node.ran ?? node.command!, shown = node.tool ? node.tool + (" " + uiText("· Command text unavailable")) : inProject(node.command!, root);
   const running = node.outcome === 'requested', problem = troubled(node);
   // A clean exit is the usual ending and goes unsaid; anything else is said.
-  const ending = running ? 'Running' : node.outcome === 'rejected' ? 'Refused' : node.outcome === 'unknown' ? 'Outcome unknown' : problem ? node.end ?? 'Failed' : null;
+  const ending = running ? uiText("Running") : node.outcome === 'rejected' ? uiText("Refused") : node.outcome === 'unknown' ? uiText("Outcome unknown") : problem ? node.end ?? uiText("Failed") : null;
   const took = node.durationMs ? durationText(node.durationMs) : '';
   const again = onRunAgain && !node.tool && !running && (whole(command)
-    ? <button className="text-button console-again" onClick={() => onRunAgain(command, 'the Agent\'s command at ' + clock(node.at))}>Edit command</button>
-    : <span className="console-note">Only its first line was recorded, so it cannot run again from here.</span>);
+    ? <button className="text-button console-again" onClick={() => onRunAgain(command, (uiText("the Agent's command at") + " ") + clock(node.at))}>{uiText("Edit command")}</button>
+    : <span className="console-note">{uiText("Only its first line was recorded, so it cannot run again from here.")}</span>);
   return <li className={'console-command' + (changed.length ? ' made' : '') + (problem ? ' problem' : '')}>
     <details open={open}>
       <summary>
@@ -124,7 +125,7 @@ function Command({ node, changed, root, onPath, open, onRunAgain }: { node: Grap
       </summary>
       <div className="console-detail">
         {!node.tool && <pre className="console-ran">{command}</pre>}
-        {node.output?.text ? <pre className="console-output" ref={e => { if (e && running) e.scrollTop = e.scrollHeight; }}>{node.output.text}{node.output.cut ? '\n…' : ''}</pre> : running ? <p className="console-note">Running…</p> : null}
+        {node.output?.text ? <pre className="console-output" ref={e => { if (e && running) e.scrollTop = e.scrollHeight; }}>{node.output.text}{node.output.cut ? '\n…' : ''}</pre> : running ? <p className="console-note">{uiText("Running…")}</p> : null}
         {again && <div className="console-actions">{again}</div>}
       </div>
     </details>
@@ -141,10 +142,10 @@ function Message({ graph, turn, root, onPath, onConversation, focused, onRunAgai
   const section = useRef<HTMLElement>(null);
   useEffect(() => { if (focused) section.current?.scrollIntoView({ block: 'start' }); }, [focused]);
   if (!runs.length) return null;
-  return <section ref={section} className={'console-message' + (focused ? ' focused' : '')} aria-label={question?.title ?? 'A message'}>
+  return <section ref={section} className={'console-message' + (focused ? ' focused' : '')} aria-label={question?.title ?? uiText("A message")}>
     <header>
-      <button className="text-button console-ask" title={question?.text} onClick={() => onConversation(turn.conversationId)}>{question?.title ?? 'A message'}</button>
-      <small>{turn.agent} · {day(new Date(turn.start).toISOString())} · {runs.length} {runs.length === 1 ? 'command' : 'commands'}{changed.size ? ` · ${changed.size} ${changed.size === 1 ? 'file' : 'files'} changed` : ''}{failed ? ` · ${failed} did not end cleanly` : ''}{turn.running ? ' · working' : ''}</small>
+      <button className="text-button console-ask" title={question?.text} onClick={() => onConversation(turn.conversationId)}>{question?.title ?? uiText("A message")}</button>
+      <small>{turn.agent} · {day(new Date(turn.start).toISOString())} · {runs.length} {runs.length === 1 ? uiText("command") : uiText("commands")}{changed.size ? (" " + uiText("· {0} {1} changed", changed.size, changed.size === 1 ? uiText("file") : uiText("files"))) : ''}{failed ? (" " + uiText("· {0} did not end cleanly", failed)) : ''}{turn.running ? (" " + uiText("· working")) : ''}</small>
     </header>
     <ol className="console-list">{items.map(item => <ItemRow key={item.key} item={item} root={root} onPath={onPath} onRunAgain={onRunAgain} />)}</ol>
   </section>;
@@ -187,25 +188,25 @@ export function ConsolePage({ client, snapshot, files, focusTurn, onPath, onConv
   return <div className="console-page">
     {children}
     {!off && <CommandLine folder={projectName(snapshot.project)} line={line} placeholder={commandPlaceholder(files.files.map(f => f.path))} />}
-    {off && <p className="console-note">Running commands here needs the Console plugin, which is off for this project.</p>}
+    {off && <p className="console-note">{uiText("Running commands here needs the Console plugin, which is off for this project.")}</p>}
     {mineProblem && !off && <p className="inline-error" role="alert">{mineProblem}</p>}
     {typedProblem && <p className="inline-error" role="alert">{typedProblem}</p>}
     {problem && <p className="inline-error" role="alert">{problem}</p>}
-    {loading && <p className="muted" role="status">Reading the conversations…</p>}
-    {nothing && <div className="empty-state compact"><p>No shell commands recorded. R and Python cells run through the shared sessions are kept in Notebook.</p></div>}
+    {loading && <p className="muted" role="status">{uiText("Reading the conversations…")}</p>}
+    {nothing && <div className="empty-state compact"><p>{uiText("No shell commands recorded. R and Python cells run through the shared sessions are kept in Notebook.")}</p></div>}
     {blocks.map(block => block.kind === 'message'
       ? <Message key={block.turn.id} graph={graph} turn={block.turn} root={snapshot.project.root} onPath={onPath} onConversation={onConversation} focused={focusTurn === block.turn.id} onRunAgain={off ? undefined : line.prepare} />
-      : block.kind === 'terminal' ? <section key={block.typed[0]!.commandId} className="console-message terminal" aria-label="In the terminal">
-          <header><strong>In the terminal</strong><small>{day(block.typed.at(-1)!.startedAt)} · {block.typed.length} {block.typed.length === 1 ? 'command' : 'commands'}{typedBy(block.typed, who)}{block.typed.some(c => c.state === 'running') ? ' · running' : ''}</small></header>
+      : block.kind === 'terminal' ? <section key={block.typed[0]!.commandId} className="console-message terminal" aria-label={uiText("In the terminal")}>
+          <header><strong>{uiText("In the terminal")}</strong><small>{day(block.typed.at(-1)!.startedAt)} · {block.typed.length} {block.typed.length === 1 ? uiText("command") : uiText("commands")}{typedBy(block.typed, who)}{block.typed.some(c => c.state === 'running') ? (" " + uiText("· running")) : ''}</small></header>
           <ol className="console-list">{block.typed.map(command => <Typed key={command.commandId} command={command} who={who} changed={changedDuring(command)} onPath={onPath} client={client} projectId={projectId} />)}</ol>
         </section>
-      : <section key={block.records[0]!.commandId} className="console-message mine" aria-label="Your commands">
-          <header><strong>You ran</strong><small>{day(block.records.at(-1)!.startedAt)} · {block.records.length} {block.records.length === 1 ? 'command' : 'commands'}{block.records.some(r => r.state === 'running') ? ' · running' : ''}</small></header>
+      : <section key={block.records[0]!.commandId} className="console-message mine" aria-label={uiText("Your commands")}>
+          <header><strong>{uiText("You ran")}</strong><small>{day(block.records.at(-1)!.startedAt)} · {block.records.length} {block.records.length === 1 ? uiText("command") : uiText("commands")}{block.records.some(r => r.state === 'running') ? (" " + uiText("· running")) : ''}</small></header>
           <ol className="console-list">{block.records.map(record => <Mine key={record.commandId} record={record} client={client} projectId={projectId} changed={changedDuring(record)} onPath={onPath} line={line} />)}</ol>
         </section>)}
-    {omitted > 0 && <p className="console-note">{omitted} earlier {omitted === 1 ? 'message is' : 'messages are'} not read here.</p>}
-    {(managed.length > 0 || runsProblem) && <section className="console-message" aria-label="Managed runs">
-      <header><strong>Managed runs</strong><small>Runs Rho submitted to Core, with their retained request and output</small></header>
+    {omitted > 0 && <p className="console-note">{omitted} {uiText("earlier")} {omitted === 1 ? uiText("message is") : uiText("messages are")} {uiText("not read here.")}</p>}
+    {(managed.length > 0 || runsProblem) && <section className="console-message" aria-label={uiText("Managed runs")}>
+      <header><strong>{uiText("Managed runs")}</strong><small>{uiText("Runs Rho submitted to Core, with their retained request and output")}</small></header>
       {runsProblem && <p className="inline-error" role="alert">{runsProblem}</p>}
       <ol className="console-list">{managed.map((run: RunFacts) => <li key={run.operationId} className="console-command made">
         <button className="console-managed" onClick={() => setInspecting(run.operationId)}>
@@ -216,7 +217,7 @@ export function ConsolePage({ client, snapshot, files, focusTurn, onPath, onConv
       </li>)}</ol>
     </section>}
     {inspecting && <dialog ref={dialog} className="run-dialog" aria-label={inspecting} onClose={() => setInspecting(null)} onClick={event => { if (event.target === event.currentTarget) event.currentTarget.close(); }}>
-      <button className="icon-button run-dialog-close" aria-label="Close" onClick={() => dialog.current?.close()}><Icon name="close" size={18} /></button>
+      <button className="icon-button run-dialog-close" aria-label={uiText("Close")} onClick={() => dialog.current?.close()}><Icon name="close" size={18} /></button>
       <RunView key={inspecting} snapshot={snapshot} client={client} operationId={inspecting} runs={runs} readRuns={readAgain} onOpenRun={setInspecting} opener={() => null} />
     </dialog>}
   </div>;
@@ -237,7 +238,7 @@ function Typed({ command, who, changed, onPath, client, projectId }: { command: 
 }
 // A command the person ran, from the Console plugin, with the files that changed while it ran.
 function Mine({ record, client, projectId, changed, onPath, line }: { record: ConsoleCommand; client: BrowserClient; projectId: string; changed: Array<{ path: string; name: string }>; onPath: (path: string) => void; line: ReturnType<typeof useCommandLine> }) {
-  return <CommandRecord record={record} client={client} projectId={projectId} made={changed.length > 0} after={<Changed files={changed} onPath={onPath} />} onEdit={r => line.prepare(r.command, 'your command at ' + clock(Date.parse(r.startedAt)))} onRunAgain={r => void line.start(r.command, true)} onStop={r => void line.stop(r)} />;
+  return <CommandRecord record={record} client={client} projectId={projectId} made={changed.length > 0} after={<Changed files={changed} onPath={onPath} />} onEdit={r => line.prepare(r.command, (uiText("your command at") + " ") + clock(Date.parse(r.startedAt)))} onRunAgain={r => void line.start(r.command, true)} onStop={r => void line.stop(r)} />;
 }
 export function CommandPane({ client, snapshot }: { client: BrowserClient; snapshot: WorkspaceSnapshot }) {
   const process = useProcess();
@@ -273,16 +274,16 @@ export function CommandPane({ client, snapshot }: { client: BrowserClient; snaps
   useEffect(() => { if (mine) void read(); }, [finished]);
   const showPath = (path: string) => process?.showPath(path);
   const changedDuring = (r: Ran) => (process?.files ?? []).filter(f => f.versions.some(v => heldBy([...mine ?? [], ...typed ?? []], r, v.at))).map(f => ({ path: f.path, name: f.title }));
-  if (!process) return <p className="console-note">Commands show in a conversation's Studio.</p>;
+  if (!process) return <p className="console-note">{uiText("Commands show in a conversation's Studio.")}</p>;
   return <div className="command-pane">
     <ol ref={list} className="console-list command-pane-list" onScroll={event => { const e = event.currentTarget; atEnd.current = startAtTop ? e.scrollTop < 24 : e.scrollHeight - e.scrollTop - e.clientHeight < 24; }}>
-      {!items.length && <li className="console-note">No commands yet. The commands the Agent runs in this conversation appear here, and you can run your own below.</li>}
+      {!items.length && <li className="console-note">{uiText("No commands yet. The commands the Agent runs in this conversation appear here, and you can run your own below.")}</li>}
       {items.map(item => item.typed ? <Typed key={item.key} command={item.typed} who={who} changed={changedDuring(item.typed)} onPath={showPath} client={client} projectId={projectId} />
         : !item.mine ? <ItemRow key={item.key} item={item} root={snapshot.project.root} onPath={showPath} onRunAgain={at === null && !off ? line.prepare : undefined} />
         : <Mine key={item.key} record={item.mine!} client={client} projectId={projectId} changed={changedDuring(item.mine!)} onPath={showPath} line={line} />)}
     </ol>
-    {at !== null ? <p className="console-note command-pane-replay">Replaying · commands run from here use the project as it is now.</p>
-      : off ? <p className="console-note">Running commands here needs the Console plugin, which is off for this project.</p>
+    {at !== null ? <p className="console-note command-pane-replay">{uiText("Replaying · commands run from here use the project as it is now.")}</p>
+      : off ? <p className="console-note">{uiText("Running commands here needs the Console plugin, which is off for this project.")}</p>
       : <CommandLine folder={projectName(snapshot.project)} line={line} problem={problem} placeholder={commandPlaceholder((process?.files ?? []).map(f => f.path))} />}
   </div>;
 }

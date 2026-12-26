@@ -66,6 +66,12 @@ export default defineConfig({
     sourcemap: false,
     license: { fileName: 'licenses.md' },
     rolldownOptions: {
+      // Keep the shared React runtime cacheable across changes to the application shell.
+      output: {
+        codeSplitting: {
+          groups: [{ name: 'react-runtime', test: /[\\/]node_modules[\\/](?:react|react-dom|scheduler)[\\/]/ }],
+        },
+      },
       onwarn(warning, defaultHandler) {
         if (warning.code === 'MODULE_LEVEL_DIRECTIVE' && /use client/.test(warning.message)) return;
         defaultHandler(warning);

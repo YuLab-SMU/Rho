@@ -92,9 +92,9 @@ Choose one of these examples on a disposable checkout. The numbers here are
 test values. Use a higher stable version for each selected package.
 
 ```sh
-npm run release:version -- rho 0.5.39
-npm run release:version -- desktop 0.5.40
-npm run release:version -- both 0.5.40 0.5.41
+npm run release:version -- rho 0.5.40
+npm run release:version -- desktop 0.5.44
+npm run release:version -- both 0.5.41 0.5.45
 ```
 
 The [version command](../scripts/release/versions.mjs) checks the selected
@@ -108,58 +108,92 @@ use a clean commit and write under the ignored `work/` directory.
 For Rho or both, run the [four-platform pack command](HEADLESS.md#budgets-verification-and-assembly)
 with `--platform-release --destination work/pack` added. Use a fresh destination
 for each candidate. Keep the selected Core binaries and plugin checkout fixed.
-For any desktop batch, prepare the [Apple Silicon build](records/MAC-DESKTOP.md#building-this-preview)
-and install the root test dependencies. The Electron distribution must be
-present in `desktop/node_modules/electron/dist`.
+Install the root test dependencies and run
+`npm ci --prefix desktop --ignore-scripts --include=optional` for desktop builds.
 
-Run the matching command below. The desktop example selects an archive already
-accepted by the first command in the same local store. The paired example
-requires its own new pack and two higher versions.
+The [target list](../desktop/platform.cjs) defaults to the build host. These
+are the supported selections for a local rehearsal on Apple Silicon.
+
+| Target | Additional inputs | Files per target |
+| --- | --- | --- |
+| `darwin-arm64` | [Mac prerequisites](records/MAC-DESKTOP.md#building-this-preview) and Electron | Ad hoc ZIP and `latest-mac.yml` |
+| `win32-x64` | Both Windows ZIPs below | Per-user NSIS installer, blockmap, ZIP and `latest.yml` |
+
+For Mac run `(cd desktop && node_modules/.bin/install-electron)`.
+For Windows, put `node-v22.22.3-win-x64.zip` and
+`electron-v45.8.2-win32-x64.zip` in `work/windows`. The
+[Windows packager](../desktop/windows.mjs) checks both archives against
+pinned SHA-256 values before extraction. It also checks the Node executable.
+Keep the ZIPs compressed. The runtime directory is separate from the npm
+archives. Use a recent npm with target OS and CPU selection.
+
+To deliver one Rho candidate locally, followed by one desktop version on
+Windows and then Mac, run these from a clean checkout. Use the version of
+the Rho archive selected in the first step.
 
 ```sh
 npm run release:local -- rho --pack work/pack
-npm run release:local -- desktop --rho 0.5.39
-npm run release:local -- both --pack work/next-pack
+npm run release:local -- desktop --rho 0.5.39 \
+  --targets win32-x64 --runtime work/windows
+npm run release:local -- desktop --rho 0.5.39 --targets darwin-arm64
 npm run release:local -- verify
 ```
 
-For an independent desktop build from a published release, place
-`rho-workspace-rho-VERSION.tgz` and `rho-workspace-core-darwin-arm64-VERSION.tgz`
-in a directory and pass `--archives DIRECTORY` with `--rho VERSION`. Both
-archives must match the exact dependency selection in the desktop lockfile.
-To select a different published version, update that dependency and lockfile
-together. A paired build can use a new candidate before it is on npm.
+To check the same selection as one batch, use a separate store.
 
-The [local command](../scripts/release/local.mjs) checks the frozen source and
-archive identities, tests npm resolution on loopback for the four platform
-targets and uses an offline install for desktop assembly. For a desktop batch
-it expands the ZIP, verifies the ad hoc signature and installed files, launches
-the app in an isolated home and tests the CLI connection. A failed check
-leaves both channel pointers in place.
+```sh
+npm run release:local -- both --pack work/pack --store work/paired \
+  --targets darwin-arm64,win32-x64 --runtime work/windows
+npm run release:local -- verify --store work/paired
+```
 
-`work/local-releases/channels.json` lists the latest versions and batch history.
-Use `--store PATH` on each command for a separate store. Each batch directory
-is named by the SHA-256 of its `release.json`. Its file inventory includes the
-applicable npm archives and composition, or the Mac ZIP, test manifest and
-desktop composition, or both sets. The [store](../scripts/release/store.mjs)
-rejects version reuse, different bytes for a known Rho version and a bundled
-Rho downgrade. A paired batch changes both pointers with one file rename.
-This atomic switch applies only to the local store.
+A desktop-only batch can also use locked registry inputs. Pass `--rho VERSION`
+and `--archives DIRECTORY` containing `rho-workspace-rho-VERSION.tgz` and
+`rho-workspace-core-TARGET-VERSION.tgz` for each selected target. The archives
+must match the desktop lockfile. To change this selection, update the
+dependency and lockfile together. A paired build can use an unpublished
+candidate.
+
+### What verification covers
+
+The [local command](../scripts/release/local.mjs) checks the frozen sources
+and archives. A new Rho candidate goes through npm resolution on loopback
+for four platforms. Desktop assembly installs the selected Rho and matching
+Core offline. Each `desktop/<target>/` directory includes a
+`desktop-composition.json` recording
+the desktop source, Electron tools, Node, service files, Rho, protocol,
+WebUI, Core and plugins. The builder checks the extracted app against that
+record. For Windows it inspects both the installer payload and the ZIP.
+
+The [store](../scripts/release/store.mjs) keeps one Rho pointer and one
+desktop pointer per target in `work/local-releases/channels.json`. Each
+batch directory is named by the SHA-256 of its `release.json`. Verify
+rechecks the inventory, manifest, payload size and SHA-512, then reconstructs
+the pointers from history. The old single desktop pointer is read as Mac.
+The next successful batch writes the new format.
+
+A target must advance its desktop version and cannot downgrade bundled Rho.
+A second target can receive the same desktop version later from the same
+commit and Rho archive. A version cannot change meaning between batches.
+Only after every selected target passes does a single file rename move
+the local pointers. A failed batch leaves the previous selection intact.
 
 ### CI and publication boundaries
 
-The manual [CI workflow](../.github/workflows/ci.yml) has an optional
-`desktop` input. With `off`, the existing full run prepares Rho alone.
-With `desktop`, it uses the locked registry archives. With `both`, it passes
-the same run's application and platform archives to the Mac job. These
-last two modes override the full-run switch. They retain an ad hoc test
-archive and verification records as workflow artifacts. Ordinary pushes
-and npm tags do not start a desktop rehearsal.
+The manual [CI workflow](../.github/workflows/ci.yml) accepts `desktop`
+(`off`, `desktop` for locked inputs or `both` for the new Rho candidate)
+and `desktop_targets` (`darwin-arm64`, `win32-x64` or `all`). A desktop-only
+rehearsal selects the Mac build job. A paired rehearsal also builds the
+Rho candidate. Both retain the local store as a workflow artifact.
+A Windows selection adds a Windows runner that verifies
+the store, installs the archived EXE and exercises the app. Check its result
+separately. A cross build records `not-run-cross-build` until native execution
+has its own evidence.
 
-The [npm release workflow](#ci-and-npm-publication) remains separate. The
-local Mac manifest has no public host, and the ad hoc app has no update feed.
-Review the [observed combinations](records/MAC-DESKTOP.md#independent-and-paired-releases)
-before selecting an official distribution.
+Ordinary pushes and npm tags do not start a desktop rehearsal. The
+[npm workflow](#ci-and-npm-publication) is separate. Local Mac packages
+are ad hoc, Windows packages are unsigned and neither enables a remote
+update feed. See the [platform checks and limits](records/DESKTOP-PLATFORMS.md).
 
 ## Official distribution
 

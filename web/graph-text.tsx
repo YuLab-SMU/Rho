@@ -1,3 +1,4 @@
+import { uiLocale, uiText } from './i18n/messages.js';
 import { type WorkNode, type Claim, type Talk, type WorkLayers, talksOf } from '../src/work-layers.js';
 import { leadAnswerExcerpt } from '../src/answer-board.js';
 import type { IconName } from './icons.js';
@@ -20,27 +21,28 @@ export const excerptAround = (text: string, q: string, max = 96) => {
   const end = Math.min(clean.length, start + max);
   return (start > 0 ? '…' : '') + clean.slice(start, end).trim() + (end < clean.length ? '…' : '');
 };
-export const plural = (n: number, one: string, many = one + 's') => n.toLocaleString() + ' ' + (n === 1 ? one : many);
-export const levelLabel: Record<WorkNode['level'], string> = { workspace: 'Workspace', line: 'Line of work', talk: 'Conversation', ask: 'Message', activity: 'Activity', step: 'Step' };
+export const plural = (n: number, one: Parameters<typeof uiText>[0], many = one + 's') =>
+  n.toLocaleString(uiLocale()) + ' ' + (uiLocale() === 'zh-CN' || n === 1 ? uiText(one) : many);
+export const levelLabel: Record<WorkNode['level'], string> = { get workspace() { return uiText("Workspace"); }, get line() { return uiText("Line of work"); }, get talk() { return uiText("Conversation"); }, get ask() { return uiText("Message"); }, get activity() { return uiText("Activity"); }, get step() { return uiText("Step"); } };
 const activityIcon: Record<string, IconName> = { look: 'search', cells: 'braces', build: 'code', notes: 'document', answer: 'chat' };
 export const stepIcon = (node: WorkNode): IconName => node.action === 'say' ? 'chat' : node.action === 'error' ? 'info' : node.action === 'read' ? 'eye' : node.action === 'edit' || node.action === 'write' ? 'pencil'
   : node.action === 'execute' ? 'run' : node.action === 'search' ? 'search' : node.record?.operation === 'kernel.run' ? 'braces' : 'tool';
 export const workIcon = (node: WorkNode): IconName => node.level === 'line' ? 'workflow' : node.level === 'talk' ? (node.person ? 'code' : node.terminal ? 'monitor' : 'chat') : node.level === 'ask' ? (node.person ? 'code' : node.terminal ? 'monitor' : 'question') : node.level === 'activity' ? activityIcon[node.kind ?? ''] ?? 'tool' : stepIcon(node);
 export const fileIcon = (category: FileKind): IconName => category === 'figures' ? 'image' : category === 'code' ? 'code' : category === 'notes' ? 'document' : category ? 'table' : 'file';
-export const fileLabel = (category: FileKind) => ({ data: 'Data', code: 'Script', results: 'Result', figures: 'Figure', notes: 'Note' } as Record<string, string>)[category ?? ''] ?? 'File';
+export const fileLabel = (category: FileKind) => ({ data: uiText("Data"), code: uiText("Script"), results: uiText("Result"), figures: uiText("Figure"), notes: uiText("Note") } as Record<string, string>)[category ?? ''] ?? uiText("File");
 export const isPicture = (path: string) => /\.(png|jpe?g|svg)$/i.test(path);
-const ended: Record<string, string> = { completed: 'Answered', failed: 'Failed', stopped: 'Stopped', running: 'Working', unknown: 'Outcome unknown' };
+const ended: Record<string, string> = { get completed() { return uiText("Answered"); }, get failed() { return uiText("Failed"); }, get stopped() { return uiText("Stopped"); }, get running() { return uiText("Working"); }, get unknown() { return uiText("Outcome unknown"); } };
 // How an ask ended; commands typed in a terminal were not answered.
-export const askEnd = (node: WorkNode) => node.person ? '' : node.terminal ? (node.state === 'running' ? 'Running' : '') : ended[node.state ?? ''] ?? node.state;
-export const outcomes: Record<string, string> = { returned: 'Returned', requested: 'Running', failed: 'Failed', rejected: 'Refused', unknown: 'Outcome unknown' };
-export const grounds: Record<Claim['ground'], string> = { made: '', named: 'No recorded step made the files it names', none: 'Names no file' };
+export const askEnd = (node: WorkNode) => node.person ? '' : node.terminal ? (node.state === 'running' ? uiText("Running") : '') : ended[node.state ?? ''] ?? node.state;
+export const outcomes: Record<string, string> = { get returned() { return uiText("Returned"); }, get requested() { return uiText("Running"); }, get failed() { return uiText("Failed"); }, get rejected() { return uiText("Refused"); }, get unknown() { return uiText("Outcome unknown"); } };
+export const grounds: Record<Claim['ground'], string> = { made: '', get named() { return uiText("No recorded step made the files it names"); }, get none() { return uiText("Names no file"); } };
 export const touchBasisNote = (t: { verb: string; basis: string; source?: string }) => {
-  if (t.verb === 'concurrent_changed') return 'changed concurrently in another session';
-  if (t.source === 'kernel-runtime') return 'observed in live session';
-  if (t.source === 'script-ast') return 'named in script AST';
-  if (t.source === 'kernel-static') return 'named in notebook code';
-  if (t.basis === 'observed') return 'seen on disk';
-  if (t.basis === 'named') return 'named in command';
+  if (t.verb === 'concurrent_changed') return uiText("changed concurrently in another session");
+  if (t.source === 'kernel-runtime') return uiText("observed in live session");
+  if (t.source === 'script-ast') return uiText("named in script AST");
+  if (t.source === 'kernel-static') return uiText("named in notebook code");
+  if (t.basis === 'observed') return uiText("seen on disk");
+  if (t.basis === 'named') return uiText("named in command");
   return '';
 };
 // A command's output opens at its end, where its result or error is.
@@ -53,11 +55,11 @@ export const gist = (markdown?: string) => {
   return plain.slice(0, 220);
 };
 export const took = (node: WorkNode) => node.end > node.start ? span(node.end - node.start) : '';
-export const dayOf = (at: number) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+export const dayOf = (at: number) => new Date(at).toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric' });
 export const daysOf = (start: number, end: number) => !start ? '' : dayOf(start) === dayOf(end) ? dayOf(start) : dayOf(start) + ' – ' + (new Date(start).getMonth() === new Date(end).getMonth() && new Date(start).getFullYear() === new Date(end).getFullYear() ? new Date(end).getDate() : dayOf(end));
 // A line of work by name. One the notes do not name, held in several conversations, is named
 // after the first of them and says how many more there are.
-export const lineName = (node: WorkNode) => node.level === 'line' && !node.section && (node.conversations?.length ?? 0) > 1 ? `${node.title} and ${node.conversations!.length - 1} more` : node.title;
+export const lineName = (node: WorkNode) => node.level === 'line' && !node.section && (node.conversations?.length ?? 0) > 1 ? uiText("{0} and {1} more", node.title, node.conversations!.length - 1) : node.title;
 
 // What is chosen: a piece of work at any level, one conversation of a line of work, a file as one
 // line of work stands to it, or a statement of the notes.
@@ -101,11 +103,11 @@ export interface SearchMatch {
 }
 
 export const searchKindLabel: Record<SearchMatch['kind'], string> = {
-  line: 'Line',
-  talk: 'Talk',
-  ask: 'Message',
-  activity: 'Activity',
-  step: 'Step',
-  file: 'File',
-  claim: 'Claim',
+  get line() { return uiText("Line"); },
+  get talk() { return uiText("Talk"); },
+  get ask() { return uiText("Message"); },
+  get activity() { return uiText("Activity"); },
+  get step() { return uiText("Step"); },
+  get file() { return uiText("File"); },
+  get claim() { return uiText("Claim"); },
 };

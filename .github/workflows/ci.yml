@@ -54,10 +54,15 @@ on:
   workflow_dispatch:
     inputs:
       desktop:
-        description: 'Optional Mac rehearsal. desktop uses the locked npm release, both uses this run’s new Rho candidate. Neither publishes.'
+        description: 'Local desktop rehearsal. desktop uses locked npm inputs, both uses this run’s candidate. Neither publishes.'
         type: choice
         options: ['off', desktop, both]
         default: 'off'
+      desktop_targets:
+        description: 'Desktop packages for the optional rehearsal'
+        type: choice
+        options: [darwin-arm64, win32-x64, all]
+        default: darwin-arm64
       full:
         description: 'Pack the application and run six installations across four platforms'
         required: false
@@ -320,7 +325,7 @@ jobs:
           # platform-sensitive subset.
           if [ "$RUNNER_OS" = Linux ]; then
             npm run release:test
-            node --test desktop/test/compatibility.test.mjs
+            node --test desktop/test/{compatibility,updates,windows}.test.mjs
             npm run check:contracts
             npm run check:pack
             npm run verify -- --ci
@@ -518,24 +523,44 @@ jobs:
         working-directory: Rho
         env:
           MODE: ${{ inputs.desktop }}
+          TARGETS: ${{ inputs.desktop_targets }}
         run: |
           npm ci --prefix desktop --include=optional --ignore-scripts --no-audit --no-fund
-          (cd desktop && node_modules/.bin/install-electron)
+          case "$TARGETS" in
+            all) TARGETS=darwin-arm64,win32-x64 ;;
+            darwin-arm64|win32-x64) ;;
+            *) exit 1 ;;
+          esac
+          args=(--targets "$TARGETS")
+          packages=(rho)
+          if [[ "$TARGETS" == *darwin* ]]; then
+            (cd desktop && node_modules/.bin/install-electron)
+            packages+=(core-darwin-arm64)
+          fi
+          if [[ "$TARGETS" == *win32* ]]; then
+            electron=$(node -p 'require("./desktop/package.json").devDependencies.electron')
+            file="electron-v$electron-win32-x64.zip"
+            curl -fsSL --retry 3 "https://github.com/electron/electron/releases/download/v$electron/$file" -o "$RUNNER_TEMP/$file"
+            file="node-v$NODE_VERSION-win-x64.zip"
+            curl -fsSL --retry 3 "https://nodejs.org/dist/v$NODE_VERSION/$file" -o "$RUNNER_TEMP/$file"
+            args+=(--runtime "$RUNNER_TEMP")
+            packages+=(core-win32-x64)
+          fi
           if [ "$MODE" = both ]; then
             cp -R "$RUNNER_TEMP/candidate" "$RUNNER_TEMP/paired/npm"
-            npm run release:local -- both --pack "$RUNNER_TEMP/paired"
+            npm run release:local -- both --pack "$RUNNER_TEMP/paired" "${args[@]}"
           else
             version=$(node -p 'require("./desktop/package.json").devDependencies["@rho-workspace/rho"]')
             [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-            for name in rho core-darwin-arm64; do
+            for name in "${packages[@]}"; do
               curl --fail --silent --show-error --retry 2 \
                 "https://registry.npmjs.org/@rho-workspace/$name/-/$name-$version.tgz" \
                 -o "$RUNNER_TEMP/rho-workspace-$name-$version.tgz"
             done
-            npm run release:local -- desktop --rho "$version" --archives "$RUNNER_TEMP"
+            npm run release:local -- desktop --rho "$version" --archives "$RUNNER_TEMP" "${args[@]}"
           fi
           npm run release:local -- verify
-      - name: Retain the ad hoc candidate and local verification records
+      - name: Retain the local candidates and verification records
         if: github.event_name == 'workflow_dispatch' && (inputs.desktop == 'desktop' || inputs.desktop == 'both')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -568,6 +593,43 @@ jobs:
             console.log(JSON.stringify({ expression: args[2], status: p.status, error: p.error?.message, stdout: p.stdout, stderr: p.stderr?.slice(-2000) }));
           }
           EOF
+
+  desktop-windows:
+    name: Verify Windows x64 installer
+    needs: [scope, test-darwin]
+    if: github.event_name == 'workflow_dispatch' && (inputs.desktop == 'desktop' || inputs.desktop == 'both') && (inputs.desktop_targets == 'win32-x64' || inputs.desktop_targets == 'all')
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { path: Rho, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { repository: YuLab-SMU/Rho-plugins, ref: '${{ needs.scope.outputs.plugins }}', path: Rho-plugins, persist-credentials: false }
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with: { node-version: '${{ env.NODE_VERSION }}' }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: desktop-rehearsal, path: '${{ runner.temp }}/rehearsal' }
+      - name: Install and open the exact archived NSIS package on the disposable runner
+        working-directory: Rho
+        shell: pwsh
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm ci --prefix desktop --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $store = Join-Path $env:RUNNER_TEMP rehearsal
+          node scripts/release/local.mjs verify --store $store
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $lane = (Get-Content "$store/channels.json" -Raw | ConvertFrom-Json).desktops.'win32-x64'
+          $installer = "$store/$($lane.release)/desktop/win32-x64/Rho-$($lane.version)-win32-x64.exe"
+          $env:RHO_DESKTOP_TEST_APP = Join-Path $env:RUNNER_TEMP Rho
+          $setup = Start-Process -FilePath $installer -ArgumentList "/S /D=$env:RHO_DESKTOP_TEST_APP" -PassThru -Wait
+          if ($setup.ExitCode) { throw "NSIS failed with $($setup.ExitCode)" }
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
+          Set-Location desktop
+          node --test test/desktop.test.mjs test/windows.test.mjs
 
   # The figure describers of the selected Plugins, in live R and Python sessions with the packages
   # whose plots they describe. Runs on component or CI changes, when unverified for the pinned

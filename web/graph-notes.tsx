@@ -1,3 +1,5 @@
+import { getLanguage } from './i18n/index.js';
+import { uiText } from './i18n/messages.js';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { WorkLayers } from '../src/work-layers.js';
@@ -24,12 +26,12 @@ export function useMapNotes(client: BrowserClient, snapshot: WorkspaceSnapshot, 
     let live = true;
     client.call('document.open', { projectId, path: mapNotesPath }).then(d => {
       if (!live) return;
-      if (d.dirty || d.pendingSave) throw new Error('Finish saving the shared graph-notes.json draft first.');
+      if (d.dirty || d.pendingSave) throw new Error(uiText("Finish saving the shared graph-notes.json draft first."));
       const text = d.diskDigest === null ? null : d.content;
       if (text !== null) readMapNotes(text);
       setContent(text); warn('');
     }).catch(error => {
-      if (live) { setContent(null); warn(error instanceof Error ? error.message : 'Cannot load graph notes.'); }
+      if (live) { setContent(null); warn(error instanceof Error ? error.message : uiText("Cannot load graph notes.")); }
     });
     return () => { live = false; };
   }, [client, projectId, readable, file?.modifiedAt, shared?.version, shared?.dirty, shared?.diskDigest, refresh]);
@@ -55,7 +57,7 @@ export function useMapNotes(client: BrowserClient, snapshot: WorkspaceSnapshot, 
     try {
       const doc = await client.call('document.open', { projectId, path: mapNotesPath });
       if (doc.dirty || doc.pendingSave || (doc.diskDigest === null ? null : doc.content) !== content) {
-        throw new Error('The notes changed. Reload and review them before saving.');
+        throw new Error(uiText("The notes changed. Reload and review them before saving."));
       }
       const text = changeMapNote(content, id, note), changeId = 'graph-note-' + crypto.randomUUID();
       submitted = true;
@@ -67,8 +69,8 @@ export function useMapNotes(client: BrowserClient, snapshot: WorkspaceSnapshot, 
       setContent(text); warn(''); show(true);
       files.refresh();
     } catch (e) {
-      warn(submitted ? 'Save unconfirmed. Check the shared graph-notes.json draft before continuing.'
-        : e instanceof Error ? e.message : 'Cannot change graph notes.');
+      warn(submitted ? uiText("Save unconfirmed. Check the shared graph-notes.json draft before continuing.")
+        : e instanceof Error ? e.message : uiText("Cannot change graph notes."));
     } finally { setBusy(false); }
   }
   return { layers, entries, marked, visible, show, writable, busy, problem, save, retry: () => reload(n => n + 1), projectId };
@@ -80,17 +82,17 @@ export function MapNotesMenu({ open, toggle, select }: { open: boolean; toggle: 
   const { entries, visible, show, problem, retry } = state;
   return <div className="graph-pop-wrap">
     <button className={'small-button map-notes-button' + (open ? ' open' : '')} aria-expanded={open} onClick={toggle}>
-      <Icon name="spark" size={14} />Agent notes{entries.size > 0 && <span>{entries.size}</span>}{problem && ' !'}
+      <Icon name="spark" size={14} />{uiText("Agent notes")}{entries.size > 0 && <span>{entries.size}</span>}{problem && ' !'}
     </button>
-    {open && <div role="dialog" aria-label="Agent notes" className="graph-popover">
-      <div className="graph-popover-head"><strong>Agent notes</strong><span />
-        <label className="map-note-toggle"><input type="checkbox" checked={visible} onChange={() => show(!visible)} /> Show on map</label></div>
-      <p className="graph-popover-note">Select work and ask the side Agent for a note. Check its interpretation against the sources before saving it to {mapNotesPath}.</p>
-      {problem && <div role="alert">{problem} <button onClick={retry}>Reload</button></div>}
+    {open && <div role="dialog" aria-label={uiText("Agent notes")} className="graph-popover">
+      <div className="graph-popover-head"><strong>{uiText("Agent notes")}</strong><span />
+        <label className="map-note-toggle"><input type="checkbox" checked={visible} onChange={() => show(!visible)} /> {uiText("Show on map")}</label></div>
+      <p className="graph-popover-note">{uiText("Select work and ask the side Agent for a note. Check its interpretation against the sources before saving it to")} {mapNotesPath}.</p>
+      {problem && <div role="alert">{problem} <button onClick={retry}>{uiText("Reload")}</button></div>}
       <ul className="graph-popover-list">{[...entries.values()].map(e => <li key={e.id}>
         <button className="graph-pop-row" disabled={!e.node} onClick={() => { show(true); toggle(); select(e.id); }}>
           <span>{e.draft?.note?.title ?? e.note?.title ?? e.node?.title ?? e.id}</span>
-          <small>{!e.node ? 'Source unavailable' : e.draftIssue || (e.draft ? 'Review draft' : e.issue ? 'Review source' : 'On map')}</small>
+          <small>{!e.node ? uiText("Source unavailable") : e.draftIssue || (e.draft ? uiText("Review draft") : e.issue ? uiText("Review source") : uiText("On map"))}</small>
         </button>
       </li>)}</ul>
     </div>}
@@ -106,7 +108,7 @@ export function NoteLabels({ items, dim, select }: { items: Map<string, Item>; d
     return <button key={id} className="graph-note-label" data-dimmed={dim(id) || undefined} data-stale={!!entry.issue || undefined}
       style={{ left: item.x + (frame ? 20 : 0), top: item.y + (frame ? 54 : item.kind === 'line' ? -noteSpace : item.height + 4), width: frame ? Math.min(520, item.width - 40) : item.width }}
       title={entry.issue || entry.note.meaning} onClick={() => select(id)}>
-      <Icon name="spark" size={13} /><strong>{entry.issue ? 'Review' : 'Agent'}</strong><span>{entry.note.title}</span>
+      <Icon name="spark" size={13} /><strong>{entry.issue ? getLanguage().t.review : 'Agent'}</strong><span>{entry.note.title}</span>
     </button>;
   })}</>;
 }
@@ -121,42 +123,42 @@ export function NotePanel({ id, onAgent, select }: { id: string; onAgent: (conve
   const scope = noteScope(layers, node);
   const ask = shell?.draftAgent;
   if (!note && !draft && (!ask || node.running)) return null;
-  if (!note && !draft && !scope) return <small>Select a smaller, completed part of this work to ask for a note.</small>;
+  if (!note && !draft && !scope) return <small>{uiText("Select a smaller, completed part of this work to ask for a note.")}</small>;
   const body = (n: MapNote, alert?: string) => <>
     {alert && <p className="map-note-warning">{alert}</p>}
     <strong>{n.title}</strong>
     <p>{n.meaning}</p>
-    {n.open && <p><b>Still open</b><br />{n.open}</p>}
+    {n.open && <p><b>{uiText("Still open")}</b><br />{n.open}</p>}
     <div className="map-note-sources">{n.sources.map(source => {
       const ref = scope?.ids.has(source) && layers.nodes.get(source);
       return <button className="graph-link" key={source} title={source} disabled={!ref || source === id} onClick={() => select(source)}>
-        <Icon name="workflow" size={12} /><span>{ref ? (source === id ? 'This record' : ref.title) : 'Source unavailable'}</span>
+        <Icon name="workflow" size={12} /><span>{ref ? (source === id ? uiText("This record") : ref.title) : uiText("Source unavailable")}</span>
       </button>;
     })}</div>
     <small>{n.agent}{n.model && ' · ' + n.model} · {new Date(n.at).toLocaleDateString()}</small>
   </>;
   return <div className="map-note-panel">
     {note && <div className="map-note-card">
-      <div className="map-note-kind"><Icon name="spark" size={13} />Agent note · On map</div>
+      <div className="map-note-kind"><Icon name="spark" size={13} />{uiText("Agent note · On map")}</div>
       {body(note, issue)}
       <div className="map-note-actions">
-        {hasReply && <button className="text-button" onClick={() => onAgent(note.conversation)}>View reply</button>}
-        {writable && <button className="text-button" disabled={busy || !!problem} onClick={() => void save(id, null)}>Remove from map</button>}
+        {hasReply && <button className="text-button" onClick={() => onAgent(note.conversation)}>{uiText("View reply")}</button>}
+        {writable && <button className="text-button" disabled={busy || !!problem} onClick={() => void save(id, null)}>{uiText("Remove from map")}</button>}
       </div>
     </div>}
     {draft && <div className="map-note-card draft">
-      <div className="map-note-kind"><Icon name="spark" size={13} />Agent draft</div>
+      <div className="map-note-kind"><Icon name="spark" size={13} />{uiText("Agent draft")}</div>
       {draft.note ? body(draft.note, draftIssue) : <p>{draftIssue}</p>}
       <div className="map-note-actions">
-        {draft.note && !draftIssue && writable && <button className="primary" disabled={busy || !!problem} title={'Save to ' + mapNotesPath}
-          onClick={() => { if (draft.note) { select(id); void save(id, draft.note); } }}>{note ? 'Replace on map' : 'Add to map'}</button>}
-        <button className="text-button" onClick={() => onAgent(draft.conversation)}>View reply</button>
+        {draft.note && !draftIssue && writable && <button className="primary" disabled={busy || !!problem} title={uiText("Save to ") + mapNotesPath}
+          onClick={() => { if (draft.note) { select(id); void save(id, draft.note); } }}>{note ? uiText("Replace on map") : uiText("Add to map")}</button>}
+        <button className="text-button" onClick={() => onAgent(draft.conversation)}>{uiText("View reply")}</button>
       </div>
     </div>}
-    {problem && <div role="alert">{problem} <button onClick={retry}>Reload</button></div>}
-    {ask && scope && <button className="small-button" title="Open a new Agent draft. Review and send it in the side panel."
+    {problem && <div role="alert">{problem} <button onClick={retry}>{uiText("Reload")}</button></div>}
+    {ask && scope && <button className="small-button" title={uiText("Open a new Agent draft. Review and send it in the side panel.")}
       onClick={() => { onAgent('new'); ask(projectId, noteQuestion(id, scope.version)); }}>
-      <Icon name="spark" size={13} />{note || draft ? 'Ask for another note' : 'Ask Agent for a note'}
+      <Icon name="spark" size={13} />{note || draft ? uiText("Ask for another note") : uiText("Ask Agent for a note")}
     </button>}
   </div>;
 }

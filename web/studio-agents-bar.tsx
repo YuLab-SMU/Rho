@@ -1,3 +1,4 @@
+import { uiLocale, uiText } from './i18n/messages.js';
 import { useEffect, useRef, useState } from 'react';
 import { shortFileName } from '../src/connection-activity.js';
 import type { StudioAgentItem, StudioAgentsSummary } from '../src/studio-agents.js';
@@ -11,25 +12,25 @@ function relativeTime(iso: string | null, now: number): string {
   const ms = Math.max(0, now - Date.parse(iso));
   if (!Number.isFinite(ms)) return '';
   if (ms < 5_000) return 'now';
-  if (ms < 60_000) return Math.floor(ms / 1000) + 's ago';
-  if (ms < 3_600_000) return Math.floor(ms / 60_000) + 'm ago';
-  if (ms < 86_400_000) return Math.floor(ms / 3_600_000) + 'h ago';
-  return new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  if (ms < 60_000) return Math.floor(ms / 1000) + uiText("s ago");
+  if (ms < 3_600_000) return Math.floor(ms / 60_000) + uiText("m ago");
+  if (ms < 86_400_000) return Math.floor(ms / 3_600_000) + uiText("h ago");
+  return new Date(iso).toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric' });
 }
 
 function statusLabel(status: StudioAgentItem['status']): string {
-  if (status === 'waiting-input') return 'Needs choice';
-  if (status === 'operating') return 'Operating';
-  if (status === 'rejected') return 'Call refused';
-  if (status === 'open') return 'Open';
-  if (status === 'connected') return 'Connected';
-  return 'Waiting';
+  if (status === 'waiting-input') return uiText("Needs choice");
+  if (status === 'operating') return uiText("Operating");
+  if (status === 'rejected') return uiText("Call refused");
+  if (status === 'open') return uiText("Open");
+  if (status === 'connected') return uiText("Connected");
+  return uiText("Waiting");
 }
 
 function sourceLabel(source: StudioAgentItem['source']): string {
-  if (source === 'both') return 'Live session & MCP/CLI';
-  if (source === 'session') return 'Observed session';
-  return 'Connected via MCP/CLI';
+  if (source === 'both') return uiText("Live session & MCP/CLI");
+  if (source === 'session') return uiText("Observed session");
+  return uiText("Connected via MCP/CLI");
 }
 
 export function shouldShowStudioAgentsBar(summary: StudioAgentsSummary, shownProcess: string | null): boolean {
@@ -102,19 +103,19 @@ export function StudioAgentsBar({
   const viewingSelected = !!(selected?.conversationId && shownProcess === selected.conversationId);
 
   return (
-    <div ref={barRef} className="studio-agents-bar" role="region" aria-label="Active Agents in Studio">
+    <div ref={barRef} className="studio-agents-bar" role="region" aria-label={uiText("Active Agents in Studio")}>
       <div className={'studio-agents-lead' + (operatingCount > 0 ? ' operating' : rejectedCount > 0 ? ' warn' : '')}>
         {operatingCount > 0 ? <span className="pulse-dot" aria-hidden="true" /> : <span className={'status-dot ' + (rejectedCount > 0 ? 'warn' : 'live')} aria-hidden="true" />}
         <span>
           {operatingCount > 0
-            ? <><RollingNumber value={operatingCount} /> operating</>
+            ? <><RollingNumber value={operatingCount} /> {uiText("operating")}</>
             : rejectedCount > 0
-              ? <><RollingNumber value={rejectedCount} /> refused</>
-              : <><RollingNumber value={summary.items.length} /> {summary.items.length === 1 ? 'Agent' : 'Agents'}</>}
+              ? <><RollingNumber value={rejectedCount} /> {uiText("refused")}</>
+              : <><RollingNumber value={summary.items.length} /> {summary.items.length === 1 ? 'Agent' : uiText("Agents")}</>}
         </span>
       </div>
 
-      <ScrollSnapRail className="studio-agents-rail" snap="proximity" align="center" role="list" aria-label="Agents operating on this project">
+      <ScrollSnapRail className="studio-agents-rail" snap="proximity" align="center" role="list" aria-label={uiText("Agents operating on this project")}>
         {visibleAgents.map(agent => {
           const isCurrent = !!(shownProcess && agent.conversationId === shownProcess);
           const isSelected = selected?.id === agent.id;
@@ -146,10 +147,10 @@ export function StudioAgentsBar({
       <button
         type="button"
         className="text-button studio-agents-more"
-        title="Open Connection & access drawer to see all external Agents and recent operations"
+        title={uiText("Open Connection & access drawer to see all external Agents and recent operations")}
         onClick={() => { setSelectedId(null); setAnchorEl(null); onOpenConnect(); }}
       >
-        <span>Activity{totalOps > 0 ? <> (<RollingNumber value={totalOps} />)</> : ''}</span>
+        <span>{uiText("Activity")}{totalOps > 0 ? <> (<RollingNumber value={totalOps} />)</> : ''}</span>
         <Icon name="chevron" size={12} />
       </button>
 
@@ -160,7 +161,7 @@ export function StudioAgentsBar({
         sideOffset={6}
         className="studio-agent-pop"
         role="dialog"
-        label={selected ? `${selected.name} activity in Studio` : 'Agent activity in Studio'}
+        label={selected ? uiText("{0} activity in Studio", selected.name) : uiText("Agent activity in Studio")}
         onClose={refocus => { setSelectedId(null); if (refocus) anchorEl?.focus({ preventScroll: true }); }}
       >
         {selected && (<>
@@ -181,7 +182,7 @@ export function StudioAgentsBar({
                 {selected.lastAt ? ` · ${relativeTime(selected.lastAt, now)}` : ''}
               </small>
             </div>
-            <button type="button" className="icon-button studio-agent-pop-close" aria-label="Close" onClick={() => setSelectedId(null)}>
+            <button type="button" className="icon-button studio-agent-pop-close" aria-label={uiText("Close")} onClick={() => setSelectedId(null)}>
               <Icon name="close" size={15} />
             </button>
           </div>
@@ -192,7 +193,7 @@ export function StudioAgentsBar({
 
           {selected.files.length > 0 && (
             <div className="studio-agent-pop-section">
-              <div className="studio-agent-pop-label">Files touched</div>
+              <div className="studio-agent-pop-label">{uiText("Files touched")}</div>
               <ul className="studio-agent-pop-list">
                 {selected.files.slice(0, 4).map(file => (
                   <li key={file.path}>
@@ -215,7 +216,7 @@ export function StudioAgentsBar({
 
           {selectedOps.length > 0 && (
             <div className="studio-agent-pop-section">
-              <div className="studio-agent-pop-label">Recent Rho calls</div>
+              <div className="studio-agent-pop-label">{uiText("Recent Rho calls")}</div>
               <ul className="studio-agent-pop-ops">
                 {selectedOps.map(op => {
                   const canOpenPath = !!op.target?.path;
@@ -249,7 +250,7 @@ export function StudioAgentsBar({
           {selected.files.length === 0 && selectedOps.length === 0 && (
             <p className="studio-agent-pop-note">
               {selected.status === 'waiting'
-                ? 'Connected to this project and waiting for its first Rho operation.'
+                ? uiText("Connected to this project and waiting for its first Rho operation.")
                 : selected.detail}
             </p>
           )}
@@ -262,7 +263,7 @@ export function StudioAgentsBar({
                 onClick={() => { setSelectedId(null); onOpenConversationStudio(selected.conversationId!); }}
               >
                 <Icon name="layout" size={13} />
-                Open in Studio
+                {uiText("Open in Studio")}
               </button>
             )}
             {selected.conversationId && viewingSelected && (
@@ -272,7 +273,7 @@ export function StudioAgentsBar({
                 onClick={() => { setSelectedId(null); onShowTranscript(selected.conversationId!); }}
               >
                 <Icon name="chat" size={13} />
-                Show conversation
+                {uiText("Show conversation")}
               </button>
             )}
             {!selected.conversationId && selected.files[0] && arrangeable && (
@@ -282,31 +283,31 @@ export function StudioAgentsBar({
                 onClick={() => { setSelectedId(null); onOpenFile(selected.files[0]!.path); }}
               >
                 <Icon name="file" size={13} />
-                Open {shortFileName(selected.files[0]!.path)}
+                {uiText("Open")} {shortFileName(selected.files[0]!.path)}
               </button>
             )}
             {!selected.conversationId && !selected.files[0] && selected.target?.kind === 'notebook' && (
               <button type="button" className="small-button primary" onClick={() => { setSelectedId(null); onOpenNotebook(); }}>
                 <Icon name="code" size={13} />
-                Open Notebook
+                {uiText("Open Notebook")}
               </button>
             )}
             {!selected.conversationId && !selected.files[0] && selected.target?.kind === 'console' && (
               <button type="button" className="small-button primary" onClick={() => { setSelectedId(null); onOpenConsole(); }}>
                 <Icon name="prompt" size={13} />
-                Open Terminal
+                {uiText("Open Terminal")}
               </button>
             )}
             {!selected.conversationId && !selected.files[0] && selected.target?.kind === 'graph' && (
               <button type="button" className="small-button primary" onClick={() => { setSelectedId(null); onOpenGraph(); }}>
                 <Icon name="graph" size={13} />
-                Open Graph
+                {uiText("Open Graph")}
               </button>
             )}
             {!selected.conversationId && !selected.files[0] && selected.target?.kind === 'skills' && (
               <button type="button" className="small-button primary" onClick={() => { setSelectedId(null); onOpenSkills(); }}>
                 <Icon name="book" size={13} />
-                Open Skills
+                {uiText("Open Skills")}
               </button>
             )}
             <button
@@ -314,7 +315,7 @@ export function StudioAgentsBar({
               className="text-button studio-agent-pop-all"
               onClick={() => { setSelectedId(null); onOpenConnect(); }}
             >
-              All connections
+              {uiText("All connections")}
             </button>
           </div>
         </>)}

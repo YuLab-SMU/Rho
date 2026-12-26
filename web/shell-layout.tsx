@@ -1,14 +1,15 @@
+import { uiText } from './i18n/messages.js';
 import type { AgentNow } from './agent-now.js';
 import { type ReactNode, useEffect, useState, type PointerEvent as ReactPointerEvent, type RefObject, useRef, useLayoutEffect } from 'react';
 import { Icon } from './icons.js';
-import { motion } from 'motion/react';
+import * as motion from 'motion/react-m';
 import { easings } from './ui/index.js';
 import { trapTab } from './home.js';
 
 // The newest thing the Agent reported doing, in the words the Agent panel uses.
 // Paths inside the project read as the project names them.
 function doing(now: AgentNow, root?: string) {
-  if (!now.latest) return 'Answering';
+  if (!now.latest) return uiText("Answering");
   let text = [now.latest.verb, now.latest.target].filter(Boolean).join(' ');
   if (root) text = text.split(root.replace(/\/+$/, '') + '/').join('').split(root.replace(/\/+$/, '')).join('.');
   return text;
@@ -17,26 +18,26 @@ function doing(now: AgentNow, root?: string) {
 export function StudioEmpty({ root, agent, operatingCount = 0, operatingNames = [], following, onAgent, onFiles, add }: { root: string; agent: AgentNow | null; operatingCount?: number; operatingNames?: readonly string[]; following: boolean; onAgent: () => void; onFiles: () => void; add?: ReactNode }) {
   const working = !!agent?.running || operatingCount > 0;
   // A workspace the person may arrange offers its views, as an empty one does.
-  if (add && !working) return <div className="studio-empty page-empty rho-grid-crosshair"><span className="empty-symbol"><Icon name="layout" size={26} stroke={1.5} /></span><h2>This workspace is empty</h2><p>Put the Notebook here to work in the live R and Python sessions, or a project file to look at it beside them.</p>{add}</div>;
+  if (add && !working) return <div className="studio-empty page-empty rho-grid-crosshair"><span className="empty-symbol"><Icon name="layout" size={26} stroke={1.5} /></span><h2>{uiText("This workspace is empty")}</h2><p>{uiText("Put the Notebook here to work in the live R and Python sessions, or a project file to look at it beside them.")}</p>{add}</div>;
   const heading = operatingCount > 1
-    ? `${operatingCount} Agents are working`
+    ? uiText("{0} Agents are working", operatingCount)
     : agent?.running
-      ? `${agent.agent} is working`
+      ? uiText("{0} is working", agent.agent)
       : operatingCount === 1
-        ? `${operatingNames[0]} is working`
-        : 'Nothing open in this workspace yet';
+        ? uiText("{0} is working", operatingNames[0])
+        : uiText("Nothing open in this workspace yet");
   const body = operatingCount > 1
-    ? `Active now: ${operatingNames.join(', ')}. Click any Agent above to open its files or conversation here.`
+    ? uiText("Active now: {0}. Click any Agent above to open its files or conversation here.", operatingNames.join(', '))
     : agent?.running
-      ? (following ? `Files it reads or changes open here as it goes. Now: ${doing(agent, root)}.` : `Now: ${doing(agent, root)}.`)
+      ? (following ? uiText("Files it reads or changes open here as it goes. Now: {0}.", doing(agent, root)) : uiText("Now: {0}.", doing(agent, root)))
       : operatingCount === 1
-        ? 'Click the active Agent above to inspect its recent calls or open files here.'
-        : 'Files the Agent reads or changes open here while you follow it. You can also open files from Sources.';
+        ? uiText("Click the active Agent above to inspect its recent calls or open files here.")
+        : uiText("Files the Agent reads or changes open here while you follow it. You can also open files from Sources.");
   return <div className="studio-empty rho-grid-crosshair">
     <span className="empty-symbol">{working ? <span className="pulse-dot large" aria-hidden="true" /> : <Icon name="layout" size={26} stroke={1.5} />}</span>
     <h2>{heading}</h2>
     <p>{body}</p>
-    <div className="empty-actions"><button className={working ? undefined : 'primary'} onClick={onAgent}><Icon name="prompt" size={17} stroke={1.6} /><span>{working ? 'Show conversation' : 'Ask Agent'}</span></button><button onClick={onFiles}><Icon name="table" size={17} stroke={1.6} /><span>Browse data</span></button></div>
+    <div className="empty-actions"><button className={working ? undefined : 'primary'} onClick={onAgent}><Icon name="prompt" size={17} stroke={1.6} /><span>{working ? uiText("Show conversation") : uiText("Ask Agent")}</span></button><button onClick={onFiles}><Icon name="table" size={17} stroke={1.6} /><span>{uiText("Browse data")}</span></button></div>
   </div>;
 }
 export function Loading({ text }: { text: string }) { return <div className="loading-state" role="status"><span className="loading-dot" /><span>{text}</span></div>; }
@@ -62,7 +63,7 @@ export function SidePanel({ label, children }: { label: string; children: ReactN
   }
   const shown = Math.min(width, widest());
   return <motion.aside className="inspector-pane side-panel" aria-label={label} style={{ flexBasis: shown, width: shown }} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} transition={{ duration: 0.2, ease: easings.outExpo }}>
-    <div className="panel-resizer" data-dragging={dragging ? 'true' : undefined} role="separator" aria-orientation="vertical" aria-label={'Resize ' + label} tabIndex={0} aria-valuemin={panelWidths.min} aria-valuemax={widest()} aria-valuenow={shown}
+    <div className="panel-resizer" data-dragging={dragging ? 'true' : undefined} role="separator" aria-orientation="vertical" aria-label={(uiText("Resize") + " ") + label} tabIndex={0} aria-valuemin={panelWidths.min} aria-valuemax={widest()} aria-valuenow={shown}
       onPointerDown={drag} onDoubleClick={() => set(panelWidths.initial)}
       onKeyDown={event => { const step = event.key === 'ArrowLeft' ? panelWidths.step : event.key === 'ArrowRight' ? -panelWidths.step : 0; if (step) { event.preventDefault(); set(shown + step); } }} />
     <div className="side-panel-body">{children}</div>
@@ -113,8 +114,8 @@ export function ResizableNav({ label, children }: { label: string; children: Rea
         data-dragging={dragging ? 'true' : undefined}
         role="separator"
         aria-orientation="vertical"
-        aria-label={'Resize ' + label}
-        title="Drag to resize · Double-click to reset"
+        aria-label={uiText("Resize ") + label}
+        title={uiText("Drag to resize · Double-click to reset")}
         tabIndex={0}
         aria-valuemin={navWidths.min}
         aria-valuemax={widest()}

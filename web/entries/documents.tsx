@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/messages.js';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Prec, RangeSetBuilder, StateEffect, StateField, type EditorState, type Range } from '@codemirror/state';
@@ -60,8 +61,8 @@ class InlineStickyPinWidget extends WidgetType {
     btn.type = 'button';
     btn.dataset.stickyPin = 'true';
     btn.className = 'rho-cm-sticky-pin' + (this.isAgent ? ' agent' : ' human');
-    btn.title = this.preview || `Open sticky note (${this.label})`;
-    btn.setAttribute('aria-label', `Open sticky note on ${this.label}`);
+    btn.title = this.preview || uiText("Open sticky note ({0})", this.label);
+    btn.setAttribute('aria-label', uiText("Open sticky note on {0}", this.label));
     btn.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14a1 1 0 0 1 1 1v10l-5 5H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM15 15h5M15 15v5"/></svg>';
     btn.addEventListener('mousedown', e => { e.preventDefault(); e.stopPropagation(); });
     btn.addEventListener('click', e => {
@@ -402,7 +403,7 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
             >
               <span className="rho-locus-pill-avatar"><ProviderMark name={l.markName} size={11} /></span>
               <span>
-                {l.agentName} · {l.locus.action === 'edit' ? 'Editing' : 'Reading'}
+                {l.agentName} · {l.locus.action === 'edit' ? uiText("Editing") : uiText("Reading")}
                 {l.locus.lines ? ` L${l.locus.lines[0]}${l.locus.lines[1] !== l.locus.lines[0] ? `–${l.locus.lines[1]}` : ''}` : ''}
               </span>
             </button>
@@ -431,7 +432,7 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
           ...(path ? { path } : {}),
           lines: composingNote.lines,
         }}
-        anchorLabel={`${(path ?? 'File').split('/').at(-1)} · ${composingNote.lines[0] === composingNote.lines[1] ? `L${composingNote.lines[0]}` : `L${composingNote.lines[0]}–${composingNote.lines[1]}`}`}
+        anchorLabel={`${(path ?? uiText("File")).split('/').at(-1)} · ${composingNote.lines[0] === composingNote.lines[1] ? `L${composingNote.lines[0]}` : `L${composingNote.lines[0]}–${composingNote.lines[1]}`}`}
         spot={composingNote.spot}
         onCreated={(created, handoff) => {
           const spot = composingNote.spot;
@@ -458,8 +459,8 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
           provenance={projection && projection.state !== 'exact' ? {
             state: projection.state,
             summary: projection.state === 'relocated'
-              ? `Relocated from L${projection.originalLines[0]}–${projection.originalLines[1]} (v${projection.anchoredVersion})`
-              : `Anchored lines changed since v${projection.anchoredVersion}`,
+              ? uiText("Relocated from L{0}–{1} (v{2})", projection.originalLines[0], projection.originalLines[1], projection.anchoredVersion)
+              : uiText("Anchored lines changed since v{0}", projection.anchoredVersion),
           } : null}
           spot={entry.spot}
           pinnedOnScreen={entry.pinned}
@@ -479,11 +480,11 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
         type="button"
         data-sticky-pin="true"
         className="rho-view-notes-btn"
-        title="Stick a note on the selected lines (or current cursor line)"
+        title={uiText("Stick a note on the selected lines (or current cursor line)")}
         onClick={e => openNoteForSelection(e.currentTarget)}
       >
         <Icon name="sticky-plus" size={12} />
-        <span>Stick{selRange ? ` L${selRange.lines[0]}${selRange.lines[1] !== selRange.lines[0] ? `–${selRange.lines[1]}` : ''}` : ''}</span>
+        <span>{uiText("Stick")}{selRange ? ` L${selRange.lines[0]}${selRange.lines[1] !== selRange.lines[0] ? `–${selRange.lines[1]}` : ''}` : ''}</span>
       </button>,
       props.headerTarget,
       'doc-add-note-' + props.viewId,
@@ -507,13 +508,13 @@ export function Editor(props: UiViewProps & { Reader?: React.ComponentType<UiVie
         }
       }}
     />
-    {language && props.active && props.headerTarget && createPortal(<label title="Show how this script's values are made, read from its code"><input type="checkbox" checked={flowOpen} onChange={event => toggleFlow(event.target.checked)} />Data flow</label>, props.headerTarget, 'flow-' + props.viewId)}
+    {language && props.active && props.headerTarget && createPortal(<label title={uiText("Show how this script's values are made, read from its code")}><input type="checkbox" checked={flowOpen} onChange={event => toggleFlow(event.target.checked)} />{uiText("Data flow")}</label>, props.headerTarget, 'flow-' + props.viewId)}
     {runnable && props.active && props.headerTarget && createPortal(<button className="run-line" disabled={!editor}
-      title={`Run the selected lines, or the statement at the cursor, in the ${languageNames[language!]} session you share with the Agent (${mac ? '⌘' : 'Ctrl'}+Enter)`}
-      onMouseDown={event => event.preventDefault()} onClick={() => { if (editor) { runAt.current(editor); editor.focus(); } }}><Icon name="run" size={12} />Run</button>, props.headerTarget, 'run-' + props.viewId)}
+      title={uiText("Run the selected lines, or the statement at the cursor, in the {0} session you share with the Agent ({1}+Enter)", languageNames[language!], mac ? '⌘' : 'Ctrl')}
+      onMouseDown={event => event.preventDefault()} onClick={() => { if (editor) { runAt.current(editor); editor.focus(); } }}><Icon name="run" size={12} />{uiText("Run")}</button>, props.headerTarget, 'run-' + props.viewId)}
     {language ? <div className="script-flow"><div className={'script-flow-split' + (flowOpen ? ' open' : '')}>
       <div className="script-flow-editor">{body}</div>
-      {flowOpen && graph && <aside className="script-flow-side" aria-label="Data flow of this script">
+      {flowOpen && graph && <aside className="script-flow-side" aria-label={uiText("Data flow of this script")}>
         <ScriptFlowView graph={graph} language={language} selected={chosen} onSelect={setChosen} onGo={goTo} onPath={props.shell?.openPath} shell={props.shell} />
       </aside>}
     </div></div> : body}</>;
@@ -523,7 +524,7 @@ function Body({ form, params, view, present, reportHidden, Card }: FrameBodyProp
   const Reference = useMemo(() => ({ itemId }: { itemId: string }) => <Card itemId={itemId} form="inline" />, [Card]);
   if (!view) return null;
   const binding = view.view.bindings.document as { documentId?: string; version?: number; kind?: string } | undefined;
-  if (binding?.kind !== 'live-document' && typeof binding?.version === 'number') return form === 'inline' ? <span>Version {binding.version}</span> : <p className="rho-generic-summary">This view is pinned to version {binding.version}. Open it to read that version.</p>;
+  if (binding?.kind !== 'live-document' && typeof binding?.version === 'number') return form === 'inline' ? <span>{uiText("Version")} {binding.version}</span> : <p className="rho-generic-summary">{uiText("This view is pinned to version")} {binding.version}{uiText(". Open it to read that version.")}</p>;
   const doc = view.snapshot.documents.find(d => d.id === binding?.documentId);
   return <DocumentCardBody form={form} params={params} projectId={view.projectId} client={view.client} documentId={binding?.documentId} documentVersion={doc?.version} principalId={view.principalId}
     editable={editable(view)} maxUnconfirmedBytes={bufferBytes(view)} onParams={present} reportHidden={reportHidden} Reference={Reference} />;

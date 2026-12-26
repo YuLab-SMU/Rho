@@ -1,3 +1,6 @@
+import { getLanguage } from './i18n/index.js';
+import { viewTitle } from './i18n/view-title.js';
+import { uiText } from './i18n/messages.js';
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import type { BrowserClient, CompositionSummary, WorkspaceSnapshot } from '../src/browser.js';
 import { buildWorkGraph, consoleRun, type GraphEvent, type GraphTurn } from '../src/work-graph.js';
@@ -101,7 +104,7 @@ function buildReplayGroups(
     id: part.id,
     prompt: part.prompt,
     steps: part.chapters.map(c => {
-      const stepTitle = c.kind === 'answer' && c.title === 'Answered' ? 'Replied' : cleanCheckpointTitle(c.title);
+      const stepTitle = c.kind === 'answer' && c.title === 'Answered' ? uiText("Replied") : cleanCheckpointTitle(c.title);
       return {
         id: c.id,
         time: clock(c.start),
@@ -171,28 +174,28 @@ function SideTimeline({ steps, marks, spans, at, playing, speed, running, onAt, 
   }
   const head = at === null ? null : toY(at);
   const pauses = stretches.slice(1).map((s, i) => ({ y: offsets[i + 1] - gap, length: s.start - stretches[i].end, start: s.start }));
-  return <aside className="side-timeline" aria-label="Replay timeline">
-    <span className="side-tl-title" aria-hidden="true">{playing ? 'Playing' : at === null ? 'Replay' : 'Paused'}</span>
+  return <aside className="side-timeline" aria-label={uiText("Replay timeline")}>
+    <span className="side-tl-title" aria-hidden="true">{playing ? uiText("Playing") : at === null ? uiText("Replay") : uiText("Paused")}</span>
     <div className="side-tl-controls">
-      <button className="icon-button" aria-label={playing ? 'Pause' : at === null ? 'Play from the start' : 'Play from here'} onClick={onPlay}><Icon name={playing ? 'pause' : 'run'} size={15} /></button>
-      <button className="side-tl-speed" aria-label={'Speed ' + speed + '×'} onClick={onSpeed}>{speed}×</button>
+      <button className="icon-button" aria-label={playing ? uiText("Pause") : at === null ? uiText("Play from the start") : uiText("Play from here")} onClick={onPlay}><Icon name={playing ? 'pause' : 'run'} size={15} /></button>
+      <button className="side-tl-speed" aria-label={(uiText("Speed") + " ") + speed + '×'} onClick={onSpeed}>{speed}×</button>
       {/* Without room for the track, the moment is named and moved a step at a time. */}
       <span className="side-tl-step">
-        <button className="icon-button" aria-label="Earlier step" disabled={!events.length || (at !== null && at < (events[0]?.at ?? 0) + 1000)} onClick={() => { const t = earlier(); if (t !== undefined) onAt(t); }}><span className="flip"><Icon name="chevron" size={14} /></span></button>
-        <span className="side-tl-at" aria-live="polite">{at === null ? 'Now' : clock(at, true)}</span>
-        <button className="icon-button" aria-label="Later step" disabled={at === null} onClick={() => onAt(later())}><Icon name="chevron" size={14} /></button>
+        <button className="icon-button" aria-label={uiText("Earlier step")} disabled={!events.length || (at !== null && at < (events[0]?.at ?? 0) + 1000)} onClick={() => { const t = earlier(); if (t !== undefined) onAt(t); }}><span className="flip"><Icon name="chevron" size={14} /></span></button>
+        <span className="side-tl-at" aria-live="polite">{at === null ? uiText("Now") : clock(at, true)}</span>
+        <button className="icon-button" aria-label={uiText("Later step")} disabled={at === null} onClick={() => onAt(later())}><Icon name="chevron" size={14} /></button>
       </span>
     </div>
-    <div ref={track} className="side-tl-track" role="slider" tabIndex={0} aria-orientation="vertical" aria-label="Moment shown" aria-valuemin={events[0]?.at ?? 0} aria-valuemax={events.at(-1)?.at ?? 0} aria-valuenow={at ?? events.at(-1)?.at ?? 0} aria-valuetext={at === null ? 'Now' : clock(at, true)}
+    <div ref={track} className="side-tl-track" role="slider" tabIndex={0} aria-orientation="vertical" aria-label={uiText("Moment shown")} aria-valuemin={events[0]?.at ?? 0} aria-valuemax={events.at(-1)?.at ?? 0} aria-valuenow={at ?? events.at(-1)?.at ?? 0} aria-valuetext={at === null ? uiText("Now") : clock(at, true)}
       onPointerDown={scrub} onPointerMove={point} onPointerLeave={() => setHover(null)} onKeyDown={keys}>
       {/* One time per stretch: the first above the track, each later one in the pause before it. */}
       {stretches.map((s, i) => <span key={i} className="side-tl-stretch" style={{ top: offsets[i], height: size(i) }} aria-hidden="true">{i === 0 && <small>{clock(s.start)}</small>}</span>)}
-      {pauses.map((p, i) => <span key={i} className="side-tl-fold" style={{ top: p.y, height: gap }} title={'A pause of ' + span(p.length)} aria-hidden="true"><small>{clock(p.start)}</small></span>)}
+      {pauses.map((p, i) => <span key={i} className="side-tl-fold" style={{ top: p.y, height: gap }} title={(uiText("A pause of") + " ") + span(p.length)} aria-hidden="true"><small>{clock(p.start)}</small></span>)}
       {events.map(e => <i key={e.key} className={'side-tl-mark ' + e.kind + (e.failed ? ' failed' : '') + (at !== null && e.at > at ? ' later' : '')} style={{ top: toY(e.at) }} aria-hidden="true" />)}
       {head !== null && <span className="side-tl-head" style={{ top: head }} aria-hidden="true"><small>{clock(at!, true)}</small></span>}
       {hover && <span className="side-tl-hover" style={{ top: hover.y }}>{hover.event.label} · {clock(hover.event.at, true)}</span>}
     </div>
-    <button className={'side-tl-now' + (at === null ? ' on' : '')} disabled={at === null} onClick={() => onAt(null)}>{at === null && running ? <><span className="pulse-dot" aria-hidden="true" />Live</> : 'Now'}</button>
+    <button className={'side-tl-now' + (at === null ? ' on' : '')} disabled={at === null} onClick={() => onAt(null)}>{at === null && running ? <><span className="pulse-dot" aria-hidden="true" />{uiText("Live")}</> : uiText("Now")}</button>
   </aside>;
 }
 
@@ -282,7 +285,7 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
       // A run can end between two graph events, including parallel calls
       // that finish at different times. A receipt is a real playback stop.
       for (const run of whole.nodes) if (run.finishedAt != null && run.operation !== 'kernel.run') {
-        add('finish:' + run.id, run.finishedAt, (run.end ?? 'Result') + ' · ' + (run.tool || run.title));
+        add('finish:' + run.id, run.finishedAt, (run.end ?? uiText("Result")) + ' · ' + (run.tool || run.title));
       }
       for (const mark of marks) if (mark.end > mark.at && mark.outcome !== 'running')
         add('finish:' + mark.key, mark.end, mark.label);
@@ -420,8 +423,8 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
       if (!document || !editor) return null;
       return { id: viewId(file.path), kind: 'view', component: editor.id, version: editor.version, props, bindings: { document: { kind: 'live-document', documentId: document } } };
     };
-    const commands: LayoutNode | null = Number.isFinite(firstRun) ? { id: studioIds.console, kind: 'view', component: 'rho.console', version: '1', props: { title: 'Commands' }, bindings: {} } : null;
-    const session: LayoutNode | null = Number.isFinite(firstCellShown) ? { id: studioIds.session, kind: 'view', component: 'rho.notebook', version: '1', props: { title: 'Notebook' }, bindings: {} } : null;
+    const commands: LayoutNode | null = Number.isFinite(firstRun) ? { id: studioIds.console, kind: 'view', component: 'rho.console', version: '1', props: { title: uiText("Commands") }, bindings: {} } : null;
+    const session: LayoutNode | null = Number.isFinite(firstCellShown) ? { id: studioIds.session, kind: 'view', component: 'rho.notebook', version: '1', props: { title: uiText("Notebook") }, bindings: {} } : null;
     if (byTime) {
       if (!allRows.length) return null;
       // One logical group reuses the workspace's existing editor, undo and
@@ -501,7 +504,7 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
   }, [at, composition, studioAgents, snapshot.documents, snapshot.resources]);
   const coveredLive = live && working && presences.some(p => p.viewId === working && p.agentName === live.agent);
   const presence = live && working && views.has(working) && !coveredLive
-    ? { viewId: working, label: `${live.agent} · ${live.title}`, agentName: live.agent, markName: live.agent, verb: working === studioIds.console ? 'Running' : live.files.at(-1)?.verb ?? 'Working', live: live.latest?.outcome === 'requested' }
+    ? { viewId: working, label: `${live.agent} · ${live.title}`, agentName: live.agent, markName: live.agent, verb: working === studioIds.console ? uiText("Running") : live.files.at(-1)?.verb ?? uiText("Working"), live: live.latest?.outcome === 'requested' }
     : null;
 
   // Bringing the work's views back after the person closed them: all of them, laid out by role
@@ -513,7 +516,7 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
   async function writeStudio(next: LayoutTree, change: string) {
     setRestoring(change); setRestoreProblem('');
     try { await client.call('composition.apply', { projectId, compositionId, expectedVersion: saved?.version ?? 0, changeId: 'studio-' + change + '-' + crypto.randomUUID(), operations: [{ op: 'replace', rootId: next.rootId, nodes: next.nodes }] } as never); }
-    catch (error) { setRestoreProblem(error instanceof Error ? error.message : "Rho couldn't save this Studio layout — try again."); }
+    catch (error) { setRestoreProblem(error instanceof Error ? error.message : uiText("Rho couldn't save this Studio layout — try again.")); }
     finally { setRestoring(''); }
   }
   const reopen = (node: LayoutNode, into: string) => {
@@ -522,12 +525,12 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
   };
   const emptied = arrangeable && derived ? <div className="studio-empty">
     <span className="empty-symbol"><Icon name="layout" size={26} stroke={1.5} /></span>
-    <h2>Every view of this work is closed</h2>
-    <p>Its files, commands and versions are all kept. Lay them out again by what each is to the work, or choose a moment on the timeline to see the work as it was then.</p>
-    <button className="primary" disabled={!!restoring} onClick={() => void writeStudio(derived, 'relayout')}>{restoring ? 'Laying out…' : 'Lay out the work again'}</button>
+    <h2>{uiText("Every view of this work is closed")}</h2>
+    <p>{uiText("Its files, commands and versions are all kept. Lay them out again by what each is to the work, or choose a moment on the timeline to see the work as it was then.")}</p>
+    <button className="primary" disabled={!!restoring} onClick={() => void writeStudio(derived, 'relayout')}>{restoring ? uiText("Laying out…") : uiText("Lay out the work again")}</button>
   </div> : undefined;
-  const reopenMenu = arrangeable && closedViews.length ? (into: string) => <div className="page-add"><section className="page-add-kind" aria-label="Closed views of this work">
-    <h3>Closed views of this work</h3>
+  const reopenMenu = arrangeable && closedViews.length ? (into: string) => <div className="page-add"><section className="page-add-kind" aria-label={uiText("Closed views of this work")}>
+    <h3>{uiText("Closed views of this work")}</h3>
     {closedViews.map(n => <button key={n.id} onClick={() => reopen(n, into)}><Icon name={n.component === 'rho.console' ? 'prompt' : n.component === 'rho.notebook' ? 'code' : n.component === 'rho.media' ? 'image' : n.component === 'rho.table' ? 'table' : 'file'} size={15} stroke={1.7} /><span>{String((n.props as { title?: string } | undefined)?.title ?? n.id)}</span></button>)}
   </section></div> : undefined;
   const said = useMemo(() => fileDescriptions(notesMeaning(notesText)), [notesText]), described = useMemo(() => describedFiles(turns), [turns]);
@@ -562,11 +565,11 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
     openInStudio, newest, from, to,
     previewFile: file => <MaterialPreview key={file.path} client={client} snapshot={snapshot} file={file}
       documentId={docs[file.path]} resource={kept(file) ?? captured[captureKey(file)]} loading={opening(file)}/>,
-    previewPlot: plot => <Suspense fallback={<span>Reading the plot…</span>}>
+    previewPlot: plot => <Suspense fallback={<span>{uiText("Reading the plot…")}</span>}>
       <PlotPreview client={client} projectId={projectId} cellId={plot.cellId} plot={plot.plot} label={plot.label}/>
     </Suspense>,
     status: file => {
-      return opening(file) ? 'Opening…' : at === null ? "Rho couldn't open this file here — check Files." : 'Rho did not capture a snapshot at this point in replay.';
+      return opening(file) ? uiText("Opening…") : at === null ? uiText("Rho couldn't open this file here — check Files.") : uiText("Rho did not capture a snapshot at this point in replay.");
     },
   } : undefined;
   const stacks = useMemo(() => {
@@ -585,19 +588,19 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
   const unavailable = !byTime && requested && !views.has(chosen!) && !capturesPending && !docsPending;
   const outputIds = new Set(outputs.map(file => viewId(file.path)));
   const windowOptions = new Map<string, string>();
-  if (Number.isFinite(firstRun)) windowOptions.set(studioIds.console, 'Commands');
-  if (Number.isFinite(firstCellShown)) windowOptions.set(studioIds.session, 'Notebook');
+  if (Number.isFinite(firstRun)) windowOptions.set(studioIds.console, uiText("Commands"));
+  if (Number.isFinite(firstCellShown)) windowOptions.set(studioIds.session, uiText("Notebook"));
   for (const file of shown) {
     if ((capturable(file.path) || textual(file.path)) && !outputIds.has(viewId(file.path))) {
       windowOptions.set(viewId(file.path), file.path);
     }
   }
-  for (const view of saved?.views ?? []) if (!windowOptions.has(view.id) && !outputIds.has(view.id)) windowOptions.set(view.id, String(view.props.title ?? view.props.label ?? view.component));
+  for (const view of saved?.views ?? []) if (!windowOptions.has(view.id) && !outputIds.has(view.id)) windowOptions.set(view.id, viewTitle(view));
 
   const toolbarGroups: StudioWindowGroup[] = [];
   if (outputs.length) {
     toolbarGroups.push({
-      label: 'Outputs',
+      label: uiText("Outputs"),
       items: outputs.map(file => ({
         id: 'output:' + file.path,
         label: file.path,
@@ -608,7 +611,7 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
   if (!history && at === null) {
     if (windowOptions.size) {
       toolbarGroups.push({
-        label: 'This conversation',
+        label: uiText("This conversation"),
         items: [...windowOptions].map(([id, label]) => ({ id, label, open: () => openInStudio(id) })),
       });
     }
@@ -618,7 +621,7 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
           label: compositionName(page.compositionId, projectId),
           items: page.views.map(v => ({
             id: v.id,
-            label: String(v.props.title ?? v.props.label ?? v.component),
+            label: viewTitle(v),
             open: () => { pause(); onWorkspaceView(page.compositionId, v.id); },
           })),
         });
@@ -671,8 +674,8 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
   useRegisterStudioToolbar(toolbarState);
 
   const earlierControl = earlier ? <button className="text-button" disabled={expanded}
-    onClick={() => { pause(); time.reset(); expand(); }}>{expanded ? 'Loading earlier…' : 'Load earlier'}</button>
-    : omitted > 0 && <small>Earlier records unavailable</small>;
+    onClick={() => { pause(); time.reset(); expand(); }}>{expanded ? uiText("Loading earlier…") : uiText("Load earlier")}</button>
+    : omitted > 0 && <small>{uiText("Earlier records unavailable")}</small>;
 
   return <ProcessContext.Provider value={process}>
     <div className="process-studio" data-rho-view-state={loading || docsPending || capturesPending ? 'loading' : 'ready'}>
@@ -680,27 +683,27 @@ export function ProcessStudio({ client, snapshot, files, conversationId, initial
         {byTime && !history && <TimeControls time={time} earlier={earlierControl} />}
         {readCells && notebook.problem && <p className="inline-error" role="status">{notebook.problem}</p>}
         {readCells && notebook.omitted > 0 && [...cellIds].some(id => !notebook.cells.some(c => c.cellId === id)) &&
-          <p className="inline-error" role="status">Earlier code, files or plots may be missing. Only the latest {notebook.cells.length} Notebook cells were read.</p>}
-        {missing && !loading && <p role="status" className="inline-error">The requested file is no longer listed in this conversation. Choose another output or check Files.</p>}
-        {unavailable && <p role="status" className="inline-error">{requested.title} {at === null ? 'is unavailable in this layout. Check Files or reopen a closed view.' : 'has no available view at this point in the replay.'}</p>}
+          <p className="inline-error" role="status">{uiText("Earlier code, files or plots may be missing. Only the latest")} {notebook.cells.length} {uiText("Notebook cells were read.")}</p>}
+        {missing && !loading && <p role="status" className="inline-error">{uiText("The requested file is no longer listed in this conversation. Choose another output or check Files.")}</p>}
+        {unavailable && <p role="status" className="inline-error">{requested.title} {at === null ? uiText("is unavailable in this layout. Check Files or reopen a closed view.") : uiText("has no available view at this point in the replay.")}</p>}
         {problem && <p className="inline-error" role="alert">{problem}</p>}
         {restoreProblem && <p className="inline-error" role="alert">{restoreProblem}</p>}
         {arrivalFile && <div className="studio-arrival-pill" role="status">
           <span className="studio-arrival-dot" aria-hidden="true" />
-          <span className="studio-arrival-text">New output: <strong>{arrivalFile.title}</strong></span>
-          <button type="button" className="studio-arrival-btn" onClick={() => { setDismissedArrival(working ?? null); pick(viewId(arrivalFile.path)); }}>Show</button>
-          {arrangeable && tree && openView && <button type="button" className="studio-arrival-btn" onClick={splitArrivalBeside}>Split beside</button>}
-          <button type="button" className="icon-button" aria-label="Dismiss" onClick={() => setDismissedArrival(working ?? null)}><Icon name="close" size={12} /></button>
+          <span className="studio-arrival-text">{uiText("New output:")} <strong>{arrivalFile.title}</strong></span>
+          <button type="button" className="studio-arrival-btn" onClick={() => { setDismissedArrival(working ?? null); pick(viewId(arrivalFile.path)); }}>{uiText("Show")}</button>
+          {arrangeable && tree && openView && <button type="button" className="studio-arrival-btn" onClick={splitArrivalBeside}>{uiText("Split beside")}</button>}
+          <button type="button" className="icon-button" aria-label={getLanguage().t.dismiss} onClick={() => setDismissedArrival(working ?? null)}><Icon name="close" size={12} /></button>
         </div>}
         {replay ? <StudioReplay client={client} projectId={projectId} at={at} nextMoment={nextMoment} parts={replay}
-          problem={eventsProblem || notebook.problem || (notebook.omitted || incomplete ? 'Some Notebook records are unavailable.' : '')}
+          problem={eventsProblem || notebook.problem || (notebook.omitted || incomplete ? uiText("Some Notebook records are unavailable.") : '')}
           pause={pause} pick={pick} jump={jump} close={() => { setChosen(null); setJump(undefined); }} />
         : composition ? <Workspace key={projectId + compositionId} {...workspace} composition={composition} snapshot={snapshot} client={client} openView={openView} presence={presence} presences={presences} arrange={at === null && !byTime} following={following || at !== null} empty={emptied} addView={reopenMenu} />
-          : visibleMessages.length ? <div className="studio-flow" key={String(newest)} role="region" aria-label="Conversation progress">
+          : visibleMessages.length ? <div className="studio-flow" key={String(newest)} role="region" aria-label={uiText("Conversation progress")}>
             {(newest ? [...visibleMessages].reverse() : visibleMessages).map(message => <FlowMessage key={message.key} message={message} working={workingNow && message === messages.at(-1)} />)}
           </div> : <div className="studio-empty"><span className="empty-symbol">{running ? <span className="pulse-dot large" aria-hidden="true" /> : <Icon name="layout" size={26} stroke={1.5} />}</span>
-            <h2>{problem ? "Rho couldn't load this conversation's work" : loading ? 'Reading the conversation…' : running ? (summary?.agent ?? 'The Agent') + ' is starting' : 'Nothing recorded yet'}</h2>
-            <p>{problem ? 'Earlier records stay on disk; Rho will retry.' : running ? 'Files, commands, and outputs appear here as the Agent works.' : 'This conversation has not read or modified any project files.'}</p></div>}
+            <h2>{problem ? uiText("Rho couldn't load this conversation's work") : loading ? uiText("Reading the conversation…") : running ? (summary?.agent ?? uiText("The Agent")) + (" " + uiText("is starting")) : uiText("Nothing recorded yet")}</h2>
+            <p>{problem ? uiText("Earlier records stay on disk; Rho will retry.") : running ? uiText("Files, commands, and outputs appear here as the Agent works.") : uiText("This conversation has not read or modified any project files.")}</p></div>}
       </div>
       {showTimeline && moments.length > 0 && <SideTimeline steps={events} marks={marks} spans={[...whole.turns, ...marks.map(m => ({ start: m.at, end: m.end }))]} at={at} playing={playing} speed={speed} running={running}
         onAt={next => { onPlaying(false); onAt(next); }} onPlay={() => onPlaying(!playing)} onSpeed={() => onSpeed(speed === 4 ? 1 : speed * 2)} />}

@@ -1,3 +1,5 @@
+import { getLanguage } from './i18n/index.js';
+import { uiText } from './i18n/messages.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { GraphNode, FileKind } from '../src/work-graph.js';
 import { useState, useEffect, type ReactNode, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
@@ -30,9 +32,9 @@ function CardPreview({ client, snapshot, node, shown }: { client: BrowserClient;
 export function GraphHead({ counts, modes, omitted = 0, reading, children }: { modes?: ReactNode; counts: { lines: number; talks: number; asks: number; steps: number; claims: number; stale?: number; typed: number } | null; omitted?: number; reading?: { read: number; of: number } | null; children?: ReactNode }) {
   return <header className="graph-head">
     <div className="graph-heading">
-      <h1 id="graph-title" className={modes ? 'visually-hidden' : undefined}>Graph</h1>{modes}
-      <p>{counts ? [plural(counts.lines, 'line'), counts.talks > 0 ? plural(counts.talks, 'conversation') : '', plural(counts.steps, 'step'), counts.claims > 0 ? plural(counts.claims, 'claim') : ''].filter(Boolean).join(' · ') : 'Work graph across lines, files and claims'}
-        {reading ? ` · Reading ${reading.read + 1}/${reading.of}…` : ''}{omitted > 0 ? ` · ${omitted} omitted` : ''}</p>
+      <h1 id="graph-title" className={modes ? 'visually-hidden' : undefined}>{uiText("Graph")}</h1>{modes}
+      <p>{counts ? [plural(counts.lines, 'line'), counts.talks > 0 ? plural(counts.talks, 'conversation') : '', plural(counts.steps, 'step'), counts.claims > 0 ? plural(counts.claims, 'claim') : ''].filter(Boolean).join(' · ') : uiText("Work graph across lines, files and claims")}
+        {reading ? (" " + uiText("· Reading {0}/{1}…", reading.read + 1, reading.of)) : ''}{omitted > 0 ? (" " + uiText("· {0} omitted", omitted)) : ''}</p>
     </div>
     {children && <div className="graph-tools">{children}</div>}
   </header>;
@@ -40,7 +42,7 @@ export function GraphHead({ counts, modes, omitted = 0, reading, children }: { m
 
 export const place = (item: Item): CSSProperties => ({ left: item.x, top: item.y, width: item.width, height: item.height });
 interface CardProps { item: Item; selected: boolean; dimmed: boolean; later: boolean; onSelect: () => void; onHover?: (on: boolean) => void }
-const Flag = ({ text, waiting }: { text: string; waiting: boolean }) => <span className={'graph-flag' + (waiting ? ' waiting' : '')}><span className="pulse-dot" aria-hidden="true" />{waiting ? 'Needs your choice' : text}</span>;
+const Flag = ({ text, waiting }: { text: string; waiting: boolean }) => <span className={'graph-flag' + (waiting ? ' waiting' : '')}><span className="pulse-dot" aria-hidden="true" />{waiting ? uiText("Needs your choice") : text}</span>;
 // What a line of work comes to, in the few words its card and its frame both carry.
 export function lineFacts(layers: WorkLayers, node: WorkNode) {
   const claims = layers.claims.filter(c => c.line === node.id), findings = claims.filter(c => c.kind === 'finding').length, choices = claims.length - findings;
@@ -79,10 +81,10 @@ export function LineCard({ item, node, layers, figure, client, snapshot, near, s
     onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
     {hasIn && <span className="lg-port in" aria-hidden="true" />}
     {hasOut && <span className="lg-port out" aria-hidden="true" />}
-    <button className="lg-main" aria-pressed={selected} aria-label={`${node.quiet ? 'Conversation' : 'Line of work'}: ${name}. ${compactMeta.join(', ')}`} onClick={onSelect} onDoubleClick={onToggle}>
+    <button className="lg-main" aria-pressed={selected} aria-label={`${node.quiet ? uiText("Conversation") : uiText("Line of work")}: ${name}. ${compactMeta.join(', ')}`} onClick={onSelect} onDoubleClick={onToggle}>
       <span className="lg-line-eyebrow">
         {brand ? <BrandMark brand={brand} size={12} /> : <Icon name={node.terminal ? 'monitor' : 'workflow'} size={12} />}
-        <span>{node.terminal ? 'Terminal' : node.quiet ? 'Conversation' : 'Line of work'}</span>
+        <span>{node.terminal ? getLanguage().t.terminal : node.quiet ? uiText("Conversation") : uiText("Line of work")}</span>
         {node.steps > 0 && <small>{plural(node.steps, 'step')}</small>}
       </span>
       <span className="lg-line-head"><strong className="graph-node-title" title={name}>{name}</strong></span>
@@ -95,8 +97,8 @@ export function LineCard({ item, node, layers, figure, client, snapshot, near, s
         </span>
       )}
       <span className="lg-line-meta">{compactMeta.map(f => <span key={f} className={/failed/.test(f) ? 'bad' : ''}>{f}</span>)}</span>
-      {staleCount > 0 && <span className="lg-stale-strip"><Icon name="info" size={11} stroke={2} />{plural(staleCount, 'stale claim')} · file updated</span>}
-      {flag && <span className={'lg-live' + (waiting ? ' waiting' : '')}><span className="pulse-dot" aria-hidden="true" />{waiting ? 'Needs your choice' : flag}</span>}
+      {staleCount > 0 && <span className="lg-stale-strip"><Icon name="info" size={11} stroke={2} />{plural(staleCount, 'stale claim')} {uiText("· file updated")}</span>}
+      {flag && <span className={'lg-live' + (waiting ? ' waiting' : '')}><span className="pulse-dot" aria-hidden="true" />{waiting ? uiText("Needs your choice") : flag}</span>}
       {figure && <CardPreview client={client} snapshot={snapshot} node={figure} shown={near && !later} />}
       {replay && <span className={'lg-replay-ticker' + (replay.isFailed ? ' bad' : '')}>
         <span className="lg-replay-row">
@@ -107,7 +109,7 @@ export function LineCard({ item, node, layers, figure, client, snapshot, near, s
         <span className="lg-replay-bar"><i style={{ width: replayPct + '%' }} /></span>
       </span>}
     </button>
-    <button className="lg-toggle" aria-expanded={false} aria-label={'Open ' + name} title="Expand line on canvas" onClick={onToggle}><Icon name="chevron" size={14} /></button>
+    <button className="lg-toggle" aria-expanded={false} aria-label={(uiText("Open") + " ") + name} title={uiText("Expand line on canvas")} onClick={onToggle}><Icon name="chevron" size={14} /></button>
   </div>;
 }
 
@@ -119,8 +121,8 @@ export function Frame({ item, viewport, node, layers, hasIn, hasOut, replayActiv
     {hasIn && <span className="lg-port in" aria-hidden="true" />}
     {hasOut && <span className="lg-port out" aria-hidden="true" />}
     <div className="lg-frame-head" style={header} data-compact={header && header.width < 840 || undefined}>
-      <button className="lg-toggle open" aria-expanded aria-label={'Close ' + lineName(node)} title="Collapse line" onClick={onToggle}><Icon name="chevron" size={14} /></button>
-      <button className="lg-main" aria-pressed={selected} aria-label={`Line of work: ${lineName(node)}`} onClick={onSelect} onDoubleClick={onToggle}>
+      <button className="lg-toggle open" aria-expanded aria-label={(uiText("Close") + " ") + lineName(node)} title={uiText("Collapse line")} onClick={onToggle}><Icon name="chevron" size={14} /></button>
+      <button className="lg-main" aria-pressed={selected} aria-label={uiText("Line of work: {0}", lineName(node))} onClick={onSelect} onDoubleClick={onToggle}>
         <strong title={lineName(node)}>{lineName(node)}</strong><span className="lg-facts">{lineFacts(layers, node).map(f => <span key={f} className={/failed|stale/.test(f) ? 'bad' : ''}>{f}</span>)}</span>
       </button>
     </div>
@@ -138,7 +140,7 @@ export function WorkRow({ item, node, selected, dimmed, later, current, flag, wa
   const cleanTitle = node.level === 'activity' && node.said
     ? plainText(node.said)
     : repeatOfParent
-      ? (parentTitle === 'Answered' ? 'Final reply' : 'Progress update')
+      ? (parentTitle === 'Answered' ? uiText("Final reply") : uiText("Progress update"))
       : node.level === 'step' && node.action === 'say'
         ? plainText(node.title)
         : node.title;
@@ -153,8 +155,8 @@ export function WorkRow({ item, node, selected, dimmed, later, current, flag, wa
     data-selected={selected || undefined} data-dimmed={dimmed || undefined} data-later={later || undefined} data-current={current || undefined} data-bad={bad || undefined} data-live={flag ? '' : undefined}
     onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
     {flag && <Flag text={flag} waiting={waiting} />}
-    {can && <button className={'lg-toggle' + (item.open ? ' open' : '')} aria-expanded={!!item.open} aria-label={(item.open ? 'Close ' : 'Open ') + node.title} title={item.open ? 'Close' : node.level === 'talk' ? 'Show its messages' : node.level === 'ask' ? 'Show its activities' : 'Show its steps'} onClick={onToggle}><Icon name="chevron" size={13} /></button>}
-    <button className="lg-main" aria-pressed={selected} aria-label={`${node.person ? 'Notebook work' : levelLabel[node.level]}: ${cleanTitle}. ${meta}`} onClick={onSelect} onDoubleClick={can ? onToggle : undefined}>
+    {can && <button className={'lg-toggle' + (item.open ? ' open' : '')} aria-expanded={!!item.open} aria-label={(item.open ? (uiText("Close") + " ") : (uiText("Open") + " ")) + node.title} title={item.open ? uiText("Close") : node.level === 'talk' ? uiText("Show its messages") : node.level === 'ask' ? uiText("Show its activities") : uiText("Show its steps")} onClick={onToggle}><Icon name="chevron" size={13} /></button>}
+    <button className="lg-main" aria-pressed={selected} aria-label={`${node.person ? uiText("Notebook work") : levelLabel[node.level]}: ${cleanTitle}. ${meta}`} onClick={onSelect} onDoubleClick={can ? onToggle : undefined}>
       <span className="graph-node-icon"><Icon name={workIcon(node)} size={node.level === 'step' ? 12 : 14} stroke={1.8} /></span>
       <span className="lg-text"><strong className="lg-title" title={fullTip}>{cleanTitle}</strong>
         {node.level === 'activity' && node.said && <span className="lg-note">{clock(node.start, true)} · {node.title}</span>}
@@ -166,7 +168,7 @@ export function WorkRow({ item, node, selected, dimmed, later, current, flag, wa
 
 export function FileCard({ item, artifact, category, holds, from, client, snapshot, near, selected, dimmed, later, replayHit, onSelect, onHover }: CardProps & { artifact?: GraphNode; category: FileKind; holds?: Holds; from?: string; client: BrowserClient; snapshot: WorkspaceSnapshot; near: boolean; replayHit?: boolean }) {
   const name = item.ref.split('/').at(-1)!, folder = item.ref.includes('/') ? item.ref.split('/').slice(0, -1).join('/') : '';
-  const note = item.unrecorded ? 'No recorded step of this line touched it' : from ? 'From ' + from : item.existing ? 'Was here before; changed' : holds?.text ?? folder;
+  const note = item.unrecorded ? uiText("No recorded step of this line touched it") : from ? (uiText("From") + " ") + from : item.existing ? uiText("Was here before; changed") : holds?.text ?? folder;
   const verCount = artifact?.versions?.length ?? 0;
   return <button className={'graph-node lg-file tone-' + (category ?? 'other') + (item.figure ? ' figure' : '') + (replayHit ? ' replay-hit' : '')} data-node={item.id} data-kind="file" style={place(item)} aria-pressed={selected} aria-label={`${fileLabel(category)}: ${item.ref}. ${note}`}
     data-dimmed={dimmed || undefined} data-later={later || undefined} data-missing={item.unrecorded || (artifact && !artifact.exists) || undefined} onClick={onSelect}
@@ -186,9 +188,9 @@ export function FileCard({ item, artifact, category, holds, from, client, snapsh
 export function ClaimCard({ item, claim, selected, dimmed, later, onSelect, onHover }: CardProps & { claim: Claim }) {
   const staleFile = claim.trace?.files.find(f => f.later);
   const staleBy = staleFile?.changedByStep;
-  const stale = staleBy ? 'Stale · changed by ' + staleBy.title : staleFile?.later === 'unverified' ? 'Evidence unavailable · verify source' : staleFile?.later === 'kept' ? 'Stale · newer file version kept' : staleFile?.later === 'written' ? 'Stale · file changed since' : '';
+  const stale = staleBy ? (uiText("Stale · changed by") + " ") + staleBy.title : staleFile?.later === 'unverified' ? uiText("Evidence unavailable · verify source") : staleFile?.later === 'kept' ? uiText("Stale · newer file version kept") : staleFile?.later === 'written' ? uiText("Stale · file changed since") : '';
   const note = stale || grounds[claim.ground];
-  return <button className={'graph-node lg-claim kind-' + claim.kind + (stale ? ' stale' : '') + (note ? ' has-note' : '')} data-node={item.id} data-kind={claim.kind} style={place(item)} aria-pressed={selected} aria-label={`${claim.kind === 'finding' ? 'Finding' : 'Choice'}: ${claim.text}${note ? '. ' + note : ''}`}
+  return <button className={'graph-node lg-claim kind-' + claim.kind + (stale ? ' stale' : '') + (note ? ' has-note' : '')} data-node={item.id} data-kind={claim.kind} style={place(item)} aria-pressed={selected} aria-label={`${claim.kind === 'finding' ? uiText("Finding") : uiText("Choice")}: ${claim.text}${note ? '. ' + note : ''}`}
     data-dimmed={dimmed || undefined} data-later={later || undefined} data-ground={claim.ground} onClick={onSelect}
     onPointerEnter={() => onHover?.(true)} onPointerLeave={() => onHover?.(false)}>
     <span className="graph-node-icon"><Icon name={stale ? 'info' : claim.kind === 'finding' ? 'check' : 'updown'} size={13} stroke={1.9} /></span>

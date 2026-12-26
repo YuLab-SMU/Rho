@@ -1,3 +1,4 @@
+import { pluralSuffix, uiText } from './i18n/messages.js';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type {
@@ -28,24 +29,24 @@ function shortPath(full: string | undefined): string {
 }
 
 function roleLabel(entry: BrowserProcessEntry): string {
-  if (entry.role === 'rho-service') return 'Rho service';
+  if (entry.role === 'rho-service') return uiText("Rho service");
   if (entry.role === 'kernel-supervisor') {
-    return entry.language === 'r' ? 'R kernel' : entry.language === 'python' ? 'Python kernel' : 'Notebook kernel';
+    return entry.language === 'r' ? uiText("R kernel") : entry.language === 'python' ? uiText("Python kernel") : uiText("Notebook kernel");
   }
   if (entry.role === 'kernel-runner') {
     const orphan = entry.health === 'orphaned';
-    if (entry.language === 'r') return orphan ? 'Orphan R runner' : 'R kernel';
-    if (entry.language === 'python') return orphan ? 'Orphan Python runner' : 'Python kernel';
-    return orphan ? 'Orphan kernel runner' : 'Kernel runner';
+    if (entry.language === 'r') return orphan ? uiText("Orphan R runner") : uiText("R kernel");
+    if (entry.language === 'python') return orphan ? uiText("Orphan Python runner") : uiText("Python kernel");
+    return orphan ? uiText("Orphan kernel runner") : uiText("Kernel runner");
   }
-  return 'Core host';
+  return uiText("Core host");
 }
 
 function healthLabel(health: BrowserProcessHealth): string {
-  if (health === 'healthy') return 'Healthy';
-  if (health === 'stale-build') return 'Older build';
-  if (health === 'detached') return 'Detached';
-  return 'Orphaned';
+  if (health === 'healthy') return uiText("Healthy");
+  if (health === 'stale-build') return uiText("Older build");
+  if (health === 'detached') return uiText("Detached");
+  return uiText("Orphaned");
 }
 
 export function ProcessesPage({
@@ -83,8 +84,8 @@ export function ProcessesPage({
       onReportRef.current?.(next);
     } catch (error) {
       if (!mounted.current) return;
-      const message = error instanceof Error ? error.message : 'Could not inspect local Rho processes.';
-      setStatus({ kind: 'error', title: 'Could not read processes', detail: message });
+      const message = error instanceof Error ? error.message : uiText("Could not inspect local Rho processes.");
+      setStatus({ kind: 'error', title: uiText("Could not read processes"), detail: message });
     } finally {
       if (mounted.current && !quiet) setLoading(false);
     }
@@ -119,19 +120,19 @@ export function ProcessesPage({
       if (res.stopped || act?.result === 'stopped') {
         setStatus({
           kind: 'ok',
-          title: `Stopped ${roleLabel(entry)} (PID ${entry.pid})`,
-          detail: act?.method ? `Stopped cleanly via ${act.method} and removed stale lease/socket files.` : undefined,
+          title: uiText("Stopped {0} (PID {1})", roleLabel(entry), entry.pid),
+          detail: act?.method ? uiText("Stopped cleanly via {0} and removed stale lease/socket files.", act.method) : undefined,
         });
       } else {
         setStatus({
           kind: 'error',
-          title: `Could not stop PID ${entry.pid}`,
-          detail: act?.detail ?? 'The process did not exit.',
+          title: uiText("Could not stop PID {0}", entry.pid),
+          detail: act?.detail ?? uiText("The process did not exit."),
         });
       }
     } catch (error) {
       if (!mounted.current) return;
-      setStatus({ kind: 'error', title: `Could not stop PID ${entry.pid}`, detail: error instanceof Error ? error.message : String(error) });
+      setStatus({ kind: 'error', title: uiText("Could not stop PID {0}", entry.pid), detail: error instanceof Error ? error.message : String(error) });
     } finally {
       if (mounted.current) setBusyKey(null);
     }
@@ -149,12 +150,12 @@ export function ProcessesPage({
       const failed = res.applied.filter(a => a.result === 'failed').length;
       setStatus({
         kind: failed ? 'error' : 'ok',
-        title: done ? `Cleaned up ${done} item${done === 1 ? '' : 's'}` : 'Nothing needed cleanup',
-        detail: failed ? `${failed} item(s) could not be removed.` : 'Active services and normal detached sessions were left untouched.',
+        title: done ? uiText("Cleaned up {0} item{1}", done, pluralSuffix(done)) : uiText("Nothing needed cleanup"),
+        detail: failed ? uiText("{0} item(s) could not be removed.", failed) : uiText("Active services and normal detached sessions were left untouched."),
       });
     } catch (error) {
       if (!mounted.current) return;
-      setStatus({ kind: 'error', title: 'Cleanup failed', detail: error instanceof Error ? error.message : String(error) });
+      setStatus({ kind: 'error', title: uiText("Cleanup failed"), detail: error instanceof Error ? error.message : String(error) });
     } finally {
       if (mounted.current) setBusyKey(null);
     }
@@ -165,8 +166,8 @@ export function ProcessesPage({
     setBusyKey('restart');
     setStatus({
       kind: 'info',
-      title: 'Restarting Rho service…',
-      detail: 'Active supervised R/Python sessions stay alive. Waiting for the new process to answer on this address.',
+      title: uiText("Restarting Rho service…"),
+      detail: uiText("Active supervised R/Python sessions stay alive. Waiting for the new process to answer on this address."),
     });
     try {
       const reply = await client.restartService({ ifStale });
@@ -174,8 +175,8 @@ export function ProcessesPage({
       if (!reply.restarting) {
         setStatus({
           kind: 'ok',
-          title: 'Already running the current build',
-          detail: reply.buildId ? `Build ${reply.buildId} (PID ${reply.previousPid}).` : undefined,
+          title: uiText("Already running the current build"),
+          detail: reply.buildId ? uiText("Build {0} (PID {1}).", reply.buildId, reply.previousPid) : undefined,
         });
         await refresh(true);
         return;
@@ -203,19 +204,19 @@ export function ProcessesPage({
         const currentSvc = reloaded.processes.find(p => p.pid === reloaded.currentPid);
         setStatus({
           kind: 'ok',
-          title: `Reloaded Rho (PID ${reloaded.currentPid})`,
-          detail: currentSvc?.currentBuildId ? `Now serving build ${currentSvc.currentBuildId}.` : 'Connected to the restarted service.',
+          title: uiText("Reloaded Rho (PID {0})", reloaded.currentPid),
+          detail: currentSvc?.currentBuildId ? uiText("Now serving build {0}.", currentSvc.currentBuildId) : uiText("Connected to the restarted service."),
         });
       } else {
         setStatus({
           kind: 'error',
-          title: 'Service restart is still in progress',
-          detail: 'Refresh in a moment or check `rho ps` in your terminal.',
+          title: uiText("Service restart is still in progress"),
+          detail: uiText("Refresh in a moment or check `rho ps` in your terminal."),
         });
       }
     } catch (error) {
       if (!mounted.current) return;
-      setStatus({ kind: 'error', title: 'Could not restart Rho', detail: error instanceof Error ? error.message : String(error) });
+      setStatus({ kind: 'error', title: uiText("Could not restart Rho"), detail: error instanceof Error ? error.message : String(error) });
     } finally {
       if (mounted.current) setBusyKey(null);
     }
@@ -229,29 +230,29 @@ export function ProcessesPage({
     <header className="page-heading">
       <div>
         {back && <button className="text-button" onClick={back.run} style={{ marginBottom: 8 }}><Icon name="back" size={14} />{back.label}</button>}
-        <h1 id="processes-title">Processes</h1>
-        <p>Local Rho services, supervised R/Python kernels, and Core hosts on this machine. Reading here never starts a session or Host.</p>
+        <h1 id="processes-title">{uiText("Processes")}</h1>
+        <p>{uiText("Local Rho services, supervised R/Python kernels, and Core hosts on this machine. Reading here never starts a session or Host.")}</p>
       </div>
       <div className="processes-header-actions">
-        <ActionButton loading={loading} loadingLabel="Reading processes…" disabled={!!busyKey} onClick={() => void refresh()}>
+        <ActionButton loading={loading} loadingLabel={uiText("Reading processes…")} disabled={!!busyKey} onClick={() => void refresh()}>
           <Icon name="refresh" size={14} />
-          <span>Refresh</span>
+          <span>{uiText("Refresh")}</span>
         </ActionButton>
         {cleanableCount > 0 && <HoldButton
           className="danger"
           durationMs={650}
-          holdHint="Keep holding…"
+          holdHint={uiText("Keep holding…")}
           loading={busyKey === 'prune-all'}
-          loadingLabel="Cleaning orphaned items…"
+          loadingLabel={uiText("Cleaning orphaned items…")}
           disabled={!!busyKey}
           onConfirm={() => void pruneAllOrphans()}
         >
           <Icon name="trash" size={14} />
-          <span>Hold to clean up (<RollingNumber value={cleanableCount} />)</span>
+          <span>{uiText("Hold to clean up (")}<RollingNumber value={cleanableCount} />)</span>
         </HoldButton>}
-        {currentIsStale && <ActionButton className="primary" loading={busyKey === 'restart'} loadingLabel="Restarting…" disabled={!!busyKey} onClick={() => setConfirmRestart(true)}>
+        {currentIsStale && <ActionButton className="primary" loading={busyKey === 'restart'} loadingLabel={uiText("Restarting…")} disabled={!!busyKey} onClick={() => setConfirmRestart(true)}>
           <Icon name="refresh" size={14} />
-          <span>Restart to update</span>
+          <span>{uiText("Restart to update")}</span>
         </ActionButton>}
       </div>
     </header>
@@ -271,26 +272,26 @@ export function ProcessesPage({
           <strong>{status.title}</strong>
           {status.detail && <p>{status.detail}</p>}
         </div>
-        <button className="small-button" onClick={() => setStatus(null)}>Dismiss</button>
+        <button className="small-button" onClick={() => setStatus(null)}>{uiText("Dismiss")}</button>
       </motion.div>}
     </AnimatePresence>
 
     {currentIsStale && !status && <div className="process-banner" role="status">
       <Icon name="info" size={17} />
       <div className="process-banner-body">
-        <strong>This Rho service is serving an older build</strong>
-        <p>Running PID {currentService?.pid} ({currentService?.buildId ?? 'pre-stamp'}) while disk holds {currentService?.currentBuildId}. Restarting keeps supervised R/Python sessions alive and reconnects on the same port.</p>
+        <strong>{uiText("This Rho service is serving an older build")}</strong>
+        <p>{uiText("Running PID")} {currentService?.pid} ({currentService?.buildId ?? 'pre-stamp'}{uiText(") while disk holds")} {currentService?.currentBuildId}{uiText(". Restarting keeps supervised R/Python sessions alive and reconnects on the same port.")}</p>
       </div>
-      <ActionButton className="primary small-button" loading={busyKey === 'restart'} loadingLabel="Restarting…" disabled={!!busyKey} onClick={() => setConfirmRestart(true)}>Restart Rho</ActionButton>
+      <ActionButton className="primary small-button" loading={busyKey === 'restart'} loadingLabel={uiText("Restarting…")} disabled={!!busyKey} onClick={() => setConfirmRestart(true)}>{uiText("Restart Rho")}</ActionButton>
     </div>}
 
     {report && <>
-      <div className="processes-summary" role="region" aria-label="Process summary">
+      <div className="processes-summary" role="region" aria-label={uiText("Process summary")}>
         {([
-          { key: 'total', label: 'Live processes', value: report.summary.total, tone: '' },
-          { key: 'stale', label: 'Older build', value: report.summary.staleBuild, tone: report.summary.staleBuild ? ' warn' : '' },
-          { key: 'detached', label: 'Detached kernels', value: report.summary.detached, tone: '' },
-          { key: 'cleanable', label: 'Orphaned / stale', value: cleanableCount, tone: cleanableCount ? ' alert' : '' },
+          { key: 'total', label: uiText("Live processes"), value: report.summary.total, tone: '' },
+          { key: 'stale', label: uiText("Older build"), value: report.summary.staleBuild, tone: report.summary.staleBuild ? ' warn' : '' },
+          { key: 'detached', label: uiText("Detached kernels"), value: report.summary.detached, tone: '' },
+          { key: 'cleanable', label: uiText("Orphaned / stale"), value: cleanableCount, tone: cleanableCount ? ' alert' : '' },
         ] as const).map((stat, idx) => (
           <motion.div
             key={stat.key}
@@ -307,13 +308,13 @@ export function ProcessesPage({
 
       <section className="process-section" aria-labelledby="live-processes-heading">
         <div className="process-section-head">
-          <h2 id="live-processes-heading">Running processes</h2>
+          <h2 id="live-processes-heading">{uiText("Running processes")}</h2>
           <span className="process-section-meta">
-            {report.osScanAvailable ? 'Verified against OS process table' : 'Registry & lease view'}
+            {report.osScanAvailable ? uiText("Verified against OS process table") : uiText("Registry & lease view")}
           </span>
         </div>
         <div className="process-list">
-          {!report.processes.length ? <div className="process-empty">No live Rho processes found.</div>
+          {!report.processes.length ? <div className="process-empty">{uiText("No live Rho processes found.")}</div>
             : <AnimatePresence mode="popLayout" initial={false}>{report.processes.map((entry, idx) => {
               const isCurrent = entry.pid === report.currentPid;
               const target = entry.role === 'rho-service' ? (entry.stateDir ?? entry.url) : (entry.projectRoot ?? entry.stateDir);
@@ -333,28 +334,28 @@ export function ProcessesPage({
                   <div className="process-row-title">
                     <strong>{roleLabel(entry)}</strong>
                     <span className={'process-badge ' + entry.health}>{healthLabel(entry.health)}</span>
-                    {isCurrent && <span className="process-badge current">This service</span>}
-                    {entry.ephemeral && <span className="process-badge current">Temporary</span>}
+                    {isCurrent && <span className="process-badge current">{uiText("This service")}</span>}
+                    {entry.ephemeral && <span className="process-badge current">{uiText("Temporary")}</span>}
                   </div>
                   <div className="process-meta-line">
-                    <span className="process-mono">PID {entry.pid}{entry.childPid ? ` → child ${entry.childPid}` : ''}</span>
-                    <span>Up {formatUptime(entry.uptimeMs)}</span>
+                    <span className="process-mono">PID {entry.pid}{entry.childPid ? (" " + uiText("→ child {0}", entry.childPid)) : ''}</span>
+                    <span>{uiText("Up")} {formatUptime(entry.uptimeMs)}</span>
                     {entry.url && <span className="process-mono">{entry.url}</span>}
-                    {entry.buildId && <span className="process-mono">build {entry.buildId}</span>}
+                    {entry.buildId && <span className="process-mono">{uiText("build")} {entry.buildId}</span>}
                   </div>
                   {target && <div className="process-path" title={target}>{shortPath(target)}</div>}
                   {entry.health !== 'healthy' && <p className="process-reason">{entry.reason}</p>}
                 </div>
                 <div className="process-row-actions">
-                  {isCurrent && entry.staleBuild && <ActionButton className="small-button primary" loading={busyKey === 'restart'} loadingLabel="Restarting…" disabled={!!busyKey} onClick={() => setConfirmRestart(true)}>Restart</ActionButton>}
+                  {isCurrent && entry.staleBuild && <ActionButton className="small-button primary" loading={busyKey === 'restart'} loadingLabel={uiText("Restarting…")} disabled={!!busyKey} onClick={() => setConfirmRestart(true)}>{uiText("Restart")}</ActionButton>}
                   {canStop && <ActionButton
                     className={'small-button' + (entry.health === 'orphaned' ? ' danger' : '')}
                     loading={busyKey === `pid:${entry.pid}`}
-                    loadingLabel="Stopping…"
+                    loadingLabel={uiText("Stopping…")}
                     disabled={!!busyKey}
                     onClick={() => entry.health === 'orphaned' ? void stopEntry(entry) : setConfirmStop(entry)}
                   >
-                    Stop
+                    {uiText("Stop")}
                   </ActionButton>}
                 </div>
               </motion.div>;
@@ -364,47 +365,47 @@ export function ProcessesPage({
 
       {(report.staleRecords.length > 0 || report.orphanSockets.length > 0) && <section className="process-section" aria-labelledby="stale-artifacts-heading">
         <div className="process-section-head">
-          <h2 id="stale-artifacts-heading">Stale records &amp; dead sockets</h2>
-          <HoldButton className="small-button danger" durationMs={600} holdHint="Hold to remove…" loading={busyKey === 'prune-all'} loadingLabel="Removing…" disabled={!!busyKey} onConfirm={() => void pruneAllOrphans()}>Hold to remove all</HoldButton>
+          <h2 id="stale-artifacts-heading">{uiText("Stale records & dead sockets")}</h2>
+          <HoldButton className="small-button danger" durationMs={600} holdHint={uiText("Hold to remove…")} loading={busyKey === 'prune-all'} loadingLabel={uiText("Removing…")} disabled={!!busyKey} onConfirm={() => void pruneAllOrphans()}>{uiText("Hold to remove all")}</HoldButton>
         </div>
         <div className="process-residual-list">
           {report.staleRecords.map(rec => <div key={rec.path} className="process-residual-row">
             <span className="process-path" title={rec.path}>{shortPath(rec.path)}</span>
-            <span className="process-badge orphaned">{rec.kind} · {rec.reason}{rec.pid ? ` (PID ${rec.pid})` : ''}</span>
+            <span className="process-badge orphaned">{rec.kind} · {rec.reason}{rec.pid ? (" " + uiText("(PID {0})", rec.pid)) : ''}</span>
           </div>)}
           {report.orphanSockets.map(sock => <div key={sock} className="process-residual-row">
             <span className="process-path" title={sock}>{sock}</span>
-            <span className="process-badge orphaned">dead socket</span>
+            <span className="process-badge orphaned">{uiText("dead socket")}</span>
           </div>)}
         </div>
       </section>}
 
       <p className="process-foot-note">
-        Equivalent CLI commands: <code>rho ps</code>, <code>rho ps --prune --apply</code>, and <code>rho restart --if-stale</code>. Detached kernels time out automatically after 24 hours without an attached service.
+        {uiText("Equivalent CLI commands:")} <code>rho ps</code>, <code>rho ps --prune --apply</code>{uiText(", and")} <code>rho restart --if-stale</code>{uiText(". Detached kernels time out automatically after 24 hours without an attached service.")}
       </p>
     </>}
 
     <dialog ref={confirmDialog} className="confirm" aria-labelledby="stop-proc-title" aria-describedby="stop-proc-body" onClose={() => setConfirmStop(null)}>
       {confirmStop && <>
-        <h2 id="stop-proc-title">Stop detached {roleLabel(confirmStop)}?</h2>
+        <h2 id="stop-proc-title">{uiText("Stop detached")} {roleLabel(confirmStop)}?</h2>
         <p id="stop-proc-body">
-          PID {confirmStop.pid}{confirmStop.childPid ? ` (child ${confirmStop.childPid})` : ''} for <strong>{shortPath(confirmStop.projectRoot)}</strong> is currently detached. Stopping it ends that live session; unsaved in-memory variables will be lost.
+          PID {confirmStop.pid}{confirmStop.childPid ? (" " + uiText("(child {0})", confirmStop.childPid)) : ''} {uiText("for")} <strong>{shortPath(confirmStop.projectRoot)}</strong> {uiText("is currently detached. Stopping it ends that live session; unsaved in-memory variables will be lost.")}
         </p>
         <div className="dialog-actions">
-          <button onClick={() => setConfirmStop(null)}>Cancel</button>
-          <HoldButton className="danger" durationMs={650} holdHint="Hold to stop…" onConfirm={() => void stopEntry(confirmStop)}>Hold to stop session</HoldButton>
+          <button onClick={() => setConfirmStop(null)}>{uiText("Cancel")}</button>
+          <HoldButton className="danger" durationMs={650} holdHint={uiText("Hold to stop…")} onConfirm={() => void stopEntry(confirmStop)}>{uiText("Hold to stop session")}</HoldButton>
         </div>
       </>}
     </dialog>
 
     <dialog ref={restartDialog} className="confirm" aria-labelledby="restart-svc-title" aria-describedby="restart-svc-body" onClose={() => setConfirmRestart(false)}>
-      <h2 id="restart-svc-title">Restart this Rho service?</h2>
+      <h2 id="restart-svc-title">{uiText("Restart this Rho service?")}</h2>
       <p id="restart-svc-body">
-        Rho will stop PID {report?.currentPid} and start the current disk build on the same port. Active supervised R/Python sessions stay alive across the restart.
+        {uiText("Rho will stop PID")} {report?.currentPid} {uiText("and start the current disk build on the same port. Active supervised R/Python sessions stay alive across the restart.")}
       </p>
       <div className="dialog-actions">
-        <button onClick={() => setConfirmRestart(false)}>Cancel</button>
-        <HoldButton className="primary" durationMs={620} holdHint="Hold to restart…" onConfirm={() => void restartThisService(false)}>Hold to restart Rho</HoldButton>
+        <button onClick={() => setConfirmRestart(false)}>{uiText("Cancel")}</button>
+        <HoldButton className="primary" durationMs={620} holdHint={uiText("Hold to restart…")} onConfirm={() => void restartThisService(false)}>{uiText("Hold to restart Rho")}</HoldButton>
       </div>
     </dialog>
   </section>;

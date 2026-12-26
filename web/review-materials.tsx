@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
@@ -30,22 +31,22 @@ function projectFiles(entries: Entry[]) {
 type Row = Record<string, unknown>;
 function Fields({ row, match, label }: { row: Row; match?: Row; label: string }) {
   const [open, setOpen] = useState(false);
-  const fields = Object.keys(row), title = match ? 'Compare fields' : 'Original row';
+  const fields = Object.keys(row), title = match ? uiText("Compare fields") : uiText("Original row");
   return <>
     <button className="row-open" onClick={() => setOpen(true)}>{title} <Icon name="chevron" size={12} /></button>
     {open && <ReviewDialog label={title} onClose={() => setOpen(false)}>
       <div className="reader-head">
         <h2>{label}</h2>
-        <button onClick={() => setOpen(false)} aria-label="Close row"><Icon name="close" /></button>
+        <button onClick={() => setOpen(false)} aria-label={uiText("Close row")}><Icon name="close" /></button>
       </div>
       <div className="review-table-scroll row-fields">
         <table>
-          <thead><tr><th>Field</th><th>Original</th>{match && <th>Compared</th>}</tr></thead>
+          <thead><tr><th>{uiText("Field")}</th><th>{uiText("Original")}</th>{match && <th>{uiText("Compared")}</th>}</tr></thead>
           <tbody>{fields.map(field => {
             const present = match && Object.hasOwn(match, field);
             return <tr key={field} data-changed={!!present && match[field] !== row[field]}>
-              <th>{field}</th><td>{String(row[field] ?? 'Missing')}</td>
-              {match && <td>{present ? String(match[field] ?? 'Missing') : 'No field'}</td>}
+              <th>{field}</th><td>{String(row[field] ?? uiText("Missing"))}</td>
+              {match && <td>{present ? String(match[field] ?? uiText("Missing")) : uiText("No field")}</td>}
             </tr>;
           })}</tbody>
         </table>
@@ -73,15 +74,15 @@ function RowCheck({ client, projectId, source, row, target }: {
       const match = page.rows[0];
       if (page.entityKey !== field || page.namespace !== source.namespace ||
           (match ? match[field] !== value || page.filtered !== 1 : page.filtered !== 0)) {
-        setAnswer({ note: 'Cannot compare these row keys.' });
-      } else setAnswer({ match, note: match ? 'Row found' : 'No matching row' });
-    }, () => live && setAnswer({ failed: true, note: 'Could not check this version.' }));
+        setAnswer({ note: uiText("Cannot compare these row keys.") });
+      } else setAnswer({ match, note: match ? uiText("Row found") : uiText("No matching row") });
+    }, () => live && setAnswer({ failed: true, note: uiText("Could not check this version.") }));
     return () => { live = false; };
   }, [projectId, target.id, target.version, field, value, source.namespace, attempt]);
   return <div className="row-check">
-    <div><strong>{value}</strong><span role="status">{answer?.note ?? 'Checking…'}</span></div>
+    <div><strong>{value}</strong><span role="status">{answer?.note ?? uiText("Checking…")}</span></div>
     {answer?.failed &&
-      <button onClick={() => retry(attempt + 1)}>Try again</button>}
+      <button onClick={() => retry(attempt + 1)}>{uiText("Try again")}</button>}
     <Fields row={row} label={value} match={answer?.match} />
   </div>;
 }
@@ -128,31 +129,31 @@ export function ReviewMaterials({ client, snapshot, thread, open }: Props) {
   }
   return <>
     {!!rows.length && <div className="row-checks">
-      <h2>{target ? 'Row comparison' : 'Rows in the question'}</h2>
-      {target && original && <p>Matching <strong>{source.entityKey}</strong> in another version of the same file · {target.version.slice(0, 8)}</p>}
+      <h2>{target ? uiText("Row comparison") : uiText("Rows in the question")}</h2>
+      {target && original && <p>{uiText("Matching")} <strong>{source.entityKey}</strong> {uiText("in another version of the same file ·")} {target.version.slice(0, 8)}</p>}
       {rows.slice(0, 3).map((row, i) => target && source.namespace ?
         <RowCheck key={target.id + target.version + i} client={client} projectId={snapshot.project.id}
           source={source} row={row} target={target} /> :
         <Fields key={i} row={row} label={String(row[source.entityKey!])} />)}
-      {rows.length > 3 && <small>Showing 3 of {rows.length} referenced rows.</small>}
+      {rows.length > 3 && <small>{uiText("Showing 3 of")} {rows.length} {uiText("referenced rows.")}</small>}
       {table && file(table)}
       {thread.sourceStatus?.state === 'source-unavailable' && (
-        <small>The original source is unavailable. The question retains its selected rows.</small>
+        <small>{uiText("The original source is unavailable. The question retains its selected rows.")}</small>
       )}
     </div>}
     {!rows.length && questionedFile && <div className="review-sources review-subject-file">
-      <h2>File in this question</h2>
-      <p>Recorded version <code>{questionedFile.version.slice(0, 8)}</code>{target ? ` · newer version ${target.version.slice(0, 8)} also captured` : ''}.</p>
-      {file(questionedFile, /\.(png|jpg|jpeg|svg)$/i.test(reviewPath(questionedFile)), target ? `Questioned · ${questionedFile.version.slice(0, 8)}` : undefined)}
-      {target && target.version !== questionedFile.version && file(target, false, `Latest · ${target.version.slice(0, 8)}`)}
+      <h2>{uiText("File in this question")}</h2>
+      <p>{uiText("Recorded version")} <code>{questionedFile.version.slice(0, 8)}</code>{target ? (" " + uiText("· newer version {0} also captured", target.version.slice(0, 8))) : ''}.</p>
+      {file(questionedFile, /\.(png|jpg|jpeg|svg)$/i.test(reviewPath(questionedFile)), target ? uiText("Questioned · {0}", questionedFile.version.slice(0, 8)) : undefined)}
+      {target && target.version !== questionedFile.version && file(target, false, uiText("Latest · {0}", target.version.slice(0, 8)))}
     </div>}
     {!!others.length && <div className="review-sources">
-      <h2>Other project files</h2>
-      <p>Open a recorded version to read it. The file on disk may differ.</p>
+      <h2>{uiText("Other project files")}</h2>
+      <p>{uiText("Open a recorded version to read it. The file on disk may differ.")}</p>
       {documents.map(item => file(item))}
       {figure && file(figure, false)}
       {!!rest.length && <details>
-        <summary>{rest.length} more {rest.length === 1 ? 'file' : 'files'}</summary>
+        <summary>{rest.length} {uiText("more")} {rest.length === 1 ? uiText("file") : uiText("files")}</summary>
         {rest.map(item => file(item))}
       </details>}
     </div>}

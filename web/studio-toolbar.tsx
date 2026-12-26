@@ -1,3 +1,5 @@
+import { getLanguage } from './i18n/index.js';
+import { uiText } from './i18n/messages.js';
 import {
   createContext,
   useContext,
@@ -303,7 +305,7 @@ export function StudioToolbarButtons({
 
   const effectiveMode: StudioLayoutMode = toolbar?.mode ?? 'split';
   const modeIcon: IconName = effectiveMode === 'time' ? 'list' : 'layout';
-  const modeDisplay = effectiveMode === 'time' ? 'Timeline' : 'Panels';
+  const modeDisplay = effectiveMode === 'time' ? uiText("Timeline") : uiText("Panels");
 
   return (
     <>
@@ -315,8 +317,8 @@ export function StudioToolbarButtons({
             className={vertical ? 'rail-tool-btn' : 'side-toggle studio-tool-icon-btn'}
             aria-haspopup="dialog"
             aria-expanded={finderOpen}
-            aria-label="Find window"
-            title={`Find window (${totalWindows})`}
+            aria-label={uiText("Find window")}
+            title={uiText("Find window ({0})", totalWindows)}
             onClick={() => {
               setLayoutOpen(false);
               setReplayOpen(false);
@@ -331,7 +333,7 @@ export function StudioToolbarButtons({
             anchor={finderBtnRef.current}
             placement={placement}
             role="dialog"
-            label="Find window"
+            label={uiText("Find window")}
             className="studio-finder-pop"
             onClose={refocus => {
               setFinderOpen(false);
@@ -344,8 +346,8 @@ export function StudioToolbarButtons({
                 ref={finderInputRef}
                 type="search"
                 value={query}
-                placeholder="Find window or output…"
-                aria-label="Filter windows"
+                placeholder={uiText("Find window or output…")}
+                aria-label={uiText("Filter windows")}
                 onChange={e => setQuery(e.target.value)}
                 onCompositionStart={finderIme.onCompositionStart}
                 onCompositionEnd={finderIme.onCompositionEnd}
@@ -353,7 +355,7 @@ export function StudioToolbarButtons({
                 onKeyDown={handleFinderKeyDown}
               />
             </div>
-            <div className="studio-finder-list" role="listbox" aria-label="Windows">
+            <div className="studio-finder-list" role="listbox" aria-label={uiText("Windows")}>
               {filteredGroups.length > 0 ? (
                 (() => {
                   let flatIdx = 0;
@@ -385,7 +387,7 @@ export function StudioToolbarButtons({
                   ));
                 })()
               ) : (
-                <p className="studio-finder-empty">No matching windows.</p>
+                <p className="studio-finder-empty">{uiText("No matching windows.")}</p>
               )}
             </div>
           </AnchoredPopover>
@@ -400,8 +402,8 @@ export function StudioToolbarButtons({
             className={vertical ? 'rail-tool-btn' : 'side-toggle studio-layout-btn'}
             aria-haspopup="menu"
             aria-expanded={layoutOpen}
-            aria-label="Studio layout"
-            title={`Studio layout · ${modeDisplay}`}
+            aria-label={uiText("Studio layout")}
+            title={uiText("Studio layout · {0}", modeDisplay)}
             onClick={() => {
               setFinderOpen(false);
               setReplayOpen(false);
@@ -412,7 +414,7 @@ export function StudioToolbarButtons({
             <Icon name={modeIcon} size={15} />
             {!vertical && (
               <>
-                <span>Layout</span>
+                <span>{uiText("Layout")}</span>
                 <span className="studio-layout-caret" aria-hidden="true">
                   <Icon name="chevron" size={10} stroke={2.1} />
                 </span>
@@ -424,7 +426,7 @@ export function StudioToolbarButtons({
             anchor={layoutBtnRef.current}
             placement={placement}
             role="menu"
-            label="Studio layout"
+            label={uiText("Studio layout")}
             className="studio-layout-pop"
             autoFocusFirst
             onClose={refocus => {
@@ -433,7 +435,7 @@ export function StudioToolbarButtons({
             }}
             onKeyDown={menuKeyDown}
           >
-            <div className="studio-layout-head">Studio layout</div>
+            <div className="studio-layout-head">{uiText("Studio layout")}</div>
             <button
               type="button"
               role="menuitemradio"
@@ -447,8 +449,8 @@ export function StudioToolbarButtons({
             >
               <Icon name="layout" size={15} />
               <span className="studio-layout-copy">
-                <strong>Panels</strong>
-                <small>Arrange views side by side</small>
+                <strong>{uiText("Panels")}</strong>
+                <small>{uiText("Arrange views side by side")}</small>
               </span>
               {effectiveMode === 'split' && <Icon name="check" size={14} stroke={2.2} />}
             </button>
@@ -465,8 +467,8 @@ export function StudioToolbarButtons({
             >
               <Icon name="list" size={15} />
               <span className="studio-layout-copy">
-                <strong>Timeline</strong>
-                <small>Follow work in time order</small>
+                <strong>{uiText("Timeline")}</strong>
+                <small>{uiText("Follow work in time order")}</small>
               </span>
               {effectiveMode === 'time' && <Icon name="check" size={14} stroke={2.2} />}
             </button>
@@ -484,7 +486,7 @@ export function StudioToolbarButtons({
                   }}
                 >
                   <Icon name={toolbar.timelineOrder.newest ? 'arrow-up' : 'arrow-down'} size={14} />
-                  <span>{toolbar.timelineOrder.newest ? 'Order: Newest first' : 'Order: Oldest first'}</span>
+                  <span>{toolbar.timelineOrder.newest ? uiText("Order: Newest first") : uiText("Order: Oldest first")}</span>
                 </button>
               </>
             )}
@@ -500,8 +502,8 @@ export function StudioToolbarButtons({
             className={(vertical ? 'rail-tool-btn' : 'side-toggle studio-replay-btn') + (toolbar.replay.active ? ' active' : '')}
             aria-haspopup="dialog"
             aria-expanded={replayOpen}
-            aria-label="Replay"
-            title={toolbar.replay.atLabel ? `Replaying at ${toolbar.replay.atLabel} · Click for checkpoints` : 'Replay activity timeline & checkpoints'}
+            aria-label={uiText("Replay")}
+            title={toolbar.replay.atLabel ? uiText("Replaying at {0} · Click for checkpoints", toolbar.replay.atLabel) : uiText("Replay activity timeline & checkpoints")}
             onClick={() => {
               setFinderOpen(false);
               setLayoutOpen(false);
@@ -512,7 +514,7 @@ export function StudioToolbarButtons({
             <Icon name="restore" size={15} />
             {!vertical && (
               <>
-                <span>{toolbar.replay.atLabel ? `Replay · ${toolbar.replay.atLabel}` : 'Replay'}</span>
+                <span>{toolbar.replay.atLabel ? uiText("Replay · {0}", toolbar.replay.atLabel) : uiText("Replay")}</span>
                 <span className="studio-layout-caret" aria-hidden="true">
                   <Icon name="chevron" size={10} stroke={2.1} />
                 </span>
@@ -524,7 +526,7 @@ export function StudioToolbarButtons({
             anchor={replayBtnRef.current}
             placement={placement}
             role="dialog"
-            label="Activity replay"
+            label={uiText("Activity replay")}
             className="studio-replay-pop"
             autoFocusFirst
             onClose={refocus => {
@@ -542,15 +544,15 @@ export function StudioToolbarButtons({
             >
               <Icon name={toolbar.replay.active ? 'close' : 'run'} size={14} />
               <span className="studio-layout-copy">
-                <strong>{toolbar.replay.active ? 'Exit replay' : 'Open replay timeline'}</strong>
-                <small>{toolbar.replay.active ? 'Return to live workspace' : 'Scrub step by step over time'}</small>
+                <strong>{toolbar.replay.active ? uiText("Exit replay") : uiText("Open replay timeline")}</strong>
+                <small>{toolbar.replay.active ? uiText("Return to live workspace") : uiText("Scrub step by step over time")}</small>
               </span>
             </button>
             {toolbar.replay.groups.length > 0 && (
               <>
                 <div className="studio-layout-sep" role="separator" />
-                <div className="studio-layout-head">Checkpoints</div>
-                <div className="studio-replay-list" role="list" aria-label="Replay checkpoints">
+                <div className="studio-layout-head">{uiText("Checkpoints")}</div>
+                <div className="studio-replay-list" role="list" aria-label={uiText("Replay checkpoints")}>
                   {toolbar.replay.groups.map(group => (
                     <section key={group.id} className="studio-replay-group">
                       {group.prompt && (
@@ -593,8 +595,8 @@ export function StudioToolbarButtons({
             className={vertical ? 'rail-tool-btn' : 'side-toggle topbar-open-trigger'}
             aria-haspopup="menu"
             aria-expanded={topbarMenuOpen}
-            aria-label="Open view"
-            title="Open Notebook, Terminal, Plots, Variables or a file in Studio"
+            aria-label={getLanguage().t.openView}
+            title={getLanguage().t.openViewHint}
             onClick={() => {
               setFinderOpen(false);
               setLayoutOpen(false);
@@ -603,14 +605,14 @@ export function StudioToolbarButtons({
             }}
           >
             <Icon name="plus" size={vertical ? 16 : 15} />
-            {!vertical && <span>Views</span>}
+            {!vertical && <span>{getLanguage().t.views}</span>}
           </button>
           <AnchoredPopover
             open={topbarMenuOpen}
             anchor={topbarOpenBtnRef.current}
             placement={placement}
             role="menu"
-            label="Open a view in Studio"
+            label={getLanguage().t.openViewStudio}
             className="topbar-open-pop"
             onClose={refocus => {
               setTopbarMenuOpen(false);
@@ -621,7 +623,7 @@ export function StudioToolbarButtons({
             }}
           >
             <div className="topbar-open-head">
-              <span>Open in Studio</span>
+              <span>{getLanguage().t.openInStudio}</span>
               <button
                 className="text-button"
                 onClick={() => {
@@ -629,7 +631,7 @@ export function StudioToolbarButtons({
                   onNewWorkspace();
                 }}
               >
-                <Icon name="plus" size={13} />New workspace
+                <Icon name="plus" size={13} />{getLanguage().t.newWorkspace}
               </button>
             </div>
             {studioAddMenu}
@@ -650,12 +652,12 @@ export function StudioToolbarButtons({
           type="button"
           className={vertical ? 'rail-tool-btn' : 'side-toggle'}
           aria-expanded={notesOpen}
-          aria-label="Project notes"
-          title={notesOpen ? 'Hide the project notes' : 'Show the project notes'}
+          aria-label={getLanguage().t.projectNotes}
+          title={notesOpen ? getLanguage().t.hideNotes : getLanguage().t.showNotes}
           onClick={onToggleNotes}
         >
           <Icon name="document" size={16} />
-          {!vertical && <span>Notes</span>}
+          {!vertical && <span>{getLanguage().t.notes}</span>}
         </button>
       )}
 
@@ -665,12 +667,12 @@ export function StudioToolbarButtons({
           type="button"
           className={vertical ? 'rail-tool-btn' : 'side-toggle'}
           aria-expanded={reviewOpen}
-          aria-label={reviewCount > 0 ? `Review notes (${reviewCount} open)` : 'Review notes'}
-          title={reviewOpen ? 'Hide review notes' : 'Show contextual review notes'}
+          aria-label={reviewCount > 0 ? uiText("Review notes ({0} open)", reviewCount) : uiText("Review notes")}
+          title={reviewOpen ? uiText("Hide review notes") : uiText("Show contextual review notes")}
           onClick={onToggleReview}
         >
           <Icon name="sticky" size={16} />
-          {!vertical && <span>Reviews</span>}
+          {!vertical && <span>{uiText("Reviews")}</span>}
           {!vertical && reviewCount > 0 && <span className="review-toggle-count">{reviewCount}</span>}
           {vertical && reviewCount > 0 && <span className="review-rail-dot" aria-hidden="true" />}
         </button>
@@ -682,8 +684,8 @@ export function StudioToolbarButtons({
           type="button"
           className={vertical ? 'rail-tool-btn rail-agent-btn' : 'agent-toggle'}
           aria-expanded={agentOpen}
-          aria-label="Agent panel"
-          title={agentOpen ? 'Hide the Agent panel' : 'Talk to the Agent beside this page'}
+          aria-label={getLanguage().t.agentPanel}
+          title={agentOpen ? getLanguage().t.hideAgent : getLanguage().t.talkToAgent}
           onClick={onToggleAgent}
         >
           <Icon name="chat" size={16} />
@@ -700,7 +702,7 @@ export function StudioToolbarButtons({
 
 export function StudioToolRail(props: Omit<StudioToolsProps, 'vertical'>) {
   return (
-    <aside className="studio-tool-rail" aria-label="Workspace tools">
+    <aside className="studio-tool-rail" aria-label={uiText("Workspace tools")}>
       <StudioToolbarButtons {...props} vertical />
     </aside>
   );

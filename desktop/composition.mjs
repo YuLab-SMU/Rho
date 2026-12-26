@@ -5,10 +5,10 @@ import { readFileSync, statSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { checkContract, requires } from './compatibility.cjs';
 import { fingerprint } from './runtime.cjs';
+import { target } from './platform.cjs';
 import { read, write, root } from '../scripts/release/versions.mjs';
 
 export const scope = 'node_modules/@rho-workspace';
-const platform = 'darwin-arm64';
 const desktop = join(root, 'desktop');
 export const digest = file => createHash('sha256').update(readFileSync(file)).digest('hex');
 
@@ -22,7 +22,8 @@ function checkedFile(base, record) {
 
 // Inspect the service copied into the app. The npm lock identifies the source
 // archives. The service fingerprint separately identifies the installed files.
-export function inspectService(service, install, selection) {
+export function inspectService(service, install, selection, platform) {
+  const spec = target(platform);
   const lock = read(join(install, 'package-lock.json')).packages;
   const rho = join(service, scope, 'rho');
   const pkg = read(join(rho, 'package.json'));
@@ -45,8 +46,8 @@ export function inspectService(service, install, selection) {
   const metadata = read(join(coreDir, 'package.json'));
   assert.equal(pkg.optionalDependencies[binary.package], binary.version);
   assert.deepEqual([metadata.name, metadata.version, metadata.rhoCoreCommit, metadata.os, metadata.cpu],
-    [binary.package, binary.version, core.commit, ['darwin'], ['arm64']]);
-  checkedFile(coreDir, { ...binary, path: 'rho-core' });
+    [binary.package, binary.version, core.commit, [spec.os], [spec.arch]]);
+  checkedFile(coreDir, { ...binary, path: spec.core });
 
   const expected = Object.keys(pkg.dependencies).filter(name => name.startsWith('@rho-workspace/plugin-'));
   assert.deepEqual(plugins.packages.map(p => p.package).sort(), expected.sort());
@@ -82,7 +83,7 @@ export function source() {
     lockSha256: digest(join(desktop, 'package-lock.json')) };
 }
 
-export function record(resources, version, install, selection) {
+export function record(resources, version, install, selection, platform, runtime) {
   const service = join(resources, 'service');
   const pkg = read(join(desktop, 'package.json'));
   const tools = {};
@@ -90,12 +91,14 @@ export function record(resources, version, install, selection) {
     tools[name] = read(join(desktop, 'node_modules', name, 'package.json')).version;
     assert.equal(tools[name], pkg.dependencies[name] ?? pkg.devDependencies[name], name);
   }
-  assert.equal(readFileSync(join(desktop, 'node_modules/electron/dist/version'), 'utf8').trim(), tools.electron);
-  const rho = inspectService(service, install, selection);
+  assert.equal(readFileSync(join(runtime.electronDist, 'version'), 'utf8').trim(), tools.electron);
+  const rho = inspectService(service, install, selection, platform);
+  const nodeSha = digest(join(service, 'bin', target(platform).node));
+  assert.equal(nodeSha, digest(runtime.node));
   write(join(resources, 'desktop-composition.json'), {
     format: 'rho.desktop/1', platform, desktop: { version, ...source(), ...tools,
-      asarSha256: digest(join(resources, 'app.asar')), requires },
-    rho, node: { version: process.version, sha256: digest(join(service, 'bin/node')) },
-    serviceSha256: fingerprint(service),
+      electronArchiveSha256: runtime.electronArchiveSha256, asarSha256: digest(join(resources, 'app.asar')), requires },
+    rho, node: { version: runtime.version, sha256: nodeSha },
+    serviceSha256: fingerprint(service, target(platform).os === 'win32'),
   });
 }

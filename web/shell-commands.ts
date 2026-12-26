@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import type { BrowserConnection, ProjectSummary, WorkspaceSnapshot } from '../src/browser.js';
 import type { AgentTab } from './agent-tab.js';
 import { pathIcon } from './agent-work.js';
@@ -9,6 +10,7 @@ import type { IconName } from './icons.js';
 import type { Section } from './project.js';
 import type { Phase } from './shell-address.js';
 import type { CaptureExportKind } from './shell-capture.js';
+import { getLanguage } from './i18n/index.js';
 import { themeModes, themePresets, type ThemeMode, type ThemePreset } from './theme.js';
 
 export type ShellConversationItem = {
@@ -75,6 +77,7 @@ export function buildShellCommandGroups(opts: {
   openProcesses: () => void;
   askDisconnect: () => void;
 }): CommandGroup[] {
+  const { t } = getLanguage();
   const {
     screen, project, projects, projectVisible, snapshot, link, phase, narrow, navigation, sidebarName,
     context, feedbackContext, arrangeable, sessions, canReview, studioOpen, shownProcess, composition,
@@ -82,85 +85,85 @@ export function buildShellCommandGroups(opts: {
   } = opts;
   return [
     {
-      label: 'Go to',
+      label: t.goTo,
       commands: [
-        { id: 'home', label: 'Home', icon: 'home', run: () => opts.setScreen('home') },
+        { id: 'home', label: t.home, icon: 'home', run: () => opts.setScreen('home') },
         ...(project ? [
-          { id: 'overview', label: 'Overview', icon: 'overview', meta: name(project), run: opts.showOverview },
-          { id: 'settings', label: 'Project settings', icon: 'context', run: () => opts.showSection('settings') },
-          { id: 'agents', label: 'Manage Agents', icon: 'spark', meta: 'Agents & connections', run: () => opts.showAgentPage('agents') },
-          { id: 'conversations', label: 'Conversations', icon: 'chat', meta: name(project), run: () => opts.showAgentPage('conversations') },
-          ...(canReview ? [{ id: 'review', label: 'Open review notes', icon: 'sticky', meta: 'Contextual drawer', run: () => opts.openReviewDrawer() }] satisfies Command[] : []),
-          { id: 'plugins', label: 'Plugins', icon: 'plugins', run: opts.plugins },
-          { id: 'rho-skills', label: 'Built-in Rho Skills', icon: 'tool', run: () => opts.showSection('rho-skills') },
+          { id: 'overview', label: t.overview, icon: 'overview', meta: name(project), run: opts.showOverview },
+          { id: 'settings', label: t.projectSettings, icon: 'context', run: () => opts.showSection('settings') },
+          { id: 'agents', label: t.manageAgents, icon: 'spark', meta: t.agentsConnections, run: () => opts.showAgentPage('agents') },
+          { id: 'conversations', label: t.conversations, icon: 'chat', meta: name(project), run: () => opts.showAgentPage('conversations') },
+          ...(canReview ? [{ id: 'review', label: uiText("Open review notes"), icon: 'sticky', meta: uiText("Contextual drawer"), run: () => opts.openReviewDrawer() }] satisfies Command[] : []),
+          { id: 'plugins', label: t.plugins, icon: 'plugins', run: opts.plugins },
+          { id: 'rho-skills', label: t.builtinSkills, icon: 'tool', run: () => opts.showSection('rho-skills') },
         ] satisfies Command[] : projects.length > 0 ? [
-          { id: 'plugins', label: 'Plugins', icon: 'plugins', meta: name(projects[0]!), run: () => { opts.chooseProject(projects[0]!); opts.plugins(); } },
-          { id: 'rho-skills', label: 'Built-in Rho Skills', icon: 'tool', meta: name(projects[0]!), run: () => { opts.chooseProject(projects[0]!); opts.showSection('rho-skills'); } },
+          { id: 'plugins', label: t.plugins, icon: 'plugins', meta: name(projects[0]!), run: () => { opts.chooseProject(projects[0]!); opts.plugins(); } },
+          { id: 'rho-skills', label: t.builtinSkills, icon: 'tool', meta: name(projects[0]!), run: () => { opts.chooseProject(projects[0]!); opts.showSection('rho-skills'); } },
         ] satisfies Command[] : []),
-        { id: 'create-project', label: 'New project…', icon: 'plus', run: opts.createProject },
-        ...(opts.openProjectFolder ? [{ id: 'open-folder', label: 'Open folder…', icon: 'folder-plus', run: opts.openProjectFolder }] satisfies Command[] : []),
-        { id: 'open', label: project ? 'All projects…' : 'Open a project…', icon: 'folder', run: opts.openAnotherProject },
+        { id: 'create-project', label: uiText("New project…"), icon: 'plus', run: opts.createProject },
+        ...(opts.openProjectFolder ? [{ id: 'open-folder', label: getLanguage().t.openFolder, icon: 'folder-plus', run: opts.openProjectFolder }] satisfies Command[] : []),
+        { id: 'open', label: project ? uiText("All projects…") : t.openProject, icon: 'folder', run: opts.openAnotherProject },
       ],
     },
     {
-      label: 'View',
+      label: t.view,
       commands: [
-        ...(narrow ? [{ id: 'navigation', label: 'Show navigation', icon: 'sidebar', run: () => opts.setNavigation(true) }] satisfies Command[]
-          : projectVisible ? [{ id: 'navigation', label: (navigation ? 'Hide ' : 'Show ') + sidebarName.toLowerCase(), icon: 'sidebar', run: () => opts.setNavigation(v => !v) }] satisfies Command[] : []),
-        { id: 'context', label: (context && !feedbackContext ? 'Hide' : 'Show') + ' Connection & access', icon: 'context', run: opts.toggleContext },
+        ...(narrow ? [{ id: 'navigation', label: t.showNav, icon: 'sidebar', run: () => opts.setNavigation(true) }] satisfies Command[]
+          : projectVisible ? [{ id: 'navigation', label: (navigation ? t.hide : t.show)(sidebarName.toLowerCase()), icon: 'sidebar', run: () => opts.setNavigation(v => !v) }] satisfies Command[] : []),
+        { id: 'context', label: (context && !feedbackContext ? t.hide : t.show)(t.access), icon: 'context', run: opts.toggleContext },
         ...(project && snapshot && arrangeable ? [
           ...(sessions ? [
-            { id: 'notebook', label: 'Notebook', icon: 'code', meta: 'Studio', run: () => opts.showNotebook() },
-            { id: 'variables', label: 'Variables', icon: 'list', meta: 'Studio', run: opts.showVariables },
-            { id: 'plots', label: 'Plots', icon: 'chart', meta: 'Studio', run: () => opts.sessionViewOnPage(sharedWorkspace(), 'plots') },
-            { id: 'flow', label: 'Data flow', icon: 'workflow', meta: 'Studio', run: () => opts.sessionViewOnPage(sharedWorkspace(), 'flow') },
-            { id: 'sessions', label: 'Sessions', icon: 'monitor', meta: 'Studio', run: () => opts.sessionViewOnPage(sharedWorkspace(), 'sessions') },
-            { id: 'servers', label: 'Servers', icon: 'server', meta: 'Studio', run: () => opts.sessionViewOnPage(sharedWorkspace(), 'servers') },
+            { id: 'notebook', label: t.notebook, icon: 'code', meta: t.studio, run: () => opts.showNotebook() },
+            { id: 'variables', label: t.variables, icon: 'list', meta: t.studio, run: opts.showVariables },
+            { id: 'plots', label: t.plots, icon: 'chart', meta: t.studio, run: () => opts.sessionViewOnPage(sharedWorkspace(), 'plots') },
+            { id: 'flow', label: t.flow, icon: 'workflow', meta: t.studio, run: () => opts.sessionViewOnPage(sharedWorkspace(), 'flow') },
+            { id: 'sessions', label: t.sessions, icon: 'monitor', meta: t.studio, run: () => opts.sessionViewOnPage(sharedWorkspace(), 'sessions') },
+            { id: 'servers', label: t.servers, icon: 'server', meta: t.studio, run: () => opts.sessionViewOnPage(sharedWorkspace(), 'servers') },
           ] satisfies Command[] : []),
-          { id: 'console', label: 'Terminal', icon: 'prompt', meta: 'Studio', run: () => opts.showConsole() },
-          { id: 'new-terminal', label: 'New terminal', icon: 'prompt', meta: 'Studio', run: () => opts.newTerminalOnPage(studioOpen && composition && !shownProcess ? composition.compositionId : sharedWorkspace()) },
-          { id: 'files', label: 'Files', icon: 'folder', meta: 'Studio', run: opts.showFiles },
-          ...installedExtensions.filter(e => e.enabled).map(ext => ({ id: 'ext-' + ext.id, label: ext.title, icon: 'plugins' as IconName, meta: 'Plugin · Studio', run: () => void opts.openPluginInStudio(ext.id) })),
-          { id: 'new-workspace', label: 'New workspace', icon: 'plus', meta: 'Studio', run: opts.newWorkspace },
-          ...(studioOpen && composition && !shownProcess ? [{ id: 'close-workspace', label: 'Close this workspace', icon: 'close', meta: compositionName(composition.compositionId, project.id), run: () => opts.closeWorkspace(composition.compositionId) }] satisfies Command[] : []),
+          { id: 'console', label: t.terminal, icon: 'prompt', meta: t.studio, run: () => opts.showConsole() },
+          { id: 'new-terminal', label: t.newTerminal, icon: 'prompt', meta: t.studio, run: () => opts.newTerminalOnPage(studioOpen && composition && !shownProcess ? composition.compositionId : sharedWorkspace()) },
+          { id: 'files', label: t.files, icon: 'folder', meta: t.studio, run: opts.showFiles },
+          ...installedExtensions.filter(e => e.enabled).map(ext => ({ id: 'ext-' + ext.id, label: ext.title, icon: 'plugins' as IconName, meta: t.pluginStudio, run: () => void opts.openPluginInStudio(ext.id) })),
+          { id: 'new-workspace', label: t.newWorkspace, icon: 'plus', meta: t.studio, run: opts.newWorkspace },
+          ...(studioOpen && composition && !shownProcess ? [{ id: 'close-workspace', label: t.closeWorkspace, icon: 'close', meta: compositionName(composition.compositionId, project.id), run: () => opts.closeWorkspace(composition.compositionId) }] satisfies Command[] : []),
         ] satisfies Command[] : []),
         ...(project && snapshot && !link && snapshot.catalog.operations.some(o => o.method === 'capture.export' && o.authorized && o.state === 'available') ? [
-          { id: 'export-shot', label: 'Export snapshot (PNG)', icon: 'download', meta: 'Capture · Full window', run: () => void opts.runCaptureExport('shot') },
-          { id: 'export-stage', label: 'Export clean stage (PNG)', icon: 'image', meta: 'Capture · Canvas only', run: () => void opts.runCaptureExport('stage') },
+          { id: 'export-shot', label: t.exportSnapshot, icon: 'download', meta: t.captureWindow, run: () => void opts.runCaptureExport('shot') },
+          { id: 'export-stage', label: t.exportStage, icon: 'image', meta: t.captureCanvas, run: () => void opts.runCaptureExport('stage') },
         ] satisfies Command[] : []),
       ],
     },
-    ...(projects.length > 0 ? [{ label: 'Projects', commands: projects.map(p => ({ id: 'proj-' + p.id, label: name(p), icon: 'folder' as IconName, meta: p.id === project?.id && projectVisible ? 'Current' : 'Switch project', run: () => opts.switchProject(p) })) }] : []),
-    ...(project && conversations.length > 0 ? [{ label: 'Conversations', commands: conversations.slice(0, 8).map(c => ({ id: 'conv-' + c.conversationId, label: sessionTitle(c), icon: 'chat' as IconName, meta: c.agent, run: () => opts.showProcess(processComposition(c.conversationId)) })) }] : []),
-    ...(project && files.length > 0 ? [{ label: 'Project files', commands: files.slice(0, 40).map(f => ({ id: 'file-' + f.path, label: f.path.split('/').at(-1) ?? f.path, icon: pathIcon(f.path), meta: f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : undefined, run: () => opts.showPath(f.path) })) }] : []),
+    ...(projects.length > 0 ? [{ label: t.projects, commands: projects.map(p => ({ id: 'proj-' + p.id, label: name(p), icon: 'folder' as IconName, meta: p.id === project?.id && projectVisible ? t.current : t.switchProject, run: () => opts.switchProject(p) })) }] : []),
+    ...(project && conversations.length > 0 ? [{ label: t.conversations, commands: conversations.slice(0, 8).map(c => ({ id: 'conv-' + c.conversationId, label: sessionTitle(c), icon: 'chat' as IconName, meta: c.agent, run: () => opts.showProcess(processComposition(c.conversationId)) })) }] : []),
+    ...(project && files.length > 0 ? [{ label: t.projectFiles, commands: files.slice(0, 40).map(f => ({ id: 'file-' + f.path, label: f.path.split('/').at(-1) ?? f.path, icon: pathIcon(f.path), meta: f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : undefined, run: () => opts.showPath(f.path) })) }] : []),
     // After navigation, so the default choice is never a change to the layout.
     ...(screen === 'project' && composition && layoutCommands ? [layoutCommands] : []),
     {
-      label: 'Appearance',
+      label: t.appearance,
       commands: [
         ...themeModes.map(m => ({
-          id: 'theme-mode-' + m.id,
-          label: m.id === 'system' ? 'Appearance: System (match OS)' : `Appearance: ${m.label} mode`,
-          icon: (m.id === 'dark' ? 'moon' : m.id === 'light' ? 'sun' : 'monitor') as IconName,
-          meta: theme.mode === m.id ? 'Active' : undefined,
-          run: () => theme.setMode(m.id),
+          id: 'theme-mode-' + m,
+          label: m === 'system' ? t.systemAppearance : t.appearanceMode(t[m]),
+          icon: (m === 'dark' ? 'moon' : m === 'light' ? 'sun' : 'monitor') as IconName,
+          meta: theme.mode === m ? t.active : undefined,
+          run: () => theme.setMode(m),
         })),
         ...themePresets.map(p => ({
           id: 'theme-preset-' + p.id,
-          label: `Theme: ${p.label}`,
+          label: t.themeName(t[p.id]),
           icon: 'palette' as IconName,
-          meta: theme.preset === p.id ? 'Active · ' + p.tagline : p.tagline,
+          meta: theme.preset === p.id ? t.active + ' · ' + t[`${p.id}Hint`] : t[`${p.id}Hint`],
           run: () => theme.setPreset(p.id),
         })),
       ],
     },
     {
-      label: 'Connection',
+      label: t.connection,
       commands: [
-        { id: 'read', label: phase === 'offline' ? 'Reconnect' : 'Refresh', icon: 'refresh', meta: 'Reads again · starts nothing', run: opts.reread },
-        ...(!link ? [{ id: 'processes', label: 'Processes', icon: 'server' as IconName, meta: 'This machine · services & kernels', run: opts.openProcesses }] : []),
+        { id: 'read', label: phase === 'offline' ? t.reconnect : t.refresh, icon: 'refresh', meta: t.onlyReads, run: opts.reread },
+        ...(!link ? [{ id: 'processes', label: t.processes, icon: 'server' as IconName, meta: t.services, run: opts.openProcesses }] : []),
       ],
     },
-    ...(link ? [{ label: 'This tab', commands: [{ id: 'disconnect', label: "Use this machine's access", icon: 'unlink', danger: true, run: opts.askDisconnect }] satisfies Command[] }] : []),
+    ...(link ? [{ label: t.thisTab, commands: [{ id: 'disconnect', label: t.localRights, icon: 'unlink', danger: true, run: opts.askDisconnect }] satisfies Command[] }] : []),
   ];
 }

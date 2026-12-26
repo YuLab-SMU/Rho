@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useGraphSearch } from './use-graph-search.js';
 import './graph.css';
 import { MapNotes, MapNotesMenu, NoteLabels, useMapNotes } from './graph-notes.js';
@@ -385,14 +386,14 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
   const inspectorOpen = !!target || showReplayUpdate || showReplayStep || showLiveUpdate;
   const actionKindLabel = (action: string | undefined): string | null => {
     if (!action) return null;
-    if (action === 'ask') return 'Question';
-    if (action === 'answer' || action === 'say') return 'Reply';
-    if (action === 'read') return 'Read';
-    if (action === 'edit') return 'Edit';
-    if (action === 'write') return 'Write';
-    if (action === 'run' || action === 'execute') return 'Run';
-    if (action === 'changed') return 'File changed';
-    if (action === 'capture') return 'Snapshot';
+    if (action === 'ask') return uiText("Question");
+    if (action === 'answer' || action === 'say') return uiText("Reply");
+    if (action === 'read') return uiText("Read");
+    if (action === 'edit') return uiText("Edit");
+    if (action === 'write') return uiText("Write");
+    if (action === 'run' || action === 'execute') return uiText("Run");
+    if (action === 'changed') return uiText("File changed");
+    if (action === 'capture') return uiText("Snapshot");
     return action.charAt(0).toUpperCase() + action.slice(1);
   };
   const allTimelineTimes = useMemo(() => [...process.events.map(e => e.at), ...marks.map(m => m.at)], [process.events, marks]);
@@ -514,7 +515,7 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
     if (touched.current || cursor !== null || !scene.items.length || loading) return;
     const box = canvas.current?.getBoundingClientRect();
     if (!box) return;
-    const readingPosition = positions.get('Work');
+    const readingPosition = positions.get(uiText("Work"));
     if (readingPosition) { setView(readingPosition); return; }
     const padX = 56, padTop = 56, padBottom = 80;
     const whole = Math.min(1, (box.width - padX) / scene.width, (box.height - padTop - padBottom) / scene.height);
@@ -802,24 +803,24 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
   const partialFolders = serverProj.supported && serverProj.partialFolders;
   const coverage = <><ObservationWarning issues={issues} />{partialFolders && <div className="graph-coverage">
     {partialFolders.length > 1 ? <details>
-      <summary>Graph may omit files. See folders to check.</summary>
-      {partialFolders.map(dir => <div key={dir}>{dir === '.' ? 'Project folder' : dir}</div>)}
-    </details> : <>Graph may omit files. Check <strong>{partialFolders[0] && partialFolders[0] !== '.' ? partialFolders[0] : 'the project folder'}</strong> directly.</>}
+      <summary>{uiText("Graph may omit files. See folders to check.")}</summary>
+      {partialFolders.map(dir => <div key={dir}>{dir === '.' ? uiText("Project folder") : dir}</div>)}
+    </details> : <>{uiText("Graph may omit files. Check")} <strong>{partialFolders[0] && partialFolders[0] !== '.' ? partialFolders[0] : uiText("the project folder")}</strong> {uiText("directly.")}</>}
   </div>}</>;
-  if (!loading && !nbLoading && !scene.items.length && !marks.length) return <section className="graph-page"><GraphHead counts={null} />{coverage}<div className="studio-empty"><span className="empty-symbol"><Icon name="graph" size={26} stroke={1.5} /></span><h2>{graphProblem ? "Rho couldn't load work history" : issues.length ? 'Some history is unreadable' : 'Nothing recorded yet'}</h2>
-    <p>{graphProblem ? 'Earlier records stay on disk; Rho will retry.' : issues.length ? 'Check the original records before repeating any work.' : 'Recorded sessions and file changes appear here once work starts.'}</p>
+  if (!loading && !nbLoading && !scene.items.length && !marks.length) return <section className="graph-page"><GraphHead counts={null} />{coverage}<div className="studio-empty"><span className="empty-symbol"><Icon name="graph" size={26} stroke={1.5} /></span><h2>{graphProblem ? uiText("Rho couldn't load work history") : issues.length ? uiText("Some history is unreadable") : uiText("Nothing recorded yet")}</h2>
+    <p>{graphProblem ? uiText("Earlier records stay on disk; Rho will retry.") : issues.length ? uiText("Check the original records before repeating any work.") : uiText("Recorded sessions and file changes appear here once work starts.")}</p>
     {graphProblem && <p className="inline-error" role="alert">{graphProblem}</p>}
-    <div className="empty-actions"><button className="primary" onClick={() => onAgent()}><Icon name="prompt" size={17} stroke={1.6} /><span>Ask Agent</span></button></div></div></section>;
-  const modes = hasFindings && <div className="graph-modes" role="group" aria-label="Graph view">
+    <div className="empty-actions"><button className="primary" onClick={() => onAgent()}><Icon name="prompt" size={17} stroke={1.6} /><span>{uiText("Ask Agent")}</span></button></div></div></section>;
+  const modes = hasFindings && <div className="graph-modes" role="group" aria-label={uiText("Graph view")}>
     <button aria-pressed={reading} onClick={() => {
       setPlaying(false);
       setDrawer(null);
       setShowMap(false);
-    }}>Findings</button>
-    <button aria-pressed={!reading} onClick={() => setShowMap(true)}>Activity map</button>
+    }}>{uiText("Findings")}</button>
+    <button aria-pressed={!reading} onClick={() => setShowMap(true)}>{uiText("Activity map")}</button>
   </div>;
   if (reading) return <section className="graph-page" aria-labelledby="graph-title">
-    <h1 id="graph-title" className="visually-hidden">Graph</h1>
+    <h1 id="graph-title" className="visually-hidden">{uiText("Graph")}</h1>
     {coverage}
     {graphProblem && <p className="inline-error graph-problem" role="alert">{graphProblem}</p>}
     <Findings modes={modes} client={client} snapshot={snapshot} layers={layers} lines={lines}
@@ -833,20 +834,20 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
         {cursor === null && <MapNotesMenu open={drawer === 'notes'} toggle={() => setDrawer(drawer === 'notes' ? null : 'notes')} select={reveal} />}
         {staleClaims.length > 0 && <div className="graph-pop-wrap">
           <button type="button" className={'graph-alert-pill stale' + (drawer === 'stale' ? ' open' : '')} aria-expanded={drawer === 'stale'} onClick={() => setDrawer(drawer === 'stale' ? null : 'stale')}>
-            <Icon name="info" size={13} stroke={2} /><span>{staleClaims.length} stale</span>
+            <Icon name="info" size={13} stroke={2} /><span>{staleClaims.length} {uiText("stale")}</span>
           </button>
-          {drawer === 'stale' && <div className="graph-popover stale-popover" role="dialog" aria-label="Stale claims">
-            <div className="graph-popover-head"><strong>Stale claims</strong><span>{staleClaims.length} need review</span></div>
+          {drawer === 'stale' && <div className="graph-popover stale-popover" role="dialog" aria-label={uiText("Stale claims")}>
+            <div className="graph-popover-head"><strong>{uiText("Stale claims")}</strong><span>{staleClaims.length} {uiText("need review")}</span></div>
             <ul className="graph-popover-list">{staleClaims.map(c => {
               const sf = c.trace?.files.find(f => f.later);
               const ownerLine = layers.nodes.get(c.line);
               return <li key={c.id} className="stale-row">
                 <button type="button" className="stale-claim-btn" onClick={() => { setDrawer(null); reveal(c.id); }}>
                   <span className="stale-claim-title">{c.text}</span>
-                  <small>{ownerLine ? lineName(ownerLine) : 'Notes'} · {sf?.path ?? c.paths[0]}</small>
+                  <small>{ownerLine ? lineName(ownerLine) : uiText("Notes")} · {sf?.path ?? c.paths[0]}</small>
                 </button>
                 {sf?.changedByStep && <button type="button" className="stale-step-btn" onClick={() => { setDrawer(null); reveal(sf.changedByStep!.stepId); }}>
-                  <Icon name="run" size={12} /><span>Changed by: {sf.changedByStep.title}</span><Icon name="chevron" size={11} />
+                  <Icon name="run" size={12} /><span>{uiText("Changed by:")} {sf.changedByStep.title}</span><Icon name="chevron" size={11} />
                 </button>}
               </li>;
             })}</ul>
@@ -854,10 +855,10 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
         </div>}
         {openTodos.length > 0 && <div className="graph-pop-wrap">
           <button type="button" className={'graph-alert-pill todos' + (drawer === 'todos' ? ' open' : '')} aria-expanded={drawer === 'todos'} onClick={() => setDrawer(drawer === 'todos' ? null : 'todos')}>
-            <Icon name="list" size={13} /><span>{openTodos.length} {openTodos.length === 1 ? 'to-do' : 'to-dos'}</span>
+            <Icon name="list" size={13} /><span>{openTodos.length} {openTodos.length === 1 ? uiText("to-do") : uiText("to-dos")}</span>
           </button>
-          {drawer === 'todos' && <div className="graph-popover todos-popover" role="dialog" aria-label="Open to-dos">
-            <div className="graph-popover-head"><strong>Open to-dos in notes</strong><span>{openTodos.length}</span></div>
+          {drawer === 'todos' && <div className="graph-popover todos-popover" role="dialog" aria-label={uiText("Open to-dos")}>
+            <div className="graph-popover-head"><strong>{uiText("Open to-dos in notes")}</strong><span>{openTodos.length}</span></div>
             <ul className="graph-popover-list">{openTodos.map((t, idx) => <li key={t.lineId + ':' + idx}>
               <button type="button" className="graph-pop-row" onClick={() => { setDrawer(null); reveal(t.lineId); }}>
                 <span>{t.text}</span><small>{t.lineTitle}</small>
@@ -865,18 +866,18 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
             </li>)}</ul>
           </div>}
         </div>}
-        {quietLines.length > 0 && visibleLines.length > 0 && <button type="button" className={'small-button graph-quiet-btn' + (showQuiet ? ' open' : '')} aria-pressed={showQuiet} title={showQuiet ? 'Hide read-only Q&A and terminal threads' : 'Show read-only threads that changed no project files'} onClick={() => { touched.current = false; setShowQuiet(s => !s); }}>
-          <span>{quietLines.length} read-only</span>
+        {quietLines.length > 0 && visibleLines.length > 0 && <button type="button" className={'small-button graph-quiet-btn' + (showQuiet ? ' open' : '')} aria-pressed={showQuiet} title={showQuiet ? uiText("Hide read-only Q&A and terminal threads") : uiText("Show read-only threads that changed no project files")} onClick={() => { touched.current = false; setShowQuiet(s => !s); }}>
+          <span>{quietLines.length} {uiText("read-only")}</span>
         </button>}
         {serverProj.graphReadSupported && <div className="graph-pop-wrap">
-          <button type="button" className={'small-button graph-agent-view-btn' + (drawer === 'agent' ? ' open' : '')} aria-expanded={drawer === 'agent'} title="See the exact compact graph overview that Agents read via graph.read" onClick={() => { setAgentLensOpen(false); setDrawer(drawer === 'agent' ? null : 'agent'); }}>
-            <Icon name="spark" size={13} /><span>Agent view</span>
+          <button type="button" className={'small-button graph-agent-view-btn' + (drawer === 'agent' ? ' open' : '')} aria-expanded={drawer === 'agent'} title={uiText("See the exact compact graph overview that Agents read via graph.read")} onClick={() => { setAgentLensOpen(false); setDrawer(drawer === 'agent' ? null : 'agent'); }}>
+            <Icon name="spark" size={13} /><span>{uiText("Agent view")}</span>
           </button>
         </div>}
       </div>
-      {open.size > 0 && <button className="small-button" onClick={() => { stored.current = true; touched.current = false; setSelected(null); setOpen(new Set()); }}>Collapse all</button>}
+      {open.size > 0 && <button className="small-button" onClick={() => { stored.current = true; touched.current = false; setSelected(null); setOpen(new Set()); }}>{uiText("Collapse all")}</button>}
       <div ref={searchWrapRef} className="graph-search-wrap">
-        <label className="graph-search"><Icon name="search" size={14} /><input type="search" placeholder="Search graph…" aria-label="Find in all the work" value={query}
+        <label className="graph-search"><Icon name="search" size={14} /><input type="search" placeholder={uiText("Search graph…")} aria-label={uiText("Find in all the work")} value={query}
           onFocus={() => setSearchFocused(true)}
           onChange={e => { setQuery(e.target.value); setSearchFocused(true); }}
           {...searchIme.bind}
@@ -898,12 +899,12 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
               else if (query) setQuery('');
             }
           }} />{found && <small>{found.matches.length}</small>}</label>
-        {searchFocused && found && <div className="graph-search-pop" role="listbox" aria-label="Search results">
+        {searchFocused && found && <div className="graph-search-pop" role="listbox" aria-label={uiText("Search results")}>
           <div className="graph-search-pop-head">
-            <span>{found.matches.length ? `${Math.min(searchCursor + 1, found.matches.length)} of ${found.matches.length}` : 'No matches'}</span>
+            <span>{found.matches.length ? uiText("{0} of {1}", Math.min(searchCursor + 1, found.matches.length), found.matches.length) : uiText("No matches")}</span>
             {found.matches.length > 1 && <span className="graph-search-steppers">
-              <button type="button" className="icon-button" aria-label="Previous match" title="Previous (↑)" onClick={() => pickSearchMatch(searchCursor - 1)}><Icon name="back" size={12} /></button>
-              <button type="button" className="icon-button" aria-label="Next match" title="Next (↓)" onClick={() => pickSearchMatch(searchCursor + 1)}><Icon name="chevron" size={12} /></button>
+              <button type="button" className="icon-button" aria-label={uiText("Previous match")} title={uiText("Previous (↑)")} onClick={() => pickSearchMatch(searchCursor - 1)}><Icon name="back" size={12} /></button>
+              <button type="button" className="icon-button" aria-label={uiText("Next match")} title={uiText("Next (↓)")} onClick={() => pickSearchMatch(searchCursor + 1)}><Icon name="chevron" size={12} /></button>
             </span>}
           </div>
           {found.matches.length > 0 ? <ul className="graph-search-list">{found.matches.slice(0, 24).map((m, idx) => <li key={m.revealId + ':' + idx}>
@@ -915,40 +916,40 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
                 {(m.snippet || m.lineTitle) && <small>{[m.snippet && m.snippet !== m.title ? excerptAround(m.snippet, query, 54) : '', m.lineTitle].filter(Boolean).join(' · ')}</small>}
               </span>
             </button>
-          </li>)}</ul> : <p className="graph-search-empty">Try a file name, function, error text, or keyword from the notes.</p>}
+          </li>)}</ul> : <p className="graph-search-empty">{uiText("Try a file name, function, error text, or keyword from the notes.")}</p>}
         </div>}
       </div>
-      {waitingWork && <button className="graph-waiting" onClick={() => reveal(waitingWork)}><span className="pulse-dot" aria-hidden="true" />Needs your choice</button>}
+      {waitingWork && <button className="graph-waiting" onClick={() => reveal(waitingWork)}><span className="pulse-dot" aria-hidden="true" />{uiText("Needs your choice")}</button>}
       <button
         type="button"
         className={'small-button' + (agentLensOpen ? ' active' : '')}
         aria-pressed={agentLensOpen}
-        title="Inspect the exact digest, Δ/K boundary, and high-density scan projection visible to the Agent"
+        title={uiText("Inspect the exact digest, Δ/K boundary, and high-density scan projection visible to the Agent")}
         onClick={() => { setDrawer(null); setAgentLensOpen(open => !open); }}
       >
-        <Icon name="eye" size={14} /> Agent Lens
+        <Icon name="eye" size={14} /> {uiText("Agent Lens")}
       </button>
-      {agentNow?.running && <button className={'follow-toggle' + (following ? ' on' : '')} aria-pressed={following} title={following ? 'The graph keeps the Agent in view as it works.' : 'Keep the Agent in view as it works.'} onClick={following ? onStopFollowing : onFollow}>
-        {following ? <><span className="pulse-dot" aria-hidden="true" />Following {agentNow.agent}</> : <><Icon name="follow" size={15} />Follow {agentNow.agent}</>}</button>}
+      {agentNow?.running && <button className={'follow-toggle' + (following ? ' on' : '')} aria-pressed={following} title={following ? uiText("The graph keeps the Agent in view as it works.") : uiText("Keep the Agent in view as it works.")} onClick={following ? onStopFollowing : onFollow}>
+        {following ? <><span className="pulse-dot" aria-hidden="true" />{uiText("Following")} {agentNow.agent}</> : <><Icon name="follow" size={15} />{uiText("Follow")} {agentNow.agent}</>}</button>}
     </GraphHead>
     {coverage}
     {graphProblem && <p className="inline-error graph-problem" role="alert">{graphProblem}</p>}
     <div className={'graph-body' + (inspectorOpen ? ' inspecting' : '')}>
       <div ref={canvas} className={'graph-canvas' + (focus ? ' focusing' : '') + (cursor !== null ? ' replaying' : '')} tabIndex={-1} onPointerDown={pan} onKeyDown={keys}
         onScroll={e => { const el = e.currentTarget, dx = el.scrollLeft, dy = el.scrollTop; if (!dx && !dy) return; el.scrollLeft = 0; el.scrollTop = 0; const v = viewNow.current; setView({ ...v, x: v.x - dx, y: v.y - dy }); }}>
-        {drawer === 'agent' && <div className="graph-popover agent-popover" style={{ top: 12, right: 12, zIndex: 35 }} role="dialog" aria-label="Agent graph overview" onPointerDown={e => e.stopPropagation()}>
+        {drawer === 'agent' && <div className="graph-popover agent-popover" style={{ top: 12, right: 12, zIndex: 35 }} role="dialog" aria-label={uiText("Agent graph overview")} onPointerDown={e => e.stopPropagation()}>
           <div className="graph-popover-head">
-            <strong>Symmetric Agent view</strong>
-            <span className="agent-rev">{serverProj.revision ? `rev ${serverProj.revision}` : 'graph.read'}</span>
+            <strong>{uiText("Symmetric Agent view")}</strong>
+            <span className="agent-rev">{serverProj.revision ? uiText("rev {0}", serverProj.revision) : 'graph.read'}</span>
             {agentOverview?.topology && <button type="button" className="text-button" onClick={() => { void navigator.clipboard?.writeText(agentOverview.topology).then(() => { setCopiedTopo(true); setTimeout(() => setCopiedTopo(false), 1600); }); }}>
-              <Icon name="copy" size={13} /><span>{copiedTopo ? 'Copied' : 'Copy'}</span>
+              <Icon name="copy" size={13} /><span>{copiedTopo ? uiText("Copied") : uiText("Copy")}</span>
             </button>}
-            <button type="button" className="icon-button" aria-label="Close Agent view" onClick={() => setDrawer(null)}>
+            <button type="button" className="icon-button" aria-label={uiText("Close Agent view")} onClick={() => setDrawer(null)}>
               <Icon name="close" size={14} />
             </button>
           </div>
-          <p className="graph-popover-note">Agents query this same server-owned graph via <code>rho_graph_read</code> and <code>rho graph digest</code> without waking any session.</p>
-          <pre className="agent-topology">{agentOverview?.topology ?? 'Reading server graph topology…'}</pre>
+          <p className="graph-popover-note">{uiText("Agents query this same server-owned graph via")} <code>rho_graph_read</code> {uiText("and")} <code>rho graph digest</code> {uiText("without waking any session.")}</p>
+          <pre className="agent-topology">{agentOverview?.topology ?? uiText("Reading server graph topology…")}</pre>
         </div>}
         {agentLensOpen && (
           <div onPointerDown={e => e.stopPropagation()}>
@@ -961,7 +962,7 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
             />
           </div>
         )}
-        {loading ? <div className="loading-state" role="status"><span className="loading-dot" /><span>Reading what was done…</span></div> : <>
+        {loading ? <div className="loading-state" role="status"><span className="loading-dot" /><span>{uiText("Reading what was done…")}</span></div> : <>
           <div className={'graph-world' + (gliding ? ' gliding' : '')} data-zoom={near ? 'near' : 'far'} style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.k})`, width: scene.width, height: scene.height, '--k': view.k } as CSSProperties}>
             {/* Layer 1: Inter-line flow wires sit BEHIND open frames so they never slice across open steps */}
             <Wires layer="flow" muted={hasOpenFrames && !focus && cursor === null} scene={scene} items={items} on={wireOn} flowing={wireFlowing} focusing={!!focus} labels={near} dim={dim} later={w => { const a = items.get(w.from), b = items.get(w.to); return !!a && !!b && (later(a) || later(b)); }} live={liveItem} />
@@ -981,19 +982,19 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
               }
               if (item.kind === 'bundle' && item.column === 'made') {
                 const paths = item.paths!, first = paths[0], ext = first.slice(first.lastIndexOf('.') + 1).toUpperCase();
-                const dir = first.slice(0, first.lastIndexOf('/') + 1) || 'Project root';
+                const dir = first.slice(0, first.lastIndexOf('/') + 1) || uiText("Project root");
                 const label = paths.length + ' ' + ext + ' files';
                 return <button key={item.id} className="graph-node lg-file lg-bundle output" data-node={item.id} data-kind="bundle" style={place(item)}
-                  aria-label={(item.open ? 'Collapse ' : 'Expand ') + label + ' in ' + dir + ', including ' + first.split('/').at(-1)} title={paths.join('\n')} aria-expanded={!!item.open}
+                  aria-label={(item.open ? (uiText("Collapse") + " ") : (uiText("Expand") + " ")) + label + (" " + uiText("in") + " ") + dir + (uiText(", including") + " ") + first.split('/').at(-1)} title={paths.join('\n')} aria-expanded={!!item.open}
                   data-dimmed={dim(item.id) || undefined} data-later={later(item) || undefined} onClick={() => toggle(item.id)}>
                   <span className="graph-node-icon"><Icon name="folder" size={15} /></span>
                   <span className="lg-text"><strong className="lg-title">{label}</strong><span className="lg-note">{first.split('/').at(-1)} +{paths.length - 1}</span></span>
                   <Icon name="chevron" size={13} />
                 </button>;
               }
-              if (item.kind === 'bundle') return <button key={item.id} className="graph-node lg-file lg-bundle" data-node={item.id} data-kind="bundle" style={place(item)} aria-label={`${item.paths!.length} files from ${layers.nodes.get(item.ref)?.title}: ${item.paths!.join(', ')}. Go there`} title={item.paths!.join('\n')}
+              if (item.kind === 'bundle') return <button key={item.id} className="graph-node lg-file lg-bundle" data-node={item.id} data-kind="bundle" style={place(item)} aria-label={uiText("{0} files from {1}: {2}. Go there", item.paths!.length, layers.nodes.get(item.ref)?.title, item.paths!.join(', '))} title={item.paths!.join('\n')}
                 data-dimmed={dim(item.id) || undefined} data-later={later(item) || undefined} onClick={() => setSelected(item.ref)}>
-                <span className="graph-node-icon"><Icon name="workflow" size={14} stroke={1.8} /></span><span className="lg-text"><strong className="lg-title">{item.paths!.length} files</strong><span className="lg-note">From {lineName(layers.nodes.get(item.ref)!)}</span></span></button>;
+                <span className="graph-node-icon"><Icon name="workflow" size={14} stroke={1.8} /></span><span className="lg-text"><strong className="lg-title">{item.paths!.length} {uiText("files")}</strong><span className="lg-note">{uiText("From")} {lineName(layers.nodes.get(item.ref)!)}</span></span></button>;
               if (item.kind === 'claim') return <ClaimCard key={item.id} {...common} claim={layers.claims.find(c => c.id === item.ref)!} />;
               const node = layers.nodes.get(item.ref)!;
               if (item.kind === 'line') return <LineCard key={item.id} {...common} node={node} layers={layers} hasIn={flowPorts.ins.has(item.id)} hasOut={flowPorts.outs.has(item.id)} replay={replayInfo?.lineId === item.id ? replayInfo : null} replaySoft={replayDim(item.id)} figure={item.figure ? newest(lineFiles(layers, node.id).made.map(f => f.path).reverse().find(p => isPicture(p) && newest(p)?.resource) ?? '') : undefined} client={client} snapshot={snapshot} near={near} flag={flag(item.id)} waiting={!!waitingWork && liveItem === item.id} onToggle={() => toggle(item.id)} />;
@@ -1002,32 +1003,32 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
               return <WorkRow key={item.id} {...common} node={node} current={!!replayInfo?.activeItemId && replayInfo.activeItemId === item.id} flag={flag(item.id)} waiting={!!waitingWork && shownAs(layers, waitingWork, open) === item.id} repeatOfParent={repeatOfParent} parentTitle={parentNode?.title} onToggle={() => toggle(item.id)} />;
             })}
           </div>
-          {focus && target && <div className="graph-overlay"><span>{target.kind === 'claim' ? 'What this statement rests on, and the work that made it' : target.kind === 'talk' ? 'What this conversation used and made' : target.kind === 'file' ? <>The work that touched <strong>{target.path.split('/').at(-1)}</strong> and what is concluded from it</> : target.node.level === 'step' ? 'The files in this step' : target.node.terminal ? 'What these commands used and made' : 'What this ' + levelLabel[target.node.level].toLowerCase() + ' used and made'}</span><button className="small-button" onClick={() => setSelected(null)}>Show everything</button></div>}
+          {focus && target && <div className="graph-overlay"><span>{target.kind === 'claim' ? uiText("What this statement rests on, and the work that made it") : target.kind === 'talk' ? uiText("What this conversation used and made") : target.kind === 'file' ? <>{uiText("The work that touched")} <strong>{target.path.split('/').at(-1)}</strong> {uiText("and what is concluded from it")}</> : target.node.level === 'step' ? uiText("The files in this step") : target.node.terminal ? uiText("What these commands used and made") : (uiText("What this") + " ") + levelLabel[target.node.level].toLowerCase() + (" " + uiText("used and made"))}</span><button className="small-button" onClick={() => setSelected(null)}>{uiText("Show everything")}</button></div>}
           <div className="graph-nav">
             <MiniMap scene={scene} view={view} canvas={canvas} dim={dim} live={replayInfo?.activeItemId ?? liveItem} moves={moves} onMove={setView} />
-            {keyOpen && <div className="graph-key-list" role="dialog" aria-label="Edge legend">
-              <span><i className="line flow" />Shared file across lines</span>
-              <span><i className="line reported" />Reported by Agent</span>
-              <span title="Statically referenced in a shell command or parsed script AST"><i className="line named" />Referenced in code or command</span>
-              <span title="Observed via runtime file I/O hooks or filesystem changes"><i className="line observed" />Read or written during run</span>
-              {layers.claims.length > 0 && <span><i className="line declared" />Written in project notes</span>}
+            {keyOpen && <div className="graph-key-list" role="dialog" aria-label={uiText("Edge legend")}>
+              <span><i className="line flow" />{uiText("Shared file across lines")}</span>
+              <span><i className="line reported" />{uiText("Reported by Agent")}</span>
+              <span title={uiText("Statically referenced in a shell command or parsed script AST")}><i className="line named" />{uiText("Referenced in code or command")}</span>
+              <span title={uiText("Observed via runtime file I/O hooks or filesystem changes")}><i className="line observed" />{uiText("Read or written during run")}</span>
+              {layers.claims.length > 0 && <span><i className="line declared" />{uiText("Written in project notes")}</span>}
             </div>}
-            <div className="graph-zoom" role="group" aria-label="Zoom and legend">
-              {positions.size > 1 && <select aria-label="Go to column" value="" onChange={event => {
+            <div className="graph-zoom" role="group" aria-label={uiText("Zoom and legend")}>
+              {positions.size > 1 && <select aria-label={uiText("Go to column")} value="" onChange={event => {
                 const next = positions.get(event.target.value);
                 if (!next) return;
                 touched.current = true; setPlaying(false); if (following) onStopFollowing();
                 glide(next);
               }}>
-                <option disabled value="">Go to…</option>
+                <option disabled value="">{uiText("Go to…")}</option>
                 {[...positions.keys()].map(name => <option key={name}>{name}</option>)}
               </select>}
-              <button className="icon-button" aria-label="Fit the graph" title="Fit (0)" onClick={() => fit()}><Icon name="fit" size={15} /></button>
-              <button className="icon-button" aria-label="Zoom out" title="Zoom out (−)" onClick={() => zoomBy(1 / 1.2)}><Icon name="minus" size={15} /></button>
+              <button className="icon-button" aria-label={uiText("Fit the graph")} title={uiText("Fit (0)")} onClick={() => fit()}><Icon name="fit" size={15} /></button>
+              <button className="icon-button" aria-label={uiText("Zoom out")} title={uiText("Zoom out (−)")} onClick={() => zoomBy(1 / 1.2)}><Icon name="minus" size={15} /></button>
               <span className="graph-zoom-value" aria-live="polite">{Math.round(view.k * 100)}%</span>
-              <button className="icon-button" aria-label="Zoom in" title="Zoom in (+)" onClick={() => zoomBy(1.2)}><Icon name="plus" size={15} /></button>
+              <button className="icon-button" aria-label={uiText("Zoom in")} title={uiText("Zoom in (+)")} onClick={() => zoomBy(1.2)}><Icon name="plus" size={15} /></button>
               <span className="graph-zoom-sep" aria-hidden="true" />
-              <button className={'icon-button graph-key-btn' + (keyOpen ? ' active' : '')} aria-expanded={keyOpen} aria-label="What the lines mean" title="Edge legend" onClick={() => setKeyOpen(k => !k)}><Icon name="info" size={14} /></button>
+              <button className={'icon-button graph-key-btn' + (keyOpen ? ' active' : '')} aria-expanded={keyOpen} aria-label={uiText("What the lines mean")} title={uiText("Edge legend")} onClick={() => setKeyOpen(k => !k)}><Icon name="info" size={14} /></button>
             </div>
           </div>
         </>}
@@ -1036,7 +1037,7 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
         <Inspector key={selected} target={target} layers={layers} open={open} process={process} turns={turns} notesText={effectiveNotes} holds={holds} newest={newest} waiting={waiting && waitingWork === selected ? waiting.waiting! : undefined} client={client} snapshot={snapshot} principalId={principalId} workspace={workspace}
           cursor={cursor} agentOf={agentOf}
           replayBanner={cursor !== null ? {
-            label: 'Replay',
+            label: uiText("Replay"),
             time: clock(cursor, true),
             counter: replayCounterLabel.replace(/\s+/g, ''),
             failed: !!replayInfo?.isFailed,
@@ -1060,7 +1061,7 @@ export function WorkGraph({ initialResource, initialPath, onReview, client, snap
         <Inspector key={'replay:' + (replayInfo?.workId ?? cursor)} target={replayTarget} layers={layers} open={open} process={process} turns={turns} notesText={effectiveNotes} holds={holds} newest={newest} client={client} snapshot={snapshot} principalId={principalId} workspace={workspace}
           cursor={cursor} agentOf={agentOf}
           replayBanner={{
-            label: replayKindLabel ? `Replay · ${replayKindLabel}` : 'Replay',
+            label: replayKindLabel ? uiText("Replay · {0}", replayKindLabel) : uiText("Replay"),
             time: clock(cursor!, true),
             counter: replayCounterLabel,
             failed: !!replayInfo?.isFailed,

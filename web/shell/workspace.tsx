@@ -1,3 +1,5 @@
+import { getLanguage } from '../i18n/index.js';
+import { pluralSuffix, uiText } from '../i18n/messages.js';
 import { Suspense, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { DndContext, DragOverlay, PointerSensor, useSensor, useSensors, type DragEndEvent, type DragMoveEvent, type DragStartEvent } from '@dnd-kit/core';
@@ -230,7 +232,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   function selectSession(id: string, notebook: string | null, language?: Language) {
     const view = byId.get(id);
     if (view?.component !== notebookComponent || notebookOf(view) !== notebook) {
-      setLayoutProblem('This view changed. Open the notebook again from Sessions.');
+      setLayoutProblem(uiText("This view changed. Open the notebook again from Sessions."));
       return false;
     }
     if (!language) return true;
@@ -306,7 +308,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const treeNow = (): LayoutTree | null => latest.current.rootId && latest.current.nodes?.length ? { rootId: latest.current.rootId, nodes: latest.current.nodes as unknown as LayoutNode[] } : null;
   const remember = (result: { compositionId: string; version: number; rootId?: string; nodes?: unknown[] }) => { replied.current = { compositionId: result.compositionId, version: result.version, rootId: result.rootId, nodes: result.nodes }; latest.current = { ...latest.current, ...replied.current } as typeof recorded; };
   const newId = (kind: string) => `${kind}-${crypto.randomUUID().slice(0, 8)}`;
-  const refusal = (error: unknown) => setLayoutProblem(error instanceof Error ? error.message : "Rho couldn't apply that layout change.");
+  const refusal = (error: unknown) => setLayoutProblem(error instanceof Error ? error.message : uiText("Rho couldn't apply that layout change."));
   async function writeLayout(next: LayoutTree | null) {
     if (!next) return false;
     setLayoutProblem('');
@@ -362,7 +364,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       if (!notebook) {
         const view = byId.get(viewId), now = treeNow(), fresh = freshNotebook();
         const ready = view && now && placeView(now, view, newId), next = ready && addBeside(ready, fresh as never, viewId, 'right', newId);
-        if (!allowed('composition.apply') || !next) { setLayoutProblem("Rho couldn't place the Notebook beside this view."); return; }
+        if (!allowed('composition.apply') || !next) { setLayoutProblem(uiText("Rho couldn't place the Notebook beside this view.")); return; }
         if (!(await writeLayout(next))) return;
         notebook = fresh.id; own = fresh.props.notebook ?? null;
       }
@@ -465,7 +467,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const shellHere = useMemo<ShellServices | undefined>(() => runnable ? { ...shellAbove, runCode: run => runFromScript.current(run) } : shellAbove, [shellAbove, runnable]);
   // What reaches a value waits in the Notebook's line, for the person to build on and run.
   function useInNotebook(language: Language, expression: string, name: string) {
-    setPrepared({ key: crypto.randomUUID(), language, code: expression, note: `From the ${name} view. Build on it, then press Run.` });
+    setPrepared({ key: crypto.randomUUID(), language, code: expression, note: uiText("From the {0} view. Build on it, then press Run.", name) });
     if (target) { show(target.id); return; }
     if (!process) addNotebook(client, snapshot.project.id, layout.compositionId, null).then(placed => show(placed.id), refusal);
   }
@@ -776,7 +778,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       if (!item || !coord) return;
       const viewIds = draggedViewIdsOf(item);
       if (!viewIds.length) return;
-      const label = item.kind === 'view' ? (byId.get(item.id) ? title(byId.get(item.id)!) : item.id) : `${viewIds.length} views`;
+      const label = item.kind === 'view' ? (byId.get(item.id) ? title(byId.get(item.id)!) : item.id) : uiText("{0} views", viewIds.length);
       coord.post({
         kind: 'drag.move',
         fromWindowId: coord.windowId,
@@ -841,7 +843,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     const coord = coordinatorRef.current;
     const viewIds = draggedViewIdsOf(item);
     if (coord && viewIds.length) {
-      const label = item.kind === 'view' ? (byId.get(item.id) ? title(byId.get(item.id)!) : item.id) : `${viewIds.length} views`;
+      const label = item.kind === 'view' ? (byId.get(item.id) ? title(byId.get(item.id)!) : item.id) : uiText("{0} views", viewIds.length);
       coord.post({ kind: 'drag.start', fromWindowId: coord.windowId, projectId: coord.projectId, compositionId: coord.compositionId, item: { kind: item.kind, id: item.id, viewIds, label } });
     }
   }
@@ -873,7 +875,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     if (currentDrag?.item && targetRemote && coord) {
       const viewIds = draggedViewIdsOf(currentDrag.item);
       movedOut(viewIds);
-      const label = currentDrag.item.kind === 'view' ? (byId.get(currentDrag.item.id) ? title(byId.get(currentDrag.item.id)!) : currentDrag.item.id) : `${viewIds.length} views`;
+      const label = currentDrag.item.kind === 'view' ? (byId.get(currentDrag.item.id) ? title(byId.get(currentDrag.item.id)!) : currentDrag.item.id) : uiText("{0} views", viewIds.length);
       coord.post({
         kind: 'drag.drop',
         fromWindowId: coord.windowId,
@@ -978,19 +980,19 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   function tabMenu(id: string): MenuItem[] {
     const view = byId.get(id), now = treeNow(), group = groupOf(root, id);
     if (!view || !now || !group) return [];
-    const ready = placeView(now, view, newId), items: MenuItem[] = [{ id: 'close', label: 'Close', icon: 'close', keys: 'Del', run: () => closeTab(id) }];
+    const ready = placeView(now, view, newId), items: MenuItem[] = [{ id: 'close', label: uiText("Close"), icon: 'close', keys: 'Del', run: () => closeTab(id) }];
     const others = group.views.filter(other => other !== id);
-    if (others.length) items.push({ id: 'close-others', label: others.length === 1 ? 'Close the other tab' : `Close the ${others.length} other tabs`, icon: 'close', run: () => void closeViews(others, others.length === 1 ? title(byId.get(others[0])!) : `${others.length} views`) });
+    if (others.length) items.push({ id: 'close-others', label: others.length === 1 ? uiText("Close the other tab") : uiText("Close the {0} other tabs", others.length), icon: 'close', run: () => void closeViews(others, others.length === 1 ? title(byId.get(others[0])!) : uiText("{0} views", others.length)) });
     const split = (axis: 'horizontal' | 'vertical') => { const t = treeNow(), r = t && placeView(t, view, newId), next = r && splitView(r, id, axis, newId); if (next) { onPersonMoved?.(); show(id); void writeLayout(next); } };
-    if (ready && splitView(ready, id, 'horizontal', newId)) items.push({ id: 'split-right', label: 'Split right', icon: 'layout', run: () => split('horizontal') }, { id: 'split-down', label: 'Split down', icon: 'layout', run: () => split('vertical') });
-    if (groups.length > 1) items.push(alone ? { id: 'restore', label: 'Show every group', icon: 'restore', run: () => setMaximized(null) } : { id: 'maximize', label: 'Maximize this group', icon: 'fit', run: () => { show(id); setMaximized(group.id); } });
+    if (ready && splitView(ready, id, 'horizontal', newId)) items.push({ id: 'split-right', label: uiText("Split right"), icon: 'layout', run: () => split('horizontal') }, { id: 'split-down', label: uiText("Split down"), icon: 'layout', run: () => split('vertical') });
+    if (groups.length > 1) items.push(alone ? { id: 'restore', label: uiText("Show every group"), icon: 'restore', run: () => setMaximized(null) } : { id: 'maximize', label: uiText("Maximize this group"), icon: 'fit', run: () => { show(id); setMaximized(group.id); } });
     if (!process) {
       if (windowMode === 'companion') {
-        items.push({ id: 'dock-back', label: 'Dock back to main window', icon: 'dock-back', run: () => dockBackViews([id]) });
+        items.push({ id: 'dock-back', label: uiText("Dock back to main window"), icon: 'dock-back', run: () => dockBackViews([id]) });
       } else {
-        items.push({ id: 'pop-out', label: 'Pop out to new window', icon: 'pop-out', run: () => popOutViews([id]) });
+        items.push({ id: 'pop-out', label: uiText("Pop out to new window"), icon: 'pop-out', run: () => popOutViews([id]) });
         if (companionPeers.length > 0) {
-          items.push({ id: 'move-companion', label: 'Move to companion window', icon: 'monitor', run: () => moveToCompanion([id], companionPeers[0]!.windowId) });
+          items.push({ id: 'move-companion', label: uiText("Move to companion window"), icon: 'monitor', run: () => moveToCompanion([id], companionPeers[0]!.windowId) });
         }
       }
     }
@@ -999,10 +1001,10 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   const toolsFor = (region: Tabs): TabTools | undefined => canArrange ? {
     close: closeTab, rename: commitTabRename, canRename: canRenameTab, menu: tabMenu, add: addView ? () => addView(groupNode(region.id)) : undefined,
     movable: !alone && groups.length > 1, maximized: alone?.id === region.id, onMaximize: () => setMaximized(m => m === region.id ? null : region.id),
-    ...(!process && windowMode === 'primary' ? { popOut: (id: string) => popOutViews([id]), popOutLabel: 'Pop out to new window' } : {}),
+    ...(!process && windowMode === 'primary' ? { popOut: (id: string) => popOutViews([id]), popOutLabel: uiText("Pop out to new window") } : {}),
     ...(!process && windowMode === 'companion' ? { dockBack: (id: string) => dockBackViews([id]) } : {}),
   } : (!process ? {
-    ...(windowMode === 'primary' ? { popOut: (id: string) => popOutViews([id]), popOutLabel: 'Pop out to new window' } : {}),
+    ...(windowMode === 'primary' ? { popOut: (id: string) => popOutViews([id]), popOutLabel: uiText("Pop out to new window") } : {}),
     ...(windowMode === 'companion' ? { dockBack: (id: string) => dockBackViews([id]) } : {}),
   } : undefined);
   // Eight mounted heavy entries is a rendering budget, never a buffer eviction: the views on
@@ -1085,8 +1087,8 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     const script = document?.kind === 'live-document' ? snapshot.documents.find(d => d.id === document.documentId) : undefined, scriptIn = scriptLanguage(script?.path);
     const table = resource?.kind === 'table' && explorableTable(projectPath(resource)) ? projectPath(resource) : null;
     const explorer = exploreOn && isVisible && (table || (script && scriptIn)) ? createPortal(table
-      ? <ExploreIn languages={['r', 'python']} busy={exploring} title={l => `${process ? 'Open it on your workspace with the Notebook beside it, and load ' : 'Load '}${table.split('/').at(-1)} as it is on disk now into the ${languageNames[l]} session as a new value${process ? '' : ', with the Notebook beside it'}`} onExplore={l => void explore(id, table, l, null)} />
-      : <ExploreIn languages={[scriptIn!]} busy={exploring} title={l => `${process ? 'Open it on your workspace with the Notebook beside it, and put ' : 'Put '}a line that runs ${script!.path.split('/').at(-1)} into the ${languageNames[l]} Notebook's line, for you to check and run`} onExplore={l => void explore(id, script!.path, l, { dirty: script!.dirty })} />, ownHeader(id), 'explore-' + id) : null;
+      ? <ExploreIn languages={['r', 'python']} busy={exploring} title={l => uiText("{0}{1} as it is on disk now into the {2} session as a new value{3}", process ? (uiText("Open it on your workspace with the Notebook beside it, and load") + " ") : (uiText("Load") + " "), table.split('/').at(-1), languageNames[l], process ? '' : uiText(", with the Notebook beside it"))} onExplore={l => void explore(id, table, l, null)} />
+      : <ExploreIn languages={[scriptIn!]} busy={exploring} title={l => uiText("{0}a line that runs {1} into the {2} Notebook's line, for you to check and run", process ? (uiText("Open it on your workspace with the Notebook beside it, and put") + " ") : (uiText("Put") + " "), script!.path.split('/').at(-1), languageNames[l])} onExplore={l => void explore(id, script!.path, l, { dirty: script!.dirty })} />, ownHeader(id), 'explore-' + id) : null;
     const annotations = snapshot.catalog.plugins.find(p => p.id === 'annotations');
     const hasLegacyTableQuestion = !!resource && (
       !!requestFeedback
@@ -1150,9 +1152,9 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       const v = byId.get(id)!;
       const dirty = isViewDirty(v);
       const items = presenceByView.get(id);
-      const base = title(v) + (dirty ? ', unsaved changes' : '');
+      const base = title(v) + (dirty ? uiText(", unsaved changes") : '');
       if (!items?.length) return base;
-      return base + ', ' + (items.length === 1 ? `${items[0]!.agentName} ${items[0]!.verb}` : `${items.length} Agents active`);
+      return base + ', ' + (items.length === 1 ? `${items[0]!.agentName} ${items[0]!.verb}` : uiText("{0} Agents active", items.length));
     },
     title: id => {
       const v = byId.get(id)!;
@@ -1161,7 +1163,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
       return <>
         <Icon name={viewIcon(v, snapshot)} size={14} stroke={2} />
         <TabName name={title(v)} />
-        {dirty && <span className="shell-tab-dirty" title="Unsaved changes" aria-hidden="true" />}
+        {dirty && <span className="shell-tab-dirty" title={uiText("Unsaved changes")} aria-hidden="true" />}
         {items && items.length === 1 && (
           <span className={'agent-presence' + (items[0]!.live ? ' live' : '') + (items[0]!.warn ? ' warn' : '')} title={items[0]!.label}>
             {items[0]!.markName
@@ -1220,7 +1222,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     return out;
   }, [collab.previews, collab.agentInfo, collab.clearPreview, layout.compositionId, layout.views, snapshot.resources, snapshot.documents]);
   const primaryGroupId = groups[0]?.id ?? null;
-  const groupName = (id: string) => groups.length === 1 ? 'Views' : `Views ${groups.findIndex(g => g.id === id) + 1} of ${groups.length}`;
+  const groupName = (id: string) => groups.length === 1 ? uiText("Views") : uiText("Views {0} of {1}", groups.findIndex(g => g.id === id) + 1, groups.length);
   const firstTitle = (region: Region): string => { const id = region.kind === 'tabs' ? shown(region) : viewOrder(region)[0]; return id ? title(byId.get(id)!) : 'view'; };
   const drawTabs = (region: Tabs) => {
     const selected = shown(region), { tabs, picker } = tabGroup(region.views, selected);
@@ -1230,7 +1232,7 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   };
   const draw = (region: Region): ReactNode => region.kind === 'tabs' ? drawTabs(region)
     : <Split key={region.id} region={region} weights={own[region.id] ?? region.weights} onResize={values => resized(region.id, values)}
-      label={i => `Resize ${firstTitle(region.children[i - 1])} and ${firstTitle(region.children[i])}`}>{region.children.map(draw)}</Split>;
+      label={i => uiText("Resize {0} and {1}", firstTitle(region.children[i - 1]), firstTitle(region.children[i]))}>{region.children.map(draw)}</Split>;
   // The focused view's layout commands, offered in the command palette.
   useEffect(() => {
     if (!onCommands) return;
@@ -1247,31 +1249,31 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
           if (next) void writeLayout(next);
         } });
       };
-      offer('layout-split-right', 'Split right', t => splitView(t, viewId, 'horizontal', newId));
-      offer('layout-split-down', 'Split down', t => splitView(t, viewId, 'vertical', newId));
-      offer('layout-next', 'Move to the next group', t => moveView(t, viewId, 1, newId));
-      offer('layout-previous', 'Move to the previous group', t => moveView(t, viewId, -1, newId));
-      commands.push({ id: 'layout-close', label: 'Close view', icon: 'close', meta: name, run: () => closeTab(viewId) });
+      offer('layout-split-right', uiText("Split right"), t => splitView(t, viewId, 'horizontal', newId));
+      offer('layout-split-down', uiText("Split down"), t => splitView(t, viewId, 'vertical', newId));
+      offer('layout-next', uiText("Move to the next group"), t => moveView(t, viewId, 1, newId));
+      offer('layout-previous', uiText("Move to the previous group"), t => moveView(t, viewId, -1, newId));
+      commands.push({ id: 'layout-close', label: uiText("Close view"), icon: 'close', meta: name, run: () => closeTab(viewId) });
     }
     if (!process && view) {
       if (windowMode === 'companion') {
-        commands.push({ id: 'window-dock-back', label: 'Dock view back to main window', icon: 'dock-back', meta: name, run: () => dockBackViews([view.id]) });
-        commands.push({ id: 'window-dock-all', label: 'Dock all views back to main window', icon: 'dock-back', run: () => dockAllBack() });
+        commands.push({ id: 'window-dock-back', label: uiText("Dock view back to main window"), icon: 'dock-back', meta: name, run: () => dockBackViews([view.id]) });
+        commands.push({ id: 'window-dock-all', label: uiText("Dock all views back to main window"), icon: 'dock-back', run: () => dockAllBack() });
       } else {
-        commands.push({ id: 'window-pop-out', label: 'Pop out view to new window', icon: 'pop-out', meta: name, run: () => popOutViews([view.id]) });
+        commands.push({ id: 'window-pop-out', label: uiText("Pop out view to new window"), icon: 'pop-out', meta: name, run: () => popOutViews([view.id]) });
         if (companionPeers.length > 0) {
-          commands.push({ id: 'window-move-companion', label: 'Move view to companion window', icon: 'monitor', meta: name, run: () => moveToCompanion([view.id], companionPeers[0]!.windowId) });
-          commands.push({ id: 'window-dock-all', label: 'Dock all companion views back', icon: 'dock-back', run: () => dockAllBack() });
+          commands.push({ id: 'window-move-companion', label: uiText("Move view to companion window"), icon: 'monitor', meta: name, run: () => moveToCompanion([view.id], companionPeers[0]!.windowId) });
+          commands.push({ id: 'window-dock-all', label: uiText("Dock all companion views back"), icon: 'dock-back', run: () => dockAllBack() });
         } else {
           const last = readLastCompanionViews(snapshot.project.id, layout.compositionId).filter(id => byId.has(id));
           if (last.length) {
-            commands.push({ id: 'window-reopen-companion', label: 'Reopen last companion window', icon: 'pop-out', meta: `${last.length} view${last.length === 1 ? '' : 's'}`, run: () => popOutViews(last) });
+            commands.push({ id: 'window-reopen-companion', label: uiText("Reopen last companion window"), icon: 'pop-out', meta: uiText("{0} view{1}", last.length, pluralSuffix(last.length)), run: () => popOutViews(last) });
           }
         }
       }
     }
-    if (allowed('composition.undo') && (recorded as { history?: unknown[] }).history?.length) commands.push({ id: 'layout-undo', label: 'Undo layout change', icon: 'refresh', run: () => void undoLayout() });
-    onCommands(commands.length ? { label: 'Layout', commands } : null);
+    if (allowed('composition.undo') && (recorded as { history?: unknown[] }).history?.length) commands.push({ id: 'layout-undo', label: uiText("Undo layout change"), icon: 'refresh', run: () => void undoLayout() });
+    onCommands(commands.length ? { label: uiText("Layout"), commands } : null);
   // Only the mode affects layout commands. Publishing commands renders the
   // parent again and must not subscribe this effect to its live callbacks.
   }, [focused, recorded, snapshot.catalog, layout.views, windowMode, companionPeers, !!process]);
@@ -1326,18 +1328,18 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
   }
   const focusObject = live.screen?.views.find(v => v.id === focused)?.object ?? null;
   const toggleEvidence = () => { setEvidence(v => !v); onShowAgent?.(); live.act({ kind: 'reveal', target: evidence ? null : live.screen?.agent?.object ?? 'workspace' }); };
-  return <ShellContext.Provider value={shellHere}><WorkspaceViewsContext.Provider value={views}><section className="workspace shell" aria-label="Layout">
+  return <ShellContext.Provider value={shellHere}><WorkspaceViewsContext.Provider value={views}><section className="workspace shell" aria-label={uiText("Layout")}>
     {agentTarget && createPortal(<AgentColumn live={live} agents={snapshot.agents} contexts={snapshot.contexts} prepare={prepareQuestion} principalId={principalId} evidence={evidence} onEvidence={toggleEvidence} focusObject={focusObject} />, agentTarget)}
     <Interruption live={live} items={unhidden} onHide={key => setHidden(h => [...h, key])} />
-    {layoutProblem && <div className="shell-interruption problem" data-rho-layer="transient" data-rho-interruption="" role="alert"><span className="shell-interruption-text">{layoutProblem}</span><button className="shell-quiet" onClick={() => setLayoutProblem('')}>Dismiss</button></div>}
-    {popupFallback && <div className="shell-interruption" data-rho-layer="transient" role="status"><span className="shell-interruption-text">The browser blocked opening the companion window ({popupFallback.count} view{popupFallback.count === 1 ? '' : 's'}).</span><a className="shell-link" href={popupFallback.url} target="_blank" rel="noopener" onClick={() => setPopupFallback(null)}>Open in new tab</a><button className="shell-quiet" onClick={() => setPopupFallback(null)}>Dismiss</button></div>}
+    {layoutProblem && <div className="shell-interruption problem" data-rho-layer="transient" data-rho-interruption="" role="alert"><span className="shell-interruption-text">{layoutProblem}</span><button className="shell-quiet" onClick={() => setLayoutProblem('')}>{uiText("Dismiss")}</button></div>}
+    {popupFallback && <div className="shell-interruption" data-rho-layer="transient" role="status"><span className="shell-interruption-text">{uiText("The browser blocked opening the companion window (")}{popupFallback.count} {uiText(popupFallback.count === 1 ? "view" : "views")}).</span><a className="shell-link" href={popupFallback.url} target="_blank" rel="noopener" onClick={() => setPopupFallback(null)}>{uiText("Open in new tab")}</a><button className="shell-quiet" onClick={() => setPopupFallback(null)}>{uiText("Dismiss")}</button></div>}
     {!process && windowMode === 'primary' && companionViewCount > 0 && (
       <div className="shell-companion-strip" data-rho-companion-strip="true" role="status">
         <Icon name="monitor" size={14} stroke={1.9} />
-        <span className="shell-companion-summary">{companionViewCount} view{companionViewCount === 1 ? '' : 's'} in companion window</span>
+        <span className="shell-companion-summary">{companionViewCount} {uiText(companionViewCount === 1 ? "view" : "views")} {uiText("in companion window")}</span>
         <div className="shell-companion-actions">
-          {companionPeers[0] && <button type="button" className="shell-companion-btn" onClick={() => coordinatorRef.current?.focusPeer(companionPeers[0]!.windowId)}>Focus</button>}
-          <button type="button" className="shell-companion-btn primary" onClick={dockAllBack}>Dock back</button>
+          {companionPeers[0] && <button type="button" className="shell-companion-btn" onClick={() => coordinatorRef.current?.focusPeer(companionPeers[0]!.windowId)}>{uiText("Focus")}</button>}
+          <button type="button" className="shell-companion-btn primary" onClick={dockAllBack}>{uiText("Dock back")}</button>
         </div>
       </div>
     )}
@@ -1345,42 +1347,42 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
     {toolbar}
     {(!flow && crowded && canSplit && (windowMode !== 'primary' || !!process)) && <div className="shell-reading">
       <strong>{focused && title(byId.get(focused)!)}</strong>
-      <div className="segmented" role="group" aria-label="Workspace layout">
-        <button type="button" aria-pressed={narrow} onClick={() => setSplitChoice('')}>Tabs</button>
-        <button type="button" aria-pressed={!narrow} onClick={() => { setMaximized(null); setSplitChoice(arrangement); }}>Split view</button>
+      <div className="segmented" role="group" aria-label={uiText("Workspace layout")}>
+        <button type="button" aria-pressed={narrow} onClick={() => setSplitChoice('')}>{uiText("Tabs")}</button>
+        <button type="button" aria-pressed={!narrow} onClick={() => { setMaximized(null); setSplitChoice(arrangement); }}>{uiText("Split view")}</button>
       </div>
     </div>}
     <DndContext sensors={sensors} onDragStart={onDndStart} onDragMove={onDndMove} onDragEnd={onDndEnd} onDragCancel={onDndCancel}>
     <div ref={stage} className="shell-stage rho-grid-surface" onKeyDownCapture={event => { live.hold(focused); if (!event.metaKey && !event.ctrlKey && event.key.length === 1) onPersonMoved?.(); }} onCompositionStartCapture={() => live.hold(focused)}>
-      {contextTarget && feedbackContextActive && feedbackSource && feedbackAllowed && feedbackEntry && snapshot.feedback?.draftDocumentId && createPortal(feedbackLimit ? <section className="unavailable" role="status"><h3>Close a view before opening feedback</h3><p>Existing views and input are kept within this layout's view limit.</p></section> : <feedbackEntry.View key={[snapshot.project.id, snapshot.feedback.taskId, feedbackSource, principalId].join(':')} viewId={'feedback:' + feedbackSource} view={{ id: 'feedback:' + feedbackSource, component: feedbackEntry.component, version: feedbackEntry.componentVersion, props: { title: 'Your question', taskId: snapshot.feedback.taskId, sourceSelectionScope: byId.get(feedbackSource) ? selectionScope(byId.get(feedbackSource)!) : { kind: 'shared', id: feedbackSource } }, bindings: { draft: { kind: 'live-document', documentId: snapshot.feedback.draftDocumentId } } }} projectId={snapshot.project.id} snapshot={snapshot} client={client} active principalId={principalId} contextTarget={null} feedbackConfiguration={{ ...snapshot.feedback, draftDocumentId: snapshot.feedback.draftDocumentId }} />, contextTarget)}
+      {contextTarget && feedbackContextActive && feedbackSource && feedbackAllowed && feedbackEntry && snapshot.feedback?.draftDocumentId && createPortal(feedbackLimit ? <section className="unavailable" role="status"><h3>{uiText("Close a view before opening feedback")}</h3><p>{uiText("Existing views and input are kept within this layout's view limit.")}</p></section> : <feedbackEntry.View key={[snapshot.project.id, snapshot.feedback.taskId, feedbackSource, principalId].join(':')} viewId={'feedback:' + feedbackSource} view={{ id: 'feedback:' + feedbackSource, component: feedbackEntry.component, version: feedbackEntry.componentVersion, props: { title: uiText("Your question"), taskId: snapshot.feedback.taskId, sourceSelectionScope: byId.get(feedbackSource) ? selectionScope(byId.get(feedbackSource)!) : { kind: 'shared', id: feedbackSource } }, bindings: { draft: { kind: 'live-document', documentId: snapshot.feedback.draftDocumentId } } }} projectId={snapshot.project.id} snapshot={snapshot} client={client} active principalId={principalId} contextTarget={null} feedbackConfiguration={{ ...snapshot.feedback, draftDocumentId: snapshot.feedback.draftDocumentId }} />, contextTarget)}
       {flow ? <StudioFlow flow={flow} render={render} headerRef={headerRef} /> : !root ? (
         !process && windowMode === 'primary' && leasedElsewhere.size > 0 ? (
           <div className="empty shell-companion-empty">
-            <h2>Views are open in your companion window</h2>
-            <p>{leasedElsewhere.size} view{leasedElsewhere.size === 1 ? '' : 's'} from this workspace {leasedElsewhere.size === 1 ? 'is' : 'are'} currently displayed in another window. Closing that window automatically returns them here.</p>
+            <h2>{uiText("Views are open in your companion window")}</h2>
+            <p>{leasedElsewhere.size} {uiText(leasedElsewhere.size === 1 ? "view" : "views")} {uiText("from this workspace")} {leasedElsewhere.size === 1 ? uiText("is") : uiText("are")} {uiText("currently displayed in another window. Closing that window automatically returns them here.")}</p>
             <div className="unavailable-actions">
-              {companionPeers[0] && <button type="button" onClick={() => coordinatorRef.current?.focusPeer(companionPeers[0]!.windowId)}>Focus companion window</button>}
-              <button type="button" className="primary" onClick={dockAllBack}>Dock all views back</button>
+              {companionPeers[0] && <button type="button" onClick={() => coordinatorRef.current?.focusPeer(companionPeers[0]!.windowId)}>{uiText("Focus companion window")}</button>}
+              <button type="button" className="primary" onClick={dockAllBack}>{uiText("Dock all views back")}</button>
             </div>
           </div>
         ) : !process && windowMode === 'companion' ? (
           <div className="empty shell-companion-empty">
-            <h2>No views in this companion window</h2>
-            <p>Drag a tab from your main Rho window onto this stage, or dock back to the main window.</p>
+            <h2>{uiText("No views in this companion window")}</h2>
+            <p>{uiText("Drag a tab from your main Rho window onto this stage, or dock back to the main window.")}</p>
             <div className="unavailable-actions">
-              <button type="button" className="primary" onClick={dockAllBack}>Return to main window</button>
+              <button type="button" className="primary" onClick={dockAllBack}>{uiText("Return to main window")}</button>
             </div>
           </div>
-        ) : empty ?? <div className="empty"><h2>No views in this layout</h2><p>The saved layout is empty. No view is created automatically.</p></div>
+        ) : empty ?? <div className="empty"><h2>{uiText("No views in this layout")}</h2><p>{uiText("The saved layout is empty. No view is created automatically.")}</p></div>
       )
         : narrow ? <section className="shell-group">
-          <div className="shell-tabbar shell-tabbar-narrow"><div className="shell-tabstrip shell-tabstrip-narrow"><div ref={narrowList} className="shell-tabs" role="tablist" aria-label="Views" onKeyDown={moveNarrow}>
+          <div className="shell-tabbar shell-tabbar-narrow"><div className="shell-tabstrip shell-tabstrip-narrow"><div ref={narrowList} className="shell-tabs" role="tablist" aria-label={uiText("Views")} onKeyDown={moveNarrow}>
             {narrowTabs.tabs.map((id, i) => {
               const renamable = canArrange && canRenameTab(id), editing = narrowEditingId === id;
               return <div key={id} className="shell-tab" data-view-id={id} data-closable={canArrange && !editing ? '' : undefined}>
                 {editing ? <div className="shell-tab-editing" onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
                   <input ref={el => { if (el && narrowEditInput.current !== el) { narrowEditInput.current = el; el.focus(); el.select(); } }} className="shell-tab-input" style={{ width: Math.min(176, Math.max(76, narrowDraft.length * 8 + 18)) }}
-                    value={narrowDraft} maxLength={60} aria-label={'Rename ' + title(byId.get(id)!)}
+                    value={narrowDraft} maxLength={60} aria-label={(uiText("Rename") + " ") + title(byId.get(id)!)}
                     onChange={e => setNarrowDraft(e.target.value)}
                     onCompositionStart={narrowRenameIme.onCompositionStart}
                     onCompositionEnd={narrowRenameIme.onCompositionEnd}
@@ -1392,20 +1394,20 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
                       else if (narrowRenameIme.isEscape(e)) { e.preventDefault(); narrowCancelled.current = true; setNarrowEditingId(null); narrowEditInput.current = null; requestAnimationFrame(() => narrowList.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus()); }
                     }} />
                 </div> : <>
-                  <button aria-label={render.name?.(id) ?? title(byId.get(id)!)} title={title(byId.get(id)!) + (renamable ? ' · Double-click to rename' : '')} id={tabId + i} role="tab" aria-selected={id === focused} aria-controls={tabId + 'panel'} tabIndex={id === focused ? 0 : -1} aria-keyshortcuts={canArrange ? 'Delete' : undefined} onClick={() => { if (id !== focused) onPersonMoved?.(); process?.holdView?.(id); show(id); }}
+                  <button aria-label={render.name?.(id) ?? title(byId.get(id)!)} title={title(byId.get(id)!) + (renamable ? (" " + uiText("· Double-click to rename")) : '')} id={tabId + i} role="tab" aria-selected={id === focused} aria-controls={tabId + 'panel'} tabIndex={id === focused ? 0 : -1} aria-keyshortcuts={canArrange ? uiText("Delete") : undefined} onClick={() => { if (id !== focused) onPersonMoved?.(); process?.holdView?.(id); show(id); }}
                     onDoubleClick={renamable ? event => { event.preventDefault(); event.stopPropagation(); show(id); startNarrowRename(id); } : undefined}
                     onKeyDown={event => { if (event.key === 'F2' && renamable) { event.preventDefault(); startNarrowRename(id); } else if (event.key === 'Delete' && canArrange) { event.preventDefault(); closeTab(id); } }}>{render.title(id)}</button>
                   {narrowTabs.picker(id)}
-                  {canArrange && id === focused && <button className="shell-tab-close" tabIndex={-1} aria-hidden="true" title={'Close ' + title(byId.get(id)!)} onClick={() => closeTab(id)}><Icon name="close" size={12} stroke={2} /></button>}
+                  {canArrange && id === focused && <button className="shell-tab-close" tabIndex={-1} aria-hidden="true" title={(uiText("Close") + " ") + title(byId.get(id)!)} onClick={() => closeTab(id)}><Icon name="close" size={12} stroke={2} /></button>}
                   {id === focused && <motion.span layoutId="rho-shell-tab-bar-narrow" className="shell-tab-indicator" transition={springs.pill} aria-hidden="true" />}
                 </>}
               </div>;
             })}
           </div>
-          {order.length > 1 && (narrowOverflow || order.length > 4) && <button ref={narrowMoreBtn} className="shell-tab-more" aria-label={'All ' + order.length + ' tabs'} title={'Switch tab (' + order.length + ')'} aria-haspopup="menu" aria-expanded={!!narrowMoreAt}
+          {order.length > 1 && (narrowOverflow || order.length > 4) && <button ref={narrowMoreBtn} className="shell-tab-more" aria-label={(uiText("All") + " ") + order.length + (" " + uiText("tabs"))} title={uiText("Switch tab (") + order.length + ')'} aria-haspopup="menu" aria-expanded={!!narrowMoreAt}
             onClick={event => setNarrowMoreAt(narrowMoreAt ? null : under(event.currentTarget))}><RollingNumber value={order.length} /><Icon name="chevron" size={11} /></button>}
-          {canArrange && addView && <AddButton name="Views" content={() => addView(groupNode(groupOf(root, focused)?.id ?? root.id))} />}</div></div>
-          {narrowMoreAt && <FloatingMenu at={narrowMoreAt} anchor={narrowMoreBtn.current} label="All tabs" onClose={refocus => { setNarrowMoreAt(null); if (refocus) narrowMoreBtn.current?.focus(); }}>
+          {canArrange && addView && <AddButton name={uiText("Views")} content={() => addView(groupNode(groupOf(root, focused)?.id ?? root.id))} />}</div></div>
+          {narrowMoreAt && <FloatingMenu at={narrowMoreAt} anchor={narrowMoreBtn.current} label={uiText("All tabs")} onClose={refocus => { setNarrowMoreAt(null); if (refocus) narrowMoreBtn.current?.focus(); }}>
             <MenuItems items={order.map(id => ({ id: 'ntab-' + id, label: title(byId.get(id)!), icon: id === focused ? 'check' : 'file', run: () => { if (id !== focused) onPersonMoved?.(); process?.holdView?.(id); show(id); } }))} />
           </FloatingMenu>}
           <div className="shell-header-slot shell-header-narrow" ref={headerRef('narrow')} />
@@ -1418,8 +1420,8 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
         {drag.target && 'edge' in drag.target && <div className="shell-edge-preview" data-side={drag.target.edge} />}
       </div>}
       <AnimatePresence>
-        {closed && canArrange && <motion.div key={closed.version + closed.label} className="shell-closed" role="status" variants={hudVariants} initial="hidden" animate="visible" exit="exit"><span>Closed {closed.label}</span><button className="shell-link" onClick={() => void undoClose()}>Undo</button><button className="shell-quiet" aria-label="Dismiss" onClick={() => setClosed(null)}><Icon name="close" size={13} /></button></motion.div>}
-        {!closed && agentLayoutUndo && canArrange && <motion.div key={'agent-layout-' + agentLayoutUndo.version} className="shell-closed" role="status" variants={hudVariants} initial="hidden" animate="visible" exit="exit"><span>Agent arranged layout</span><button className="shell-link" onClick={() => void undoAgentLayout()}>Undo</button><button className="shell-quiet" aria-label="Dismiss" onClick={() => setAgentLayoutUndo(null)}><Icon name="close" size={13} /></button></motion.div>}
+        {closed && canArrange && <motion.div key={closed.version + closed.label} className="shell-closed" role="status" variants={hudVariants} initial="hidden" animate="visible" exit="exit"><span>{uiText("Closed")} {closed.label}</span><button className="shell-link" onClick={() => void undoClose()}>{uiText("Undo")}</button><button className="shell-quiet" aria-label={uiText("Dismiss")} onClick={() => setClosed(null)}><Icon name="close" size={13} /></button></motion.div>}
+        {!closed && agentLayoutUndo && canArrange && <motion.div key={'agent-layout-' + agentLayoutUndo.version} className="shell-closed" role="status" variants={hudVariants} initial="hidden" animate="visible" exit="exit"><span>{uiText("Agent arranged layout")}</span><button className="shell-link" onClick={() => void undoAgentLayout()}>{getLanguage().t.undo}</button><button className="shell-quiet" aria-label={getLanguage().t.dismiss} onClick={() => setAgentLayoutUndo(null)}><Icon name="close" size={13} /></button></motion.div>}
       </AnimatePresence>
       {[...seen.current].filter(id => order.includes(id)).map(id => createPortal(body(id), container(id), id))}
     </div>
@@ -1428,15 +1430,15 @@ export function Workspace({ composition: recorded, snapshot, client, onAbout, co
         <div className={'rho-drag-tab-ghost' + (dragging.tearOff ? ' is-tear-off' : '')}>
           {render.icon?.(dragging.item.id)}
           <span>{title(byId.get(dragging.item.id)!)}</span>
-          {dragging.tearOff && <em className="rho-drag-hint">Release to pop out ↗</em>}
-          {dragging.remoteWindowId && <em className="rho-drag-hint">{windowMode === 'companion' ? 'Dock in main window' : 'Move to companion window'}</em>}
+          {dragging.tearOff && <em className="rho-drag-hint">{uiText("Release to pop out ↗")}</em>}
+          {dragging.remoteWindowId && <em className="rho-drag-hint">{windowMode === 'companion' ? uiText("Dock in main window") : uiText("Move to companion window")}</em>}
         </div>
       ) : dragging?.item.kind === 'group' ? (
         <div className={'rho-drag-tab-ghost' + (dragging.tearOff ? ' is-tear-off' : '')}>
           <Icon name="layout" size={14} stroke={2} />
-          <span>{groups.find(g => g.id === dragging.item.id)?.views.length ?? 1} views</span>
-          {dragging.tearOff && <em className="rho-drag-hint">Release to pop out ↗</em>}
-          {dragging.remoteWindowId && <em className="rho-drag-hint">{windowMode === 'companion' ? 'Dock in main window' : 'Move to companion window'}</em>}
+          <span>{groups.find(g => g.id === dragging.item.id)?.views.length ?? 1} {uiText("views")}</span>
+          {dragging.tearOff && <em className="rho-drag-hint">{uiText("Release to pop out ↗")}</em>}
+          {dragging.remoteWindowId && <em className="rho-drag-hint">{windowMode === 'companion' ? uiText("Dock in main window") : uiText("Move to companion window")}</em>}
         </div>
       ) : null}
     </DragOverlay>

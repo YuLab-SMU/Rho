@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useState } from 'react';
 import { explorableTable, languageNames, scriptLanguage, type Language } from './explore.js';
 import { ExploreIn } from './explore-in.js';
@@ -40,8 +41,8 @@ export function FilePreview({ client, snapshot, item, items, kind, principalId, 
     let live = true;
     setShown(current => current && 'view' in current ? current : null);
     const key = item.key;
-    resolve(client, snapshot, item).then(view => { if (live) setShown(view ? { key, view } : { key, problem: 'Rho has no viewer for this kind of file yet. It stays in the project folder.' }); },
-      error => { if (live) setShown({ key, problem: error instanceof Error ? error.message : "Rho couldn't open this file — verify it still exists on disk." }); });
+    resolve(client, snapshot, item).then(view => { if (live) setShown(view ? { key, view } : { key, problem: uiText("Rho has no viewer for this kind of file yet. It stays in the project folder.") }); },
+      error => { if (live) setShown({ key, problem: error instanceof Error ? error.message : uiText("Rho couldn't open this file — verify it still exists on disk.") }); });
     return () => { live = false; };
   }, [client, snapshot.project.id, ready, item.key, item.bytes, item.resource?.version]);
   useEffect(() => { setPlaceProblem(''); }, [item.key]);
@@ -59,8 +60,8 @@ export function FilePreview({ client, snapshot, item, items, kind, principalId, 
     setPlacing(true); setPlaceProblem('');
     try {
       const placed = await openInWorkspace(client, snapshot, workspace(), item.resource ?? item.path);
-      if (placed) onStudio(placed.compositionId, placed.viewId); else setPlaceProblem('Rho has no viewer for this kind of file yet.');
-    } catch (error) { setPlaceProblem(error instanceof Error ? error.message : "Rho couldn't open this file in Studio — try again."); }
+      if (placed) onStudio(placed.compositionId, placed.viewId); else setPlaceProblem(uiText("Rho has no viewer for this kind of file yet."));
+    } catch (error) { setPlaceProblem(error instanceof Error ? error.message : uiText("Rho couldn't open this file in Studio — try again.")); }
     finally { setPlacing(false); }
   }
   // The view on screen belongs to this file only once it resolved for it; until then the
@@ -72,21 +73,21 @@ export function FilePreview({ client, snapshot, item, items, kind, principalId, 
       <span className="file-symbol"><Icon name={fileIcon(item)} size={18} stroke={1.6} /></span>
       <div className="preview-name"><h1 id="preview-title" title={item.path}>{item.name}</h1><small>{item.folder}{item.bytes !== null ? ' · ' + size(item.bytes) : ''}</small></div>
       <div ref={setHeader} className="preview-owner-header" />
-      <div className="preview-nav" role="group" aria-label={'Browse ' + kind}>
-        <button className="icon-button" aria-label={previous ? 'Previous: ' + previous.name : 'Previous file'} title="Previous (←)" aria-keyshortcuts="ArrowLeft" disabled={!previous} onClick={() => previous && onMove(previous)}><Icon name="back" size={16} /></button>
-        <button className="preview-position" title={'All ' + kind.toLowerCase()} onClick={onList}>{index >= 0 ? `${index + 1} of ${items.length}` : items.length + ' files'}</button>
-        <button className="icon-button" aria-label={next ? 'Next: ' + next.name : 'Next file'} title="Next (→)" aria-keyshortcuts="ArrowRight" disabled={!next} onClick={() => next && onMove(next)}><Icon name="chevron" size={16} /></button>
+      <div className="preview-nav" role="group" aria-label={(uiText("Browse") + " ") + kind}>
+        <button className="icon-button" aria-label={previous ? (uiText("Previous:") + " ") + previous.name : uiText("Previous file")} title={uiText("Previous (←)")} aria-keyshortcuts="ArrowLeft" disabled={!previous} onClick={() => previous && onMove(previous)}><Icon name="back" size={16} /></button>
+        <button className="preview-position" title={(uiText("All") + " ") + kind.toLowerCase()} onClick={onList}>{index >= 0 ? uiText("{0} of {1}", index + 1, items.length) : items.length + (" " + uiText("files"))}</button>
+        <button className="icon-button" aria-label={next ? (uiText("Next:") + " ") + next.name : uiText("Next file")} title={uiText("Next (→)")} aria-keyshortcuts="ArrowRight" disabled={!next} onClick={() => next && onMove(next)}><Icon name="chevron" size={16} /></button>
       </div>
       {onExplore && (explorableTable(item.path) || scriptLanguage(item.path)) && <ExploreIn languages={explorableTable(item.path) ? ['r', 'python'] : [scriptLanguage(item.path)!]}
-        title={l => explorableTable(item.path) ? `Open ${item.name} in Studio with the Notebook beside it, loaded into the ${languageNames[l]} session as a new value` : `Open ${item.name} in Studio with the Notebook beside it, and a line that runs it waiting there for you`} onExplore={l => onExplore(item.path, l)} />}
-      {onHistory && <button className="preview-history" title="View file change history in Graph" onClick={() => onHistory(item.path)}><Icon name="restore" size={14} /><span>History</span></button>}
-      <button className="preview-studio" aria-label={placing ? 'Opening in Studio' : 'Open in Studio'} title="Open in Studio" disabled={placing} onClick={() => void studio()}><Icon name="layout" size={15} /><span>{placing ? 'Opening…' : 'Open in Studio'}</span></button>
+        title={l => explorableTable(item.path) ? uiText("Open {0} in Studio with the Notebook beside it, loaded into the {1} session as a new value", item.name, languageNames[l]) : uiText("Open {0} in Studio with the Notebook beside it, and a line that runs it waiting there for you", item.name)} onExplore={l => onExplore(item.path, l)} />}
+      {onHistory && <button className="preview-history" title={uiText("View file change history in Graph")} onClick={() => onHistory(item.path)}><Icon name="restore" size={14} /><span>{uiText("History")}</span></button>}
+      <button className="preview-studio" aria-label={placing ? uiText("Opening in Studio") : uiText("Open in Studio")} title={uiText("Open in Studio")} disabled={placing} onClick={() => void studio()}><Icon name="layout" size={15} /><span>{placing ? uiText("Opening…") : uiText("Open in Studio")}</span></button>
     </header>
     {placeProblem && <p className="canvas-note" role="alert">{placeProblem}</p>}
     <div className={'preview-body' + (view && !current ? ' switching' : '')} aria-busy={!current}>
       {view ? <OwnerView key={view.id} active params={{ view, snapshot, client, principalId, compositionId: 'preview', compositionVersion: 0, contextTarget: null, headerTarget: current ? header : null, renderAllowed: true, onAbout }} />
         : shown && 'problem' in shown && current ? <div className="studio-empty"><span className="empty-symbol"><Icon name="file" size={26} stroke={1.5} /></span><h2>{item.name}</h2><p>{shown.problem}</p></div>
-        : <div className="loading-state" role="status"><span className="loading-dot" /><span>Opening {item.name}…</span></div>}
+        : <div className="loading-state" role="status"><span className="loading-dot" /><span>{uiText("Opening")} {item.name}…</span></div>}
     </div>
   </section>;
 }

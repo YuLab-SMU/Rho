@@ -1,19 +1,22 @@
+import { uiText } from './i18n/messages.js';
 import './theme.css';
 import './ui/ui.css';
 import './themes.css';
 import './plugins.css';
 import './access.css';
 import { lazy, useState, useMemo, useEffect, useRef, useCallback, Suspense } from 'react';
+import { getLanguage, initLanguage, useLanguage } from './i18n/index.js';
 import { initTheme, useTheme } from './theme.js';
 import { AnchoredPopover, easings, ActionButton } from './ui/index.js';
 import { type BrowserConnection, BrowserClient, type BrowserProcessReport, type ProjectSummary, type WorkspaceSnapshot } from '../src/browser.js';
-import { localConnection, type Phase, type Place, accessEnded, humanError, projectKey, address, type HashAddress, sessionKey, clock, validHashPages, restoreSession } from './shell-address.js';
+import { localConnection, readFailureText, type ReadFailure, type Phase, type Place, accessEnded, humanError, projectKey, address, type HashAddress, sessionKey, clock, validHashPages, restoreSession } from './shell-address.js';
 import { type TextRequest, TableText } from './table-text.js';
 import { type PanelDraft, PanelContext } from './studio-panel.js';
 import type { FigureAsk, FigureTableDataset } from '@rho-workspace/plugin-figures/ui';
 import { type AgentTab, storedAgentTab, storeAgentTab } from './agent-tab.js';
 import { type FilePlacement, defaultWorkspace, draftAgentWorkspace, processComposition, processConversation, subscribeCustomNames, compositionName, customConversationTitle } from './canvas.js';
-import { type Section, type SourceRow, sourceLabels, type PlaceRow, fileIcon } from './project.js';
+import type { Section, SourceRow, PlaceRow } from './project.js';
+import { sourceLabels, fileIcon } from './project-files.js';
 import { usePageNavigation, useShellWindows } from './shell-windows.js';
 import type { RoutedAction } from './window-coordinator.js';
 import type { CommandGroup, Command } from './commands.js';
@@ -34,7 +37,7 @@ import { StudioToolbarProvider, StudioToolRail } from './studio-toolbar.js';
 import { StudioCollabContext } from './studio-collab.js';
 import { projectNotesPath } from '../src/project-notes.js';
 import { useProjectNotes } from './use-project-notes.js';
-import { pluginPresentation } from '../src/plugin-presentation.js';
+import { pluginPresentation } from './i18n/plugin-copy.js';
 import { type IconName, Icon } from './icons.js';
 import { shellServices, ShellContext } from './shell-services.js';
 import { listedProjects, usePinnedProjects, useProjectsCollapsed, useProjectStates, ProjectSwitcher } from './project-list.js';
@@ -52,12 +55,14 @@ import { useWorkspaceActions } from './shell-workspace-actions.js';
 import { useProjectObservation, useShellChromeEffects } from './shell-observation.js';
 import type { VisualPage } from '../src/visual/types.js';
 import { useVisualLensSync } from './visual-lens.js';
-import { motion, AnimatePresence, MotionConfig } from 'motion/react';
+import { AnimatePresence, MotionConfig, LazyMotion } from 'motion/react';
+import * as motion from 'motion/react-m';
 import { createRoot } from 'react-dom/client';
 
 const ReviewDrawer = lazy(() => import('./review-drawer.js').then(module => ({ default: module.ReviewDrawer })));
 
 initTheme();
+const languageReady = initLanguage();
 
 const Workspace = lazy(() => import('./shell/workspace.js').then(module => ({ default: module.Workspace })));
 const ProjectOverview = lazy(() => import('./overview.js').then(module => ({ default: module.ProjectOverview })));
@@ -86,6 +91,7 @@ const StudioAgentsBar = lazy(() => import('./studio-agents-bar.js').then(module 
 const linked = new URLSearchParams(location.hash.slice(1)), linkCode = linked.get('pair');
 if (linkCode !== null) { linked.delete('pair'); history.replaceState(null, '', location.pathname + location.search + (linked.size ? '#' + linked.toString() : '')); }
 function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | null; linkNotice?: string }) {
+  const { t } = useLanguage();
   // The narrowed link this tab uses, if any. Without one the tab is simply the local person.
   const [link, setLink] = useState(initialLink);
   const connection = link ?? localConnection;
@@ -130,7 +136,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const [agentSlot, setAgentSlot] = useState<HTMLElement | null>(null);
   const [phase, setPhase] = useState<Phase>('connecting');
   const [readAt, setReadAt] = useState<Date | null>(null), [offlineAt, setOfflineAt] = useState<Date | null>(null);
-  const [error, setError] = useState(''), [projectLoadError, setProjectLoadError] = useState('');
+  const [error, setError] = useState<ReadFailure>(null), [projectLoadError, setProjectLoadError] = useState<ReadFailure>(null);
   const [homeFocus, setHomeFocus] = useState(false), [createProjectOpen, setCreateProjectOpen] = useState(false), [pickingProjectFolder, setPickingProjectFolder] = useState(false), [mainFocus, setMainFocus] = useState(false);
   const createProjectReturn = useRef<HTMLElement | null>(null);
   const { pinnedIds, togglePin } = usePinnedProjects();
@@ -203,13 +209,14 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 767px)').matches);
   function live() { setPhase('live'); setReadAt(new Date()); setOfflineAt(null); }
   function lost(e: unknown) {
-    if (accessEnded(e)) { useLocalAccess('That link is no longer valid. This tab uses this machine. Reconnecting only reads again.'); return; }
-    setPhase('offline'); setOfflineAt(at => at ?? new Date()); setError(humanError(e));
+    // A subscription can outlive the language chosen when it started.
+    if (accessEnded(e)) { useLocalAccess(getLanguage().t.linkInvalid); return; }
+    setPhase('offline'); setOfflineAt(at => at ?? new Date()); setError({ cause: e });
   }
   function chooseProject(next: ProjectSummary, restoreLayout = false, updateAddress = true) {
     fileNavigation.current++;
     if (next.id !== project?.id) {
-      setSnapshot(null); setProjectLoadError(''); setFilesFilter('all'); setCompositionId(''); setPluginId(''); setFollowing(false);
+      setSnapshot(null); setProjectLoadError(null); setFilesFilter('all'); setCompositionId(''); setPluginId(''); setFollowing(false);
       setNoticeEntry(n => (n && n.projectId === null ? n : null));
     }
     // The project opens on its own question, not on whichever layout was last open:
@@ -232,7 +239,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     }
     const chosen = list.find(p => p.id === (target.project ?? (initial ? sessionStorage.getItem(projectKey) : current.current?.id)));
     if (!chosen) {
-      if (initial && target.project && !current.current) { setNotice('This project is not available to this tab. No conversation was opened.', 'global'); live(); }
+      if (initial && target.project && !current.current) { setNotice(getLanguage().t.noProjectAccess, 'global'); live(); }
       else if (initial && !current.current) live();
       return;
     }
@@ -286,7 +293,14 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   function runCommand(next: Command) { command(next.run); }
   // The Commands button is in the sidebar; with the sidebar away, the palette and its confirmations return to the navigation button.
   const commandReturn = () => (narrow || !navigation ? navigationTrigger : commandTrigger).current;
-  function reread() { setError(''); setReconnect(v => v + 1); }
+  function reread() { setError(null); setReconnect(v => v + 1); }
+  // A browser can remain offline longer than the bounded stream retries.
+  // The online event reopens observation only, using the current tab's grant.
+  useEffect(() => {
+    if (phase !== 'offline') return;
+    window.addEventListener('online', reread, { once: true });
+    return () => window.removeEventListener('online', reread);
+  }, [phase]);
   // Disconnecting forgets this tab's credential only; server authorization, projects and work are unchanged.
   function askDisconnect(trigger: HTMLElement | null) { confirmReturn.current = trigger; setCommands(false); setConfirming(true); }
   function opened(next: ProjectSummary) {
@@ -306,8 +320,8 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       if (result.project) opened(result.project);
     } catch (e) {
       const err = (e as { error?: { kind?: string; message?: string } }).error;
-      if (err?.kind === 'unauthorized') useLocalAccess('That access has ended. This tab uses this machine.');
-      else setNotice(err?.message ?? 'The folder could not be confirmed. Check the system folder window, then try again.', 'global');
+      if (err?.kind === 'unauthorized') useLocalAccess(getLanguage().t.accessEnded);
+      else setNotice(err?.message ?? getLanguage().t.chooseFailed, 'global');
     } finally {
       setPickingProjectFolder(false);
     }
@@ -331,8 +345,8 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       await client.call('project.reveal', { projectId: target.id });
     } catch (e) {
       const err = (e as { error?: { kind?: string; message?: string } }).error;
-      if (err?.kind === 'unauthorized') useLocalAccess('That access has ended. This tab uses this machine.');
-      else setNotice(err?.message ?? 'Could not reveal this folder in the file manager.', 'global');
+      if (err?.kind === 'unauthorized') useLocalAccess(getLanguage().t.accessEnded);
+      else setNotice(err?.message ?? uiText("Could not reveal this folder in the file manager."), 'global');
     }
   }
   // Opening a layout may name the view to bring forward: from the project page a
@@ -412,7 +426,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       const destination = { compositionId: page, viewId: id, existing: true, sessionNotebook: notebook, sessionLanguage: language };
       layout(page, destination);
       if (cellId) address(snapshot.project.id, shownProcess, { workspace: page, view: id, panel: side === 'agent' || side === 'notes' ? side : 'none' });
-    }, error => setNotice('The Notebook could not be opened. ' + (error instanceof Error ? error.message : '')));
+    }, error => setNotice((uiText("The Notebook could not be opened.") + " ") + (error instanceof Error ? error.message : '')));
   }
   function setFilesFilter(next: 'all' | SourceRow) { remote.select(); setLocalFilter(next); }
   function showRemoteFiles(placeId: string, file?: string) {
@@ -525,7 +539,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     if (!project) return;
     setAddingSource(true);
     try { const result = await client.call('project.source.add', { projectId: project.id }, new AbortController().signal); if (result.project) { setProject(result.project); setProjects(list => list.map(p => p.id === result.project!.id ? result.project! : p)); files.refresh(); } }
-    catch (e) { setNotice(e instanceof Error ? e.message : 'The folder could not be added.'); }
+    catch (e) { setNotice(e instanceof Error ? e.message : getLanguage().t.folderAddError); }
     finally { setAddingSource(false); }
   }
   // A choice in the drawer closes it; focus returns to the navigation button unless the choice moves it.
@@ -534,7 +548,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   // folders. Only the tab's credential is forgotten, and nothing is resubmitted.
   function useLocalAccess(message = '') {
     sessionStorage.removeItem(sessionKey); confirmReturn.current = null;
-    setLink(null); setNotice(message, 'global'); setConfirming(false); setError(''); setReconnect(v => v + 1);
+    setLink(null); setNotice(message, 'global'); setConfirming(false); setError(null); setReconnect(v => v + 1);
   }
   // The workspace followed into may be asked for before its first view exists; Studio then shows it empty.
   const composition = overview || compositionId === draftAgentWorkspace ? undefined : snapshot?.compositions.find(c => c.compositionId === compositionId) ?? (compositionId === followTarget.current || compositionId === defaultWorkspace || processConversation(compositionId) ? undefined : snapshot?.compositions.find(c => !processConversation(c.compositionId)));
@@ -591,7 +605,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       notesOpen || files.files.some(f => f.path === projectNotesPath));
   const notes = useProjectNotes(client, notesWanted ? snapshot : null, files, connection.principalId);
   // A session is titled by a person's own rename, else its section of the notes, else its Agent, else its first message.
-  const sessionTitle = (c: { conversationId: string; agentTitle?: string | null; title: string }) => customConversationTitle(project?.id, c.conversationId) || notes.titles.get(c.conversationId) || c.agentTitle || c.title || 'Conversation';
+  const sessionTitle = (c: { conversationId: string; agentTitle?: string | null; title: string }) => customConversationTitle(project?.id, c.conversationId) || notes.titles.get(c.conversationId) || c.agentTitle || c.title || uiText("Conversation");
   const folder = { root: connection.root, label: connection.rootLabel ?? connection.root ?? '' };
   useEffect(() => {
     if (link || phase !== 'live' || chrome === 'stage') return;
@@ -601,15 +615,15 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   }, [client, link, phase, chrome]);
   const projectVisible = screen !== 'home' && screen !== 'processes' && project;
   // Plugins has its own sidebar; the plugin shown names the page.
-  const sidebarName = screen === 'plugins' ? 'Plugin navigation' : 'Project navigation';
+  const sidebarName = screen === 'plugins' ? t.pluginNav : t.projectNav;
   const shownPlugin = screen === 'plugins' && pluginId ? snapshot?.catalog.plugins.find(p => p.id === pluginId) : undefined;
   const pluginTitle = shownPlugin ? pluginPresentation(shownPlugin).displayName : '';
   function choosePlugin(id: string) { setPluginId(id); if (!id) setPluginReturn(false); }
-  const connectionNote = (readAt ? (phase === 'offline' ? 'Showing what was read at ' : 'Last read ') + clock(readAt, true) + '. ' : 'Nothing has been read yet. ')
-    + (phase === 'offline' ? "Reconnecting only reads again; it doesn't restart Rho or any work." : 'Reading never starts work.');
+  const connectionNote = (readAt ? (phase === 'offline' ? t.showingAt : t.lastRead)(clock(readAt, true)) : t.notYet + ' ')
+    + (phase === 'offline' ? t.readOnlyReconnect : t.noStart);
   // Reconnecting keeps the notice until a read succeeds; the last read stays on screen meanwhile.
   const reconnecting = phase === 'connecting' && offlineAt !== null;
-  const seen = readAt ? `You're seeing what was read at ${clock(readAt)}.` : 'Nothing has been read yet.';
+  const seen = readAt ? t.seeingAt(clock(readAt)) : t.notYet;
   const theme = useTheme();
   const canReview = !!snapshot && ['annotation.create', 'document.open', 'document.edit'].every(method =>
     snapshot.catalog.operations.some(o => o.method === method && o.authorized && o.state === 'available')
@@ -666,13 +680,13 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   // Session grants decide the access copy; older read-only sessions keep theirs.
   const edits = link ? !!link.methods?.includes('document.edit') : true, runs = link ? !!link.methods?.includes('action.submit') : true;
   // What this tab may do, and what a narrower link leaves out.
-  const can = edits ? ['Open and watch projects', 'Edit open documents and pick table rows', ...(runs ? ['Run an action an Agent proposed, and stop a run'] : []), 'Save documents in the editor'] : ['Open, create and watch projects'];
-  const cannot = edits ? (runs ? [] : ['Run actions or stop runs']) : ['Edit documents', 'Run actions or stop runs'];
+  const can = edits ? [t.canWatch, t.canEdit, ...(runs ? [t.canRun] : []), t.canSave] : [t.canCreate];
+  const cannot = edits ? (runs ? [] : [t.runActions]) : [t.editDocuments, t.runActions];
   const linkFolder = link?.root ? (link.rootLabel ?? link.root).split(/[\\/]/).filter(Boolean).at(-1) ?? link.root : '';
   const contextSections = (
     <ConnectionContextSections
       setContextSlot={setContextSlot} feedbackContext={feedbackContext} phase={phase} readAt={readAt} offlineAt={offlineAt}
-      connectionNote={connectionNote} error={error} reread={reread} link={link} openProcesses={openProcesses}
+      connectionNote={connectionNote} error={readFailureText(error)} reread={reread} link={link} openProcesses={openProcesses}
       activeSnapshot={activeSnapshot} client={client} connectSummary={connectSummary} disconnectTrigger={disconnectTrigger}
       can={can} cannot={cannot} linkFolder={linkFolder}
       onOpenSession={id => { setSelectedConversation(id); setAgentOpen(true); setContext(false); }}
@@ -735,27 +749,27 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   const reviews = openAnnotations.length;
   const latestOpenReview = openAnnotations.at(-1) as any;
   const latestReviewLabel = latestOpenReview
-    ? ((latestOpenReview.anchor?.path && String(latestOpenReview.anchor.path).split('/').at(-1)) || String(latestOpenReview.messages?.[0]?.draft?.text ?? '').replace(/\s+/g, ' ').trim() || 'Open review note')
+    ? ((latestOpenReview.anchor?.path && String(latestOpenReview.anchor.path).split('/').at(-1)) || String(latestOpenReview.messages?.[0]?.draft?.text ?? '').replace(/\s+/g, ' ').trim() || uiText("Open review note"))
     : undefined;
   const totalReviews = (snapshot?.annotations ?? []).length;
   const showReviewToggle = !link && (totalReviews > 0 || reviewOpen);
   const placeTabs: PlaceRow[] = !inProject ? [] : [
-    { key: 'overview', label: 'Overview', icon: 'overview', current: here === 'overview', run: showOverview },
-    { key: 'studio', label: 'Studio', icon: 'layout', current: here.startsWith('studio:'), run: studio },
-    { key: 'graph', label: 'Graph', icon: 'graph', current: here === 'graph', run: showGraph },
+    { key: 'overview', label: t.overview, icon: 'overview', current: here === 'overview', run: showOverview },
+    { key: 'studio', label: t.studio, icon: 'layout', current: here.startsWith('studio:'), run: studio },
+    { key: 'graph', label: t.graph, icon: 'graph', current: here === 'graph', run: showGraph },
     // The Console and the Notebook are views of a workspace in Studio; a tab that may not arrange one keeps their pages.
-    ...(!arrangeable ? [{ key: 'console', label: 'Console', icon: 'prompt', current: here === 'console', run: () => showSection('console') }] satisfies PlaceRow[] : []),
-    ...(!arrangeable && hasPlugin('kernel') ? [{ key: 'notebook', label: 'Notebook', icon: 'code', current: here === 'notebook', run: () => showSection('notebook') }] satisfies PlaceRow[] : []),
-    ...(hasPlugin('skills') ? [{ key: 'skills', label: 'Skills', icon: 'book', current: here === 'skills', run: () => showSection('skills') }] satisfies PlaceRow[] : []),
+    ...(!arrangeable ? [{ key: 'console', label: t.console, icon: 'prompt', current: here === 'console', run: () => showSection('console') }] satisfies PlaceRow[] : []),
+    ...(!arrangeable && hasPlugin('kernel') ? [{ key: 'notebook', label: t.notebook, icon: 'code', current: here === 'notebook', run: () => showSection('notebook') }] satisfies PlaceRow[] : []),
+    ...(hasPlugin('skills') ? [{ key: 'skills', label: t.skills, icon: 'book', current: here === 'skills', run: () => showSection('skills') }] satisfies PlaceRow[] : []),
   ];
   const elsewhere: { label: string; icon: IconName } | null = !inProject || !project || placeTabs.some(p => p.current) ? null
-    : screen === 'plugins' ? { label: pluginTitle || 'Plugins', icon: 'plugins' }
+    : screen === 'plugins' ? { label: pluginTitle || t.plugins, icon: 'plugins' }
     : section === 'file' && shownFile ? { label: fileOnScreen?.name ?? shownFile.key.split('/').at(-1)!, icon: fileOnScreen ? fileIcon(fileOnScreen) : 'file' }
-    : section === 'sources' ? { label: sourceLabels[category], icon: 'folder' }
-    : section === 'files' || section === 'documents' ? { label: 'Files', icon: 'folder' }
-    : section === 'agent' ? (agentTab === 'agents' || link ? { label: 'Agents', icon: 'spark' } : { label: 'Conversations', icon: 'chat' })
-    : section === 'rho-skills' ? { label: 'Rho Skills', icon: 'tool' }
-    : section === 'settings' ? { label: 'Project settings', icon: 'context' }
+    : section === 'sources' ? { label: t[category], icon: 'folder' }
+    : section === 'files' || section === 'documents' ? { label: t.files, icon: 'folder' }
+    : section === 'agent' ? (agentTab === 'agents' || link ? { label: t.agents, icon: 'spark' } : { label: t.conversations, icon: 'chat' })
+    : section === 'rho-skills' ? { label: t.rhoSkills, icon: 'tool' }
+    : section === 'settings' ? { label: t.projectSettings, icon: 'context' }
     : null;
   // Each listed project's Agent state; the open project's comes from its own live record.
   // Skip background polling when the sidebar is hidden (including clean `--chrome stage` captures).
@@ -882,9 +896,9 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       ? { page: 'studio', compositionId: shownId, ...(!shownProcess ? { compositionVersion: composition?.version ?? 0 } : composition ? { compositionVersion: composition.version } : {}), replayAt: replay.at, ...figureContext }
       : { page: screen === 'plugins' ? 'plugins' : section === 'sources' ? 'sources:' + category : section, ...(section === 'file' && fileOnScreen ? { path: fileOnScreen.path } : {}), ...figureContext };
   const agentContents = <>
-    {(link || !snapshot) && <div className="drawer-heading"><h2>Agent</h2><button className="icon-button" aria-label="Close Agent" onClick={closeAgent}><Icon name="close" size={18} /></button></div>}
-    {snapshot && (link ? <Suspense fallback={<Loading text="Opening Agent panel…" />}><AgentRequest key={snapshot.project.id} snapshot={snapshot} principalId={connection.principalId ?? 'local'} /></Suspense>
-      : <Suspense fallback={<Loading text="Opening Agent panel…" />}><AgentConversation key={snapshot.project.id} snapshot={snapshot} client={client} uiContext={uiContext}
+    {(link || !snapshot) && <div className="drawer-heading"><h2>Agent</h2><button className="icon-button" aria-label={uiText("Close Agent")} onClick={closeAgent}><Icon name="close" size={18} /></button></div>}
+    {snapshot && (link ? <Suspense fallback={<Loading text={t.openingAgent} />}><AgentRequest key={snapshot.project.id} snapshot={snapshot} principalId={connection.principalId ?? 'local'} /></Suspense>
+      : <Suspense fallback={<Loading text={t.openingAgent} />}><AgentConversation key={snapshot.project.id} snapshot={snapshot} client={client} uiContext={uiContext}
         question={agentQuestion?.projectId === snapshot.project.id ? agentQuestion : null} onInsertedQuestion={() => setAgentQuestion(null)}
         panelDraft={shownProcess && replay.at === null && panelDraft?.projectId === snapshot.project.id && panelDraft.conversationId === shownProcess ? panelDraft : null}
         removePanel={sent => setPanelDraft(current => current === sent ? null : current)}
@@ -917,11 +931,11 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
   </>;
   // The project's notes, one file shared by the person and every session, opening at the section of
   // the session whose Studio is on screen.
-  const notesContents = snapshot && !link ? <Suspense fallback={<Loading text="Opening notes…" />}><NotesPanel notes={notes} snapshot={snapshot} client={client!} principalId={connection.principalId} section={shownProcess ? notes.titles.get(shownProcess) ?? null : null} onClose={() => { showNotes(false); notesTrigger.current?.focus(); }} onAbout={about} /></Suspense> : null;
-  const reviewContents = snapshot && !link ? <Suspense fallback={<Loading text="Opening review notes…" />}><ReviewDrawer key={snapshot.project.id} client={client!} snapshot={snapshot} selectedId={reviewId} initialAnchor={reviewAnchor} activeFilePath={studioOpen ? activeStudioPath : null} canReview={canReview} onSelectId={setReviewId} onClearInitialAnchor={() => setReviewAnchor(null)} onOpenPath={showPath} onClose={() => { showReview(false); reviewTrigger.current?.focus(); }} /></Suspense> : null;
+  const notesContents = snapshot && !link ? <Suspense fallback={<Loading text={t.openingNotes} />}><NotesPanel notes={notes} snapshot={snapshot} client={client!} principalId={connection.principalId} section={shownProcess ? notes.titles.get(shownProcess) ?? null : null} onClose={() => { showNotes(false); notesTrigger.current?.focus(); }} onAbout={about} /></Suspense> : null;
+  const reviewContents = snapshot && !link ? <Suspense fallback={<Loading text={uiText("Opening review notes…")} />}><ReviewDrawer key={snapshot.project.id} client={client!} snapshot={snapshot} selectedId={reviewId} initialAnchor={reviewAnchor} activeFilePath={studioOpen ? activeStudioPath : null} canReview={canReview} onSelectId={setReviewId} onClearInitialAnchor={() => setReviewAnchor(null)} onOpenPath={showPath} onClose={() => { showReview(false); reviewTrigger.current?.focus(); }} /></Suspense> : null;
   // Below 768 px, and on the projects list, the bar names only where this tab is.
-  const placeName = screen === 'processes' ? 'Processes' : !project || !inProject ? 'Projects' : elsewhere && (screen === 'plugins' || section === 'file') ? elsewhere.label
-    : section === 'rho-skills' ? 'Rho Skills' : isNewAgentWorkspace ? 'New Agent workspace' : studioOpen ? (shownProcess ? 'Studio' : compositionName(composition?.compositionId ?? compositionId, project.id)) : name(project);
+  const placeName = screen === 'processes' ? t.processes : !project || !inProject ? t.projects : elsewhere && (screen === 'plugins' || section === 'file') ? elsewhere.label
+    : section === 'rho-skills' ? t.rhoSkills : isNewAgentWorkspace ? uiText("New Agent workspace") : studioOpen ? (shownProcess ? t.studio : compositionName(composition?.compositionId ?? compositionId, project.id)) : name(project);
   const followingHere = following && shownId === followTarget.current;
   function handleRoutedAction(action: RoutedAction) {
     if (action.type === 'draft-agent') draftAgent.current(action.projectId, action.message);
@@ -971,11 +985,11 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
         client={client}
         folder={folder}
         onOpened={opened}
-        onAccessEnded={() => { setCreateProjectOpen(false); useLocalAccess('That access has ended. This tab uses this machine.'); }}
+        onAccessEnded={() => { setCreateProjectOpen(false); useLocalAccess(getLanguage().t.accessEnded); }}
         onClose={() => { setCreateProjectOpen(false); createProjectReturn.current?.focus(); }}
       />
     )}
-    <a className="skip-link" href="#main">Skip to workspace</a>
+    <a className="skip-link" href="#main">{t.skip}</a>
     <div className="app-body">
       {!stageChrome && !narrow && navigation && (
         <ProjectRail
@@ -1045,13 +1059,13 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
         <div className="content-row">
           <main id="main" tabIndex={-1} className={(studioOpen || (screen === 'project' && (section === 'file' || section === 'graph'))) && snapshot ? 'main project-main workspace-main' : 'main'}>
             <AnimatePresence initial={false}>
-              {noticeEntry && (noticeEntry.projectId === null || (screen === 'project' && noticeEntry.projectId === project?.id)) && <motion.div key="notice" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{noticeEntry.text}</p>{noticeEntry.action && <button className="primary" onClick={noticeEntry.action.run}>{noticeEntry.action.label}</button>}<button onClick={() => setNotice('')}>Dismiss</button></motion.div>}
+              {noticeEntry && (noticeEntry.projectId === null || (screen === 'project' && noticeEntry.projectId === project?.id)) && <motion.div key="notice" initial={{ opacity: 0, y: -8 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8 }} transition={{ duration: 0.16, ease: easings.outExpo }} className="offline-bar notice-bar" role="status"><Icon name="info" size={17} /><p>{noticeEntry.text}</p>{noticeEntry.action && <button className="primary" onClick={noticeEntry.action.run}>{noticeEntry.action.label}</button>}<button onClick={() => setNotice('')}>{t.dismiss}</button></motion.div>}
               {captureExport && <CaptureExportBar key="capture" captureExport={captureExport} onOpenPath={showPath} onDismiss={clearCaptureExport} />}
               {closedWorkspace && closedWorkspace.projectId === project?.id && <ClosedWorkspaceBar key="closed-ws" closedWorkspace={closedWorkspace} onReopen={reopenWorkspace} onDismiss={() => setClosedWorkspace(null)} />}
               {removedProject && <RemovedProjectBar key="removed-proj" removedProject={removedProject} onRestore={restoreProject} onDismiss={() => setRemovedProject(null)} />}
             </AnimatePresence>
-            {screen === 'project' && snapshot?.presentation?.pending && <div className="offline-bar" role="status"><p>New output is ready. Your current views are kept.</p><button onClick={() => showSection('files')}>Show files</button></div>}
-            {(phase === 'offline' || reconnecting) && <div className="offline-bar" role="alert"><Icon name="offline" size={17} /><p>{reconnecting ? 'Reconnecting. ' : "Can't reach Rho. "}{seen}</p><ActionButton loading={reconnecting} loadingLabel="Reconnecting…" onClick={reread}>Reconnect</ActionButton></div>}
+            {screen === 'project' && snapshot?.presentation?.pending && <div className="offline-bar" role="status"><p>{uiText("New output is ready. Your current views are kept.")}</p><button onClick={() => showSection('files')}>{uiText("Show files")}</button></div>}
+            {(phase === 'offline' || reconnecting) && <div className="offline-bar" role="alert"><Icon name="offline" size={17} /><p>{reconnecting ? t.reconnecting : t.cannotReach}{seen}</p><ActionButton loading={reconnecting} loadingLabel={t.reconnectingLabel} onClick={reread}>{t.reconnect}</ActionButton></div>}
             <motion.div
               key={appPage + ':' + (project?.id ?? '')}
               className="rho-view-stage"
@@ -1059,7 +1073,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
               animate={{ opacity: 1, x: 0 }}
               transition={{ duration: 0.18, ease: easings.outExpo }}
             >
-            {screen === 'processes' && !link ? <Suspense fallback={<Loading text="Reading local processes…" />}><ProcessesPage client={client!} onReport={r => setProcessSummary(r.summary)} back={project ? { label: 'Back to ' + name(project), run: () => { setScreen('project'); setMainFocus(true); } } : { label: 'Back to projects', run: goHome }} /></Suspense>
+            {screen === 'processes' && !link ? <Suspense fallback={<Loading text={t.readingProcesses} />}><ProcessesPage client={client!} onReport={r => setProcessSummary(r.summary)} back={project ? { label: t.backTo(name(project)), run: () => { setScreen('project'); setMainFocus(true); } } : { label: t.backProjects, run: goHome }} /></Suspense>
               : screen === 'home' || !project ? (
                 <Home
                   client={client!}
@@ -1077,20 +1091,20 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                   onChoose={chooseProject}
                   onOpened={opened}
                   onRemove={link ? undefined : removeProject}
-                  onAccessEnded={() => useLocalAccess('That access has ended. This tab uses this machine.')}
+                  onAccessEnded={() => useLocalAccess(getLanguage().t.accessEnded)}
                 />
               )
               : !snapshot ? (projectLoadError || phase === 'offline' || project.missingRoot ? <div className="studio-empty project-error-state" role="alert">
                   <span className="empty-symbol"><Icon name="offline" size={24} stroke={1.6} /></span>
-                  <h2>Could not open {name(project)}</h2>
-                  <p>{projectLoadError || error || `The project folder (${project.root}) is currently unavailable.`}</p>
+                  <h2>{t.openFailed(name(project))}</h2>
+                  <p>{project.missingRoot ? t.notFound(project.root) : readFailureText(projectLoadError ?? error) || t.unavailable(project.root)}</p>
                   <div className="empty-actions">
-                    <button className="primary" onClick={reread}><Icon name="refresh" size={15} /><span>Try again</span></button>
-                    {!link && <button className="danger" onClick={() => removeProject(project)}>Remove from Rho</button>}
-                    <button onClick={goHome}>Back to projects</button>
+                    <button className="primary" onClick={reread}><Icon name="refresh" size={15} /><span>{t.tryAgain}</span></button>
+                    {!link && <button className="danger" onClick={() => removeProject(project)}>{t.removeFromRho}</button>}
+                    <button onClick={goHome}>{t.backProjects}</button>
                   </div>
-                </div> : <Loading text="Opening project…" />)
-              : screen === 'plugins' ? <Suspense fallback={<Loading text="Opening plugins…" />}><PluginCatalog client={client} projectId={project.id} canManage={!link} catalog={snapshot.catalog} project={name(project)} pluginId={pluginId} onSelect={choosePlugin} live={{ client: client!, snapshot, files: files.files, values: values.sessions, principalId: connection.principalId, onAbout: about, onOpenInStudio: arrangeable ? (pluginId, entryId) => void openPluginInStudio(pluginId, entryId) : undefined }} back={pluginReturn ? { label: 'Back to project', run: () => { setPluginReturn(false); setPluginId(''); setScreen('project'); setMainFocus(true); } } : undefined} /></Suspense>
+                </div> : <Loading text={t.openingProject} />)
+              : screen === 'plugins' ? <Suspense fallback={<Loading text={t.openingPlugins} />}><PluginCatalog client={client} projectId={project.id} canManage={!link} catalog={snapshot.catalog} project={name(project)} pluginId={pluginId} onSelect={choosePlugin} live={{ client: client!, snapshot, files: files.files, values: values.sessions, principalId: connection.principalId, onAbout: about, onOpenInStudio: arrangeable ? (pluginId, entryId) => void openPluginInStudio(pluginId, entryId) : undefined }} back={pluginReturn ? { label: t.backProject, run: () => { setPluginReturn(false); setPluginId(''); setScreen('project'); setMainFocus(true); } } : undefined} /></Suspense>
               : studioOpen ?
                 <div className="studio-main">
                 {/* Studio controls (Find window, Layout, Replay, + Views) live uniformly in the
@@ -1128,17 +1142,17 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                 {isNewAgentWorkspace ? (
                   <div className="studio-empty studio-draft-empty">
                     <span className="empty-symbol"><Icon name="spark" size={26} stroke={1.5} /></span>
-                    <h2>New Agent workspace</h2>
-                    <p>Ask the Agent in the panel to explore data, run code, or inspect files. Scripts, tables, plots, and commands from this conversation will appear here live.</p>
+                    <h2>{uiText("New Agent workspace")}</h2>
+                    <p>{uiText("Ask the Agent in the panel to explore data, run code, or inspect files. Scripts, tables, plots, and commands from this conversation will appear here live.")}</p>
                     {!agentOpen && (
                       <div className="empty-actions">
                         <button className="primary" onClick={() => talk('new')}>
-                          <Icon name="chat" size={15} /><span>Open Agent panel</span>
+                          <Icon name="chat" size={15} /><span>{uiText("Open Agent panel")}</span>
                         </button>
                       </div>
                     )}
                   </div>
-                ) : shownProcess ? <Suspense fallback={<Loading text="Opening the conversation's Studio…" />}><ProcessStudio key={snapshot.project.id + shownProcess} client={client!} snapshot={snapshot} files={files} conversationId={shownProcess} initialView={typeof openView === 'string' ? openView : undefined} notesText={notes.text}
+                ) : shownProcess ? <Suspense fallback={<Loading text={uiText("Opening the conversation's Studio…")} />}><ProcessStudio key={snapshot.project.id + shownProcess} client={client!} snapshot={snapshot} files={files} conversationId={shownProcess} initialView={typeof openView === 'string' ? openView : undefined} notesText={notes.text}
                     onWorkspaceView={(workspace, view) => {
                       layout(workspace, view);
                       address(snapshot.project.id, shownProcess, { workspace, view, panel: side === 'agent' || side === 'notes' ? side : 'none' });
@@ -1150,7 +1164,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                     at={replay.at} playing={replay.playing} speed={replay.speed} onAt={seekStudio} onPlaying={playing => setReplay(r => ({ ...r, playing }))} onSpeed={speed => setReplay(r => ({ ...r, speed }))}
                     agentNow={agentSessions.all.find(a => a.conversationId === shownProcess) ?? agentNow} studioAgents={studioAgents.items} following={followingHere}
                     workspace={{ onAbout: about, contextTarget: context ? contextSlot : null, principalId: connection.principalId, feedbackContextActive: feedbackContext, onShowContext: () => { setFeedbackContext(true); setContext(true); setAgentOpen(false); }, onCommands: setLayoutCommands, agentTarget: agentOpen ? agentSlot : null, onShowAgent: () => setAgentOpen(true), onPersonMoved: stopFollowing, onConversation: openConversation, onExplore: exploreFile, onObject: openObject, prepared, onPrepare: setPrepared }} /></Suspense>
-                : composition ? <Suspense fallback={<Loading text="Opening workspace…" />}><Workspace key={snapshot.project.id + composition.compositionId} composition={composition} snapshot={snapshot} client={client!} onAbout={about} contextTarget={context ? contextSlot : null} principalId={connection.principalId} feedbackContextActive={feedbackContext} onShowContext={() => { setFeedbackContext(true); setContext(true); setAgentOpen(false); }} openView={openView} onCommands={setLayoutCommands} agentTarget={agentOpen ? agentSlot : null} onShowAgent={() => setAgentOpen(true)}
+                : composition ? <Suspense fallback={<Loading text={uiText("Opening workspace…")} />}><Workspace key={snapshot.project.id + composition.compositionId} composition={composition} snapshot={snapshot} client={client!} onAbout={about} contextTarget={context ? contextSlot : null} principalId={connection.principalId} feedbackContextActive={feedbackContext} onShowContext={() => { setFeedbackContext(true); setContext(true); setAgentOpen(false); }} openView={openView} onCommands={setLayoutCommands} agentTarget={agentOpen ? agentSlot : null} onShowAgent={() => setAgentOpen(true)}
                     presences={presences} onPersonMoved={() => setFollowing(false)} following={followingHere && openFollowed}
                     onConversation={openConversation} prepared={prepared} onPrepare={setPrepared} addView={arrangeable ? addMenu : undefined}
                     windowMode={companionChrome ? 'companion' : 'primary'}
@@ -1160,32 +1174,32 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                     onWindowCoordinator={coord => { windowCoordinatorRef.current = coord; }}
                     onRoutedAction={!companionChrome ? handleRoutedAction : undefined}
                     onWindowLayoutChanged={setWindowLayoutKey}
-                    empty={arrangeable ? <div className="studio-empty page-empty"><span className="empty-symbol"><Icon name="layout" size={26} stroke={1.5} /></span><h2>This workspace is empty</h2><p>Put the Notebook here to work in the live R and Python sessions, or a project file to look at it beside them.</p>{pageAdd}</div> : undefined} /></Suspense>
+                    empty={arrangeable ? <div className="studio-empty page-empty"><span className="empty-symbol"><Icon name="layout" size={26} stroke={1.5} /></span><h2>{uiText("This workspace is empty")}</h2><p>{uiText("Put the Notebook here to work in the live R and Python sessions, or a project file to look at it beside them.")}</p>{pageAdd}</div> : undefined} /></Suspense>
                   : <StudioEmpty root={project.root} agent={agentNow} operatingCount={studioAgents.operatingItems.length} operatingNames={studioAgents.operatingItems.map(a => a.name)} following={followingHere} onAgent={() => { setAgentOpen(true); setContext(false); }} onFiles={showFiles} add={arrangeable ? pageAdd : null} />}
                 </div>
-              : section === 'file' && shownFile ? (fileOnScreen ? <Suspense fallback={<Loading text="Opening file…" />}><FilePreview client={client!} snapshot={snapshot} item={fileOnScreen} items={sources![shownFile.row]} kind={sourceLabels[shownFile.row]} principalId={connection.principalId} workspace={sharedWorkspace} onExplore={canExplore(snapshot) ? exploreFile : undefined} onHistory={showFileHistory}
+              : section === 'file' && shownFile ? (fileOnScreen ? <Suspense fallback={<Loading text={uiText("Opening file…")} />}><FilePreview client={client!} snapshot={snapshot} item={fileOnScreen} items={sources![shownFile.row]} kind={t[shownFile.row]} principalId={connection.principalId} workspace={sharedWorkspace} onExplore={canExplore(snapshot) ? exploreFile : undefined} onHistory={showFileHistory}
                   onMove={item => showFile(shownFile.row, item)} onStudio={layout} onList={() => showSources(shownFile.row)} onAbout={about} /></Suspense>
-                : !sources ? <Loading text="Reading the project folders…" />
-                : <div className="studio-empty"><span className="empty-symbol"><Icon name="file" size={26} stroke={1.5} /></span><h2>This file is no longer in the project</h2><p>{shownFile.key.replace(/^\w+:/, '')} was not found when the folders were last read. It may have been moved or removed.</p><div className="empty-actions"><button onClick={() => showSources(shownFile.row)}>All {sourceLabels[shownFile.row].toLowerCase()}</button></div></div>)
-              : section === 'console' ? <section className="project-page console-section" aria-labelledby="console-title"><header className="page-heading"><div><h1 id="console-title">Console</h1></div></header>
-                  <Suspense fallback={<Loading text="Opening the Console…" />}><ConsolePage client={client!} snapshot={snapshot} files={files} focusTurn={consoleTurn} onPath={showPath} onConversation={id => { setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense></section>
-              : section === 'notebook' ? <section className="project-page notebook-section" aria-labelledby="notebook-title"><header className="page-heading"><div><h1 id="notebook-title">Notebook</h1><p>Live R and Python sessions you share with the Agent</p></div><Suspense fallback={null}><FormSwitch form={notebookForm} onForm={form => { setNotebookForm(form); saveForm(form); }} /></Suspense></header>
-                  <Suspense fallback={<Loading text="Opening the Notebook…" />}><NotebookPage client={client!} snapshot={snapshot} onConversation={openConversation} onObject={openObject} form={notebookForm} shell={shell}
+                : !sources ? <Loading text={uiText("Reading the project folders…")} />
+                : <div className="studio-empty"><span className="empty-symbol"><Icon name="file" size={26} stroke={1.5} /></span><h2>{uiText("This file is no longer in the project")}</h2><p>{shownFile.key.replace(/^\w+:/, '')} {uiText("was not found when the folders were last read. It may have been moved or removed.")}</p><div className="empty-actions"><button onClick={() => showSources(shownFile.row)}>{uiText("All")} {sourceLabels[shownFile.row].toLowerCase()}</button></div></div>)
+              : section === 'console' ? <section className="project-page console-section" aria-labelledby="console-title"><header className="page-heading"><div><h1 id="console-title">{uiText("Console")}</h1></div></header>
+                  <Suspense fallback={<Loading text={uiText("Opening the Console…")} />}><ConsolePage client={client!} snapshot={snapshot} files={files} focusTurn={consoleTurn} onPath={showPath} onConversation={id => { setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense></section>
+              : section === 'notebook' ? <section className="project-page notebook-section" aria-labelledby="notebook-title"><header className="page-heading"><div><h1 id="notebook-title">{uiText("Notebook")}</h1><p>{uiText("Live R and Python sessions you share with the Agent")}</p></div><Suspense fallback={null}><FormSwitch form={notebookForm} onForm={form => { setNotebookForm(form); saveForm(form); }} /></Suspense></header>
+                  <Suspense fallback={<Loading text={uiText("Opening the Notebook…")} />}><NotebookPage client={client!} snapshot={snapshot} onConversation={openConversation} onObject={openObject} form={notebookForm} shell={shell}
                     notebooks={notebookNames(snapshot.compositions)} sessionLinks={arrangeable && sessions ? { openSession: showNotebook, sessions: () => sessionViewOnPage(sharedWorkspace(), 'sessions') } : undefined} /></Suspense></section>
-              : section === 'skills' ? <Suspense fallback={<Loading text="Opening skills…" />}><ProjectSkillsPage client={client!} snapshot={snapshot} onPath={showPath} onConversation={openConversation} onNotebook={showNotebook} onRhoSkills={() => showSection('rho-skills')} onAskAgent={() => talk()} onUseSkill={useSkillInChat} /></Suspense>
-              : section === 'rho-skills' ? <Suspense fallback={<Loading text="Opening Rho Skills…" />}><RhoSkillsPage client={client!} snapshot={snapshot} onProjectSkills={hasPlugin('skills') ? () => showSection('skills') : undefined} onPlugins={plugins} /></Suspense>
-              : section === 'graph' ? <Suspense fallback={<Loading text="Opening the graph…" />}><WorkGraph key={snapshot.project.id} onReview={id => reviewNavigation.current(id)} initialResource={graphResource} initialPath={graphPath} client={client!} snapshot={snapshot} files={files} agentNow={agentSessions.all.find(a => a.conversationId === selectedConversation) ?? agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
+              : section === 'skills' ? <Suspense fallback={<Loading text={uiText("Opening skills…")} />}><ProjectSkillsPage client={client!} snapshot={snapshot} onPath={showPath} onConversation={openConversation} onNotebook={showNotebook} onRhoSkills={() => showSection('rho-skills')} onAskAgent={() => talk()} onUseSkill={useSkillInChat} /></Suspense>
+              : section === 'rho-skills' ? <Suspense fallback={<Loading text={uiText("Opening Rho Skills…")} />}><RhoSkillsPage client={client!} snapshot={snapshot} onProjectSkills={hasPlugin('skills') ? () => showSection('skills') : undefined} onPlugins={plugins} /></Suspense>
+              : section === 'graph' ? <Suspense fallback={<Loading text={uiText("Opening the graph…")} />}><WorkGraph key={snapshot.project.id} onReview={id => reviewNavigation.current(id)} initialResource={graphResource} initialPath={graphPath} client={client!} snapshot={snapshot} files={files} agentNow={agentSessions.all.find(a => a.conversationId === selectedConversation) ?? agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
                   onFollow={() => follow()} onStopFollowing={() => setFollowing(false)} onStudio={layout} workspace={sharedWorkspace} onAbout={about} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense>
-              : <Suspense fallback={<Loading text="Opening project…" />}><ProjectOverview onSources={showSources} key={project.id} section={section} onReview={id => reviewNavigation.current(id)} notesText={notes.text} notesTitles={notes.titles} onOpenWorkspace={openWorkspace} workspace={sharedWorkspace} onExplore={exploreFile} onFileHistory={showFileHistory} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onOpenNotes={!link ? () => showNotes(true) : undefined} onCompareStaleClaim={claim => compareStaleClaimRef.current(claim)} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
+              : <Suspense fallback={<Loading text={t.openingProject} />}><ProjectOverview onSources={showSources} key={project.id} section={section} onReview={id => reviewNavigation.current(id)} notesText={notes.text} notesTitles={notes.titles} onOpenWorkspace={openWorkspace} workspace={sharedWorkspace} onExplore={exploreFile} onFileHistory={showFileHistory} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onOpenNotes={!link ? () => showNotes(true) : undefined} onCompareStaleClaim={claim => compareStaleClaimRef.current(claim)} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
             </motion.div>
           </main>
           {/* At the breakpoint the sheet takes over immediately. An exiting desktop
               panel would briefly mount two composers and slide beyond the viewport. */}
           {!narrow && <AnimatePresence initial={false}>
-            {projectVisible && agentOpen && <SidePanel key="side-agent" label="Agent panel">{agentContents}</SidePanel>}
-            {projectVisible && notesOpen && notesContents && <SidePanel key="side-notes" label="Notes panel">{notesContents}</SidePanel>}
-            {projectVisible && reviewOpen && reviewContents && <SidePanel key="side-review" label="Review notes panel">{reviewContents}</SidePanel>}
-            {context && <motion.aside key="side-context" id="project-context" className="context-drawer inspector-pane" aria-label={feedbackContext ? 'Your question' : 'Context and access'} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} transition={{ duration: 0.2, ease: easings.outExpo }}><div className="drawer-heading"><h2>{feedbackContext ? 'Your question' : 'Connection & access'}</h2><button className="icon-button" aria-label="Close context" onClick={() => { setContext(false); contextTrigger.current?.focus(); }}><Icon name="close" size={18} /></button></div>{contextSections}</motion.aside>}
+            {projectVisible && agentOpen && <SidePanel key="side-agent" label={t.agentPanel}>{agentContents}</SidePanel>}
+            {projectVisible && notesOpen && notesContents && <SidePanel key="side-notes" label={t.notesPanel}>{notesContents}</SidePanel>}
+            {projectVisible && reviewOpen && reviewContents && <SidePanel key="side-review" label={uiText("Review notes panel")}>{reviewContents}</SidePanel>}
+            {context && <motion.aside key="side-context" id="project-context" className="context-drawer inspector-pane" aria-label={feedbackContext ? t.question : t.context} initial={{ opacity: 0, x: 24 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 20 }} transition={{ duration: 0.2, ease: easings.outExpo }}><div className="drawer-heading"><h2>{feedbackContext ? t.question : t.access}</h2><button className="icon-button" aria-label={t.closeContext} onClick={() => { setContext(false); contextTrigger.current?.focus(); }}><Icon name="close" size={18} /></button></div>{contextSections}</motion.aside>}
           </AnimatePresence>}
           {railDocked && projectVisible && (
             <StudioToolRail
@@ -1215,12 +1229,12 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
         </div>
       </div>
     </div>
-    {narrow && navigation && <Overlay className="drawer" label="Navigation" returnFocus={navigationTrigger} onClose={() => setNavigation(false)}><button className="icon-button drawer-close" aria-label="Close navigation" onClick={() => setNavigation(false)}><Icon name="close" size={18} /></button><div className="drawer-nav">{renderNavigationContents(false)}</div></Overlay>}
-    {narrow && agentOpen && <Overlay className="context-sheet" label="Agent panel" returnFocus={agentTrigger} onClose={() => setAgentOpen(false)}>{agentContents}</Overlay>}
-    {narrow && notesOpen && notesContents && <Overlay className="context-sheet" label="Notes panel" returnFocus={notesTrigger} onClose={() => showNotes(false)}>{notesContents}</Overlay>}
-    {narrow && reviewOpen && reviewContents && <Overlay className="context-sheet" label="Review notes panel" returnFocus={reviewTrigger} onClose={() => showReview(false)}>{reviewContents}</Overlay>}
-    {narrow && context && <Overlay className="context-sheet" label={feedbackContext ? 'Your question' : 'Context and access'} returnFocus={contextTrigger} onClose={() => setContext(false)}><div className="drawer-heading"><h2>{feedbackContext ? 'Your question' : 'Connection & access'}</h2><button className="done-button" onClick={() => setContext(false)}>Done</button></div>{contextSections}</Overlay>}
-    <dialog ref={dialog} className="commands" aria-label="Commands" onCancel={e => { if (isDocumentImeCancelBlocked()) { e.preventDefault(); return; } setCommands(false); }} onClose={e => { if (e.currentTarget.open) return; setCommands(false); const next = afterCommands.current; afterCommands.current = null; if (next) next(); else commandReturn()?.focus(); }} onClick={e => { if (e.target === e.currentTarget) setCommands(false); }}>{commands && <Suspense fallback={null}><CommandPalette groups={groups} onRun={runCommand} /></Suspense>}</dialog>
+    {narrow && navigation && <Overlay className="drawer" label={t.nav} returnFocus={navigationTrigger} onClose={() => setNavigation(false)}><button className="icon-button drawer-close" aria-label={t.closeNav} onClick={() => setNavigation(false)}><Icon name="close" size={18} /></button><div className="drawer-nav">{renderNavigationContents(false)}</div></Overlay>}
+    {narrow && agentOpen && <Overlay className="context-sheet" label={t.agentPanel} returnFocus={agentTrigger} onClose={() => setAgentOpen(false)}>{agentContents}</Overlay>}
+    {narrow && notesOpen && notesContents && <Overlay className="context-sheet" label={t.notesPanel} returnFocus={notesTrigger} onClose={() => showNotes(false)}>{notesContents}</Overlay>}
+    {narrow && reviewOpen && reviewContents && <Overlay className="context-sheet" label={uiText("Review notes panel")} returnFocus={reviewTrigger} onClose={() => showReview(false)}>{reviewContents}</Overlay>}
+    {narrow && context && <Overlay className="context-sheet" label={feedbackContext ? t.question : t.context} returnFocus={contextTrigger} onClose={() => setContext(false)}><div className="drawer-heading"><h2>{feedbackContext ? t.question : t.access}</h2><button className="done-button" onClick={() => setContext(false)}>{t.done}</button></div>{contextSections}</Overlay>}
+    <dialog ref={dialog} className="commands" aria-label={t.commands} onCancel={e => { if (isDocumentImeCancelBlocked()) { e.preventDefault(); return; } setCommands(false); }} onClose={e => { if (e.currentTarget.open) return; setCommands(false); const next = afterCommands.current; afterCommands.current = null; if (next) next(); else commandReturn()?.focus(); }} onClick={e => { if (e.target === e.currentTarget) setCommands(false); }}>{commands && <Suspense fallback={null}><CommandPalette groups={groups} onRun={runCommand} /></Suspense>}</dialog>
     <RemoveProjectDialog
       dialogRef={removeDialog}
       removing={removing}
@@ -1231,27 +1245,31 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       dialogRef={confirmDialog}
       onCancel={() => setConfirming(false)}
       onClose={() => { setConfirming(false); confirmReturn.current?.focus(); }}
-      onConfirm={() => useLocalAccess('This tab now uses this machine.')}
+      onConfirm={() => useLocalAccess(t.nowLocal)}
     />
   </div></StudioToolbarProvider></StudioCollabContext.Provider></StudioToolsContext.Provider></PanelContext.Provider></ShellContext.Provider></ExternalConversationsContext.Provider>;
 }
 // Resolve the tab's identity before mounting any project readers. A temporary
 // local client could otherwise fetch a broader catalog while pairing is pending.
+// Keep layout animations available without loading the animation engine on the first render.
+const motionFeatures = () => import('./ui/animation-features.js').then(module => module.default);
 const appRoot = createRoot(document.getElementById('root')!);
 function mount(initialLink: BrowserConnection | null, linkNotice?: string) {
-  appRoot.render(<MotionConfig reducedMotion="user"><App initialLink={initialLink} linkNotice={linkNotice} /></MotionConfig>);
+  appRoot.render(<MotionConfig reducedMotion="user"><LazyMotion features={motionFeatures}><App initialLink={initialLink} linkNotice={linkNotice} /></LazyMotion></MotionConfig>);
 }
-if (linkCode === null) mount(restoreSession());
-else {
-  appRoot.render(<Loading text="Using the link in this tab…" />);
-  BrowserClient.pair(location.origin, linkCode).then(next => {
-    try { sessionStorage.setItem(sessionKey, JSON.stringify(next)); }
-    catch {
-      appRoot.render(<div className="empty-state compact" role="alert">
-        <p>This tab could not save the session. Enable tab storage and open a new link.</p>
-      </div>);
-      return;
-    }
-    mount(next);
-  }, e => mount(null, 'That link could not be used. This tab uses this machine instead.' + (accessEnded(e) ? '' : ' ' + humanError(e))));
-}
+void languageReady.then(() => {
+  if (linkCode === null) mount(restoreSession());
+  else {
+    appRoot.render(<Loading text={getLanguage().t.pairing} />);
+    BrowserClient.pair(location.origin, linkCode).then(next => {
+      try { sessionStorage.setItem(sessionKey, JSON.stringify(next)); }
+      catch {
+        appRoot.render(<div className="empty-state compact" role="alert">
+          <p>{getLanguage().t.storageFailed}</p>
+        </div>);
+        return;
+      }
+      mount(next);
+    }, e => mount(null, getLanguage().t.linkFailed + (accessEnded(e) ? '' : ' ' + humanError(e))));
+  }
+});
