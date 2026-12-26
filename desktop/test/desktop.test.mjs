@@ -8,6 +8,10 @@ import { _electron as electron } from 'playwright-core';
 import { connect, localPage, place, serviceOrigin } from '../service.cjs';
 import { host, launcher, layout } from '../platform.cjs';
 
+// Windows verifies and retains the service before creating its first window.
+// Keep that file-copy budget separate from the UI interaction timeouts.
+const firstWindow = { timeout: host === 'win32-x64' ? 120000 : 15000 };
+
 function fixture() {
   const windows = process.platform === 'win32';
   const app = resolve(process.env.RHO_DESKTOP_TEST_APP || (windows ? 'dist/win-unpacked' : 'dist/mac-arm64/Rho.app'));
@@ -24,7 +28,7 @@ function fixture() {
   });
   const { executable, cli } = launcher(resources, home, env);
   const retained = join(layout(home, env).profile, 'runtimes', record.serviceSha256, 'service/bin/node.exe');
-  const launch = () => electron.launch({ executablePath, env, timeout: 45000 });
+  const launch = () => electron.launch({ executablePath, env, timeout: Math.max(45000, firstWindow.timeout) });
   return { record, home, env, launch, executable, cli, expected: windows ? retained : executable };
 }
 
@@ -49,7 +53,7 @@ test('only a responding loopback service with the matching lock can supply a win
   assert.equal(place('#project=study&page=studio&workspace=one&pair=x&chrome=companion'), '#project=study&page=studio&workspace=one');
 });
 
-test('the packaged app opens and restores a new folder and leaves its service running', { timeout: 180000 }, async t => {
+test('the packaged app opens and restores a new folder and leaves its service running', { timeout: 150000 + 2 * firstWindow.timeout }, async t => {
   const { record, home, env, launch, executable, cli, expected } = fixture();
   const run = (...args) => execFileSync(executable, [cli, ...args], { env, cwd: home, encoding: 'utf8' });
   const status = () => JSON.parse(run('--status')).status;
@@ -61,7 +65,7 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   });
   assert.equal(status().running, false);
   app = await launch();
-  const page = await app.firstWindow({ timeout: 15000 });
+  const page = await app.firstWindow(firstWindow);
   page.setDefaultTimeout(10000);
   const search = page.getByPlaceholder('Find a project…');
   await search.fill('City');
@@ -103,7 +107,7 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   app = undefined;
   assert.equal(serviceOrigin(status()), new URL(second.url()).origin);
   app = await launch();
-  const restored = await app.firstWindow({ timeout: 15000 });
+  const restored = await app.firstWindow(firstWindow);
   await waitForFile(restored);
   assert.equal(status().pid, pid);
   run('--stop');
@@ -119,7 +123,7 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   assert.notEqual(status().pid, pid);
 });
 
-test('opening a desktop build reuses the compatible CLI service with its own version', { timeout: 150000 }, async t => {
+test('opening a desktop build reuses the compatible CLI service with its own version', { timeout: 120000 + 2 * firstWindow.timeout }, async t => {
   const { record, home, env, launch, expected } = fixture();
   // Start an independent installation. During release rehearsals this can be
   // older than both the shell and the bundled Rho.
@@ -138,7 +142,7 @@ test('opening a desktop build reuses the compatible CLI service with its own ver
   run('open', project, '--no-browser', '--json');
   const before = run('--status').status;
   app = await launch();
-  const page = await app.firstWindow({ timeout: 15000 });
+  const page = await app.firstWindow(firstWindow);
   await page.locator('.connect-trigger.live').first().waitFor({ timeout: 10000 });
   assert.equal(new URL(page.url()).origin, before.url);
   const projectVisible = tab => tab.getByText('Service continuity', { exact: true }).first().waitFor({ timeout: 10000 });
@@ -154,7 +158,7 @@ test('opening a desktop build reuses the compatible CLI service with its own ver
   // should start the selected Rho and still find the registered project.
   run('--stop');
   app = await launch();
-  await projectVisible(await app.firstWindow({ timeout: 15000 }));
+  await projectVisible(await app.firstWindow(firstWindow));
   const after = run('--status').status;
   assert.notEqual(after.pid, before.pid);
   assert.equal(after.version, record.rho.version);

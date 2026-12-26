@@ -626,6 +626,8 @@ jobs:
           $env:RHO_DESKTOP_TEST_APP = Join-Path $env:RUNNER_TEMP Rho
           $setup = Start-Process -FilePath $installer -ArgumentList "/S /D=$env:RHO_DESKTOP_TEST_APP" -PassThru -Wait
           if ($setup.ExitCode) { throw "NSIS failed with $($setup.ExitCode)" }
+          $env:TEMP = $env:RUNNER_TEMP
+          $env:TMP = $env:RUNNER_TEMP
           Set-Location desktop
           node --test test/desktop.test.mjs test/windows.test.mjs
 
