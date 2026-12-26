@@ -79,7 +79,7 @@ Host, and none of their lifetimes is a reason to stop or restart it.
   stop stay separate operations with separate effects in the interface.
 - Browser close, refresh, connection loss and view failure release observation
   and rendering only. They do not stop the local service or Host, cancel a task or
-  restart an R session. A later desktop client's view closure has the same boundary.
+  restart an R session. Closing or quitting the [Mac preview](records/MAC-DESKTOP.md) also leaves the service running.
 - A service crash is not a confirmed Host shutdown or native stop. Preserve the
   original request identity and any partial/unknown outcome. After a service
   restart, inspect the existing Host and original request through the public CLI;

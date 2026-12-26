@@ -4,7 +4,9 @@ Updated 2026-12-26.
 
 ## Current focus
 
-- **[Rho 0.5.38 candidate](records/FOUNDATION-COSTS.md#preparing-rho-0538)**. The application selects Plugins `95f1278` and Core `19b7ed7`. It includes Studio previews of WorkBuddy conversations and the table memory fixes. The [source checks](https://github.com/YuLab-SMU/Rho/actions/runs/51916575228) passed on Linux, macOS and Windows. All four [Core 0.5.38 packages](https://github.com/YuLab-SMU/Rho/actions/runs/51925978479) passed registry signature, provenance and platform selection checks. The application requires its own candidate and installation checks before publication.
+- **[Mac desktop preview](records/MAC-DESKTOP.md)**. Double-clicking Rho.app showed the four existing projects in the workspace list on an Apple Silicon Mac. The app bundles Node.js and the published Rho 0.5.38 service. Both desktop tests passed. A Python cell completed after app quit and the next cell used the same interpreter. After an explicit test service stop, Command-R restored the project without replaying either cell. This local build has an ad hoc signature and no updater.
+
+- **[Rho 0.5.38 on npm](records/FOUNDATION-COSTS.md#preparing-rho-0538)**. The application selects Plugins `95f1278` and Core `19b7ed7`. It includes Studio previews of WorkBuddy conversations and the table memory fixes. The [source checks](https://github.com/YuLab-SMU/Rho/actions/runs/51916575228) passed on Linux, macOS and Windows. All four [Core 0.5.38 packages](https://github.com/YuLab-SMU/Rho/actions/runs/51925978479) passed registry signature, provenance and platform selection checks. The [application candidate](https://github.com/YuLab-SMU/Rho/actions/runs/51927535149) and [npm release](https://github.com/YuLab-SMU/Rho/actions/runs/51930085609) passed on `b9f5c18e`.
 
 - **[Resizing a Studio table](records/FOUNDATION-COSTS.md#resizing-a-studio-table)**. Plugins `95f1278` reuses column measurements. Studio and the table skip unchanged viewport updates. In Chrome, 500 round trips left the same two retired focus handlers, down from 462. [Height changes](records/FOUNDATION-COSTS.md#height-changes-in-four-open-tables) left three React update objects after 200 cycles, down from 803. With just-in-time compilation disabled, heap growth after collection from cycle 100 to 500 fell from 365,184 to 1,176 bytes. With compilation enabled the heap still grew. A separate density change left two additional handlers until unmount. Locally 35 component and 163 application tests passed. One Windows-only check was skipped. Contracts, package and cost checks passed. The [preceding CI run](https://github.com/YuLab-SMU/Rho/actions/runs/51915033796) passed on Linux, macOS and Windows, including the figure jobs. Documentation also passed.
 
@@ -256,7 +258,7 @@ Updated 2026-12-26.
 
 ## Scope and open work
 
-- **Delivery boundary**: npm package + local WebUI on Node 22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x (macOS arm64, Linux x64/arm64, Windows x64). No cloud account/team/billing, native desktop shell, automatic runtime download or signed installer is included ([Release](RELEASE.md)).
+- **Delivery boundary**: npm package + local WebUI on Node 22.22.3+ on 22.x, 24.15.0+ on 24.x, or 26.x (macOS arm64, Linux x64/arm64, Windows x64). The [local Mac preview](records/MAC-DESKTOP.md) has a separate build. Cloud accounts, automatic runtime downloads and a signed installer remain outside [delivery](RELEASE.md).
 - **Open evidence & technical items**:
   1. Live `B0`–`B3` paired blocked ablations for Layered Work Graph v2.0 (`../Rho-research/harness/agent-trials.mjs`) and independent researcher usability / HCI-CSCW evaluation.
   2. Exercise remote recovery on multi-host storage, Windows previews and native file notifications on Linux. Dynamic workflow expansions and unannotated external pictures remain outside the proven bindings.

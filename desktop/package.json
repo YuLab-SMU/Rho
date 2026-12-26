@@ -1,0 +1,19 @@
+{
+  "name": "rho-desktop",
+  "productName": "Rho",
+  "version": "0.5.38",
+  "private": true,
+  "description": "Local Rho workspace for macOS",
+  "author": "YuLab-SMU",
+  "license": "AGPL-3.0-only",
+  "main": "main.cjs",
+  "scripts": {
+    "build": "install-electron && node build.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "devDependencies": {
+    "@rho-workspace/rho": "0.5.38",
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  }
+}

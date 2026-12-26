@@ -16,7 +16,7 @@ implementation; [Technology stack](TECHSTACK.md) records the selected libraries.
 | --- | --- |
 | [Rho-core](https://github.com/YuLab-SMU/Rho-core) | Managed execution, original request identity, retained execution facts, resident Host and public CLI |
 | [Rho-plugins](https://github.com/YuLab-SMU/Rho-plugins/blob/main/docs/ARCHITECTURE.md) | Actual functionality, native conditions, resource semantics and results; optional CLI, Skills, MCP and UI entries |
-| Rho | Component selection and assembly, local service, layout, shared interaction routing and presentation; native windows in a later client |
+| Rho | Component selection and assembly, local service, layout, shared interaction routing, presentation and desktop windows |
 
 A functional component may be an Agent bridge, editor, file tool, runtime/object
 adapter, table, media/chart view or reusable native operation. It can use maintained
@@ -50,8 +50,8 @@ The application is an npm-distributed local service and browser
 WebUI. The browser reaches scoped application operations through that service;
 it does not invoke Core or native tools directly. The service uses Core's public
 CLI for explicitly selected managed operations and Host activity. A missing Core
-binary does not block workspace startup or native Agent tools. A later desktop client reuses these component and execution boundaries and
-adds native window and system integration.
+binary does not block workspace startup or native Agent tools. The [Mac preview](records/MAC-DESKTOP.md) opens the same WebUI in sandboxed
+Electron windows. The CLI owns service startup and the service outlives the windows.
 
 ## Interaction model
 
@@ -101,8 +101,8 @@ a resident Core Host alone does not establish a live R session.
 | A session's input and conversation record | Whoever started the session: its own window, or Rho |
 
 Multiple views of a document share one logical unsaved-buffer owner. Switching
-tabs or moving a view between splits preserves content and undo; the later desktop
-client extends this to native windows. Saving checks external writes;
+tabs or moving a view between splits preserves content and undo. Native windows
+use the same document service. Saving checks external writes;
 disk files and Git history do not substitute for the current buffer. Versions and
 provenance belong to individual resources, with no global scientific revision.
 `project.work.read` is a linked application observation of those owners: conversation

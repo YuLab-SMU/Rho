@@ -81,8 +81,7 @@ conversation started in Rho has one: Rho holds its input and connects the select
 Claude or Codex session, while sessions started elsewhere
 keep their own input.
 
-The current delivery is an unsigned local npm package and WebUI. Registry publication
-requires an explicit release selection. Native desktop windows, cross-window movement,
-additional platforms and signed distribution remain later scope. The separate
-[release process](RELEASE.md#official-distribution) defines promotion and signing;
-scientific actions do not inherit release approval requirements.
+Rho ships through npm with a local WebUI. The [Mac preview](records/MAC-DESKTOP.md)
+also opens that application from Finder on Apple Silicon. Other desktop platforms
+and official installers remain open. The [release process](RELEASE.md#official-distribution)
+defines promotion and signing separately from scientific actions.

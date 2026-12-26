@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="accent" x1="0" y1="0" x2=".42" y2="1">
+      <stop stop-color="#8075ed"/>
+      <stop offset=".56" stop-color="#5046c8"/>
+      <stop offset="1" stop-color="#34279c"/>
+    </linearGradient>
+    <linearGradient id="rim" x2="0" y2="1">
+      <stop stop-color="#e7e3ff" stop-opacity=".65"/>
+      <stop offset=".65" stop-color="#231c81" stop-opacity=".3"/>
+    </linearGradient>
+  </defs>
+  <rect x="101" y="107" width="822" height="822" rx="188" fill="#25206b"/>
+  <rect x="102" y="102" width="820" height="820" rx="187" fill="url(#accent)" stroke="url(#rim)" stroke-width="5"/>
+  <!-- The mark used by the Projects button in web/shell-chrome.tsx. -->
+  <path transform="translate(142 139) scale(30)" d="M5 20.7 7.7 9a6.2 6.2 0 1 1 1.4 5.7" fill="none" stroke="#fff" stroke-linecap="round" stroke-width="3.1"/>
+</svg>

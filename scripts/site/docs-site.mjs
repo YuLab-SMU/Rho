@@ -84,6 +84,7 @@ const toPosix = (p) => p.split('\\').join('/');
 const SITE_ANCHORS = {
   'RELEASE.md': { 'version-0512-publication': 'version-0-5-12-publication' },
   'records/FOUNDATION-COSTS.md': {
+    'preparing-rho-0538': 'preparing-rho-0-5-38',
     'checking-the-0537-packages': 'checking-the-0-5-37-packages',
     'core-0536-on-npm': 'core-0-5-36-on-npm',
     'core-packages-from-0535': 'core-packages-from-0-5-35',
