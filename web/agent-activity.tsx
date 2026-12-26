@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useCallback } from 'react';
 import { ActivityFeed, type ActivityFeedProps } from '@rho-workspace/plugin-agent/ui';
 import { BrowserApiError, type BrowserClient } from '../src/browser.js';
@@ -8,7 +9,7 @@ export function AgentActivity({ client, projectId, root, onOpened }: { client: B
   const read: ActivityFeedProps['read'] = useCallback((streamId, after, signal) => client.call('agent.activity.read', { projectId, ...(streamId ? { streamId, after } : {}) }, signal), [client, projectId]);
   const outputs: ActivityFeedProps['outputs'] = useCallback((directory, signal) => client.call('agent.activity.outputs', { projectId, directory }, signal), [client, projectId]);
   const open: ActivityFeedProps['open'] = async file => {
-    if (/\.pdf$/i.test(file.path)) throw new Error('PDF preview is not available in Activity. Open this file with a PDF viewer.');
+    if (/\.pdf$/i.test(file.path)) throw new Error(uiText("PDF preview is not available in Activity. Open this file with a PDF viewer."));
     const compositionId = 'observed-outputs';
     const current = await client.call('composition.read', { projectId, compositionId }).catch(e => {
       if (e instanceof BrowserApiError && e.error.kind === 'not_found') return null;
@@ -18,8 +19,8 @@ export function AgentActivity({ client, projectId, root, onOpened }: { client: B
       const result = await client.call('project.openFile', { projectId, path: file.path, compositionId, expectedVersion: current?.version ?? 0, changeId: 'open-' + crypto.randomUUID() });
       onOpened(compositionId, result.viewId); return;
     }
-    if (!file.sha256) throw new Error('Refresh the output observation before opening.');
-    if (current && !('rootId' in current)) throw new Error('This workspace uses an older layout. Choose a new workspace before opening another output.');
+    if (!file.sha256) throw new Error(uiText("Refresh the output observation before opening."));
+    if (current && !('rootId' in current)) throw new Error(uiText("This workspace uses an older layout. Choose a new workspace before opening another output."));
     const parent = current?.nodes.find(n => n.id === current.rootId && n.kind === 'group');
     const resource = await client.call('agent.activity.capture', { projectId, path: file.path, expectedDigest: file.sha256 });
     const viewId = 'observed-' + resource.id.slice(0, 12) + '-' + resource.version.slice(0, 12);

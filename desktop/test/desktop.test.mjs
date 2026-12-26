@@ -12,6 +12,13 @@ import { host, launcher, layout } from '../platform.cjs';
 // Keep that file-copy budget separate from the UI interaction timeouts.
 const firstWindow = { timeout: host === 'win32-x64' ? 120000 : 15000 };
 
+const selectLanguage = (app, mode) => app.evaluate(({ Menu }, mode) => {
+  Menu.getApplicationMenu().getMenuItemById('language-' + mode).click();
+}, mode);
+const language = (page, lang) => page.locator('html[lang="' + lang + '"]').waitFor({ timeout: 10000 });
+const menuLabels = app => app.evaluate(({ Menu }) => ['open-folder', 'language', 'reconnect', 'service-version']
+  .map(id => Menu.getApplicationMenu().getMenuItemById(id).label));
+
 function fixture() {
   const windows = process.platform === 'win32';
   const app = resolve(process.env.RHO_DESKTOP_TEST_APP || (windows ? 'dist/win-unpacked' : 'dist/mac-arm64/Rho.app'));
@@ -67,10 +74,24 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   app = await launch();
   const page = await app.firstWindow(firstWindow);
   page.setDefaultTimeout(10000);
+  await page.locator('.nav-tools-trigger').first().waitFor();
+  await selectLanguage(app, 'en');
+  await language(page, 'en');
   const search = page.getByPlaceholder('Find a project…');
   await search.fill('City');
   const { pid, lock, version } = status();
   assert.equal(version, record.rho.version);
+  const epoch = await page.evaluate(() => performance.timeOrigin);
+  await page.locator('.nav-tools-trigger').click();
+  await page.locator('.nav-tools-pop button[lang="zh-CN"]').click();
+  await language(page, 'zh-CN');
+  assert.deepEqual(await menuLabels(app), ['打开文件夹…', '语言', '重新连接 Rho', '已连接 Rho ' + version]);
+  assert.equal(await page.getByPlaceholder('查找项目…').inputValue(), 'City');
+  await selectLanguage(app, 'en');
+  await language(page, 'en');
+  await page.keyboard.press('Escape');
+  assert.equal(await search.inputValue(), 'City');
+  assert.equal(await page.evaluate(() => performance.timeOrigin), epoch);
   const labels = await app.evaluate(({ app, Menu }) => [app.getVersion(), ...['bundled-version', 'service-version']
     .map(id => Menu.getApplicationMenu().getMenuItemById(id).label)]);
   assert.deepEqual(labels, [record.desktop.version, 'Bundled Rho ' + version, 'Connected Rho ' + version]);
@@ -86,6 +107,11 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   for (const tab of [page, child]) {
     assert.equal(await tab.evaluate(() => typeof process === 'undefined' && typeof require === 'undefined'), true);
   }
+  await selectLanguage(app, 'zh-CN');
+  for (const tab of [page, child]) await language(tab, 'zh-CN');
+  assert.equal(await child.evaluate(() => typeof window.rhoLanguage?.set), 'function');
+  await selectLanguage(app, 'en');
+  for (const tab of [page, child]) await language(tab, 'en');
   await child.close();
 
   const folder = join(home, '本机 测试');
@@ -95,12 +121,13 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   // Supply only the OS chooser response. Exercise the packaged menu, CLI and UI.
   await app.evaluate(({ Menu, dialog }, selection) => {
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [selection] });
-    Menu.getApplicationMenu().items.find(item => item.label === 'File').submenu.items
-      .find(item => item.label === 'Open Folder…').click();
+    Menu.getApplicationMenu().getMenuItemById('open-folder').click();
   }, folder);
   const second = await opened;
   const waitForFile = tab => tab.getByText('数据.csv', { exact: true }).first().waitFor({ timeout: 10000 });
   await waitForFile(second);
+  await selectLanguage(app, 'zh-CN');
+  await language(second, 'zh-CN');
   assert.ok(await page.getByText(example, { exact: true }).first().isVisible());
   await page.close();
   await app.close();
@@ -109,17 +136,20 @@ test('the packaged app opens and restores a new folder and leaves its service ru
   app = await launch();
   const restored = await app.firstWindow(firstWindow);
   await waitForFile(restored);
+  await language(restored, 'zh-CN');
+  assert.equal((await menuLabels(app))[0], '打开文件夹…');
   assert.equal(status().pid, pid);
   run('--stop');
   await restored.locator('.connect-trigger.offline').first().waitFor({ timeout: 10000 });
   const loaded = restored.waitForEvent('load', { timeout: 15000 });
   await app.evaluate(({ BrowserWindow, Menu }) => {
-    Menu.getApplicationMenu().items.find(item => item.label === 'View').submenu.items
-      .find(item => item.label === 'Reconnect to Rho').click(undefined, BrowserWindow.getAllWindows()[0]);
+    Menu.getApplicationMenu().getMenuItemById('reconnect').click(undefined, BrowserWindow.getAllWindows()[0]);
   });
   await loaded;
   await waitForFile(restored);
   await restored.locator('.connect-trigger.live').first().waitFor({ timeout: 10000 });
+  await language(restored, 'zh-CN');
+  assert.equal(await restored.evaluate(() => localStorage.getItem('rho.language.v1')), 'zh-CN');
   assert.notEqual(status().pid, pid);
 });
 
@@ -147,6 +177,7 @@ test('opening a desktop build reuses the compatible CLI service with its own ver
   assert.equal(new URL(page.url()).origin, before.url);
   const projectVisible = tab => tab.getByText('Service continuity', { exact: true }).first().waitFor({ timeout: 10000 });
   await projectVisible(page);
+  await selectLanguage(app, 'en');
   const labels = await app.evaluate(({ Menu }) => ['bundled-version', 'service-version']
     .map(id => Menu.getApplicationMenu().getMenuItemById(id).label));
   assert.deepEqual(labels, ['Bundled Rho ' + record.rho.version, 'Connected Rho ' + before.version]);

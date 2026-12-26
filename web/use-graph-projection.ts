@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { refreshKey, graphEvents } from '../src/observation.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
@@ -150,11 +151,11 @@ export function useGraphProjection(
           const retained = new Map<string, ServerGraphProjection['turns'][number]>();
           const turns = value.turnOrder?.map(key => {
             const turn = turnsByDigest.get(key) ?? value.turns[index++];
-            if (!turn) throw Error('Incomplete graph history.');
+            if (!turn) throw Error(uiText("Incomplete graph history."));
             if (retained.size < 4096) retained.set(key, turn);
             return turn;
           }) ?? value.turns;
-          if (value.turnOrder && index !== value.turns.length) throw Error('Unexpected graph history.');
+          if (value.turnOrder && index !== value.turns.length) throw Error(uiText("Unexpected graph history."));
           turnsByDigest = retained;
           knownRevision = value.revision;
           setData({ projectId, value: { ...value, turns } });
@@ -162,7 +163,7 @@ export function useGraphProjection(
         setProblem('');
       } catch (err) {
         if (!alive) return;
-        setProblem(err instanceof Error ? err.message : 'Work graph projection could not be read.');
+        setProblem(err instanceof Error ? err.message : uiText("Work graph projection could not be read."));
       } finally {
         inFlight = false;
         if (alive && pendingRefresh) {

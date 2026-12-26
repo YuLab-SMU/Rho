@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { motion } from 'motion/react';
 import type { ProjectSummary, WorkspaceSnapshot } from '../src/browser.js';
@@ -29,9 +30,9 @@ export function ClosedWorkspaceBar({
       role="status"
     >
       <Icon name="info" size={17} />
-      <p>{compositionName(closedWorkspace.id, closedWorkspace.projectId)} is closed. Its files, sessions and conversations are unchanged.</p>
-      <button onClick={onReopen}>Undo</button>
-      <button className="shell-quiet" aria-label="Dismiss" onClick={onDismiss}><Icon name="close" size={14} /></button>
+      <p>{compositionName(closedWorkspace.id, closedWorkspace.projectId)} {uiText("is closed. Its files, sessions and conversations are unchanged.")}</p>
+      <button onClick={onReopen}>{uiText("Undo")}</button>
+      <button className="shell-quiet" aria-label={uiText("Dismiss")} onClick={onDismiss}><Icon name="close" size={14} /></button>
     </motion.div>
   );
 }
@@ -73,7 +74,7 @@ export function StudioConversationBar({
     <div className="studio-bar">
       <h2
         className="studio-title"
-        title={'Conversation · ' + shownTitle + (!linked ? ' · Double-click to rename' : '')}
+        title={(uiText("Conversation ·") + " ") + shownTitle + (!linked ? (" " + uiText("· Double-click to rename")) : '')}
         onDoubleClick={!linked ? () => { studioTitleCancelled.current = false; studioTitleInput.current = null; setEditingStudioTitle(shownTitle); } : undefined}
       >
         {shownSession ? (
@@ -88,7 +89,7 @@ export function StudioConversationBar({
             className="studio-title-input"
             value={editingStudioTitle}
             maxLength={80}
-            aria-label={'Rename ' + shownTitle}
+            aria-label={(uiText("Rename") + " ") + shownTitle}
             onChange={e => setEditingStudioTitle(e.target.value)}
             onCompositionStart={studioTitleIme.onCompositionStart}
             onCompositionEnd={studioTitleIme.onCompositionEnd}
@@ -123,10 +124,10 @@ export function StudioConversationBar({
         <button
           className={'small-button studio-quick' + (replayActive ? ' active' : '')}
           aria-pressed={replayActive}
-          title="Show or hide step-by-step replay timeline"
+          title={uiText("Show or hide step-by-step replay timeline")}
           onClick={onToggleReplay}
         >
-          <Icon name="restore" size={13} /><span>Replay</span>
+          <Icon name="restore" size={13} /><span>{uiText("Replay")}</span>
         </button>
         <div ref={setModesSlot} className="studio-bar-slot" />
       </div>
@@ -160,18 +161,18 @@ export function CompanionWindowBar({
   onExitCompanion: () => void;
 }) {
   return (
-    <header className="companion-bar" data-rho-companion-bar="true" aria-label="Companion window">
+    <header className="companion-bar" data-rho-companion-bar="true" aria-label={uiText("Companion window")}>
       <span className="companion-bar-brand">
         <Icon name="monitor" size={14} stroke={1.9} />
         <span>{name(project)}</span>
         <span className="companion-bar-sep" aria-hidden="true">·</span>
         <span className="companion-bar-place">{compositionName(composition?.compositionId ?? compositionId, project.id)}</span>
-        <span className="companion-bar-badge">Companion</span>
+        <span className="companion-bar-badge">{uiText("Companion")}</span>
       </span>
       {studioAgents.operatingItems.length > 0 && (
         <span className="companion-bar-status" title={studioAgents.operatingItems.map(a => `${a.name} · ${a.action}`).join('\n')}>
           <span className="pulse-dot" aria-hidden="true" />
-          <span>{studioAgents.operatingItems.length === 1 ? studioAgents.operatingItems[0]!.name : `${studioAgents.operatingItems.length} Agents active`}</span>
+          <span>{studioAgents.operatingItems.length === 1 ? studioAgents.operatingItems[0]!.name : uiText("{0} Agents active", studioAgents.operatingItems.length)}</span>
         </span>
       )}
       <div className="companion-bar-actions">
@@ -185,25 +186,25 @@ export function CompanionWindowBar({
               aria-expanded={companionMenuOpen}
               onClick={() => setCompanionMenuOpen(v => !v)}
             >
-              <Icon name="plus" size={13} /><span>Views</span>
+              <Icon name="plus" size={13} /><span>{uiText("Views")}</span>
             </button>
             <AnchoredPopover
               open={companionMenuOpen}
               anchor={companionOpenBtnRef.current}
               placement="bottom-end"
               role="menu"
-              label="Open a view in this companion window"
+              label={uiText("Open a view in this companion window")}
               className="topbar-open-pop"
               onClose={refocus => { setCompanionMenuOpen(false); if (refocus) companionOpenBtnRef.current?.focus({ preventScroll: true }); }}
               onClick={e => { if ((e.target as HTMLElement).closest('button')) setCompanionMenuOpen(false); }}
             >
-              <div className="topbar-open-head"><span>Open in companion window</span></div>
+              <div className="topbar-open-head"><span>{uiText("Open in companion window")}</span></div>
               {addMenu}
             </AnchoredPopover>
           </>
         )}
         <button type="button" className="shell-companion-btn primary" onClick={onExitCompanion}>
-          <Icon name="dock-back" size={13} /><span>Dock all back</span>
+          <Icon name="dock-back" size={13} /><span>{uiText("Dock all back")}</span>
         </button>
       </div>
     </header>

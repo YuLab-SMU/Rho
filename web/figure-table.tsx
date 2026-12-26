@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useMemo, useState } from 'react';
 import type { BrowserClient, ViewDescription } from '../src/browser.js';
 import { buildFigureTable, type FigureTableDataset } from '@rho-workspace/plugin-figures/ui';
@@ -28,7 +29,7 @@ export function FigureTablePane({ viewId, view, client, projectId, active, heade
   const figureKey = typeof view.props.figureKey === 'string' && view.props.figureKey
     ? view.props.figureKey
     : figureRefKey(projectId, ref);
-  const label = String(view.props.figureLabel ?? view.props.title ?? 'Figure data');
+  const label = String(view.props.figureLabel ?? view.props.title ?? uiText("Figure data"));
   const live = useFigureDataset(figureKey);
 
   useEffect(() => retainFigureTable(figureKey), [figureKey]);
@@ -40,7 +41,7 @@ export function FigureTablePane({ viewId, view, client, projectId, active, heade
   useEffect(() => {
     if (live) { setProblem(''); return; }
     if (!ref.sha256 && (!ref.cellId || typeof ref.plot !== 'number')) {
-      setProblem('Open the figure to view its linked rows.');
+      setProblem(uiText("Open the figure to view its linked rows."));
       return;
     }
     let mounted = true;
@@ -62,7 +63,7 @@ export function FigureTablePane({ viewId, view, client, projectId, active, heade
         selection: null,
       });
     }, error => {
-      if (mounted) setProblem(error?.error?.message ?? error?.message ?? 'The figure data could not be read.');
+      if (mounted) setProblem(error?.error?.message ?? error?.message ?? uiText("The figure data could not be read."));
     });
     return () => { mounted = false; };
   }, [live, client, projectId, figureKey, ref.sha256, ref.cellId, ref.plot, ref.path, label]);
@@ -70,7 +71,7 @@ export function FigureTablePane({ viewId, view, client, projectId, active, heade
   const activeData = live ?? (fallback ? {
     ...fallback,
     selectedMarks: fallbackSelected,
-    selection: fallbackSelected.size > 0 ? { count: fallbackSelected.size, summary: `${fallbackSelected.size} selected`, isAgent: false } : null,
+    selection: fallbackSelected.size > 0 ? { count: fallbackSelected.size, summary: uiText("{0} selected", fallbackSelected.size), isAgent: false } : null,
   } : null);
 
   const onSelectMarks = useMemo(() => live
@@ -83,7 +84,7 @@ export function FigureTablePane({ viewId, view, client, projectId, active, heade
 
   if (!activeData) {
     return <p className="rho-table-none" data-rho-view-state={problem ? 'error' : 'loading'}>
-      {problem || 'Reading figure data…'}
+      {problem || uiText("Reading figure data…")}
     </p>;
   }
 

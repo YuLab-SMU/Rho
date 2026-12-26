@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/messages.js';
 import { useCallback, useEffect, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 
 export interface HoldButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'onClick'> {
@@ -122,7 +123,7 @@ export function HoldButton({
     }
   }
 
-  const effectiveTitle = title ?? `Press and hold (${Math.round(durationMs / 100) / 10}s) to confirm`;
+  const effectiveTitle = title ?? uiText("Press and hold ({0}s) to confirm", Math.round(durationMs / 100) / 10);
 
   return (
     <button

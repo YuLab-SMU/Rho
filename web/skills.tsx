@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { refreshKey } from '../src/observation.js';
 import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'motion/react';
@@ -19,14 +20,14 @@ type ExtensionPackage = { plugin: ExtensionPlugin; descriptor: ExtensionDescript
 type ExtensionSummary = { plugin: ExtensionPlugin; descriptor: ExtensionDescriptor; skill: ExtensionSkill };
 export type SkillLayer = 'project' | 'operation' | 'server' | 'extension' | 'agent-local';
 
-const layerLabels: Record<SkillLayer, string> = { project: 'Project', operation: 'Operation', server: 'Server', extension: 'Extension', 'agent-local': 'Agent-local' };
+const layerLabels: Record<SkillLayer, string> = { get project() { return uiText("Project"); }, get operation() { return uiText("Operation"); }, get server() { return uiText("Server"); }, get extension() { return uiText("Extension"); }, 'agent-local': 'Agent-local' };
 const layerIcons: Record<SkillLayer, IconName> = { project: 'book', operation: 'tool', server: 'server', extension: 'plugins', 'agent-local': 'spark' };
 const layerDescriptions: Record<SkillLayer, string> = {
-  project: 'Shared, editable journal',
-  operation: 'Versioned runtime guidance',
-  server: 'Observed server files',
-  extension: 'Installed package guidance',
-  'agent-local': 'Native Agent loader',
+  get project() { return uiText("Shared, editable journal"); },
+  get operation() { return uiText("Versioned runtime guidance"); },
+  get server() { return uiText("Observed server files"); },
+  get extension() { return uiText("Installed package guidance"); },
+  get 'agent-local'() { return uiText("Native Agent loader"); },
 };
 
 type UnifiedSkill = {
@@ -78,7 +79,7 @@ function useExtensionInventory(client: BrowserClient, snapshot: WorkspaceSnapsho
       const descriptions = await Promise.allSettled(result.plugins.map(plugin => client.call('extension.describe', { projectId, pluginId: plugin.id })));
       const value = descriptions.flatMap((entry, index) => entry.status === 'fulfilled' ? [{ plugin: result.plugins[index]!, descriptor: entry.value }] : []);
       const failed = descriptions.some(entry => entry.status === 'rejected');
-      if (alive) setState({ value, loading: false, problem: failed ? 'Some installed extensions could not be described.' : '' });
+      if (alive) setState({ value, loading: false, problem: failed ? uiText("Some installed extensions could not be described.") : '' });
     }, error => { if (alive) setState({ value: null, loading: false, problem: failure(error) }); });
     return () => { alive = false; };
   }, [client, projectId, enabled, retry]);
@@ -106,41 +107,41 @@ export function RhoSkillsPage({ client, snapshot, onProjectSkills, onPlugins }: 
   return <section className="project-page skills-page rho-skills-page" aria-labelledby="rho-skills-title">
     <header className="page-heading skills-page-heading">
       <div>
-        <h1 id="rho-skills-title">Rho Skills</h1>
-        <p>{loading ? 'Indexing built-in and connected guidance…' : <>Built-in operations, server skills and Agent integration · <RollingNumber value={items.length} /> {items.length === 1 ? 'entry' : 'entries'}</>}</p>
+        <h1 id="rho-skills-title">{uiText("Rho Skills")}</h1>
+        <p>{loading ? uiText("Indexing built-in and connected guidance…") : <>{uiText("Built-in operations, server skills and Agent integration ·")} <RollingNumber value={items.length} /> {items.length === 1 ? uiText("entry") : uiText("entries")}</>}</p>
       </div>
       <div className="skills-head-links">
-        {onProjectSkills && <button className="small-button" onClick={onProjectSkills}><Icon name="book" size={14} />Project Skills</button>}
-        {onPlugins && <button className="small-button" onClick={onPlugins}><Icon name="plugins" size={14} />Plugin Skills</button>}
+        {onProjectSkills && <button className="small-button" onClick={onProjectSkills}><Icon name="book" size={14} />{uiText("Project Skills")}</button>}
+        {onPlugins && <button className="small-button" onClick={onPlugins}><Icon name="plugins" size={14} />{uiText("Plugin Skills")}</button>}
       </div>
     </header>
     <div className="skills-bar">
       <SkillOverview items={items} selected={layer} onSelect={setLayer} visibleLayers={['operation', 'server', 'extension', 'agent-local']} />
       <label className="skills-search">
         <Icon name="search" size={15} />
-        <span className="visually-hidden">Search Rho Skills</span>
-        <input value={query} onChange={event => setQuery(event.target.value)} placeholder="Filter skills…" />
-        {query && <button type="button" className="icon-button skills-search-clear" aria-label="Clear search" onClick={() => setQuery('')}><Icon name="close" size={13} /></button>}
+        <span className="visually-hidden">{uiText("Search Rho Skills")}</span>
+        <input value={query} onChange={event => setQuery(event.target.value)} placeholder={uiText("Filter skills…")} />
+        {query && <button type="button" className="icon-button skills-search-clear" aria-label={uiText("Clear search")} onClick={() => setQuery('')}><Icon name="close" size={13} /></button>}
       </label>
     </div>
-    {(servers.problem || extensions.problem) && <div className="skills-source-note" role="status"><Icon name="info" size={14} /><span>{[servers.problem && `Server inventory: ${servers.problem}`, extensions.problem && `Extension inventory: ${extensions.problem}`].filter(Boolean).join(' ')}</span><ActionButton className="small-button" loading={loading} loadingLabel="Retrying…" onClick={() => { if (servers.problem) servers.again(); if (extensions.problem) extensions.again(); }}>Retry sources</ActionButton></div>}
-    {loading && <p className="skills-index-loading" role="status">Reading Server and Extension sources…</p>}
+    {(servers.problem || extensions.problem) && <div className="skills-source-note" role="status"><Icon name="info" size={14} /><span>{[servers.problem && uiText("Server inventory: {0}", servers.problem), extensions.problem && uiText("Extension inventory: {0}", extensions.problem)].filter(Boolean).join(' ')}</span><ActionButton className="small-button" loading={loading} loadingLabel={uiText("Retrying…")} onClick={() => { if (servers.problem) servers.again(); if (extensions.problem) extensions.again(); }}>{uiText("Retry sources")}</ActionButton></div>}
+    {loading && <p className="skills-index-loading" role="status">{uiText("Reading Server and Extension sources…")}</p>}
     <div className={'skills-layout' + (showing && selected ? ' showing' : '') + (selected ? '' : ' none-yet')}>
-      <nav className="skills-index" aria-label="Rho Skill inventory">
+      <nav className="skills-index" aria-label={uiText("Rho Skill inventory")}>
         <div className="skills-index-sticky">
           <div className="skills-index-head">
-            <h2>{layer === 'all' ? 'All skills' : layerLabels[layer]}</h2>
+            <h2>{layer === 'all' ? uiText("All skills") : layerLabels[layer]}</h2>
             <span><RollingNumber value={visible.length} />{filtered && <> / {items.length}</>}</span>
           </div>
           {visible.length > 0 ? <ul className="skills-list">{visible.map(item => <li key={item.key}><SkillRow item={item} current={item.key === selected?.key} showLayer={layer === 'all'} onChoose={() => choose(item.key)} /></li>)}</ul>
-            : <div className="skills-index-empty"><p>No matching skills</p>{filtered && <button className="text-button" onClick={() => { setLayer('all'); setQuery(''); }}>Reset filter</button>}</div>}
+            : <div className="skills-index-empty"><p>{uiText("No matching skills")}</p>{filtered && <button className="text-button" onClick={() => { setLayer('all'); setQuery(''); }}>{uiText("Reset filter")}</button>}</div>}
         </div>
       </nav>
       {selected ? <SystemSkillDetail key={selected.key} client={client} snapshot={snapshot} item={selected} localSkills={localSkills.list} onProjectSkills={onProjectSkills} onBack={() => setShowing(false)} />
         : <div className="skills-detail-empty rho-grid-crosshair">
-            <h2>No matching Rho Skills</h2>
-            <p>Try a different keyword or switch back to all sources.</p>
-            {filtered && <button className="small-button" onClick={() => { setLayer('all'); setQuery(''); }}>Show all skills</button>}
+            <h2>{uiText("No matching Rho Skills")}</h2>
+            <p>{uiText("Try a different keyword or switch back to all sources.")}</p>
+            {filtered && <button className="small-button" onClick={() => { setLayer('all'); setQuery(''); }}>{uiText("Show all skills")}</button>}
           </div>}
     </div>
   </section>;
@@ -151,29 +152,29 @@ export const SkillsPage = RhoSkillsPage;
 
 function buildSkillItems(snapshot: WorkspaceSnapshot, serverInventory: RhoOutput<'kernel.servers'> | null, extensionInventory: ExtensionPackage[] | null, localSkills: LocalSkillList | null): UnifiedSkill[] {
   const operationItems: UnifiedSkill[] = (snapshot.catalog.skills ?? []).filter(operation => (operation.owner ?? 'rho') === 'rho').map(operation => ({
-    key: `operation:${operation.owner ?? 'rho'}:${operation.id}@${operation.digest}`, layer: 'operation', title: operation.presentation?.displayName || operation.name || operation.id, name: operation.name || operation.id, description: operation.presentation?.description || operation.intent || '', owner: operation.owner || 'rho', ownerLabel: ownerLabel(snapshot, operation.owner || 'rho'), mutable: false, source: operation.source || operation.id, access: operation.access || { list: ['skill.list'], read: ['skill.read'] }, status: operation.mutable === false ? 'Versioned' : 'Catalogued', operation,
+    key: `operation:${operation.owner ?? 'rho'}:${operation.id}@${operation.digest}`, layer: 'operation', title: operation.presentation?.displayName || operation.name || operation.id, name: operation.name || operation.id, description: operation.presentation?.description || operation.intent || '', owner: operation.owner || 'rho', ownerLabel: ownerLabel(snapshot, operation.owner || 'rho'), mutable: false, source: operation.source || operation.id, access: operation.access || { list: ['skill.list'], read: ['skill.read'] }, status: operation.mutable === false ? uiText("Versioned") : uiText("Catalogued"), operation,
   }));
   const serverItems: UnifiedSkill[] = (serverInventory?.servers ?? []).flatMap(server => server.skills.map(skill => ({
-    key: `server:${server.server}:${skill.name}`, layer: 'server' as const, title: skill.name, name: skill.name, description: skill.description, owner: skill.owner || server.server, ownerLabel: server.server, mutable: skill.mutable, source: skill.source || skill.path, access: skill.access, status: skill.problem ? 'Problem' : skill.status || 'Observed', problem: skill.problem, server: { ...skill, server: server.server },
+    key: `server:${server.server}:${skill.name}`, layer: 'server' as const, title: skill.name, name: skill.name, description: skill.description, owner: skill.owner || server.server, ownerLabel: server.server, mutable: skill.mutable, source: skill.source || skill.path, access: skill.access, status: skill.problem ? uiText("Problem") : skill.status || uiText("Observed"), problem: skill.problem, server: { ...skill, server: server.server },
   })));
   const extensionItems: UnifiedSkill[] = (extensionInventory ?? []).flatMap(({ plugin, descriptor }) => descriptor.manifest.skills.map(skill => ({
-    key: `extension:${plugin.id}:${skill.id}@${plugin.digest}`, layer: 'extension' as const, title: skill.title || skill.id, name: skill.id, description: descriptor.manifest.description || plugin.description, owner: plugin.id, ownerLabel: plugin.title || plugin.id, mutable: false, source: `${plugin.id}@${plugin.digest.slice(0, 12)} · ${skill.file}`, access: { list: ['extension.list', 'extension.describe'], read: ['extension.content'] }, status: plugin.enabled ? 'Installed' : 'Disabled', problem: plugin.enabled ? null : 'This extension is disabled.', extension: { plugin, descriptor, skill },
+    key: `extension:${plugin.id}:${skill.id}@${plugin.digest}`, layer: 'extension' as const, title: skill.title || skill.id, name: skill.id, description: descriptor.manifest.description || plugin.description, owner: plugin.id, ownerLabel: plugin.title || plugin.id, mutable: false, source: `${plugin.id}@${plugin.digest.slice(0, 12)} · ${skill.file}`, access: { list: ['extension.list', 'extension.describe'], read: ['extension.content'] }, status: plugin.enabled ? uiText("Installed") : uiText("Disabled"), problem: plugin.enabled ? null : uiText("This extension is disabled."), extension: { plugin, descriptor, skill },
   })));
   const installedCount = localSkills?.skills.length ?? 0;
   const agentLocal: UnifiedSkill = {
     key: 'agent-local:rho',
     layer: 'agent-local',
-    title: 'Rho integration & local Agent skills',
+    title: uiText("Rho integration & local Agent skills"),
     name: 'rho',
     description: installedCount > 0
-      ? `${installedCount} local Agent skills indexed on this machine alongside the Rho integration skill.`
-      : 'Instructions loaded by the connected Agent from its native Skill directory.',
+      ? uiText("{0} local Agent skills indexed on this machine alongside the Rho integration skill.", installedCount)
+      : uiText("Instructions loaded by the connected Agent from its native Skill directory."),
     owner: 'agent',
     ownerLabel: 'Agent',
     mutable: true,
     source: 'skills/rho/SKILL.md',
     access: { list: ['agent.skills.list', 'agent.native'], read: ['agent.skills.read', 'agent.native'], write: ['rho --install-skill'] },
-    status: installedCount > 0 ? `${installedCount} indexed` : 'Native loader',
+    status: installedCount > 0 ? uiText("{0} indexed", installedCount) : uiText("Native loader"),
   };
   return [...operationItems, ...serverItems, ...extensionItems, agentLocal];
 }
@@ -186,10 +187,10 @@ function ownerLabel(snapshot: WorkspaceSnapshot, owner: string) {
 function SkillOverview({ items, selected, onSelect, visibleLayers = Object.keys(layerLabels) as SkillLayer[] }: { items: UnifiedSkill[]; selected: SkillLayer | 'all'; onSelect: (layer: SkillLayer | 'all') => void; visibleLayers?: SkillLayer[] }) {
   const count = (layer: SkillLayer | 'all') => layer === 'all' ? items.length : items.filter(item => item.layer === layer).length;
   const entries: Array<{ layer: SkillLayer | 'all'; label: string; description: string; count: number }> = [
-    { layer: 'all', label: 'All', description: 'Every system skill', count: count('all') },
+    { layer: 'all', label: uiText("All"), description: uiText("Every system skill"), count: count('all') },
     ...visibleLayers.map(layer => ({ layer, label: layerLabels[layer], description: layerDescriptions[layer], count: count(layer) })),
   ];
-  return <ScrollSnapRail className="skills-layer-pills" role="group" aria-label="Filter by source layer">
+  return <ScrollSnapRail className="skills-layer-pills" role="group" aria-label={uiText("Filter by source layer")}>
     {entries.map(entry => {
       const isSelected = selected === entry.layer;
       const isEmpty = entry.layer !== 'all' && entry.count === 0;
@@ -228,19 +229,19 @@ function SkillIdentity({ item }: { item: UnifiedSkill }) {
   const digest = item.operation?.digest ?? item.extension?.plugin.digest;
   const sameOwner = item.ownerLabel.toLowerCase() === item.owner.toLowerCase();
   const hasTech = !!(digest || item.access.list.length || item.access.read.length || item.access.write?.length);
-  return <section className="skills-identity" aria-label="Skill identity">
+  return <section className="skills-identity" aria-label={uiText("Skill identity")}>
     <dl className="skills-metadata">
-      <dt>Owner</dt><dd>{item.ownerLabel}{!sameOwner && <> <code>{item.owner}</code></>}</dd>
-      <dt>Source</dt><dd><code>{item.source}</code></dd>
-      {item.server?.path && <><dt>Server file</dt><dd><code>{item.server.path}</code></dd></>}
+      <dt>{uiText("Owner")}</dt><dd>{item.ownerLabel}{!sameOwner && <> <code>{item.owner}</code></>}</dd>
+      <dt>{uiText("Source")}</dt><dd><code>{item.source}</code></dd>
+      {item.server?.path && <><dt>{uiText("Server file")}</dt><dd><code>{item.server.path}</code></dd></>}
     </dl>
     {hasTech && <details className="skills-tech-details">
-      <summary><Icon name="chevron" size={11} />Technical metadata &amp; access routes</summary>
+      <summary><Icon name="chevron" size={11} />{uiText("Technical metadata & access routes")}</summary>
       <dl className="skills-metadata">
-        {digest && <><dt>Digest</dt><dd><code>{digest}</code></dd></>}
-        <dt>List route</dt><dd>{item.access.list.map(method => <code key={method}>{method}</code>)}</dd>
-        <dt>Read route</dt><dd>{item.access.read.map(method => <code key={method}>{method}</code>)}</dd>
-        {item.access.write && item.access.write.length > 0 && <><dt>Write route</dt><dd>{item.access.write.map(method => <code key={method}>{method}</code>)}</dd></>}
+        {digest && <><dt>{uiText("Digest")}</dt><dd><code>{digest}</code></dd></>}
+        <dt>{uiText("List route")}</dt><dd>{item.access.list.map(method => <code key={method}>{method}</code>)}</dd>
+        <dt>{uiText("Read route")}</dt><dd>{item.access.read.map(method => <code key={method}>{method}</code>)}</dd>
+        {item.access.write && item.access.write.length > 0 && <><dt>{uiText("Write route")}</dt><dd>{item.access.write.map(method => <code key={method}>{method}</code>)}</dd></>}
       </dl>
     </details>}
   </section>;
@@ -253,7 +254,7 @@ function SystemSkillDetail({ client, snapshot, item, localSkills, onProjectSkill
   const [problem, setProblem] = useState('');
   const [loading, setLoading] = useState(item.layer !== 'agent-local' && !(item.layer === 'operation' && item.operation?.content));
   const version = item.operation?.version ?? item.extension?.plugin.version;
-  const mutability = item.mutable ? 'Mutable' : 'Versioned';
+  const mutability = item.mutable ? uiText("Mutable") : uiText("Versioned");
   const read = async () => {
     if (item.layer === 'agent-local') return;
     setLoading(true); setProblem('');
@@ -272,7 +273,7 @@ function SystemSkillDetail({ client, snapshot, item, localSkills, onProjectSkill
     animate={{ opacity: 1, x: 0 }}
     transition={{ duration: 0.2, ease: easings.outExpo }}
   >
-    <button className="text-button skills-back" onClick={onBack}><Icon name="back" size={14} />All skills</button>
+    <button className="text-button skills-back" onClick={onBack}><Icon name="back" size={14} />{uiText("All skills")}</button>
     <header className="skills-detail-head">
       <div>
         <div className="skills-detail-kicker">
@@ -286,13 +287,13 @@ function SystemSkillDetail({ client, snapshot, item, localSkills, onProjectSkill
       </div>
     </header>
     <SkillIdentity item={item} />
-    {problem && <div className="inline-error" role="alert"><p>{problem}</p><ActionButton loading={loading} loadingLabel="Retrying…" onClick={() => void read()}>Try again</ActionButton></div>}
-    {loading && <p className="quiet-empty" role="status">Reading {item.title}…</p>}
-    {!loading && !problem && item.layer !== 'agent-local' && body && <section className="skills-text" aria-labelledby="skills-text-title"><h3 id="skills-text-title">What Agents read</h3><div className="skills-md"><AgentMarkdown text={withoutFrontmatter(body, title)} streaming={false} /></div></section>}
-    {!loading && !problem && item.layer !== 'agent-local' && !body && <p className="skills-note">The metadata is available, but the Skill text was not returned by this source.</p>}
+    {problem && <div className="inline-error" role="alert"><p>{problem}</p><ActionButton loading={loading} loadingLabel={uiText("Retrying…")} onClick={() => void read()}>{uiText("Try again")}</ActionButton></div>}
+    {loading && <p className="quiet-empty" role="status">{uiText("Reading")} {item.title}…</p>}
+    {!loading && !problem && item.layer !== 'agent-local' && body && <section className="skills-text" aria-labelledby="skills-text-title"><h3 id="skills-text-title">{uiText("What Agents read")}</h3><div className="skills-md"><AgentMarkdown text={withoutFrontmatter(body, title)} streaming={false} /></div></section>}
+    {!loading && !problem && item.layer !== 'agent-local' && !body && <p className="skills-note">{uiText("The metadata is available, but the Skill text was not returned by this source.")}</p>}
     {item.layer === 'operation' && item.operation && <OperationProvenance skill={item.operation} />}
-    {item.layer === 'extension' && item.extension && <p className="skills-note">This Skill is read from the installed extension digest <code>{item.extension.plugin.digest}</code>. Read it again after an extension update.</p>}
-    {item.layer === 'server' && <p className="skills-note">The server owns this file. Rho observes its current bytes through Hoploom and does not add project history to it.</p>}
+    {item.layer === 'extension' && item.extension && <p className="skills-note">{uiText("This Skill is read from the installed extension digest")} <code>{item.extension.plugin.digest}</code>{uiText(". Read it again after an extension update.")}</p>}
+    {item.layer === 'server' && <p className="skills-note">{uiText("The server owns this file. Rho observes its current bytes through Hoploom and does not add project history to it.")}</p>}
     {item.layer === 'agent-local' && <AgentLocalGuide localSkills={localSkills} onOpenSkills={onProjectSkills} />}
   </motion.article>;
 }
@@ -300,29 +301,29 @@ function SystemSkillDetail({ client, snapshot, item, localSkills, onProjectSkill
 function OperationProvenance({ skill }: { skill: OperationSummary }) {
   const hasDetails = !!(skill.intent || skill.requires?.length || skill.example || skill.failureRecipes?.length || skill.verify);
   if (!hasDetails) return null;
-  return <details className="skills-provenance"><summary><Icon name="chevron" size={11} />Requirements and provenance</summary>{skill.intent && <p>{skill.intent}</p>}{skill.requires && skill.requires.length > 0 && <p>Requires {skill.requires.map(method => <code key={method}>{method} </code>)}</p>}{skill.example && <><h3>Example operation</h3><pre>{JSON.stringify(skill.example, null, 2)}</pre></>}{skill.failureRecipes && skill.failureRecipes.length > 0 && <><h3>Failure guidance</h3>{skill.failureRecipes.map((recipe, index) => <p key={index}><strong>{recipe.kind}: </strong>{recipe.message} {recipe.next}</p>)}</>}{skill.verify && <><h3>Verification command</h3><code>{skill.verify.command}</code><p>{skill.verify.description}</p></>}</details>;
+  return <details className="skills-provenance"><summary><Icon name="chevron" size={11} />{uiText("Requirements and provenance")}</summary>{skill.intent && <p>{skill.intent}</p>}{skill.requires && skill.requires.length > 0 && <p>{uiText("Requires")} {skill.requires.map(method => <code key={method}>{method} </code>)}</p>}{skill.example && <><h3>{uiText("Example operation")}</h3><pre>{JSON.stringify(skill.example, null, 2)}</pre></>}{skill.failureRecipes && skill.failureRecipes.length > 0 && <><h3>{uiText("Failure guidance")}</h3>{skill.failureRecipes.map((recipe, index) => <p key={index}><strong>{recipe.kind}: </strong>{recipe.message} {recipe.next}</p>)}</>}{skill.verify && <><h3>{uiText("Verification command")}</h3><code>{skill.verify.command}</code><p>{skill.verify.description}</p></>}</details>;
 }
 
 function AgentLocalGuide({ localSkills, onOpenSkills }: { localSkills: LocalSkillList | null; onOpenSkills?: () => void }) {
   return <section className="skills-native-guide">
-    <h3>Loaded by your local Agents</h3>
+    <h3>{uiText("Loaded by your local Agents")}</h3>
     {localSkills ? (
       <>
-        <p>On this machine, Rho cold-reads your Agent skill directories (read-only) to power <code>/</code> and <code>$</code> autocomplete in chat and full previews in the Skills tab. Currently indexed: <strong>{localSkills.skills.length}</strong> {localSkills.skills.length === 1 ? 'skill' : 'skills'} across {localSkills.scannedDirs.length} {localSkills.scannedDirs.length === 1 ? 'directory' : 'directories'}.</p>
+        <p>{uiText("On this machine, Rho cold-reads your Agent skill directories (read-only) to power")} <code>/</code> {uiText("and")} <code>$</code> {uiText("autocomplete in chat and full previews in the Skills tab. Currently indexed:")} <strong>{localSkills.skills.length}</strong> {localSkills.skills.length === 1 ? uiText("skill") : uiText("skills")} {uiText("across")} {localSkills.scannedDirs.length} {localSkills.scannedDirs.length === 1 ? uiText("directory") : uiText("directories")}.</p>
         {localSkills.scannedDirs.length > 0 && (
           <ul className="skills-dir-list">
             {localSkills.scannedDirs.map(d => (
               <li key={`${d.scope}:${d.agent}:${d.displayPath}`}>
                 <code>{d.displayPath}</code>
-                <span>{d.count} {d.count === 1 ? 'skill' : 'skills'}</span>
+                <span>{d.count} {d.count === 1 ? uiText("skill") : uiText("skills")}</span>
               </li>
             ))}
           </ul>
         )}
-        {onOpenSkills && <div><button type="button" className="small-button" onClick={onOpenSkills}><Icon name="spark" size={14} />Browse Installed Agent Skills</button></div>}
+        {onOpenSkills && <div><button type="button" className="small-button" onClick={onOpenSkills}><Icon name="spark" size={14} />{uiText("Browse Installed Agent Skills")}</button></div>}
       </>
     ) : (
-      <p>Agent-local Skills live in the Agent's native skill directory on the host machine. Narrowed pairing links do not inspect host home folders.</p>
+      <p>{uiText("Agent-local Skills live in the Agent's native skill directory on the host machine. Narrowed pairing links do not inspect host home folders.")}</p>
     )}
     <pre>rho --install-skill "$HOME/.claude/skills/rho"</pre>
   </section>;

@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import './theme.css';
 import './ui/ui.css';
 import './themes.css';
@@ -33,7 +34,7 @@ import { useConnectSummary } from './connection-status.js';
 import { StudioCollabContext } from './studio-collab.js';
 import { projectNotesPath } from '../src/project-notes.js';
 import { useProjectNotes } from './use-project-notes.js';
-import { pluginPresentation } from '../src/plugin-presentation.js';
+import { pluginPresentation } from './i18n/plugin-copy.js';
 import { type IconName, Icon } from './icons.js';
 import { shellServices, ShellContext } from './shell-services.js';
 import { listedProjects, useProjectStates, ProjectSwitcher } from './project-list.js';
@@ -56,7 +57,7 @@ import { createRoot } from 'react-dom/client';
 const Reviews = lazy(() => import('./review.js'));
 
 initTheme();
-initLanguage();
+const languageReady = initLanguage();
 
 const Workspace = lazy(() => import('./shell/workspace.js').then(module => ({ default: module.Workspace })));
 const ProjectOverview = lazy(() => import('./overview.js').then(module => ({ default: module.ProjectOverview })));
@@ -345,7 +346,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       const destination = { compositionId: page, viewId: id, existing: true, sessionNotebook: notebook, sessionLanguage: language };
       layout(page, destination);
       if (cellId) address(snapshot.project.id, shownProcess, { workspace: page, view: id, panel: side ?? 'none' });
-    }, error => setNotice('The Notebook could not be opened. ' + (error instanceof Error ? error.message : '')));
+    }, error => setNotice((uiText("The Notebook could not be opened.") + " ") + (error instanceof Error ? error.message : '')));
   }
   function setFilesFilter(next: 'all' | SourceRow) { remote.select(); setLocalFilter(next); }
   function showRemoteFiles(placeId: string, file?: string) {
@@ -517,9 +518,9 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
       notesOpen || files.files.some(f => f.path === projectNotesPath));
   const notes = useProjectNotes(client, notesWanted ? snapshot : null, files, connection.principalId);
   // A session is titled by a person's own rename, else its section of the notes, else its Agent, else its first message.
-  const sessionTitle = (c: { conversationId: string; agentTitle?: string | null; title: string }) => customConversationTitle(project?.id, c.conversationId) || notes.titles.get(c.conversationId) || c.agentTitle || c.title || 'Conversation';
+  const sessionTitle = (c: { conversationId: string; agentTitle?: string | null; title: string }) => customConversationTitle(project?.id, c.conversationId) || notes.titles.get(c.conversationId) || c.agentTitle || c.title || uiText("Conversation");
   const shownSession = shownProcess ? shownConversations().find(c => c.conversationId === shownProcess) : undefined;
-  const shownTitle = shownSession ? sessionTitle(shownSession) : 'Conversation';
+  const shownTitle = shownSession ? sessionTitle(shownSession) : uiText("Conversation");
   const folder = { root: connection.root, label: connection.rootLabel ?? connection.root ?? '' };
   useEffect(() => {
     if (link || phase !== 'live' || chrome === 'stage') return;
@@ -734,7 +735,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
     ? { page: 'studio', compositionId: shownId, ...(!shownProcess ? { compositionVersion: composition?.version ?? 0 } : composition ? { compositionVersion: composition.version } : {}), replayAt: replay.at, ...figureContext }
     : { page: screen === 'plugins' ? 'plugins' : section === 'sources' ? 'sources:' + category : section, ...(section === 'file' && fileOnScreen ? { path: fileOnScreen.path } : {}), ...figureContext };
   const agentContents = <>
-    {(link || !snapshot) && <div className="drawer-heading"><h2>Agent</h2><button className="icon-button" aria-label="Close Agent" onClick={closeAgent}><Icon name="close" size={18} /></button></div>}
+    {(link || !snapshot) && <div className="drawer-heading"><h2>Agent</h2><button className="icon-button" aria-label={uiText("Close Agent")} onClick={closeAgent}><Icon name="close" size={18} /></button></div>}
     {snapshot && (link ? <Suspense fallback={<Loading text={t.openingAgent} />}><AgentRequest key={snapshot.project.id} snapshot={snapshot} principalId={connection.principalId ?? 'local'} /></Suspense>
       : <Suspense fallback={<Loading text={t.openingAgent} />}><AgentConversation key={snapshot.project.id} snapshot={snapshot} client={client} uiContext={uiContext}
         question={agentQuestion?.projectId === snapshot.project.id ? agentQuestion : null} onInsertedQuestion={() => setAgentQuestion(null)}
@@ -824,7 +825,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
               {closedWorkspace && closedWorkspace.projectId === project?.id && <ClosedWorkspaceBar key="closed-ws" closedWorkspace={closedWorkspace} onReopen={reopenWorkspace} onDismiss={() => setClosedWorkspace(null)} />}
               {removedProject && <RemovedProjectBar key="removed-proj" removedProject={removedProject} onRestore={restoreProject} onDismiss={() => setRemovedProject(null)} />}
             </AnimatePresence>
-            {screen === 'project' && snapshot?.presentation?.pending && <div className="offline-bar" role="status"><p>New output is ready. Your current views are kept.</p><button onClick={() => showSection('files')}>Show files</button></div>}
+            {screen === 'project' && snapshot?.presentation?.pending && <div className="offline-bar" role="status"><p>{uiText("New output is ready. Your current views are kept.")}</p><button onClick={() => showSection('files')}>{uiText("Show files")}</button></div>}
             {(phase === 'offline' || reconnecting) && <div className="offline-bar" role="alert"><Icon name="offline" size={17} /><p>{reconnecting ? t.reconnecting : t.cannotReach}{seen}</p><ActionButton loading={reconnecting} loadingLabel={t.reconnectingLabel} onClick={reread}>{t.reconnect}</ActionButton></div>}
             <motion.div
               key={appPage + ':' + (project?.id ?? '')}
@@ -900,7 +901,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                   onOpenSkills={() => go('skills')}
                   onOpenConnect={toggleConnect}
                 /></Suspense>}
-                {shownProcess ? <Suspense fallback={<Loading text="Opening the conversation's Studio…" />}><ProcessStudio key={snapshot.project.id + shownProcess} client={client!} snapshot={snapshot} files={files} conversationId={shownProcess} initialView={typeof openView === 'string' ? openView : undefined} notesText={notes.text}
+                {shownProcess ? <Suspense fallback={<Loading text={uiText("Opening the conversation's Studio…")} />}><ProcessStudio key={snapshot.project.id + shownProcess} client={client!} snapshot={snapshot} files={files} conversationId={shownProcess} initialView={typeof openView === 'string' ? openView : undefined} notesText={notes.text}
                     onWorkspaceView={(workspace, view) => {
                       layout(workspace, view);
                       address(snapshot.project.id, shownProcess, { workspace, view, panel: side ?? 'none' });
@@ -911,7 +912,7 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                     at={replay.at} playing={replay.playing} speed={replay.speed} onAt={seekStudio} onPlaying={playing => setReplay(r => ({ ...r, playing }))} onSpeed={speed => setReplay(r => ({ ...r, speed }))}
                     stepsTarget={stepsSlot} outputsTarget={outputsSlot} modesTarget={modesSlot} agentNow={agentSessions.all.find(a => a.conversationId === shownProcess) ?? agentNow} studioAgents={studioAgents.items} following={followingHere}
                     workspace={{ onAbout: about, contextTarget: context ? contextSlot : null, principalId: connection.principalId, feedbackContextActive: feedbackContext, onShowContext: () => { setFeedbackContext(true); setContext(true); setAgentOpen(false); }, onCommands: setLayoutCommands, agentTarget: agentOpen ? agentSlot : null, onShowAgent: () => setAgentOpen(true), onPersonMoved: stopFollowing, onConversation: openConversation, onExplore: exploreFile, onObject: openObject, prepared, onPrepare: setPrepared }} /></Suspense>
-                : composition ? <Suspense fallback={<Loading text="Opening workspace…" />}><Workspace key={snapshot.project.id + composition.compositionId} composition={composition} snapshot={snapshot} client={client!} onAbout={about} contextTarget={context ? contextSlot : null} principalId={connection.principalId} feedbackContextActive={feedbackContext} onShowContext={() => { setFeedbackContext(true); setContext(true); setAgentOpen(false); }} openView={openView} onCommands={setLayoutCommands} agentTarget={agentOpen ? agentSlot : null} onShowAgent={() => setAgentOpen(true)}
+                : composition ? <Suspense fallback={<Loading text={uiText("Opening workspace…")} />}><Workspace key={snapshot.project.id + composition.compositionId} composition={composition} snapshot={snapshot} client={client!} onAbout={about} contextTarget={context ? contextSlot : null} principalId={connection.principalId} feedbackContextActive={feedbackContext} onShowContext={() => { setFeedbackContext(true); setContext(true); setAgentOpen(false); }} openView={openView} onCommands={setLayoutCommands} agentTarget={agentOpen ? agentSlot : null} onShowAgent={() => setAgentOpen(true)}
                     presences={presences} onPersonMoved={() => setFollowing(false)} following={followingHere && openFollowed}
                     onConversation={openConversation} prepared={prepared} onPrepare={setPrepared} addView={arrangeable ? addMenu : undefined}
                     windowMode={companionChrome ? 'companion' : 'primary'}
@@ -921,22 +922,22 @@ function App({ initialLink, linkNotice }: { initialLink: BrowserConnection | nul
                     onWindowCoordinator={coord => { windowCoordinatorRef.current = coord; }}
                     onRoutedAction={!companionChrome ? handleRoutedAction : undefined}
                     onWindowLayoutChanged={setWindowLayoutKey}
-                    empty={arrangeable ? <div className="studio-empty page-empty"><span className="empty-symbol"><Icon name="layout" size={26} stroke={1.5} /></span><h2>This workspace is empty</h2><p>Put the Notebook here to work in the live R and Python sessions, or a project file to look at it beside them.</p>{pageAdd}</div> : undefined} /></Suspense>
+                    empty={arrangeable ? <div className="studio-empty page-empty"><span className="empty-symbol"><Icon name="layout" size={26} stroke={1.5} /></span><h2>{uiText("This workspace is empty")}</h2><p>{uiText("Put the Notebook here to work in the live R and Python sessions, or a project file to look at it beside them.")}</p>{pageAdd}</div> : undefined} /></Suspense>
                   : <StudioEmpty root={project.root} agent={agentNow} operatingCount={studioAgents.operatingItems.length} operatingNames={studioAgents.operatingItems.map(a => a.name)} following={followingHere} onAgent={() => { setAgentOpen(true); setContext(false); }} onFiles={showFiles} add={arrangeable ? pageAdd : null} />}
                 </div>
-              : section === 'file' && shownFile ? (fileOnScreen ? <Suspense fallback={<Loading text="Opening file…" />}><FilePreview client={client!} snapshot={snapshot} item={fileOnScreen} items={sources![shownFile.row]} kind={t[shownFile.row]} principalId={connection.principalId} workspace={sharedWorkspace} onExplore={canExplore(snapshot) ? exploreFile : undefined}
+              : section === 'file' && shownFile ? (fileOnScreen ? <Suspense fallback={<Loading text={uiText("Opening file…")} />}><FilePreview client={client!} snapshot={snapshot} item={fileOnScreen} items={sources![shownFile.row]} kind={t[shownFile.row]} principalId={connection.principalId} workspace={sharedWorkspace} onExplore={canExplore(snapshot) ? exploreFile : undefined}
                   onMove={item => showFile(shownFile.row, item)} onStudio={layout} onList={() => showSources(shownFile.row)} onAbout={about} /></Suspense>
-                : !sources ? <Loading text="Reading the project folders…" />
-                : <div className="studio-empty"><span className="empty-symbol"><Icon name="file" size={26} stroke={1.5} /></span><h2>This file is no longer in the project</h2><p>{shownFile.key.replace(/^\w+:/, '')} was not found when the folders were last read. It may have been moved or removed.</p><div className="empty-actions"><button onClick={() => showSources(shownFile.row)}>All {t[shownFile.row].toLowerCase()}</button></div></div>)
-              : section === 'review' ? <Suspense fallback={<Loading text="Opening review…" />}><Reviews key={snapshot.project.id+':'+connection.principalId} client={client!} snapshot={snapshot} principalId={connection.principalId} annotationId={reviewId} initialAnchor={reviewAnchor} notesTitles={notes.titles} canAsk={canReview} onBrowseFiles={arrangeable && canReview ? showFiles : undefined} onGraph={ref=>{showSection('graph');setGraphResource(ref);}} onSent={id => { setSelectedConversation(id); setAgentOpen(true); }} /></Suspense>
-              : section === 'console' ? <section className="project-page console-section" aria-labelledby="console-title"><header className="page-heading"><div><h1 id="console-title">Console</h1></div></header>
-                  <Suspense fallback={<Loading text="Opening the Console…" />}><ConsolePage client={client!} snapshot={snapshot} files={files} focusTurn={consoleTurn} onPath={showPath} onConversation={id => { setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense></section>
-              : section === 'notebook' ? <section className="project-page notebook-section" aria-labelledby="notebook-title"><header className="page-heading"><div><h1 id="notebook-title">Notebook</h1><p>Live R and Python sessions you share with the Agent</p></div><Suspense fallback={null}><FormSwitch form={notebookForm} onForm={form => { setNotebookForm(form); saveForm(form); }} /></Suspense></header>
-                  <Suspense fallback={<Loading text="Opening the Notebook…" />}><NotebookPage client={client!} snapshot={snapshot} onConversation={openConversation} onObject={openObject} form={notebookForm} shell={shell}
+                : !sources ? <Loading text={uiText("Reading the project folders…")} />
+                : <div className="studio-empty"><span className="empty-symbol"><Icon name="file" size={26} stroke={1.5} /></span><h2>{uiText("This file is no longer in the project")}</h2><p>{shownFile.key.replace(/^\w+:/, '')} {uiText("was not found when the folders were last read. It may have been moved or removed.")}</p><div className="empty-actions"><button onClick={() => showSources(shownFile.row)}>{uiText("All")} {t[shownFile.row].toLowerCase()}</button></div></div>)
+              : section === 'review' ? <Suspense fallback={<Loading text={uiText("Opening review…")} />}><Reviews key={snapshot.project.id+':'+connection.principalId} client={client!} snapshot={snapshot} principalId={connection.principalId} annotationId={reviewId} initialAnchor={reviewAnchor} notesTitles={notes.titles} canAsk={canReview} onBrowseFiles={arrangeable && canReview ? showFiles : undefined} onGraph={ref=>{showSection('graph');setGraphResource(ref);}} onSent={id => { setSelectedConversation(id); setAgentOpen(true); }} /></Suspense>
+              : section === 'console' ? <section className="project-page console-section" aria-labelledby="console-title"><header className="page-heading"><div><h1 id="console-title">{uiText("Console")}</h1></div></header>
+                  <Suspense fallback={<Loading text={uiText("Opening the Console…")} />}><ConsolePage client={client!} snapshot={snapshot} files={files} focusTurn={consoleTurn} onPath={showPath} onConversation={id => { setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense></section>
+              : section === 'notebook' ? <section className="project-page notebook-section" aria-labelledby="notebook-title"><header className="page-heading"><div><h1 id="notebook-title">{uiText("Notebook")}</h1><p>{uiText("Live R and Python sessions you share with the Agent")}</p></div><Suspense fallback={null}><FormSwitch form={notebookForm} onForm={form => { setNotebookForm(form); saveForm(form); }} /></Suspense></header>
+                  <Suspense fallback={<Loading text={uiText("Opening the Notebook…")} />}><NotebookPage client={client!} snapshot={snapshot} onConversation={openConversation} onObject={openObject} form={notebookForm} shell={shell}
                     notebooks={notebookNames(snapshot.compositions)} sessionLinks={arrangeable && sessions ? { openSession: showNotebook, sessions: () => sessionViewOnPage(sharedWorkspace(), 'sessions') } : undefined} /></Suspense></section>
-              : section === 'skills' ? <Suspense fallback={<Loading text="Opening skills…" />}><ProjectSkillsPage client={client!} snapshot={snapshot} onPath={showPath} onConversation={openConversation} onNotebook={showNotebook} onRhoSkills={() => showSection('rho-skills')} onAskAgent={() => talk()} onUseSkill={useSkillInChat} /></Suspense>
-              : section === 'rho-skills' ? <Suspense fallback={<Loading text="Opening Rho Skills…" />}><RhoSkillsPage client={client!} snapshot={snapshot} onProjectSkills={hasPlugin('skills') ? () => showSection('skills') : undefined} onPlugins={plugins} /></Suspense>
-              : section === 'graph' ? <Suspense fallback={<Loading text="Opening the graph…" />}><WorkGraph key={snapshot.project.id} onReview={id => reviewNavigation.current(id)} initialResource={graphResource} client={client!} snapshot={snapshot} files={files} agentNow={agentSessions.all.find(a => a.conversationId === selectedConversation) ?? agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
+              : section === 'skills' ? <Suspense fallback={<Loading text={uiText("Opening skills…")} />}><ProjectSkillsPage client={client!} snapshot={snapshot} onPath={showPath} onConversation={openConversation} onNotebook={showNotebook} onRhoSkills={() => showSection('rho-skills')} onAskAgent={() => talk()} onUseSkill={useSkillInChat} /></Suspense>
+              : section === 'rho-skills' ? <Suspense fallback={<Loading text={uiText("Opening Rho Skills…")} />}><RhoSkillsPage client={client!} snapshot={snapshot} onProjectSkills={hasPlugin('skills') ? () => showSection('skills') : undefined} onPlugins={plugins} /></Suspense>
+              : section === 'graph' ? <Suspense fallback={<Loading text={uiText("Opening the graph…")} />}><WorkGraph key={snapshot.project.id} onReview={id => reviewNavigation.current(id)} initialResource={graphResource} client={client!} snapshot={snapshot} files={files} agentNow={agentSessions.all.find(a => a.conversationId === selectedConversation) ?? agentNow} following={following} principalId={connection.principalId} notesText={notes.text}
                   onFollow={() => follow()} onStopFollowing={() => setFollowing(false)} onStudio={layout} workspace={sharedWorkspace} onAbout={about} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} /></Suspense>
               : <Suspense fallback={<Loading text={t.openingProject} />}><ProjectOverview onSources={showSources} key={project.id} section={section} onReview={id => reviewNavigation.current(id)} notesText={notes.text} notesTitles={notes.titles} onOpenWorkspace={openWorkspace} workspace={sharedWorkspace} onExplore={exploreFile} category={category} files={files} sources={sources} onFile={showFile} linked={!!link} onPath={showPath} onNewConversation={() => talk()} agentTab={agentTab} onAgentTab={setAgentTab} onSection={go} onConsole={showConsole} onNotebook={showNotebook} onOpenNotes={!link ? () => showNotes(true) : undefined} onCompareStaleClaim={claim => compareStaleClaimRef.current(claim)} onAgent={id => { if (id) setSelectedConversation(id); setAgentOpen(true); setContext(false); }} client={client!} onProjectChanged={next => { setProject(next); setProjects(list => list.map(p => p.id === next.id ? next : p)); }} project={project} snapshot={snapshot} onLayout={layout} onOpened={(id, view) => { layout(id, view); reread(); }} /></Suspense>}
             </motion.div>
@@ -976,17 +977,19 @@ const appRoot = createRoot(document.getElementById('root')!);
 function mount(initialLink: BrowserConnection | null, linkNotice?: string) {
   appRoot.render(<MotionConfig reducedMotion="user"><App initialLink={initialLink} linkNotice={linkNotice} /></MotionConfig>);
 }
-if (linkCode === null) mount(restoreSession());
-else {
-  appRoot.render(<Loading text={getLanguage().t.pairing} />);
-  BrowserClient.pair(location.origin, linkCode).then(next => {
-    try { sessionStorage.setItem(sessionKey, JSON.stringify(next)); }
-    catch {
-      appRoot.render(<div className="empty-state compact" role="alert">
-        <p>{getLanguage().t.storageFailed}</p>
-      </div>);
-      return;
-    }
-    mount(next);
-  }, e => mount(null, getLanguage().t.linkFailed + (accessEnded(e) ? '' : ' ' + humanError(e))));
-}
+void languageReady.then(() => {
+  if (linkCode === null) mount(restoreSession());
+  else {
+    appRoot.render(<Loading text={getLanguage().t.pairing} />);
+    BrowserClient.pair(location.origin, linkCode).then(next => {
+      try { sessionStorage.setItem(sessionKey, JSON.stringify(next)); }
+      catch {
+        appRoot.render(<div className="empty-state compact" role="alert">
+          <p>{getLanguage().t.storageFailed}</p>
+        </div>);
+        return;
+      }
+      mount(next);
+    }, e => mount(null, getLanguage().t.linkFailed + (accessEnded(e) ? '' : ' ' + humanError(e))));
+  }
+});

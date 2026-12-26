@@ -430,6 +430,9 @@ export const en = {
 
 export type Messages = typeof en;
 
+// Long-tail controls use their exact English source as the lookup key.
+export type WorkbenchMessage = keyof typeof import('./workbench-zh-CN.js').zhCN;
+
 export function withEnglishFallback(translation: Partial<Messages>): Messages {
   return { ...en, ...translation };
 }

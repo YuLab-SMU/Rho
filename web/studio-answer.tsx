@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { markdownBlocks } from '../src/agent-markdown.js';
@@ -45,7 +46,7 @@ function Download({ files, path, resource, label }: { files: Files; path: string
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 30000);
     } catch (e) {
-      if (!signal.aborted) setError(e instanceof Error ? e.message : 'Could not download this file.');
+      if (!signal.aborted) setError(e instanceof Error ? e.message : uiText("Could not download this file."));
     } finally {
       request.current = null;
       if (!signal.aborted) setBusy(false);
@@ -53,8 +54,8 @@ function Download({ files, path, resource, label }: { files: Files; path: string
   }
   return <>
     <button type="button" className="answer-file" disabled={busy} title={path} onClick={() => void save()}>
-      <Icon name="download" size={15}/>{busy ? 'Preparing…' : label}
-      {!resource && <small>Current file</small>}
+      <Icon name="download" size={15}/>{busy ? uiText("Preparing…") : label}
+      {!resource && <small>{uiText("Current file")}</small>}
     </button>
     {error && <span role="alert">{error}</span>}
   </>;
@@ -82,9 +83,9 @@ function Illustration({ files, version, alt, type, show }: {
     observer.observe(ref.current!);
     return () => { observer.disconnect(); controller.abort(); if (blob) URL.revokeObjectURL(blob); };
   }, [client, project.id, id, digest, type]);
-  return <button ref={ref} type="button" className="answer-figure" aria-label={'Enlarge ' + alt} onClick={show}>
-    {failed ? <span>Preview unavailable · {alt}</span> : url ?
-      <img src={url} alt={alt} onError={() => setFailed(true)} /> : <span>Loading image…</span>}
+  return <button ref={ref} type="button" className="answer-figure" aria-label={(uiText("Enlarge") + " ") + alt} onClick={show}>
+    {failed ? <span>{uiText("Preview unavailable ·")} {alt}</span> : url ?
+      <img src={url} alt={alt} onError={() => setFailed(true)} /> : <span>{uiText("Loading image…")}</span>}
     <span className="answer-expand"><Icon name="fit" size={16}/></span>
   </button>;
 }
@@ -103,17 +104,17 @@ function AttachmentReader({ files, path, title, version, type, close }: {
     const method = tablePath(path) ? 'agent.activity.capture' : 'resource.capture';
     void client.call(method, { projectId, path }, controller.signal)
       .then(ref => { if (!controller.signal.aborted) setResource({ id: ref.id, version: ref.version }); })
-      .catch(e => { if (!controller.signal.aborted) setError(e.message || 'Could not open the current file.'); });
+      .catch(e => { if (!controller.signal.aborted) setError(e.message || uiText("Could not open the current file.")); });
     return () => controller.abort();
   }, [client, projectId, path, version]);
   return <ReviewDialog label={title} onClose={close}>
     <div className="reader-head answer-reader">
-      <h2>{title}</h2><small>{version ? 'Captured ' + clock(version.at, true) : 'Current file · No copy from this step'}</small>
-      {resource && <Download files={files} path={path} resource={resource} label="Download"/>}
-      <button type="button" aria-label="Close preview" onClick={close}><Icon name="close"/></button>
+      <h2>{title}</h2><small>{version ? (uiText("Captured") + " ") + clock(version.at, true) : uiText("Current file · No copy from this step")}</small>
+      {resource && <Download files={files} path={path} resource={resource} label={uiText("Download")}/>}
+      <button type="button" aria-label={uiText("Close preview")} onClick={close}><Icon name="close"/></button>
     </div>
-    {error ? <p role="alert">{error}</p> : !resource ? <p role="status">Opening current file…</p> :
-      type ? <div className="answer-media"><Suspense fallback={<span>Opening…</span>}>
+    {error ? <p role="alert">{error}</p> : !resource ? <p role="status">{uiText("Opening current file…")}</p> :
+      type ? <div className="answer-media"><Suspense fallback={<span>{uiText("Opening…")}</span>}>
         {type === 'application/pdf' ? <PdfPage client={client} projectId={projectId} resource={resource}/> :
           <Media active client={client} projectId={projectId} fit mimeType={type}
             view={{ id: 'answer-' + resource.id, props: { title }, bindings: { data: resource } }}/>}
@@ -132,8 +133,8 @@ function Attachment({ files, path, version, label, image }: {
   // The Files owner accepts up to 8 MiB per ordinary snapshot. Let the
   // person locate a larger local delivery without attempting that capture.
   if (!version && (files.current.get(path)?.bytes ?? 0) > imageLimits.bytes) {
-    return <span className="answer-local" title="Current file exceeds the preview limit">
-      {label}<small>Current file</small><code>{path}</code><CopyButton text={path} label="Copy project path"/>
+    return <span className="answer-local" title={uiText("Current file exceeds the preview limit")}>
+      {label}<small>{uiText("Current file")}</small><code>{path}</code><CopyButton text={path} label={uiText("Copy project path")}/>
     </span>;
   }
   if ((type && !image && ext !== 'pdf') || /^(zip|tar|gz|bz2|xz|7z)$/.test(ext))
@@ -143,7 +144,7 @@ function Attachment({ files, path, version, label, image }: {
     {type && image && version && ext !== 'pdf' ? <Illustration files={files} version={version} type={type} alt={label} show={show}/> :
       <button type="button" className="answer-file" title={path} onClick={show}>
         <Icon name={tablePath(path) ? 'table' : 'document'} size={15}/>{label}
-        {!version && <small>Current file</small>}
+        {!version && <small>{uiText("Current file")}</small>}
       </button>}
     {open && createPortal(<AttachmentReader {...{ files, path, title, version, type, close }}/>, document.body)}
   </>;
@@ -159,17 +160,17 @@ export function StudioAnswer({ message }: { message: StudioMessage }) {
     if (!files || !process) return label;
     const file = answerFile(mention.path, files.snapshot.project, process.files, message.at);
     if (!file || (!file.version && !files.current.has(file.path)))
-      return <span className="answer-missing">{label} <small>Unavailable</small></span>;
+      return <span className="answer-missing">{label} <small>{uiText("Unavailable")}</small></span>;
     return <Attachment key={file.path + '/' + (file.version?.resource.version ?? 'disk')} files={files}
       path={file.path} version={file.version} label={label} image={mention.image}/>;
   }
-  return <section className="studio-answer" aria-label={message.author + ' answer'}>
+  return <section className="studio-answer" aria-label={message.author + (" " + uiText("answer"))}>
     <header>
       <button type="button" className="answer-toggle" aria-expanded={!folded} onClick={() => fold(!folded)}>
         <ProviderMark name={message.author} size={18}/><strong>{message.author}</strong>
-        <span>Answer</span><Icon name="chevron" size={14}/>
+        <span>{uiText("Answer")}</span><Icon name="chevron" size={14}/>
       </button>
-      <CopyButton text={message.text} label="Copy answer"/>
+      <CopyButton text={message.text} label={uiText("Copy answer")}/>
     </header>
     <MarkdownFiles.Provider value={reference}>
       {folded ? <div className="answer-summary"><MarkdownBlocks blocks={blocks.slice(0, 1)}/></div> :

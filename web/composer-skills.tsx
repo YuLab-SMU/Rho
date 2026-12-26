@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
@@ -36,7 +37,7 @@ export function useLocalAgentSkills(client: BrowserClient, snapshot: WorkspaceSn
     setLoading(prev => prev && !list);
     void client.call('agent.skills.list', { projectId }).then(
       value => { if (alive) { setList(value); setLoading(false); setProblem(''); } },
-      error => { if (alive) { setLoading(false); setProblem(error instanceof Error ? error.message : 'Could not list installed skills.'); } },
+      error => { if (alive) { setLoading(false); setProblem(error instanceof Error ? error.message : uiText("Could not list installed skills.")); } },
     );
     return () => { alive = false; };
   }, [client, projectId, allowed, tick]);
@@ -111,7 +112,7 @@ export function ComposerSkillPopover({
       matchWidth
       maxHeightCap={360}
       role="listbox"
-      label="Skills and commands"
+      label={uiText("Skills and commands")}
       className="composer-ac-pop"
       style={anchorWidth ? { width: anchorWidth, maxWidth: 'calc(100vw - 24px)' } : undefined}
       onClose={onClose}
@@ -119,10 +120,10 @@ export function ComposerSkillPopover({
       <div className="composer-ac-head">
         <span className="composer-ac-title">
           <Icon name="spark" size={12} />
-          <span>Skills &amp; commands</span>
+          <span>{uiText("Skills & commands")}</span>
         </span>
-        <span className="composer-ac-hint" title={`Inserted as ${syntax}skill for ${agentLabel}`}>
-          {agentLabel} · <code>{syntax}skill</code>
+        <span className="composer-ac-hint" title={uiText("Inserted as {0}skill for {1}", syntax, agentLabel)}>
+          {agentLabel} · <code>{syntax}{uiText("skill")}</code>
         </span>
       </div>
       {mode === 'picker' && (
@@ -131,8 +132,8 @@ export function ComposerSkillPopover({
           <input
             ref={searchRef}
             type="text"
-            aria-label="Filter skills and commands"
-            placeholder="Search by skill name or topic…"
+            aria-label={uiText("Filter skills and commands")}
+            placeholder={uiText("Search by skill name or topic…")}
             value={search}
             spellCheck={false}
             autoComplete="off"
@@ -161,7 +162,7 @@ export function ComposerSkillPopover({
             }}
           />
           {search && (
-            <button type="button" className="icon-button composer-ac-clear" aria-label="Clear search" onClick={() => onSearch('')}>
+            <button type="button" className="icon-button composer-ac-clear" aria-label={uiText("Clear search")} onClick={() => onSearch('')}>
               <Icon name="close" size={12} />
             </button>
           )}
@@ -169,9 +170,9 @@ export function ComposerSkillPopover({
       )}
       <div ref={listRef} className="composer-ac-list">
         {loading && items.length === 0 ? (
-          <p className="composer-ac-empty">Indexing installed skills…</p>
+          <p className="composer-ac-empty">{uiText("Indexing installed skills…")}</p>
         ) : items.length === 0 ? (
-          <p className="composer-ac-empty">No matching skills or commands.</p>
+          <p className="composer-ac-empty">{uiText("No matching skills or commands.")}</p>
         ) : (
           items.map((item, idx) => {
             const selected = idx === activeIndex;
@@ -207,7 +208,7 @@ export function ComposerSkillPopover({
         )}
       </div>
       <div className="composer-ac-foot">
-        <span>{total} {total === 1 ? 'match' : 'matches'}</span>
+        <span>{total} {total === 1 ? uiText("match") : uiText("matches")}</span>
         <span>↑↓ · Enter/Tab · Esc</span>
       </div>
     </AnchoredPopover>

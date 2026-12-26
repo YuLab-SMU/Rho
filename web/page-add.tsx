@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useState, type MouseEvent } from 'react';
 import { studioViewable } from './canvas.js';
 import { Icon } from './icons.js';
@@ -26,22 +27,22 @@ export function PageAdd({ sources, notebook, sessions = 'unavailable', variables
   const chose = (run: () => void) => (event: MouseEvent<HTMLButtonElement>) => { event.currentTarget.closest('details')?.removeAttribute('open'); run(); };
   const toolCount = [sessions, variables, plots, flow, servers].filter(state => state !== 'unavailable').length;
   return <div className="page-add">
-    {sources && <label className="search-field page-add-search"><Icon name="search" size={16} /><input type="search" aria-label="Find file in workspace" value={query} onChange={e => filter(e.target.value)} onKeyDown={e => {
+    {sources && <label className="search-field page-add-search"><Icon name="search" size={16} /><input type="search" aria-label={uiText("Find file in workspace")} value={query} onChange={e => filter(e.target.value)} onKeyDown={e => {
       if (e.key === 'Enter' && firstMatch) {
         e.preventDefault();
         e.currentTarget.closest('details')?.removeAttribute('open');
         onFile(firstMatch.path);
       }
-    }} placeholder="Find a file or folder…" /></label>}
+    }} placeholder={uiText("Find a file or folder…")} /></label>}
     {!term && <>
     {notebook !== 'unavailable' && <button className="page-add-notebook" onClick={chose(onNotebook)}>
-      <Icon name="code" size={17} /><span><strong>{notebook === 'present' ? 'New notebook' : 'Notebook'}</strong><small>{notebook === 'present' ? 'Another notebook, with R and Python sessions of its own' : 'Cells in R and Python sessions of its own'}</small></span>
+      <Icon name="code" size={17} /><span><strong>{notebook === 'present' ? uiText("New notebook") : uiText("Notebook")}</strong><small>{notebook === 'present' ? uiText("Another notebook, with R and Python sessions of its own") : uiText("Cells in R and Python sessions of its own")}</small></span>
     </button>}
     {files !== 'unavailable' && onTool && <button className="page-add-notebook" onClick={chose(() => onTool('files'))}>
-      <Icon name="folder" size={17} /><span><strong>Files</strong><small>{files === 'present' ? 'On this page' : 'Browse project folders and open files in an adjacent pane'}</small></span>
+      <Icon name="folder" size={17} /><span><strong>{uiText("Files")}</strong><small>{files === 'present' ? uiText("On this page") : uiText("Browse project folders and open files in an adjacent pane")}</small></span>
     </button>}
     {commands !== 'unavailable' && onTool && <button className="page-add-notebook" onClick={chose(() => onTool('console'))}>
-      <Icon name="prompt" size={17} /><span><strong>{commands === 'present' ? 'New terminal' : 'Terminal'}</strong><small>{commands === 'present' ? 'Another shell in the project folder' : 'Your shell in the project folder, and the commands the Agent ran'}</small></span>
+      <Icon name="prompt" size={17} /><span><strong>{commands === 'present' ? uiText("New terminal") : uiText("Terminal")}</strong><small>{commands === 'present' ? uiText("Another shell in the project folder") : uiText("Your shell in the project folder, and the commands the Agent ran")}</small></span>
     </button>}
     {toolCount > 0 && onSessionView && <div className="page-add-more">
       <button type="button" className="page-add-more-toggle" aria-expanded={moreOpen} onClick={event => {
@@ -50,37 +51,37 @@ export function PageAdd({ sources, notebook, sessions = 'unavailable', variables
         setMoreOpen(open => !open);
       }}>
         <Icon name="chevron" size={13} stroke={2} />
-        <span>More tools</span>
+        <span>{uiText("More tools")}</span>
         <small>{toolCount}</small>
       </button>
       {moreOpen && <div className="page-add-more-group">
         {sessions !== 'unavailable' && <button className="page-add-notebook" onClick={chose(() => onSessionView('sessions'))}>
-          <Icon name="monitor" size={17} /><span><strong>Sessions</strong><small>{sessions === 'present' ? 'On this page' : 'Monitor, interrupt, or stop local and remote R and Python sessions'}</small></span>
+          <Icon name="monitor" size={17} /><span><strong>{uiText("Sessions")}</strong><small>{sessions === 'present' ? uiText("On this page") : uiText("Monitor, interrupt, or stop local and remote R and Python sessions")}</small></span>
         </button>}
         {variables !== 'unavailable' && <button className="page-add-notebook" onClick={chose(() => onSessionView('variables'))}>
-          <Icon name="list" size={17} /><span><strong>Variables</strong><small>{variables === 'present' ? 'On this page' : 'What the live sessions hold, each value a click away'}</small></span>
+          <Icon name="list" size={17} /><span><strong>{uiText("Variables")}</strong><small>{variables === 'present' ? uiText("On this page") : uiText("What the live sessions hold, each value a click away")}</small></span>
         </button>}
         {plots !== 'unavailable' && <button className="page-add-notebook" onClick={chose(() => onSessionView('plots'))}>
-          <Icon name="chart" size={17} /><span><strong>Plots</strong><small>{plots === 'present' ? 'On this page' : 'What the live sessions draw, the newest first'}</small></span>
+          <Icon name="chart" size={17} /><span><strong>{uiText("Plots")}</strong><small>{plots === 'present' ? uiText("On this page") : uiText("What the live sessions draw, the newest first")}</small></span>
         </button>}
         {flow !== 'unavailable' && <button className="page-add-notebook" onClick={chose(() => onSessionView('flow'))}>
-          <Icon name="workflow" size={17} /><span><strong>Data flow</strong><small>{flow === 'present' ? 'On this page' : 'Trace the inputs and outputs of each notebook cell'}</small></span>
+          <Icon name="workflow" size={17} /><span><strong>{uiText("Data flow")}</strong><small>{flow === 'present' ? uiText("On this page") : uiText("Trace the inputs and outputs of each notebook cell")}</small></span>
         </button>}
         {servers !== 'unavailable' && <button className="page-add-notebook" onClick={chose(() => onSessionView('servers'))}>
-          <Icon name="server" size={17} /><span><strong>Servers</strong><small>{servers === 'present' ? 'On this page' : 'Run R and Python on a server you reach with ssh, and look at its files'}</small></span>
+          <Icon name="server" size={17} /><span><strong>{uiText("Servers")}</strong><small>{servers === 'present' ? uiText("On this page") : uiText("Run R and Python on a server you reach with ssh, and look at its files")}</small></span>
         </button>}
       </div>}
     </div>}
     </>}
-    {term && sources && !rows.some(row => sources[row].some(item => studioViewable(item.path) && item.path.toLowerCase().includes(term))) && <p className="page-add-note" role="status">No matches in the listed files.</p>}
-    {!sources ? <p className="page-add-note" role="status">Reading the project folders…</p>
+    {term && sources && !rows.some(row => sources[row].some(item => studioViewable(item.path) && item.path.toLowerCase().includes(term))) && <p className="page-add-note" role="status">{uiText("No matches in the listed files.")}</p>}
+    {!sources ? <p className="page-add-note" role="status">{uiText("Reading the project folders…")}</p>
       : rows.map(row => {
         const items = sources[row].filter(item => studioViewable(item.path) && item.path.toLowerCase().includes(term));
         if (!items.length) return null;
         return <section key={row} className="page-add-kind" aria-label={sourceLabels[row]}>
           <h3>{sourceLabels[row]}</h3>
           {items.slice(0, pageAddLimits.filesPerKind).map(item => <button key={item.key} title={item.path} onClick={chose(() => onFile(item.path))}><Icon name={fileIcon(item)} size={15} stroke={1.7} /><span>{item.name}</span><small>{item.folder}</small></button>)}
-          {items.length > pageAddLimits.filesPerKind && <button className="page-add-all" onClick={chose(() => onAll(row))}>All {items.length} {sourceLabels[row].toLowerCase()}</button>}
+          {items.length > pageAddLimits.filesPerKind && <button className="page-add-all" onClick={chose(() => onAll(row))}>{uiText("All")} {items.length} {sourceLabels[row].toLowerCase()}</button>}
         </section>;
       })}
   </div>;

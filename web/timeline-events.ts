@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { refreshKey } from '../src/observation.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
@@ -47,7 +48,7 @@ export function useEventMarks(client: BrowserClient, snapshot: WorkspaceSnapshot
           }, error => {
             if (seen.current !== observed || observed.get(source) !== stamp) return;
             seen.current.delete(source);
-            setProblem(error instanceof Error ? error.message : 'What was run could not be read.');
+            setProblem(error instanceof Error ? error.message : uiText("What was run could not be read."));
           });
       }
     }, Math.max(0, last.current + eventLimits.readMs - Date.now()));

@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useCallback, useEffect, useState } from 'react';
 import type { BrowserClient, ResourceSummary, WorkspaceSnapshot } from '../src/browser.js';
 import { producerOf, type RunFacts } from '../src/execution-facts.js';
@@ -39,7 +40,7 @@ export function useRuns(client: BrowserClient, projectId: string | undefined, ob
     if (held && observationCursor === undefined && Date.now() - held.at < maxAgeMs) { setRuns(held.runs); return; }
     read(client, projectId, observationCursor).then(next => { if (live) { setRuns(next); setProblem(''); } }, (error: unknown) => {
       // The last read stays on screen; the failure is named instead of hidden.
-      if (live) setProblem(error instanceof Error ? error.message : 'The executions could not be read.');
+      if (live) setProblem(error instanceof Error ? error.message : uiText("The executions could not be read."));
     });
     return () => { live = false; };
   }, [client, projectId, nonce, observationCursor]);

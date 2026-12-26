@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { createContext, useContext } from 'react';
 import type { AnnotationUpdateOutput } from '../src/contracts/contract.generated.js';
 import type { LiveSubLocus } from '../src/studio-agents.js';
@@ -46,8 +47,8 @@ export interface StudioCollabValue {
 const defaultCollab: StudioCollabValue = {
   loci: [],
   previews: [],
-  agentInfo: (p) => ({ name: p.startsWith('agent:') ? 'Agent' : 'You', markName: p.startsWith('agent:') ? 'Agent' : 'You', isAgent: p.startsWith('agent:') }),
-  handoffNote: async () => { throw new Error('Open the project to ask an Agent.'); },
+  agentInfo: (p) => ({ name: p.startsWith('agent:') ? 'Agent' : uiText("You"), markName: p.startsWith('agent:') ? 'Agent' : uiText("You"), isAgent: p.startsWith('agent:') }),
+  handoffNote: async () => { throw new Error(uiText("Open the project to ask an Agent.")); },
   noteNotice: () => {},
   openPath: () => {},
   clearPreview: async () => {},

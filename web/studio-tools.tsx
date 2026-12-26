@@ -1,3 +1,4 @@
+import { uiLocale, uiText } from './i18n/messages.js';
 import { refreshKey } from '../src/observation.js';
 import { lazy, Suspense, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -15,7 +16,7 @@ export { StudioToolsContext, type StudioTools } from './studio-tools-context.js'
 const ServerFiles = lazy(() => import('@rho-workspace/plugin-kernel/ui').then(m => ({ default: m.ServerFiles })));
 const ConsolePage = lazy(() => import('./console.js').then(m => ({ default: m.ConsolePage })));
 const TerminalPane = lazy(() => import('./terminal.js').then(m => ({ default: m.TerminalPane })));
-const outside = <p className="tool-note">This view shows in a Studio workspace.</p>;
+const outside = () => <p className="tool-note">{uiText("This view shows in a Studio workspace.")}</p>;
 
 // The Terminal view has two forms. Terminal is a shell in the project folder, which the person and
 // the Agent can both use.
@@ -34,20 +35,20 @@ export function ConsoleView({ client, snapshot, view, headerTarget, onProps, onN
   useEffect(() => setForm(saved), [saved]);
   // A message's commands, asked for from the board, show in the record.
   useEffect(() => { if (tools?.consoleTurn) setForm('commands'); }, [tools?.consoleTurn]);
-  if (!tools) return outside;
+  if (!tools) return outside();
   const choose = (next: TerminalForm) => { setForm(next); onProps?.({ form: next }); };
   const toolbar = headerTarget ? (controls: import('react').ReactNode) => createPortal(controls, headerTarget, 'term-bar-' + (view.id ?? 'console')) : undefined;
   return <>
-    {headerTarget && typed && createPortal(<div className="tool-forms" role="group" aria-label="Show">
-      <button type="button" aria-pressed={form === 'terminal'} title="A shell in the project folder, which you and the Agent can both use" onClick={() => choose('terminal')}>Terminal</button>
-      <button type="button" aria-pressed={form === 'commands'} title="The commands the Agent ran, by message, and single commands of your own" onClick={() => choose('commands')}>Commands</button>
+    {headerTarget && typed && createPortal(<div className="tool-forms" role="group" aria-label={uiText("Show")}>
+      <button type="button" aria-pressed={form === 'terminal'} title={uiText("A shell in the project folder, which you and the Agent can both use")} onClick={() => choose('terminal')}>{uiText("Terminal")}</button>
+      <button type="button" aria-pressed={form === 'commands'} title={uiText("The commands the Agent ran, by message, and single commands of your own")} onClick={() => choose('commands')}>{uiText("Commands")}</button>
     </div>, headerTarget, 'term-form-' + (view.id ?? 'console'))}
-    {headerTarget && onNewTerminal && createPortal(<button type="button" className="terminal-new-btn" aria-label="New terminal" onClick={onNewTerminal} title="Open another terminal tab"><Icon name="plus" size={13} stroke={2} /><span>New</span></button>, headerTarget, 'term-new-' + (view.id ?? 'console'))}
+    {headerTarget && onNewTerminal && createPortal(<button type="button" className="terminal-new-btn" aria-label={uiText("New terminal")} onClick={onNewTerminal} title={uiText("Open another terminal tab")}><Icon name="plus" size={13} stroke={2} /><span>{uiText("New")}</span></button>, headerTarget, 'term-new-' + (view.id ?? 'console'))}
     {form === 'terminal'
-      ? <Suspense fallback={<p className="loading-inline loading-state" role="status" data-rho-view-state="loading">Opening terminal…</p>}><TerminalPane client={client} projectId={snapshot.project.id} terminalId={typeof view.props.terminal === 'string' ? view.props.terminal : null} onTerminal={terminal => onProps?.({ terminal })} onCommands={() => choose('commands')}
+      ? <Suspense fallback={<p className="loading-inline loading-state" role="status" data-rho-view-state="loading">{uiText("Opening terminal…")}</p>}><TerminalPane client={client} projectId={snapshot.project.id} terminalId={typeof view.props.terminal === 'string' ? view.props.terminal : null} onTerminal={terminal => onProps?.({ terminal })} onCommands={() => choose('commands')}
           toolbar={toolbar}
-          cursor={refreshKey(snapshot, 'console.changed')} who={principal => agentDisplayName(snapshot.agents?.find(a => a.principal === principal)?.label ?? 'An Agent')} /></Suspense>
-      : <div className="tool-pane tool-console"><Suspense fallback={<p className="loading-inline loading-state" role="status" data-rho-view-state="loading">Opening console…</p>}><ConsolePage client={client} snapshot={snapshot} files={tools.files} focusTurn={tools.consoleTurn} onPath={tools.open} onConversation={tools.conversation} /></Suspense></div>}
+          cursor={refreshKey(snapshot, 'console.changed')} who={principal => agentDisplayName(snapshot.agents?.find(a => a.principal === principal)?.label ?? uiText("An Agent"))} /></Suspense>
+      : <div className="tool-pane tool-console"><Suspense fallback={<p className="loading-inline loading-state" role="status" data-rho-view-state="loading">{uiText("Opening console…")}</p>}><ConsolePage client={client} snapshot={snapshot} files={tools.files} focusTurn={tools.consoleTurn} onPath={tools.open} onConversation={tools.conversation} /></Suspense></div>}
   </>;
 }
 
@@ -56,7 +57,7 @@ const day = (iso?: string) => {
   const at = new Date(iso), now = new Date();
   if (Number.isNaN(at.getTime())) return '';
   return at.toDateString() === now.toDateString() ? at.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
-    : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
+    : at.toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric', ...(at.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 };
 const entryIcon = (entry: Pick<Entry, 'path' | 'kind'>): IconName => {
   if (entry.kind === 'folder') return 'folder';
@@ -89,26 +90,26 @@ function FileName({ name }: { name: string }) {
 }
 
 const shortGroupLabel: Record<SourceRow, string> = {
-  data: 'Data', code: 'Code', results: 'Results', notes: 'Notes',
-  workflows: 'Workflows', reports: 'Reports', references: 'References', environment: 'Env',
+  get data() { return uiText("Data"); }, get code() { return uiText("Code"); }, get results() { return uiText("Results"); }, get notes() { return uiText("Notes"); },
+  get workflows() { return uiText("Workflows"); }, get reports() { return uiText("Reports"); }, get references() { return uiText("References"); }, get environment() { return uiText("Env"); },
 };
 
 function OpenText({ path, resource }: { path: string; resource?: { id: string; version: string } }) {
   const tools = useContext(StudioToolsContext);
   if (!tools || !tablePath(path)) return null;
-  return <button type="button" className="file-text" aria-label={'Open ' + path + ' as text'}
-    title="Read as text" onClick={() => tools.openText({ path, resource: resource && { id: resource.id, version: resource.version } })}>Text</button>;
+  return <button type="button" className="file-text" aria-label={(uiText("Open") + " ") + path + (" " + uiText("as text"))}
+    title={uiText("Read as text")} onClick={() => tools.openText({ path, resource: resource && { id: resource.id, version: resource.version } })}>{uiText("Text")}</button>;
 }
 
 function CopyPath({ path, remote = false }: { path: string; remote?: boolean }) {
-  const [result, setResult] = useState('');
-  return <button className="file-copy" aria-label={'Copy path ' + path} title={result || (remote ? 'Copy server path' : 'Copy project path')}
+  const [result, setResult] = useState<'' | 'Path copied' | 'Could not copy the path'>('');
+  return <button className="file-copy" aria-label={(uiText("Copy path") + " ") + path} title={result ? uiText(result) : (remote ? uiText("Copy server path") : uiText("Copy project path"))}
     onClick={async () => {
       try { await navigator.clipboard.writeText(path); setResult('Path copied'); }
       catch { setResult('Could not copy the path'); }
     }} onBlur={() => setResult('')}>
     <Icon name={result === 'Path copied' ? 'check' : 'copy'} size={13} />
-    <span className="visually-hidden" role="status">{result}</span>
+    <span className="visually-hidden" role="status">{result && uiText(result)}</span>
   </button>;
 }
 
@@ -128,7 +129,7 @@ function ThumbImage({ client, snapshot, item }: { client: BrowserClient; snapsho
 export function FilesView({ client, snapshot }: { client: BrowserClient; snapshot: WorkspaceSnapshot }) {
   const tools = useContext(StudioToolsContext);
   const projectId = snapshot.project.id;
-  if (!tools) return outside;
+  if (!tools) return outside();
   const { remote } = tools;
   const target = remote.target;
   const place = remote.places.find(p => p.placeId === target?.placeId);
@@ -138,27 +139,27 @@ export function FilesView({ client, snapshot }: { client: BrowserClient; snapsho
   return <div className="tool-pane tool-files">
     {(remote.places.length > 0 || target || remote.problem) && <div className="files-location">
       <Icon name={local ? 'folder' : 'server'} size={15} />
-      <select aria-label="File location" value={target?.placeId ?? ''} title={place?.folder ?? snapshot.project.root}
+      <select aria-label={uiText("File location")} value={target?.placeId ?? ''} title={place?.folder ?? snapshot.project.root}
         onChange={e => remote.select(e.target.value)}>
-        <option value="">Project files</option>
+        <option value="">{uiText("Project files")}</option>
         {target && !place && <option value={target.placeId} disabled>{target.placeId}</option>}
         {remote.places.map(p => <option key={p.placeId} value={p.placeId}>{p.label} · {p.folder}</option>)}
       </select>
-      {tools.manageServers && <button className="text-button" title="Manage servers" onClick={tools.manageServers}>Servers</button>}
+      {tools.manageServers && <button className="text-button" title={uiText("Manage servers")} onClick={tools.manageServers}>{uiText("Servers")}</button>}
     </div>}
     {place && place.via !== 'ssh' && connection && <>
       <div className="files-connection">
-        <label title="Connect through Hoploom when this project opens. Keeps one server ready for file browsing.">
+        <label title={uiText("Connect through Hoploom when this project opens. Keeps one server ready for file browsing.")}>
           <input type="checkbox" checked={kept} onChange={e => connection.choose(e.target.checked ? place : undefined)} />
-          Keep connected
+          {uiText("Keep connected")}
         </label>
-        {kept && <span role="status" data-ready={connection.status === 'Ready'}>{connection.status}</span>}
+        {kept && <span role="status" data-ready={connection.status === 'Ready'}>{uiText(connection.status)}</span>}
       </div>
-      {kept && connection.problem && <p className="files-note" role="alert">{connection.problem} <button className="text-button" onClick={connection.retry}>Reconnect</button></p>}
+      {kept && connection.problem && <p className="files-note" role="alert">{connection.problem} <button className="text-button" onClick={connection.retry}>{uiText("Reconnect")}</button></p>}
     </>}
-    {remote.problem && <p className="files-note" role="alert">{remote.problem} <button className="text-button" onClick={remote.refresh}>Try again</button></p>}
-    {!local && !place && !remote.problem && <p className="files-note" role="status">This server folder is unavailable. <button className="text-button" onClick={remote.refresh}>Refresh</button></p>}
-    {target && place && <Suspense fallback={<p className="files-note">Opening server files…</p>}>
+    {remote.problem && <p className="files-note" role="alert">{remote.problem} <button className="text-button" onClick={remote.refresh}>{uiText("Try again")}</button></p>}
+    {!local && !place && !remote.problem && <p className="files-note" role="status">{uiText("This server folder is unavailable.")} <button className="text-button" onClick={remote.refresh}>{uiText("Refresh")}</button></p>}
+    {target && place && <Suspense fallback={<p className="files-note">{uiText("Opening server files…")}</p>}>
       <ServerFiles client={client} projectId={projectId} place={place} start={target.folder} focus={target.focus}
         copies={remote.copies} onFolder={remote.folder} canCopy={remote.canCopy} activePath={tools.activePath}
         documents={snapshot.documents} dirty={new Set(snapshot.documents.filter(d => d.dirty).map(d => d.path))}
@@ -189,7 +190,7 @@ function ProjectFilesView({ client, snapshot }: { client: BrowserClient; snapsho
     try {
       const result = await client.call('project.entries', { projectId, ...(path ? { path } : {}) });
       if (mine === reads.current) setListings(now => ({ ...now, [path]: { entries: result.entries as Entry[], truncated: !!result.truncated, total: Number((result as { total?: number }).total ?? result.entries.length) } }));
-    } catch (error) { if (mine === reads.current) setListings(now => ({ ...now, [path]: { problem: error instanceof Error ? error.message : 'This folder could not be read.' } })); }
+    } catch (error) { if (mine === reads.current) setListings(now => ({ ...now, [path]: { problem: error instanceof Error ? error.message : uiText("This folder could not be read.") } })); }
   }
   // Reset folder state when switching projects.
   useEffect(() => {
@@ -222,12 +223,12 @@ function ProjectFilesView({ client, snapshot }: { client: BrowserClient; snapsho
     if (!tools?.sources) return [];
     return sourceRowOrder.map(kind => ({ kind, count: tools.sources![kind]?.length ?? 0 })).filter(item => item.count > 0 || item.kind === filter);
   }, [tools?.sources, filter]);
-  if (!tools) return outside;
+  if (!tools) return outside();
   const origins = new Map(tools.remote.copies.map(c => [c.to, c]));
   const rows = (path: string, depth: number, ancestors: ReadonlySet<string>): React.ReactNode[] => {
     const listing = listings[path];
-    if (!listing || listing === 'reading') return [<li key=":reading" className="files-note" style={{ paddingLeft: 12 + depth * 16 }} role="status">Reading…</li>];
-    if ('problem' in listing) return [<li key=":problem" className="files-note" style={{ paddingLeft: 12 + depth * 16 }} role="alert">{listing.problem} <button className="text-button" onClick={() => void read(path)}>Try again</button></li>];
+    if (!listing || listing === 'reading') return [<li key=":reading" className="files-note" style={{ paddingLeft: 12 + depth * 16 }} role="status">{uiText("Reading…")}</li>];
+    if ('problem' in listing) return [<li key=":problem" className="files-note" style={{ paddingLeft: 12 + depth * 16 }} role="alert">{listing.problem} <button className="text-button" onClick={() => void read(path)}>{uiText("Try again")}</button></li>];
     const seen = new Set<string>();
     const shown = listing.entries
       .filter(e => (hidden || !e.hidden) && !seen.has(e.path) && (seen.add(e.path), true))
@@ -247,13 +248,13 @@ function ProjectFilesView({ client, snapshot }: { client: BrowserClient; snapsho
           <span className="files-when">{day(entry.modifiedAt)}</span>
         </button>
         {entry.kind === 'file' && <><OpenText path={entry.path} /><CopyPath path={entry.path} /></>}
-        {origin && <button className="file-origin" title={'Show original · ' + origin.path}
-          aria-label={'Show original of ' + entry.name + ' on server'} onClick={() => tools.remote.select(origin.placeId, origin.path)}><Icon name="server" size={13} /></button>}
+        {origin && <button className="file-origin" title={(uiText("Show original ·") + " ") + origin.path}
+          aria-label={(uiText("Show original of") + " ") + entry.name + (" " + uiText("on server"))} onClick={() => tools.remote.select(origin.placeId, origin.path)}><Icon name="server" size={13} /></button>}
         {open && <ul role="group">{rows(entry.path, depth + 1, new Set([...ancestors, entry.path]))}</ul>}
       </li>);
     }
-    if (!shown.length) out.push(<li key=":empty" className="files-note" style={{ paddingLeft: 12 + depth * 16 }}>{listing.entries.length ? 'Only hidden files' : 'Empty'}</li>);
-    if (listing.truncated) out.push(<li key=":more" className="files-note" style={{ paddingLeft: 12 + depth * 16 }}>Showing {listing.entries.length} of {listing.total} entries.</li>);
+    if (!shown.length) out.push(<li key=":empty" className="files-note" style={{ paddingLeft: 12 + depth * 16 }}>{listing.entries.length ? uiText("Only hidden files") : uiText("Empty")}</li>);
+    if (listing.truncated) out.push(<li key=":more" className="files-note" style={{ paddingLeft: 12 + depth * 16 }}>{uiText("Showing")} {listing.entries.length} {uiText("of")} {listing.total} {uiText("entries.")}</li>);
     return out;
   };
   const resultsHaveImages = filter === 'results' && (tools.sources?.results ?? []).some(item => /\.(png|jpe?g|svg)$/i.test(item.path));
@@ -267,11 +268,11 @@ function ProjectFilesView({ client, snapshot }: { client: BrowserClient; snapsho
       : [...shown].sort((a, b) => a.folder.localeCompare(b.folder) || a.name.localeCompare(b.name, undefined, { numeric: true }));
     const groups = new Map<string, SourceItem[]>();
     for (const item of ordered) { const key = made ? '' : item.folder; groups.set(key, [...(groups.get(key) ?? []), item]); }
-    if (!items) return <p className="tool-note" role="status">Reading the project folders…</p>;
-    if (!items.length) return <p className="tool-note">{tools.files.truncated ? 'None in the folders read.' : `No ${sourceLabels[filter].toLowerCase()} in this project yet.`}</p>;
-    if (!shown.length) return <p className="tool-note">Nothing in {sourceLabels[filter]} matches “{query.trim()}”. <button className="text-button" onClick={() => setQuery('')}>Clear</button></p>;
+    if (!items) return <p className="tool-note" role="status">{uiText("Reading the project folders…")}</p>;
+    if (!items.length) return <p className="tool-note">{tools.files.truncated ? uiText("None in the folders read.") : uiText("No {0} in this project yet.", sourceLabels[filter].toLowerCase())}</p>;
+    if (!shown.length) return <p className="tool-note">{uiText("Nothing in")} {sourceLabels[filter]} {uiText("matches “")}{query.trim()}”. <button className="text-button" onClick={() => setQuery('')}>{uiText("Clear")}</button></p>;
     if (thumbGrid && resultsHaveImages) {
-      return <div className="files-thumb-grid" role="list" aria-label="Result thumbnails">
+      return <div className="files-thumb-grid" role="list" aria-label={uiText("Result thumbnails")}>
         {ordered.map(item => {
           const isImg = /\.(png|jpe?g|svg)$/i.test(item.path);
           const isActive = tools.activePath === item.path;
@@ -289,7 +290,7 @@ function ProjectFilesView({ client, snapshot }: { client: BrowserClient; snapsho
         return <li key={item.key}><button className={'files-row' + (isActive ? ' active' : '')} aria-current={isActive ? 'true' : undefined} style={{ paddingLeft: folder ? 20 : 8 }} title={item.path} onClick={() => tools.open(item.resource ?? item.path)}>
           <Icon name={fileIcon(item)} size={15} stroke={1.7} />
           <span className="files-name">{item.name}{made && <small>{item.folder}</small>}</span>
-          <span className="files-size">{item.resource ? 'Result' : item.bytes !== null ? size(item.bytes) : ''}</span>
+          <span className="files-size">{item.resource ? uiText("Result") : item.bytes !== null ? size(item.bytes) : ''}</span>
           <span className="files-when">{day(modified.get(item.path))}</span>
         </button><OpenText path={item.path} resource={item.resource} /><CopyPath path={item.path} /></li>;
       })}</ul>
@@ -297,34 +298,34 @@ function ProjectFilesView({ client, snapshot }: { client: BrowserClient; snapsho
   })();
   return <>
     <div className="tool-bar">
-      <label className="tool-search"><Icon name="search" size={14} /><input type="search" aria-label={filter === 'all' ? 'Find a file by name' : 'Filter ' + sourceLabels[filter].toLowerCase()} placeholder={filter === 'all' ? 'Find a file' : 'Filter'} value={query} spellCheck={false} onChange={event => setQuery(event.target.value)} /></label>
+      <label className="tool-search"><Icon name="search" size={14} /><input type="search" aria-label={filter === 'all' ? uiText("Find a file by name") : (uiText("Filter") + " ") + sourceLabels[filter].toLowerCase()} placeholder={filter === 'all' ? uiText("Find a file") : uiText("Filter")} value={query} spellCheck={false} onChange={event => setQuery(event.target.value)} /></label>
       {filterChips.length > 0 && <label className="files-type-select">
-        <select aria-label="Filter files by type" value={filter} onChange={event => tools.setFilesFilter(filterChips.find(chip => chip.kind === event.target.value)?.kind ?? 'all')}>
-          <option value="all">All files</option>
+        <select aria-label={uiText("Filter files by type")} value={filter} onChange={event => tools.setFilesFilter(filterChips.find(chip => chip.kind === event.target.value)?.kind ?? 'all')}>
+          <option value="all">{uiText("All files")}</option>
           {filterChips.map(({ kind, count }) => <option key={kind} value={kind}>{shortGroupLabel[kind]} ({count})</option>)}
         </select>
       </label>}
-      {resultsHaveImages && <button className={'icon-button' + (thumbGrid ? ' on' : '')} aria-pressed={thumbGrid} aria-label={thumbGrid ? 'List view' : 'Thumbnail grid'} title={thumbGrid ? 'Show list view' : 'Show figure thumbnails'} onClick={() => setThumbGrid(v => !v)}><Icon name={thumbGrid ? 'list' : 'grid'} size={15} /></button>}
+      {resultsHaveImages && <button className={'icon-button' + (thumbGrid ? ' on' : '')} aria-pressed={thumbGrid} aria-label={thumbGrid ? uiText("List view") : uiText("Thumbnail grid")} title={thumbGrid ? uiText("Show list view") : uiText("Show figure thumbnails")} onClick={() => setThumbGrid(v => !v)}><Icon name={thumbGrid ? 'list' : 'grid'} size={15} /></button>}
       {tools.remote.enabled && !tools.remote.places.length && tools.manageServers &&
-        <button className="icon-button" aria-label="Manage servers" title="Manage servers" onClick={tools.manageServers}><Icon name="server" size={15} /></button>}
-      {filter === 'all' && <button className={'icon-button' + (hidden ? ' on' : '')} aria-pressed={hidden} aria-label="Show hidden files" title={hidden ? 'Hide hidden files' : 'Show hidden files'} onClick={() => setHidden(!hidden)}><Icon name="eye" size={15} /></button>}
-      <button className="icon-button" aria-label="Read the folders again" title="Read the folders again" onClick={() => { again(); tools.files.refresh(); }}><Icon name="refresh" size={15} /></button>
+        <button className="icon-button" aria-label={uiText("Manage servers")} title={uiText("Manage servers")} onClick={tools.manageServers}><Icon name="server" size={15} /></button>}
+      {filter === 'all' && <button className={'icon-button' + (hidden ? ' on' : '')} aria-pressed={hidden} aria-label={uiText("Show hidden files")} title={hidden ? uiText("Hide hidden files") : uiText("Show hidden files")} onClick={() => setHidden(!hidden)}><Icon name="eye" size={15} /></button>}
+      <button className="icon-button" aria-label={uiText("Read the folders again")} title={uiText("Read the folders again")} onClick={() => { again(); tools.files.refresh(); }}><Icon name="refresh" size={15} /></button>
     </div>
-    {filterChips.length > 0 && <div className="files-filters" role="group" aria-label="Filter files by type">
-      <button type="button" className={'files-filter' + (filter === 'all' ? ' on' : '')} aria-pressed={filter === 'all'} onClick={() => tools.setFilesFilter('all')}>All</button>
+    {filterChips.length > 0 && <div className="files-filters" role="group" aria-label={uiText("Filter files by type")}>
+      <button type="button" className={'files-filter' + (filter === 'all' ? ' on' : '')} aria-pressed={filter === 'all'} onClick={() => tools.setFilesFilter('all')}>{uiText("All")}</button>
       {filterChips.map(chip => <button key={chip.kind} type="button" className={'files-filter' + (filter === chip.kind ? ' on' : '')} aria-pressed={filter === chip.kind} title={sourceLabels[chip.kind]} onClick={() => tools.setFilesFilter(chip.kind)}>
         <span>{shortGroupLabel[chip.kind]}</span><small>{chip.count}</small>
       </button>)}
     </div>}
-    {filter !== 'all' ? filteredBody : words ? <ul className="files-list" aria-label="Files found">
+    {filter !== 'all' ? filteredBody : words ? <ul className="files-list" aria-label={uiText("Files found")}>
       {found.map(file => <li key={file.path}><button className="files-row" style={{ paddingLeft: 8 }} title={file.path} onClick={() => tools.open(file.path)}>
         <span className="files-twisty" aria-hidden="true" /><Icon name={entryIcon(file)} size={15} stroke={1.7} />
         <span className="files-name">{file.name}<small>{folderName(file.path, snapshot.project)}</small></span><span className="files-size">{size(file.bytes)}</span><span className="files-when">{day(file.modifiedAt)}</span>
       </button><OpenText path={file.path} /><CopyPath path={file.path} /></li>)}
-      {!found.length && <li className="files-note">{tools.files.reading && !tools.files.readAt ? 'Reading the project folders…' : 'No file name has “' + query.trim() + '”.'}</li>}
-      {found.length === filesLimits.matches && <li className="files-note">The first {filesLimits.matches} are shown.</li>}
-      {tools.files.truncated && <li className="files-note">Deeper folders were not read; open them below to look inside.</li>}
-    </ul> : <ul className="files-list" aria-label="Project files">{rows('', 0, new Set(['']))}</ul>}
+      {!found.length && <li className="files-note">{tools.files.reading && !tools.files.readAt ? uiText("Reading the project folders…") : uiText("No file name has “") + query.trim() + '”.'}</li>}
+      {found.length === filesLimits.matches && <li className="files-note">{uiText("The first")} {filesLimits.matches} {uiText("are shown.")}</li>}
+      {tools.files.truncated && <li className="files-note">{uiText("Deeper folders were not read; open them below to look inside.")}</li>}
+    </ul> : <ul className="files-list" aria-label={uiText("Project files")}>{rows('', 0, new Set(['']))}</ul>}
   </>;
 }
 // A search shows this many matching files.
@@ -337,7 +338,7 @@ export function KindView({ kind, snapshot }: { kind: SourceRow; snapshot: Worksp
   const [query, setQuery] = useState('');
   const items = tools?.sources?.[kind] ?? null;
   const modified = useMemo(() => new Map((tools?.files.files ?? []).map(f => [f.path, f.modifiedAt] as const)), [tools?.files.files]);
-  if (!tools) return outside;
+  if (!tools) return outside();
   const words = query.trim().toLocaleLowerCase();
   const shown = (items ?? []).filter(item => !words || item.path.toLocaleLowerCase().includes(words));
   // What the work made reads newest first; what it started from reads by folder.
@@ -347,19 +348,19 @@ export function KindView({ kind, snapshot }: { kind: SourceRow; snapshot: Worksp
   for (const item of ordered) { const key = made ? '' : item.folder; groups.set(key, [...(groups.get(key) ?? []), item]); }
   return <div className="tool-pane tool-kind">
     <div className="tool-bar">
-      <label className="tool-search"><Icon name="search" size={14} /><input type="search" aria-label={'Filter ' + sourceLabels[kind].toLowerCase()} placeholder={'Filter ' + sourceLabels[kind].toLowerCase()} value={query} spellCheck={false} onChange={event => setQuery(event.target.value)} /></label>
-      <span className="tool-count" title={tools.files.truncated ? 'Deeper folders were not read' : undefined}>{items ? items.length + (tools.files.truncated ? '+' : '') : ''}</span>
-      <button className="icon-button" aria-label="Read the folders again" title="Read the folders again" disabled={tools.files.reading} onClick={tools.files.refresh}><Icon name="refresh" size={15} /></button>
+      <label className="tool-search"><Icon name="search" size={14} /><input type="search" aria-label={(uiText("Filter") + " ") + sourceLabels[kind].toLowerCase()} placeholder={(uiText("Filter") + " ") + sourceLabels[kind].toLowerCase()} value={query} spellCheck={false} onChange={event => setQuery(event.target.value)} /></label>
+      <span className="tool-count" title={tools.files.truncated ? uiText("Deeper folders were not read") : undefined}>{items ? items.length + (tools.files.truncated ? '+' : '') : ''}</span>
+      <button className="icon-button" aria-label={uiText("Read the folders again")} title={uiText("Read the folders again")} disabled={tools.files.reading} onClick={tools.files.refresh}><Icon name="refresh" size={15} /></button>
     </div>
-    {!items ? <p className="tool-note" role="status">Reading the project folders…</p>
-      : !items.length ? <p className="tool-note">{tools.files.truncated ? 'None in the folders read.' : 'None in this project yet.'}</p>
-      : !shown.length ? <p className="tool-note">Nothing here has “{query.trim()}”. <button className="text-button" onClick={() => setQuery('')}>Clear</button></p>
+    {!items ? <p className="tool-note" role="status">{uiText("Reading the project folders…")}</p>
+      : !items.length ? <p className="tool-note">{tools.files.truncated ? uiText("None in the folders read.") : uiText("None in this project yet.")}</p>
+      : !shown.length ? <p className="tool-note">{uiText("Nothing here has “")}{query.trim()}”. <button className="text-button" onClick={() => setQuery('')}>{uiText("Clear")}</button></p>
       : <div className="files-list kind-list">{[...groups].map(([folder, list]) => <section key={folder} aria-label={folder || sourceLabels[kind]}>
         {folder && <h3 className="kind-folder"><Icon name="folder" size={13} stroke={1.7} />{folder}</h3>}
         <ul>{list.map(item => <li key={item.key}><button className="files-row" style={{ paddingLeft: folder ? 20 : 8 }} title={item.path} onClick={() => tools.open(item.resource ?? item.path)}>
           <Icon name={fileIcon(item)} size={15} stroke={1.7} />
           <span className="files-name">{item.name}{made && <small>{item.folder}</small>}</span>
-          <span className="files-size">{item.resource ? 'Result' : item.bytes !== null ? size(item.bytes) : ''}</span>
+          <span className="files-size">{item.resource ? uiText("Result") : item.bytes !== null ? size(item.bytes) : ''}</span>
           <span className="files-when">{day(modified.get(item.path))}</span>
         </button></li>)}</ul>
       </section>)}</div>}

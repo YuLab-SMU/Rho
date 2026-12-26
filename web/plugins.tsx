@@ -1,9 +1,12 @@
+import { uiText } from './i18n/messages.js';
 import { ThirdPartyPlugins } from './extensions.js';
 import type { BrowserClient } from '../src/browser.js';
 import { useCallback, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import type { CapabilityCatalog, CapabilityPlugin, EntryPresentation } from '../src/browser.js';
-import { pluginEntries, pluginGroups, pluginKinds, pluginMatch, pluginPresentation, type PluginKind } from '../src/plugin-presentation.js';
+import { pluginPresentation, kindText, kindDetail } from './i18n/plugin-copy.js';
+import { presentationText } from '@rho-workspace/plugin-contracts/ui-language';
+import { pluginEntries, pluginGroups, pluginKinds, pluginMatch, type PluginKind } from '../src/plugin-presentation.js';
 import { Icon, type IconName } from './icons.js';
 import { PluginMcp, PluginSkill, PluginViews, type LiveContext } from './plugin-entries.js';
 import { viewPreview } from './view-previews.js';
@@ -13,26 +16,26 @@ const pluginSlide = directionalSlideVariants(28);
 
 function Markers({ presentation }: { presentation?: EntryPresentation }) {
   return <span className="plugin-markers">
-    {presentation?.readOnly === true && <span className="plugin-marker">Reads</span>}
-    {presentation?.runsCode === true && <span className="plugin-marker">Runs code</span>}
+    {presentation?.readOnly === true && <span className="plugin-marker">{uiText("Reads")}</span>}
+    {presentation?.runsCode === true && <span className="plugin-marker">{uiText("Runs code")}</span>}
   </span>;
 }
 
 // A person first needs to know where the tool fits. Protocol names and capability
 // counts stay with the individual plugin, including when the user searches for one.
 const access: Record<string, string> = {
-  documents: 'Open a file in Studio', files: 'Open Files', tables: 'Open a table in Studio',
-  charts: 'In a chart linked to a table', media: 'Open an image or PDF', figures: 'Notebook and Plots',
-  requirements: 'Package checks through an Agent', r: 'Script runs through an Agent',
-  annotations: 'In documents, tables and Review', agent: 'Open the Agent panel', console: 'Open Terminal in Studio',
-  kernel: 'Open a notebook in Studio', skills: 'Open Skills',
+  get documents() { return uiText("Open a file in Studio"); }, get files() { return uiText("Open Files"); }, get tables() { return uiText("Open a table in Studio"); },
+  get charts() { return uiText("In a chart linked to a table"); }, get media() { return uiText("Open an image or PDF"); }, get figures() { return uiText("Notebook and Plots"); },
+  get requirements() { return uiText("Package checks through an Agent"); }, get r() { return uiText("Script runs through an Agent"); },
+  get annotations() { return uiText("In documents, tables and Review"); }, get agent() { return uiText("Open the Agent panel"); }, get console() { return uiText("Open Terminal in Studio"); },
+  get kernel() { return uiText("Open a notebook in Studio"); }, get skills() { return uiText("Open Skills"); },
 };
 
 // How a plugin is reached, as chips: the first says whether it has views of its own.
 const kindIcons: Record<PluginKind['kind'], IconName> = { ui: 'layout', page: 'overview', mcp: 'tool', skills: 'book', 'claude-code': 'spark', 'mcp-server': 'server', cli: 'prompt' };
 export function Kinds({ kinds, detailed = false }: { kinds: PluginKind[]; detailed?: boolean }) {
-  return <span className="plugin-kinds">{kinds.map(k => <span key={k.kind} className={'plugin-kind plugin-kind-' + k.kind} title={detailed ? undefined : k.detail}>
-    <Icon name={kindIcons[k.kind]} size={12} stroke={1.8} />{k.label}{k.count !== undefined && <span className="plugin-kind-count">{k.count}</span>}{detailed && <span className="plugin-kind-detail">{k.detail}</span>}
+  return <span className="plugin-kinds">{kinds.map(k => <span key={k.kind} className={'plugin-kind plugin-kind-' + k.kind} title={detailed ? undefined : kindDetail(k)}>
+    <Icon name={kindIcons[k.kind]} size={12} stroke={1.8} />{kindText(k.label)}{k.count !== undefined && <span className="plugin-kind-count">{k.count}</span>}{detailed && <span className="plugin-kind-detail">{kindDetail(k)}</span>}
   </span>)}</span>;
 }
 interface Problem { installed: boolean; title: string; body: string; about?: CapabilityPlugin }
@@ -46,23 +49,23 @@ function PluginSymbol({ plugin, size = '' }: { plugin: CapabilityPlugin; size?: 
 // A usable plugin shows no state. An unusable one says the first reason and who can change it (U1-06c).
 function problem(plugin: CapabilityPlugin, plugins: CapabilityPlugin[], project: string): Problem | null {
   const name = pluginPresentation(plugin).displayName;
-  if (!plugin.selected || !plugin.packagePresent) return { installed: false, title: 'Not part of this installation', body: `Rho on this machine was installed without ${name}. Reinstall Rho with the full plugin set to add it.` };
+  if (!plugin.selected || !plugin.packagePresent) return { installed: false, title: uiText("Not part of this installation"), body: uiText("Rho on this machine was installed without {0}. Reinstall Rho with the full plugin set to add it.", name) };
   const needs = (plugin.requires ?? []).flatMap(id => plugins.filter(p => p.id === id));
   if (plugin.state !== 'available') {
-    const missing = needs.find(p => p.state !== 'available'), other = missing ? pluginPresentation(missing).displayName : 'another plugin';
-    return { installed: true, title: 'Needs ' + other, body: `${name} needs ${other}, which isn't part of this installation. Reinstall Rho with the full plugin set to add it.`, about: missing };
+    const missing = needs.find(p => p.state !== 'available'), other = missing ? pluginPresentation(missing).displayName : uiText("another plugin");
+    return { installed: true, title: (uiText("Needs") + " ") + other, body: uiText("{0} needs {1}, which isn't part of this installation. Reinstall Rho with the full plugin set to add it.", name, other), about: missing };
   }
-  if (!plugin.projectEnabled) return { installed: true, title: 'Off in ' + project, body: `Your Agent can't use ${name} in this project. Whoever runs Rho can turn it on for this project.` };
+  if (!plugin.projectEnabled) return { installed: true, title: (uiText("Off in") + " ") + project, body: uiText("Your Agent can't use {0} in this project. Whoever runs Rho can turn it on for this project.", name) };
   if (!plugin.dependenciesSatisfied) {
-    const waiting = needs.find(p => !(p.state === 'available' && p.projectEnabled && p.dependenciesSatisfied)), other = waiting ? pluginPresentation(waiting).displayName : 'another plugin';
-    return { installed: true, title: 'Waiting for ' + other, body: `${name} needs ${other}, which ${waiting && !waiting.projectEnabled ? 'is off' : "can't be used yet"} in ${project}.`, about: waiting };
+    const waiting = needs.find(p => !(p.state === 'available' && p.projectEnabled && p.dependenciesSatisfied)), other = waiting ? pluginPresentation(waiting).displayName : uiText("another plugin");
+    return { installed: true, title: (uiText("Waiting for") + " ") + other, body: uiText("{0} needs {1}, which {2} in {3}.", name, other, waiting && !waiting.projectEnabled ? uiText("is off") : uiText("can't be used yet"), project), about: waiting };
   }
-  if (plugin.nativeAvailability && plugin.nativeAvailability.state !== 'present') return { installed: true, title: plugin.nativeAvailability.title ?? 'External tool availability is unknown', body: plugin.nativeAvailability.body ?? 'Whoever runs Rho can check the selected external tool.' };
+  if (plugin.nativeAvailability && plugin.nativeAvailability.state !== 'present') return { installed: true, title: plugin.nativeAvailability.title ? presentationText(plugin.nativeAvailability.title) : uiText("External tool availability is unknown"), body: plugin.nativeAvailability.body ? presentationText(plugin.nativeAvailability.body) : uiText("Whoever runs Rho can check the selected external tool.") };
   return null;
 }
 function Installed({ problem }: { problem: Problem | null }) {
-  return problem?.installed === false ? <span className="plugin-installed absent">Not installed</span>
-    : <span className="plugin-installed"><Icon name="check" size={12} stroke={2} />Installed</span>;
+  return problem?.installed === false ? <span className="plugin-installed absent">{uiText("Not installed")}</span>
+    : <span className="plugin-installed"><Icon name="check" size={12} stroke={2} />{uiText("Installed")}</span>;
 }
 
 // The Plugins sidebar: all plugins, each built-in plugin, and installed third-party packages.
@@ -83,11 +86,11 @@ export function PluginNavigation({ catalog, pluginId, onSelect, thirdParty = [] 
   };
   return <>
     <div className="nav-section plugin-nav-header">
-      <div className="project-heading"><strong>Plugins</strong>{catalog && <span>{installed.length} built-in{thirdParty.length > 0 ? ` · ${thirdParty.length} third-party` : ''}</span>}</div>
-      <button className="nav-row" aria-current={!pluginId ? 'page' : undefined} onClick={() => onSelect('')}><Icon name="grid" size={16} stroke={1.8} /><span className="nav-row-name">All plugins</span></button>
+      <div className="project-heading"><strong>{uiText("Plugins")}</strong>{catalog && <span>{installed.length} {uiText("built-in")}{thirdParty.length > 0 ? (" " + uiText("· {0} third-party", thirdParty.length)) : ''}</span>}</div>
+      <button className="nav-row" aria-current={!pluginId ? 'page' : undefined} onClick={() => onSelect('')}><Icon name="grid" size={16} stroke={1.8} /><span className="nav-row-name">{uiText("All plugins")}</span></button>
     </div>
     {thirdParty.length > 0 && <section className="nav-section" aria-labelledby="nav-third-party">
-      <div className="nav-heading"><span className="section-label" id="nav-third-party">Third-party</span></div>
+      <div className="nav-heading"><span className="section-label" id="nav-third-party">{uiText("Third-party")}</span></div>
       <div role="group" aria-labelledby="nav-third-party" className="nav-group">{thirdParty.map(ext => (
         <button key={ext.id} className="nav-row" onClick={() => scrollToThirdParty(ext.id)}>
           <span className="plugin-symbol small ext-nav-mark" aria-hidden="true">{(ext.title || ext.id).trim().charAt(0).toUpperCase() || '?'}</span>
@@ -96,11 +99,11 @@ export function PluginNavigation({ catalog, pluginId, onSelect, thirdParty = [] 
       ))}</div>
     </section>}
     {installed.length > 0 && <section className="nav-section" aria-labelledby="nav-installed">
-      <div className="nav-heading"><span className="section-label" id="nav-installed">Built-in</span></div>
+      <div className="nav-heading"><span className="section-label" id="nav-installed">{uiText("Built-in")}</span></div>
       <div role="group" aria-labelledby="nav-installed" className="nav-group">{installed.map(row)}</div>
     </section>}
     {absent.length > 0 && <section className="nav-section" aria-labelledby="nav-absent">
-      <div className="nav-heading"><span className="section-label" id="nav-absent">Not installed</span></div>
+      <div className="nav-heading"><span className="section-label" id="nav-absent">{uiText("Not installed")}</span></div>
       <div role="group" aria-labelledby="nav-absent" className="nav-group">{absent.map(row)}</div>
     </section>}
   </>;
@@ -108,9 +111,9 @@ export function PluginNavigation({ catalog, pluginId, onSelect, thirdParty = [] 
 
 // How the open project uses a plugin, for Information.
 function inProject(plugin: CapabilityPlugin, state: Problem | null) {
-  if (!plugin.projectEnabled) return { on: false, text: "Off in this project." };
-  if (state) return { on: false, text: 'On, but ' + state.title.charAt(0).toLowerCase() + state.title.slice(1) + '.' };
-  return { on: true, text: 'On. Each Agent uses the operations its connection grants.' };
+  if (!plugin.projectEnabled) return { on: false, text: uiText("Off in this project.") };
+  if (state) return { on: false, text: (uiText("On, but") + " ") + state.title.charAt(0).toLowerCase() + state.title.slice(1) + '.' };
+  return { on: true, text: uiText("On. Each Agent uses the operations its connection grants.") };
 }
 
 export function PluginCatalog({ client, projectId, canManage, catalog, project, pluginId, onSelect: setPluginId, back: leave, live }: {
@@ -140,7 +143,7 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
   async function copy(prompt: string, index: number) {
     setCopyError(''); setCopied(null);
     try { await navigator.clipboard.writeText(prompt); setCopied(index); }
-    catch { setCopyError('Could not copy. Select and copy the prompt text instead.'); }
+    catch { setCopyError(uiText("Could not copy. Select and copy the prompt text instead.")); }
   }
   const detailView = selected ? (() => {
     const p = pluginPresentation(selected), entries = pluginEntries(catalog, selected.id), state = problem(selected, catalog.plugins, project);
@@ -158,7 +161,7 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
       exit="exit"
     >
       {/* Below 768 the sidebar is in the drawer, so the page offers its own way back. */}
-      {leave ? <button className="plugin-back" onClick={leave.run}>{leave.label}</button> : <button className="plugin-back" onClick={() => setPluginId('')}>All plugins</button>}
+      {leave ? <button className="plugin-back" onClick={leave.run}>{leave.label}</button> : <button className="plugin-back" onClick={() => setPluginId('')}>{uiText("All plugins")}</button>}
       <header className="plugin-detail-heading">
         <PluginSymbol plugin={selected} size="large" shared />
         <div className="plugin-detail-title">
@@ -167,67 +170,67 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
         </div>
       </header>
       {state && <div className="plugin-notice"><strong>{state.title}</strong><p>{state.body}</p>
-        {state.about && <button className="plugin-about" onClick={() => setPluginId(state.about!.id)}><PluginSymbol plugin={state.about} size="small" />About {pluginPresentation(state.about).displayName}</button>}
+        {state.about && <button className="plugin-about" onClick={() => setPluginId(state.about!.id)}><PluginSymbol plugin={state.about} size="small" />{uiText("About")} {pluginPresentation(state.about).displayName}</button>}
       </div>}
       {p.description && <p className="plugin-description">{p.description}</p>}
-      <nav className="plugin-sections" aria-label="Plugin entries">
-        {entries.views.length > 0 && <button onClick={() => jump('plugin-views-title')}>Views <strong><RollingNumber value={entries.views.length} /></strong></button>}
-        {entries.skills.length > 0 && <button onClick={() => jump('plugin-skills-title')}>Skills <strong><RollingNumber value={entries.skills.length} /></strong></button>}
-        {entries.operations.length > 0 && <button onClick={() => jump('plugin-actions-title')}>Operations <strong><RollingNumber value={entries.operations.length} /></strong></button>}
+      <nav className="plugin-sections" aria-label={uiText("Plugin entries")}>
+        {entries.views.length > 0 && <button onClick={() => jump('plugin-views-title')}>{uiText("Views")} <strong><RollingNumber value={entries.views.length} /></strong></button>}
+        {entries.skills.length > 0 && <button onClick={() => jump('plugin-skills-title')}>{uiText("Skills")} <strong><RollingNumber value={entries.skills.length} /></strong></button>}
+        {entries.operations.length > 0 && <button onClick={() => jump('plugin-actions-title')}>{uiText("Operations")} <strong><RollingNumber value={entries.operations.length} /></strong></button>}
       </nav>
       <PluginViews entries={entries} note={p.viewNote} live={live} />
       <section className="plugin-entry-section plugin-skills" aria-labelledby="plugin-skills-title">
-        <h2 id="plugin-skills-title" tabIndex={-1}>Skills <span className="plugin-count"><RollingNumber value={entries.skills.length} /></span></h2>
-        <p className="plugin-section-note">Guidance shipped by this plugin, separate from the Skills your project keeps.</p>
-        {!entries.skills.length && <p className="plugin-empty">No Skill is declared by this plugin.</p>}
+        <h2 id="plugin-skills-title" tabIndex={-1}>{uiText("Skills")} <span className="plugin-count"><RollingNumber value={entries.skills.length} /></span></h2>
+        <p className="plugin-section-note">{uiText("Guidance shipped by this plugin, separate from the Skills your project keeps.")}</p>
+        {!entries.skills.length && <p className="plugin-empty">{uiText("No Skill is declared by this plugin.")}</p>}
         <ul>{entries.skills.map(skill => <PluginSkill key={projectId + ':' + skill.id + ':' + skill.digest} skill={skill} client={client} projectId={projectId}
           available={readSkills && (catalog.skills ?? []).some(s => s.id === skill.id && s.digest === skill.digest)} />)}</ul>
-        {native && <details className="plugin-native plugin-entry-details"><summary>Claude Code integration</summary>
-          <p>This plugin also declares native entries for Claude Code sessions Rho starts.</p>
-          {native.skills?.map(s => <p key={s.name}><strong>Skill /{s.name}</strong> · <code>{s.skill}</code><br />{s.description}</p>)}
-          {native.hooks?.map((h, i) => <p key={i}><strong>{h.event} hook</strong> · {h.matcher}<br />From <code>{selected.package}{h.entry.slice(1)}</code>{h.timeoutSeconds && ` · ${h.timeoutSeconds} s timeout`}</p>)}
+        {native && <details className="plugin-native plugin-entry-details"><summary>{uiText("Claude Code integration")}</summary>
+          <p>{uiText("This plugin also declares native entries for Claude Code sessions Rho starts.")}</p>
+          {native.skills?.map(s => <p key={s.name}><strong>{uiText("Skill /")}{s.name}</strong> · <code>{s.skill}</code><br />{s.description}</p>)}
+          {native.hooks?.map((h, i) => <p key={i}><strong>{h.event} {uiText("hook")}</strong> · {h.matcher}<br />{uiText("From")} <code>{selected.package}{h.entry.slice(1)}</code>{h.timeoutSeconds && (" " + uiText("· {0} s timeout", h.timeoutSeconds))}</p>)}
         </details>}
       </section>
       {p.examplePrompts.length > 0 && <section className="plugin-prompts" aria-labelledby="plugin-prompts-title">
-        <h2 id="plugin-prompts-title" className="visually-hidden">Example prompts</h2>
-        <ul>{p.examplePrompts.map((prompt, index) => <li key={index}><span>{prompt}</span><button aria-label={'Copy prompt ' + (index + 1)} onClick={() => void copy(prompt, index)}><Icon name="copy" size={13} stroke={1.7} />{copied === index ? 'Copied' : 'Copy'}</button></li>)}</ul>
-        <p className="plugin-prompts-note">Copy one and ask your Agent.</p>
-        <p className="plugin-copy-status" role="status">{copyError || (copied !== null ? 'Prompt copied.' : '')}</p>
+        <h2 id="plugin-prompts-title" className="visually-hidden">{uiText("Example prompts")}</h2>
+        <ul>{p.examplePrompts.map((prompt, index) => <li key={index}><span>{prompt}</span><button aria-label={(uiText("Copy prompt") + " ") + (index + 1)} onClick={() => void copy(prompt, index)}><Icon name="copy" size={13} stroke={1.7} />{copied === index ? uiText("Copied") : uiText("Copy")}</button></li>)}</ul>
+        <p className="plugin-prompts-note">{uiText("Copy one and ask your Agent.")}</p>
+        <p className="plugin-copy-status" role="status">{copyError || (copied !== null ? uiText("Prompt copied.") : '')}</p>
       </section>}
       <section className="plugin-entry-section plugin-actions" aria-labelledby="plugin-actions-title">
-        <h2 id="plugin-actions-title" tabIndex={-1}>Operations <span className="plugin-count"><RollingNumber value={entries.operations.length} /></span></h2>
-        <p className="plugin-section-note">The plugin’s capabilities, grouped by what they do. A connected Agent receives its granted subset.</p>
+        <h2 id="plugin-actions-title" tabIndex={-1}>{uiText("Operations")} <span className="plugin-count"><RollingNumber value={entries.operations.length} /></span></h2>
+        <p className="plugin-section-note">{uiText("The plugin’s capabilities, grouped by what they do. A connected Agent receives its granted subset.")}</p>
         <ul>{entries.actions.map(entry => <li key={entry.displayName}>
           <span className="plugin-entry-symbol" aria-hidden="true"><Icon name={entry.runsCode ? 'run' : entry.readOnly ? 'eye' : 'prompt'} size={16} stroke={1.7} /></span>
-          <span className="plugin-entry-copy"><span className="plugin-entry-name">{entry.displayName}</span>{entry.description && <span className="plugin-entry-description">{entry.description}</span>}
+          <span className="plugin-entry-copy"><span className="plugin-entry-name">{presentationText(entry.displayName)}</span>{entry.description && <span className="plugin-entry-description">{presentationText(entry.description)}</span>}
             <span className="plugin-entry-identity">{entry.identities.map(id => <code key={id}>{id} </code>)}</span>
           </span><Markers presentation={entry} />
         </li>)}</ul>
         <PluginMcp catalog={catalog} entries={entries} />
       </section>
       <section className="plugin-information" aria-labelledby="plugin-information-title">
-        <h2 id="plugin-information-title">Information</h2>
+        <h2 id="plugin-information-title">{uiText("Information")}</h2>
         <dl>
-          {state?.installed !== false && <><dt>In {project}</dt><dd className="plugin-use"><span className={'status-dot' + (use.on ? ' live' : '')} />{use.text}</dd></>}
-          <dt>Reached by</dt><dd><Kinds kinds={pluginKinds(selected, entries)} detailed /></dd>
-          {needs.length > 0 && <><dt>Works with</dt><dd className="plugin-needs">{needs.map(({ pluginId, purpose }) => {
+          {state?.installed !== false && <><dt>{uiText("In")} {project}</dt><dd className="plugin-use"><span className={'status-dot' + (use.on ? ' live' : '')} />{use.text}</dd></>}
+          <dt>{uiText("Reached by")}</dt><dd><Kinds kinds={pluginKinds(selected, entries)} detailed /></dd>
+          {needs.length > 0 && <><dt>{uiText("Works with")}</dt><dd className="plugin-needs">{needs.map(({ pluginId, purpose }) => {
             const other = catalog.plugins.find(plugin => plugin.id === pluginId);
             return other && <span className="plugin-dependency" key={pluginId}><button onClick={() => setPluginId(pluginId)}><PluginSymbol plugin={other} size="small" />{pluginPresentation(other).displayName}</button>{purpose && <span>{purpose}</span>}</span>;
           })}</dd></>}
-          {p.uses && <><dt>Uses</dt><dd>{p.uses}</dd></>}
-          {p.developer && <><dt>Developer</dt><dd>{p.developer}</dd></>}
-          {p.category && <><dt>Category</dt><dd>{p.category}</dd></>}
-          {selected.version && <><dt>Capability version</dt><dd>{selected.version}</dd></>}
-          {selected.packageVersion && <><dt>Package version</dt><dd>{selected.packageVersion}</dd></>}
-          {p.license && <><dt>License</dt><dd>{p.license}</dd></>}
-          <dt>Package</dt><dd><code>{selected.package}</code></dd>
+          {p.uses && <><dt>{uiText("Uses")}</dt><dd>{p.uses}</dd></>}
+          {p.developer && <><dt>{uiText("Developer")}</dt><dd>{p.developer}</dd></>}
+          {p.category && <><dt>{uiText("Category")}</dt><dd>{p.category}</dd></>}
+          {selected.version && <><dt>{uiText("Capability version")}</dt><dd>{selected.version}</dd></>}
+          {selected.packageVersion && <><dt>{uiText("Package version")}</dt><dd>{selected.packageVersion}</dd></>}
+          {p.license && <><dt>{uiText("License")}</dt><dd>{p.license}</dd></>}
+          <dt>{uiText("Package")}</dt><dd><code>{selected.package}</code></dd>
           {p.links?.filter(link => { try { return new URL(link.url).protocol === 'https:'; } catch { return false; } }).map(link => <div className="plugin-link-row" key={link.label}><dt>{link.label}</dt><dd><a href={link.url} target="_blank" rel="noreferrer">{link.label}<span aria-hidden="true"> ↗</span></a></dd></div>)}
         </dl>
       </section>
     </motion.section>;
   })() : null;
 
-  const matches = new Map(catalog.plugins.map(p => [p.id, pluginMatch(catalog, p, query)]));
+  const matches = new Map(catalog.plugins.map(p => [p.id, pluginMatch(catalog, p, query, presentationText)]));
   const visible = catalog.plugins.filter(p => matches.get(p.id));
   const exact = visible.filter(p => query.trim() && pluginPresentation(p).displayName.toLowerCase() === query.trim().toLowerCase());
   const other = visible.filter(p => !exact.includes(p));
@@ -241,12 +244,12 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
     animate="center"
     exit="exit"
   >
-    <header className="plugin-page-heading"><h1>Plugins</h1><p>Choose a tool to see how to use it, what it can access and which actions run code.</p></header>
-    <div className="plugin-search"><label htmlFor="plugin-search">Find a plugin or capability</label><input ref={search} id="plugin-search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Try data flow, Markdown, a Skill or an operation name" maxLength={256} /></div>
-    {!visible.length && thirdPartyMatches === 0 && <p className="plugin-empty" role="status">No plugins match “{query}”. <button onClick={() => { setQuery(''); search.current?.focus(); }}>Clear search</button></p>}
+    <header className="plugin-page-heading"><h1>{uiText("Plugins")}</h1><p>{uiText("Choose a tool to see how to use it, what it can access and which actions run code.")}</p></header>
+    <div className="plugin-search"><label htmlFor="plugin-search">{uiText("Find a plugin or capability")}</label><input ref={search} id="plugin-search" type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder={uiText("Try data flow, Markdown, a Skill or an operation name")} maxLength={256} /></div>
+    {!visible.length && thirdPartyMatches === 0 && <p className="plugin-empty" role="status">{uiText("No plugins match “")}{query}”. <button onClick={() => { setQuery(''); search.current?.focus(); }}>{uiText("Clear search")}</button></p>}
     {/* Plugins that are not part of this installation form their own group, last. */}
-    {[{ category: 'Exact match', plugins: exact }, ...pluginGroups(other.filter(p => !absent.includes(p))), { category: 'Not installed', plugins: absent }].filter(group => group.plugins.length).map(group => <section className="plugin-group" key={group.category}>
-      {group.category && <h2>{group.category}</h2>}
+    {[{ category: uiText("Exact match"), plugins: exact }, ...pluginGroups(other.filter(p => !absent.includes(p))), { category: uiText("Not installed"), plugins: absent }].filter(group => group.plugins.length).map(group => <section className="plugin-group" key={group.category}>
+      {group.category && <h2>{presentationText(group.category)}</h2>}
       <div className="plugin-grid">{group.plugins.map((plugin, idx) => {
         const p = pluginPresentation(plugin), state = problem(plugin, catalog.plugins, project);
 
@@ -270,16 +273,16 @@ export function PluginCatalog({ client, projectId, canManage, catalog, project, 
           <span className="plugin-card-body">
             <span className="plugin-card-head"><strong>{p.displayName}</strong></span>
             {state ? <span className="plugin-card-state">{state.title}</span> : <span className="plugin-tagline">{p.tagline}</span>}
-            {match && match.kind !== 'Plugin' ? <span className="plugin-match">{match.kind} · {match.label}</span>
+            {match && match.kind !== 'Plugin' ? <span className="plugin-match">{kindText(match.kind)} · {presentationText(match.label)}</span>
               : !state && access[plugin.id] && <span className="plugin-access">{access[plugin.id]}</span>}
           </span>
-          {picture && match?.view ? <span className="plugin-card-figure"><img src={picture.url} alt={match.view.displayName + ' view showing ' + picture.shows} loading="lazy" /></span> : <Icon name="chevron" size={15} />}
+          {picture && match?.view ? <span className="plugin-card-figure"><img src={picture.url} alt={presentationText(match.view.displayName) + (" " + uiText("view showing") + " ") + picture.shows} loading="lazy" /></span> : <Icon name="chevron" size={15} />}
         </motion.button>;
       })}</div>
     </section>)}
     {catalog.operations.some(o => o.method === 'extension.list' && o.state === 'available' && o.authorized)
       ? <ThirdPartyPlugins client={client} projectId={projectId} canManage={canManage} query={query} onOpenInStudio={live?.onOpenInStudio} onMatchCount={setThirdPartyMatches} />
-      : <p className="plugin-empty">Third-party plugin information is not granted to this tab.</p>}
+      : <p className="plugin-empty">{uiText("Third-party plugin information is not granted to this tab.")}</p>}
   </motion.section>;
 
   return <AnimatePresence mode="wait" initial={false} custom={dir}>{detailView ?? catalogView}</AnimatePresence>;

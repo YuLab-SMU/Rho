@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/messages.js';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { EditorView } from '@codemirror/view';
@@ -104,7 +105,7 @@ export function MarkdownPins({ page, pins, toggle }: {
   }, [page, reader, pins]);
   if (!reader) return null;
   return createPortal(pins.map((p, i) => positions[i]?.top >= 0 && <button key={p.id} type="button"
-    className="rho-sticky-pin" data-sticky-pin="true" title={p.label} aria-label={'Open note · ' + p.label}
+    className="rho-sticky-pin" data-sticky-pin="true" title={p.label} aria-label={(uiText("Open note ·") + " ") + p.label}
     style={{ position: 'absolute', ...positions[i] }} onClick={e => toggle(p.id, e.currentTarget)}>
     <Icon name="sticky" size={12}/>
   </button>), reader);

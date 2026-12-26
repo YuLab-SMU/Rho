@@ -1,3 +1,4 @@
+import { pluralSuffix, uiLocale, uiText } from './i18n/messages.js';
 import { readWindow } from '../src/conversation-window.js';
 import { useConversationDelta } from './use-conversation-delta.js';
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
@@ -37,7 +38,7 @@ type Observation = Read['observation'];
 type Pending = { kind: 'start' | 'send'; changeId: string; text: string; uiContext?: UiLocation; conversationId?: string; continuationOf?: string; backend?: Backend; continue?: { session: string; copy: boolean; mode?: 'native' | 'context-fork' } };
 const stored = (key: string) => { try { return sessionStorage.getItem(key); } catch { return null; } };
 const store = (key: string, value: string | null) => { try { if (value === null) sessionStorage.removeItem(key); else sessionStorage.setItem(key, value); return true; } catch { return false; } };
-const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const seconds = (ms: number) => ms < 60000 ? Math.max(1, Math.round(ms / 1000)) + ' s' : Math.round(ms / 60000) + ' min';
 const liveTime = (s: number) => s < 60 ? s + ' s' : Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 const clientName = (client?: string | null) => client === 'codex' ? 'Codex' : client === 'claude-code' ? 'Claude Code' : '';
@@ -84,12 +85,12 @@ function studioPlaceLabel(
 ): string {
   const cid = processConversation(workspace.compositionId);
   if (cid) {
-    if (currentConversationId && cid === currentConversationId) return 'Studio';
+    if (currentConversationId && cid === currentConversationId) return uiText("Studio");
     const resolved = resolveTitle(cid);
-    return resolved ? `Studio · ${resolved}` : 'Studio';
+    return resolved ? uiText("Studio · {0}", resolved) : uiText("Studio");
   }
-  if (/^conversation-[a-z0-9-]+$/i.test(workspace.title)) return 'Studio';
-  return `Studio · ${workspace.title}`;
+  if (/^conversation-[a-z0-9-]+$/i.test(workspace.title)) return uiText("Studio");
+  return uiText("Studio · {0}", workspace.title);
 }
 // A failure the Agent already put in its own words above is not said a second time. Rho masks
 // private values in its copy, so those parts match anything.
@@ -102,24 +103,24 @@ function repeats(message: string, turn: Turn) {
 }
 function ending(turn: Turn) {
   if (turn.state === 'running') {
-    if (turn.stop) return 'Stopping…';
-    if (turn.permissions?.some(p => p.state === 'pending')) return 'The Agent is waiting for your choice.';
-    if (turn.retry) return `The model provider returned ${turn.retry.status ?? 'an error'}; the Agent is retrying${turn.retry.attempt ? ` (attempt ${turn.retry.attempt}${turn.retry.of ? ' of ' + turn.retry.of : ''})` : ''}.`;
-    return 'Agent is working…';
+    if (turn.stop) return uiText("Stopping…");
+    if (turn.permissions?.some(p => p.state === 'pending')) return uiText("The Agent is waiting for your choice.");
+    if (turn.retry) return uiText("The model provider returned {0}; the Agent is retrying{1}.", turn.retry.status ?? uiText("an error"), turn.retry.attempt ? (" " + uiText("(attempt {0}{1})", turn.retry.attempt, turn.retry.of ? ' of ' + turn.retry.of : '')) : '');
+    return uiText("Agent is working…");
   }
-  if (turn.state === 'completed') return 'Agent finished this reply' + (turn.result?.durationMs ? ' in ' + seconds(turn.result.durationMs) : '') + '.';
+  if (turn.state === 'completed') return uiText("Agent finished this reply") + (turn.result?.durationMs ? ' in ' + seconds(turn.result.durationMs) : '') + '.';
   if (turn.state === 'stopped') {
     const reason = turn.stop?.reason;
-    return reason === 'person' ? 'Stopped. Steps already taken stay done.' : reason === 'closing' ? 'Stopped when Rho closed. Steps already taken stay done.'
-      : reason === 'wall-limit' ? 'Stopped: this message ran longer than Rho allows for one message.' : reason === 'identity' ? turn.problem ?? 'Stopped.'
-      : reason === 'output-limit' || reason === 'line-limit' ? 'Stopped: the Agent wrote more than Rho keeps for one message.' : 'Turn cancelled. Steps already taken stay done; unfinished tools may still be running.';
+    return reason === 'person' ? uiText("Stopped. Steps already taken stay done.") : reason === 'closing' ? uiText("Stopped when Rho closed. Steps already taken stay done.")
+      : reason === 'wall-limit' ? uiText("Stopped: this message ran longer than Rho allows for one message.") : reason === 'identity' ? turn.problem ?? uiText("Stopped.")
+      : reason === 'output-limit' || reason === 'line-limit' ? uiText("Stopped: the Agent wrote more than Rho keeps for one message.") : uiText("Turn cancelled. Steps already taken stay done; unfinished tools may still be running.");
   }
   if (turn.state === 'failed') {
-    if (agentTurnLimit(turn)) return 'The Agent reached its turn limit. The analysis may be unfinished.';
+    if (agentTurnLimit(turn)) return uiText("The Agent reached its turn limit. The analysis may be unfinished.");
     const message = turn.result?.message ?? turn.problem ?? '';
-    return repeats(message, turn) ? 'Not answered.' : 'Not answered. ' + message;
+    return repeats(message, turn) ? uiText("Not answered.") : (uiText("Not answered.") + " ") + message;
   }
-  return turn.problem ?? 'Outcome unknown.';
+  return turn.problem ?? uiText("Outcome unknown.");
 }
 // During a replay the clock stands at the replayed moment.
 function useElapsed(active: boolean, since: string | null | undefined, at?: number | null) {
@@ -153,7 +154,7 @@ function ActivityRow({ activity }: { activity: Activity }) {
     <span className="activity-verb">{activity.verb}</span>
     {activity.target && <span className={'activity-target ' + (activity.targetKind ?? 'text')} title={activity.target}>{activity.target}</span>}
     {failed && <span className="activity-flag">{failed}</span>}
-    {outcome === 'unknown' && <span className="activity-flag unknown">unknown</span>}
+    {outcome === 'unknown' && <span className="activity-flag unknown">{uiText("unknown")}</span>}
     {activity.action === 'execute' && duration !== null && <span className="activity-duration">{durationText(duration)}</span>}
   </>;
   const details = activity.title || activity.location || activity.step.operation || activity.step.tool || activity.step.detail;
@@ -162,17 +163,17 @@ function ActivityRow({ activity }: { activity: Activity }) {
     <details>
       <summary>{summary}</summary>
       <dl className="activity-details">
-        {activity.step.tool && <><dt>Tool</dt><dd>{activity.step.tool}</dd></>}
-        {activity.step.toolKind && <><dt>Category</dt><dd>{activity.step.toolKind}</dd></>}
-        {activity.title && <><dt>Agent said</dt><dd>{activity.title}</dd></>}
-        {activity.step.detail && <><dt>Input</dt><dd><code>{activity.step.detail}</code></dd></>}
-        {activity.step.operation && <><dt>Operation</dt><dd><code>{activity.step.operation}</code></dd></>}
-        {activity.location && <><dt>Reported path</dt><dd><code>{activity.location}</code></dd></>}
-        {step.exitCode !== undefined && <><dt>Exit code</dt><dd>{step.exitCode}</dd></>}
-        {duration !== null && <><dt>Took</dt><dd title="From the Agent's call to its result, including any permission check">{durationText(duration)}</dd></>}
-        {printed && <><dt className="activity-printed">Printed</dt><dd className="activity-printed">{printed.text ? <pre className="activity-output" ref={atEnd}>{printed.text}</pre> : 'Nothing'}
-          {printed.cut && <span className="activity-cut">The last {printed.text.split('\n').length} of {printed.lines} lines.</span>}</dd></>}
-        <dt>Tool status</dt><dd>{{ requested: 'still running', returned: 'completed', failed: 'failed', rejected: 'refused', unknown: 'unknown' }[outcome]}</dd>
+        {activity.step.tool && <><dt>{uiText("Tool")}</dt><dd>{activity.step.tool}</dd></>}
+        {activity.step.toolKind && <><dt>{uiText("Category")}</dt><dd>{activity.step.toolKind}</dd></>}
+        {activity.title && <><dt>{uiText("Agent said")}</dt><dd>{activity.title}</dd></>}
+        {activity.step.detail && <><dt>{uiText("Input")}</dt><dd><code>{activity.step.detail}</code></dd></>}
+        {activity.step.operation && <><dt>{uiText("Operation")}</dt><dd><code>{activity.step.operation}</code></dd></>}
+        {activity.location && <><dt>{uiText("Reported path")}</dt><dd><code>{activity.location}</code></dd></>}
+        {step.exitCode !== undefined && <><dt>{uiText("Exit code")}</dt><dd>{step.exitCode}</dd></>}
+        {duration !== null && <><dt>{uiText("Took")}</dt><dd title={uiText("From the Agent's call to its result, including any permission check")}>{durationText(duration)}</dd></>}
+        {printed && <><dt className="activity-printed">{uiText("Printed")}</dt><dd className="activity-printed">{printed.text ? <pre className="activity-output" ref={atEnd}>{printed.text}</pre> : uiText("Nothing")}
+          {printed.cut && <span className="activity-cut">{uiText("The last")} {printed.text.split('\n').length} {uiText("of")} {printed.lines} {uiText("lines.")}</span>}</dd></>}
+        <dt>{uiText("Tool status")}</dt><dd>{{ requested: uiText("still running"), returned: 'completed', failed: 'failed', rejected: 'refused', unknown: 'unknown' }[outcome]}</dd>
       </dl>
     </details>
   </li>;
@@ -188,7 +189,7 @@ function ActivityRun({ activities, running, summary }: { activities: Activity[];
 function BlockView({ block }: { block: Block }) {
   if (block.kind === 'text') return <div className="turn-text-block">
     <AgentMarkdown text={block.step.text ?? ''} streaming={block.streaming} />
-    {block.step.cut && <p className="turn-note">… the rest of this message was not kept.</p>}
+    {block.step.cut && <p className="turn-note">{uiText("… the rest of this message was not kept.")}</p>}
   </div>;
   if (block.kind === 'error') return <p className="turn-error">{block.step.text}</p>;
   return block.activities.length === 1
@@ -222,35 +223,35 @@ function TurnView({ turn, running, observation, projectRoot, conversationId, res
   return <li className={'turn ' + turn.state}>
     <div className="turn-person"><p data-user-text=""><UserPromptText text={turn.text} /></p>{placeLabel && <small className="turn-place" title={placeLabel}>{placeLabel}</small>}{figureNote(turn.uiContext?.figureSelection)}{turn.uiContext?.panelSelection && <SelectedItems selection={turn.uiContext.panelSelection} />}</div>
     {(work.length > 0 || choices.length > 0) && <details className="turn-work" open={open} onToggle={event => { const next = event.currentTarget.open; if (next !== open) setShown(next); }}>
-      <summary><span className="turn-work-label">{running ? 'Working' : 'Worked'}</span>{said && <span className="turn-work-said">{said}</span>}</summary>
+      <summary><span className="turn-work-label">{running ? uiText("Working") : uiText("Worked")}</span>{said && <span className="turn-work-said">{said}</span>}</summary>
       <div className="turn-work-body">
         {work.map(block => <BlockView key={block.key} block={block} />)}
         {choices.length > 0 && <ul className="turn-choices">{choices.map(permission => <li key={permission.id} className="turn-choice" title={permission.title}>
           <Icon name={permission.state === 'cancelled' ? 'close' : 'check'} size={12} />
-          {permission.state === 'cancelled' ? <span>The Agent request was cancelled.</span> : <><span className="turn-choice-option">You chose “{permission.options.find(option => option.id === permission.selected)?.name ?? 'an option'}”</span><span className="turn-choice-what">{permission.title}</span></>}
+          {permission.state === 'cancelled' ? <span>{uiText("The Agent request was cancelled.")}</span> : <><span className="turn-choice-option">{uiText("You chose “")}{permission.options.find(option => option.id === permission.selected)?.name ?? uiText("an option")}”</span><span className="turn-choice-what">{permission.title}</span></>}
         </li>)}</ul>}
       </div>
     </details>}
     {answer.map(block => <BlockView key={block.key} block={block} />)}
     {tccBlocked && <div className="turn-tcc-hint" role="note">
       <Icon name="lock" size={14} />
-      <span>macOS folder privacy (TCC) blocked background access to a protected folder such as <code>~/Downloads</code>. Unlike Agent sandbox approvals (which prompt here in chat), macOS folder permissions must be granted in System Settings &gt; Privacy &amp; Security, or by moving the file into this project folder.</span>
+      <span>{uiText("macOS folder privacy (TCC) blocked background access to a protected folder such as")} <code>~/Downloads</code>{uiText(". Unlike Agent sandbox approvals (which prompt here in chat), macOS folder permissions must be granted in System Settings > Privacy & Security, or by moving the file into this project folder.")}</span>
     </div>}
-    {turn.continued && <p className="turn-note">The Agent session this conversation had been using had ended, so this message ran in a new one, told what was said here before.</p>}
-    {turn.continuationOf && <p className="turn-note">Continues {turn.continuationOf} after the Agent reached its turn limit.</p>}
-    {turn.omitted > 0 && <p className="turn-note">{turn.omitted} later {turn.omitted === 1 ? 'step was' : 'steps were'} not kept.</p>}
-    {running && at == null && turn.permissions?.filter(p => p.state === 'pending').map(permission => <div key={permission.id} className="turn-permission" role="group" aria-label="Agent permission">
-      <p className="permission-caption"><span aria-hidden="true" />Needs your choice</p>
+    {turn.continued && <p className="turn-note">{uiText("The Agent session this conversation had been using had ended, so this message ran in a new one, told what was said here before.")}</p>}
+    {turn.continuationOf && <p className="turn-note">{uiText("Continues")} {turn.continuationOf} {uiText("after the Agent reached its turn limit.")}</p>}
+    {turn.omitted > 0 && <p className="turn-note">{turn.omitted} {uiText("later")} {turn.omitted === 1 ? uiText("step was") : uiText("steps were")} {uiText("not kept.")}</p>}
+    {running && at == null && turn.permissions?.filter(p => p.state === 'pending').map(permission => <div key={permission.id} className="turn-permission" role="group" aria-label={uiText("Agent permission")}>
+      <p className="permission-caption"><span aria-hidden="true" />{uiText("Needs your choice")}</p>
       <p className="permission-title">{permission.title}</p>
       {permission.details && <pre>{permission.details}</pre>}
       <div>{permission.options.map(option => <button key={option.id} className="small-button" disabled={choosing === permission.id} onClick={() => choose(turn.id, permission.id, option.id)}>{option.name}</button>)}</div>
     </div>)}
     <div className="turn-foot">
       <p className={'turn-ending ' + turn.state} role={turn.state === 'running' ? 'status' : undefined}>{running && <span className="turn-spinner" aria-hidden="true" />}{ending(turn)}{running && elapsed !== null && <span className="turn-elapsed" aria-hidden="true"> · {liveTime(elapsed)}</span>}</p>
-      <span className="turn-meta">{model && <span className="turn-model" title={model}>{split(model).name}</span>}<span title={new Date(turn.sentAt).toLocaleString('en-US')}>{clock(turn.sentAt)}</span></span>
-      {!running && answerText && <CopyButton text={answerText} label="Copy answer" />}
-      {continueWork && <button className="text-button" onClick={continueWork}>Continue unfinished work</button>}
-      {turn.state === 'failed' && !running && !agentTurnLimit(turn) && <button className="text-button" onClick={() => askAgain(turn.text)}>Ask again</button>}
+      <span className="turn-meta">{model && <span className="turn-model" title={model}>{split(model).name}</span>}<span title={new Date(turn.sentAt).toLocaleString(uiLocale())}>{clock(turn.sentAt)}</span></span>
+      {!running && answerText && <CopyButton text={answerText} label={uiText("Copy answer")} />}
+      {continueWork && <button className="text-button" onClick={continueWork}>{uiText("Continue unfinished work")}</button>}
+      {turn.state === 'failed' && !running && !agentTurnLimit(turn) && <button className="text-button" onClick={() => askAgain(turn.text)}>{uiText("Ask again")}</button>}
     </div>
   </li>;
 }
@@ -260,7 +261,7 @@ function TurnView({ turn, running, observation, projectRoot, conversationId, res
 function OutsideTurn({ turn, where, projectRoot, onPath }: { turn: SessionTurn; where: string; projectRoot?: string; onPath?: (path: string) => void }) {
   const tools = turn.tools, said = turn.messages.length;
   const failed = tools.filter(t => t.outcome === 'failed').length;
-  const ending = turn.state === 'running' ? 'Working' : turn.state === 'stopped' ? 'Stopped' : turn.state === 'failed' ? 'Failed' : turn.state === 'unknown' ? 'Outcome unknown' : 'Answered';
+  const ending = turn.state === 'running' ? uiText("Working") : turn.state === 'stopped' ? uiText("Stopped") : turn.state === 'failed' ? uiText("Failed") : turn.state === 'unknown' ? uiText("Outcome unknown") : uiText("Answered");
   const showDetail = (detail: string) => {
     const first = detail.split('\n')[0] ?? '';
     return /^(?:\/|[A-Za-z]:[\\/])/.test(first) ? shortPath(first, projectRoot) : first;
@@ -268,7 +269,7 @@ function OutsideTurn({ turn, where, projectRoot, onPath }: { turn: SessionTurn; 
   return <li className={'turn outside ' + turn.state}>
     <div className="turn-person"><p data-user-text="">{turn.prompt}</p></div>
     {(tools.length > 0 || said > 0) && <details className="turn-work">
-      <summary><span className="turn-work-label">{turn.state === 'running' ? 'Working' : 'Worked'}</span><span className="turn-work-said">{[tools.length ? tools.length + (tools.length === 1 ? ' step' : ' steps') : '', failed ? failed + ' failed' : '', turn.omittedTools ? turn.omittedTools + ' not shown' : ''].filter(Boolean).join(' · ')}</span></summary>
+      <summary><span className="turn-work-label">{turn.state === 'running' ? uiText("Working") : uiText("Worked")}</span><span className="turn-work-said">{[tools.length ? tools.length + (tools.length === 1 ? ' step' : ' steps') : '', failed ? failed + (" " + uiText("failed")) : '', turn.omittedTools ? turn.omittedTools + (" " + uiText("not shown")) : ''].filter(Boolean).join(' · ')}</span></summary>
       <div className="turn-work-body">
         {said > 0 && turn.messages.map((message, i) => <div key={'m' + i} className="turn-text-block"><AgentMarkdown text={message.text} streaming={false} /></div>)}
         {tools.length > 0 && <ul className="activity-list">{tools.map(tool => {
@@ -276,26 +277,26 @@ function OutsideTurn({ turn, where, projectRoot, onPath }: { turn: SessionTurn; 
           return <li key={tool.id} className="activity-row" data-outcome={tool.outcome}>
           <details><summary><span className={'activity-icon ' + tool.outcome} aria-hidden="true"><Icon name={/^(Bash|Command|exec|run_command)/i.test(tool.name) ? 'prompt' : /Read|View/i.test(tool.name) ? 'file' : /Edit|Write|Replace/i.test(tool.name) ? 'pencil' : /Grep|Glob|Search|Find/i.test(tool.name) ? 'search' : 'tool'} size={13} /></span>
             <span className="activity-verb">{tool.name.replace(/^mcp__([^_]+)__/, '$1 · ')}</span>{detail && <span className="activity-target text" title={detail}>{shell?.purpose || showDetail(detail)}</span>}
-            {tool.outcome === 'failed' && <span className="activity-flag">{tool.exitCode ? 'exit ' + tool.exitCode : 'failed'}</span>}{tool.outcome === 'unknown' && <span className="activity-flag unknown">unknown</span>}</summary>
-            <dl className="activity-details">{detail && <><dt>Input</dt><dd><code>{detail}</code></dd></>}
-              {tool.output && <><dt className="activity-printed">Returned</dt><dd className="activity-printed"><pre className="activity-output">{tool.output}</pre></dd></>}</dl>
+            {tool.outcome === 'failed' && <span className="activity-flag">{tool.exitCode ? (uiText("exit") + " ") + tool.exitCode : uiText("failed")}</span>}{tool.outcome === 'unknown' && <span className="activity-flag unknown">{uiText("unknown")}</span>}</summary>
+            <dl className="activity-details">{detail && <><dt>{uiText("Input")}</dt><dd><code>{detail}</code></dd></>}
+              {tool.output && <><dt className="activity-printed">{uiText("Returned")}</dt><dd className="activity-printed"><pre className="activity-output">{tool.output}</pre></dd></>}</dl>
           </details></li>;
         })}</ul>}
       </div>
     </details>}
-    {turn.results.length > 0 && <ul className="outside-results">{turn.results.map((result, i) => <li key={i}><button className="text-button" onClick={() => onPath?.(result.path)}>{result.path}</button>{result.version && <small>version {result.version.slice(0, 12)} recorded</small>}</li>)}</ul>}
+    {turn.results.length > 0 && <ul className="outside-results">{turn.results.map((result, i) => <li key={i}><button className="text-button" onClick={() => onPath?.(result.path)}>{result.path}</button>{result.version && <small>{uiText("version")} {result.version.slice(0, 12)} {uiText("recorded")}</small>}</li>)}</ul>}
     {turn.reply ? <div className="turn-text-block"><AgentMarkdown text={turn.reply} streaming={false} /></div> : null}
     <div className="turn-foot">
       <p className={'turn-ending ' + turn.state}>{turn.state === 'running' && <span className="turn-spinner" aria-hidden="true" />}{ending}</p>
-      <span className="turn-meta"><span className="turn-where">In {turn.where ?? where}</span><span title={new Date(turn.at).toLocaleString('en-US')}>{clock(turn.at)}</span></span>
-      {turn.reply && <CopyButton text={turn.reply} label="Copy answer" />}
+      <span className="turn-meta"><span className="turn-where">{uiText("In")} {turn.where ?? where}</span><span title={new Date(turn.at).toLocaleString(uiLocale())}>{clock(turn.at)}</span></span>
+      {turn.reply && <CopyButton text={turn.reply} label={uiText("Copy answer")} />}
     </div>
   </li>;
 }
 function CopyCommand({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return <button className="text-button session-command" title={text} onClick={() => navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {})}>
-    <Icon name={copied ? 'check' : 'prompt'} size={13} />{copied ? 'Copied' : 'Copy terminal command'}</button>;
+    <Icon name={copied ? 'check' : 'prompt'} size={13} />{copied ? uiText("Copied") : uiText("Copy terminal command")}</button>;
 }
 
 // Below the message box: the session's plan and how much of its context it has used, as the
@@ -314,40 +315,40 @@ function SessionStrip({ observation, agent, spend, describing, onDescribing }: {
   const spent = usage?.cost ? money(usage.cost.amount, usage.cost.currency) : null;
   // Escape closes the record and stays here: it does not also close the panel.
   return <details ref={ref} className="conversation-plan" onKeyDown={event => { if (event.key === 'Escape' && !isImeComposing(event) && ref.current?.open) { event.preventDefault(); event.stopPropagation(); ref.current.open = false; ref.current.querySelector('summary')?.focus(); } }}>
-    <summary title={plan?.content ?? 'Session details'}>
-      <span className="strip-plan">{plan ? <><span className={'plan-state ' + plan.status} aria-hidden="true" />Plan · {plan.content}</>
-        : entries.length ? <><span className="plan-state completed" aria-hidden="true" />Plan · complete</> : !usage ? 'Session details' : <span className="visually-hidden">Session details</span>}</span>
-      {usage && <span className="strip-usage" aria-label={`Context ${tokens(usage.used)} of ${tokens(usage.size)} tokens${spent ? ', ' + spent : ''}`}>
+    <summary title={plan?.content ?? uiText("Session details")}>
+      <span className="strip-plan">{plan ? <><span className={'plan-state ' + plan.status} aria-hidden="true" />{uiText("Plan ·")} {plan.content}</>
+        : entries.length ? <><span className="plan-state completed" aria-hidden="true" />{uiText("Plan · complete")}</> : !usage ? uiText("Session details") : <span className="visually-hidden">{uiText("Session details")}</span>}</span>
+      {usage && <span className="strip-usage" aria-label={uiText("Context {0} of {1} tokens{2}", tokens(usage.used), tokens(usage.size), spent ? ', ' + spent : '')}>
         {share !== null && <svg className={'context-ring' + (share >= 0.8 ? ' high' : '')} width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" /><circle cx="8" cy="8" r="6" strokeDasharray={`${Math.max(0.5, share * 37.7)} 37.7`} transform="rotate(-90 8 8)" /></svg>}
         {share !== null && <span>{Math.round(share * 100)}%</span>}
         <span className="strip-tokens">{tokens(usage.used)} / {tokens(usage.size)}</span>
         {spent && <span>{spent}</span>}
       </span>}
     </summary>
-    <div className="session-popover" role="group" aria-label="Session">
+    <div className="session-popover" role="group" aria-label={uiText("Session")}>
       {usage && <section className="session-context">
-        <p className="session-row"><span>Context used</span><strong>{share !== null ? Math.round(share * 100) + '%' : '—'}</strong></p>
+        <p className="session-row"><span>{uiText("Context used")}</span><strong>{share !== null ? Math.round(share * 100) + '%' : '—'}</strong></p>
         {share !== null && <span className={'session-bar' + (share >= 0.8 ? ' high' : '')} aria-hidden="true"><span style={{ width: Math.max(0.5, share * 100) + '%' }} /></span>}
-        <p className="session-note">{usage.used.toLocaleString()} of {usage.size.toLocaleString()} tokens</p>
-        {spent && <p className="session-row"><span>Cost</span><strong>{spent}</strong></p>}
+        <p className="session-note">{usage.used.toLocaleString()} {uiText("of")} {usage.size.toLocaleString()} {uiText("tokens")}</p>
+        {spent && <p className="session-row"><span>{uiText("Cost")}</span><strong>{spent}</strong></p>}
       </section>}
       {entries.length > 0 && <section className="session-plan-list">
-        <p className="session-row"><span>Plan</span><strong>{entries.filter(e => e.status === 'completed').length} of {entries.length} done</strong></p>
+        <p className="session-row"><span>{uiText("Plan")}</span><strong>{entries.filter(e => e.status === 'completed').length} {uiText("of")} {entries.length} {uiText("done")}</strong></p>
         <ol>{entries.map((entry, i) => <li key={i} data-status={entry.status}><span className={'plan-state ' + entry.status} aria-label={entry.status.replace('_', ' ')} /><span>{entry.content}</span></li>)}</ol>
-        {(observation.plan?.omitted ?? 0) > 0 && <p className="session-note">{observation.plan!.omitted} more entries were not kept.</p>}
+        {(observation.plan?.omitted ?? 0) > 0 && <p className="session-note">{observation.plan!.omitted} {uiText("more entries were not kept.")}</p>}
       </section>}
-      {!usage && !entries.length && <p className="session-note">{agent} has not reported its context, cost or a plan for this session.</p>}
-      {(usage || entries.length > 0) && <p className="session-source">As {agent} reported them at {clock(usage?.at ?? observation.plan?.at ?? observation.at)}. Rho does not measure these.</p>}
+      {!usage && !entries.length && <p className="session-note">{agent} {uiText("has not reported its context, cost or a plan for this session.")}</p>}
+      {(usage || entries.length > 0) && <p className="session-source">{uiText("As")} {agent} {uiText("reported them at")} {clock(usage?.at ?? observation.plan?.at ?? observation.at)}{uiText(". Rho does not measure these.")}</p>}
       <section className="session-describe">
         <button className="session-switch" role="switch" aria-checked={describing} onClick={() => onDescribing(!describing)}>
-          <span>Describe new files</span><span className={'menu-switch' + (describing ? ' on' : '')} aria-hidden="true" />
+          <span>{uiText("Describe new files")}</span><span className={'menu-switch' + (describing ? ' on' : '')} aria-hidden="true" />
         </button>
         <p className="session-note">{describing
-          ? 'One sentence on each file the Agent writes, from this conversation\'s model through your Claude Code. Figures go as images when models.dev lists the model as reading them, else as the code that made them.'
-          : 'No model is asked; each file shows the facts read from it.'} For all conversations.</p>
+          ? uiText("One sentence on each file the Agent writes, from this conversation's model through your Claude Code. Figures go as images when models.dev lists the model as reading them, else as the code that made them.")
+          : uiText("No model is asked; each file shows the facts read from it.")} {uiText("For all conversations.")}</p>
         {spend && spend.calls > 0 && <>
-          <p className="session-row"><span>Descriptions</span><strong>{spendAmount(spend)}</strong></p>
-          <p className="session-note">{spendBasis(spend)} Not in the cost above; your provider's bill may differ.</p>
+          <p className="session-row"><span>{uiText("Descriptions")}</span><strong>{spendAmount(spend)}</strong></p>
+          <p className="session-note">{spendBasis(spend)} {uiText("Not in the cost above; your provider's bill may differ.")}</p>
         </>}
       </section>
     </div>
@@ -381,21 +382,21 @@ function ConversationSwitcher({ list, openId, title, mark, originLabel, onOpen, 
   }
   return <div ref={root} className="conversation-switch">
     <button ref={trigger} className="conversation-title" aria-haspopup="dialog" aria-expanded={open} disabled={!list.length}
-      aria-label={title + (originLabel ? ', ' + originLabel : '') + (list.length ? ', recent conversations' : '')} title={list.length ? (originLabel ? `${originLabel} · Recent conversations` : 'Recent conversations') : undefined} onClick={() => show(!open)}>
+      aria-label={title + (originLabel ? ', ' + originLabel : '') + (list.length ? uiText(", recent conversations") : '')} title={list.length ? (originLabel ? uiText("{0} · Recent conversations", originLabel) : uiText("Recent conversations")) : undefined} onClick={() => show(!open)}>
       {mark && <ProviderMark name={mark} size={15} />}<strong>{title}</strong>{originLabel && <span className="conv-origin-tag">{originLabel}</span>}{list.length > 0 && <span className="conversation-title-chevron"><Icon name="chevron" size={11} /></span>}
     </button>
-    {open && <div ref={menu} className="menu-pop history-pop" role="dialog" aria-label="Recent conversations" onKeyDown={key}>
-      {recent.length > 6 && <div className="model-search"><Icon name="search" size={14} /><input aria-label="Search conversations" placeholder="Search conversations" value={query} spellCheck={false} autoComplete="off" onChange={event => setQuery(event.target.value)} /></div>}
+    {open && <div ref={menu} className="menu-pop history-pop" role="dialog" aria-label={uiText("Recent conversations")} onKeyDown={key}>
+      {recent.length > 6 && <div className="model-search"><Icon name="search" size={14} /><input aria-label={uiText("Search conversations")} placeholder={uiText("Search conversations")} value={query} spellCheck={false} autoComplete="off" onChange={event => setQuery(event.target.value)} /></div>}
       <div className="history-list">
         {shown.map(c => <button key={c.id} data-item className="history-row" aria-current={c.id === openId ? 'true' : undefined} onClick={() => { show(false); onOpen(c.id); }}>
           {c.mark ? <ProviderMark name={c.mark} size={14} /> : <span className="history-mark" aria-hidden="true" />}
           <span className="history-text"><strong>{c.title}</strong><span>{c.meta}{c.originLabel ? ' · ' + c.originLabel : ''}</span></span>
           {c.id === openId && <span className="history-check"><Icon name="check" size={14} /></span>}
         </button>)}
-        {!shown.length && <p className="model-none">No conversation matches “{query.trim()}”.</p>}
+        {!shown.length && <p className="model-none">{uiText("No conversation matches “")}{query.trim()}”.</p>}
       </div>
       {onAll && <><div className="menu-divider" role="separator" />
-        <button data-item className="menu-row" onClick={() => { setOpen(false); onAll(); }}><span className="menu-label">All conversations</span><span className="menu-value"><span>{list.length}</span></span><Icon name="chevron" size={12} /></button></>}
+        <button data-item className="menu-row" onClick={() => { setOpen(false); onAll(); }}><span className="menu-label">{uiText("All conversations")}</span><span className="menu-value"><span>{list.length}</span></span><Icon name="chevron" size={12} /></button></>}
     </div>}
   </div>;
 }
@@ -406,8 +407,8 @@ function ConversationSwitcher({ list, openId, title, mark, originLabel, onOpen, 
 function figureNote(brief: any) {
   if (!brief) return null;
   // A cell's plot is named by its number; a saved figure by its file.
-  const where = brief.plot !== undefined ? `plot ${brief.plot}${brief.cell ? ' of cell ' + brief.cell : ''}` : `${brief.path ?? 'a saved figure'}${brief.cell ? ', saved by cell ' + brief.cell : ''}`;
-  return <small className="turn-place">{brief.unavailable ? 'A figure selection that could not be read' : `${brief.count} selected mark${brief.count === 1 ? '' : 's'} · ${where}`}</small>;
+  const where = brief.plot !== undefined ? uiText("plot {0}{1}", brief.plot, brief.cell ? (" " + uiText("of cell") + " ") + brief.cell : '') : `${brief.path ?? uiText("a saved figure")}${brief.cell ? (uiText(", saved by cell") + " ") + brief.cell : ''}`;
+  return <small className="turn-place">{brief.unavailable ? uiText("A figure selection that could not be read") : uiText("{0} selected mark{1} · {2}", brief.count, pluralSuffix(brief.count), where)}</small>;
 }
 export function AgentConversation({ snapshot, client, uiContext, panelDraft, removePanel, notesTitles, attachment, onDetach, selectedId, onSelected, onOpen, onSent, onStarted, onClose, onAll, onShown, tasksBeside = false, replayOf, replayAt: replaying = null, onNow, sessions, onPath, insertSkill, onInsertedSkill, question, onInsertedQuestion }: {
   snapshot: WorkspaceSnapshot; client: BrowserClient; selectedId?: string | null; onSelected?: () => void; onOpen?: (id: string | null) => void;
@@ -441,13 +442,13 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   const list = snapshot.conversations ?? [];
   // Every conversation here, whichever window its session began in: Rho's own, then the sessions
   // of the project folder that no conversation here continues yet.
-  const when = (state: string, lastAt: string) => state === 'running' ? 'Answering now' : state === 'unknown' ? 'Outcome unknown' : day(lastAt);
+  const when = (state: string, lastAt: string) => state === 'running' ? uiText("Answering now") : state === 'unknown' ? uiText("Outcome unknown") : day(lastAt);
   const originTagOf = (c: { client: string; backend?: string; adapter?: { name: string } | null; origin?: { producer: string; mode?: string } | null }) => {
     if (!c.origin?.producer) return null;
     const fromAgent = workAgent(c.origin.producer);
     const runAgent = conversationAgentName(c);
     if (fromAgent === runAgent) return null;
-    return `From ${fromAgent}`;
+    return uiText("From {0}", fromAgent);
   };
   const listed: Listed[] = [
     ...list.filter(c => !c.trashedAt).map(c => ({ id: c.conversationId, title: customConversationTitle(projectId, c.conversationId) || notesTitles?.get(c.conversationId) || c.agentTitle || c.title, mark: conversationAgentName(c), originLabel: originTagOf(c), lastAt: c.lastAt, meta: when(c.state, c.lastAt) + ' · ' + c.turns + ' ' + (c.turns === 1 ? 'message' : 'messages') })),
@@ -495,8 +496,8 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
     let current = true;
     readWindow(client, projectId, openId, 50, read).then(value => { if (current) { setRead(value); setProblem(''); } }, error => {
       if (!current) return;
-      if (error instanceof BrowserApiError && error.error.kind === 'not_found') { open(null); setProblem('This conversation is not available in this project. Nothing was started.'); return; }
-      setProblem('This conversation could not be read. It is kept; refresh to try again.');
+      if (error instanceof BrowserApiError && error.error.kind === 'not_found') { open(null); setProblem(uiText("This conversation is not available in this project. Nothing was started.")); return; }
+      setProblem(uiText("This conversation could not be read. It is kept; refresh to try again."));
     });
     return () => { current = false; };
   }, [client, projectId, openId, summary?.version, snapshot.refreshBase]);
@@ -525,7 +526,7 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   }, [read, openId, following, replayAt]);
   function open(id: string | null) { setOpenId(id); store(openKey, id); onOpen?.(id); setProblem(''); setFollowing(true); setUnseen(false); }
   useEffect(() => { onShown?.(openId); return () => onShown?.(null); }, [openId]);
-  function edit(text: string) { setDraft(text); if (!store(draftKey, text)) setProblem('This draft could not be stored. Send or copy it before closing this panel.'); }
+  function edit(text: string) { setDraft(text); if (!store(draftKey, text)) setProblem(uiText("This draft could not be stored. Send or copy it before closing this panel.")); }
   function askAgain(text: string) { setFollowing(true); edit(text); input.current?.focus(); }
   const last = read?.turns.at(-1), answering = !!openId && (last?.state === 'running' || summary?.state === 'running');
   // The request identity is chosen once, kept until the service answers, and reused by Retry,
@@ -583,13 +584,13 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
     try {
       const reply = await client.call('conversation.configure', { projectId, conversationId: openId, configId, value });
       setRead(current => current && current.conversation.conversationId === reply.conversation.conversationId ? { ...current, conversation: reply.conversation, observation: reply.observation, config: reply.config } : current);
-    } catch (error) { setProblem(error instanceof Error ? error.message : 'The setting could not be changed.'); }
+    } catch (error) { setProblem(error instanceof Error ? error.message : uiText("The setting could not be changed.")); }
     finally { setConfiguring(false); }
   }
   async function stop() {
     if (!openId || !last) return;
     try { const reply = await client.call('conversation.stop', { projectId, conversationId: openId, turnId: last.id }); setRead(current => current ? { ...current, turns: current.turns.map(t => t.id === reply.turn.id ? reply.turn : t) } : current); }
-    catch (error) { setProblem(error instanceof Error ? error.message : 'The stop request could not be confirmed. Refresh to see whether it stopped.'); }
+    catch (error) { setProblem(error instanceof Error ? error.message : uiText("The stop request could not be confirmed. Refresh to see whether it stopped.")); }
   }
   const waiting = pending && (pending.kind === 'start' ? (pending.continue ? pending.continue.session === openId : !openId) : pending.conversationId === openId) ? pending : null;
   const text = waiting ? waiting.text : draft;
@@ -612,11 +613,11 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
     observer.observe(box);
     return () => observer.disconnect();
   }, [text, openId]);
-  const title = (openId && (customConversationTitle(projectId, openId) || notesTitles?.get(openId))) || (sessionOpen ? session?.title ?? 'Agent session' : summary?.agentTitle || summary?.title || read?.conversation.title || 'Conversation');
+  const title = (openId && (customConversationTitle(projectId, openId) || notesTitles?.get(openId))) || (sessionOpen ? session?.title ?? uiText("Agent session") : summary?.agentTitle || summary?.title || read?.conversation.title || uiText("Conversation"));
   const turns = replayAt === null ? read?.turns : read?.turns.flatMap(turn => { const then = turnAt(turn, replayAt); return then ? [then] : []; });
   // Messages of the session that Rho did not send: before Rho continued it, or from another window
   // between and after Rho's own, in the order they were sent.
-  const where = session ? sessionWhere(session) : 'another window';
+  const where = session ? sessionWhere(session) : uiText("another window");
   // Each of Rho's messages is the session's turn with the same words, sent after it.
   const covered = new Set<string>();
   for (const r of read?.turns ?? []) {
@@ -657,7 +658,7 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   useEffect(() => {
     if (!question || selectedId) return;
     if (waiting || blocked) {
-      setProblem('This conversation cannot accept a draft right now. Open a new conversation and ask again.');
+      setProblem(uiText("This conversation cannot accept a draft right now. Open a new conversation and ask again."));
       onInsertedQuestion?.();
       return;
     }
@@ -717,40 +718,40 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
   };
   const totalAvailableSkills = (localSkills.list?.skills.length ?? 0) + (read?.observation?.commands?.items.filter(c => c.kind === 'skill').length ?? 0);
 
-  return <section className="conversation" aria-label={openId ? 'Conversation' : 'New conversation'}>
+  return <section className="conversation" aria-label={openId ? uiText("Conversation") : uiText("New conversation")}>
     <header className="conversation-head">
-      <ConversationSwitcher list={listed} openId={openId} title={openId ? title : 'New conversation'} mark={openId ? mark : null} originLabel={openId ? activeOriginLabel : null} onOpen={open} onAll={onAll} />
-      {openId && !tasksBeside && <button className="icon-button" aria-label="New conversation" title="New conversation" onClick={() => { open(null); setTimeout(() => input.current?.focus()); }}><Icon name="plus" size={16} /></button>}
-      {onClose && <button className="icon-button" aria-label="Close Agent" title="Close" onClick={onClose}><Icon name="close" size={16} /></button>}
+      <ConversationSwitcher list={listed} openId={openId} title={openId ? title : uiText("New conversation")} mark={openId ? mark : null} originLabel={openId ? activeOriginLabel : null} onOpen={open} onAll={onAll} />
+      {openId && !tasksBeside && <button className="icon-button" aria-label={uiText("New conversation")} title={uiText("New conversation")} onClick={() => { open(null); setTimeout(() => input.current?.focus()); }}><Icon name="plus" size={16} /></button>}
+      {onClose && <button className="icon-button" aria-label={uiText("Close Agent")} title={uiText("Close")} onClick={onClose}><Icon name="close" size={16} /></button>}
     </header>
-    {openId && replayAt !== null && <p className="conversation-replay" role="status"><Icon name="restore" size={13} />Replaying · <strong>{clockAt(replayAt, true)}</strong>{onNow && <button className="small-button" onClick={onNow}>Back to now</button>}</p>}
-    {openId ? <ol className="conversation-turns" aria-label="Messages">
-      {(read?.first ?? 0) > 0 && <li className="turn-note">{read!.first} earlier {read!.first === 1 ? 'message is' : 'messages are'} kept but not shown.</li>}
-      {sessionOpen && outside?.earlier && <li className="turn-note">Earlier messages of this session are not shown. {agentName} keeps them.</li>}
-      {sessionOpen && !outside && <li className="turn-note">{session ? 'Reading this session…' : 'Looking for this session in the project folder…'}</li>}
+    {openId && replayAt !== null && <p className="conversation-replay" role="status"><Icon name="restore" size={13} />{uiText("Replaying ·")} <strong>{clockAt(replayAt, true)}</strong>{onNow && <button className="small-button" onClick={onNow}>{uiText("Back to now")}</button>}</p>}
+    {openId ? <ol className="conversation-turns" aria-label={uiText("Messages")}>
+      {(read?.first ?? 0) > 0 && <li className="turn-note">{read!.first} {uiText("earlier")} {read!.first === 1 ? uiText("message is") : uiText("messages are")} {uiText("kept but not shown.")}</li>}
+      {sessionOpen && outside?.earlier && <li className="turn-note">{uiText("Earlier messages of this session are not shown.")} {agentName} {uiText("keeps them.")}</li>}
+      {sessionOpen && !outside && <li className="turn-note">{session ? uiText("Reading this session…") : uiText("Looking for this session in the project folder…")}</li>}
       {items.map(({ rho: turn, outside: other }) => other ? <OutsideTurn key={'o-' + other.id} turn={other} where={where} projectRoot={snapshot.project.root} onPath={onPath} /> : read && turn && <TurnView key={turn.id} turn={turn} at={replayAt} running={turn.state === 'running' && turn.id === turns?.at(-1)?.id} observation={read.observation} projectRoot={snapshot.project.root} conversationId={openId} resolveConversationTitle={resolveConversationTitle} choosing={choosing} askAgain={askAgain} continueWork={replayAt === null && turn.id === last?.id && agentTurnLimit(turn) && !waiting && !busy ? () => continueWork(turn) : undefined} choose={(turnId, permissionId, optionId) => {
         setChoosing(permissionId); setProblem('');
         void client.call('conversation.permission', { projectId, conversationId: openId!, turnId, permissionId, optionId }).then(reply => {
           setRead(current => current ? { ...current, conversation: reply.conversation, turns: current.turns.map(t => t.id === reply.turn.id ? reply.turn : t) } : current);
-        }, error => setProblem(error instanceof Error ? error.message : 'The choice could not be confirmed.')).finally(() => setChoosing(null));
+        }, error => setProblem(error instanceof Error ? error.message : uiText("The choice could not be confirmed."))).finally(() => setChoosing(null));
       }} />)}
     </ol> : <div className="conversation-intro">
       <div className="intro-lead">
         {mark && <ProviderMark name={mark} size={24} />}
-        <p>Ask {agentName} to explore or change {projectName(snapshot.project)}.</p>
-        <small>Runs locally with access to this project and your installed Skills. Type <code>/</code> or <code>$</code> to autocomplete a skill.</small>
+        <p>{uiText("Ask")} {agentName} {uiText("to explore or change")} {projectName(snapshot.project)}.</p>
+        <small>{uiText("Runs locally with access to this project and your installed Skills. Type")} <code>/</code> {uiText("or")} <code>$</code> {uiText("to autocomplete a skill.")}</small>
       </div>
     </div>}
     <div className="conversation-composer">
-      {!following && <button className={'jump-latest' + (unseen ? ' unseen' : '')} aria-label={(unseen ? 'New activity · ' : '') + 'Jump to latest'} title={unseen ? 'New activity below' : 'Jump to latest'} onClick={() => setFollowing(true)}><Icon name="arrow-down" size={15} /></button>}
-      {waiting && unconfirmed && <p role="alert">Your message was not confirmed. Retry sends the same message once.<button className="small-button" disabled={busy} onClick={() => void deliver(waiting)}>Retry</button></p>}
+      {!following && <button className={'jump-latest' + (unseen ? ' unseen' : '')} aria-label={(unseen ? (uiText("New activity ·") + " ") : '') + uiText("Jump to latest")} title={unseen ? uiText("New activity below") : uiText("Jump to latest")} onClick={() => setFollowing(true)}><Icon name="arrow-down" size={15} /></button>}
+      {waiting && unconfirmed && <p role="alert">{uiText("Your message was not confirmed. Retry sends the same message once.")}<button className="small-button" disabled={busy} onClick={() => void deliver(waiting)}>{uiText("Retry")}</button></p>}
       {problem && <p role="alert">{problem}</p>}
       {sessionOpen && session && <div className="session-notice" role="status">
-        {useContextFork ? <p>Matched this project folder in local {agentName} history (started in {where}). Your message continues a copy here with <strong>{settings.name(settings.backend)}</strong>; the original {agentName} session stays untouched.{session.continueWith && <> <button className="text-button" onClick={() => setHandoff(false)}>Continue natively in {agentName}</button></>}</p>
-          : session.open && !copy ? session.producer === 'dsh' ? <p><strong>{session.open.where} is answering in this session now.</strong> Continue it once that turn ends, or <button className="text-button" onClick={() => setHandoff(true)}>hand off a copy</button>.</p>
-            : <p><strong>Open in {session.open.where} now.</strong> Close it there to continue it here, or <button className="text-button" onClick={() => setCopy(true)}>continue a copy</button>.</p>
-          : copy ? <p>Your message starts a copy of this session; the original stays as it is.{!session.open && <> <button className="text-button" onClick={() => setCopy(false)}>Continue the original</button></>}</p>
-          : <p>Matched this project folder in local {agentName} history (started in {where}). Your message continues this same {agentName} session. <button className="text-button" onClick={() => setHandoff(true)}>Hand off to another Agent</button></p>}
+        {useContextFork ? <p>{uiText("Matched this project folder in local")} {agentName} {uiText("history (started in")} {where}{uiText("). Your message continues a copy here with")} <strong>{settings.name(settings.backend)}</strong>{uiText("; the original")} {agentName} {uiText("session stays untouched.")}{session.continueWith && <> <button className="text-button" onClick={() => setHandoff(false)}>{uiText("Continue natively in")} {agentName}</button></>}</p>
+          : session.open && !copy ? session.producer === 'dsh' ? <p><strong>{session.open.where} {uiText("is answering in this session now.")}</strong> {uiText("Continue it once that turn ends, or")} <button className="text-button" onClick={() => setHandoff(true)}>{uiText("hand off a copy")}</button>.</p>
+            : <p><strong>{uiText("Open in")} {session.open.where} {uiText("now.")}</strong> {uiText("Close it there to continue it here, or")} <button className="text-button" onClick={() => setCopy(true)}>{uiText("continue a copy")}</button>.</p>
+          : copy ? <p>{uiText("Your message starts a copy of this session; the original stays as it is.")}{!session.open && <> <button className="text-button" onClick={() => setCopy(false)}>{uiText("Continue the original")}</button></>}</p>
+          : <p>{uiText("Matched this project folder in local")} {agentName} {uiText("history (started in")} {where}{uiText("). Your message continues this same")} {agentName} {uiText("session.")} <button className="text-button" onClick={() => setHandoff(true)}>{uiText("Hand off to another Agent")}</button></p>}
         {session.resume && !session.open && <CopyCommand text={session.resume} />}
       </div>}
       <div ref={composerBoxRef} className="composer-box" onMouseDown={event => { if (event.target === event.currentTarget) { event.preventDefault(); input.current?.focus(); } }}>
@@ -777,13 +778,13 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
         />
         {panel && <div className="panel-attachment">
           {panel.selection ? <SelectedItems selection={panel.selection} /> : <span role="alert">{panel.problem}</span>}
-          <button className="icon-button" type="button" aria-label="Remove panel selection" title="Remove panel selection" onClick={() => removePanel?.(panel)}><Icon name="close" size={13} /></button>
+          <button className="icon-button" type="button" aria-label={uiText("Remove panel selection")} title={uiText("Remove panel selection")} onClick={() => removePanel?.(panel)}><Icon name="close" size={13} /></button>
         </div>}
-        {attachment && <div className="composer-attachment" role="status" title="These marks and their rows go with your next message"><Icon name="chart" size={14} /><span>{attachment.label}</span>
-          <button type="button" className="icon-button" aria-label="Don't send the selected marks" title="Don't send the selected marks" onClick={onDetach}><Icon name="close" size={13} /></button></div>}
-        <label htmlFor="conversation-input" className="visually-hidden">{openId ? 'Message ' + agentName : 'Start a conversation'}</label>
+        {attachment && <div className="composer-attachment" role="status" title={uiText("These marks and their rows go with your next message")}><Icon name="chart" size={14} /><span>{attachment.label}</span>
+          <button type="button" className="icon-button" aria-label={uiText("Don't send the selected marks")} title={uiText("Don't send the selected marks")} onClick={onDetach}><Icon name="close" size={13} /></button></div>}
+        <label htmlFor="conversation-input" className="visually-hidden">{openId ? (uiText("Message") + " ") + agentName : uiText("Start a conversation")}</label>
         <textarea id="conversation-input" ref={input} rows={2} value={text} readOnly={!!waiting} disabled={blocked && !waiting}
-          placeholder={blocked ? 'Continue it where it is open, or continue a copy.' : attachment && !answering ? 'Ask about the selected marks…' : answering ? agentName + ' is answering. You can write your next message.' : useContextFork ? 'Continue a copy of this ' + agentName + ' session with ' + settings.name(settings.backend) + '…' : sessionOpen ? 'Continue this session with ' + agentName + '…' : openId ? `Reply to ${agentName}… (type / or $ for skills)` : `Ask ${agentName}… (type / or $ for skills)`}
+          placeholder={blocked ? uiText("Continue it where it is open, or continue a copy.") : attachment && !answering ? uiText("Ask about the selected marks…") : answering ? agentName + (" " + uiText("is answering. You can write your next message.")) : useContextFork ? (uiText("Continue a copy of this") + " ") + agentName + (" " + uiText("session with") + " ") + settings.name(settings.backend) + '…' : sessionOpen ? (uiText("Continue this session with") + " ") + agentName + '…' : openId ? uiText("Reply to {0}… (type / or $ for skills)", agentName) : uiText("Ask {0}… (type / or $ for skills)", agentName)}
           onChange={e => {
             const nextVal = e.target.value;
             const nextPos = e.target.selectionStart ?? nextVal.length;
@@ -831,7 +832,7 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
               className="composer-skills-btn"
               aria-haspopup="listbox"
               aria-expanded={pickerOpen}
-              title={`Insert a skill or command for ${activeAgentDisplay} (/ or $)`}
+              title={uiText("Insert a skill or command for {0} (/ or $)", activeAgentDisplay)}
               onClick={() => {
                 setPickerOpen(v => !v);
                 setPickerQuery('');
@@ -839,12 +840,12 @@ export function AgentConversation({ snapshot, client, uiContext, panelDraft, rem
               }}
             >
               <Icon name="book" size={13} />
-              <span>Skills</span>
+              <span>{uiText("Skills")}</span>
               {totalAvailableSkills > 0 && <span className="composer-skills-btn-count">{totalAvailableSkills}</span>}
             </button>
           )}
-          {answering ? <button className="composer-send stop" aria-label={last?.stop ? 'Stopping…' : 'Stop'} title={last?.stop ? 'Stopping…' : 'Stop this message'} onClick={() => void stop()} disabled={!!last?.stop}><span className="stop-square" aria-hidden="true" /></button>
-            : <button className="composer-send" aria-label={busy ? 'Sending…' : openId ? 'Send' : 'Start'} title={(openId ? 'Send' : 'Start') + ' (Enter · Shift+Enter for new line)'} disabled={!canSend} onClick={send}><Icon name="arrow-up" size={16} stroke={2} /></button>}
+          {answering ? <button className="composer-send stop" aria-label={last?.stop ? uiText("Stopping…") : uiText("Stop")} title={last?.stop ? uiText("Stopping…") : uiText("Stop this message")} onClick={() => void stop()} disabled={!!last?.stop}><span className="stop-square" aria-hidden="true" /></button>
+            : <button className="composer-send" aria-label={busy ? uiText("Sending…") : openId ? uiText("Send") : uiText("Start")} title={(openId ? uiText("Send") : uiText("Start")) + (" " + uiText("(Enter · Shift+Enter for new line)"))} disabled={!canSend} onClick={send}><Icon name="arrow-up" size={16} stroke={2} /></button>}
         </div>
       </div>
       {read?.observation && <SessionStrip observation={read.observation} agent={agentName} spend={spendOf(read.turns.map(t => t.descriptionSpend))} describing={settings.describing} onDescribing={enabled => void settings.describeFiles(enabled)} />}

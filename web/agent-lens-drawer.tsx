@@ -1,3 +1,4 @@
+import { uiLocale, uiText } from './i18n/messages.js';
 import { useState } from 'react';
 import type { BrowserClient } from '../src/browser.js';
 import type { PerspectiveSummary } from '../src/perspective.js';
@@ -165,12 +166,12 @@ export function AgentLensDrawer({
       const dataUrl = res?.image?.dataBase64
         ? `data:${res.image.mimeType ?? 'image/webp'};base64,${res.image.dataBase64}`
         : null;
-      const summary = res?.scan?.summary ?? `${res?.scan?.tiles?.length ?? 0} scan tiles (${res?.source ?? 'scan'})`;
+      const summary = res?.scan?.summary ?? uiText("{0} scan tiles ({1})", res?.scan?.tiles?.length ?? 0, res?.source ?? 'scan');
       setScanState({ loading: false, error: '', dataUrl, summary });
     } catch (e: any) {
       setScanState({
         loading: false,
-        error: e?.error?.message ?? e?.message ?? 'Could not render Agent scan sheet.',
+        error: e?.error?.message ?? e?.message ?? uiText("Could not render Agent scan sheet."),
         dataUrl: null,
         summary: '',
       });
@@ -180,43 +181,43 @@ export function AgentLensDrawer({
   const leg = perspective?.legibility;
 
   return (
-    <aside className="rho-agent-lens" role="dialog" aria-label="Agent Projection Mirror">
+    <aside className="rho-agent-lens" role="dialog" aria-label={uiText("Agent Projection Mirror")}>
       <style>{styles}</style>
       <header className="rho-agent-lens-head">
-        <strong><Icon name="eye" size={14} /> Agent Lens · What the Agent Sees</strong>
-        <button type="button" className="icon-button" aria-label="Close Agent Lens" onClick={onClose}>
+        <strong><Icon name="eye" size={14} /> {uiText("Agent Lens · What the Agent Sees")}</strong>
+        <button type="button" className="icon-button" aria-label={uiText("Close Agent Lens")} onClick={onClose}>
           <Icon name="close" size={14} />
         </button>
       </header>
       <div className="rho-agent-lens-body">
         <div className="rho-agent-lens-grid">
           <div className="rho-agent-lens-pill">
-            <small>Updated (Δ)</small>
+            <small>{uiText("Updated (Δ)")}</small>
             <strong>{leg?.flipped.length ?? 0}</strong>
           </div>
           <div className="rho-agent-lens-pill">
-            <small>Intact Read-Only (K)</small>
+            <small>{uiText("Intact Read-Only (K)")}</small>
             <strong>{leg?.intactK.length ?? 0}</strong>
           </div>
           <div className="rho-agent-lens-pill">
-            <small>Open / Deferred</small>
+            <small>{uiText("Open / Deferred")}</small>
             <strong>{leg?.openOrDeferred.length ?? 0}</strong>
           </div>
         </div>
 
         {leg?.claimGrounding && leg.claimGrounding.total > 0 && (
           <div className="rho-agent-lens-sec">
-            <h4>Note Claim Grounding ({leg.claimGrounding.total})</h4>
+            <h4>{uiText("Note Claim Grounding (")}{leg.claimGrounding.total})</h4>
             <p style={{ margin: 0, fontSize: '11.5px', lineHeight: 1.45, color: 'var(--color-muted, #5a6a63)' }}>
-              <strong>{leg.claimGrounding.made}</strong> step-backed · <strong>{leg.claimGrounding.named}</strong> file-named · <strong>{leg.claimGrounding.ungrounded}</strong> unlinked prose
-              {leg.claimGrounding.ungrounded > 0 ? ' (statements in project-notes.md naming no project file or recorded step).' : '.'}
+              <strong>{leg.claimGrounding.made}</strong> {uiText("step-backed ·")} <strong>{leg.claimGrounding.named}</strong> {uiText("file-named ·")} <strong>{leg.claimGrounding.ungrounded}</strong> {uiText("unlinked prose")}
+              {leg.claimGrounding.ungrounded > 0 ? (" " + uiText("(statements in project-notes.md naming no project file or recorded step).")) : '.'}
             </p>
           </div>
         )}
 
         {(leg?.partialPropagationRisks.length ?? 0) > 0 && (
           <div className="rho-agent-lens-warn" role="status">
-            <strong>Partial-propagation risks detected:</strong>
+            <strong>{uiText("Partial-propagation risks detected:")}</strong>
             <ul className="rho-agent-lens-list">
               {leg!.partialPropagationRisks.map((r, i) => (
                 <li key={i}>{r.reason}</li>
@@ -227,7 +228,7 @@ export function AgentLensDrawer({
 
         {(leg?.viewDrift.length ?? 0) > 0 && (
           <div className="rho-agent-lens-warn" role="status">
-            <strong>Human Studio view drift:</strong>
+            <strong>{uiText("Human Studio view drift:")}</strong>
             <ul className="rho-agent-lens-list">
               {leg!.viewDrift.map((d, i) => (
                 <li key={i}>{d.reason}</li>
@@ -237,11 +238,11 @@ export function AgentLensDrawer({
         )}
 
         <section className="rho-agent-lens-sec">
-          <h4>Work state context</h4>
+          <h4>{uiText("Work state context")}</h4>
           <details className="rho-agent-lens-details">
             <summary>
-              <span>Raw prompt block</span>
-              <small>{agentDigest ? `${agentDigest.length.toLocaleString('en-US')} chars` : 'Empty'}</small>
+              <span>{uiText("Raw prompt block")}</span>
+              <small>{agentDigest ? uiText("{0} chars", agentDigest.length.toLocaleString(uiLocale())) : uiText("Empty")}</small>
             </summary>
             {agentDigest && (
               <div className="rho-agent-lens-raw-bar">
@@ -255,17 +256,17 @@ export function AgentLensDrawer({
                     }, () => undefined);
                   }}
                 >
-                  {copiedDigest ? 'Copied' : 'Copy digest'}
+                  {copiedDigest ? uiText("Copied") : uiText("Copy digest")}
                 </button>
               </div>
             )}
-            <pre className="rho-agent-lens-pre">{agentDigest || '(No work digest available.)'}</pre>
+            <pre className="rho-agent-lens-pre">{agentDigest || uiText("(No work digest available.)")}</pre>
           </details>
         </section>
 
         {(leg?.intactK.length ?? 0) > 0 && (
           <section className="rho-agent-lens-sec">
-            <h4>Read-Only Referenced Branches (0 recorded writes in active line)</h4>
+            <h4>{uiText("Read-Only Referenced Branches (0 recorded writes in active line)")}</h4>
             <ul className="rho-agent-lens-list">
               {leg!.intactK.map(p => <li key={p}><code>{p}</code></li>)}
             </ul>
@@ -273,7 +274,7 @@ export function AgentLensDrawer({
         )}
 
         <section className="rho-agent-lens-sec">
-          <h4>Agent Visual Scan Sheet (High-Density Contact Sheet)</h4>
+          <h4>{uiText("Agent Visual Scan Sheet (High-Density Contact Sheet)")}</h4>
           <div className="rho-agent-lens-scan-bar">
             {(['delta', 'integrity', 'gallery'] as const).map(preset => (
               <button
@@ -283,14 +284,14 @@ export function AgentLensDrawer({
                 disabled={scanState.loading}
                 onClick={() => void loadScan(preset)}
               >
-                {scanState.loading && scanPreset === preset ? `Scanning ${preset}…` : `Scan: ${preset}`}
+                {scanState.loading && scanPreset === preset ? uiText("Scanning {0}…", preset) : uiText("Scan: {0}", preset)}
               </button>
             ))}
           </div>
           {scanState.error && <p className="inline-error" role="alert">{scanState.error}</p>}
           {scanState.summary && <p style={{ margin: '6px 0 0', opacity: 0.8 }}>{scanState.summary}</p>}
           {scanState.dataUrl && (
-            <img className="rho-agent-lens-scan-img" src={scanState.dataUrl} alt={`Agent visual scan sheet (${scanPreset})`} />
+            <img className="rho-agent-lens-scan-img" src={scanState.dataUrl} alt={uiText("Agent visual scan sheet ({0})", scanPreset)} />
           )}
         </section>
       </div>

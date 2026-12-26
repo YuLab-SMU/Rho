@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { describeAnchor, EPISTEMIC_STANCES, suggestEpistemicStance, type EpistemicStance } from '@rho-workspace/plugin-annotations/ui';
@@ -84,7 +85,7 @@ export function useQuickNote<T extends { spot: StickyAnchorSpot }>(active: boole
       style={{ left: Math.max(8, Math.min(innerWidth - 158, at.left + 8)), top: at.bottom + 48 > innerHeight ? Math.max(8, at.top - 44) : at.bottom + 9 }}
       onPointerDown={e => { e.preventDefault(); e.stopPropagation(); }}
       onClick={e => { e.stopPropagation(); setTarget(null); open(target); }}>
-      <Icon name="sticky-plus" size={14}/>Add note{detail && <small>{detail}</small>}
+      <Icon name="sticky-plus" size={14}/>{uiText("Add note")}{detail && <small>{detail}</small>}
     </button>, document.body);
   }
   return { target, setTarget, action, afterLayout, dismiss };
@@ -133,9 +134,9 @@ function computePopoverCoords(
 type InitialHandoff = NoteDelivery | { mode: 'failed'; message: string };
 
 const handoffReceipts = {
-  dispatched: { shortText: 'Sent to Agent', title: 'Message sent to the conversation' },
-  copied: { shortText: 'Prompt copied', title: 'Paste the prompt into your Agent conversation.' },
-  requested: { shortText: 'Requested', title: 'Handoff requested. Check the conversation to confirm delivery.' },
+  dispatched: { get shortText() { return uiText("Sent to Agent"); }, get title() { return uiText("Message sent to the conversation"); } },
+  copied: { get shortText() { return uiText("Prompt copied"); }, get title() { return uiText("Paste the prompt into your Agent conversation."); } },
+  requested: { get shortText() { return uiText("Requested"); }, get title() { return uiText("Handoff requested. Check the conversation to confirm delivery."); } },
 };
 
 function deliveryReceipt(thread: any, agentInfo: (p: string) => { name: string; markName: string; isAgent: boolean }, delivery: NoteDelivery | null) {
@@ -145,8 +146,8 @@ function deliveryReceipt(thread: any, agentInfo: (p: string) => { name: string; 
   if (isAgentAuthored) {
     return {
       tone: 'agent' as const,
-      shortText: 'Note · not computed',
-      title: 'Agent explanation note — not a computed scientific result',
+      shortText: uiText("Note · not computed"),
+      title: uiText("Agent explanation note — not a computed scientific result"),
       who: agentInfo(first.author),
     };
   }
@@ -155,8 +156,8 @@ function deliveryReceipt(thread: any, agentInfo: (p: string) => { name: string; 
     const who = agentInfo(agentReply.author);
     return {
       tone: 'replied' as const,
-      shortText: `Replied · ${shortClock(agentReply.at)}`,
-      title: `Replied by ${who.name}`,
+      shortText: uiText("Replied · {0}", shortClock(agentReply.at)),
+      title: uiText("Replied by {0}", who.name),
       who,
     };
   }
@@ -167,8 +168,8 @@ function deliveryReceipt(thread: any, agentInfo: (p: string) => { name: string; 
     const who = agentInfo(activeClaim.label || activeClaim.principal);
     return {
       tone: 'read' as const,
-      shortText: `Claimed by ${activeClaim.label || who.name}`,
-      title: `Claimed by ${activeClaim.label || who.name} (${shortClock(activeClaim.claimedAt)}) · non-blocking advisory lease`,
+      shortText: uiText("Claimed by {0}", activeClaim.label || who.name),
+      title: uiText("Claimed by {0} ({1}) · non-blocking advisory lease", activeClaim.label || who.name, shortClock(activeClaim.claimedAt)),
       who,
     };
   }
@@ -178,8 +179,8 @@ function deliveryReceipt(thread: any, agentInfo: (p: string) => { name: string; 
     const who = agentInfo(latestRead.principal);
     return {
       tone: 'read' as const,
-      shortText: `Read by ${who.name}`,
-      title: `Read by ${who.name} (${shortClock(latestRead.at)})`,
+      shortText: uiText("Read by {0}", who.name),
+      title: uiText("Read by {0} ({1})", who.name, shortClock(latestRead.at)),
       who,
     };
   }
@@ -190,8 +191,8 @@ function deliveryReceipt(thread: any, agentInfo: (p: string) => { name: string; 
   }
   return {
     tone: 'open' as const,
-    shortText: 'Shared',
-    title: 'Visible to connected Agents in this workspace',
+    shortText: uiText("Shared"),
+    title: uiText("Visible to connected Agents in this workspace"),
     who: null,
   };
 }
@@ -236,8 +237,8 @@ export function StickyPinButton({
         (hasReply ? ' has-reply' : '') +
         (className ? ' ' + className : '')
       }
-      title={preview || label || 'Open sticky note'}
-      aria-label={label || 'Open sticky note'}
+      title={preview || label || uiText("Open sticky note")}
+      aria-label={label || uiText("Open sticky note")}
       onClick={e => {
         e.stopPropagation();
         onClick(e);
@@ -330,7 +331,7 @@ export function StickyNoteCard({
   const isResolved = thread.status === 'resolved';
   const receipt = deliveryReceipt(thread, collab.agentInfo, delivery);
   const label = anchorLabel ?? describeAnchor(thread);
-  const firstAuthor = first ? collab.agentInfo(first.author) : { name: 'You', markName: 'You', isAgent: false };
+  const firstAuthor = first ? collab.agentInfo(first.author) : { name: uiText("You"), markName: 'You', isAgent: false };
 
   function startDrag(e: React.PointerEvent<HTMLElement>) {
     if (!isFloating) return;
@@ -384,7 +385,7 @@ export function StickyNoteCard({
       setReplyText('');
       setReplyOpen(false);
     } catch (e: any) {
-      setError(e?.error?.message ?? e?.message ?? 'Could not post reply.');
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not post reply."));
     } finally {
       setBusy(false);
     }
@@ -409,7 +410,7 @@ export function StickyNoteCard({
       setEditingId(null);
       setEditDraft('');
     } catch (e: any) {
-      setError(e?.error?.message ?? e?.message ?? 'Could not edit note.');
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not edit note."));
     } finally {
       setBusy(false);
     }
@@ -429,7 +430,7 @@ export function StickyNoteCard({
       } as never);
       if (!isResolved) onClose?.();
     } catch (e: any) {
-      setError(e?.error?.message ?? e?.message ?? 'Could not update note.');
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not update note."));
     } finally {
       setBusy(false);
     }
@@ -448,7 +449,7 @@ export function StickyNoteCard({
       onDeleted?.(thread.annotationId);
       onClose?.();
     } catch (e: any) {
-      setError(e?.error?.message ?? e?.message ?? 'Could not remove sticky note.');
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not remove sticky note."));
       setBusy(false);
     }
   }
@@ -459,7 +460,7 @@ export function StickyNoteCard({
     try {
       setDelivery(await collab.handoffNote(thread));
     } catch (e: any) {
-      setError(e?.error?.message ?? e?.message ?? 'Could not hand note to Agent.');
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not hand note to Agent."));
     } finally {
       setBusy(false);
     }
@@ -499,7 +500,7 @@ export function StickyNoteCard({
         (dragging ? ' dragging' : '')
       }
       style={computedStyle}
-      aria-label={`Sticky note on ${label}`}
+      aria-label={uiText("Sticky note on {0}", label)}
     >
       <header className="rho-postit-top" onPointerDown={startDrag}>
         <span className="rho-postit-who">
@@ -511,19 +512,19 @@ export function StickyNoteCard({
           ) : (
             <>
               <span className="rho-postit-dot" aria-hidden="true" />
-              <strong>You</strong>
+              <strong>{uiText("You")}</strong>
             </>
           )}
         </span>
         {thread.stance && (
-          <span className={`rho-postit-stance stance-${thread.stance}`} title={`Human intent stance: ${thread.stance}`}>
+          <span className={`rho-postit-stance stance-${thread.stance}`} title={uiText("Human intent stance: {0}", thread.stance)}>
             {thread.stance}
           </span>
         )}
         <button
           type="button"
           className="rho-postit-anchor"
-          title={`Jump to ${label}`}
+          title={uiText("Jump to {0}", label)}
           onClick={onFocusAnchor}
         >
           {label}
@@ -533,8 +534,8 @@ export function StickyNoteCard({
             <button
               type="button"
               className={'rho-postit-tool' + (pinnedOnScreen ? ' active' : '')}
-              title={pinnedOnScreen ? 'Unpin from screen' : 'Keep pinned open on screen (drag bar to move)'}
-              aria-label={pinnedOnScreen ? 'Unpin from screen' : 'Keep pinned open on screen'}
+              title={pinnedOnScreen ? uiText("Unpin from screen") : uiText("Keep pinned open on screen (drag bar to move)")}
+              aria-label={pinnedOnScreen ? uiText("Unpin from screen") : uiText("Keep pinned open on screen")}
               aria-pressed={pinnedOnScreen}
               onClick={() => onTogglePinOnScreen()}
             >
@@ -544,8 +545,8 @@ export function StickyNoteCard({
           <button
             type="button"
             className="rho-postit-tool"
-            title={isResolved ? 'Reopen sticky note' : 'Resolve & archive sticky note'}
-            aria-label={isResolved ? 'Reopen sticky note' : 'Resolve sticky note'}
+            title={isResolved ? uiText("Reopen sticky note") : uiText("Resolve & archive sticky note")}
+            aria-label={isResolved ? uiText("Reopen sticky note") : uiText("Resolve sticky note")}
             disabled={busy}
             onClick={() => void toggleResolve()}
           >
@@ -554,8 +555,8 @@ export function StickyNoteCard({
           <button
             type="button"
             className="rho-postit-tool danger"
-            title="Tear off (delete sticky note)"
-            aria-label="Delete sticky note"
+            title={uiText("Tear off (delete sticky note)")}
+            aria-label={uiText("Delete sticky note")}
             disabled={busy}
             onClick={() => void tearOffDelete()}
           >
@@ -565,8 +566,8 @@ export function StickyNoteCard({
             <button
               type="button"
               className="rho-postit-tool"
-              title="Fold back into pin (Esc)"
-              aria-label="Fold sticky note"
+              title={uiText("Fold back into pin (Esc)")}
+              aria-label={uiText("Fold sticky note")}
               onClick={onClose}
             >
               <Icon name="close" size={12} />
@@ -579,10 +580,10 @@ export function StickyNoteCard({
         <div className={'rho-postit-prov state-' + provenance.state}>
           <span>
             {provenance.summary ?? (
-              provenance.state === 'relocated' ? 'Relocated after file edit'
-                : provenance.state === 'projected' ? 'Projected from prior version'
-                : provenance.state === 'filtered-out' ? 'Anchored rows absent in current view'
-                : 'Source changed since anchored version'
+              provenance.state === 'relocated' ? uiText("Relocated after file edit")
+                : provenance.state === 'projected' ? uiText("Projected from prior version")
+                : provenance.state === 'filtered-out' ? uiText("Anchored rows absent in current view")
+                : uiText("Source changed since anchored version")
             )}
           </span>
           {provenance.diffs && provenance.diffs.length > 0 && (
@@ -634,15 +635,15 @@ export function StickyNoteCard({
                     }}
                   />
                   <div className="rho-postit-inline-actions">
-                    <span className="rho-postit-micro-hint">Enter to save · Esc</span>
-                    <button type="button" className="rho-postit-link" onClick={() => setEditingId(null)}>Cancel</button>
-                    <button type="button" className="rho-postit-btn" disabled={busy || !editDraft.trim()} onClick={() => void saveEdit(m.id, rawText)}>Save</button>
+                    <span className="rho-postit-micro-hint">{uiText("Enter to save · Esc")}</span>
+                    <button type="button" className="rho-postit-link" onClick={() => setEditingId(null)}>{uiText("Cancel")}</button>
+                    <button type="button" className="rho-postit-btn" disabled={busy || !editDraft.trim()} onClick={() => void saveEdit(m.id, rawText)}>{uiText("Save")}</button>
                   </div>
                 </div>
               ) : (
                 <p
                   className={'rho-postit-text' + (isMine && !isResolved ? ' editable' : '')}
-                  title={isMine && !isResolved ? 'Click to edit note' : undefined}
+                  title={isMine && !isResolved ? uiText("Click to edit note") : undefined}
                   onClick={() => {
                     if (isMine && !isResolved) {
                       setEditingId(m.id);
@@ -651,7 +652,7 @@ export function StickyNoteCard({
                   }}
                 >
                   {rawText}
-                  {m.editedAt && <span className="rho-postit-edited"> · edited</span>}
+                  {m.editedAt && <span className="rho-postit-edited"> {uiText("· edited")}</span>}
                 </p>
               )}
               {Array.isArray(m.resources) && m.resources.length > 0 && (
@@ -664,7 +665,7 @@ export function StickyNoteCard({
                       onClick={() => onOpenResource?.(r)}
                     >
                       <Icon name="file" size={11} />
-                      Result · {r.version.slice(0, 7)}
+                      {uiText("Result ·")} {r.version.slice(0, 7)}
                     </button>
                   ))}
                 </div>
@@ -678,7 +679,7 @@ export function StickyNoteCard({
             <textarea
               ref={replyInputRef}
               rows={2}
-              placeholder="Add a note or reply… (Enter to post)"
+              placeholder={uiText("Add a note or reply… (Enter to post)")}
               value={replyText}
               disabled={busy}
               onChange={e => setReplyText(e.target.value)}
@@ -700,9 +701,9 @@ export function StickyNoteCard({
               }}
             />
             <div className="rho-postit-inline-actions">
-              <button type="button" className="rho-postit-link" onClick={() => { setReplyOpen(false); setReplyText(''); }}>Cancel</button>
+              <button type="button" className="rho-postit-link" onClick={() => { setReplyOpen(false); setReplyText(''); }}>{uiText("Cancel")}</button>
               <button type="button" className="rho-postit-btn" disabled={busy || !replyText.trim()} onClick={() => void sendReply()}>
-                Post
+                {uiText("Post")}
               </button>
             </div>
           </div>
@@ -715,7 +716,7 @@ export function StickyNoteCard({
         <div className="rho-postit-foot-left">
           {!isResolved && !replyOpen && (
             <button type="button" className="rho-postit-link" onClick={() => setReplyOpen(true)}>
-              Reply
+              {uiText("Reply")}
             </button>
           )}
           {!isAgentNote && !isResolved && receipt.tone !== 'replied' && (
@@ -723,15 +724,15 @@ export function StickyNoteCard({
               type="button"
               className="rho-postit-link accent"
               disabled={busy}
-              title="Send to active Agent or copy wakeup prompt"
+              title={uiText("Send to active Agent or copy wakeup prompt")}
               onClick={() => void handoff()}
             >
-              {thread.handoff ? 'Nudge Agent' : 'Ask Agent'}
+              {thread.handoff ? uiText("Nudge Agent") : uiText("Ask Agent")}
             </button>
           )}
           {thread.anchor?.path && thread.anchor.path !== currentPath && thread.anchor?.kind !== 'document' && isAgentNote && (
             <button type="button" className="rho-postit-link" onClick={() => collab.openPath(thread.anchor.path)}>
-              Open file
+              {uiText("Open file")}
             </button>
           )}
         </div>
@@ -825,11 +826,11 @@ export function StickyNoteComposer({
       // Creation succeeded. A failed handoff belongs on the saved card so
       // retrying cannot create a second note.
       const handoff = alsoHandoff ? await collab.handoffNote(created).catch((error): InitialHandoff => ({
-        mode: 'failed', message: 'Note saved. ' + (error instanceof Error ? error.message : 'Could not hand the note to the Agent.'),
+        mode: 'failed', message: (uiText("Note saved.") + " ") + (error instanceof Error ? error.message : uiText("Could not hand the note to the Agent.")),
       })) : undefined;
       onCreated(created, handoff);
     } catch (e: any) {
-      setError(e?.error?.message ?? e?.message ?? 'Could not stick note.');
+      setError(e?.error?.message ?? e?.message ?? uiText("Could not stick note."));
       setBusy(false);
     }
   }, [anchor, client, collab, defaultKind, onCreated, projectId]);
@@ -863,16 +864,16 @@ export function StickyNoteComposer({
       className={'rho-postit human composer' + (isFloating ? ' floating' : '')}
       style={floatingStyle}
       role="dialog"
-      aria-label={`Stick a note on ${anchorLabel}`}
+      aria-label={uiText("Stick a note on {0}", anchorLabel)}
     >
       <div className="rho-postit-top">
         <span className="rho-postit-who">
           <span className="rho-postit-dot" aria-hidden="true" />
-          <strong>Stick note</strong>
+          <strong>{uiText("Stick note")}</strong>
         </span>
         <span className="rho-postit-anchor static">{anchorLabel}</span>
         <div className="rho-postit-tools">
-          <button type="button" className="rho-postit-tool" title="Discard (Esc)" aria-label="Cancel" onClick={onCancel}>
+          <button type="button" className="rho-postit-tool" title={uiText("Discard (Esc)")} aria-label={uiText("Cancel")} onClick={onCancel}>
             <Icon name="close" size={12} />
           </button>
         </div>
@@ -882,7 +883,7 @@ export function StickyNoteComposer({
           ref={textareaRef}
           className="rho-postit-composer-input"
           rows={3}
-          placeholder="Write a note… (Enter to stick, Shift+Enter for new line)"
+          placeholder={uiText("Write a note… (Enter to stick, Shift+Enter for new line)")}
           value={text}
           disabled={busy}
           onChange={e => setText(e.target.value)}
@@ -903,21 +904,21 @@ export function StickyNoteComposer({
           }}
         />
       </div>
-      <div className="rho-postit-stances" role="group" aria-label="Note intent stance">
+      <div className="rho-postit-stances" role="group" aria-label={uiText("Note intent stance")}>
         {EPISTEMIC_STANCES.map(st => {
           const isExplicit = explicitStance === st;
           const isSuggested = explicitStance === undefined && suggestion?.stance === st;
           const labelMap: Record<EpistemicStance, string> = {
-            revise: 'Revise',
-            audit: 'Audit',
-            protect: 'Protect',
-            compare: 'Compare',
+            revise: uiText("Revise"),
+            audit: uiText("Audit"),
+            protect: uiText("Protect"),
+            compare: uiText("Compare"),
           };
           const titleMap: Record<EpistemicStance, string> = {
-            revise: 'Confirm revision and propagate downstream (Δ)',
-            audit: 'Verify / audit prerequisites first; defer cleanly if missing',
-            protect: 'Keep this branch / baseline untouched (K-set)',
-            compare: 'Compare versions or explain discrepancy without overwriting',
+            revise: uiText("Confirm revision and propagate downstream (Δ)"),
+            audit: uiText("Verify / audit prerequisites first; defer cleanly if missing"),
+            protect: uiText("Keep this branch / baseline untouched (K-set)"),
+            compare: uiText("Compare versions or explain discrepancy without overwriting"),
           };
           return (
             <button
@@ -925,7 +926,7 @@ export function StickyNoteComposer({
               type="button"
               className={'rho-postit-stance-chip' + (isExplicit ? ' active' : isSuggested ? ' suggested' : '')}
               aria-pressed={isExplicit || isSuggested}
-              title={isSuggested && suggestion ? `Suggested (${suggestion.reason}) — click to confirm or switch` : titleMap[st]}
+              title={isSuggested && suggestion ? uiText("Suggested ({0}) — click to confirm or switch", suggestion.reason) : titleMap[st]}
               onClick={() => setExplicitStance(curr => (curr === st ? null : st))}
             >
               {labelMap[st]}
@@ -935,13 +936,13 @@ export function StickyNoteComposer({
       </div>
       {error && <p className="rho-postit-err" role="alert">{error}</p>}
       <div className="rho-postit-foot">
-        <span className="rho-postit-micro-hint">Enter to stick · Esc</span>
+        <span className="rho-postit-micro-hint">{uiText("Enter to stick · Esc")}</span>
         <div className="rho-postit-inline-actions">
           <button type="button" className="rho-postit-link accent" disabled={busy || !text.trim()} onClick={() => void submit(true)}>
-            Ask Agent
+            {uiText("Ask Agent")}
           </button>
           <button type="button" className="rho-postit-btn" disabled={busy || !text.trim()} onClick={() => void submit(false)}>
-            {busy ? 'Sticking…' : 'Stick'}
+            {busy ? uiText("Sticking…") : uiText("Stick")}
           </button>
         </div>
       </div>
@@ -1093,7 +1094,7 @@ export function ViewNotesHeaderPill({
         data-sticky-pin="true"
         className={'rho-view-notes-btn' + (openCount > 0 ? ' has-open' : '') + (open ? ' open' : '')}
         aria-expanded={open}
-        title="Sticky notes on this view"
+        title={uiText("Sticky notes on this view")}
         onClick={() => setOpen(v => {
           const next = !v;
           if (next && wrapRef.current) {
@@ -1107,19 +1108,19 @@ export function ViewNotesHeaderPill({
         <span>{openCount || threads.length}</span>
       </button>
       {open && (
-        <div className={'rho-view-notes-pop' + (alignLeft ? ' align-left' : '')} data-sticky-popover="true" role="menu" aria-label="Sticky notes on this view">
+        <div className={'rho-view-notes-pop' + (alignLeft ? ' align-left' : '')} data-sticky-popover="true" role="menu" aria-label={uiText("Sticky notes on this view")}>
           <div className="rho-view-notes-pop-head">
-            <span>{openCount} sticky {openCount === 1 ? 'note' : 'notes'}{threads.length > openCount ? ` · ${threads.length - openCount} resolved` : ''}</span>
+            <span>{openCount} {uiText("sticky")} {openCount === 1 ? uiText("note") : uiText("notes")}{threads.length > openCount ? (" " + uiText("· {0} resolved", threads.length - openCount)) : ''}</span>
             {hasOpenCards && onFoldAll && (
               <button type="button" className="text-button" onClick={() => { onFoldAll(); setOpen(false); }}>
-                Fold all
+                {uiText("Fold all")}
               </button>
             )}
           </div>
           <ul className="rho-view-notes-list">
             {threads.map(({ thread, label, state }) => {
               const first = thread.messages?.[0];
-              const who = first ? collab.agentInfo(first.author) : { name: 'You', markName: 'You', isAgent: false };
+              const who = first ? collab.agentInfo(first.author) : { name: uiText("You"), markName: 'You', isAgent: false };
               const text = String(first?.draft?.text ?? '').replace(/\s+/g, ' ').trim();
               const resolved = thread.status === 'resolved';
               return (
@@ -1137,7 +1138,7 @@ export function ViewNotesHeaderPill({
                       {who.isAgent ? <ProviderMark name={who.markName} size={13} /> : <span className="rho-postit-dot" aria-hidden="true" />}
                       <strong>{label}</strong>
                       {state && state !== 'exact' && <span className="rho-view-notes-tag">{state}</span>}
-                      {resolved && <span className="rho-view-notes-tag">resolved</span>}
+                      {resolved && <span className="rho-view-notes-tag">{uiText("resolved")}</span>}
                     </span>
                     <span className="rho-view-notes-item-text">{text}</span>
                   </button>

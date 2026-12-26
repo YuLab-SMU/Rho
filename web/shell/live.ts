@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/messages.js';
 import { refreshKey, operationEvents } from '../../src/browser.js';
 import { useEffect, useRef, useState } from 'react';
 import type { BrowserClient, CompositionSummary, TaskMapResponse, WorkspaceSnapshot } from '../../src/browser.js';
@@ -22,7 +23,7 @@ export function useLive(snapshot: WorkspaceSnapshot, composition: CompositionSum
   useEffect(() => {
     if (!mapAllowed) return;
     let current = true;
-    client.call('task.map.read', { projectId: snapshot.project.id }).then(m => { if (current) { setMap(m); setMapProblem(''); } }, (e: any) => { if (current) setMapProblem("The Agent's declared items could not be read. " + (e?.message ?? '')); });
+    client.call('task.map.read', { projectId: snapshot.project.id }).then(m => { if (current) { setMap(m); setMapProblem(''); } }, (e: any) => { if (current) setMapProblem((uiText("The Agent's declared items could not be read.") + " ") + (e?.message ?? '')); });
     return () => { current = false; };
   }, [client, snapshot.project.id, refreshKey(snapshot, 'task.map.changed'), mapAllowed]);
   const key = ['rho-expression/1', snapshot.project.id, composition.compositionId, principal].join(':');
@@ -34,9 +35,9 @@ export function useLive(snapshot: WorkspaceSnapshot, composition: CompositionSum
     if (!state.current || !sessionStorage.getItem('rho.browser.session.v1')) return;
     try {
       const json = JSON.stringify(state.current);
-      if (new TextEncoder().encode(json).length > liveLimits.maxCheckpointBytes) throw new Error('The 1 MiB return checkpoint limit was reached. Current views are retained in this tab; reload cannot restore the latest attention state.');
+      if (new TextEncoder().encode(json).length > liveLimits.maxCheckpointBytes) throw new Error(uiText("The 1 MiB return checkpoint limit was reached. Current views are retained in this tab; reload cannot restore the latest attention state."));
       sessionStorage.setItem(key, json);
-    } catch (e: any) { setCheckpointProblem(e.message ?? 'The return checkpoint could not be stored.'); }
+    } catch (e: any) { setCheckpointProblem(e.message ?? uiText("The return checkpoint could not be stored.")); }
   };
   useEffect(() => {
     if (!runs) return;
@@ -84,10 +85,10 @@ export function useLive(snapshot: WorkspaceSnapshot, composition: CompositionSum
     const recorded = snapshot.compositions.flatMap(c => c.views).find(v => Object.values(v.bindings).some(b => 'id' in b && b.id === ref.id && b.version === ref.version));
     const owner = snapshot.catalog.components.find(c => c.id === (resource?.kind === 'table' ? 'rho.table' : 'rho.media'));
     const binding = owner && Object.keys(owner.bindings)[0];
-    if (!resource || !recorded && (!owner || !binding)) { setCheckpointProblem('The linked result has no available resource viewer. Its exact reference is retained in the reply.'); return; }
+    if (!resource || !recorded && (!owner || !binding)) { setCheckpointProblem(uiText("The linked result has no available resource viewer. Its exact reference is retained in the reply.")); return; }
     const id = 'result:' + ref.id.slice(0, 32) + ':' + ref.version.slice(0, 32);
     if (!state.current.layout.views.some(v => v.id === id)) {
-      if (state.current.layout.views.length >= liveLimits.maxViews) { setCheckpointProblem('The 64-view limit was reached. The reply and linked result are retained.'); return; }
+      if (state.current.layout.views.length >= liveLimits.maxViews) { setCheckpointProblem(uiText("The 64-view limit was reached. The reply and linked result are retained.")); return; }
       const view = recorded ? { ...recorded, id } : { id, component: owner!.id, version: owner!.version, props: { title: resource.path.split('/').at(-1) }, bindings: { [binding!]: ref } };
       state.current.layout = { ...state.current.layout, views: [...state.current.layout.views, view] };
     }

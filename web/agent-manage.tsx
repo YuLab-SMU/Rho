@@ -1,3 +1,4 @@
+import { uiLocale, uiText } from './i18n/messages.js';
 import { storeAgentTab, storedAgentTab, type AgentTab } from './agent-tab.js';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
@@ -23,7 +24,7 @@ type Tab = AgentTab;
 
 type AgentKey = 'claude-code' | 'codex' | 'other';
 const agentKeys: AgentKey[] = ['claude-code', 'codex', 'other'];
-const agentNames: Record<AgentKey, string> = { 'claude-code': 'Claude Code', codex: 'Codex', other: 'Other Agents' };
+const agentNames: Record<AgentKey, string> = { 'claude-code': 'Claude Code', codex: 'Codex', get other() { return uiText("Other Agents"); } };
 const backendOf = (summary: Pick<Summary, 'backend' | 'client'>): Backend | null => isBackend(summary.backend) ? summary.backend : summary.client === 'codex' ? 'codex-acp' : summary.client === 'acp' ? 'acp' : summary.backend === 'claude-cli' ? null : 'claude-acp';
 // An ACP Agent is named as it named itself; its mark is its maker's when Rho has one, else its initial.
 const agentOf = (s: { client: string; backend?: string; adapter?: { name: string } | null; origin?: { producer: string; where: string; mode?: 'native' | 'context-fork' } | null }) => conversationAgentName(s);
@@ -36,16 +37,16 @@ export function money(amount: number, currency = 'USD') {
 function ago(iso: string) {
   const ms = Date.now() - Date.parse(iso);
   if (!(ms >= 0)) return day(iso);
-  if (ms < 60000) return 'just now';
-  if (ms < 3600000) return Math.round(ms / 60000) + ' min ago';
-  if (ms < 6 * 3600000) return Math.round(ms / 3600000) + ' h ago';
+  if (ms < 60000) return uiText("just now");
+  if (ms < 3600000) return Math.round(ms / 60000) + (" " + uiText("min ago"));
+  if (ms < 6 * 3600000) return Math.round(ms / 3600000) + (" " + uiText("h ago"));
   return day(iso);
 }
 function dayGroup(iso: string) {
   const at = new Date(iso), today = new Date(), yesterday = new Date(); yesterday.setDate(today.getDate() - 1);
-  return at.toDateString() === today.toDateString() ? 'Today' : at.toDateString() === yesterday.toDateString() ? 'Yesterday' : at.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return at.toDateString() === today.toDateString() ? uiText("Today") : at.toDateString() === yesterday.toDateString() ? uiText("Yesterday") : at.toLocaleDateString(uiLocale(), { weekday: 'short', month: 'short', day: 'numeric' });
 }
-const stateNames: Record<string, string> = { running: 'Working', failed: 'Failed', stopped: 'Stopped', unknown: 'Outcome unknown', idle: 'Not started' };
+const stateNames: Record<string, string> = { get running() { return uiText("Working"); }, get failed() { return uiText("Failed"); }, get stopped() { return uiText("Stopped"); }, get unknown() { return uiText("Outcome unknown"); }, get idle() { return uiText("Not started"); } };
 const cost = (summary: Pick<Summary, 'usage' | 'costUsd'>) => summary.usage?.cost ? money(summary.usage.cost.amount, summary.usage.cost.currency) : typeof summary.costUsd === 'number' ? money(summary.costUsd) : null;
 
 // What a row says about the model and effort, in the Agent's own names when it offered them.
@@ -71,13 +72,13 @@ export function AgentPage({ client, snapshot, notesTitles, exists, onContinue, o
   const external = useExternalConversations(client, snapshot.project.id);
   const count = (snapshot.conversations?.length ?? 0) + external.sessions.filter(s => !s.conversationId).length;
   return <div className="agent-page">
-    <div className="agent-tabs" role="tablist" aria-label="Agent page">
+    <div className="agent-tabs" role="tablist" aria-label={uiText("Agent page")}>
       <button role="tab" aria-selected={tab === 'conversations'} onClick={() => choose('conversations')}>
-        Conversations{count > 0 && <span className="tab-count"><RollingNumber value={count} /></span>}
+        {uiText("Conversations")}{count > 0 && <span className="tab-count"><RollingNumber value={count} /></span>}
         {tab === 'conversations' && <motion.span layoutId="rho-agent-tab-bar" className="agent-tab-indicator" transition={springs.pill} aria-hidden="true" />}
       </button>
       <button role="tab" aria-selected={tab === 'agents'} onClick={() => choose('agents')}>
-        Agents
+        {uiText("Agents")}
         {tab === 'agents' && <motion.span layoutId="rho-agent-tab-bar" className="agent-tab-indicator" transition={springs.pill} aria-hidden="true" />}
       </button>
     </div>
@@ -119,36 +120,36 @@ function Conversations({ client, snapshot, notesTitles, settings, exists, onCont
     try {
       await client.call(method, { projectId, conversationId: summary.conversationId });
       const title = '“' + (summary.agentTitle || summary.title) + '”';
-      if (method === 'conversation.trash') { setNotice({ text: 'Moved ' + title + ' to the trash.', undo: () => void act('conversation.restore', summary) }); if (open === summary.conversationId) setOpen(null); }
-      else if (method === 'conversation.restore') setNotice({ text: 'Restored ' + title + '.' });
-      else setNotice({ text: 'Deleted ' + title + '.' });
+      if (method === 'conversation.trash') { setNotice({ text: (uiText("Moved") + " ") + title + (" " + uiText("to the trash.")), undo: () => void act('conversation.restore', summary) }); if (open === summary.conversationId) setOpen(null); }
+      else if (method === 'conversation.restore') setNotice({ text: (uiText("Restored") + " ") + title + '.' });
+      else setNotice({ text: (uiText("Deleted") + " ") + title + '.' });
       const next = await client.call('conversation.list', { projectId, trashed: true });
       setTrash(next.conversations);
-    } catch (error) { setProblem(error instanceof Error ? error.message : 'That did not work.'); }
+    } catch (error) { setProblem(error instanceof Error ? error.message : uiText("That did not work.")); }
   }
-  if (!all.length && !external.problem && !external.omitted && !trash?.length) return <div className="empty-state agent-empty"><span className="empty-symbol"><Icon name="spark" size={26} stroke={1.5} /></span><h2>No conversations yet</h2>
-    <p>Ask the Agent to explore or change this project. What it reads, changes and runs is kept here.</p><button className="primary" onClick={onNew}><Icon name="prompt" size={16} />New conversation</button></div>;
-  return <section className="conversations" aria-label="Conversations">
+  if (!all.length && !external.problem && !external.omitted && !trash?.length) return <div className="empty-state agent-empty"><span className="empty-symbol"><Icon name="spark" size={26} stroke={1.5} /></span><h2>{uiText("No conversations yet")}</h2>
+    <p>{uiText("Ask the Agent to explore or change this project. What it reads, changes and runs is kept here.")}</p><button className="primary" onClick={onNew}><Icon name="prompt" size={16} />{uiText("New conversation")}</button></div>;
+  return <section className="conversations" aria-label={uiText("Conversations")}>
     <div className="conv-toolbar">
-      <label className="conv-search"><Icon name="search" size={15} /><input type="search" placeholder="Search conversations" aria-label="Search conversations" value={query} onChange={event => setQuery(event.target.value)} /></label>
+      <label className="conv-search"><Icon name="search" size={15} /><input type="search" placeholder={uiText("Search conversations")} aria-label={uiText("Search conversations")} value={query} onChange={event => setQuery(event.target.value)} /></label>
       {Object.values(counts).filter(n => n > 0).length > 1 && <div className="agent-choice conv-filter" role="radiogroup" aria-label="Agent">
         {(['all', ...agentKeys] as const).filter(which => which === 'all' || counts[which] > 0).map(which => <button key={which} role="radio" aria-checked={agent === which} className={agent === which ? 'selected' : ''} onClick={() => setAgent(which)}>
           {agent === which && <motion.span layoutId="rho-conv-filter-pill" className="agent-choice-pill" transition={springs.pill} aria-hidden="true" />}
-          {which !== 'all' && <BrandMark brand={which === 'other' ? 'deepseek-harness' : which} size={14} />}{which === 'all' ? 'All' : agentNames[which]}<span className="tab-count"><RollingNumber value={which === 'all' ? all.length : counts[which]} /></span></button>)}
+          {which !== 'all' && <BrandMark brand={which === 'other' ? 'deepseek-harness' : which} size={14} />}{which === 'all' ? uiText("All") : agentNames[which]}<span className="tab-count"><RollingNumber value={which === 'all' ? all.length : counts[which]} /></span></button>)}
       </div>}
-      <button className={'conv-trash-toggle' + (showTrash ? ' selected' : '')} aria-pressed={showTrash} onClick={() => setShowTrash(v => !v)}><Icon name="trash" size={15} />Trash{trash && trash.length > 0 && <span className="tab-count"><RollingNumber value={trash.length} /></span>}</button>
+      <button className={'conv-trash-toggle' + (showTrash ? ' selected' : '')} aria-pressed={showTrash} onClick={() => setShowTrash(v => !v)}><Icon name="trash" size={15} />{uiText("Trash")}{trash && trash.length > 0 && <span className="tab-count"><RollingNumber value={trash.length} /></span>}</button>
     </div>
-    {notice && <p className="conv-notice" role="status">{notice.text}{notice.undo && <button className="text-button" onClick={() => { notice.undo!(); setNotice(null); }}>Undo</button>}</p>}
+    {notice && <p className="conv-notice" role="status">{notice.text}{notice.undo && <button className="text-button" onClick={() => { notice.undo!(); setNotice(null); }}>{uiText("Undo")}</button>}</p>}
     {problem && <p className="inline-error" role="alert">{problem}</p>}
-    {external.problem && <p className="inline-error" role="alert">The sessions your Agents keep for this folder could not be read: {external.problem} Retrying.</p>}
-    {external.omitted > 0 && <p className="conv-notice" role="status">{external.omitted} more {external.omitted === 1 ? 'session' : 'sessions'} in this folder {external.omitted === 1 ? 'is' : 'are'} not listed.</p>}
+    {external.problem && <p className="inline-error" role="alert">{uiText("The sessions your Agents keep for this folder could not be read:")} {external.problem} {uiText("Retrying.")}</p>}
+    {external.omitted > 0 && <p className="conv-notice" role="status">{external.omitted} {uiText("more")} {external.omitted === 1 ? uiText("session") : uiText("sessions")} {uiText("in this folder")} {external.omitted === 1 ? uiText("is") : uiText("are")} {uiText("not listed.")}</p>}
     {showTrash ? <TrashList trash={trash} settings={settings} onRestore={summary => void act('conversation.restore', summary)} onDelete={summary => void act('conversation.delete', summary)} />
       : groups.length ? groups.map(group => <div key={group.label} className="conv-day">
         <h3 className="conv-day-label">{group.label}</h3>
         <ul className="conv-rows"><AnimatePresence mode="popLayout" initial={false}>{group.rows.map((summary, idx) => 'producer' in summary ? <SessionRow key={summary.id} summary={summary} onOpen={() => onContinue(summary.id)} /> : <ConversationRow key={summary.conversationId} index={idx} client={client} snapshot={snapshot} summary={summary} noteTitle={notesTitles?.get(summary.conversationId)} settings={settings} expanded={open === summary.conversationId}
           onToggle={() => setOpen(id => id === summary.conversationId ? null : summary.conversationId)} exists={exists} onContinue={onContinue} onPath={onPath} onTrash={() => void act('conversation.trash', summary)} onProblem={setProblem} />)}</AnimatePresence></ul>
       </div>)
-      : problem || external.problem ? null : <div className="empty-state compact"><p>{all.length ? 'No conversation matches “' + query.trim() + '”.' : 'Every conversation is in the trash.'}</p>{query && <button onClick={() => setQuery('')}>Clear search</button>}</div>}
+      : problem || external.problem ? null : <div className="empty-state compact"><p>{all.length ? uiText("No conversation matches “") + query.trim() + '”.' : uiText("Every conversation is in the trash.")}</p>{query && <button onClick={() => setQuery('')}>{uiText("Clear search")}</button>}</div>}
   </section>;
 }
 
@@ -156,7 +157,7 @@ function Usage({ summary }: { summary: Summary | Listed }) {
   const usage = summary.usage, spent = cost(summary);
   if (!usage && !spent) return null;
   const share = usage && usage.size > 0 ? Math.min(1, usage.used / usage.size) : null;
-  return <div className="conv-usage" title={usage ? `${usage.used.toLocaleString()} of ${usage.size.toLocaleString()} tokens of context in use` : undefined}>
+  return <div className="conv-usage" title={usage ? uiText("{0} of {1} tokens of context in use", usage.used.toLocaleString(), usage.size.toLocaleString()) : undefined}>
     {usage && <span className="conv-context">{tokens(usage.used)}<small> / {tokens(usage.size)}</small>{share !== null && <span className="conv-meter" aria-hidden="true"><span style={{ width: Math.max(2, share * 100) + '%' }} /></span>}</span>}
     {spent && <span className="conv-cost">{spent}</span>}
   </div>;
@@ -167,11 +168,11 @@ function ConversationRow({ index, client, snapshot, summary, noteTitle, settings
   exists: (path: string) => boolean; onContinue: (id: string) => void; onPath: (path: string) => void; onTrash: () => void; onProblem: (text: string) => void;
 }) {
   const named = names(summary, settings), running = summary.state === 'running', title = noteTitle || summary.agentTitle || summary.title;
-  const meta = [ago(summary.lastAt), named.model, named.effort && named.effort + ' effort', summary.turns + (summary.turns === 1 ? ' message' : ' messages'), summary.origin && (summary.origin.copyOf ? 'Copy of a session from ' : 'Started in ') + summary.origin.where].filter(Boolean);
+  const meta = [ago(summary.lastAt), named.model, named.effort && named.effort + ' effort', summary.turns + (summary.turns === 1 ? ' message' : ' messages'), summary.origin && (summary.origin.copyOf ? (uiText("Copy of a session from") + " ") : (uiText("Started in") + " ")) + summary.origin.where].filter(Boolean);
   const [exporting, setExporting] = useState(false);
   async function exportIt() {
     setExporting(true);
-    try { await exportMarkdown(client, snapshot, summary, named.modelFull); } catch (error) { onProblem(error instanceof Error ? error.message : 'The conversation could not be exported.'); } finally { setExporting(false); }
+    try { await exportMarkdown(client, snapshot, summary, named.modelFull); } catch (error) { onProblem(error instanceof Error ? error.message : uiText("The conversation could not be exported.")); } finally { setExporting(false); }
   }
   const originFrom = summary.origin?.producer && workAgent(summary.origin.producer) !== agentOf(summary) ? workAgent(summary.origin.producer) : null;
   return <motion.li layout="position" custom={index} variants={listRowVariants} initial="initial" animate="animate" exit="exit" transition={{ layout: springs.snappy }} className={'conv-row' + (expanded ? ' open' : '') + (running ? ' running' : '')}>
@@ -181,72 +182,72 @@ function ConversationRow({ index, client, snapshot, summary, noteTitle, settings
         <span className="conv-text">
           <span className="conv-title">{title}</span>
           <span className="conv-meta">{meta.map((part, i) => <span key={i} title={i === 1 ? named.modelFull : undefined}>{part}</span>)}
-            {originFrom && <span className="conv-origin-tag" title={`Continued copy in ${agentOf(summary)} from ${originFrom}`}>From {originFrom}</span>}
-            {(stateNames[summary.state] || summary.turnLimit) && <span className={'conv-state ' + summary.state}>{running && <span className="pulse-dot" aria-hidden="true" />}{summary.turnLimit ? 'Turn limit reached' : summary.waitingPermission ? 'Needs your choice' : stateNames[summary.state]}</span>}</span>
+            {originFrom && <span className="conv-origin-tag" title={uiText("Continued copy in {0} from {1}", agentOf(summary), originFrom)}>{uiText("From")} {originFrom}</span>}
+            {(stateNames[summary.state] || summary.turnLimit) && <span className={'conv-state ' + summary.state}>{running && <span className="pulse-dot" aria-hidden="true" />}{summary.turnLimit ? uiText("Turn limit reached") : summary.waitingPermission ? uiText("Needs your choice") : stateNames[summary.state]}</span>}</span>
         </span>
       </button>
       <Usage summary={summary} />
       <div className="conv-actions">
-        <button className="conv-continue" onClick={() => onContinue(summary.conversationId)}>{running ? 'Follow' : 'Open'}</button>
+        <button className="conv-continue" onClick={() => onContinue(summary.conversationId)}>{running ? uiText("Follow") : uiText("Open")}</button>
         <span className={'conv-actions-reveal' + (expanded || exporting ? ' pinned' : '')}>
-          <ActionButton className="icon-button" aria-label={'Export ' + title + ' as Markdown'} title="Export as Markdown" loading={exporting} loadingLabel="Exporting…" onClick={() => void exportIt()}><Icon name="download" size={16} /></ActionButton>
-          <button className="icon-button" aria-label={'Move ' + title + ' to the trash'} title={running ? 'Stop the Agent before moving this to the trash' : 'Move to the trash'} disabled={running} onClick={onTrash}><Icon name="trash" size={16} /></button>
+          <ActionButton className="icon-button" aria-label={(uiText("Export") + " ") + title + (" " + uiText("as Markdown"))} title={uiText("Export as Markdown")} loading={exporting} loadingLabel={uiText("Exporting…")} onClick={() => void exportIt()}><Icon name="download" size={16} /></ActionButton>
+          <button className="icon-button" aria-label={(uiText("Move") + " ") + title + (" " + uiText("to the trash"))} title={running ? uiText("Stop the Agent before moving this to the trash") : uiText("Move to the trash")} disabled={running} onClick={onTrash}><Icon name="trash" size={16} /></button>
         </span>
-        <button className="icon-button conv-chevron" aria-label={(expanded ? 'Hide' : 'Show') + ' details of ' + title} aria-expanded={expanded} onClick={onToggle}><Icon name="chevron" size={15} /></button>
+        <button className="icon-button conv-chevron" aria-label={(expanded ? uiText("Hide") : uiText("Show")) + (" " + uiText("details of") + " ") + title} aria-expanded={expanded} onClick={onToggle}><Icon name="chevron" size={15} /></button>
       </div>
     </div>
     {expanded && <div className="conv-details">
       <Facts summary={summary} modelFull={named.modelFull} settings={settings} />
-      <div className="conv-work"><h4>What it did</h4><ConversationTurns client={client} snapshot={snapshot} summary={summary} exists={exists} onContinue={onContinue} onPath={onPath} /></div>
+      <div className="conv-work"><h4>{uiText("What it did")}</h4><ConversationTurns client={client} snapshot={snapshot} summary={summary} exists={exists} onContinue={onContinue} onPath={onPath} /></div>
     </div>}
   </motion.li>;
 }
 
 function Copyable({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
-  return <span className="conv-copy"><code>{text}</code><button className="icon-button" aria-label={'Copy ' + label} title={copied ? 'Copied' : 'Copy'} onClick={() => navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {})}><Icon name={copied ? 'check' : 'copy'} size={14} /></button></span>;
+  return <span className="conv-copy"><code>{text}</code><button className="icon-button" aria-label={(uiText("Copy") + " ") + label} title={copied ? uiText("Copied") : uiText("Copy")} onClick={() => navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }, () => {})}><Icon name={copied ? 'check' : 'copy'} size={14} /></button></span>;
 }
 // The record's facts, in the order a person asks about them.
 function Facts({ summary, modelFull, settings }: { summary: Summary | Listed; modelFull: string; settings: AgentSettingsState }) {
   const backend = backendOf(summary), options = backend ? settings.offered(backend)?.options ?? [] : [];
   // The person's choices besides the model, which has its own line.
-  const chosen = Object.entries(summary.config ?? {}).map(([id, value]) => { const option = options.find(o => o.id === id); return option && option.category !== 'model' ? (option.category === 'thought_level' ? 'Effort' : option.name) + ' ' + valueName(option, value) : null; }).filter(Boolean);
+  const chosen = Object.entries(summary.config ?? {}).map(([id, value]) => { const option = options.find(o => o.id === id); return option && option.category !== 'model' ? (option.category === 'thought_level' ? uiText("Effort") : option.name) + ' ' + valueName(option, value) : null; }).filter(Boolean);
   const usage = summary.usage, spent = cost(summary);
   const first = new Date(summary.createdAt), last = new Date(summary.lastAt);
-  const span = day(summary.createdAt) + (Math.abs(last.getTime() - first.getTime()) > 60000 ? ' – ' + (first.toDateString() === last.toDateString() ? last.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : day(summary.lastAt)) : '');
+  const span = day(summary.createdAt) + (Math.abs(last.getTime() - first.getTime()) > 60000 ? ' – ' + (first.toDateString() === last.toDateString() ? last.toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : day(summary.lastAt)) : '');
   return <dl className="conv-facts">
-    {summary.agentTitle && summary.agentTitle !== summary.title && <><dt>Asked</dt><dd>{summary.title}</dd></>}
-    <dt>Time</dt><dd>{span}</dd>
+    {summary.agentTitle && summary.agentTitle !== summary.title && <><dt>{uiText("Asked")}</dt><dd>{summary.title}</dd></>}
+    <dt>{uiText("Time")}</dt><dd>{span}</dd>
     <dt>Agent</dt><dd>{agentOf(summary)}{summary.adapter && summary.adapter.name !== agentOf(summary) ? ' · ' + summary.adapter.name.split('/').at(-1) : ''}{summary.adapter?.version ? ' ' + summary.adapter.version : ''}</dd>
-    {summary.origin && <><dt>Origin</dt><dd>{summary.origin.mode === 'context-fork' ? `Continued copy from ${workAgent(summary.origin.producer)} (${summary.origin.where})` : `Continued from ${workAgent(summary.origin.producer)} (${summary.origin.where})`}</dd></>}
-    {summary.model && <><dt>Model</dt><dd>{modelFull !== summary.model ? <>{modelFull} <code className="conv-value">{summary.model}</code></> : <code className="conv-value">{summary.model}</code>}</dd></>}
-    {chosen.length > 0 && <><dt>Settings</dt><dd>{chosen.join(' · ')}</dd></>}
-    {usage && <><dt>Context</dt><dd>{tokens(usage.used)} of {tokens(usage.size)} tokens · {Math.round(usage.used / Math.max(1, usage.size) * 100)}%</dd></>}
-    {spent && <><dt>Cost</dt><dd>{spent}, as {agentOf(summary)} reported it</dd></>}
-    {summary.sessionId && <><dt>Session</dt><dd><Copyable text={summary.sessionId} label="session identity" /></dd></>}
-    {summary.sessionId && (summary.client === 'claude-code' || summary.client === 'codex') && <><dt>In a terminal</dt><dd><Copyable text={(summary.client === 'codex' ? 'codex resume ' : 'claude --resume ') + summary.sessionId} label="command that continues this session in a terminal" /></dd></>}
-    <dt>Record</dt><dd><Copyable text={'.rho/rho/conversations/' + summary.conversationId + '.json'} label="record path" /></dd>
+    {summary.origin && <><dt>{uiText("Origin")}</dt><dd>{summary.origin.mode === 'context-fork' ? uiText("Continued copy from {0} ({1})", workAgent(summary.origin.producer), summary.origin.where) : uiText("Continued from {0} ({1})", workAgent(summary.origin.producer), summary.origin.where)}</dd></>}
+    {summary.model && <><dt>{uiText("Model")}</dt><dd>{modelFull !== summary.model ? <>{modelFull} <code className="conv-value">{summary.model}</code></> : <code className="conv-value">{summary.model}</code>}</dd></>}
+    {chosen.length > 0 && <><dt>{uiText("Settings")}</dt><dd>{chosen.join(' · ')}</dd></>}
+    {usage && <><dt>{uiText("Context")}</dt><dd>{tokens(usage.used)} {uiText("of")} {tokens(usage.size)} {uiText("tokens ·")} {Math.round(usage.used / Math.max(1, usage.size) * 100)}%</dd></>}
+    {spent && <><dt>{uiText("Cost")}</dt><dd>{spent}{uiText(", as")} {agentOf(summary)} {uiText("reported it")}</dd></>}
+    {summary.sessionId && <><dt>{uiText("Session")}</dt><dd><Copyable text={summary.sessionId} label={uiText("session identity")} /></dd></>}
+    {summary.sessionId && (summary.client === 'claude-code' || summary.client === 'codex') && <><dt>{uiText("In a terminal")}</dt><dd><Copyable text={(summary.client === 'codex' ? 'codex resume ' : 'claude --resume ') + summary.sessionId} label={uiText("command that continues this session in a terminal")} /></dd></>}
+    <dt>{uiText("Record")}</dt><dd><Copyable text={'.rho/rho/conversations/' + summary.conversationId + '.json'} label={uiText("record path")} /></dd>
   </dl>;
 }
 
 function TrashList({ trash, settings, onRestore, onDelete }: { trash: Listed[] | null; settings: AgentSettingsState; onRestore: (summary: Listed) => void; onDelete: (summary: Listed) => void }) {
   const [confirm, setConfirm] = useState<string | null>(null);
-  if (!trash) return <p className="muted" role="status">Reading the trash…</p>;
-  if (!trash.length) return <div className="empty-state compact"><p>The trash is empty.</p></div>;
+  if (!trash) return <p className="muted" role="status">{uiText("Reading the trash…")}</p>;
+  if (!trash.length) return <div className="empty-state compact"><p>{uiText("The trash is empty.")}</p></div>;
   return <div className="conv-trash">
-    <p className="conv-trash-note">Conversations here are kept whole and can be restored. Deleting removes Rho's record; the Agent keeps its own copy of the session.</p>
+    <p className="conv-trash-note">{uiText("Conversations here are kept whole and can be restored. Deleting removes Rho's record; the Agent keeps its own copy of the session.")}</p>
     <ul className="conv-rows"><AnimatePresence mode="popLayout" initial={false}>{trash.map((summary, idx) => {
       const named = names(summary, settings), title = summary.agentTitle || summary.title;
       return <motion.li layout="position" custom={idx} variants={listRowVariants} initial="initial" animate="animate" exit="exit" transition={{ layout: springs.snappy }} key={summary.conversationId} className="conv-row trashed">
         <div className="conv-line">
           <div className="conv-toggle static"><AgentMark summary={summary} size={20} /><span className="conv-text"><span className="conv-title">{title}</span>
-            <span className="conv-meta">{['Moved here ' + (summary.trashedAt ? ago(summary.trashedAt) : ''), named.model, summary.turns + (summary.turns === 1 ? ' message' : ' messages')].filter(Boolean).map((part, i) => <span key={i}>{part}</span>)}</span></span></div>
+            <span className="conv-meta">{[(uiText("Moved here") + " ") + (summary.trashedAt ? ago(summary.trashedAt) : ''), named.model, summary.turns + (summary.turns === 1 ? (" " + uiText("message")) : (" " + uiText("messages")))].filter(Boolean).map((part, i) => <span key={i}>{part}</span>)}</span></span></div>
           <Usage summary={summary} />
           <div className="conv-actions">
-            {confirm === summary.conversationId ? <span className="conv-confirm" role="group" aria-label={'Delete ' + title}>
-              <span>Delete for good?</span><HoldButton className="danger" durationMs={680} holdHint="Hold to delete…" onConfirm={() => { setConfirm(null); onDelete(summary); }}>Hold to delete</HoldButton><button onClick={() => setConfirm(null)}>Cancel</button></span>
-              : <><button onClick={() => onRestore(summary)}><Icon name="restore" size={15} />Restore</button>
-                <button className="icon-button" aria-label={'Delete ' + title} title="Delete" onClick={() => setConfirm(summary.conversationId)}><Icon name="close" size={15} /></button></>}
+            {confirm === summary.conversationId ? <span className="conv-confirm" role="group" aria-label={(uiText("Delete") + " ") + title}>
+              <span>{uiText("Delete for good?")}</span><HoldButton className="danger" durationMs={680} holdHint={uiText("Hold to delete…")} onConfirm={() => { setConfirm(null); onDelete(summary); }}>{uiText("Hold to delete")}</HoldButton><button onClick={() => setConfirm(null)}>{uiText("Cancel")}</button></span>
+              : <><button onClick={() => onRestore(summary)}><Icon name="restore" size={15} />{uiText("Restore")}</button>
+                <button className="icon-button" aria-label={(uiText("Delete") + " ") + title} title={uiText("Delete")} onClick={() => setConfirm(summary.conversationId)}><Icon name="close" size={15} /></button></>}
           </div>
         </div>
       </motion.li>;
@@ -260,16 +261,16 @@ async function exportMarkdown(client: BrowserClient, snapshot: WorkspaceSnapshot
   const read = await client.call('conversation.read', { projectId: snapshot.project.id, conversationId: summary.conversationId, limit: 200 });
   const agent = agentOf(summary), root = snapshot.project.root.replace(/\/+$/, '') + '/';
   const local = (text: string) => text.split(root).join('');
-  const stamp = (iso: string) => new Date(iso).toLocaleString('en-US', { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const stamp = (iso: string) => new Date(iso).toLocaleString(uiLocale(), { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const out = ['# ' + (summary.agentTitle || summary.title), '', [agent, model, read.turns.length + (read.turns.length === 1 ? ' message' : ' messages'), stamp(summary.createdAt)].filter(Boolean).join(' · '), ''];
-  if (read.first > 0) out.push(`_${read.first} earlier ${read.first === 1 ? 'message is' : 'messages are'} not included._`, '');
+  if (read.first > 0) out.push(`_${read.first} earlier ${read.first === 1 ? uiText("message is") : uiText("messages are")} not included._`, '');
   for (const turn of read.turns) {
     out.push('## You · ' + stamp(turn.sentAt), '', turn.text.trim(), '', '## ' + agent + (turn.endedAt ? ' · ' + stamp(turn.endedAt) : ''), '');
     let listing = false;
     for (const step of turn.steps) {
       if (step.kind === 'tool') {
         const detail = step.detail ? ' `' + local(step.detail).replace(/`/g, "'").replace(/\s+/g, ' ').slice(0, 300) + '`' : '';
-        out.push('- ' + (step.title ? local(step.title) : step.tool ?? 'Step') + (step.title && step.detail && local(step.title).includes(local(step.detail).slice(0, 40)) ? '' : detail) + (step.outcome && step.outcome !== 'returned' ? ' _(' + (step.outcome === 'rejected' ? 'refused' : step.outcome) + ')_' : ''));
+        out.push('- ' + (step.title ? local(step.title) : step.tool ?? uiText("Step")) + (step.title && step.detail && local(step.title).includes(local(step.detail).slice(0, 40)) ? '' : detail) + (step.outcome && step.outcome !== 'returned' ? ' _(' + (step.outcome === 'rejected' ? 'refused' : step.outcome) + ')_' : ''));
         listing = true; continue;
       }
       if (listing) { out.push(''); listing = false; }
@@ -277,7 +278,7 @@ async function exportMarkdown(client: BrowserClient, snapshot: WorkspaceSnapshot
       if (step.kind === 'error' && step.text) out.push('> ' + step.text.trim(), '');
     }
     if (listing) out.push('');
-    if (turn.state !== 'completed') out.push('_' + (turn.state === 'running' ? 'Still answering when exported.' : (stateNames[turn.state] ?? turn.state) + '.') + (turn.problem ? ' ' + turn.problem : '') + '_', '');
+    if (turn.state !== 'completed') out.push('_' + (turn.state === 'running' ? uiText("Still answering when exported.") : (stateNames[turn.state] ?? turn.state) + '.') + (turn.problem ? ' ' + turn.problem : '') + '_', '');
   }
   const name = (summary.agentTitle || summary.title).replace(/[\\/:*?"<>|\s]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'conversation';
   const url = URL.createObjectURL(new Blob([out.join('\n')], { type: 'text/markdown;charset=utf-8' }));
@@ -298,8 +299,8 @@ function AgentsTab({ state, client, snapshot, onOpened }: { state: AgentSettings
   return <div className="agents-tab">
     <section className="agents-section" aria-labelledby="agents-here">
       <header className="agents-section-head">
-        <h2 id="agents-here">Agents for this project</h2>
-        <p>Rho starts the Agents you can choose here for new conversations, each with its own sign-in and settings, and you talk to them in Rho's Agent panel. An Agent working in its own window, such as a terminal, an editor or its app, is listed once it connects itself to this project: it uses the project from that window, and you talk to it there. Use in Rho adds it, so Rho can start it too. Their sessions in this folder are under Conversations.</p>
+        <h2 id="agents-here">{uiText("Agents for this project")}</h2>
+        <p>{uiText("Rho starts the Agents you can choose here for new conversations, each with its own sign-in and settings, and you talk to them in Rho's Agent panel. An Agent working in its own window, such as a terminal, an editor or its app, is listed once it connects itself to this project: it uses the project from that window, and you talk to it there. Use in Rho adds it, so Rho can start it too. Their sessions in this folder are under Conversations.")}</p>
       </header>
       <AgentsPanel state={state} snapshot={snapshot} />
     </section>
@@ -314,7 +315,7 @@ type Window = NonNullable<WorkspaceSnapshot['agents']>[number];
 const ownClient = (window: Window) => window.client && !/^mcp$/i.test(window.client.name) ? window.client : null;
 const windowName = (window: Window) => {
   const client = ownClient(window)?.name;
-  return client && brandOf(client) ? client : window.label ?? client ?? 'Agent session';
+  return client && brandOf(client) ? client : window.label ?? client ?? uiText("Agent session");
 };
 const keyOfName = (name: string) => brandOf(name) ?? 'name:' + name.toLowerCase();
 // The windows of each Agent, by Agent: those Rho starts, and the others, which connected from
@@ -330,10 +331,10 @@ function windowsByAgent(state: AgentSettingsState, snapshot?: WorkspaceSnapshot)
 
 export function AgentsPanel({ state, snapshot }: { state: AgentSettingsState; snapshot?: WorkspaceSnapshot }) {
   const [open, setOpen] = useState<Backend | null>(null);
-  if (!state.settings) return <p className="muted" role={state.problem ? 'alert' : 'status'}>{state.problem || 'Reading…'}</p>;
+  if (!state.settings) return <p className="muted" role={state.problem ? 'alert' : 'status'}>{state.problem || uiText("Reading…")}</p>;
   const shown = state.list, { keyOf, windows, others } = windowsByAgent(state, snapshot);
   return <>
-    <ul className="agent-rows" role="radiogroup" aria-label="Agent for new conversations">
+    <ul className="agent-rows" role="radiogroup" aria-label={uiText("Agent for new conversations")}>
       {shown.map(which => <AgentRow key={which} which={which} state={state} snapshot={snapshot} windows={windows.filter(w => keyOfName(windowName(w)) === keyOf(which))} open={open === which} onToggle={() => setOpen(current => current === which ? null : which)} />)}
       {snapshot && [...others].map(([key, list]) => <WindowsRow key={list[0].principal} windows={list} snapshot={snapshot} state={state} installed={state.installed.find(agent => keyOfName(agent.name) === key) ?? null} />)}
     </ul>
@@ -347,27 +348,27 @@ function AgentRow({ which, state, snapshot, windows, open, onToggle }: { which: 
   const { model } = ordered(offered?.options ?? []);
   const chosen = model && model.id in choices ? choices[model.id] as string : null;
   const current = model?.values?.find(v => v.value === (chosen ?? model.current));
-  const status = !found ? { tone: 'missing', text: 'Not found on this computer' }
-    : checking ? { tone: 'busy', text: 'Asking ' + agent + ' what it offers…' }
+  const status = !found ? { tone: 'missing', text: uiText("Not found on this computer") }
+    : checking ? { tone: 'busy', text: (uiText("Asking") + " ") + agent + (" " + uiText("what it offers…")) }
     : problem ? { tone: 'failed', text: problem }
-    : { tone: 'ready', text: isDefault ? 'New conversations use ' + agent : 'Ready' };
+    : { tone: 'ready', text: isDefault ? (uiText("New conversations use") + " ") + agent : uiText("Ready") };
   // An Agent that offers no model choice says so rather than showing an empty picker.
   const noModels = !!offered && !model;
   return <li className={'agent-row' + (open ? ' open' : '') + (isDefault ? ' default' : '') + (found ? '' : ' missing')}>
     <div className="agent-row-head">
-      <button role="radio" aria-checked={isDefault} className="agent-radio" disabled={!found} title={found ? 'Use ' + agent + ' for new conversations' : available?.problem} aria-label={'Use ' + agent + ' for new conversations'} onClick={() => void state.chooseAgent(which)}><span aria-hidden="true" /></button>
+      <button role="radio" aria-checked={isDefault} className="agent-radio" disabled={!found} title={found ? (uiText("Use") + " ") + agent + (" " + uiText("for new conversations")) : available?.problem} aria-label={(uiText("Use") + " ") + agent + (" " + uiText("for new conversations"))} onClick={() => void state.chooseAgent(which)}><span aria-hidden="true" /></button>
       <span className="agent-row-mark">{otherAcp(which) ? <ProviderMark name={agent} size={22} /> : <BrandMark brand={markOf(which)} size={22} />}</span>
       <div className="agent-row-name">
         <strong>{agent}</strong>
         <span className={'agent-row-status ' + status.tone} role={status.tone === 'failed' ? 'alert' : undefined} title={!found ? available?.problem : undefined}>{status.text}</span>
       </div>
       {(found || state.added(which)) && <div className="agent-row-actions">
-        {found && (noModels ? <span className="agent-row-note">Chooses its own model</span>
+        {found && (noModels ? <span className="agent-row-note">{uiText("Chooses its own model")}</span>
           : <ModelPicker option={model} value={chosen} agent={agent} allowDefault checking={checking} checkProblem={problem} className="agent-row-model"
           onChoose={next => model && void state.choose(which, model.id, next)} onCheck={() => void state.check(which)}
-          summary={<span className="agent-model-value">{current ? <ProviderMark name={providerOf(current) || agent} size={15} /> : null}<span>{current ? split(current.name).name : agent + "'s default model"}</span>{chosen === null && current && <small>default</small>}</span>}
-          summaryText={'Model for new ' + agent + ' conversations: ' + (current?.name ?? 'default')} />)}
-        <button className="icon-button agent-details-toggle" aria-expanded={open} aria-label={(open ? 'Hide ' : 'Show ') + agent + ' settings'} title={open ? 'Hide settings' : 'More settings'} onClick={onToggle}><Icon name="chevron" size={15} /></button>
+          summary={<span className="agent-model-value">{current ? <ProviderMark name={providerOf(current) || agent} size={15} /> : null}<span>{current ? split(current.name).name : agent + uiText("'s default model")}</span>{chosen === null && current && <small>{uiText("default")}</small>}</span>}
+          summaryText={(uiText("Model for new") + " ") + agent + ' conversations: ' + (current?.name ?? 'default')} />)}
+        <button className="icon-button agent-details-toggle" aria-expanded={open} aria-label={(open ? (uiText("Hide") + " ") : (uiText("Show") + " ")) + agent + (" " + uiText("settings"))} title={open ? uiText("Hide settings") : uiText("More settings")} onClick={onToggle}><Icon name="chevron" size={15} /></button>
       </div>}
     </div>
     {snapshot && windows.length > 0 && <AgentWindows windows={windows} snapshot={snapshot} />}
@@ -387,10 +388,10 @@ function WindowsRow({ windows, snapshot, state, installed }: { windows: Window[]
       <span className="agent-row-mark"><ProviderMark name={name} size={22} /></span>
       <div className="agent-row-name">
         <strong>{name}</strong>
-        <span className={'agent-row-status' + (adding ? ' busy' : '')}>{adding ? 'Starting ' + name + ' in this project to check it…' : (live === 0 ? 'Its access has ended' : live > 1 ? 'Connected from ' + live + ' windows of its own' : 'Connected from its own window') + (installed ? '' : ' · Rho does not start it')}</span>
+        <span className={'agent-row-status' + (adding ? ' busy' : '')}>{adding ? (uiText("Starting") + " ") + name + (" " + uiText("in this project to check it…")) : (live === 0 ? uiText("Its access has ended") : live > 1 ? (uiText("Connected from") + " ") + live + (" " + uiText("windows of its own")) : uiText("Connected from its own window")) + (installed ? '' : (" " + uiText("· Rho does not start it")))}</span>
       </div>
       {installed && <div className="agent-row-actions">
-        <button className="small-button" disabled={adding} title={'Add ' + name + ' (' + commandText(installed.command) + ') so Rho can start it and you can talk to it here'} onClick={() => void state.add(installed.command)}>{adding ? 'Adding…' : 'Use in Rho'}</button>
+        <button className="small-button" disabled={adding} title={(uiText("Add") + " ") + name + ' (' + commandText(installed.command) + uiText(") so Rho can start it and you can talk to it here")} onClick={() => void state.add(installed.command)}>{adding ? uiText("Adding…") : uiText("Use in Rho")}</button>
       </div>}
     </div>
     {problem && <p className="inline-error agent-add-problem" role="alert">{problem}</p>}
@@ -411,10 +412,10 @@ function AddAgents({ state, snapshot }: { state: AgentSettingsState; snapshot: W
   async function addTyped() { if (typed?.length && await state.add(typed)) setLine(''); }
   return <section className="agents-section" aria-labelledby="agents-add">
     <header className="agents-section-head">
-      <h2 id="agents-add">Add an Agent</h2>
-      <p>Rho can start any Agent that speaks ACP, the Agent Client Protocol, so you talk to it in Rho as you do to Claude Code. Adding one starts it once in this project to check that it answers and to read the models it offers; no message is sent. It is then offered for new conversations in every project.</p>
+      <h2 id="agents-add">{uiText("Add an Agent")}</h2>
+      <p>{uiText("Rho can start any Agent that speaks ACP, the Agent Client Protocol, so you talk to it in Rho as you do to Claude Code. Adding one starts it once in this project to check that it answers and to read the models it offers; no message is sent. It is then offered for new conversations in every project.")}</p>
     </header>
-    {installed.length > 0 && <ul className="agent-rows agent-install-rows" aria-label="Installed on this computer">{installed.map(agent => {
+    {installed.length > 0 && <ul className="agent-rows agent-install-rows" aria-label={uiText("Installed on this computer")}>{installed.map(agent => {
       const key = JSON.stringify(agent.command), adding = state.adding.has(key), problem = state.addProblem[key];
       return <li key={agent.id} className="agent-row installable">
         <div className="agent-row-head">
@@ -422,37 +423,37 @@ function AddAgents({ state, snapshot }: { state: AgentSettingsState; snapshot: W
           <span className="agent-row-mark"><ProviderMark name={agent.name} size={22} /></span>
           <div className="agent-row-name">
             <strong>{agentDisplayName(agent.name)}</strong>
-            <span className={'agent-row-status' + (adding ? ' busy' : '')}>{adding ? 'Starting it in this project to check it…' : <>Installed · starts as <code>{commandText(agent.command)}</code></>}</span>
+            <span className={'agent-row-status' + (adding ? ' busy' : '')}>{adding ? uiText("Starting it in this project to check it…") : <>{uiText("Installed · starts as")} <code>{commandText(agent.command)}</code></>}</span>
           </div>
-          <div className="agent-row-actions"><button className="small-button" disabled={adding} onClick={() => void state.add(agent.command)}>{adding ? 'Adding…' : 'Add'}</button></div>
+          <div className="agent-row-actions"><button className="small-button" disabled={adding} onClick={() => void state.add(agent.command)}>{adding ? uiText("Adding…") : uiText("Add")}</button></div>
         </div>
         {problem && <p className="inline-error agent-add-problem" role="alert">{problem}</p>}
       </li>;
     })}</ul>}
     <form className="agent-add-command" onSubmit={event => { event.preventDefault(); void addTyped(); }}>
-      <label htmlFor="agent-add-command">{installed.length ? 'Another Agent: the command that starts it as an ACP Agent' : 'The command that starts an Agent as an ACP Agent'}</label>
+      <label htmlFor="agent-add-command">{installed.length ? uiText("Another Agent: the command that starts it as an ACP Agent") : uiText("The command that starts an Agent as an ACP Agent")}</label>
       <div className="agent-add-line">
         <input id="agent-add-command" value={line} placeholder="goose acp" spellCheck={false} autoComplete="off" onChange={event => setLine(event.target.value)} disabled={typedAdding} />
-        <button className="small-button" type="submit" disabled={!typed?.length || typedAdding}>{typedAdding ? 'Adding…' : 'Add'}</button>
+        <button className="small-button" type="submit" disabled={!typed?.length || typedAdding}>{typedAdding ? uiText("Adding…") : uiText("Add")}</button>
       </div>
-      {typed === null && <small>Close the quote first.</small>}
+      {typed === null && <small>{uiText("Close the quote first.")}</small>}
       {typedProblem && <p className="inline-error" role="alert">{typedProblem}</p>}
-      <small>Its own documentation names the command, such as <code>goose acp</code> or <code>gemini --acp</code>. A program on PATH, or the path to one.</small>
+      <small>{uiText("Its own documentation names the command, such as")} <code>goose acp</code> {uiText("or")} <code>gemini --acp</code>{uiText(". A program on PATH, or the path to one.")}</small>
     </form>
   </section>;
 }
 
 // Each window's own session name, what its grant allows and its latest call to Rho.
 function AgentWindows({ windows, snapshot }: { windows: Window[]; snapshot: WorkspaceSnapshot }) {
-  return <ul className="agent-windows" aria-label="Connected windows">{windows.map(agent => {
+  return <ul className="agent-windows" aria-label={uiText("Connected windows")}>{windows.map(agent => {
     const tone = agent.ended || agent.last?.outcome === 'rejected' ? 'warn' : agent.last?.outcome === 'returned' ? 'verified' : 'waiting';
-    const state = agent.ended ? 'Access ended' : agent.last?.outcome === 'rejected' ? 'Last call refused' : agent.last?.outcome === 'returned' ? 'Call verified' : 'Waiting for first successful call';
+    const state = agent.ended ? uiText("Access ended") : agent.last?.outcome === 'rejected' ? uiText("Last call refused") : agent.last?.outcome === 'returned' ? uiText("Call verified") : uiText("Waiting for first successful call");
     return <li key={agent.principal} className="agent-window" data-rho-agent-session={agent.ended ? 'ended' : 'granted'}>
       <div className="agent-window-line"><span className={'agent-window-state ' + tone}><span className="status-dot" aria-hidden="true" />{state}</span>
-        <span>Own window <strong>{agent.label ?? 'Agent session'}</strong>{ownClient(agent) ? <span className="agent-window-client"> · {agent.client!.name}{agent.client!.version ? ' ' + agent.client!.version : ''}</span> : null}</span></div>
-      <small>{agent.ended ? 'Ask your Agent to connect again using the setup prompt below.' : abilities(agent, snapshot)}{agent.last ? <> · last call {day(agent.last.at).toLowerCase()} · <code>{agent.last.method}</code></> : null}</small>
-      {!agent.ended && !agent.last && <small>Access is ready. Configuration has not been verified. Ask your Agent to call rho_index.</small>}
-      {!agent.ended && agent.last?.outcome === 'rejected' && <small>Ask your Agent to check the error and retry with the same connection.</small>}
+        <span>{uiText("Own window")} <strong>{agent.label ?? uiText("Agent session")}</strong>{ownClient(agent) ? <span className="agent-window-client"> · {agent.client!.name}{agent.client!.version ? ' ' + agent.client!.version : ''}</span> : null}</span></div>
+      <small>{agent.ended ? uiText("Ask your Agent to connect again using the setup prompt below.") : abilities(agent, snapshot)}{agent.last ? <> {uiText("· last call")} {day(agent.last.at).toLowerCase()} · <code>{agent.last.method}</code></> : null}</small>
+      {!agent.ended && !agent.last && <small>{uiText("Access is ready. Configuration has not been verified. Ask your Agent to call rho_index.")}</small>}
+      {!agent.ended && agent.last?.outcome === 'rejected' && <small>{uiText("Ask your Agent to check the error and retry with the same connection.")}</small>}
     </li>;
   })}</ul>;
 }
@@ -466,9 +467,9 @@ function AgentDetails({ which, state }: { which: Backend; state: AgentSettingsSt
 function AddedCommand({ which, state }: { which: Backend; state: AgentSettingsState }) {
   const added = state.added(which), agent = state.name(which);
   if (!added) return null;
-  return <div className="agent-detail-row"><span className="agent-detail-label">Started as</span>
-    <div className="agent-detail-body"><p className="agent-detail-note"><code title={added.command.join(' ')}>{commandText(added.command)}</code>, added {when(added.addedAt)}.
-      <button className="text-button" onClick={() => void state.remove(which)} title={'Stop offering ' + agent + ' for new conversations. Its conversations stay.'}>Remove from Rho</button></p></div></div>;
+  return <div className="agent-detail-row"><span className="agent-detail-label">{uiText("Started as")}</span>
+    <div className="agent-detail-body"><p className="agent-detail-note"><code title={added.command.join(' ')}>{commandText(added.command)}</code>{uiText(", added")} {when(added.addedAt)}.
+      <button className="text-button" onClick={() => void state.remove(which)} title={(uiText("Stop offering") + " ") + agent + (" " + uiText("for new conversations. Its conversations stay."))}>{uiText("Remove from Rho")}</button></p></div></div>;
 }
 function FoundDetails({ which, state }: { which: Backend; state: AgentSettingsState }) {
   const offered = state.offered(which), choices = state.choices(which), agent = state.name(which);
@@ -485,33 +486,33 @@ function FoundDetails({ which, state }: { which: Backend; state: AgentSettingsSt
   const [provider, setProvider] = useState<string | null>(null);
   const shown = providers.find(p => p.name === provider) ?? null;
   const settings = [effort, mode, ...rest].filter((o): o is SettingOption => !!o);
-  if (!offered) return <div className="agent-details"><p className="agent-details-empty">Rho has not asked {agent} which models and settings it offers. Asking starts {agent} in a project for a few seconds; no message is sent.
-    <button className="small-button" disabled={checking} onClick={() => void state.check(which)}>{checking ? 'Asking…' : 'Ask ' + agent}</button></p><AddedCommand which={which} state={state} /></div>;
+  if (!offered) return <div className="agent-details"><p className="agent-details-empty">{uiText("Rho has not asked")} {agent} {uiText("which models and settings it offers. Asking starts")} {agent} {uiText("in a project for a few seconds; no message is sent.")}
+    <button className="small-button" disabled={checking} onClick={() => void state.check(which)}>{checking ? uiText("Asking…") : (uiText("Ask") + " ") + agent}</button></p><AddedCommand which={which} state={state} /></div>;
   const pick = (next: string) => model && void state.choose(which, model.id, next === chosen ? null : next);
   return <div className="agent-details">
-    {settings.length > 0 && <div className="agent-detail-row"><span className="agent-detail-label">Settings</span>
+    {settings.length > 0 && <div className="agent-detail-row"><span className="agent-detail-label">{uiText("Settings")}</span>
       <div className="agent-detail-body agent-settings-row">{settings.map(option => <SettingSelect key={option.id} option={option} value={value(option)} allowDefault onChoose={choose(option.id)} />)}</div></div>}
-    {own.length > 0 && providers.length > 0 && <div className="agent-detail-row"><span className="agent-detail-label">{agent}'s names</span>
+    {own.length > 0 && providers.length > 0 && <div className="agent-detail-row"><span className="agent-detail-label">{agent}{uiText("'s names")}</span>
       <div className="agent-detail-body">
-        <p className="agent-detail-note">{agent} decides what each of these runs, from its own settings.</p>
+        <p className="agent-detail-note">{agent} {uiText("decides what each of these runs, from its own settings.")}</p>
         <ul className="agent-tiers">{own.map(v => <li key={v.value} className={v.value === (chosen ?? model!.current) ? 'current' : ''}>
           <code>{v.value}</code><span className="agent-tier-name">{split(v.name).name}</span><span className="agent-tier-runs">{v.description ?? ''}</span>
-          <button className={'small-button' + (v.value === chosen ? ' selected' : '')} aria-pressed={v.value === chosen} onClick={() => pick(v.value)}>{v.value === chosen ? 'Chosen' : 'Choose'}</button>
+          <button className={'small-button' + (v.value === chosen ? ' selected' : '')} aria-pressed={v.value === chosen} onClick={() => pick(v.value)}>{v.value === chosen ? uiText("Chosen") : uiText("Choose")}</button>
         </li>)}</ul>
       </div></div>}
-    {values.length > 0 && <div className="agent-detail-row"><span className="agent-detail-label">Models</span>
+    {values.length > 0 && <div className="agent-detail-row"><span className="agent-detail-label">{uiText("Models")}</span>
       <div className="agent-detail-body">
-        {providers.length > 0 ? <div className="agent-providers" role="group" aria-label="Providers">{providers.map(p => <button key={p.name} className={'agent-provider' + (p.name === provider ? ' selected' : '') + (p.values.some(v => v.value === chosen) ? ' holds' : '')} aria-pressed={p.name === provider}
+        {providers.length > 0 ? <div className="agent-providers" role="group" aria-label={uiText("Providers")}>{providers.map(p => <button key={p.name} className={'agent-provider' + (p.name === provider ? ' selected' : '') + (p.values.some(v => v.value === chosen) ? ' holds' : '')} aria-pressed={p.name === provider}
           onClick={() => setProvider(current => current === p.name ? null : p.name)}><ProviderMark name={p.name} size={16} /><span>{p.name}</span><small>{p.values.length}</small></button>)}</div> : null}
-        {(shown ?? (providers.length ? null : { name: agent, values })) && <ul className="agent-model-list" aria-label={(shown?.name ?? agent) + ' models'}>{(shown?.values ?? values).map(v => <li key={v.value}>
+        {(shown ?? (providers.length ? null : { name: agent, values })) && <ul className="agent-model-list" aria-label={(shown?.name ?? agent) + (" " + uiText("models"))}>{(shown?.values ?? values).map(v => <li key={v.value}>
           <button className={v.value === chosen ? 'selected' : ''} aria-pressed={v.value === chosen} title={v.value + (v.description ? '\n' + v.description : '')} onClick={() => pick(v.value)}>
-            <span>{split(v.name).name}</span>{v.value === model!.current && <small>{agent}'s default</small>}{v.value === chosen && <Icon name="check" size={14} />}</button></li>)}</ul>}
+            <span>{split(v.name).name}</span>{v.value === model!.current && <small>{agent}{uiText("'s default")}</small>}{v.value === chosen && <Icon name="check" size={14} />}</button></li>)}</ul>}
       </div></div>}
-    <div className="agent-detail-row"><span className="agent-detail-label">Offered by</span>
-      <div className="agent-detail-body"><p className="agent-detail-note">{offered.adapter ? offered.adapter.name.split('/').at(-1) + (offered.adapter.version ? ' ' + offered.adapter.version : '') : agent}, {offered.source === 'check' ? 'checked ' : 'seen in a conversation '}{when(offered.at)}.{offered.omitted ? ` ${offered.omitted} more ${offered.omitted === 1 ? 'value is' : 'values are'} not listed.` : ''}
-        <button className="text-button" disabled={checking} onClick={() => void state.check(which)}>{checking ? 'Asking…' : 'Check again'}</button></p></div></div>
-    {!values.length && !settings.length && <div className="agent-detail-row"><span className="agent-detail-label">Models</span>
-      <div className="agent-detail-body"><p className="agent-detail-note">{agent} offers no model or setting to choose here; it uses its own.</p></div></div>}
+    <div className="agent-detail-row"><span className="agent-detail-label">{uiText("Offered by")}</span>
+      <div className="agent-detail-body"><p className="agent-detail-note">{offered.adapter ? offered.adapter.name.split('/').at(-1) + (offered.adapter.version ? ' ' + offered.adapter.version : '') : agent}, {offered.source === 'check' ? (uiText("checked") + " ") : (uiText("seen in a conversation") + " ")}{when(offered.at)}.{offered.omitted ? (" " + uiText("{0} more {1} not listed.", offered.omitted, offered.omitted === 1 ? uiText("value is") : uiText("values are"))) : ''}
+        <button className="text-button" disabled={checking} onClick={() => void state.check(which)}>{checking ? uiText("Asking…") : uiText("Check again")}</button></p></div></div>
+    {!values.length && !settings.length && <div className="agent-detail-row"><span className="agent-detail-label">{uiText("Models")}</span>
+      <div className="agent-detail-body"><p className="agent-detail-note">{agent} {uiText("offers no model or setting to choose here; it uses its own.")}</p></div></div>}
     <AddedCommand which={which} state={state} />
   </div>;
 }

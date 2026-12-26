@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { Icon } from './icons.js';
 import './file-stack.css';
 
@@ -16,7 +17,7 @@ export function StackPicker({ suffix, files, value, pick, compact = false }: {
   return <label className="file-stack" title={name + ' · ' + files[0].label} onPointerDown={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}>
     <Sheets/>{compact ? files.length : name}<Icon name="chevron" size={11}/>
     <select aria-label={name} value={value ?? ''} onChange={e => pick(e.target.value)}>
-      {!value && <option value="" disabled>Choose a file</option>}
+      {!value && <option value="" disabled>{uiText("Choose a file")}</option>}
       {files.map(f => <option key={f.id} value={f.id}>{f.label}</option>)}
     </select>
   </label>;
@@ -25,9 +26,9 @@ export function StackPicker({ suffix, files, value, pick, compact = false }: {
 export function WindowModes({ mode, change, tabs }: {
   mode: 'time' | 'split' | 'tabs'; change: (value: 'time' | 'split' | 'tabs') => void; tabs?: boolean;
 }) {
-  return <div className="studio-layout-modes" role="group" aria-label="Window layout">
-    <button type="button" aria-pressed={mode === 'time'} onClick={() => change('time')}>By time</button>
-    <button type="button" aria-label="Studio layout" aria-pressed={mode === 'split'} title="Show the Studio arrangement" onClick={() => change('split')}>Studio</button>
-    {tabs && <button type="button" aria-label="Use tabs" aria-pressed={mode === 'tabs'} onClick={() => change('tabs')}>Tabs</button>}
+  return <div className="studio-layout-modes" role="group" aria-label={uiText("Window layout")}>
+    <button type="button" aria-pressed={mode === 'time'} onClick={() => change('time')}>{uiText("By time")}</button>
+    <button type="button" aria-label={uiText("Studio layout")} aria-pressed={mode === 'split'} title={uiText("Show the Studio arrangement")} onClick={() => change('split')}>{uiText("Studio")}</button>
+    {tabs && <button type="button" aria-label={uiText("Use tabs")} aria-pressed={mode === 'tabs'} onClick={() => change('tabs')}>{uiText("Tabs")}</button>}
   </div>;
 }

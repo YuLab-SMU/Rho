@@ -1,3 +1,4 @@
+import { uiLocale, uiText } from './i18n/messages.js';
 import { readWindow } from '../src/conversation-window.js';
 import { useConversationDelta } from './use-conversation-delta.js';
 import { useEffect, useState } from 'react';
@@ -19,17 +20,17 @@ type Summary = NonNullable<WorkspaceSnapshot['conversations']>[number];
 // An open conversation shows this many of its latest messages.
 export const workLimits = { turns: 4 };
 
-const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 export function day(iso: string) {
   const at = new Date(iso), today = new Date(), yesterday = new Date(); yesterday.setDate(today.getDate() - 1);
-  return at.toDateString() === today.toDateString() ? 'Today ' + clock(iso) : at.toDateString() === yesterday.toDateString() ? 'Yesterday ' + clock(iso) : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + clock(iso);
+  return at.toDateString() === today.toDateString() ? (uiText("Today") + " ") + clock(iso) : at.toDateString() === yesterday.toDateString() ? (uiText("Yesterday") + " ") + clock(iso) : at.toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric' }) + ' ' + clock(iso);
 }
 export const took = (from?: string | null, to?: string | null) => {
   if (!from || !to) return '';
   const ms = Date.parse(to) - Date.parse(from);
   return !(ms >= 0) ? '' : ms < 60000 ? Math.max(1, Math.round(ms / 1000)) + ' s' : Math.round(ms / 60000) + ' min';
 };
-const ended: Record<string, string> = { completed: 'Answered', failed: 'Failed', stopped: 'Stopped', running: 'Answering now', unknown: 'Outcome unknown' };
+const ended: Record<string, string> = { get completed() { return uiText("Answered"); }, get failed() { return uiText("Failed"); }, get stopped() { return uiText("Stopped"); }, get running() { return uiText("Answering now"); }, get unknown() { return uiText("Outcome unknown"); } };
 export function pathIcon(path: string): IconName {
   const kind = kindOf(path);
   return kind === 'figures' ? 'image' : kind === 'code' ? 'code' : kind === 'notes' ? 'document' : kind === 'data' || kind === 'results' ? 'table' : 'file';
@@ -43,7 +44,7 @@ function work(turn: Turn, root: string, project: WorkspaceSnapshot['project'], e
   const files = new Map<string, FileUse>(), commands: Command[] = [];
   let outside = 0;
   for (const block of blocks) if (block.kind === 'activity') for (const activity of block.activities) {
-    if (activity.action === 'execute') { commands.push({ key: activity.key, text: activity.step.detail ?? activity.target ?? 'a command', outcome: activity.outcome }); continue; }
+    if (activity.action === 'execute') { commands.push({ key: activity.key, text: activity.step.detail ?? activity.target ?? uiText("a command"), outcome: activity.outcome }); continue; }
     if (activity.action !== 'read' && activity.action !== 'edit' && activity.action !== 'write') continue;
     if (activity.outcome === 'rejected') continue;
     const path = projectPath(activity.location ?? activity.step.detail ?? '', project);
@@ -76,27 +77,27 @@ export function Answer({ text, streaming }: { text: string; streaming: boolean }
   const long = text.length > 420 || text.split('\n').length > 6;
   return <div className={'work-answer' + (long && !open ? ' clamped' : '')}>
     <AgentMarkdown text={text} streaming={streaming} />
-    {long && <button className="text-button work-more" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? 'Show less' : 'Show the whole answer'}</button>}
+    {long && <button className="text-button work-more" aria-expanded={open} onClick={() => setOpen(v => !v)}>{open ? uiText("Show less") : uiText("Show the whole answer")}</button>}
   </div>;
 }
 function TurnWork({ turn, snapshot, observation, exists, onPath }: { turn: Turn; snapshot: WorkspaceSnapshot; observation: Read['observation']; exists: (path: string) => boolean; onPath: (path: string) => void }) {
   const did = work(turn, snapshot.project.root, snapshot.project, exists);
   const refused = did.commands.filter(c => c.outcome === 'rejected').length;
-  const failure = turn.state === 'failed' ? turn.result?.message ?? turn.problem ?? 'The Agent reported a failure.' : null;
+  const failure = turn.state === 'failed' ? turn.result?.message ?? turn.problem ?? uiText("The Agent reported a failure.") : null;
   return <li className={'work-turn ' + turn.state}>
     <div className="work-ask"><p>{turn.text.trim()}</p><span>{day(turn.sentAt)}</span></div>
     <div className="work-did">
-      {did.changed.length > 0 && <div className="work-line"><span className="work-label">Changed</span><div className="work-files">{did.changed.map(f => <FileChip key={f.path} path={f.path} note={changeWords(f)} onPath={onPath} />)}</div></div>}
-      {did.looked.length > 0 && <div className="work-line"><span className="work-label">Looked at</span><div className="work-files">{did.looked.map(f => <FileChip key={f.path} path={f.path} onPath={onPath} />)}</div></div>}
-      {did.commands.length > 0 && <details className="work-commands"><summary><span className="work-label">Ran</span>{did.commands.length} {did.commands.length === 1 ? 'command' : 'commands'}{refused ? ` · ${refused} refused` : ''}</summary>
-        <ul>{did.commands.map(c => <li key={c.key}><code>{c.text}</code>{c.outcome !== 'returned' && <span className={'work-outcome ' + c.outcome}>{c.outcome === 'rejected' ? 'Refused' : c.outcome === 'requested' ? 'Running' : 'Outcome unknown'}</span>}</li>)}</ul>
+      {did.changed.length > 0 && <div className="work-line"><span className="work-label">{uiText("Changed")}</span><div className="work-files">{did.changed.map(f => <FileChip key={f.path} path={f.path} note={changeWords(f)} onPath={onPath} />)}</div></div>}
+      {did.looked.length > 0 && <div className="work-line"><span className="work-label">{uiText("Looked at")}</span><div className="work-files">{did.looked.map(f => <FileChip key={f.path} path={f.path} onPath={onPath} />)}</div></div>}
+      {did.commands.length > 0 && <details className="work-commands"><summary><span className="work-label">{uiText("Ran")}</span>{did.commands.length} {did.commands.length === 1 ? uiText("command") : uiText("commands")}{refused ? (" " + uiText("· {0} refused", refused)) : ''}</summary>
+        <ul>{did.commands.map(c => <li key={c.key}><code>{c.text}</code>{c.outcome !== 'returned' && <span className={'work-outcome ' + c.outcome}>{c.outcome === 'rejected' ? uiText("Refused") : c.outcome === 'requested' ? uiText("Running") : uiText("Outcome unknown")}</span>}</li>)}</ul>
         {did.named.length > 0 && <div className="work-files">{did.named.map(f => <FileChip key={f.path} path={f.path} onPath={onPath} />)}</div>}
       </details>}
-      {did.outside > 0 && <p className="work-outside">{did.outside} {did.outside === 1 ? 'file' : 'files'} outside this project</p>}
+      {did.outside > 0 && <p className="work-outside">{did.outside} {did.outside === 1 ? uiText("file") : uiText("files")} {uiText("outside this project")}</p>}
     </div>
     {failure ? <p className="work-problem" role="note"><Icon name="info" size={15} />{failure}</p>
       : did.answer ? <Answer text={did.answer} streaming={turn.state === 'running'} /> : null}
-    <p className="work-ending"><span className={'work-state ' + turn.state}>{agentTurnLimit(turn) ? 'Turn limit reached' : ended[turn.state] ?? turn.state}</span>{turn.state !== 'running' && took(turn.startedAt ?? turn.sentAt, turn.endedAt) && <> · took {took(turn.startedAt ?? turn.sentAt, turn.endedAt)}</>}{turn.model && <span title={turn.model}> · {valueName(modelSetting(observation?.config?.options), turn.model)}</span>}</p>
+    <p className="work-ending"><span className={'work-state ' + turn.state}>{agentTurnLimit(turn) ? uiText("Turn limit reached") : ended[turn.state] ?? turn.state}</span>{turn.state !== 'running' && took(turn.startedAt ?? turn.sentAt, turn.endedAt) && <> {uiText("· took")} {took(turn.startedAt ?? turn.sentAt, turn.endedAt)}</>}{turn.model && <span title={turn.model}> · {valueName(modelSetting(observation?.config?.options), turn.model)}</span>}</p>
   </li>;
 }
 
@@ -108,15 +109,15 @@ export function ConversationTurns({ client, snapshot, summary, exists, onContinu
   useEffect(() => {
     let live = true;
     const timer = setTimeout(() => readWindow(client, snapshot.project.id, summary.conversationId, workLimits.turns, read)
-      .then(value => { if (live) { setRead(value); setProblem(''); } }, error => { if (live) setProblem(error instanceof Error ? error.message : 'This conversation could not be read.'); }),
+      .then(value => { if (live) { setRead(value); setProblem(''); } }, error => { if (live) setProblem(error instanceof Error ? error.message : uiText("This conversation could not be read.")); }),
       read && summary.state === 'running' ? 1000 : 0);
     return () => { live = false; clearTimeout(timer); };
   }, [client, snapshot.project.id, summary.conversationId, summary.version]);
   const earlier = read?.first ?? 0;
   if (problem) return <p className="inline-error" role="alert">{problem}</p>;
-  if (!read) return <p className="muted" role="status">Reading…</p>;
+  if (!read) return <p className="muted" role="status">{uiText("Reading…")}</p>;
   return <ol className="work-turns">
-    {earlier > 0 && <li className="work-earlier">{onContinue ? <button className="text-button" onClick={() => onContinue(summary.conversationId)}>{earlier} earlier {earlier === 1 ? 'message' : 'messages'} in the conversation</button> : <span>{earlier} earlier {earlier === 1 ? 'message' : 'messages'}</span>}</li>}
+    {earlier > 0 && <li className="work-earlier">{onContinue ? <button className="text-button" onClick={() => onContinue(summary.conversationId)}>{earlier} {uiText("earlier")} {earlier === 1 ? uiText("message") : uiText("messages")} {uiText("in the conversation")}</button> : <span>{earlier} {uiText("earlier")} {earlier === 1 ? uiText("message") : uiText("messages")}</span>}</li>}
     {read.turns.map(turn => <TurnWork key={turn.id} turn={turn} snapshot={snapshot} observation={read.observation} exists={exists} onPath={onPath} />)}
   </ol>;
 }

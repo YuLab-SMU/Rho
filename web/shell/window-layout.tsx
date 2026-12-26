@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/messages.js';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { CompositionSummary, WorkspaceSnapshot } from '../../src/browser.js';
 import { fileStacks } from '../../src/shell-layout.js';
@@ -76,11 +77,11 @@ export function useWindowLayout(layout: CompositionSummary, snapshot: WorkspaceS
     return { tabs, picker };
   };
   const toolbar = manual && (order.length > 1 || !!extraControls) && <div className="studio-output-picker workspace-modes">
-    <span>{order.length} {order.length === 1 ? 'view' : 'views'}{byTime && ' · Session order'}</span>
+    <span>{order.length} {order.length === 1 ? uiText("view") : uiText("views")}{byTime && (" " + uiText("· Session order"))}</span>
     <div className="workspace-modes-controls">
       {extraControls}
       {byTime && <TimeOrder newest={newest} toggle={() => setNewest(!newest)} />}
-      {order.length > 1 && <WindowPicker groups={[{ label: 'Workspace', open: openInStudio,
+      {order.length > 1 && <WindowPicker groups={[{ label: uiText("Workspace"), open: openInStudio,
         views: order.map(id => ({ id, label: title(views.get(id)!) })) }]}/>}
       {order.length > 1 && <WindowModes mode={byTime ? 'time' : 'split'} change={value => setTime(value === 'time')} />}
     </div>

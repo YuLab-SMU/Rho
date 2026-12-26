@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { BrowserApiError, type BrowserClient, type WorkspaceSnapshot } from '../src/browser.js';
 import { addAtEdge, addBeside, addInto, addWithRoom, moveToEdge, paneShare, type LayoutNode, type LayoutTree } from '../src/shell-layout.js';
 import { languageNames, loadCode, sourceCode, valueName, type Language } from '@rho-workspace/plugin-kernel/code';
@@ -12,7 +13,7 @@ export const canExplore = (snapshot: WorkspaceSnapshot) => snapshot.catalog.oper
 // A script waits in the Notebook's line, named with where it came from, for the person to run.
 export function scriptPrepared(path: string, language: Language, dirty: boolean) {
   const name = path.split('/').at(-1)!;
-  return { key: crypto.randomUUID(), language, code: sourceCode(path, language), note: `From ${name}${dirty ? ' as saved; your unsaved changes are not in it' : ''}. Running it again writes its outputs again. Check it, then press Run.` };
+  return { key: crypto.randomUUID(), language, code: sourceCode(path, language), note: uiText("From {0}{1}. Running it again writes its outputs again. Check it, then press Run.", name, dirty ? (" " + uiText("as saved; your unsaved changes are not in it")) : '') };
 }
 // Loads a table into the session of that language as a new value. The cell is the person's,
 // named for what it loads; it runs in the shared session as any cell they run there. A session on
@@ -30,7 +31,7 @@ export async function loadTable(client: BrowserClient, projectId: string, path: 
   const known = places ?? await client.call('kernel.places', { projectId });
   const label = live?.place?.label ?? known.places.find(p => p.placeId === placeId)?.label ?? placeId;
   const copy = known.copies.find(c => c.placeId === placeId && c.to === path);
-  if (!copy) throw new Error(`${languageNames[language]} runs on ${label}, and ${file} is on this machine only. Choose This machine beside the language in the Notebook to load it here, or put the file in the folder on ${label}.`);
+  if (!copy) throw new Error(uiText("{0} runs on {1}, and {2} is on this machine only. Choose This machine beside the language in the Notebook to load it here, or put the file in the folder on {3}.", languageNames[language], label, file, label));
   return client.call('kernel.run', { projectId, language, code: loadCode(copy.path, language, name), purpose: `Load ${file} on ${label} as ${name}`, changeId: 'explore-' + crypto.randomUUID(), ...where });
 }
 
@@ -101,7 +102,7 @@ async function addToPage<T = string>(client: BrowserClient, projectId: string, c
     const found = there(current?.nodes);
     if (found) return found;
     const placed = place(current?.rootId && current.nodes?.length ? { rootId: current.rootId, nodes: current.nodes as LayoutNode[] } : null);
-    if (!placed) throw new Error('The view could not be placed on this page.');
+    if (!placed) throw new Error(uiText("The view could not be placed on this page."));
     const next = keepBrowser(placed);
     try {
       await client.call('composition.apply', { projectId, compositionId, expectedVersion: current?.version ?? 0, changeId: change + '-' + crypto.randomUUID(), operations: [{ op: 'replace', rootId: next.rootId, nodes: next.nodes }] } as never);
@@ -160,8 +161,9 @@ export function addNewNotebook(client: BrowserClient, projectId: string, composi
 // what the sessions hold, how and where.
 export type SessionView = 'sessions' | 'variables' | 'plots' | 'flow' | 'servers';
 export const sessionComponents: Record<SessionView, string> = { sessions: 'rho.sessions', variables: 'rho.variables', plots: 'rho.plots', flow: 'rho.flow', servers: 'rho.servers' };
-export const sessionTitles: Record<SessionView, string> = { sessions: 'Sessions', variables: 'Variables', plots: 'Plots', flow: 'Data flow', servers: 'Servers' };
-export const sessionView = (kind: SessionView): LayoutNode => ({ id: kind, kind: 'view', component: sessionComponents[kind], version: '1', props: { title: sessionTitles[kind] }, bindings: {} });
+const sessionNames = { sessions: 'Sessions', variables: 'Variables', plots: 'Plots', flow: 'Data flow', servers: 'Servers' } as const;
+export const sessionTitles: Record<SessionView, string> = { get sessions() { return uiText("Sessions"); }, get variables() { return uiText("Variables"); }, get plots() { return uiText("Plots"); }, get flow() { return uiText("Data flow"); }, get servers() { return uiText("Servers"); } };
+export const sessionView = (kind: SessionView): LayoutNode => ({ id: kind, kind: 'view', component: sessionComponents[kind], version: '1', props: { title: sessionNames[kind] }, bindings: {} });
 export const sessionViewOn = (kind: SessionView, nodes: unknown[] | undefined) => (nodes as LayoutNode[] | undefined)?.find(n => n.kind !== 'group' && n.component === sessionComponents[kind])?.id ?? null;
 export function withSessionView(tree: LayoutTree | null, kind: SessionView): LayoutTree | null {
   const view = sessionView(kind);
@@ -339,7 +341,7 @@ export async function createWorkspace(client: BrowserClient, projectId: string, 
     if (error instanceof BrowserApiError && error.error.kind === 'not_found') return null;
     throw error;
   });
-  if (retained && !('deleted' in retained && retained.deleted)) throw new Error('That workspace was created in another window. Refresh and try again.');
+  if (retained && !('deleted' in retained && retained.deleted)) throw new Error(uiText("That workspace was created in another window. Refresh and try again."));
   await client.call('composition.apply', { projectId, compositionId, expectedVersion: retained?.version ?? 0, changeId: 'new-' + compositionId + '-' + crypto.randomUUID().slice(0, 8), operations: [{ op: 'replace', rootId: 'root', nodes: [{ id: 'root', kind: 'group', children: [] }] }] } as never);
   return compositionId;
 }

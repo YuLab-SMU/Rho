@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useRef, useState } from 'react';
 import type { BrowserClient } from '../src/browser.js';
 import { Icon } from './icons.js';
@@ -43,22 +44,22 @@ export function TableText({ client, projectId, request, close }: {
       const newline = chunk.lastIndexOf('\n');
       const text = r.more && newline >= 0 ? chunk.slice(0, newline + 1) : chunk;
       const end = offset + new TextEncoder().encode(text).length;
-      if (end === offset && r.more) throw new Error('The read limit is too small for one character.');
+      if (end === offset && r.more) throw new Error(uiText("The read limit is too small for one character."));
       setPage({ text, start: offset, end, more: r.more });
-    }).catch(e => { if (live) setError(e instanceof TypeError ? 'This file is not valid UTF-8 text.' : e.message); });
+    }).catch(e => { if (live) setError(e instanceof TypeError ? uiText("This file is not valid UTF-8 text.") : e.message); });
     return () => { live = false; };
   }, [client, projectId, ref, offset]);
-  return <dialog ref={dialog} className="table-text" aria-label={'Text of ' + request.path} onCancel={close}>
+  return <dialog ref={dialog} className="table-text" aria-label={(uiText("Text of") + " ") + request.path} onCancel={close}>
     <header><strong title={request.path}>{request.path}</strong>
-      <span>Read only{ref && ' · ' + ref.version.slice(0, 10)}</span>
-      <button type="button" className="icon-button" aria-label="Close text" onClick={close}><Icon name="close" size={16}/></button>
+      <span>{uiText("Read only")}{ref && ' · ' + ref.version.slice(0, 10)}</span>
+      <button type="button" className="icon-button" aria-label={uiText("Close text")} onClick={close}><Icon name="close" size={16}/></button>
     </header>
     {request.problem && <p>{request.problem}</p>}
-    {error ? <p role="alert">{error}</p> : page ? page.end ? <pre key={offset} tabIndex={0}>{page.text}</pre> : <p>This file is empty.</p> : <p>Reading text…</p>}
+    {error ? <p role="alert">{error}</p> : page ? page.end ? <pre key={offset} tabIndex={0}>{page.text}</pre> : <p>{uiText("This file is empty.")}</p> : <p>{uiText("Reading text…")}</p>}
     {(offset || page?.more) ? <footer>
-      <button className="small-button" disabled={!offset} onClick={() => setOffsets(offsets.slice(0, -1))}>Previous</button>
-      <span>{page && 'Bytes ' + (page.start + 1).toLocaleString() + '–' + page.end.toLocaleString()}</span>
-      <button className="small-button" disabled={!page?.more} onClick={() => page && setOffsets([...offsets, page.end])}>Next</button>
+      <button className="small-button" disabled={!offset} onClick={() => setOffsets(offsets.slice(0, -1))}>{uiText("Previous")}</button>
+      <span>{page && (uiText("Bytes") + " ") + (page.start + 1).toLocaleString() + '–' + page.end.toLocaleString()}</span>
+      <button className="small-button" disabled={!page?.more} onClick={() => page && setOffsets([...offsets, page.end])}>{uiText("Next")}</button>
     </footer> : null}
   </dialog>;
 }

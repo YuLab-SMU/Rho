@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/messages.js';
 /// <reference types="vite/client" />
 import { useEffect, useRef, useState } from 'react';
 import { mediaByteBudget, readWhole } from '@rho-workspace/plugin-media/ui';
@@ -43,7 +44,7 @@ export default function PdfPage({ client, projectId, resource, active = true, pa
         const doc = await load.promise;
         if (!controller.signal.aborted) { setPdf(doc); onCount?.(doc.numPages); }
       })
-      .catch(e => { if (!controller.signal.aborted) setFailure(e instanceof Error ? e.message : 'Could not read this PDF.'); });
+      .catch(e => { if (!controller.signal.aborted) setFailure(e instanceof Error ? e.message : uiText("Could not read this PDF.")); });
     return () => {
       controller.abort();
       if (original) URL.revokeObjectURL(original);
@@ -65,28 +66,28 @@ export default function PdfPage({ client, projectId, resource, active = true, pa
       render = sheet.render({ canvas: target, viewport });
       await render.promise;
       if (!disposed) { setReady(number); sheet.cleanup(); }
-    }).catch(e => { if (!disposed) setFailure(e instanceof Error ? e.message : 'Could not display this page.'); });
+    }).catch(e => { if (!disposed) setFailure(e instanceof Error ? e.message : uiText("Could not display this page.")); });
     return () => { disposed = true; render?.cancel(); };
   }, [pdf, active, number, maxPixels]);
   if (!active) return null;
   return <div className="rho-pdf" data-rho-view-state={failure ? 'error' : ready === number ? 'ready' : 'loading'}>
-    {(pdf || url) && <div className="rho-pdf-tools" role="group" aria-label="PDF page">
+    {(pdf || url) && <div className="rho-pdf-tools" role="group" aria-label={uiText("PDF page")}>
       {pdf && <>
-        {pdf.numPages > 1 && <button disabled={number === 1} onClick={() => go(number - 1)}>Previous</button>}
-        <span>Page {number} of {pdf.numPages}</span>
-        {pdf.numPages > 1 && <button disabled={number === pdf.numPages} onClick={() => go(number + 1)}>Next</button>}
-        <button aria-pressed={zoom} onClick={() => setZoom(value => !value)}>{zoom ? 'Fit page' : 'Fit width'}</button>
+        {pdf.numPages > 1 && <button disabled={number === 1} onClick={() => go(number - 1)}>{uiText("Previous")}</button>}
+        <span>{uiText("Page")} {number} {uiText("of")} {pdf.numPages}</span>
+        {pdf.numPages > 1 && <button disabled={number === pdf.numPages} onClick={() => go(number + 1)}>{uiText("Next")}</button>}
+        <button aria-pressed={zoom} onClick={() => setZoom(value => !value)}>{zoom ? uiText("Fit page") : uiText("Fit width")}</button>
       </>}
       {url && <>
-        <a href={url} target="_blank" rel="noopener noreferrer">Open in new tab</a>
-        <a href={url} download={filename}>Download</a>
+        <a href={url} target="_blank" rel="noopener noreferrer">{uiText("Open in new tab")}</a>
+        <a href={url} download={filename}>{uiText("Download")}</a>
       </>}
     </div>}
     <div className={'rho-pdf-scroll' + (zoom ? ' zoom' : '')} key={number}>
-      {failure ? <p role="alert">{failure} <button onClick={() => setAttempt(v => v + 1)}>Try again</button></p> :
-        ready !== number && <p role="status">Opening page {number}…</p>}
+      {failure ? <p role="alert">{failure} <button onClick={() => setAttempt(v => v + 1)}>{uiText("Try again")}</button></p> :
+        ready !== number && <p role="status">{uiText("Opening page")} {number}…</p>}
       <canvas ref={canvas} hidden={ready !== number || !!failure} data-pdf-page={ready === number && !failure ? number : undefined}
-        aria-label={'PDF page ' + number}/>
+        aria-label={(uiText("PDF page") + " ") + number}/>
     </div>
   </div>;
 }

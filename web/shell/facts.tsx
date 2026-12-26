@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/messages.js';
 import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { BrowserClient, ResourceSummary, WorkspaceSnapshot } from '../../src/browser.js';
 import { executionWord, integrityWord, producerOf, sameSourceKey, shortPath, stopState, type RunFacts } from '../../src/execution-facts.js';
@@ -21,7 +22,7 @@ function agentWords(snapshot: WorkspaceSnapshot, ref: Ref) {
 function linkedFrom(snapshot: WorkspaceSnapshot, ref: Ref): Ref[] {
   return ((snapshot.annotations ?? []) as any[]).filter(t => t.anchor?.resource?.id === ref.id && t.anchor.resource.version === ref.version).flatMap(t => (t.messages ?? []).flatMap((m: any) => m.resources ?? []));
 }
-const domainWord = (run: RunFacts) => run.domain === 'checked' ? 'domain check recorded' : 'no domain check';
+const domainWord = (run: RunFacts) => run.domain === 'checked' ? uiText("domain check recorded") : uiText("no domain check");
 
 // One line above an artifact's view: the run that produced this version and how it
 // ended (observed), what checked its bytes and its meaning (verification), and the Agent's
@@ -40,29 +41,29 @@ export function SourceLine({ live, snapshot, resource, viewId, onOpenRef, childr
   const showSource = !!run || observedUnconfirmed || !!words || notes.length > 0 || !!newer;
   if (!showSource && !children) return null;
   return <>{showSource && <div className="shell-source" data-rho-layer="persistent">
-    {run ? <button className="shell-producer" data-rho-producer="" disabled={!object} title={object ? `Open ${run.operationId}, the run that produced this version` : 'This run is outside the retained records'} onClick={() => object && live.act({ kind: 'open', target: object })}>
+    {run ? <button className="shell-producer" data-rho-producer="" disabled={!object} title={object ? uiText("Open {0}, the run that produced this version", run.operationId) : uiText("This run is outside the retained records")} onClick={() => object && live.act({ kind: 'open', target: object })}>
       <span data-fact="observed" className={'shell-state ' + run.execution}><span className="shell-run-id">{run.operationId}</span> · {executionWord(run.execution)}</span>
-    </button> : observedUnconfirmed && <span data-fact="observed" className="shell-meta">Observed file snapshot · producer unconfirmed</span>}
-    {run && (() => { const integrity = run.declared.length ? integrityWord(run.integrity) : 'no declared file', checked = `${integrity} · ${domainWord(run)}`;
+    </button> : observedUnconfirmed && <span data-fact="observed" className="shell-meta">{uiText("Observed file snapshot · producer unconfirmed")}</span>}
+    {run && (() => { const integrity = run.declared.length ? integrityWord(run.integrity) : uiText("no declared file"), checked = `${integrity} · ${domainWord(run)}`;
       // What Rho checked, then what nothing checked: only the first may carry the verified colour.
       return <span data-fact="verified" className={'shell-verified ' + run.integrity} title={checked}><span className="shell-integrity">{integrity}</span> · {domainWord(run)}</span>; })()}
-    {words && <span data-fact="agent" className="shell-agent-words" title={words}>Agent: “{words}”</span>}
-    {notes.map(i => <span key={i.id} data-fact="agent" className="shell-agent-words" title={[i.title, i.summary].filter(Boolean).join(' — ')}>Agent: {i.title} · {i.state}</span>)}
-    {newer && <button className="shell-link" onClick={() => onOpenRef({ id: newer.id, version: newer.version })}>Newer version · {newerName}</button>}
+    {words && <span data-fact="agent" className="shell-agent-words" title={words}>{uiText("Agent: “")}{words}”</span>}
+    {notes.map(i => <span key={i.id} data-fact="agent" className="shell-agent-words" title={[i.title, i.summary].filter(Boolean).join(' — ')}>{uiText("Agent:")} {i.title} · {i.state}</span>)}
+    {newer && <button className="shell-link" onClick={() => onOpenRef({ id: newer.id, version: newer.version })}>{uiText("Newer version ·")} {newerName}</button>}
   </div>}
   {/* The person's own question on this version is a temporary addition, on its own line.
       A long answer scrolls inside it, so the work keeps most of the view. */}
-  {children && <div className="shell-question" data-rho-layer="transient" data-scroll-region="" role="region" aria-label="Question and answers" tabIndex={0}>{children}</div>}</>;
+  {children && <div className="shell-question" data-rho-layer="transient" data-scroll-region="" role="region" aria-label={uiText("Question and answers")} tabIndex={0}>{children}</div>}</>;
 }
 
 // What a stop request has led to, in Core's terms: a request is not a stop, and only an
 // ended process is called stopped.
 const stopWords: Record<string, string> = {
-  requested: 'Stop requested · Core has not acted on it yet', signalled: 'Stop signalled · the process has not ended yet',
-  stopped: 'Stopped', 'finished-first': 'Ended before the stop took effect',
-  unconfirmed: 'Stop requested · Core no longer reports this process, so whether it stopped is unknown'
+  get requested() { return uiText("Stop requested · Core has not acted on it yet"); }, get signalled() { return uiText("Stop signalled · the process has not ended yet"); },
+  get stopped() { return uiText("Stopped"); }, get 'finished-first'() { return uiText("Ended before the stop took effect"); },
+  get unconfirmed() { return uiText("Stop requested · Core no longer reports this process, so whether it stopped is unknown"); }
 };
-const whoWords: Record<string, string> = { Agent: 'the Agent', Person: 'a browser tab', Operator: 'Rho' };
+const whoWords: Record<string, string> = { get Agent() { return uiText("the Agent"); }, get Person() { return uiText("a browser tab"); }, Operator: 'Rho' };
 const allowedIn = (snapshot: WorkspaceSnapshot) => (method: string) => snapshot.catalog.operations.some(o => o.method === method && o.state === 'available' && o.authorized);
 export const openRun = (live: Live, operationId: string) => { const o = runObject(live, operationId); if (o) live.act({ kind: 'open', target: o }); };
 // The first line of a run's error, as the live session read it from the run's output.
@@ -86,7 +87,7 @@ export function RunView({ snapshot, client, operationId, runs, readRuns, firstLi
   const chain = run && runs ? sameSourceKey(runs, run.sourceKey) : [];
   // The owner records a script by the digest of its code; a reader needs which version of it ran.
   const versions = [...new Set(chain.map(r => r.script).filter(Boolean))];
-  const code = !run?.script ? ' · code not recorded' : versions.length > 1 ? ` · code version ${versions.indexOf(run.script) + 1} of ${versions.length}` : '';
+  const code = !run?.script ? (" " + uiText("· code not recorded")) : versions.length > 1 ? (" " + uiText("· code version {0} of {1}", versions.indexOf(run.script) + 1, versions.length)) : '';
   const active = !!run && ['active', 'unobserved'].includes(run.execution);
   const present = run?.declared.filter(d => d.present).length ?? 0;
   const partial = !!run && run.execution !== 'completed' && present > 0 && present < run.declared.length;
@@ -125,10 +126,10 @@ export function RunView({ snapshot, client, operationId, runs, readRuns, firstLi
       // Only a stop still in progress is shown from the reply; an end is the next read's to say,
       // together with the run's own state.
       const state = stopState(result.native?.status ?? {}, result.native?.cancel);
-      setAnswered(state === 'requested' || state === 'signalled' ? { requestedAt: result.cancellation?.requestedAt ?? new Date().toISOString(), by: 'Person', state, exit: null } : null);
+      setAnswered(state === 'requested' || state === 'signalled' ? { requestedAt: result.cancellation?.requestedAt ?? new Date().toISOString(), by: uiText("Person"), state, exit: null } : null);
       readRuns();
     }
-    catch (error) { setStopProblem(error instanceof Error ? error.message : 'The stop request was not accepted.'); }
+    catch (error) { setStopProblem(error instanceof Error ? error.message : uiText("The stop request was not accepted.")); }
     finally { setStopping(false); }
   }
   const stopped = run?.stop ?? answered;
@@ -145,29 +146,29 @@ export function RunView({ snapshot, client, operationId, runs, readRuns, firstLi
     <header className="shell-run-head">
       <h2>{operationId}</h2>
       {run && <div className="shell-run-actions">
-        {active && !stopped && allowed('action.cancel') && <button className="shell-stop" disabled={stopping} onClick={stop}>{stopping ? 'Requesting stop…' : 'Stop run'}</button>}
-        {allowed('action.output') && <button aria-expanded={output} aria-controls={outputRegion} onClick={() => setOutput(value => !value)}>{output ? 'Hide output' : 'Show output'}</button>}
-        {!active && allowed('action.export') && <button aria-expanded={exporting} onClick={() => setExporting(value => !value)}>Export files…</button>}
+        {active && !stopped && allowed('action.cancel') && <button className="shell-stop" disabled={stopping} onClick={stop}>{stopping ? uiText("Requesting stop…") : uiText("Stop run")}</button>}
+        {allowed('action.output') && <button aria-expanded={output} aria-controls={outputRegion} onClick={() => setOutput(value => !value)}>{output ? uiText("Hide output") : uiText("Show output")}</button>}
+        {!active && allowed('action.export') && <button aria-expanded={exporting} onClick={() => setExporting(value => !value)}>{uiText("Export files…")}</button>}
       </div>}
     </header>
-    {!runs ? <p role="status">Reading the project's executions…</p> : !run ? <p role="status">This run is outside the latest 50 retained executions.</p> : <>
-      <p data-fact="observed" data-rho-execution={run.execution} className="shell-run-status"><span className={'shell-state ' + run.execution + (repaired ? ' superseded' : '')}>{executionWord(run.execution)}</span>{partial ? ` · partial output, ${present} of ${run.declared.length} files` : ''}{code} · submitted by {whoWords[run.author] ?? run.author} at {time(run.acceptedAt)}{run.hasStderr && !error ? ' · stderr retained' : ''}</p>
-      {run.execution === 'active' ? <p data-fact="observed" className="shell-run-clock" title={run.startedAt ? 'Since Core saw the process start at ' + time(run.startedAt) : 'Since Rho accepted it at ' + time(run.acceptedAt)}><span className="shell-run-elapsed">{minutes(now - Date.parse(run.startedAt ?? run.acceptedAt))}</span>{previous && <> · {previous.operationId} took {minutes(took(previous)!)}</>}</p>
-        : took(run) !== null && <p data-fact="observed" className="shell-run-clock">{took(run)! < 1000 ? 'took less than a second' : 'took ' + minutes(took(run)!)}</p>}
-      {stopped && <p data-fact="observed" data-rho-stop={stopped.state} role="status">{stopWords[stopped.state] ?? stopped.state}{stopped.exit ? ' · ' + stopped.exit : ''} · asked by {whoWords[stopped.by] ?? stopped.by} at {time(stopped.requestedAt)}</p>}
+    {!runs ? <p role="status">{uiText("Reading the project's executions…")}</p> : !run ? <p role="status">{uiText("This run is outside the latest 50 retained executions.")}</p> : <>
+      <p data-fact="observed" data-rho-execution={run.execution} className="shell-run-status"><span className={'shell-state ' + run.execution + (repaired ? ' superseded' : '')}>{executionWord(run.execution)}</span>{partial ? (" " + uiText("· partial output, {0} of {1} files", present, run.declared.length)) : ''}{code} {uiText("· submitted by")} {whoWords[run.author] ?? run.author} {uiText("at")} {time(run.acceptedAt)}{run.hasStderr && !error ? (" " + uiText("· stderr retained")) : ''}</p>
+      {run.execution === 'active' ? <p data-fact="observed" className="shell-run-clock" title={run.startedAt ? (uiText("Since Core saw the process start at") + " ") + time(run.startedAt) : (uiText("Since Rho accepted it at") + " ") + time(run.acceptedAt)}><span className="shell-run-elapsed">{minutes(now - Date.parse(run.startedAt ?? run.acceptedAt))}</span>{previous && <> · {previous.operationId} {uiText("took")} {minutes(took(previous)!)}</>}</p>
+        : took(run) !== null && <p data-fact="observed" className="shell-run-clock">{took(run)! < 1000 ? uiText("took less than a second") : (uiText("took") + " ") + minutes(took(run)!)}</p>}
+      {stopped && <p data-fact="observed" data-rho-stop={stopped.state} role="status">{stopWords[stopped.state] ?? stopped.state}{stopped.exit ? ' · ' + stopped.exit : ''} {uiText("· asked by")} {whoWords[stopped.by] ?? stopped.by} {uiText("at")} {time(stopped.requestedAt)}</p>}
       {stopProblem && <p role="alert">{stopProblem}</p>}
       {error && <p data-fact="observed" className={'shell-run-error' + (repaired ? ' superseded' : '')}>{error}</p>}
       {failed && allowed('context.create') && <Repair snapshot={snapshot} client={client} operationId={operationId} repaired={repairs.length > 0} />}
       {(run.repairOf || repairs.length > 0) && <p className="shell-run-repair">
-        {run.repairOf && <>Repairs <button className="shell-link" data-rho-repair-of={run.repairOf} onClick={() => onOpenRun(run.repairOf!)}>{run.repairOf}</button></>}
+        {run.repairOf && <>{uiText("Repairs")} <button className="shell-link" data-rho-repair-of={run.repairOf} onClick={() => onOpenRun(run.repairOf!)}>{run.repairOf}</button></>}
         {run.repairOf && repairs.length > 0 && ' · '}
-        {repairs.length > 0 && <>{repaired ? 'Repaired by' : 'Repair'} {repairs.map((r, i) => <span key={r.operationId}>{i ? ', ' : ''}<button className={'shell-link ' + r.execution} data-rho-repaired-by={r.operationId} onClick={() => onOpenRun(r.operationId)}>{r.operationId}</button>{r.execution !== 'completed' && <> <span className={'shell-state ' + r.execution}>{executionWord(r.execution)}</span></>}</span>)}</>}
+        {repairs.length > 0 && <>{repaired ? uiText("Repaired by") : uiText("Repair")} {repairs.map((r, i) => <span key={r.operationId}>{i ? ', ' : ''}<button className={'shell-link ' + r.execution} data-rho-repaired-by={r.operationId} onClick={() => onOpenRun(r.operationId)}>{r.operationId}</button>{r.execution !== 'completed' && <> <span className={'shell-state ' + r.execution}>{executionWord(r.execution)}</span></>}</span>)}</>}
       </p>}
-      {(run.declared.length > 0 || outputs.length > 0) && <ul className="shell-run-files" data-fact="observed" aria-label="Declared files">
-        {run.declared.map(d => fileCard(shortPath(d.path), d.present ? size(d.bytes) : active ? 'not written yet' : 'not on disk', d.present ? 'present' : active ? 'shell-not-yet' : 'missing', outputs.find(r => shortPath(r.path) === shortPath(d.path))))}
-        {outputs.filter(r => !declaredPaths.has(shortPath(r.path))).map(r => fileCard(shortPath(r.path), "this run's version", 'present', r))}
+      {(run.declared.length > 0 || outputs.length > 0) && <ul className="shell-run-files" data-fact="observed" aria-label={uiText("Declared files")}>
+        {run.declared.map(d => fileCard(shortPath(d.path), d.present ? size(d.bytes) : active ? uiText("not written yet") : uiText("not on disk"), d.present ? uiText("present") : active ? 'shell-not-yet' : uiText("missing"), outputs.find(r => shortPath(r.path) === shortPath(d.path))))}
+        {outputs.filter(r => !declaredPaths.has(shortPath(r.path))).map(r => fileCard(shortPath(r.path), uiText("this run's version"), 'present', r))}
       </ul>}
-      <p data-fact="verified" className="shell-run-checks">{run.declared.length ? integrityWord(run.integrity) : 'no declared file'} · {domainWord(run)} · no run establishes a statistical result
+      <p data-fact="verified" className="shell-run-checks">{run.declared.length ? integrityWord(run.integrity) : uiText("no declared file")} · {domainWord(run)} {uiText("· no run establishes a statistical result")}
         {!active && present > 0 && (outputs.length === 0 || run.completion === 'present' && run.integrity !== 'verified') && <CheckFiles client={client} projectId={projectId} operationId={operationId} inventory={run.completion === 'present'} readRuns={readRuns} />}</p>
       {showChain && chain.length > 1 && <p className="shell-run-chain">{chain.map(other => <button key={other.operationId} className={'shell-chip ' + other.execution + (runs?.some(r => r.repairOf === other.operationId && r.execution === 'completed') ? ' superseded' : '')} aria-current={other.operationId === operationId || undefined} disabled={other.operationId === operationId} onClick={() => onOpenRun(other.operationId)}>{other.operationId}</button>)}</p>}
       {exporting && !active && allowed('action.export') && <ExportRun client={client} projectId={projectId} operationId={operationId} />}
@@ -190,10 +191,10 @@ function CheckFiles({ client, projectId, operationId, inventory, readRuns }: { c
   async function check() {
     setBusy(true); setProblem('');
     try { await client.call(inventory ? 'artifact.check' : 'resource.list', { projectId, operationId }, AbortSignal.timeout(60000)); readRuns(); }
-    catch (error: any) { setProblem((error?.error ?? error)?.message ?? 'The files could not be checked.'); }
+    catch (error: any) { setProblem((error?.error ?? error)?.message ?? uiText("The files could not be checked.")); }
     finally { setBusy(false); }
   }
-  return <>{' '}<button className="shell-quiet" disabled={busy} onClick={check}>{busy ? 'Checking…' : inventory ? 'Check its files' : 'List its files'}</button>{problem && <span role="alert"> · {problem}</span>}</>;
+  return <>{' '}<button className="shell-quiet" disabled={busy} onClick={check}>{busy ? uiText("Checking…") : inventory ? uiText("Check its files") : uiText("List its files")}</button>{problem && <span role="alert"> · {problem}</span>}</>;
 }
 
 // Taking a run out of Rho: its script, outputs and their provenance as ordinary files in a new
@@ -209,23 +210,23 @@ function ExportRun({ client, projectId, operationId }: { client: BrowserClient; 
     catch (error: any) {
       const refusal = error?.error ?? error;
       if (refusal?.kind === 'condition' && refusal.details?.unsaved?.length) setUnsaved(String(refusal.details.unsaved[0].path));
-      else setProblem(refusal?.message ?? 'The export did not finish.');
+      else setProblem(refusal?.message ?? uiText("The export did not finish."));
     } finally { setBusy(false); }
   }
   if (done) {
     const left = done.files.filter(f => f.state !== 'exported');
     return <div className="shell-run-export" data-rho-export="done">
-      <p role="status">Exported {done.exported} {done.exported === 1 ? 'file' : 'files'} to {done.destination}{done.partial ? ' · partial' : ''}</p>
+      <p role="status">{uiText("Exported")} {done.exported} {done.exported === 1 ? uiText("file") : uiText("files")} {uiText("to")} {done.destination}{done.partial ? (" " + uiText("· partial")) : ''}</p>
       {left.length > 0 && <ul>{left.map(f => <li key={f.role + f.path}>{f.file ?? f.path} · {f.reason}</li>)}</ul>}
     </div>;
   }
   return <div className="shell-run-export" data-rho-export="ready">
-    <div className="shell-field"><label htmlFor={field}>Folder</label><input id={field} value={folder} disabled={busy || !!unsaved} onChange={event => setFolder(event.target.value)} /></div>
+    <div className="shell-field"><label htmlFor={field}>{uiText("Folder")}</label><input id={field} value={folder} disabled={busy || !!unsaved} onChange={event => setFolder(event.target.value)} /></div>
     {unsaved
-      ? <p role="status" className="shell-run-fix">{unsaved} has unsaved changes.
-        <button disabled={busy} onClick={() => send('include')}>Include them</button>
-        <button disabled={busy} onClick={() => send('leave')}>Leave them out</button></p>
-      : <p><button disabled={busy || !folder.trim()} onClick={() => send()}>{busy ? 'Exporting…' : 'Export'}</button></p>}
+      ? <p role="status" className="shell-run-fix">{unsaved} {uiText("has unsaved changes.")}
+        <button disabled={busy} onClick={() => send('include')}>{uiText("Include them")}</button>
+        <button disabled={busy} onClick={() => send('leave')}>{uiText("Leave them out")}</button></p>
+      : <p><button disabled={busy || !folder.trim()} onClick={() => send()}>{busy ? uiText("Exporting…") : uiText("Export")}</button></p>}
     {problem && <p role="alert">{problem}</p>}
   </div>;
 }
@@ -237,7 +238,7 @@ type Tail = { text: string; from: number; retained: number; observed: number; tr
 async function tail(client: BrowserClient, projectId: string, operationId: string, stream: 'stdout' | 'stderr'): Promise<Tail> {
   const read = async (offset: number) => {
     const result = await client.call('action.output', { projectId, operationId, stream, offset, maxBytes: outputBytes }, AbortSignal.timeout(30000)) as { reply?: { ok?: boolean; value?: any; error?: { message?: string } } };
-    if (!result.reply?.ok || !result.reply.value) throw new Error(result.reply?.error?.message ?? 'Core did not return this output.');
+    if (!result.reply?.ok || !result.reply.value) throw new Error(result.reply?.error?.message ?? uiText("Core did not return this output."));
     return result.reply.value as { text: string; info: { retained_bytes: number; observed_bytes: number; truncated: boolean } };
   };
   let chunk = await read(0), from = 0;
@@ -252,7 +253,7 @@ function Output({ client, projectId, operationId, runs, active, region }: { clie
   useEffect(() => {
     let current = true;
     Promise.all((['stderr', 'stdout'] as const).map(async stream => [stream, await tail(client, projectId, operationId, stream)] as const))
-      .then(read => { if (current) { setStreams(Object.fromEntries(read)); setProblem(''); } }, (error: unknown) => { if (current) setProblem(error instanceof Error ? error.message : 'The output could not be read.'); });
+      .then(read => { if (current) { setStreams(Object.fromEntries(read)); setProblem(''); } }, (error: unknown) => { if (current) setProblem(error instanceof Error ? error.message : uiText("The output could not be read.")); });
     return () => { current = false; };
   }, [client, projectId, operationId, active ? runs : active]);
   return <div className="shell-run-output">
@@ -260,9 +261,9 @@ function Output({ client, projectId, operationId, runs, active, region }: { clie
       {problem && <p role="alert">{problem}</p>}
       {(['stderr', 'stdout'] as const).map(stream => { const t = streams[stream]; return t && <section key={stream} aria-label={stream} data-rho-output={stream}>
         <h3>{stream}</h3>
-        {t.from > 0 && <p data-rho-cut="earlier">Last {size(t.retained - t.from)} of {size(t.retained)} shown</p>}
-        {t.truncated && <p data-rho-cut="core">Core kept {size(t.retained)} of the {size(t.observed)} written</p>}
-        {t.text ? <pre data-scroll-region="" tabIndex={0}>{t.text}</pre> : <p>No output</p>}
+        {t.from > 0 && <p data-rho-cut="earlier">{uiText("Last")} {size(t.retained - t.from)} {uiText("of")} {size(t.retained)} {uiText("shown")}</p>}
+        {t.truncated && <p data-rho-cut="core">{uiText("Core kept")} {size(t.retained)} {uiText("of the")} {size(t.observed)} {uiText("written")}</p>}
+        {t.text ? <pre data-scroll-region="" tabIndex={0}>{t.text}</pre> : <p>{uiText("No output")}</p>}
       </section>; })}
     </div>
   </div>;
@@ -278,20 +279,20 @@ function Repair({ snapshot, client, operationId, repaired }: { snapshot: Workspa
   async function ask() {
     setAsking(true); setProblem('');
     try { setMade((await client.call('context.create', { projectId: snapshot.project.id, run: { operationId }, changeId: 'repair-' + operationId + '-' + Date.now(), expectedVersion: 0 }, AbortSignal.timeout(30000))).contextId); }
-    catch (error) { setProblem(error instanceof Error ? error.message : "The run's facts could not be prepared."); }
+    catch (error) { setProblem(error instanceof Error ? error.message : uiText("The run's facts could not be prepared.")); }
     finally { setAsking(false); }
   }
   async function copy() {
     setCopied(false);
-    try { await navigator.clipboard.writeText(request); setCopied(true); } catch { setProblem('Could not copy. Select and copy the request text instead.'); }
+    try { await navigator.clipboard.writeText(request); setCopied(true); } catch { setProblem(uiText("Could not copy. Select and copy the request text instead.")); }
   }
   // Once a repair exists there is nothing to ask; what happened to the request is still said.
   if (repaired && !contextId) return null;
   return <div className="shell-run-fix" data-rho-repair="">
-    {!contextId ? <button className="primary" disabled={asking} onClick={ask}>{asking ? 'Preparing…' : 'Ask the Agent to fix'}</button> : <>
-      <span role="status">{prepared?.delivery === 'tool-fetched' ? `Fetched by the Agent${prepared.fetchedAt ? ' at ' + time(prepared.fetchedAt) : ''}` : 'Prepared · the Agent has not fetched it yet'}</span>
+    {!contextId ? <button className="primary" disabled={asking} onClick={ask}>{asking ? uiText("Preparing…") : uiText("Ask the Agent to fix")}</button> : <>
+      <span role="status">{prepared?.delivery === 'tool-fetched' ? uiText("Fetched by the Agent{0}", prepared.fetchedAt ? (" " + uiText("at") + " ") + time(prepared.fetchedAt) : '') : uiText("Prepared · the Agent has not fetched it yet")}</span>
       {/* The request names the context by its identity, which is the Agent's to read, not the person's. */}
-      {!repaired && <button className="shell-run-copy" onClick={copy}>{copied ? 'Copied' : 'Copy request for the Agent'}</button>}
+      {!repaired && <button className="shell-run-copy" onClick={copy}>{copied ? uiText("Copied") : uiText("Copy request for the Agent")}</button>}
     </>}
     {problem && <p role="alert">{problem}</p>}
   </div>;

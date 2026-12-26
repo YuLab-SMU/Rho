@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useRef, useState } from 'react';
 import type { BrowserClient } from '../src/browser.js';
 import { useImeGuard } from './platform.js';
@@ -15,8 +16,8 @@ export function ChoiceOptions({ statement, trace, conversationId, client, projec
 }) {
   const [asking, setAsking] = useState<number | null>(null);
   const later = (path: string) => trace?.files.find(f => f.path === path)?.later;
-  const files = (links: string[]) => links.map(path => <button key={path} className="work-file" title={path + (later(path) === 'kept' ? ' · a newer version was kept since this was written' : later(path) === 'written' ? ' · written again since this was written' : '')} onClick={() => onPath(path)}>
-    <Icon name={/\.(png|jpe?g|svg)$/i.test(path) ? 'image' : /\.(csv|tsv)$/i.test(path) ? 'table' : 'file'} size={13} /><span>{path.split('/').at(-1)}</span>{later(path) && <small>changed since</small>}</button>);
+  const files = (links: string[]) => links.map(path => <button key={path} className="work-file" title={path + (later(path) === 'kept' ? (" " + uiText("· a newer version was kept since this was written")) : later(path) === 'written' ? (" " + uiText("· written again since this was written")) : '')} onClick={() => onPath(path)}>
+    <Icon name={/\.(png|jpe?g|svg)$/i.test(path) ? 'image' : /\.(csv|tsv)$/i.test(path) ? 'table' : 'file'} size={13} /><span>{path.split('/').at(-1)}</span>{later(path) && <small>{uiText("changed since")}</small>}</button>);
   const { topic, rest } = topicOf(withoutPaths(statement.text, statement.links));
   const options = statement.alternatives ?? [];
   return <div className={'choice' + (topic ? '' : ' untitled')}>
@@ -26,9 +27,9 @@ export function ChoiceOptions({ statement, trace, conversationId, client, projec
         <p className="choice-taken">{rest}</p>
         {statement.links.length > 0 && <div className="choice-foot">{files(statement.links)}</div>}
         {options.map((option, i) => <div key={i} className="choice-other">
-          <p><span className="choice-other-label">Other option</span>{capital(withoutPaths(option.text, option.links))}</p>
+          <p><span className="choice-other-label">{uiText("Other option")}</span>{capital(withoutPaths(option.text, option.links))}</p>
           {option.links.length > 0 && <div className="choice-foot">{files(option.links)}</div>}
-          {conversationId && asking !== i && <button className="text-button choice-instead" onClick={() => setAsking(i)}>Use this instead…</button>}
+          {conversationId && asking !== i && <button className="text-button choice-instead" onClick={() => setAsking(i)}>{uiText("Use this instead…")}</button>}
           {conversationId && asking === i && <SendInstead conversationId={conversationId} client={client} projectId={projectId} taken={statement.text} option={option.text} onCancel={() => setAsking(null)} onSent={id => { setAsking(null); onSent?.(id); }} />}
         </div>)}
       </div>
@@ -48,12 +49,12 @@ function SendInstead({ conversationId, client, projectId, taken, option, onCance
     if (sending.current?.text !== text) sending.current = { text, changeId: 'choice-' + crypto.randomUUID() };
     setBusy(true); setProblem('');
     try { await client.call('conversation.send', { projectId, conversationId, changeId: sending.current.changeId, text }); sending.current = null; onSent(conversationId); }
-    catch (error) { setProblem(error instanceof Error ? error.message : 'The message could not be sent.'); }
+    catch (error) { setProblem(error instanceof Error ? error.message : uiText("The message could not be sent.")); }
     finally { setBusy(false); }
   }
   return <form className="choice-send" onSubmit={event => { event.preventDefault(); void send(); }} onKeyDown={event => { if (ime.isBlocked(event)) { if (event.key === 'Escape') event.stopPropagation(); return; } if (ime.isEscape(event)) { event.stopPropagation(); onCancel(); } }}>
-    <textarea rows={3} value={text} aria-label="Message to the Agent" onChange={event => setText(event.target.value)} {...ime.bind} autoFocus />
+    <textarea rows={3} value={text} aria-label={uiText("Message to the Agent")} onChange={event => setText(event.target.value)} {...ime.bind} autoFocus />
     {problem && <p className="inline-error" role="alert">{problem}</p>}
-    <div className="choice-send-actions"><button type="button" onClick={onCancel}>Cancel</button><button type="submit" className="primary" disabled={busy || !text.trim()}>{busy ? 'Sending…' : 'Send to the Agent'}</button></div>
+    <div className="choice-send-actions"><button type="button" onClick={onCancel}>{uiText("Cancel")}</button><button type="submit" className="primary" disabled={busy || !text.trim()}>{busy ? uiText("Sending…") : uiText("Send to the Agent")}</button></div>
   </form>;
 }

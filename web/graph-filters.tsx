@@ -1,3 +1,4 @@
+import { uiLocale, uiText } from './i18n/messages.js';
 import { type GraphNode, buildWorkGraph } from '../src/work-graph.js';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { useState, useMemo } from 'react';
@@ -21,10 +22,10 @@ export function Choice({ waiting, client, projectId }: { waiting: NonNullable<Gr
   function choose(optionId: string) {
     setSending(optionId); setProblem('');
     client.call('conversation.permission', { projectId, conversationId: waiting.conversationId, turnId: waiting.turn, permissionId: waiting.permission, optionId })
-      .catch(error => { setSending(''); setProblem(error instanceof Error ? error.message : 'The choice could not be sent.'); });
+      .catch(error => { setSending(''); setProblem(error instanceof Error ? error.message : uiText("The choice could not be sent.")); });
   }
-  return <section className="turn-permission graph-choice" role="group" aria-label="Agent permission">
-    <p className="permission-caption"><span aria-hidden="true" />Needs your choice</p>
+  return <section className="turn-permission graph-choice" role="group" aria-label={uiText("Agent permission")}>
+    <p className="permission-caption"><span aria-hidden="true" />{uiText("Needs your choice")}</p>
     <p className="permission-title">{waiting.title}</p>
     <div>{waiting.options.map(option => <button key={option.id} className="small-button" disabled={!!sending} onClick={() => choose(option.id)}>{option.name}</button>)}</div>
     {problem && <p className="inline-error" role="alert">{problem}</p>}
@@ -57,15 +58,15 @@ export function WorkStrip({ client, snapshot, files, onOpen, onConversations }: 
   if (!graph.events.length && !marks.length) return null;
   const files_ = graph.nodes.filter(n => n.kind === 'file' && n.events.some(e => e.action === 'edit' || e.action === 'write' || e.action === 'changed')).length;
   const last = Math.max(graph.events.at(-1)?.at ?? 0, marks.at(-1)?.at ?? 0), days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(last).setHours(0, 0, 0, 0)) / 864e5);
-  const lastWords = (days === 0 ? 'today' : days === 1 ? 'yesterday' : new Date(last).toLocaleDateString('en-US', { month: 'short', day: 'numeric', ...(new Date(last).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })) + ' at ' + clock(last);
+  const lastWords = (days === 0 ? uiText("today") : days === 1 ? uiText("yesterday") : new Date(last).toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric', ...(new Date(last).getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) })) + ' at ' + clock(last);
   const conversations = new Set(turns.filter(t => !t.terminal && !t.person).map(t => t.conversationId)).size, yours = marks.some(m => m.who === 'person') || turns.some(t => t.person || (t.terminal && t.turn.by === personPrincipal));
   const staleCount = serverProj.claims.filter(c => c.stale).length;
-  const title = !graph.events.length ? 'What you did' : yours ? 'What you and the Agent did' : 'What the Agent did';
+  const title = !graph.events.length ? uiText("What you did") : yours ? uiText("What you and the Agent did") : uiText("What the Agent did");
   return <section className="project-section work-strip" aria-labelledby="work-strip-title">
     {/* Questions and commands are counted by the kinds under the heading; the line keeps the rest. */}
     <div className="section-heading"><div><h2 id="work-strip-title">{title}</h2>
-      <p className="work-strip-line">{conversations > 0 && <><button className="text-button" onClick={onConversations}>{conversations} {conversations === 1 ? 'conversation' : 'conversations'}</button> · {files_} {files_ === 1 ? 'file' : 'files'} changed · </>}{staleCount > 0 && <><button className="text-button work-strip-stale" onClick={onOpen}>{plural(staleCount, 'stale claim')}</button> · </>}last {lastWords}</p></div>
-      {graph.events.length > 0 && <button className="text-button" onClick={onOpen}>Open the Graph <Icon name="chevron" size={12} /></button>}</div>
+      <p className="work-strip-line">{conversations > 0 && <><button className="text-button" onClick={onConversations}>{conversations} {conversations === 1 ? uiText("conversation") : uiText("conversations")}</button> · {files_} {files_ === 1 ? uiText("file") : uiText("files")} {uiText("changed ·")} </>}{staleCount > 0 && <><button className="text-button work-strip-stale" onClick={onOpen}>{plural(staleCount, "stale claim")}</button> · </>}{uiText("last")} {lastWords}</p></div>
+      {graph.events.length > 0 && <button className="text-button" onClick={onOpen}>{uiText("Open the Graph")} <Icon name="chevron" size={12} /></button>}</div>
     <Timeline graph={graph} marks={marks} cursor={null} playing={false} running={false} speed={1} onSpeed={() => undefined} onCursor={() => undefined} onPlay={() => undefined} compact />
   </section>;
 }

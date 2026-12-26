@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/messages.js';
 import type { ReactNode } from 'react';
 import type { BrowserClient, ViewDescription, WorkspaceSnapshot } from '../../src/browser.js';
 import { studioViewId, type Process } from '../process-context.js';
@@ -21,8 +22,8 @@ export function ProcessFrame({ view, process, client, snapshot, children }: { vi
   const holds = process.holds(path);
   // One line above the file: what it holds, then which kept version shows when the work kept more
   // than one. A file with one kept version says nothing about it; when it was kept is in the title.
-  const kept = version ? `Version ${shown} of ${all.length}, kept ${clock(version.at)}` : '';
-  const note = !all.length ? (process.at === null ? (holds ? 'Current on disk' : '') : 'No version was kept') : !version ? 'Not kept yet' : all.length > 1 ? `Version ${shown} of ${all.length}` : '';
+  const kept = version ? uiText("Version {0} of {1}, kept {2}", shown, all.length, clock(version.at)) : '';
+  const note = !all.length ? (process.at === null ? (holds ? uiText("Current on disk") : '') : uiText("No version was kept")) : !version ? uiText("Not kept yet") : all.length > 1 ? uiText("Version {0} of {1}", shown, all.length) : '';
   const panel = view.component === 'html.reader' && process.at === null && now && now.role !== 'input' && isStudioPanel(path);
   return <div className="process-frame">
     {((holds && !panel) || note) && <div className="process-line" data-fact="observed" title={kept || undefined}>
@@ -30,17 +31,17 @@ export function ProcessFrame({ view, process, client, snapshot, children }: { vi
       {holds ? <HoldsText className="process-holds" holds={holds} /> : <span className="process-holds" />}
       {note && <span className="process-version">{note}</span>}
       {all.length > 1 && <span className="process-version-steps">
-        <button className="icon-button" aria-label={'Earlier version of ' + whole.title} disabled={shown <= 1} onClick={() => step(shown - 2)}><span className="flip"><Icon name="chevron" size={13} /></span></button>
-        <button className="icon-button" aria-label={'Later version of ' + whole.title} disabled={process.at === null && shown >= all.length} onClick={() => step(shown)}><Icon name="chevron" size={13} /></button>
+        <button className="icon-button" aria-label={(uiText("Earlier version of") + " ") + whole.title} disabled={shown <= 1} onClick={() => step(shown - 2)}><span className="flip"><Icon name="chevron" size={13} /></span></button>
+        <button className="icon-button" aria-label={(uiText("Later version of") + " ") + whole.title} disabled={process.at === null && shown >= all.length} onClick={() => step(shown)}><Icon name="chevron" size={13} /></button>
       </span>}
     </div>}
     {process.at !== null && live
       ? version ? <div className="process-replay-file"><Snapshot client={client} projectId={snapshot.project.id} resource={version.resource} path={path} /></div>
-        : all.length ? <p className="process-note">The work had reached this file by {clock(process.at, true)}; its first version was kept at {clock(all[0].at, true)}.
-          <button className="text-button" onClick={() => step(0)}>Go to {clock(all[0].at, true)}</button></p>
+        : all.length ? <p className="process-note">{uiText("The work had reached this file by")} {clock(process.at, true)}{uiText("; its first version was kept at")} {clock(all[0].at, true)}.
+          <button className="text-button" onClick={() => step(0)}>{uiText("Go to")} {clock(all[0].at, true)}</button></p>
         // A file the work touched without keeping a version: nothing shows it as it was then.
-        : <p className="process-note">The work had reached this file by {clock(process.at, true)}, but no version of it was kept, so it cannot be shown as it was then.
-          <button className="text-button" onClick={() => process.setAt(null)}>Show it now</button></p>
+        : <p className="process-note">{uiText("The work had reached this file by")} {clock(process.at, true)}{uiText(", but no version of it was kept, so it cannot be shown as it was then.")}
+          <button className="text-button" onClick={() => process.setAt(null)}>{uiText("Show it now")}</button></p>
       : panel ? <StudioPanel projectId={snapshot.project.id} conversationId={process.conversationId} path={path}>{children}</StudioPanel> : children}
   </div>;
 }

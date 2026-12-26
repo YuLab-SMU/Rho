@@ -1,3 +1,4 @@
+import { uiLocale, uiText } from './i18n/messages.js';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -26,7 +27,7 @@ type State = { kind: 'starting' } | { kind: 'live' } | { kind: 'ended'; how: str
 const terminalFont = '"MesloLGS NF", "MesloLGS Nerd Font Mono", "JetBrainsMono Nerd Font Mono", "FiraCode Nerd Font Mono", "Hack Nerd Font Mono", ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Symbols Nerd Font Mono", monospace';
 const decode = (base64: string) => Uint8Array.from(atob(base64), c => c.charCodeAt(0));
 const kindOf = (error: unknown) => error instanceof BrowserApiError ? error.error.kind : '';
-const said = (error: unknown) => error instanceof Error ? error.message : 'The terminal could not be reached.';
+const said = (error: unknown) => error instanceof Error ? error.message : uiText("The terminal could not be reached.");
 // The page's own colours, so the terminal reads as part of the workspace; ANSI 16-color
 // palettes adapt automatically between light and dark schemes.
 function theme(element: HTMLElement) {
@@ -48,11 +49,11 @@ function theme(element: HTMLElement) {
     brightBlack: '#57606a', brightRed: '#a40e26', brightGreen: '#1a7f37', brightYellow: '#633c01', brightBlue: '#218bff', brightMagenta: '#a475f9', brightCyan: '#3192aa', brightWhite: '#8c959f',
   };
 }
-const ending = (facts: TerminalFacts) => facts.problem ?? (facts.exit?.signal ? `The shell was ended (${facts.exit.signal}).` : facts.exit?.code ? `The shell ended with exit code ${facts.exit.code}.` : 'The shell ended.');
+const ending = (facts: TerminalFacts) => facts.problem ?? (facts.exit?.signal ? uiText("The shell was ended ({0}).", facts.exit.signal) : facts.exit?.code ? uiText("The shell ended with exit code {0}.", facts.exit.code) : uiText("The shell ended."));
 // A shell's name from its path, a Windows path too.
 const shellName = (shell: string) => shell.split(/[\\/]/).at(-1) ?? '';
 
-const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const shortCwd = (cwd?: string) => cwd ? cwd.replace(/^\/(?:Users|home)\/[^/]+(?=\/|$)/, '~') : '';
 const OPTION_AS_META_KEY = 'rho.terminal.optionAsMeta';
 const readOptionAsMeta = () => { try { return localStorage.getItem(OPTION_AS_META_KEY) === 'true'; } catch { return false; } };
@@ -145,7 +146,7 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
             await pause(terminalViewLimits.retryMs); continue;
           }
           if (stop.signal.aborted) return;
-          if (read.dropped && !after) term.write(`\x1b[2m… ${read.dropped.toLocaleString('en-US')} earlier bytes are no longer kept …\x1b[0m\r\n`);
+          if (read.dropped && !after) term.write(`\x1b[2m${uiText("… {0} earlier bytes are no longer kept …", read.dropped.toLocaleString())}\x1b[0m\r\n`);
           if (read.data) term.write(decode(read.data));
           after = read.nextOffset;
           if (read.terminal.endedAt && !read.more && after >= read.terminal.bytes) { live = false; setState({ kind: 'ended', how: ending(read.terminal) }); return; }
@@ -184,33 +185,33 @@ export function TerminalPane({ client, projectId, terminalId, onTerminal, onComm
   const barControls = <>
     <span className="terminal-status" data-toolbar-lead="">
       <span className={'status-dot' + (state.kind === 'live' ? ' live' : '')} aria-hidden="true" />
-      <strong>{state.kind === 'starting' ? 'Starting…' : shell || 'Shell'}</strong>
+      <strong>{state.kind === 'starting' ? uiText("Starting…") : shell || uiText("Shell")}</strong>
       {(here?.cwd || cwd) && <code title={here?.cwd || cwd}>{shortCwd(here?.cwd || cwd)}</code>}
     </span>
     <span className="terminal-bar-actions">
-      {platform === 'macos' && <button type="button" className={'terminal-opt-btn' + (optionAsMeta ? ' active' : '')} aria-pressed={optionAsMeta} onClick={toggleOptionAsMeta} title={optionAsMeta ? 'Option key sends Meta (click to restore native Option characters & IME shortcuts)' : 'Option key uses native characters (click to send Option as Meta)'}>Opt=Meta</button>}
-      {onNewTerminal && <button type="button" className="terminal-new-btn" aria-label="New terminal" onClick={onNewTerminal} title="Open another terminal tab"><Icon name="plus" size={13} stroke={2} /><span>New</span></button>}
-      <button type="button" className="terminal-restart-btn" aria-label="Restart shell" onClick={restart} title="Close this shell and start a fresh one"><Icon name="refresh" size={13} stroke={1.9} /><span>Restart</span></button>
+      {platform === 'macos' && <button type="button" className={'terminal-opt-btn' + (optionAsMeta ? ' active' : '')} aria-pressed={optionAsMeta} onClick={toggleOptionAsMeta} title={optionAsMeta ? uiText("Option key sends Meta (click to restore native Option characters & IME shortcuts)") : uiText("Option key uses native characters (click to send Option as Meta)")}>Opt=Meta</button>}
+      {onNewTerminal && <button type="button" className="terminal-new-btn" aria-label={uiText("New terminal")} onClick={onNewTerminal} title={uiText("Open another terminal tab")}><Icon name="plus" size={13} stroke={2} /><span>{uiText("New")}</span></button>}
+      <button type="button" className="terminal-restart-btn" aria-label={uiText("Restart shell")} onClick={restart} title={uiText("Close this shell and start a fresh one")}><Icon name="refresh" size={13} stroke={1.9} /><span>{uiText("Restart")}</span></button>
     </span>
   </>;
   return <div className="terminal-pane" data-state={state.kind}>
     {state.kind !== 'refused' && (toolbar ? toolbar(barControls) : <div className="terminal-bar">{barControls}</div>)}
     {(agentTyped || agentOwn.length > 0 || here?.by.startsWith('agent:')) && <p className="terminal-who" role="status">
-      {agentTyped && <span>{who?.(agentTyped.by) ?? 'An Agent'} typed here at {clock(agentTyped.at)}</span>}
-      {here?.by.startsWith('agent:') && <span>{who?.(here.by) ?? 'An Agent'}'s terminal</span>}
-      {agentOwn.map(other => <span key={other.terminalId}>{other.by.startsWith('agent:') ? `${who?.(other.by) ?? 'An Agent'} opened a terminal` : 'Your terminal'}{other.cwd ? ' in ' + other.cwd : ''} <button className="text-button" onClick={() => attach(other.terminalId)}>Show it here</button></span>)}
+      {agentTyped && <span>{who?.(agentTyped.by) ?? uiText("An Agent")} {uiText("typed here at")} {clock(agentTyped.at)}</span>}
+      {here?.by.startsWith('agent:') && <span>{who?.(here.by) ?? uiText("An Agent")}{uiText("'s terminal")}</span>}
+      {agentOwn.map(other => <span key={other.terminalId}>{other.by.startsWith('agent:') ? uiText("{0} opened a terminal", who?.(other.by) ?? uiText("An Agent")) : uiText("Your terminal")}{other.cwd ? (" " + uiText("in") + " ") + other.cwd : ''} <button className="text-button" onClick={() => attach(other.terminalId)}>{uiText("Show it here")}</button></span>)}
     </p>}
-    <div className="terminal-screen" ref={box} aria-label={shell ? `Terminal, ${shell}` : 'Terminal'} hidden={state.kind === 'refused'} />
-    {state.kind === 'ended' && <p className="terminal-note" role="status">{state.how} <button className="text-button" onClick={again}>Start a new shell</button></p>}
-    {state.kind === 'lost' && <p className="terminal-note" role="status">This terminal was closed, or Rho was started again since. <button className="text-button" onClick={again}>Start a new shell</button></p>}
+    <div className="terminal-screen" ref={box} aria-label={shell ? uiText("Terminal, {0}", shell) : uiText("Terminal")} hidden={state.kind === 'refused'} />
+    {state.kind === 'ended' && <p className="terminal-note" role="status">{state.how} <button className="text-button" onClick={again}>{uiText("Start a new shell")}</button></p>}
+    {state.kind === 'lost' && <p className="terminal-note" role="status">{uiText("This terminal was closed, or Rho was started again since.")} <button className="text-button" onClick={again}>{uiText("Start a new shell")}</button></p>}
     {state.kind === 'refused' && <div className="terminal-refused" role="alert">
       <p>{state.why}</p>
       {state.others.length > 0 && <ul>{state.others.map(other => <li key={other.terminalId}>
-        <span>{shellName(other.shell)}{other.cwd ? ' in ' + other.cwd : ''} · {other.endedAt ? 'ended' : 'open'}</span>
-        <button className="text-button" onClick={() => attach(other.terminalId)}>Show it here</button>
-        <button className="text-button" onClick={() => close(other.terminalId)}>Close it</button>
+        <span>{shellName(other.shell)}{other.cwd ? (" " + uiText("in") + " ") + other.cwd : ''} · {other.endedAt ? uiText("ended") : uiText("open")}</span>
+        <button className="text-button" onClick={() => attach(other.terminalId)}>{uiText("Show it here")}</button>
+        <button className="text-button" onClick={() => close(other.terminalId)}>{uiText("Close it")}</button>
       </li>)}</ul>}
-      <p><button className="text-button" onClick={again}>Try again</button>{onCommands && <button className="text-button" onClick={onCommands}>Show the commands instead</button>}</p>
+      <p><button className="text-button" onClick={again}>{uiText("Try again")}</button>{onCommands && <button className="text-button" onClick={onCommands}>{uiText("Show the commands instead")}</button>}</p>
     </div>}
   </div>;
 }

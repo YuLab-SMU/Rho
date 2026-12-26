@@ -1,3 +1,4 @@
+const { format } = require('./language.cjs');
 const { execFileSync } = require('node:child_process');
 const { existsSync } = require('node:fs');
 const { join, resolve, posix, win32 } = require('node:path');
@@ -47,7 +48,7 @@ async function canReplace(cli, resources, platform = host) {
   return true;
 }
 
-function desktopUpdates({ updater, native, canStage, render, progress, confirmRestart, platform = host }) {
+function desktopUpdates({ updater, native, canStage, render, progress, confirmRestart, text = format.bind(null, "en"), platform = host }) {
   const mac = target(platform).os === 'darwin';
   updater.logger = null; // Keep feed URLs and error response bodies out of diagnostics.
   updater.autoDownload = false; // Check the offered artifact before fetching it.
@@ -58,18 +59,18 @@ function desktopUpdates({ updater, native, canStage, render, progress, confirmRe
   updater.allowPrerelease = false;
 
   let phase = 'idle', version, timer;
-  function display(next, status) {
+  function display(next, status, ...values) {
     phase = next;
     const ready = next === 'ready';
     const busy = ['checking', 'downloading', 'verifying', 'restarting'].includes(next);
     render({
-      label: ready ? 'Update Ready' : 'Updates',
+      get label() { return text(ready ? 'Update Ready' : 'Updates'); },
       submenu: [
-        ...(status ? [{ id: 'update-status', label: status, enabled: false }] : []),
+        ...(status ? [{ id: 'update-status', get label() { return text(status, ...values); }, enabled: false }] : []),
         ...(ready ? [
-          { label: 'Installs when you quit Rho', enabled: false },
-          { label: 'Restart to Update…', click: restart },
-        ] : [{ label: 'Check for Updates', enabled: !busy, click: check }]),
+          { get label() { return text('Installs when you quit Rho'); }, enabled: false },
+          { get label() { return text('Restart to Update…'); }, click: restart },
+        ] : [{ get label() { return text('Check for Updates'); }, enabled: !busy, click: check }]),
       ],
     });
   }
@@ -79,7 +80,7 @@ function desktopUpdates({ updater, native, canStage, render, progress, confirmRe
     display('restarting', 'Waiting to restart…');
     try {
       if (await confirmRestart(version)) return updater.quitAndInstall();
-      display('ready', `Rho Desktop ${version} is ready`);
+      display('ready', 'Rho Desktop {0} is ready', version);
     } catch { display('ready', 'Restart failed. Quit Rho to finish updating.'); }
   }
 
@@ -90,17 +91,17 @@ function desktopUpdates({ updater, native, canStage, render, progress, confirmRe
   }
   updater.on('error', failed);
   updater.on('download-progress', ({ percent }) => {
-    if (phase === 'downloading' && Number.isFinite(percent)) progress(`Downloading ${version} · ${Math.floor(percent)}%`);
+    if (phase === 'downloading' && Number.isFinite(percent)) progress(() => text('Downloading {0} · {1}%', version, Math.floor(percent)));
   });
   // electron-updater has checked the ZIP here. Native signature validation
   // happens afterwards, so only the native event can enable restart.
   updater.on('update-downloaded', () => {
     if (phase !== 'downloading') return;
-    if (mac) display('verifying', `Verifying ${version}…`);
-    else display('ready', `Rho Desktop ${version} is ready`);
+    if (mac) display('verifying', 'Verifying {0}…', version);
+    else display('ready', 'Rho Desktop {0} is ready', version);
   });
   if (mac) native.on('update-downloaded', () => {
-    if (phase === 'verifying') display('ready', `Rho Desktop ${version} is ready`);
+    if (phase === 'verifying') display('ready', 'Rho Desktop {0} is ready', version);
   });
 
   async function check() {
@@ -113,7 +114,7 @@ function desktopUpdates({ updater, native, canStage, render, progress, confirmRe
       if (!validOffer(result.updateInfo, platform)) return display('error', 'Unexpected desktop update package');
       if (!await canStage()) return display('error', 'Update deferred. The app may still be in use by a service.');
       version = result.updateInfo.version;
-      display('downloading', `Downloading ${version}…`);
+      display('downloading', 'Downloading {0}…', version);
       await updater.downloadUpdate(result.cancellationToken);
     } catch { if (phase !== 'error') failed(); }
   }

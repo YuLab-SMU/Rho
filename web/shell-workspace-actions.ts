@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { BrowserApiError, type BrowserClient, type ProjectSummary, type WorkspaceSnapshot } from '../src/browser.js';
 import type { InstalledExtension } from '../src/extensions.js';
@@ -6,7 +7,7 @@ import { askPlot, showNotebook as selectNotebook, type Prepared, type useLiveVal
 import { compositionName, openExtensionInWorkspace, openInWorkspace, processConversation, type FilePlacement, type ResourceTarget, type ServerFileTarget } from './canvas.js';
 import { addFigureTable, addNewNotebook, addNewTerminal, addNotebook, addObject, addProjectNotebook, addSessionView, addTool, createWorkspace, loadTable, scriptLanguage, scriptPrepared, sessionTitles, toolOn, type Language, type SessionView, type Tool } from './explore.js';
 import { setPendingExtensionSource } from './extensions.js';
-import { sourceLabels, type SourceRow } from './project.js';
+import { sourceNames, type SourceRow } from './project.js';
 import { address } from './shell-address.js';
 import type { ShellNoticeSetter } from './shell-collab.js';
 import type { shellServices } from './shell-services.js';
@@ -85,7 +86,7 @@ export function useWorkspaceActions({
     seenLayouts.current = { projectId: snapshot.project.id, ids };
     const removed = deletedLayoutNotice.current;
     if (removed?.projectId === snapshot.project.id && ids.has(removed.id)) {
-      setNotice(text => text === compositionName(removed.id, snapshot.project.id) + ' was deleted.' ? '' : text);
+      setNotice(text => text === compositionName(removed.id, snapshot.project.id) + (" " + uiText("was deleted.")) ? '' : text);
       deletedLayoutNotice.current = null;
     }
     if (studioOpen && !processConversation(compositionId) && previous?.projectId === snapshot.project.id && previous.ids.has(compositionId) && !ids.has(compositionId)) {
@@ -94,7 +95,7 @@ export function useWorkspaceActions({
       // The person's own closing offers Undo instead.
       if (closingWorkspace.current !== compositionId) {
         deletedLayoutNotice.current = { projectId: snapshot.project.id, id: compositionId };
-        setNotice(compositionName(compositionId, snapshot.project.id) + ' was deleted.');
+        setNotice(compositionName(compositionId, snapshot.project.id) + (" " + uiText("was deleted.")));
       }
       closingWorkspace.current = null;
     }
@@ -110,27 +111,27 @@ export function useWorkspaceActions({
         const semFig = /\.rds$/i.test(path) ? installedExtensions.find(e => e.id === 'yulab.semantic-figures' && e.enabled) : undefined;
         const workbook = /\.(xlsx|xls|ods)$/i.test(path);
         if (semFig && arrangeable) {
-          setNotice(path + ' · Open saved R figure/tree objects in Semantic figures.', snapshot.project.id, {
-            label: 'Open Semantic figures',
+          setNotice(path + (" " + uiText("· Open saved R figure/tree objects in Semantic figures.")), snapshot.project.id, {
+            label: uiText("Open Semantic figures"),
             run: () => { setNotice(''); void openPluginInStudio(semFig.id, undefined, path); },
           });
         } else if (workbook && arrangeable && sessions) {
           const file = path.split('/').at(-1) ?? path;
-          setNotice(path + ' · Spreadsheet workbook — load it in the Notebook to inspect its sheets and rows.', snapshot.project.id, {
-            label: 'Load in Python',
+          setNotice(path + (" " + uiText("· Spreadsheet workbook — load it in the Notebook to inspect its sheets and rows.")), snapshot.project.id, {
+            label: uiText("Load in Python"),
             run: () => {
               setNotice('');
               setPrepared({
                 key: crypto.randomUUID(),
                 language: 'python',
                 code: `import pandas as pd\ndf = pd.read_excel(${JSON.stringify(path)})\ndf.head()`,
-                note: `Prepared to read ${file} with pandas. Check the sheet name if needed, then press Run.`,
+                note: uiText("Prepared to read {0} with pandas. Check the sheet name if needed, then press Run.", file),
               });
               notebookOnPage(workspace, into);
             },
           });
         } else {
-          setNotice(path + ' · Rho has no built-in viewer for this file type yet.', snapshot.project.id);
+          setNotice(path + (" " + uiText("· Rho has no built-in viewer for this file type yet.")), snapshot.project.id);
         }
       } else if (request === fileNavigationRef.current && currentProjectRef.current?.id === snapshot.project.id) {
         setNotice('');
@@ -143,7 +144,7 @@ export function useWorkspaceActions({
       if (typeof target === 'string' && tablePath(path) && error instanceof BrowserApiError && ['invalid', 'limit'].includes(error.error.kind)) {
         setTableText({ projectId: snapshot.project.id, path, problem: error.message });
       } else {
-        setNotice(path + ' · ' + (error instanceof Error ? error.message : 'It could not be opened.'), snapshot.project.id);
+        setNotice(path + ' · ' + (error instanceof Error ? error.message : uiText("It could not be opened.")), snapshot.project.id);
       }
     });
   }
@@ -154,29 +155,29 @@ export function useWorkspaceActions({
       if (initialSource) setPendingExtensionSource(pluginId, initialSource);
       const plugin = await client.call('extension.describe', { projectId: snapshot.project.id, pluginId }) as unknown as InstalledExtension;
       const targetEntry = entryId || plugin.manifest.views[0]?.id;
-      if (!targetEntry) { setNotice(`${plugin.title} has no Studio view; use its operations from your Agent.`); return; }
+      if (!targetEntry) { setNotice(uiText("{0} has no Studio view; use its operations from your Agent.", plugin.title)); return; }
       const opened = await openExtensionInWorkspace(client, snapshot, sharedWorkspace(), plugin, targetEntry);
       layout(opened.compositionId, opened.viewId);
     } catch (error) {
-      setNotice('The plugin could not be opened in Studio. ' + (error instanceof Error ? error.message : String(error)));
+      setNotice((uiText("The plugin could not be opened in Studio.") + " ") + (error instanceof Error ? error.message : String(error)));
     }
   }
 
   // One of the project's own tools on a page of the person's: put there, or brought forward.
   function toolOnPage(page: string, tool: Tool, into?: string) {
     if (!snapshot) return;
-    const title = tool === 'console' ? 'Terminal' : tool === 'files' ? 'Files' : sourceLabels[tool.slice(5) as SourceRow];
+    const title = tool === 'console' ? 'Terminal' : tool === 'files' ? 'Files' : sourceNames[tool.slice(5) as SourceRow];
     const files = tool === 'files' && toolOn(tool, snapshot.compositions.find(c => c.compositionId === page)?.views);
     addTool(client, snapshot.project.id, page, tool, title, into).then(id => {
       layout(page, tool === 'files' ? { compositionId: page, viewId: id, existing: files === id } : id);
-    }, error => setNotice(title + ' could not be added. ' + (error instanceof Error ? error.message : '')));
+    }, error => setNotice(uiText(title) + (" " + uiText("could not be added.") + " ") + (error instanceof Error ? error.message : '')));
   }
 
   // A Studio page of the person's own, empty until they add a view to it.
   function newWorkspace() {
     if (!snapshot) return;
     createWorkspace(client, snapshot.project.id, snapshot.compositions.map(c => c.compositionId))
-      .then(id => layout(id), error => setNotice('A new workspace could not be made. ' + (error instanceof Error ? error.message : '')));
+      .then(id => layout(id), error => setNotice((uiText("A new workspace could not be made.") + " ") + (error instanceof Error ? error.message : '')));
   }
 
   // Closing a workspace of the person's: its views go with it, as closing each would, so its
@@ -194,7 +195,7 @@ export function useWorkspaceActions({
     closingWorkspace.current = id;
     client.call('composition.delete', { projectId, compositionId: id, expectedVersion: page.version, changeId: 'close-' + id + '-' + crypto.randomUUID().slice(0, 8) })
       .then(result => { setNotice(''); setClosedWorkspace({ projectId, id, version: (result as { version: number }).version }); },
-        error => { closingWorkspace.current = null; setNotice(compositionName(id, projectId) + ' could not be closed. ' + (error instanceof Error ? error.message : '')); });
+        error => { closingWorkspace.current = null; setNotice(compositionName(id, projectId) + (" " + uiText("could not be closed.") + " ") + (error instanceof Error ? error.message : '')); });
   }
 
   function reopenWorkspace() {
@@ -203,7 +204,7 @@ export function useWorkspaceActions({
     if (!closed) return;
     client.call('composition.undo', { projectId: closed.projectId, compositionId: closed.id, expectedVersion: closed.version, changeId: 'reopen-' + closed.id + '-' + crypto.randomUUID().slice(0, 8) })
       .then(() => { if (currentProjectRef.current?.id === closed.projectId) layout(closed.id); },
-        error => setNotice(compositionName(closed.id, closed.projectId) + ' could not be brought back. ' + (error instanceof Error ? error.message : '')));
+        error => setNotice(compositionName(closed.id, closed.projectId) + (" " + uiText("could not be brought back.") + " ") + (error instanceof Error ? error.message : '')));
   }
 
   // The Notebook on a page of the person's own: reuse the active Project notebook when the
@@ -215,20 +216,20 @@ export function useWorkspaceActions({
     const hasNotebookOnPage = !!comp?.views.some(v => v.component === 'rho.notebook');
     const hasProjectSession = values.sessions.some(s => !s.notebook && (s.state !== 'ended' || s.variables.length > 0 || s.variablesOmitted > 0));
     if (!hasNotebookOnPage && hasProjectSession) {
-      addProjectNotebook(client, snapshot.project.id, page).then(id => layout(page, id), error => setNotice('The Notebook could not be added. ' + (error instanceof Error ? error.message : '')));
+      addProjectNotebook(client, snapshot.project.id, page).then(id => layout(page, id), error => setNotice((uiText("The Notebook could not be added.") + " ") + (error instanceof Error ? error.message : '')));
       return;
     }
-    addNotebook(client, snapshot.project.id, page, null, into).then(placed => layout(page, placed.id), error => setNotice('The Notebook could not be added. ' + (error instanceof Error ? error.message : '')));
+    addNotebook(client, snapshot.project.id, page, null, into).then(placed => layout(page, placed.id), error => setNotice((uiText("The Notebook could not be added.") + " ") + (error instanceof Error ? error.message : '')));
   }
 
   function newNotebookOnPage(page: string, into?: string) {
     if (!snapshot) return;
-    addNewNotebook(client, snapshot.project.id, page, into).then(id => layout(page, id), error => setNotice('The notebook could not be added. ' + (error instanceof Error ? error.message : '')));
+    addNewNotebook(client, snapshot.project.id, page, into).then(id => layout(page, id), error => setNotice((uiText("The notebook could not be added.") + " ") + (error instanceof Error ? error.message : '')));
   }
 
   function newTerminalOnPage(page: string, into?: string) {
     if (!snapshot) return;
-    addNewTerminal(client, snapshot.project.id, page, into).then(id => layout(page, id), error => setNotice('The terminal could not be added. ' + (error instanceof Error ? error.message : '')));
+    addNewTerminal(client, snapshot.project.id, page, into).then(id => layout(page, id), error => setNotice((uiText("The terminal could not be added.") + " ") + (error instanceof Error ? error.message : '')));
   }
 
   function sessionViewOnPage(page: string, kind: SessionView, into?: string) {
@@ -236,7 +237,7 @@ export function useWorkspaceActions({
     const request = ++fileNavigationRef.current, projectId = snapshot.project.id;
     addSessionView(client, projectId, page, kind, into).then(id => {
       if (request === fileNavigationRef.current && currentProjectRef.current?.id === projectId) layout(page, id);
-    }, error => setNotice(`The ${sessionTitles[kind]} view could not be added. ` + (error instanceof Error ? error.message : ''), projectId));
+    }, error => setNotice((uiText("The {0} view could not be added.", sessionTitles[kind]) + " ") + (error instanceof Error ? error.message : ''), projectId));
   }
 
   // A table or a script explored from where it is shown: it opens on the person's workspace with
@@ -250,7 +251,7 @@ export function useWorkspaceActions({
       if (scriptLanguage(path)) setPrepared(scriptPrepared(path, language, !!now.documents.find(d => d.path === path)?.dirty));
       else await loadTable(client, projectId, path, language, notebook.notebook);
       layout(page, notebook.id);
-    }).catch(error => setNotice(path + ' · ' + (error instanceof Error ? error.message : 'It could not be explored.')));
+    }).catch(error => setNotice(path + ' · ' + (error instanceof Error ? error.message : uiText("It could not be explored."))));
   }
 
   // A value of a live session, looked at from the Notebook page or a conversation's Studio: it opens
@@ -260,7 +261,7 @@ export function useWorkspaceActions({
     const page = sharedWorkspace(), projectId = snapshot.project.id;
     addNotebook(client, projectId, page, null)
       .then(() => addObject(client, projectId, page, language, name, document.getElementById('main')?.clientWidth, notebook))
-      .then(id => layout(page, id), error => setNotice(name + ' · ' + (error instanceof Error ? error.message : 'It could not be opened.')));
+      .then(id => layout(page, id), error => setNotice(name + ' · ' + (error instanceof Error ? error.message : uiText("It could not be opened."))));
   }
 
   function openPlot(plot: { notebook: string | null; cellId: string; plot: number }) {
@@ -282,9 +283,9 @@ export function useWorkspaceActions({
     else if (arrangeable) {
       void addSessionView(client, projectId, shared, 'plots').then(
         view => open(shared, view),
-        error => setNotice('Plots could not be opened. ' + error.message),
+        error => setNotice((uiText("Plots could not be opened.") + " ") + error.message),
       );
-    } else setNotice('No Plots window is available in this workspace.');
+    } else setNotice(uiText("No Plots window is available in this workspace."));
   }
 
   function openFigureTable(dataset: FigureTableDataset) {
@@ -304,7 +305,7 @@ export function useWorkspaceActions({
       figureRef: dataset.ref,
     }, besideId)).then(tableViewId => {
       layout(page, tableViewId);
-    }, error => setNotice(dataset.label + ' · ' + (error instanceof Error ? error.message : 'The linked table could not be opened.')));
+    }, error => setNotice(dataset.label + ' · ' + (error instanceof Error ? error.message : uiText("The linked table could not be opened."))));
   }
 
   const compareStaleClaim: NonNullable<Parameters<typeof shellServices>[6]> = async claim => {
@@ -329,7 +330,7 @@ export function useWorkspaceActions({
       const left = await comparisonSource(client, projectId, source, before);
       if (navigation !== fileNavigationRef.current || currentProjectRef.current?.id !== projectId) return;
       if (left.version !== before || right.version !== after || left.kind !== 'table' || right.kind !== 'table') {
-        setNotice('The table versions changed. Refresh the notes and try again.', projectId);
+        setNotice(uiText("The table versions changed. Refresh the notes and try again."), projectId);
         return;
       }
       if (window.innerWidth < 1320) showNotes(false);
@@ -341,7 +342,7 @@ export function useWorkspaceActions({
       });
     } catch (error) {
       if (navigation === fileNavigationRef.current && currentProjectRef.current?.id === projectId) {
-        setNotice('Comparison unavailable. ' + (error instanceof Error ? error.message : 'Check the saved versions and try again.'), projectId);
+        setNotice((uiText("Comparison unavailable.") + " ") + (error instanceof Error ? error.message : uiText("Check the saved versions and try again.")), projectId);
       }
     }
   };

@@ -1,3 +1,4 @@
+import { uiText } from '../i18n/messages.js';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react';
 import { useDraggable } from '@dnd-kit/core';
 import { motion } from 'motion/react';
@@ -171,7 +172,7 @@ function DraggableTab({
             style={{ '--chars': Math.max(6, draft.length) } as CSSProperties}
             value={draft}
             maxLength={60}
-            aria-label={'Rename ' + render.label(id)}
+            aria-label={(uiText("Rename") + " ") + render.label(id)}
             onChange={e => setDraft(e.target.value)}
             onCompositionStart={renameIme.onCompositionStart}
             onCompositionEnd={renameIme.onCompositionEnd}
@@ -192,7 +193,7 @@ function DraggableTab({
             aria-selected={selected}
             aria-controls={base + '-panel'}
             tabIndex={selected ? 0 : -1}
-            title={render.label(id) + (renamable ? ' · Double-click to rename' : '')}
+            title={render.label(id) + (renamable ? (" " + uiText("· Double-click to rename")) : '')}
             aria-label={render.name?.(id)}
             onClick={() => onSelect(id)}
             onDoubleClick={renamable ? event => { event.preventDefault(); event.stopPropagation(); onSelect(id); startRename(id); } : undefined}
@@ -211,7 +212,7 @@ function DraggableTab({
               className="shell-tab-close"
               tabIndex={-1}
               aria-hidden="true"
-              title={'Close ' + render.label(id)}
+              title={(uiText("Close") + " ") + render.label(id)}
               onPointerDown={e => e.stopPropagation()}
               onClick={() => tools.close!(id)}
             >
@@ -254,7 +255,7 @@ function DraggableGroupFill({
       className="shell-tabs-fill"
       aria-hidden="true"
       data-movable={movable ? '' : undefined}
-      title={movable ? 'Drag to move these views together. Double-click to maximize.' : maximized ? 'Double-click to show every group' : undefined}
+      title={movable ? uiText("Drag to move these views together. Double-click to maximize.") : maximized ? uiText("Double-click to show every group") : undefined}
       onDoubleClick={() => (movable || maximized) && onMaximize?.()}
       {...(movable ? listeners : {})}
     />
@@ -359,13 +360,13 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
             />
           ))}
         </div>
-        {group.views.length > 1 && (overflowing || group.views.length > 4) && <button ref={moreButton} className="shell-tab-more" aria-label={'All ' + group.views.length + ' tabs in ' + name} title={'Switch tab (' + group.views.length + ')'} aria-haspopup="menu" aria-expanded={!!moreAt}
+        {group.views.length > 1 && (overflowing || group.views.length > 4) && <button ref={moreButton} className="shell-tab-more" aria-label={(uiText("All") + " ") + group.views.length + (" " + uiText("tabs in") + " ") + name} title={uiText("Switch tab (") + group.views.length + ')'} aria-haspopup="menu" aria-expanded={!!moreAt}
           onClick={event => setMoreAt(moreAt ? null : under(event.currentTarget))}><RollingNumber value={group.views.length} /><Icon name="chevron" size={11} /></button>}
         {ghostTabs && ghostTabs.map(g => (
           <div
             key={'ghost-' + g.previewId}
             className="shell-tab-ghost"
-            title={`${g.agentName} plans to open ${g.title}${g.statusText ? ` · ${g.statusText}` : ''}`}
+            title={uiText("{0} plans to open {1}{2}", g.agentName, g.title, g.statusText ? ` · ${g.statusText}` : '')}
           >
             <Icon name={g.icon === 'chart' ? 'chart' : g.icon === 'table' ? 'table' : g.icon === 'code' ? 'code' : 'spark'} size={13} stroke={1.9} />
             <span>{g.title}</span>
@@ -374,8 +375,8 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
               <button
                 type="button"
                 className="shell-tab-ghost-dismiss"
-                aria-label={'Dismiss planned tab ' + g.title}
-                title="Dismiss preview"
+                aria-label={(uiText("Dismiss planned tab") + " ") + g.title}
+                title={uiText("Dismiss preview")}
                 onClick={g.onDismiss}
               >
                 <Icon name="close" size={11} stroke={2} />
@@ -387,13 +388,13 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
         <DraggableGroupFill groupId={group.id} movable={movable} maximized={tools?.maximized} onMaximize={tools?.onMaximize} />
       </div>
       <div className="shell-pane-actions">
-        {tools?.dockBack && selected && <button className="shell-pane-action" aria-label={'Dock ' + render.label(selected) + ' back to main window'} title="Dock back to main window" onClick={() => tools.dockBack!(selected)}><Icon name="dock-back" size={14} /></button>}
-        {!tools?.dockBack && tools?.popOut && selected && <button className="shell-pane-action" aria-label={'Pop out ' + render.label(selected) + ' to new window'} title={tools.popOutLabel ?? 'Pop out to new window'} onClick={() => tools.popOut!(selected)}><Icon name="pop-out" size={14} /></button>}
-        {tools?.menu && selected && <button ref={paneMenuButton} className="shell-pane-action" aria-label={'Split or arrange ' + name} title="Split pane or manage tabs" aria-haspopup="menu" aria-expanded={menu?.from === paneMenuButton.current}
+        {tools?.dockBack && selected && <button className="shell-pane-action" aria-label={(uiText("Dock") + " ") + render.label(selected) + (" " + uiText("back to main window"))} title={uiText("Dock back to main window")} onClick={() => tools.dockBack!(selected)}><Icon name="dock-back" size={14} /></button>}
+        {!tools?.dockBack && tools?.popOut && selected && <button className="shell-pane-action" aria-label={(uiText("Pop out") + " ") + render.label(selected) + (" " + uiText("to new window"))} title={tools.popOutLabel ?? uiText("Pop out to new window")} onClick={() => tools.popOut!(selected)}><Icon name="pop-out" size={14} /></button>}
+        {tools?.menu && selected && <button ref={paneMenuButton} className="shell-pane-action" aria-label={(uiText("Split or arrange") + " ") + name} title={uiText("Split pane or manage tabs")} aria-haspopup="menu" aria-expanded={menu?.from === paneMenuButton.current}
           onClick={event => setMenu(menu?.from === event.currentTarget ? null : { id: selected, at: under(event.currentTarget), from: event.currentTarget })}><Icon name="layout" size={14} /></button>}
         {tools?.onMaximize && (tools.movable || tools.maximized) && (tools.maximized
-          ? <button className="shell-restore" title="Show every group again" onClick={tools.onMaximize}><Icon name="restore" size={14} />Restore</button>
-          : <button className="shell-pane-action" aria-label={'Maximize ' + name} title="Maximize this pane" onClick={tools.onMaximize}><Icon name="fit" size={14} /></button>)}
+          ? <button className="shell-restore" title={uiText("Show every group again")} onClick={tools.onMaximize}><Icon name="restore" size={14} />{uiText("Restore")}</button>
+          : <button className="shell-pane-action" aria-label={(uiText("Maximize") + " ") + name} title={uiText("Maximize this pane")} onClick={tools.onMaximize}><Icon name="fit" size={14} /></button>)}
       </div>
     </div>
     <div className="shell-header-slot" ref={onHeader} />
@@ -401,8 +402,8 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
       <Slot key={selected} container={render.container(selected)} id={base + '-panel'} labelledBy={base + '-tab-' + index} />
       {drag?.dragging && !self && <div className="shell-drop" data-zone={here && here.zone !== 'tab' ? here.zone : undefined} aria-hidden="true"><div className="shell-drop-preview" /></div>}
     </div>
-    {menu && tools?.menu && <FloatingMenu at={menu.at} anchor={menu.from} label={render.label(menu.id)} onClose={closeMenu}><MenuItems items={[...(isRenamable(menu.id) ? [{ id: 'rename', label: 'Rename', icon: 'pencil' as const, keys: 'F2', run: () => { onSelect(menu.id); startRename(menu.id); } }] : []), ...tools.menu(menu.id)]} /></FloatingMenu>}
-    {moreAt && <FloatingMenu at={moreAt} anchor={moreButton.current} label={'Tabs in ' + name} onClose={refocus => { setMoreAt(null); if (refocus) moreButton.current?.focus(); }}>
+    {menu && tools?.menu && <FloatingMenu at={menu.at} anchor={menu.from} label={render.label(menu.id)} onClose={closeMenu}><MenuItems items={[...(isRenamable(menu.id) ? [{ id: 'rename', label: uiText("Rename"), icon: 'pencil' as const, keys: 'F2', run: () => { onSelect(menu.id); startRename(menu.id); } }] : []), ...tools.menu(menu.id)]} /></FloatingMenu>}
+    {moreAt && <FloatingMenu at={moreAt} anchor={moreButton.current} label={(uiText("Tabs in") + " ") + name} onClose={refocus => { setMoreAt(null); if (refocus) moreButton.current?.focus(); }}>
       <MenuItems items={group.views.map(id => ({ id: 'tab-' + id, label: render.label(id), icon: id === selected ? 'check' : 'file', run: () => onSelect(id) }))} />
     </FloatingMenu>}
   </section>;
@@ -412,9 +413,9 @@ export function TabGroup({ group, name, selected, onSelect, onHeader, render, dr
 export function AddButton({ name, content }: { name: string; content: () => ReactNode }) {
   const button = useRef<HTMLButtonElement>(null), [at, setAt] = useState<MenuPoint | null>(null);
   return <>
-    <button ref={button} className="shell-tab-add" aria-label={'Add a view to ' + name} title="Add a view here" aria-haspopup="dialog" aria-expanded={!!at}
+    <button ref={button} className="shell-tab-add" aria-label={(uiText("Add a view to") + " ") + name} title={uiText("Add a view here")} aria-haspopup="dialog" aria-expanded={!!at}
       onClick={event => setAt(at ? null : under(event.currentTarget))}><Icon name="plus" size={15} stroke={1.8} /></button>
-    {at && <FloatingMenu at={at} anchor={button.current} label={'Add a view to ' + name} role="dialog" className="add-into" onClose={refocus => { setAt(null); if (refocus) button.current?.focus(); }}>{content()}</FloatingMenu>}
+    {at && <FloatingMenu at={at} anchor={button.current} label={(uiText("Add a view to") + " ") + name} role="dialog" className="add-into" onClose={refocus => { setAt(null); if (refocus) button.current?.focus(); }}>{content()}</FloatingMenu>}
   </>;
 }
 

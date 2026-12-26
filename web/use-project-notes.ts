@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useMemo, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
 import { notesSections, projectNotesPath, sessionTitles, type NotesSection } from '../src/project-notes.js';
@@ -32,7 +33,7 @@ export function useProjectNotes(client: BrowserClient, snapshot: WorkspaceSnapsh
     if (!projectId || !readable) return;
     let live = true;
     client.call('document.open', { projectId, path: projectNotesPath }).then(d => { if (live) { setDocumentId(d.id); setProblem(''); } },
-      error => { if (live) setProblem(error instanceof Error ? error.message : 'The project notes could not be opened.'); });
+      error => { if (live) setProblem(error instanceof Error ? error.message : uiText("The project notes could not be opened.")); });
     return () => { live = false; };
   }, [client, projectId, readable, file]);
   const doc = documentId ? snapshot?.documents.find(d => d.id === documentId) : undefined;
@@ -56,7 +57,7 @@ export function useProjectNotes(client: BrowserClient, snapshot: WorkspaceSnapsh
         if (again && !(error as { error?: { kind?: string } })?.error?.kind) return attempt(false);
         throw error;
       });
-      attempt(true).then(() => setSave({ state: 'saved', at: Date.now() }), error => setSave({ state: 'failed', note: error instanceof Error ? error.message : 'The notes could not be saved.' }));
+      attempt(true).then(() => setSave({ state: 'saved', at: Date.now() }), error => setSave({ state: 'failed', note: error instanceof Error ? error.message : uiText("The notes could not be saved.") }));
     }, notesTiming.saveAfterMs);
     return () => clearTimeout(timer);
   }, [client, projectId, doc?.id, doc?.version, doc?.dirty, saveable, principalId]);

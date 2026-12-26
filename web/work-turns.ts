@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { readWindow, type ConversationPage } from '../src/conversation-window.js';
 import { refreshKey } from '../src/observation.js';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -47,7 +48,7 @@ export function useTurns(client: BrowserClient, snapshot: WorkspaceSnapshot, onl
     client.call('kernel.read', { projectId: project.id, limit: 500 }).then(read => {
       if (live) setNotebookRead({ project: project.id, id: onlyId, cells: read.cells, omitted: read.omitted, loading: false, problem: '' });
     }, error => {
-      if (live) setNotebookRead({ project: project.id, id: onlyId, cells: [], omitted: 0, loading: false, problem: error instanceof Error ? error.message : 'The Notebook work could not be read.' });
+      if (live) setNotebookRead({ project: project.id, id: onlyId, cells: [], omitted: 0, loading: false, problem: error instanceof Error ? error.message : uiText("The Notebook work could not be read.") });
     });
     return () => { live = false; };
   }, [notebookOnly, onlyId, kernelAvailable, client, project.id, refreshKey(snapshot, 'kernel.changed')]);
@@ -97,7 +98,7 @@ export function useTurns(client: BrowserClient, snapshot: WorkspaceSnapshot, onl
       }
       busy = false;
       if (!live) return;
-      setProblem(failed ? 'Some session records could not be read. Earlier observations are kept; retrying.' : '');
+      setProblem(failed ? uiText("Some session records could not be read. Earlier observations are kept; retrying.") : '');
     };
     // A newer cut does not cancel a read already in flight. Rapid stream updates must
     // still land on screen; one failed source cannot hide the other sessions.

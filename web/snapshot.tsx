@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { useEffect, useState } from 'react';
 import { AgentMarkdown } from './markdown.js';
 import type { BrowserClient } from '../src/browser.js';
@@ -5,7 +6,7 @@ export function Snapshot({
   client,
   projectId,
   resource,
-  path = 'Snapshot'
+  path = uiText("Snapshot")
 }: {
   client: BrowserClient;
   projectId: string;
@@ -76,7 +77,7 @@ export function Snapshot({
       } else if (live && (metadata.kind === 'media' || String(metadata.kind) === 'image'))
         setRead({
           message:
-            'This version is retained. Export the evidence package to open its original bytes.'
+            uiText("This version is retained. Export the evidence package to open its original bytes.")
         });
       else if (live)
         setRead({
@@ -92,12 +93,12 @@ export function Snapshot({
     };
   }, [projectId, path, resource.id, resource.version]);
   return (
-    <section className="snapshot-view" aria-label={'Captured ' + path}>
-      <p>Captured version {resource.version.slice(0, 12)} · read only</p>
+    <section className="snapshot-view" aria-label={(uiText("Captured") + " ") + path}>
+      <p>{uiText("Captured version")} {resource.version.slice(0, 12)} {uiText("· read only")}</p>
       {error ? (
         <p role="alert">{error}</p>
       ) : !read ? (
-        <p>Reading captured bytes…</p>
+        <p>{uiText("Reading captured bytes…")}</p>
       ) : read.message ? (
         <p>{read.message}</p>
       ) : read.image ? (
@@ -105,8 +106,8 @@ export function Snapshot({
       ) : read.table ? (
         <>
           <p>
-            {read.table.rows.length === read.table.total ? read.table.total + ' rows' :
-              'First ' + read.table.rows.length + ' of ' + read.table.total + ' rows'} · {read.table.columns.length} columns
+            {read.table.rows.length === read.table.total ? read.table.total + (" " + uiText("rows")) :
+              (uiText("First") + " ") + read.table.rows.length + (" " + uiText("of") + " ") + read.table.total + (" " + uiText("rows"))} · {read.table.columns.length} {uiText("columns")}
           </p>
           <div className="review-table-scroll">
             <table>
@@ -123,7 +124,7 @@ export function Snapshot({
                     {read.table.columns.map((c: any) => (
                       <td key={c.name}>
                         {row[c.name] === null
-                          ? 'Missing value'
+                          ? uiText("Missing value")
                           : String(row[c.name])}
                       </td>
                     ))}
@@ -137,13 +138,13 @@ export function Snapshot({
         <>
           {/\.md$/i.test(path) && !read.cut ? <>
             <button className="reader-raw" aria-pressed={raw} onClick={() => setRaw(!raw)}>
-              {raw ? 'Show formatted text' : 'Show source'}
+              {raw ? uiText("Show formatted text") : uiText("Show source")}
             </button>
             {raw ? <pre>{read.text}</pre> : <AgentMarkdown text={read.text} streaming={false} />}
           </> : <pre>{read.text}</pre>}
           {read.cut && (
             <p>
-              Preview limited to 64 KiB. The captured file is retained in full.
+              {uiText("Preview limited to 64 KiB. The captured file is retained in full.")}
             </p>
           )}
         </>

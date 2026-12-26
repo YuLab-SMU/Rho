@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
 
 export type LocalSkillItem = RhoOutput<'agent.skills.list'>['skills'][number];
@@ -99,7 +100,7 @@ export function applyComposerInsert(
 const agentDisplayNames: Record<string, string> = {
   codex: 'Codex',
   'claude-code': 'Claude Code',
-  agents: 'Shared (.agents)',
+  get agents() { return uiText("Shared (.agents)"); },
   antigravity: 'Antigravity',
   opencode: 'OpenCode',
   cursor: 'Cursor',
@@ -121,9 +122,9 @@ function isSkillNativeToAgent(agents: readonly string[], scope: 'project' | 'use
 }
 
 function summarizeSources(skill: LocalSkillItem): string {
-  if (skill.scope === 'project') return 'Project';
-  if (skill.system) return 'Codex built-in';
-  const labels = skill.agents.map(a => a === 'agents' ? 'Shared' : localAgentLabel(a));
+  if (skill.scope === 'project') return uiText("Project");
+  if (skill.system) return uiText("Codex built-in");
+  const labels = skill.agents.map(a => a === 'agents' ? uiText("Shared") : localAgentLabel(a));
   if (labels.length <= 2) return labels.join(' · ');
   return `${labels[0]} +${labels.length - 1}`;
 }
@@ -167,7 +168,7 @@ export function buildComposerSuggestions(input: BuildSuggestionsInput): { items:
       displayToken,
       description: cmd.description || matchedLocal?.description || '',
       ...(cmd.hint ? { hint: cmd.hint } : {}),
-      sourceLabel: matchedLocal ? summarizeSources(matchedLocal) : (kind === 'skill' ? 'Session skill' : 'Command'),
+      sourceLabel: matchedLocal ? summarizeSources(matchedLocal) : (kind === 'skill' ? uiText("Session skill") : uiText("Command")),
       scope: 'live',
       nativeToAgent: true,
       agents: matchedLocal?.agents ?? [targetAgent],
@@ -213,7 +214,7 @@ export function buildComposerSuggestions(input: BuildSuggestionsInput): { items:
       insertText: displayToken + ' ',
       displayToken,
       description: op.description || op.intent || '',
-      sourceLabel: op.owner && op.owner !== 'rho' ? `Plugin · ${op.owner}` : 'Rho built-in',
+      sourceLabel: op.owner && op.owner !== 'rho' ? uiText("Plugin · {0}", op.owner) : uiText("Rho built-in"),
       scope: 'rho',
       nativeToAgent: true,
       agents: ['rho'],

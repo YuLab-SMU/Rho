@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { ProjectSummary, ResourceSummary, WorkspaceSnapshot, CompositionSummary } from '../src/browser.js';
 import { compositionName, processConversation } from './canvas.js';
@@ -18,7 +19,7 @@ export function size(bytes: number) {
 }
 export function resourceIcon(kind: string): IconName { return kind === 'table' ? 'table' : ['image', 'media'].includes(kind) ? 'image' : 'file'; }
 export function availability(resource: ResourceSummary) {
-  return resource.availability === 'available' ? 'Available' : resource.availability === 'partial' ? 'Partly readable' : resource.availability === 'missing' ? "Can't be read" : 'Not checked';
+  return resource.availability === 'available' ? uiText("Available") : resource.availability === 'partial' ? uiText("Partly readable") : resource.availability === 'missing' ? uiText("Can't be read") : uiText("Not checked");
 }
 export function views(composition: CompositionSummary) { return getLanguage().t.viewCount(composition.views.length); }
 
@@ -219,7 +220,8 @@ export function ProjectNavigation({ project, snapshot, current, talking = null, 
   </nav>;
 }
 
-export const sourceLabels: Record<SourceRow, string> = { data: 'Data', code: 'Code', results: 'Results & figures', notes: 'Notes', workflows: 'Workflows', reports: 'Reports', references: 'References', environment: 'Environment' };
+export const sourceNames = { data: 'Data', code: 'Code', results: 'Results & figures', notes: 'Notes', workflows: 'Workflows', reports: 'Reports', references: 'References', environment: 'Environment' } as const;
+export const sourceLabels: Record<SourceRow, string> = { get data() { return uiText("Data"); }, get code() { return uiText("Code"); }, get results() { return uiText("Results & figures"); }, get notes() { return uiText("Notes"); }, get workflows() { return uiText("Workflows"); }, get reports() { return uiText("Reports"); }, get references() { return uiText("References"); }, get environment() { return uiText("Environment"); } };
 const sourceIcons: Record<SourceRow, IconName> = {
   data: 'table', code: 'code', workflows: 'workflow', results: 'chart', reports: 'report',
   notes: 'document', references: 'book', environment: 'tool',

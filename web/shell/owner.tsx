@@ -1,7 +1,10 @@
+import { uiText } from '../i18n/messages.js';
 import { lazy, Suspense, useContext, useEffect, useLayoutEffect, useState } from 'react';
 import type { BrowserClient, ViewDescription, WorkspaceSnapshot } from '../../src/browser.js';
 import type { ViewRenderState } from '../../src/ui-contract.js';
-import { pluginPresentation } from '../../src/plugin-presentation.js';
+import { presentationText } from '@rho-workspace/plugin-contracts/ui-language';
+import { pluginPresentation } from '../i18n/plugin-copy.js';
+import { viewTitle } from '../i18n/view-title.js';
 import { Icon, type IconName } from '../icons.js';
 import { resourceIcon } from '../project.js';
 import { registry } from '../registry.js';
@@ -22,7 +25,7 @@ function bindings(view: ViewDescription) { return Object.entries(view.bindings ?
 // A tab carries only the object: the run that produced its version is named once, on the
 // view's source line.
 export function title(view: ViewDescription) {
-  return String(view.props.title ?? view.props.label ?? view.component);
+  return viewTitle(view);
 }
 // The tab icon follows what the view is bound to.
 export function viewIcon(view: ViewDescription, snapshot: WorkspaceSnapshot): IconName {
@@ -56,23 +59,23 @@ function explain(view: ViewDescription, snapshot: WorkspaceSnapshot) {
   const { catalog } = snapshot;
   const component = catalog.components.find(c => c.id === view.component && c.version === view.version) ?? catalog.components.find(c => c.id === view.component);
   const plugin = component?.pluginId ? catalog.plugins.find(p => p.id === component.pluginId) : undefined;
-  const viewName = component?.presentation?.displayName ?? view.component, pluginName = plugin ? pluginPresentation(plugin).displayName : '';
+  const viewName = component?.presentation?.displayName ? presentationText(component.presentation.displayName) : view.component, pluginName = plugin ? pluginPresentation(plugin).displayName : '';
   const shown = bindings(view).map(([, b]) => {
     if (b.documentId) {
       const doc = snapshot.documents.find(d => d.id === b.documentId);
-      return doc ? { subject: doc.path + ' and its saved content are', line: `${doc.path} · version ${b.version} · ${doc.dirty ? 'unsaved changes' : 'saved'}` } : { subject: 'Its document is', line: "A document that isn't open in this project" };
+      return doc ? { subject: doc.path + (" " + uiText("and its saved content are")), line: uiText("{0} · version {1} · {2}", doc.path, b.version, doc.dirty ? uiText("unsaved changes") : 'saved') } : { subject: uiText("Its document is"), line: uiText("A document that isn't open in this project") };
     }
     const resource = snapshot.resources.find(r => r.id === b.id);
-    return resource ? { subject: resource.path + ' is', line: `${resource.path} · ${resource.kind}` } : { subject: 'Its file is', line: "A file that isn't registered in this project" };
+    return resource ? { subject: resource.path + ' is', line: `${resource.path} · ${resource.kind}` } : { subject: uiText("Its file is"), line: uiText("A file that isn't registered in this project") };
   });
-  const untouched = `${shown[0]?.subject ?? 'Its content is'} untouched. Nothing was installed or rerun.`;
+  const untouched = uiText("{0} untouched. Nothing was installed or rerun.", shown[0]?.subject ?? uiText("Its content is"));
   let lead: string, build: string;
-  if (!plugin) { lead = 'No plugin in this build provides this view.'; build = 'No installed plugin provides this view'; }
-  else if (!plugin.selected || !plugin.packagePresent || plugin.state !== 'available') { lead = `The ${viewName} view comes from ${pluginName}, which isn't available in this build.`; build = `${pluginName} isn't available in this build`; }
-  else if (!plugin.projectEnabled) { lead = `${pluginName} is off for this project, so its ${viewName} view isn't shown.`; build = `${pluginName} is off for this project`; }
-  else if (!plugin.dependenciesSatisfied) { lead = `${pluginName} is waiting for a plugin it needs, so its ${viewName} view isn't shown.`; build = `${pluginName} is waiting for a plugin it needs`; }
-  else { lead = `This build doesn't include the ${viewName} view yet.`; build = `${pluginName} is on here; its view isn't in this build yet`; }
-  return { lead: lead + ' ' + untouched, shows: shown.map(s => s.line).join('; '), needs: plugin ? `The ${viewName} view, from the ${pluginName} plugin` : `The ${viewName} view`, build, plugin, pluginName };
+  if (!plugin) { lead = uiText("No plugin in this build provides this view."); build = uiText("No installed plugin provides this view"); }
+  else if (!plugin.selected || !plugin.packagePresent || plugin.state !== 'available') { lead = uiText("The {0} view comes from {1}, which isn't available in this build.", viewName, pluginName); build = uiText("{0} isn't available in this build", pluginName); }
+  else if (!plugin.projectEnabled) { lead = uiText("{0} is off for this project, so its {1} view isn't shown.", pluginName, viewName); build = uiText("{0} is off for this project", pluginName); }
+  else if (!plugin.dependenciesSatisfied) { lead = uiText("{0} is waiting for a plugin it needs, so its {1} view isn't shown.", pluginName, viewName); build = uiText("{0} is waiting for a plugin it needs", pluginName); }
+  else { lead = uiText("This build doesn't include the {0} view yet.", viewName); build = uiText("{0} is on here; its view isn't in this build yet", pluginName); }
+  return { lead: lead + ' ' + untouched, shows: shown.map(s => s.line).join('; '), needs: plugin ? uiText("The {0} view, from the {1} plugin", viewName, pluginName) : uiText("The {0} view", viewName), build, plugin, pluginName };
 }
 // A view this build can draw for an unavailable view's exact binding: the same table version
 // in a table, the same document in the editor. The unavailable view and its reference stay.
@@ -80,8 +83,8 @@ function besideOf(view: ViewDescription, snapshot: WorkspaceSnapshot) {
   const named = String(view.props.title ?? view.component);
   for (const [, b] of bindings(view)) {
     const table = b.id ? snapshot.resources.find(r => r.id === b.id && r.version === b.version && r.kind === 'table') : undefined;
-    const candidate = table ? { component: 'rho.table', version: '0.2.0', props: { title: named + ' · as a table' }, bindings: { data: { id: b.id, version: b.version } }, label: 'Open this version in a table' }
-      : b.documentId ? { component: 'rho.editor', version: '0.2.0', props: { title: named + ' · in the editor' }, bindings: { document: { kind: 'live-document', documentId: b.documentId } }, label: 'Open this document in the editor' } : null;
+    const candidate = table ? { component: 'rho.table', version: '0.2.0', props: { title: named + ' · as a table' }, bindings: { data: { id: b.id, version: b.version } }, label: uiText("Open this version in a table") }
+      : b.documentId ? { component: 'rho.editor', version: '0.2.0', props: { title: named + ' · in the editor' }, bindings: { document: { kind: 'live-document', documentId: b.documentId } }, label: uiText("Open this document in the editor") } : null;
     if (!candidate) continue;
     const probe = { id: "probe", component: candidate.component, version: candidate.version, props: candidate.props, bindings: candidate.bindings } as unknown as ViewDescription;
     if (availableEntry(probe, snapshot)) return { label: candidate.label, view: { component: candidate.component, version: candidate.version, props: candidate.props, bindings: candidate.bindings } };
@@ -93,7 +96,7 @@ function LazyViewFallback({ onPending }: { onPending: (pending: boolean) => void
     onPending(true);
     return () => onPending(false);
   }, [onPending]);
-  return <p className="loading-inline loading-state" role="status" data-rho-view-state="loading">Loading view…</p>;
+  return <p className="loading-inline loading-state" role="status" data-rho-view-state="loading">{uiText("Loading view…")}</p>;
 }
 
 const MarkdownWithNotes = lazy(() => import('../entries/documents.js').then(m => ({ default: m.Editor })));
@@ -106,7 +109,7 @@ export function OwnerView({ params, active }: { params: OwnerParams; active: boo
   const [suspending, setSuspending] = useState(false);
   useEffect(() => { setViewState(null); setSuspending(false); }, [view.id, view.component, view.version]);
   const entry = availableEntry(view, snapshot);
-  if (entry && !params.renderAllowed) return <section className="unavailable" role="status" data-rho-view-id={view.id} data-rho-component={view.component} data-rho-view-state="error"><h2>This layout has reached its view limit</h2><p>Existing views and input are kept. Close another view before opening this one.</p></section>;
+  if (entry && !params.renderAllowed) return <section className="unavailable" role="status" data-rho-view-id={view.id} data-rho-component={view.component} data-rho-view-state="error"><h2>{uiText("This layout has reached its view limit")}</h2><p>{uiText("Existing views and input are kept. Close another view before opening this one.")}</p></section>;
   if (entry) {
     const View = view.component === 'markdown.reader' ? MarkdownWithNotes : entry.View;
     const matchesOwner = snapshot.compositions.some(c => c.compositionId === params.compositionId && c.version === params.compositionVersion && c.views.some(v => v.id === view.id && JSON.stringify(v.bindings) === JSON.stringify(view.bindings)));
@@ -122,22 +125,22 @@ export function OwnerView({ params, active }: { params: OwnerParams; active: boo
   const why = explain(view, snapshot), fallback = besideOf(view, snapshot);
   return <section className="unavailable" aria-label={title(view)} data-rho-view-id={view.id} data-rho-component={view.component} data-rho-view-state="error">
     <span className="unavailable-icon"><Icon name={viewIcon(view, snapshot)} size={22} stroke={1.7} /></span>
-    <h2>This view can't be shown here yet</h2>
+    <h2>{uiText("This view can't be shown here yet")}</h2>
     <p>{why.lead}</p>
     <dl className="unavailable-facts">
-      {why.shows && <div><dt>Shows</dt><dd>{why.shows}</dd></div>}
-      <div><dt>Needs</dt><dd>{why.needs}</dd></div>
-      <div><dt>In this build</dt><dd>{why.build}</dd></div>
+      {why.shows && <div><dt>{uiText("Shows")}</dt><dd>{why.shows}</dd></div>}
+      <div><dt>{uiText("Needs")}</dt><dd>{why.needs}</dd></div>
+      <div><dt>{uiText("In this build")}</dt><dd>{why.build}</dd></div>
     </dl>
     <div className="unavailable-actions">
       {fallback && params.onOpenBeside && <button className="quiet-button" onClick={() => params.onOpenBeside!(fallback.view)}>{fallback.label}</button>}
-      {why.plugin && <button className="quiet-button" onClick={() => params.onAbout(why.plugin!.id)}>About {why.pluginName}</button>}
-      <details className="view-reference"><summary>View reference</summary>
+      {why.plugin && <button className="quiet-button" onClick={() => params.onAbout(why.plugin!.id)}>{uiText("About")} {why.pluginName}</button>}
+      <details className="view-reference"><summary>{uiText("View reference")}</summary>
         <dl>
-          <div><dt>View</dt><dd>{view.id}</dd></div>
-          <div><dt>Component</dt><dd>{view.component}@{view.version}</dd></div>
+          <div><dt>{uiText("View")}</dt><dd>{view.id}</dd></div>
+          <div><dt>{uiText("Component")}</dt><dd>{view.component}@{view.version}</dd></div>
           {bindings(view).map(([key, b]) => <div key={key}><dt>{key}</dt><dd>{(b.documentId ?? b.id) + '@' + b.version}</dd></div>)}
-          {view.protected && <div><dt>Protected</dt><dd>yes</dd></div>}
+          {view.protected && <div><dt>{uiText("Protected")}</dt><dd>{uiText("yes")}</dd></div>}
         </dl>
       </details>
     </div>

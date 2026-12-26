@@ -1,3 +1,4 @@
+import { uiText } from './i18n/messages.js';
 import { refreshKey } from '../src/observation.js';
 import { createContext, useEffect, useReducer, useState } from 'react';
 import type { BrowserClient, WorkspaceSnapshot } from '../src/browser.js';
@@ -63,7 +64,7 @@ function useFileConnection(client: BrowserClient, projectId: string | undefined,
         await client.call('kernel.place.connection', { projectId, placeId, at, connected: true }, AbortSignal.timeout(35000));
         if (live) { setStatus('Ready'); setProblem(''); }
       } catch (error) {
-        if (live) { setStatus('Offline'); setProblem(error instanceof Error ? error.message : 'Cannot connect to the server.'); }
+        if (live) { setStatus('Offline'); setProblem(error instanceof Error ? error.message : uiText("Cannot connect to the server.")); }
       } finally { pending = false; }
     };
     void ping();
@@ -101,7 +102,7 @@ export function useServerSources(client: BrowserClient, snapshot: WorkspaceSnaps
     let active = true;
     client.call('kernel.places', { projectId }).then(data => {
       if (active) { setKnown({ projectId, data }); setProblem(''); }
-    }, error => { if (active) setProblem(error instanceof Error ? error.message : 'Cannot read server locations.'); });
+    }, error => { if (active) setProblem(error instanceof Error ? error.message : uiText("Cannot read server locations.")); });
     return () => { active = false; };
   }, [client, projectId, refreshKey(snapshot, 'kernel.changed'), revision]);
   const data = known && known.projectId === projectId ? known.data : undefined;

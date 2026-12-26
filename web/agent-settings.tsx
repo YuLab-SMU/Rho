@@ -1,3 +1,4 @@
+import { uiLocale, uiText } from './i18n/messages.js';
 import { useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from 'react';
 import { BrowserApiError, type BrowserClient } from '../src/browser.js';
 import type { RhoOutput } from '../src/contracts/contract.generated.js';
@@ -49,7 +50,7 @@ const message = (error: unknown, fallback: string) => error instanceof Error ? e
 async function load(client: BrowserClient, projectId: string) {
   store.reading = true;
   try { store.value = await client.call('conversation.settings.read', { projectId }); store.problem = ''; }
-  catch (error) { store.problem = message(error, 'The Agent settings could not be read.'); }
+  catch (error) { store.problem = message(error, uiText("The Agent settings could not be read.")); }
   finally { store.reading = false; changed(); }
 }
 
@@ -68,7 +69,7 @@ export function useAgentSettings(client: BrowserClient, projectId: string) {
         store.problem = ''; changed(); return true;
       } catch (error) {
         if (attempt === 0 && error instanceof BrowserApiError && error.error.kind === 'conflict') { store.value = await client.call('conversation.settings.read', { projectId }); continue; }
-        store.problem = message(error, 'The Agent settings could not be saved.'); changed(); return false;
+        store.problem = message(error, uiText("The Agent settings could not be saved.")); changed(); return false;
       }
     }
     return false;
@@ -95,12 +96,12 @@ export function useAgentSettings(client: BrowserClient, projectId: string) {
       if (store.adding.has(key)) return false;
       store.adding.add(key); delete store.addProblem[key]; changed();
       try { store.value = await client.call('conversation.agents.add', { projectId, command }); return true; }
-      catch (error) { store.addProblem[key] = message(error, 'The Agent could not be added.'); return false; }
+      catch (error) { store.addProblem[key] = message(error, uiText("The Agent could not be added.")); return false; }
       finally { store.adding.delete(key); changed(); }
     },
     async remove(which: Backend) {
       try { store.value = await client.call('conversation.agents.remove', { projectId, backend: which }); store.problem = ''; }
-      catch (error) { store.problem = message(error, 'The Agent could not be removed.'); }
+      catch (error) { store.problem = message(error, uiText("The Agent could not be removed.")); }
       finally { changed(); }
     },
     offered: (which: Backend) => settings?.offered[which] ?? null,
@@ -119,7 +120,7 @@ export function useAgentSettings(client: BrowserClient, projectId: string) {
       if (store.checking.has(which)) return;
       store.checking.add(which); delete store.checkProblem[which]; changed();
       try { store.value = await client.call('conversation.settings.check', { projectId, backend: which }); }
-      catch (error) { store.checkProblem[which] = message(error, agentLabel(which) + ' could not be asked.'); }
+      catch (error) { store.checkProblem[which] = message(error, agentLabel(which) + (" " + uiText("could not be asked."))); }
       finally { store.checking.delete(which); changed(); }
     }
   };
@@ -132,14 +133,14 @@ export const effortSetting = (options?: SettingOption[] | null) => options?.find
 export function split(name: string) { const at = name.lastIndexOf(' · '); return at > 0 ? { name: name.slice(0, at), group: name.slice(at + 3) } : { name, group: '' }; }
 export function valueName(option: SettingOption | null | undefined, value: SettingValue | null | undefined) {
   if (value === null || value === undefined) return '';
-  if (option?.type === 'boolean' || typeof value === 'boolean') return value ? 'On' : 'Off';
+  if (option?.type === 'boolean' || typeof value === 'boolean') return value ? uiText("On") : uiText("Off");
   // The whole name: the same model is often offered through several providers.
   return option?.values?.find(v => v.value === value)?.name ?? value;
 }
-const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const clock = (iso: string) => new Date(iso).toLocaleTimeString(uiLocale(), { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 export function when(iso: string) {
   const at = new Date(iso), today = new Date();
-  return at.toDateString() === today.toDateString() ? 'today ' + clock(iso) : at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + clock(iso);
+  return at.toDateString() === today.toDateString() ? uiText("today") + " " + clock(iso) : at.toLocaleDateString(uiLocale(), { month: 'short', day: 'numeric' }) + ' ' + clock(iso);
 }
 
 // Every model the Agent offers, grouped by where it comes from, searchable by name or value.
@@ -176,21 +177,21 @@ export function ModelList({ option, value, agent, allowDefault, onChoose, onEsca
   return <>
     <div className="model-search"><Icon name="search" size={14} />
       <input ref={search} role="combobox" aria-expanded="true" aria-controls={id + '-list'} aria-autocomplete="list" aria-activedescendant={items.length ? id + '-' + current : undefined}
-        aria-label="Search models" placeholder={'Search ' + option.values!.length + ' models'} value={query} spellCheck={false} autoComplete="off"
+        aria-label={uiText("Search models")} placeholder={(uiText("Search") + " ") + option.values!.length + (" " + uiText("models"))} value={query} spellCheck={false} autoComplete="off"
         onChange={event => { setQuery(event.target.value); setActive(0); }} {...ime.bind} onKeyDown={key} /></div>
-    <div ref={list} id={id + '-list'} className="model-list" role="listbox" aria-label="Models">
+    <div ref={list} id={id + '-list'} className="model-list" role="listbox" aria-label={uiText("Models")}>
       {showDefault && <div id={id + '-0'} role="option" aria-selected={value === null} className={'model-option' + (current === 0 ? ' active' : '')} onMouseMove={() => setActive(0)} onClick={() => onChoose(null)}>
-        <span className="model-name">{agent}'s default</span>{defaultName && <span className="model-meta">{defaultName}</span>}{value === null && <Icon name="check" size={14} />}</div>}
+        <span className="model-name">{agent}{uiText("'s default")}</span>{defaultName && <span className="model-meta">{defaultName}</span>}{value === null && <Icon name="check" size={14} />}</div>}
       {groups.map(group => <div key={group || '-'} role="group" aria-label={group || agent}>
         {(group || groups.length > 1) && <span className="model-group" aria-hidden="true"><ProviderMark name={group || agent} size={13} />{group || agent}</span>}
         {ordered.filter(v => v.group === group).map(v => {
           const index = items.indexOf(v.value);
           return <div key={v.value} id={id + '-' + index} role="option" aria-selected={value === v.value} className={'model-option' + (current === index ? ' active' : '')}
             title={v.value + (v.description ? '\n' + v.description : '')} onMouseMove={() => setActive(index)} onClick={() => onChoose(v.value)}>
-            <span className="model-name">{v.name}</span>{v.value === option.current && allowDefault && <span className="model-meta">default</span>}{value === v.value && <Icon name="check" size={14} />}</div>;
+            <span className="model-name">{v.name}</span>{v.value === option.current && allowDefault && <span className="model-meta">{uiText("default")}</span>}{value === v.value && <Icon name="check" size={14} />}</div>;
         })}
       </div>)}
-      {!items.length && <p className="model-none">No model matches “{query.trim()}”.</p>}
+      {!items.length && <p className="model-none">{uiText("No model matches “")}{query.trim()}”.</p>}
     </div>
   </>;
 }
@@ -198,10 +199,10 @@ export function ModelList({ option, value, agent, allowDefault, onChoose, onEsca
 // What a menu says while the Agent has not told Rho what it offers.
 export function NotAsked({ agent, checking, checkProblem, onCheck }: { agent: string; checking?: boolean; checkProblem?: string; onCheck?: () => void }) {
   return <div className="model-unknown">
-    <p>{checking ? 'Asking ' + agent + ' which models it offers…' : 'Rho has not asked ' + agent + ' which models it offers yet.'}</p>
+    <p>{checking ? (uiText("Asking") + " ") + agent + (" " + uiText("which models it offers…")) : (uiText("Rho has not asked") + " ") + agent + (" " + uiText("which models it offers yet."))}</p>
     {checkProblem && <p className="inline-error" role="alert">{checkProblem}</p>}
-    {onCheck && <button className="small-button" disabled={checking} onClick={onCheck}>{checking ? 'Asking…' : 'Ask ' + agent}</button>}
-    <small>Starts {agent} in this project for a few seconds. No message is sent.</small>
+    {onCheck && <button className="small-button" disabled={checking} onClick={onCheck}>{checking ? uiText("Asking…") : (uiText("Ask") + " ") + agent}</button>}
+    <small>{uiText("Starts")} {agent} {uiText("in this project for a few seconds. No message is sent.")}</small>
   </div>;
 }
 
@@ -240,12 +241,12 @@ export function ModelPicker({ option, value, agent, allowDefault, disabled, disa
   }, [open]);
   function show(next: boolean) { setOpen(next); if (!next) button.current?.focus({ preventScroll: true }); }
   function choose(next: string | null) { show(false); if (next !== value) onChoose(next); }
-  const shown = value === null ? (allowDefault ? 'Default' + (defaultName ? ' · ' + defaultName : '') : 'Model') : valueName(option, value);
+  const shown = value === null ? (allowDefault ? uiText("Default") + (defaultName ? ' · ' + defaultName : '') : uiText("Model")) : valueName(option, value);
   const known = !!option?.values?.length;
   return <div ref={root} className={'model-picker' + (className ? ' ' + className : '')}>
-    <button ref={button} className="setting-chip" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} aria-label={summaryText} title={disabled ? disabledNote : summaryText ?? 'Model: ' + shown}
-      onClick={() => show(!open)}>{summary ?? <><span className="setting-chip-label">Model</span><span className="setting-chip-value">{shown}</span></>}<Icon name="updown" size={12} /></button>
-    {open && <div className={'model-popover ' + (place?.up ? 'up' : 'down')} style={place ? { left: place.left, width: place.width, maxHeight: place.height } : { visibility: 'hidden' }} role="dialog" aria-label={'Choose the model ' + agent + ' uses'} onKeyDown={event => { if (event.key === 'Escape' && !isImeComposing(event)) { event.stopPropagation(); show(false); } }}>
+    <button ref={button} className="setting-chip" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} aria-label={summaryText} title={disabled ? disabledNote : summaryText ?? (uiText("Model:") + " ") + shown}
+      onClick={() => show(!open)}>{summary ?? <><span className="setting-chip-label">{uiText("Model")}</span><span className="setting-chip-value">{shown}</span></>}<Icon name="updown" size={12} /></button>
+    {open && <div className={'model-popover ' + (place?.up ? 'up' : 'down')} style={place ? { left: place.left, width: place.width, maxHeight: place.height } : { visibility: 'hidden' }} role="dialog" aria-label={(uiText("Choose the model") + " ") + agent + (" " + uiText("uses"))} onKeyDown={event => { if (event.key === 'Escape' && !isImeComposing(event)) { event.stopPropagation(); show(false); } }}>
       {known ? <ModelList option={option!} value={value} agent={agent} allowDefault={allowDefault} onChoose={choose} onEscape={() => show(false)} />
         : <NotAsked agent={agent} checking={checking} checkProblem={checkProblem} onCheck={onCheck} />}
     </div>}
@@ -256,13 +257,13 @@ export function ModelPicker({ option, value, agent, allowDefault, disabled, disa
 export function SettingSelect({ option, value, allowDefault, disabled, disabledNote, onChoose }: {
   option: SettingOption; value: SettingValue | null; allowDefault?: boolean; disabled?: boolean; disabledNote?: string; onChoose: (value: SettingValue | null) => void;
 }) {
-  const label = option.category === 'thought_level' ? 'Effort' : option.name;
+  const label = option.category === 'thought_level' ? uiText("Effort") : option.name;
   if (option.type === 'boolean') return <label className="setting-chip setting-check" title={option.description}><input type="checkbox" checked={(value ?? option.current) === true} disabled={disabled} onChange={event => onChoose(event.target.checked)} /><span>{label}</span></label>;
-  const shown = value === null ? (allowDefault ? 'Default · ' + valueName(option, option.current) : '') : valueName(option, value);
+  const shown = value === null ? (allowDefault ? (uiText("Default ·") + " ") + valueName(option, option.current) : '') : valueName(option, value);
   return <label className="setting-chip setting-select" title={disabled ? disabledNote : option.description ?? label}>
     <span className="setting-chip-label">{label}</span><span className="setting-chip-value">{shown}</span><Icon name="updown" size={12} />
     <select aria-label={label} value={value === null ? '' : String(value)} disabled={disabled} onChange={event => onChoose(event.target.value === '' ? null : event.target.value)}>
-      {allowDefault && <option value="">Default ({valueName(option, option.current)})</option>}
+      {allowDefault && <option value="">{uiText("Default (")}{valueName(option, option.current)})</option>}
       {(option.values ?? []).map(v => <option key={v.value} value={v.value} title={v.description}>{split(v.name).name}</option>)}
     </select>
   </label>;
