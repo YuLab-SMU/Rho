@@ -1,5 +1,35 @@
 # Project access and the cost of observation
 
+## Preparing Rho 0.5.38
+
+On December 26 we selected Plugins `95f1278` and kept Core `19b7ed7`
+for the application after [0.5.37](https://github.com/YuLab-SMU/Rho/actions/runs/51423113989).
+The [source checks](https://github.com/YuLab-SMU/Rho/actions/runs/51916575228)
+passed on Linux, macOS and Windows, including the three figure jobs.
+This version adds WorkBuddy conversation history and previews in Studio.
+It includes the [idle](#idle-studio-windows-in-workbuddy) and
+[resize](#resizing-a-studio-table) fixes. The WorkBuddy connector and
+desktop menu have their own delivery.
+
+We repeated the resize test on a 650-row table starting at row 345.
+Each of 40 round trips took 32 steps. At desktop widths, the original
+renderer retained 50 more destroyed focus handlers after collection.
+The selected renderer retained no additional handlers and returned to
+rows 345–363. Crossing from 768 to 767 pixels returned both renderers
+to row one. That scroll position issue remains open.
+
+The [Core publication](https://github.com/YuLab-SMU/Rho/actions/runs/51925978479)
+used the [verified offline archive](../../scripts/ci/core-source.json).
+Local packing with owner-only permissions initially produced different
+tar headers. Using the CI file permissions reproduced all four published
+archives byte for byte. The local npm session could not list the current
+publisher bindings. We checked the prior binding records and verified
+each new npm signature and provenance against the GitHub workflow and
+commit. With empty caches, the private test application selected exactly
+one matching Core package per target. Only macOS arm64 ran natively in
+this local check. The [application release](../RELEASE.md#ci-and-npm-publication)
+separately checks the candidate on all four targets.
+
 ## Resizing a Studio table
 
 On December 26 we repeated the [interaction left open by the idle replay](#idle-studio-windows-in-workbuddy).
